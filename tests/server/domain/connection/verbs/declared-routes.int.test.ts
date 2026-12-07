@@ -17,6 +17,18 @@ const LOCAL_BASE = "http://127.0.0.1:9999/v1";
 const refusal = { code: CONNECTION_OP_CODES.declaredRouteIncoherent };
 const declaring = (routes: readonly DeclaredRoute[]): DeclaredCapability => ({ kind: "generation", server: { detectServer: false }, routes: [...routes] });
 
+/** The error a door refuses with, so the draft check can be held to the same words. */
+async function refusalOf(attempt: Promise<unknown>): Promise<Error> {
+  const failure: unknown = await attempt.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  if (!(failure instanceof Error)) {
+    throw new Error("the door admitted a declaration it must refuse");
+  }
+  return failure;
+}
+
 test("an entry for a route the row lacks, or a second entry for one route, is refused at create and at update", async () => {
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
@@ -26,16 +38,19 @@ test("an entry for a route the row lacks, or a second entry for one route, is re
   const row = await root.services.connection.create({ ...fields, declared: declaring([PRICED]) });
   expect(row.declared?.routes).toEqual([PRICED]);
 
-  const foreign: DeclaredRoute = { route: { wire: "anthropic-messages", api: "anthropic-messages", path: null }, extras: { seed: 1 } };
-  const strayPath: DeclaredRoute = { route: declaredRouteKeySchema.parse({ ...CHAT_ROUTE, path: "/beta" }), extras: { seed: 1 } };
+  // The entries carry the features a draft may carry, so the draft check reaches the route rule rather than the draft shape.
+  const foreign: DeclaredRoute = { route: { wire: "anthropic-messages", api: "anthropic-messages", path: null }, features: PRICED.features };
+  const strayPath: DeclaredRoute = { route: declaredRouteKeySchema.parse({ ...CHAT_ROUTE, path: "/beta" }), features: PRICED.features };
   for (const routes of [[foreign], [strayPath], [PRICED, PRICED]]) {
-    await expect(root.services.connection.create({ ...fields, declared: declaring(routes) })).rejects.toMatchObject(refusal);
+    const created = await refusalOf(root.services.connection.create({ ...fields, declared: declaring(routes) }));
+    expect(created).toMatchObject(refusal);
     await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared: declaring(routes) } })).rejects.toMatchObject(refusal);
     const checked = await root.services.connection.checkDraft({
       principal,
       draft: { providerId: fields.providerId, baseUrl: LOCAL_BASE, model: fields.model, declared: declaring(routes) },
     });
-    expect(checked.admitted).toBe(false);
+    // The draft door names the create door's own reason.
+    expect(checked).toEqual({ admitted: false, issues: [created.message] });
   }
   // The draft door's positive control: the row's own route is admitted there too.
   const admitted = await root.services.connection.checkDraft({

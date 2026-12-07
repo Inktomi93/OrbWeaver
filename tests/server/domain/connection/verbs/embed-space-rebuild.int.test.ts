@@ -185,6 +185,8 @@ test("a refused enqueue is logged under the reindex span and does not fail the b
   await bind(box, box.second);
   await box.root.settleBackground();
 
-  expect(reindexErrors(box).length).toBeGreaterThan(0);
-  expect((await rebuilds(box)).length).toBeLessThan(before.length + REBUILD_KINDS.length);
+  // The refused insert is the forced index rebuild's: it is the one logged, and the other rebuild still queues.
+  expect(before).toEqual([]);
+  expect(reindexErrors(box).map((line): unknown => JSON.parse(line))).toMatchObject([{ workloadKind: "index", spanName: REINDEX_SPAN }]);
+  expect((await rebuilds(box)).map((row) => row.kind)).toEqual(["databank-reindex"]);
 });

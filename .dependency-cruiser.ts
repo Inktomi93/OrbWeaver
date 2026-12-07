@@ -453,6 +453,12 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/entry/http/frame-handle-store.ts":
     "CARD_FRAME_CEILINGS and FRAME_HANDLE_TTL_MS: the card store's ceilings and lifetime, which the ceiling suite sizes its fills and expiries by",
   "packages/server/src/domain/character/contract/errors.ts": "CharacterNotFoundError: the refusal class greeting suites assert",
+  "packages/inference/src/backends/agent-sdk/translate.ts":
+    "MCP_NAMESPACE and MCP_SERVER_VERSION: the in-process tool server's name and version the SDK handshake suite asserts",
+  "packages/inference/src/backends/agent-sdk/wire-read-copy.ts":
+    "MALFORMED_EXTERNAL_MESSAGE: the words the agent-sdk wire reader refuses a malformed external message with",
+  "packages/server/src/domain/connection/contract/stored-copy.ts":
+    "STORED_CONNECTION_UNREADABLE_MESSAGE: the words a corrupt stored connection row refuses a read with",
   "packages/server/src/transport/trpc/fault-copy.ts": "UNCLASSIFIED_FAULT_MESSAGE: the words the error formatter sends for every unclassified throw",
   "packages/server/src/domain/imagery/substrate/size.ts": "SIZE_PRESETS: the dimensions a size preset puts on the provider request",
   "packages/server/src/domain/chat/contract/errors.ts": "CHAT_OP_CODES and ChatNotFoundError: the refusal codes and class chat suites assert",
@@ -953,6 +959,7 @@ const TEST_CONSTANT_HOMES = {
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
     "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, which the catalog list suites read back",
+  "packages/inference/src/backends/agent-sdk/catalog.ts": "DAEMON_LIST_LABEL: the label the agent-sdk daemon list names itself by in its skip line",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":
@@ -960,7 +967,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/detect.ts":
     "detectServer, fetchProxyLane and proxyModelReady: the detection probes, the proxy lane read and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/catalog/mirror.ts":
-    "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
+    "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards; FAILED_WARM_HOLD_MS: how long a failed warm is answered from memory, which the hatch suite advances its clock past",
   "packages/inference/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/openrouter.ts":

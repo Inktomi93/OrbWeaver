@@ -2,6 +2,8 @@
 // @subject packages/inference/src/contract/chat.ts
 // The offer's round gate (`afterRound`): a backend that owns the tool loop asks it after every round and ends the turn
 // on a reason, keeping the reply and usage; an array wire hands its calls back to the caller's loop and never asks.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { ChatHistoryMessage, ChatToolDefinition, ToolCallInput } from "@orb/inference";
 import { textPart, toChatRequest } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -17,11 +19,11 @@ import {
   createServerHarness,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
-import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
+import { createSdkProcessSpawner, ownedTempDir } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { SdkRoundsScript } from "./sdk-rounds-child.ts";
 import { SDK_ROUNDS_STOPPED } from "./sdk-rounds-child.ts";
-import { MODEL, savedConnection } from "./sdk-wire.fixtures.ts";
+import { MODEL, resolvedForChat, savedConnection } from "./sdk-wire.fixtures.ts";
 
 const PROBE: ChatToolDefinition = {
   type: "function",
@@ -45,15 +47,20 @@ function scriptedGate(answers: readonly (string | null)[]): { readonly asked: ()
 }
 
 test("the SDK's own loop asks the gate after every round and ends the turn on its reason, with the reply and usage", { tags: ["slow"] }, async () => {
+  await using construction = new AsyncDisposableStack();
+  const stopReasonFile = join(await ownedTempDir(construction, "orb-round-gate-"), "stop-reason");
   const script: SdkRoundsScript = {
     rounds: [1, 2, 3].map((round) => [{ name: PROBE.name, args: { label: `round ${String(round)}` } }]),
+    stopReasonFile,
     usage: { input: 120, output: 7 },
   };
-  await using root = await createServerHarness({
-    logLevel: "error",
-    secretBoxKey: SECRET_BOX_TEST_KEY,
-    sdkSpawn: createSdkProcessSpawner(new URL("./sdk-rounds-child.ts", import.meta.url), [JSON.stringify(script), MODEL]),
-  });
+  const root = construction.use(
+    await createServerHarness({
+      logLevel: "error",
+      secretBoxKey: SECRET_BOX_TEST_KEY,
+      sdkSpawn: createSdkProcessSpawner(new URL("./sdk-rounds-child.ts", import.meta.url), [JSON.stringify(script), MODEL]),
+    }),
+  );
   const connection = await savedConnection(root);
   const reason = "the caller ends the turn here";
   const gate = scriptedGate([null, reason]);
@@ -81,8 +88,10 @@ test("the SDK's own loop asks the gate after every round and ends the turn on it
 
   expect(calls.map((call) => JSON.parse(call.arguments))).toStrictEqual([{ label: "round 1" }, { label: "round 2" }]);
   expect(gate.asked()).toBe(2);
-  // The runtime shows a hook's reason to no output: the reply is the runtime's own, and the caller keeps its reason.
+  // The runtime shows a hook's reason to no output: the reply is the runtime's own, and the caller keeps its reason. The
+  // reason still reached the runtime's hook answer, which is where the turn's end comes from.
   expect(result.reply).toBe(`${SDK_ROUNDS_STOPPED}2`);
+  expect(await readFile(stopReasonFile, "utf8")).toBe(reason);
   expect([result.usage.tokensIn, result.usage.tokensOut]).toStrictEqual([script.usage.input, script.usage.output]);
 });
 
@@ -102,15 +111,7 @@ async function arrayConnection(root: ServerTestHarness): Promise<Awaited<ReturnT
       server: { detectServer: false },
     },
   });
-  const { resolved } = await root.app.runtime.resolve({
-    signal: new AbortController().signal,
-    task: "chat",
-    connectionId: row.id,
-    principal,
-    reach: "held",
-  });
-  await root.settleBackground();
-  return { ...resolved, task: "chat" };
+  return await resolvedForChat(root, principal, row.id);
 }
 
 test("an array wire hands its calls back to the caller's loop and never asks the gate", async () => {

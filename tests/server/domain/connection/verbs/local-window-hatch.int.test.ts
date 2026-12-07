@@ -6,14 +6,14 @@
 // window for keeps the refusal.
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { FAILED_WARM_HOLD_MS } from "#inference/catalog/mirror.ts";
 
-// A public literal so the endpoint admission lets the dial out; the scripted edge answers it.
-const PEER = "93.184.215.14";
-const ROOT = `http://${PEER}:9999`;
+// A public address, so the endpoint admission lets the dial out; the scripted edge answers it.
+const ROOT = `http://${PUBLIC_PEER_ADDRESS}:9999`;
 const BASE_URL = `${ROOT}/v1`;
 const PROXY_LISTED = "qwen3.8-27b";
 // llama-swap ids carry a slash and a tag; each segment must survive into the upstream path.
@@ -90,7 +90,7 @@ function scriptedEdge(scripted: Scripted): Parameters<typeof createServerHarness
   return {
     startJobs: false,
     providerFetch: scripted.fetch,
-    networkExecution: { fetch: scripted.fetch, resolver: () => Promise.resolve([PEER]) },
+    networkExecution: { fetch: scripted.fetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   };
 }
 
@@ -122,11 +122,11 @@ async function hatched(root: ServerTestHarness, connectionId: UserConnectionId):
   return { hatched: ok, buddyBinding: binding?.binding?.connectionId ?? null };
 }
 
-/** The model finishes loading in the engine. The cold probe's failure is shared for ten seconds, so the wait the user
- *  takes before a hatch is the clock's ten seconds past it. */
+/** The model finishes loading in the engine. The cold probe's failure is shared for the failed-warm hold, so the wait the
+ *  user takes before a hatch is the clock one millisecond past it. */
 function becomeReady(root: ServerTestHarness, routes: Record<string, Route>): void {
   routes["/running"] = (): Response => Response.json(running("ready"));
-  root.clock.advance(11_000);
+  root.clock.advance(FAILED_WARM_HOLD_MS + 1);
 }
 
 test("a model the proxy's own list leaves out hatches on the window its card states, once the proxy reports it loaded", async () => {

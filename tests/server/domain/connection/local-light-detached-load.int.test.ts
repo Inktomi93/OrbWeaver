@@ -1,7 +1,7 @@
+// @subject packages/inference/src/backends/local-light/model-cache.ts
 // A model library that rejects a load's file read on a detached promise fails the load that caused it, and the local-light
 // worker stays up for the next one. Only the library's model constructor is scripted; the worker thread, the load guard,
 // the memo and the role client are the shipped ones, and nothing touches the network.
-// @subject packages/inference/src/backends/local-light/model-cache.ts
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";

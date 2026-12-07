@@ -1,6 +1,7 @@
 // @subject packages/inference/src/backends/openai-compat/ollama-native.ts
 import { setImmediate } from "node:timers/promises";
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { ProviderError } from "@orb/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -73,6 +74,26 @@ async function nativeSummary(body: string): Promise<SummarizeResult> {
   }
 }
 
+/** The error at the end of the `cause` chain: what the backend actually raised under the turn's own wrapping. */
+function rootCauseOf(error: unknown): unknown {
+  let current = error;
+  while (current instanceof Error && current.cause !== undefined) {
+    current = current.cause;
+  }
+  return current;
+}
+
+async function refusalOf(body: string): Promise<ProviderError> {
+  const failure: unknown = await nativeSummary(body).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  if (!(failure instanceof ProviderError)) {
+    throw new Error("the native reply was accepted or failed outside the provider's own refusal");
+  }
+  return failure;
+}
+
 test("native Ollama reply preserves text and accounting", async () => {
   expect(await nativeSummary(ndjson(VALID))).toMatchObject({
     items: [{ text: VALID.message.content, usage: { tokensIn: 3, tokensOut: 2 } }],
@@ -86,24 +107,18 @@ test.each([
   { label: "non-text message", patch: { message: { content: { text: "not native text" } } } },
   { label: "non-boolean terminal", patch: { done: "true" } },
 ])("malformed native $label refuses instead of manufacturing text or usage", async ({ patch }) => {
-  // The backend's own refusal, not the SDK's wrapper: error-classify now unwraps a ProviderError the SDK had buried
-  // under `APICallError("Failed to process successful response")`, so the turn names what actually went wrong — and
-  // names it as what it is. A body the destination already sent malformed cannot heal by being asked again, so the
-  // kind is `invalid` and the retry follows the kind. The transient case keeps its retry: `ollama answers with no
-  // body` is refused `server` and retryable in `ollama-native.ts`, because a truncated response may arrive whole.
-  await expect(nativeSummary(ndjson({ ...VALID, ...patch }))).rejects.toMatchObject({
-    kind: "invalid",
-    retryable: false,
-    message: expect.stringContaining("Ollama sent a malformed native chat response"),
-  });
+  // The backend's own refusal, not the SDK's wrapper. A body the destination already sent malformed cannot heal by being
+  // asked again, so the kind is `invalid` and the retry follows the kind. The line parsed as JSON, so no parse error sits
+  // under the refusal: that separates a malformed shape from a line that is not JSON.
+  const refusal = await refusalOf(ndjson({ ...VALID, ...patch }));
+  expect(refusal).toMatchObject({ kind: "invalid", retryable: false });
+  expect(rootCauseOf(refusal)).not.toBeInstanceOf(SyntaxError);
 });
 
 test("a native line that is not JSON refuses as invalid and never retries, where a reply read whole is the control", async () => {
   expect(await nativeSummary(ndjson(VALID))).toMatchObject({ items: [{ text: VALID.message.content }] });
   // The destination answered, so asking again receives the same bytes: the kind is `invalid`, not a retryable `server`.
-  await expect(nativeSummary("<html>bad gateway</html>\n")).rejects.toMatchObject({
-    kind: "invalid",
-    retryable: false,
-    message: expect.stringContaining("Ollama sent a line that is not JSON"),
-  });
+  const refusal = await refusalOf("<html>bad gateway</html>\n");
+  expect(refusal).toMatchObject({ kind: "invalid", retryable: false });
+  expect(rootCauseOf(refusal)).toBeInstanceOf(SyntaxError);
 });

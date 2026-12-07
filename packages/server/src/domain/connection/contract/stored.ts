@@ -5,6 +5,7 @@ import { userConnectionSchema } from "@orb/contracts/inference";
 import type { userConnections } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
+import { STORED_CONNECTION_UNREADABLE_MESSAGE } from "./stored-copy.ts";
 
 const CONNECTION_JSON_FIELDS = ["declared", "transport", "promptCache"] as const satisfies readonly (keyof UserConnection)[];
 type ConnectionJsonField = (typeof CONNECTION_JSON_FIELDS)[number];
@@ -27,6 +28,6 @@ export function parseStoredConnection(row: StoredConnectionRow): UserConnection 
     });
   } catch {
     // biome-ignore lint/style/useErrorCause: Raw parser errors may contain stored credential material; this public refusal intentionally excludes their cause.
-    throw new DomainOperationError(STORED_CONFIG_UNREADABLE, "The stored connection could not be read. The existing row is untouched.");
+    throw new DomainOperationError(STORED_CONFIG_UNREADABLE, STORED_CONNECTION_UNREADABLE_MESSAGE);
   }
 }

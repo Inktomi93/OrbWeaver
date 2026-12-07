@@ -5,11 +5,11 @@
 import type { ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
-const PUBLIC_ADDRESS = "93.184.215.14";
 const DRAFT_KEY = "synthetic-draft-key";
 
 const CODED_KEY_BODY = { error: { message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key" } };
@@ -34,7 +34,7 @@ async function rootAnswering(status: number, body: unknown): Promise<Awaited<Ret
     startJobs: false,
     secretBoxKey: SECRET_BOX_TEST_KEY,
     providerFetch: scripted,
-    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_ADDRESS]) },
+    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
 }
 
@@ -86,7 +86,7 @@ test.for(KEY_CHECKS)("a NanoGPT draft key whose key check answers $answer reads 
     startJobs: false,
     secretBoxKey: SECRET_BOX_TEST_KEY,
     providerFetch: scripted,
-    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_ADDRESS]) },
+    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
   const caller = await root.internalCallerFor(root.ownerId);
   const listing = await caller.connection.draftCatalogModels({ providerId: providerIdSchema.parse("nanogpt"), key: DRAFT_KEY });

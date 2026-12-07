@@ -5,12 +5,12 @@
 
 import { spawn } from "node:child_process";
 import type { ProviderDef } from "@orb/contracts/inference";
-import { PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema } from "@orb/contracts/inference";
+import { providerDefSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { DbClient } from "@orb/db";
 import { pluginProviderClaims } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb, makePluginBundle } from "@orb/testkit/node/composed";
@@ -19,11 +19,9 @@ import { vi } from "vitest";
 const ids = createSeededIds(FIXTURE_ID_CURSOR);
 
 const PLUGIN = "acme-plugin";
-const PLUGIN_PROVIDER = `${PLUGIN_PROVIDER_ID_PREFIX}${PLUGIN}/acme`;
+const PLUGIN_PROVIDER = pluginProviderId(PLUGIN, "acme");
 // The statement that reads the claims an enabled install serves: the second of the store read's two selects.
 const SERVED_READ = 'from "plugin_provider_claims" inner join "plugins"';
-// Each activation parses and installs a real bundle, which outlasts the default test budget.
-const PLUGIN_TIMEOUT_MS = 30_000;
 
 const sqlOf = (statement: string | { readonly sql: string }): string => (typeof statement === "string" ? statement : statement.sql);
 
@@ -136,8 +134,9 @@ test("a failed store read does not poison later registry publication", async () 
   expect(registry.get(admin.id, root.ownerId)).toEqual(admin);
 });
 
+// Each activation parses and installs a real bundle, which outlasts the default test budget.
 test("an activation whose publish fails releases its claim link, so the install's published provider stops being served", {
-  timeout: PLUGIN_TIMEOUT_MS,
+  tags: ["slow"],
 }, async () => {
   await using stack = new AsyncDisposableStack();
   const { root, failNext } = await rooted(stack);

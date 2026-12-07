@@ -8,6 +8,8 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
 import { vi } from "vitest";
+import { STORED_CONNECTION_UNREADABLE_MESSAGE } from "#server/domain/connection/contract/stored-copy.ts";
+import { STORED_CONFIG_UNREADABLE } from "#server/primitives/stored-config/index.ts";
 
 const STORED_CANARY = "private-connection-canary";
 const OWNER_MISMATCH_EVENT = "connection_owner_mismatch";
@@ -21,6 +23,9 @@ const CONNECTION_INPUT = {
 
 test("owned invalid shapes and malformed bytes refuse before a read-derived update can overwrite them", async ({ db, ownerCaller }) => {
   const row = await ownerCaller.connection.create(CONNECTION_INPUT);
+  // Positive control: the row reads before its bytes are damaged, so each refusal below is the damage and nothing else.
+  await expect(ownerCaller.connection.get({ connectionId: row.id })).resolves.toMatchObject({ id: row.id, label: row.label });
+  const intact = await db.get<{ transport: string | null }>(sql`select transport from user_connections where id = ${row.id}`);
   for (const raw of ['{"headers":{"authorization":42}}', "{", `{"headers":{"authorization":"${STORED_CANARY}"},"broken":`]) {
     await db.run(sql`update user_connections set transport = ${raw} where id = ${row.id}`);
     await expect(ownerCaller.connection.update({ connectionId: row.id, patch: { label: "must not land" } })).toThrowTRPCError("BAD_REQUEST");
@@ -38,12 +43,15 @@ test("owned invalid shapes and malformed bytes refuse before a read-derived upda
       refusal = error;
     }
     expect(refusal).toMatchObject({
-      message: "The stored connection could not be read. The existing row is untouched.",
-      cause: { code: "stored_config_unreadable", detail: undefined },
+      message: STORED_CONNECTION_UNREADABLE_MESSAGE,
+      cause: { code: STORED_CONFIG_UNREADABLE, detail: undefined },
     });
     expect(present(refusal).cause).not.toHaveProperty("cause");
     expect(JSON.stringify(refusal)).not.toContain(STORED_CANARY);
   }
+  // Positive control: restoring the original bytes makes the same read answer again, so the refusals were the stored bytes.
+  await db.run(sql`update user_connections set transport = ${intact.transport} where id = ${row.id}`);
+  await expect(ownerCaller.connection.get({ connectionId: row.id })).resolves.toMatchObject({ id: row.id });
   await ownerCaller.connection.remove({ connectionId: row.id });
   await expect(ownerCaller.connection.get({ connectionId: row.id })).toThrowTRPCError("BAD_REQUEST");
   expect(await db.all(sql`select id from user_connections where id = ${row.id}`)).toHaveLength(0);
