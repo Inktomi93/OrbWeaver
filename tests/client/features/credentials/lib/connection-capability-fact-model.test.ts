@@ -6,7 +6,15 @@
 import type { FactRow } from "@orb/client/lib";
 import { factRowId, grouped, tokens } from "@orb/client/lib";
 import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, RouteKey, StructuredShape } from "@orb/contracts/inference";
-import { connectionFieldsSchema, modelIdSchema, providerIdSchema, STRUCTURED_SHAPES, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  connectionFieldsSchema,
+  declaredCapabilitySchema,
+  EMBEDDING_IMAGE_ITEMS,
+  modelIdSchema,
+  providerIdSchema,
+  STRUCTURED_SHAPES,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -206,6 +214,27 @@ test("an assumed limit reads as assumed from its fact and names the source that 
   // The control: the same value a tier stated reads as no guess, so the guess came from the fact, not the number.
   const stated = rowAt(viewOf(guessed, guessed), WINDOW_ROW);
   expect(stated?.estimated).toBe(false);
+});
+
+test("an embedder whose image item form nobody states offers a row for it, and the form the user picks is a declaration the server takes", () => {
+  const embedding = { dims: 2, mrl: false, maxInputTokens: 2048, input: ["text", "image"], output: ["vector"], instructionAware: false } as const;
+  const stated = { ...embedding, input: [...embedding.input], output: ["vector" as const] satisfies ["vector"] };
+  const embedder: Capability = { kind: "embedding", embedding: stated };
+  const row = rowAt(viewOf(embedder), factRowId(["embedding", "imageItem"]));
+  expect(row).toMatchObject({ overridden: false, edit: { kind: "enum", options: EMBEDDING_IMAGE_ITEMS } });
+  if (row === undefined) {
+    throw new Error("the editor draws no image item row");
+  }
+  const declared = withDeclaredOverride(null, row, parseFactValue(row.edit, "part-array"));
+  expect(declared).toEqual({ embedding: { imageItem: "part-array" } });
+  // The write is one the stored declaration's own schema takes.
+  expect(declaredCapabilitySchema.safeParse({ kind: "embedding", ...declared }).success).toBe(true);
+  // The control: with the form declared, the row reads as the user's override.
+  const effective: Capability = { kind: "embedding", embedding: { ...stated, imageItem: "part-array" } };
+  expect(rowAt(viewOf(effective, embedder), factRowId(["embedding", "imageItem"]), { kind: "embedding", ...declared })).toMatchObject({
+    overridden: true,
+    value: "part-array",
+  });
 });
 
 // The explain walk's half of the one name is `connection-explain-model.test.ts`.

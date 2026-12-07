@@ -21,6 +21,7 @@ import type {
   StructuredShape,
 } from "@orb/contracts/inference";
 import {
+  EMBEDDING_IMAGE_ITEMS,
   embeddingCapabilitySchema,
   isGuessed,
   leafAt,
@@ -229,6 +230,16 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
     { keys: ["embedding", "maxInputTokens"], name: "max input", edit: numberEdit(embeddingCapabilitySchema.shape.maxInputTokens), format: tokens },
   ],
   input: [{ keys: ["embedding", "input"], name: "takes", edit: { kind: "list" } }],
+  // The form one image item takes is the one embedding fact a custom server states for itself: on the `embedding-items` route a
+  // model whose item form nobody states has every image embed refused.
+  imageItem: [
+    {
+      keys: ["embedding", "imageItem"],
+      name: "image item form",
+      edit: { kind: "enum", options: EMBEDDING_IMAGE_ITEMS },
+      unset: "not stated: image embeds are refused on this route",
+    },
+  ],
   // How the server is called and how a query is framed are the provider row's and the model's, never a connection's.
   maxBatchInputs: NONE,
   output: NONE,
@@ -239,7 +250,6 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
   retrievalTaskType: NONE,
   takesInputType: NONE,
   inputTypes: NONE,
-  imageItem: NONE,
 };
 
 const RERANK_ROWS: CapabilityRowTable<"rerank"> = {

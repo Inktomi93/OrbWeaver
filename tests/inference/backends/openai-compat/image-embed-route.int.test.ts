@@ -16,8 +16,12 @@ const LOCAL_URL = "http://box.local:8080/v1";
 const jsonBody = z.record(z.string(), z.unknown());
 const MODEL = "joint-embedder";
 
+function jointEmbedding(mrl: boolean): Extract<Capability, { readonly kind: "embedding" }>["embedding"] {
+  return { dims: 2, maxInputTokens: 2048, mrl, input: ["text", "image"], output: ["vector"], instructionAware: false };
+}
+
 function jointCapability(mrl: boolean): Capability {
-  return { kind: "embedding", embedding: { dims: 2, maxInputTokens: 2048, mrl, input: ["text", "image"], output: ["vector"], instructionAware: false } };
+  return { kind: "embedding", embedding: jointEmbedding(mrl) };
 }
 
 /** A server that records each embeddings POST body; a `dimensions` field is refused the way a fixed-width pooler does. */
@@ -100,5 +104,33 @@ test.for([
     );
     expect(server.bodies).toEqual(sent);
     expect(vectors).toBe(sent.length);
+  },
+);
+
+// A user's own server that takes the `embedding-items` route states the item form its model reads itself; with none stated it is
+// refused before any dial, the way a curated row without one is.
+test.for([
+  { imageItem: "part-array", sent: [{ model: MODEL, input: [[IMAGE_PART]] }], refusal: null },
+  { imageItem: "content-object", sent: [{ model: MODEL, input: [{ content: [IMAGE_PART] }] }], refusal: null },
+  { imageItem: undefined, sent: [], refusal: "invalid" },
+] as const)(
+  "a custom server on the embedding-items route with item form $imageItem sends $sent and is refused as $refusal",
+  async ({ imageItem, sent, refusal }) => {
+    const server = embeddingServer();
+    await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
+    const embedding = { ...jointEmbedding(false), ...(imageItem === undefined ? {} : { imageItem }) };
+    const connection = await wireConnection(root, {
+      task: "imageEmbed",
+      providerId: "custom-openai",
+      model: MODEL,
+      baseUrl: LOCAL_URL,
+      capability: { kind: "embedding", embedding },
+      declaredFeatures: { imageEmbedApi: "embedding-items" },
+    });
+    const { error } = await settledProviderError(() =>
+      root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input: { kind: "image", input: IMAGE_URL } }),
+    );
+    expect(error?.kind ?? null).toBe(refusal);
+    expect(server.bodies).toEqual(sent);
   },
 );

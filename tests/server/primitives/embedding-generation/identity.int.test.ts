@@ -11,6 +11,8 @@ import type { Principal } from "@orb/contracts/identity";
 import type { Capability } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
+  declaredCapabilitySchema,
+  declaredRouteKeysOf,
   EMBEDDING_FLOOR,
   embedDtypeOf,
   embedSpaceOf,
@@ -365,6 +367,61 @@ test.each(RESOLVED_ENCODERS)(
     expect(storedGenerationServes({ ...stored, connectionId: "conn_other", fingerprint: narrowed }, { connection: resolved, via: "embed", space })).toBeNull();
   },
 );
+
+// A Gemini library whose owner declared the embedder's price before the identity narrowed. The fingerprint is the one the
+// generation row held after the code before the narrowing indexed a document under this same declaration (the whole resolved
+// features hashed), never derived from the code under test. The price was the user's own then, so the built-in rows' later
+// price changes nothing about it.
+const DECLARED_GEMINI_PRICE = { inputPerMTok: 0.15, outputPerMTok: 0 };
+const GEMINI_STORED_UNDER_DECLARED_PRICE = "d59ae935ff9fd853d4822f3d10551a6e68dda411b037a84997081ee7db7d1536";
+
+// The connection a stored generation is hashed over is the one the embeddings service resolves for the owner's binding.
+async function geminiResolvedUnder(price: typeof DECLARED_GEMINI_PRICE): Promise<{
+  readonly resolved: Awaited<ReturnType<ServerTestHarness["app"]["embeddings"]["resolveGeneration"]>>["connection"];
+  readonly space: string;
+}> {
+  const refused: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
+  await using root = await createServerHarness({
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    providerFetch: refused,
+    networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "google", key: KEY });
+  const provider = root.app.runtime.providers.registry.get("google", root.ownerId);
+  if (provider === undefined) {
+    throw new Error("the production graph registers no google provider");
+  }
+  const declared = declaredCapabilitySchema.parse({
+    kind: "embedding",
+    embedding: { dims: 3072, mrl: false, input: ["text"], output: ["vector"], instructionAware: false },
+    routes: declaredRouteKeysOf(provider).map((route) => ({ route, features: { pricing: price } })),
+  });
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "google",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "gemini-embedding-001",
+    declared,
+    allowBackground: true,
+  });
+  await (await root.internalCallerFor(root.ownerId)).connection.setBinding({ task: "embed", connectionId: row.id });
+  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  return { resolved, space };
+}
+
+test("a Gemini library stored before the narrowing under a price the user declared is served, and a different price is another encoder", async () => {
+  const { resolved, space } = await geminiResolvedUnder(DECLARED_GEMINI_PRICE);
+  const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: GEMINI_STORED_UNDER_DECLARED_PRICE } as const;
+  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("whole-features");
+  // The control: the same library read under another declared price was hashed with that price, so this fingerprint is not its own.
+  const other = await geminiResolvedUnder({ ...DECLARED_GEMINI_PRICE, inputPerMTok: 0.16 });
+  expect(
+    storedGenerationServes({ ...stored, connectionId: other.resolved.connectionId }, { connection: other.resolved, via: "embed", space: other.space }),
+  ).toBeNull();
+});
 
 const SAMPLE_PRICE = { inputPerMTok: 0.02, outputPerMTok: 0 };
 

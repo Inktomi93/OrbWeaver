@@ -26,11 +26,11 @@ import {
 } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { GENERATION_REDERIVED_EVENT } from "#server/domain/embeddings/verbs/embedding-reindex-triggers.ts";
 import { executeAdmitted } from "../../../domain/workloads/funding.fixtures.ts";
 
 const CARD_INDEX = { kind: "index", params: { source: "text" } } satisfies StartWorkloadInput;
 const LOG_SCAN_LIMIT = 500;
-const REDERIVED_EVENT = "embeddings.generationRederived";
 const logRecordSchema = z.looseObject({ event: z.string().optional(), spaces: z.number().optional() });
 
 const corpusExecution = (): ReturnType<typeof createCorpusProviderExecution>["execute"] =>
@@ -103,7 +103,7 @@ const rederivedLogs = (root: ServerTestHarness): readonly z.infer<typeof logReco
   root.observability
     .logLines(LOG_SCAN_LIMIT)
     .map((line) => logRecordSchema.parse(JSON.parse(line)))
-    .filter((record) => record.event === REDERIVED_EVENT);
+    .filter((record) => record.event === GENERATION_REDERIVED_EVENT);
 
 test("a root opened over an owner whose embed target was minted under the previous identity raises the re-index", async () => {
   using held = await freshDb();

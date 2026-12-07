@@ -8,7 +8,7 @@ import type { EmbeddingReindexDeps, EmbeddingReindexTriggers } from "../contract
 
 const EMBED_REINDEX_SPAN = "embeddings.modelChangeReindex";
 /** The boot log's kind for the one-time re-index a changed generation identity causes. */
-const GENERATION_REDERIVED_EVENT = "embeddings.generationRederived";
+export const GENERATION_REDERIVED_EVENT = "embeddings.generationRederived";
 
 interface EmbedSweep {
   readonly requestId: string;
