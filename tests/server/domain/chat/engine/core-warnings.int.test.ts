@@ -138,6 +138,39 @@ test("a preset's stored sampler stays unsent and unannounced on a model without 
   expect((await h.caller.preset.get({ id: preset.id })).config.params.topK).toBe(STORED_TOP_K);
 });
 
+const PRESET_BUDGET = 1500;
+
+// D68: a control the model states none of (an effort-only model like DeepSeek's) is hidden, its stored value never reaches the
+// turn, and so no warning names it. A model that states the budget but whose route spells no field for it is told, because the
+// user could dial it there.
+test("a stored thinking budget on a model that states no budget stays off the wire and the room, and is announced where the model states one", async () => {
+  await using h = await coreHttpRoom([response, response], {
+    promptConfig: makePromptConfig({ params: { effort: "high", thinkingBudgetTokens: PRESET_BUDGET } }),
+  });
+  using subscription = new DisposableStack();
+  const events = roomEvents(h, subscription);
+  const budgetDrops = (): ChatBusEvent[] =>
+    events.filter(
+      (event) =>
+        event.type === "warning" &&
+        event.code === SETTINGS_ADJUSTED_CODE &&
+        event.adjustment === WARNING_CODE.samplingKnobDropped &&
+        event.knob === "thinkingBudgetTokens",
+    );
+
+  await bindDeclared(h, { reasoning: { mode: "effort", enabled: true, effortLevels: ["high"] } });
+  expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).aborted).toBe(false);
+  expect(budgetDrops()).toEqual([]);
+
+  await bindDeclared(h, { reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 8192 } } });
+  expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).aborted).toBe(false);
+  expect(budgetDrops()).toHaveLength(1);
+
+  for (const body of await sentBodies(h)) {
+    expect(JSON.stringify(body)).not.toContain(String(PRESET_BUDGET));
+  }
+});
+
 // The room's bus carries the closed cause of a banned-phrase drop and never a phrase: the phrases are the host's own text.
 test("a banned phrase a row cannot check reaches the room with its cause and without the phrase", async () => {
   const phrase = "her spine";

@@ -503,12 +503,15 @@ test("a feature that defines no vector space, or a price, leaves the identity wh
   expect(ids(itemsRoute, "imageEmbed")).not.toContain(ids(vllmRoute, "imageEmbed")[0]);
 });
 
-function imageLibraryOf(imageItem: EmbeddingImageItem): typeof CONNECTION & { readonly capability: Capability } {
-  return { ...CONNECTION, capability: capabilityOf({ input: ["text", "image"], imageItem }) };
+type ImageRoute = NonNullable<EndpointFeatures["imageEmbedApi"]>;
+
+function imageLibraryOf(imageItem: EmbeddingImageItem, route?: ImageRoute): typeof CONNECTION & { readonly capability: Capability } {
+  const features = route === undefined ? {} : endpointFeaturesSchema.parse({ imageEmbedApi: route });
+  return { ...CONNECTION, features, capability: capabilityOf({ input: ["text", "image"], imageItem }) };
 }
 
-function identitiesOf(imageItem: EmbeddingImageItem, via: EmbeddingTask): Record<"connection" | "vectorSpace" | "generation", string> {
-  const connection = imageLibraryOf(imageItem);
+function identitiesOf(imageItem: EmbeddingImageItem, via: EmbeddingTask, route?: ImageRoute): Record<"connection" | "vectorSpace" | "generation", string> {
+  const connection = imageLibraryOf(imageItem, route);
   return {
     connection: connectionFingerprint(connection, via),
     vectorSpace: vectorSpaceFingerprint(connection, via),
@@ -516,12 +519,15 @@ function identitiesOf(imageItem: EmbeddingImageItem, via: EmbeddingTask): Record
   };
 }
 
-test("the image item form moves an image library's identity, and a text library stays put", () => {
-  // A text embed never sends an image item, so the form leaves its identity where it was.
-  expect(identitiesOf("part-array", "embed")).toEqual(identitiesOf("content-object", "embed"));
-  // The control: the image request body is the form, so each identity the image task holds moves with it.
-  const contentObject = identitiesOf("content-object", "imageEmbed");
-  const partArray = identitiesOf("part-array", "imageEmbed");
+test("the image item form moves an embedding-items image library's identity, and a text library or a vllm-messages one stays put", () => {
+  // A text embed never sends an image item, so the form leaves its identity where it was, on either route.
+  expect(identitiesOf("part-array", "embed", "embedding-items")).toEqual(identitiesOf("content-object", "embed", "embedding-items"));
+  expect(identitiesOf("part-array", "embed", "vllm-messages")).toEqual(identitiesOf("content-object", "embed", "vllm-messages"));
+  // vLLM's messages body wraps the image in a chat turn and never carries the form, so changing it re-indexes nothing.
+  expect(identitiesOf("part-array", "imageEmbed", "vllm-messages")).toEqual(identitiesOf("content-object", "imageEmbed", "vllm-messages"));
+  // The control: the items route sends the form, so each identity the image task holds moves with it.
+  const contentObject = identitiesOf("content-object", "imageEmbed", "embedding-items");
+  const partArray = identitiesOf("part-array", "imageEmbed", "embedding-items");
   expect(partArray.connection).not.toBe(contentObject.connection);
   expect(partArray.vectorSpace).not.toBe(contentObject.vectorSpace);
   expect(partArray.generation).not.toBe(contentObject.generation);
@@ -532,23 +538,59 @@ test("the image item form moves an image library's identity, and a text library 
 // contract.
 const IMAGE_LIBRARY_STORED_BEFORE_FORM = "fe824bb31c53928592a1ab9e2d90fb86a58fa238aa535417b7604fde7742e2ef";
 
-test("an image library stored before the form joined its identity is served under either form until it is adopted, and the form pins it after", () => {
+// The fingerprint the identity minted for `imageLibraryOf("content-object", "vllm-messages")`'s image task after the form joined it
+// on every route and before it narrowed to `embedding-items`, read off that code's own `vectorSpaceFingerprint`. A library a vLLM
+// connection adopted under it is stored under the literal.
+const VLLM_IMAGE_LIBRARY_STORED_WITH_FORM = "64087659ad8aa7afa13e2f1eb1312d66fb9249083afe044da685572012d6f3ae";
+
+// The vector-space fingerprint of the same encoder as `imageLibraryOf(..., "embedding-items")` with no form stated, which is
+// what the identity held for every image library before the form joined it (it hashed no form). Read off `vectorSpaceFingerprint`
+// for a capability that carries no `imageItem`, so the form leaf cannot enter it on the old code or the new. An `embedding-items`
+// library stored under it holds the vectors of the form its connection states now, so it stays served under either form.
+const EMBEDDING_ITEMS_IMAGE_LIBRARY_STORED_BEFORE_FORM = "f5239e00adbbf2dfe7904ab83edcceacc4c87d035b1c85c2511f5606e18bb87f";
+
+test("an embedding-items image library stored before the form joined its identity is served under either form", () => {
   const space = CONNECTION.model;
+  const stored: StoredGeneration = {
+    connectionId: CONNECTION.connectionId,
+    via: "imageEmbed",
+    space,
+    fingerprint: EMBEDDING_ITEMS_IMAGE_LIBRARY_STORED_BEFORE_FORM,
+  };
   const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem): "current" | "legacy" | null =>
-    storedGenerationServes(generation, { connection: imageLibraryOf(imageItem), via: generation.via, space });
-  const stored: StoredGeneration = { connectionId: CONNECTION.connectionId, via: "imageEmbed", space, fingerprint: IMAGE_LIBRARY_STORED_BEFORE_FORM };
+    storedGenerationServes(generation, { connection: imageLibraryOf(imageItem, "embedding-items"), via: "imageEmbed", space });
   expect(served(stored, "content-object")).toBe("legacy");
   expect(served(stored, "part-array")).toBe("legacy");
+  // The control: an encoder that moved is no such library, so the legacy acceptance is the form-free identity and nothing wider.
+  const moved = { ...imageLibraryOf("content-object", "embedding-items"), baseUrl: "http://elsewhere.invalid/v1" };
+  expect(storedGenerationServes(stored, { connection: moved, via: "imageEmbed", space })).toBeNull();
+});
 
-  // The caller rewrites a legacy library to the fingerprint of the form it was read under; after that, the other form moves it.
-  const adopted = { ...stored, fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object"), "imageEmbed") };
-  expect(served(adopted, "content-object")).toBe("current");
-  expect(served(adopted, "part-array")).toBeNull();
+test("an image library stored before the form joined its identity is served under either form until it is adopted, and the form pins it after", () => {
+  const space = CONNECTION.model;
+  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem, route?: ImageRoute): "current" | "legacy" | null =>
+    storedGenerationServes(generation, { connection: imageLibraryOf(imageItem, route), via: generation.via, space });
+  const stored: StoredGeneration = { connectionId: CONNECTION.connectionId, via: "imageEmbed", space, fingerprint: IMAGE_LIBRARY_STORED_BEFORE_FORM };
+  // That connection states no route, so it sends no image and no form is in its identity: either form is the stored library.
+  expect(served(stored, "content-object")).toBe("current");
+  expect(served(stored, "part-array")).toBe("current");
+
+  // An `embedding-items` library is adopted under the fingerprint of the form it was read under; after that, the other form moves it.
+  const adopted = { ...stored, fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object", "embedding-items"), "imageEmbed") };
+  expect(served(adopted, "content-object", "embedding-items")).toBe("current");
+  expect(served(adopted, "part-array", "embedding-items")).toBeNull();
+
+  // A vLLM library adopted under the identity that held the form on every route is still its owner's, and the caller narrows it.
+  const vllm = { ...stored, fingerprint: VLLM_IMAGE_LIBRARY_STORED_WITH_FORM };
+  expect(served(vllm, "content-object", "vllm-messages")).toBe("legacy");
+  const narrowed = { ...vllm, fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object", "vllm-messages"), "imageEmbed") };
+  expect(served(narrowed, "content-object", "vllm-messages")).toBe("current");
+  expect(served(narrowed, "part-array", "vllm-messages")).toBe("current");
 
   // A text library holds no form: its stored fingerprint serves under both.
-  const text = { ...stored, via: "embed", fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object"), "embed") } as const;
-  expect(served(text, "content-object")).toBe("current");
-  expect(served(text, "part-array")).toBe("current");
+  const text = { ...stored, via: "embed", fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object", "embedding-items"), "embed") } as const;
+  expect(served(text, "content-object", "embedding-items")).toBe("current");
+  expect(served(text, "part-array", "embedding-items")).toBe("current");
 });
 
 // A NanoGPT text generation stored before the narrowing, as the code at c5033fc40b wrote it for this declaration: the row as it

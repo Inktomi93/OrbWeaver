@@ -341,11 +341,13 @@ test("LM Studio's Messages route sends a named choice as auto, and as that tool 
   expect((await messagesBodyOn(LM_STUDIO_CARRYING_NAMED, NATIVE_TOOLS, NAMED))["tool_choice"]).toEqual({ type: "tool", name: LOOKUP.name });
 });
 
-/** A named choice on a chat route follows what the server's list says it forces: KoboldCpp's states no form, so the choice
- *  goes out as `auto`, while LM Studio's MLX list states a named choice carried and it goes out as that tool. */
+/** A named choice on a chat route follows what the server's list says it forces: KoboldCpp's states no form, and LM Studio's
+ *  MLX engine forces no call, so each sends the choice as `auto`. */
 const CHAT_NAMED = [
   { server: "KoboldCpp", local: KOBOLDCPP_SERVER, model: "koboldcpp/witness", sent: "auto" },
-  { server: "LM Studio's MLX engine", local: LM_STUDIO_SERVER, model: MLX_TOOLS, sent: { type: "function", function: { name: LOOKUP.name } } },
+  { server: "LM Studio's MLX engine", local: LM_STUDIO_SERVER, model: MLX_TOOLS, sent: "auto" },
+  // The control: the same server's llama.cpp model states no such limit, so the choice is not what downgrades it.
+  { server: "LM Studio's llama.cpp engine", local: LM_STUDIO_SERVER, model: NATIVE_TOOLS, sent: { type: "function", function: { name: LOOKUP.name } } },
 ] as const;
 
 test.for(CHAT_NAMED)("$server sends a named choice on its chat route as $sent", async ({ local, model, sent }) => {
