@@ -12,7 +12,9 @@ area: client
 
 ## What
 
-`tests/client/features/credentials/components/add-connection-limits.ct.tsx` fails at line 432 on main, even with every 5068 source change reverted. Find the cause and fix the product or the case.
+`tests/client/features/credentials/components/add-connection-limits.ct.tsx` fails at line 432 on main, even with every 5068 source change reverted.
+
+Likely cause: the case's premise is stale. It asserts `output: "guessed"` for `grok-4.7` on a Custom row. The curated xai row for `grok-4.7` now states `maxTokens`, so the output resolves `reported`. Rebuild the premise on a model whose output cap is truly unstated, or derive it from a fixture model with no stated cap.
 
 ## Why
 
