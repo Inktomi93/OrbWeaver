@@ -73,7 +73,7 @@ export const metaRows = [
   // Meta's own API takes `auto` alone; the open checkpoint on vLLM is not bound by it, so this row names the hosted ids.
   {
     match: {
-      model: "(^|/)muse-spark-[0-9]",
+      model: "(^|/)muse-(spark-[0-9]|ember)",
     },
     generation: {
       tools: {
@@ -86,7 +86,40 @@ export const metaRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: 'dev.meta.ai/docs/tool-calling: \'Only "auto" (the default) is supported on both Chat Completions and the Responses API; "none", "required", and named function choices return HTTP 400\'',
+      cite: 'dev.meta.ai/docs/tool-calling: \'Only "auto" (the default) is supported on both Chat Completions and the Responses API; "none", "required", and named function choices return HTTP 400\'. docs/law/nanogpt-api-surface.md probe ng-muse-ember-required: meta/muse-ember tool_choice "required" 400 \'This model only supports tool_choice="auto"\'',
+    },
+  },
+  // Meta bounds a hosted Muse turn's output by the window alone: input plus requested output past it is a 400. A router
+  // list that states its own cap outranks this row.
+  {
+    match: {
+      model: "(^|/)muse-spark-[0-9]",
+    },
+    generation: {
+      output: {
+        maxTokens: { min: 1, max: 1_048_576 },
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "dev.meta.ai/docs/api/chat-completions: max_completion_tokens 'Model-dependent', and input plus requested output past the context window returns 400; the hosted muse-spark window is 1,048,576",
+    },
+  },
+  // Meta's pages state no number for Muse Ember; two router lists state this one.
+  {
+    match: {
+      model: "(^|/)muse-ember",
+    },
+    generation: {
+      output: {
+        maxTokens: { min: 1, max: 524_288 },
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "GET openrouter.ai/api/v1/models meta/muse-ember top_provider.max_completion_tokens 524288; GET api.literouter.com/v1/models muse-ember max_output_tokens 524288 (docs/law/model-matrix-open-families.md, Limits)",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

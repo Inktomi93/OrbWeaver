@@ -133,6 +133,7 @@ Field list from Spec `ChatRequest`. Ranges are the Spec descriptions.
 - `exclude` works on chat completions only. The Responses route ignores it and always returns reasoning items. Docs \[/guides/best-practices/reasoning-tokens]
 - Output: `message.reasoning` (string) and `message.reasoning_details[]` of `reasoning.text` (with `signature`), `reasoning.summary`, `reasoning.encrypted` and `reasoning.server_tool_call`. Streams carry `delta.reasoning_details`. Spec
 - Replay: send `reasoning_details` back unchanged on the assistant message, in the order received. Docs \[/guides/best-practices/reasoning-tokens]
+- Probe: a `reasoning` on an assistant tool-call row reaches the upstream as `reasoning_content` for Kimi K3, GLM 5.4, MiniMax M3.1 Flash, MiMo V2.6 Flash, Hy4 Flash and DeepSeek V4.1 Flash. See the `or-*-replay` lines in "Probe log".
 - Mid-conversation effort: a content-less `system` or `developer` message with `configuration_update.reasoning.effort` on chat and Messages, or a `configuration_update` input item on Responses. It keeps the cache for earlier turns. Two adjacent updates are refused. Spec, Docs \[/guides/best-practices/reasoning-tokens]
 - Each catalog row's `reasoning` object states `mandatory`, `supported_efforts` (null means every gateway value), `default_effort`, `default_enabled` and `supports_max_tokens`. `mandatory: true` refuses effort `none`. Spec `ModelReasoning`
 
@@ -355,6 +356,18 @@ Each line is one live call made with an operator inference key; values are the r
 {"request":"POST /chat/completions","model":"anthropic/claude-sonnet-4.6","provider.order":["Anthropic"],"allow_fallbacks":false,"calls":2,"provider":["Anthropic","Anthropic"],"cached_tokens":[0,5715],"cache_write_tokens":[5715,0]}
 {"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","reasoning.effort":"high","debug.echo_upstream_body":true,"status":200,"upstream.thinking.type":"adaptive","upstream.output_config.effort":"high"}
 {"request":"POST /chat/completions","model":"anthropic/claude-mythos-5","debug.echo_upstream_body":true,"status":404,"note":"every endpoint BYOK-only or tier-gated for the probe key; mythos-5.1 and mythos-5.2 the same"}
+{"dated":"2026-12-06","note":"tool-loop reasoning replay: prompt_tokens with and without padded thinking on the assistant tool-call row, about 1,500 tokens, field reasoning; debug.echo_upstream_body on"}
+{"id":"or-kimi-replay","request":"POST /chat/completions","model":"moonshotai/kimi-k3","status":200,"prompt_tokens":{"with":1758,"without":257},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-glm-replay","request":"POST /chat/completions","model":"z-ai/glm-5.4","status":200,"prompt_tokens":{"with":1684,"without":183},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-minimax-replay","request":"POST /chat/completions","model":"minimax/minimax-m3.1-flash","status":200,"prompt_tokens":{"with":1973,"without":471},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-mimo-replay","request":"POST /chat/completions","model":"xiaomi/mimo-v2.6-flash","status":200,"prompt_tokens":{"with":1624,"without":123},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-hy4-replay","request":"POST /chat/completions","model":"tencent/hy4-flash","status":200,"prompt_tokens":{"with":1723,"without":222},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-deepseek-replay","request":"POST /chat/completions","model":"deepseek/deepseek-v4.1-flash","status":200,"prompt_tokens":{"with":1854,"without":353},"upstream_assistant_fields":["content","tool_calls","reasoning_content"]}
+{"id":"or-ml4-medium","request":"POST /chat/completions","model":"mistralai/mistral-large-4-0","reasoning.effort":"medium","status":200,"upstream":"Mistral","reasoning_tokens":15}
+{"id":"or-grok47-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.7","provider.order":["xAI"],"status":200,"tool_calls":2}
+{"id":"or-grok47-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.7","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3,"upstream.parallel_tool_calls":false}
+{"id":"or-grok43-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.3","provider.order":["xAI"],"status":200,"tool_calls":2}
+{"id":"or-grok43-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.3","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3,"upstream.parallel_tool_calls":false}
 ```
 
 ## Endpoints not modelled

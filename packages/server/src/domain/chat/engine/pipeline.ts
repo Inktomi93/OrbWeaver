@@ -1633,9 +1633,16 @@ function toolDepthSignatures(
 
 /** THE IN-CHAIN CARRY (§8.8): the depth's replayable thinking when the resolved rung is above `off`, else
  *  nothing. The parts are always PRODUCED (the wire records what the model emitted); this is the one place
- *  that decides whether they ride back, so `off` is a real "the model does not see its prior thinking". */
+ *  that decides whether they ride back, so `off` is a real "the model does not see its prior thinking".
+ *  A compatible route streams bare thinking text, which the drain keeps no part for because it carries no
+ *  provenance; the carry is above `off` only where the model takes text back, so that text rides as one part. */
 function carriedReasoning(economics: TurnEconomics | null, carry: CarryReasoning): readonly ChatReasoningPart[] {
-  return carry === "off" ? [] : (economics?.reasoningParts ?? []);
+  if (carry === "off" || economics === null) {
+    return [];
+  }
+  const parts = economics.reasoningParts ?? [];
+  const text = economics.reasoning ?? "";
+  return parts.length === 0 && text !== "" ? [{ type: "reasoning", text }] : parts;
 }
 
 /** The earlier leg's citations shifted into the concatenated reply's frame: every span is an offset into the leg

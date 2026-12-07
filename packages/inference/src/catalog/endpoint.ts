@@ -1285,12 +1285,13 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
  *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
  *  kind instead of failing the read. `capabilities` names `tool_use` on a model whose template LM Studio parses tool
- *  calls from; a build before 0.3.16 sends no such field. */
+ *  calls from; a build before 0.3.16 sends no such field. `compatibility_type` names the engine that runs the model. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
       id: z.string(),
       type: z.string().optional(),
+      compatibility_type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
       loaded_context_length: z.number().int().positive().nullable().optional(),
       capabilities: STATED_NAMES,
@@ -1301,6 +1302,12 @@ type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
 
 /** The `capabilities` member that says LM Studio parses this model's tool calls natively. */
 const LM_STUDIO_TOOL_USE = "tool_use";
+/** The `compatibility_type` of a model the MLX engine runs. */
+const LM_STUDIO_MLX = "mlx";
+/** LM Studio's API changelog (0.3.15): `tool_choice` takes `none`, `auto` and `required`, and `required` holds on the
+ *  llama.cpp engine only. A model on the MLX engine is not forced, so `required` is stated as not carried; the other
+ *  forms state nothing here. */
+const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: true, none: true, parallel: true } as const;
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
@@ -1328,6 +1335,7 @@ function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   }
   const kind = lmStudioKind(info.type);
   return {
+    ...(info.compatibility_type === LM_STUDIO_MLX ? { toolChoice: LM_STUDIO_MLX_TOOL_CHOICE } : {}),
     contextLength: info.loaded_context_length ?? null,
     contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),
