@@ -3,6 +3,7 @@
 // The OpenAI row's route facts from the model matrix (`docs/law/model-matrix-openai.md`), each driven through the real
 // resolver and executor on an `auto` connection: which endpoint a turn reaches and what its body carries. The other
 // endpoint is unscripted, so a turn sent there fails the case.
+// Model ids: the GPT-5 roster is the set the matrix lists as taking tools only at effort none on Chat; GPT-6.2 astra is the current id that takes none on Chat.
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -101,13 +102,13 @@ test("the control: the same tool turn at effort none, pinned to Chat, carries it
   expect({ effort: body["reasoning_effort"], tools: toolNames(body) }).toEqual({ effort: "none", tools: [LOOKUP.name] });
 });
 
-test("gpt-6-astra carries a tool turn on Responses, because its Chat route offers no tools", async () => {
-  const body = await sentTo("responses", { model: "gpt-6-astra", tools: true });
+test("gpt-6.2-astra carries a tool turn on Responses, because its Chat route offers no tools", async () => {
+  const body = await sentTo("responses", { model: "gpt-6.2-astra", tools: true });
   expect(toolNames(body)).toEqual([LOOKUP.name]);
 });
 
-test("gpt-6-astra pinned to Chat sends the turn without its tools", async () => {
-  const body = await sentTo("chat-completions", { model: "gpt-6-astra", tools: true, api: "chat-completions" });
+test("gpt-6.2-astra pinned to Chat sends the turn without its tools", async () => {
+  const body = await sentTo("chat-completions", { model: "gpt-6.2-astra", tools: true, api: "chat-completions" });
   expect(toolNames(body)).toEqual([]);
 });
 

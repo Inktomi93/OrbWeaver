@@ -552,7 +552,7 @@ async function placement(model: string, strict: boolean): Promise<JsonValue> {
 }
 
 test("a real mid-conversation-system model retains depth-two and below-history system rows in place", async () => {
-  const input = await placement("claude-opus-5", false);
+  const input = await placement("claude-opus-5-5", false);
   const rows = inputMessages(input);
   const texts = rows.map(messageText);
   expect(inputSystem(input)).toContain(PER_TURN_NOTE);
@@ -571,8 +571,9 @@ test("a real mid-conversation-system model retains depth-two and below-history s
 
 test("a real older model and strict preset fold the same system rows into user text at their authored position", async () => {
   for (const [model, strict] of [
+    // Haiku 4.5 stays: the case is the model that 400s any system row inside `messages`.
     ["claude-haiku-4-5", false],
-    ["claude-opus-5", true],
+    ["claude-opus-5-5", true],
   ] as const) {
     const input = await placement(model, strict);
     const rows = inputMessages(input);

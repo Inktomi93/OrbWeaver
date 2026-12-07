@@ -8,7 +8,7 @@ import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot } from "../../roles/runtime.fixtures.ts";
 
-const MODEL = "qwen2.5:0.5b";
+const MODEL = "qwen3.8:27b";
 const REPLY = "A real native answer.";
 const VALID_LINE = `${JSON.stringify({ model: MODEL, message: { role: "assistant", content: REPLY }, done: true })}\n`;
 const NOT_JSON_LINE = "<html>bad gateway</html>\n";

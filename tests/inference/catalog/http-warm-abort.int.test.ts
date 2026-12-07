@@ -103,7 +103,7 @@ test("the last waiter's abort ends a server's model-list warm", async () => {
     providerId: "deepseek",
     credentialId: credential.id,
     baseUrl: null,
-    model: "deepseek-chat",
+    model: "deepseek-flash",
   });
   const request = await abortOnlyWaiter(warm, root, row.id);
   await expect.poll(() => request.aborted).toBe(true);
@@ -145,7 +145,7 @@ test("a server's model-list warm is one request for two callers, and runs until 
   await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
-  const row = await root.services.connection.create({ principal, providerId: "deepseek", credentialId: credential.id, baseUrl: null, model: "deepseek-chat" });
+  const row = await root.services.connection.create({ principal, providerId: "deepseek", credentialId: credential.id, baseUrl: null, model: "deepseek-flash" });
   const { afterFirst, request } = await abortEachOfTwo(warm, root, row.id);
   expect(afterFirst).toBe(false);
   await expect.poll(() => request.aborted).toBe(true);

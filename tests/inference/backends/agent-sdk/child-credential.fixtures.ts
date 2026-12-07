@@ -58,7 +58,7 @@ const FINISHED_TURN_FRAMES = [
     modelUsage: {},
   },
 ];
-const MODELS = [{ value: MODEL, resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "the default", supportsEffort: false }];
+const MODELS = [{ value: MODEL, resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet", description: "the default", supportsEffort: false }];
 // The runtime's per-owner directories under `USER_RUNTIME_DIR`, spelled as the outcome: the subscription keeps one, and
 // every API key keeps its own under the second.
 const SUBSCRIPTION_DIR = "claude";

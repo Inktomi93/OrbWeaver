@@ -127,7 +127,7 @@ test("an axis the frame does not carry stays absent: reasoning folds null, the c
 test("an OpenRouter turn sends neither deprecated usage switch, and the streamed turn still reports its usage", async () => {
   // OpenRouter documents `usage: { include: true }` and `stream_options: { include_usage: true }` as deprecated with no
   // effect on Chat Completions: usage rides every response (https://openrouter.ai/docs/cookbook/administration/usage-accounting).
-  const { turn, sent } = await sendRecorded({ providerId: providerIdSchema.parse("openrouter"), model: "openai/gpt-4o-mini" }, { prompt: 120, completion: 9 });
+  const { turn, sent } = await sendRecorded({ providerId: providerIdSchema.parse("openrouter"), model: "openai/gpt-6-luna" }, { prompt: 120, completion: 9 });
   expect(sent.body["stream"]).toBe(true);
   expect(sent.body).not.toHaveProperty("usage");
   expect(sent.body).not.toHaveProperty("stream_options");

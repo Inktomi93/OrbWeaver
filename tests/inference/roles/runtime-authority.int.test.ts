@@ -46,7 +46,7 @@ test("a real owned HTTP connection executes, then current funding consent refuse
 test("a saved subscription credential reaches native Query and a current revocation refuses before another physical spawn", async () => {
   await using edge = physicalSdkScenario({
     frames: [
-      { type: "system", subtype: "init", apiKeySource: "none", model: "claude-opus-5" },
+      { type: "system", subtype: "init", apiKeySource: "none", model: "claude-opus-5-5" },
       { type: "assistant", message: { content: [{ type: "text", text: "summary" }], ["stop_reason"]: "end_turn" } },
       {
         type: "result",
@@ -66,7 +66,7 @@ test("a saved subscription credential reaches native Query and a current revocat
   await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn });
   const connection = await runtimeConnection(root, "summarize", {
     providerId: "claude-sub",
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     baseUrl: null,
     key: RUNTIME_TOKEN,
     allowBackground: true,

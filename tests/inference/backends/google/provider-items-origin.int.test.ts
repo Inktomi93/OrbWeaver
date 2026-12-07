@@ -43,11 +43,11 @@ async function geminiTurn(
   const gemini = await wireConnection(root, {
     task: "chat",
     providerId: "google",
-    model: "gemini-3-flash",
+    model: "gemini-3.8-flash",
     capability: generationCapability(),
     declaredFeatures,
   });
-  const claude = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
+  const claude = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
   const stored = items({ google: routeOriginOf(gemini.route), anthropic: routeOriginOf(claude.route) });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,

@@ -6,6 +6,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 // @subject packages/inference/src/catalog/endpoint.ts
+// Model ids: the ids and route statuses are LiteRouter's recorded list (docs/law/literouter-api-surface.md, Probe log), so the earlier Haiku, GPT-4o mini and Gemini 3.1 ids stay as the list names them.
 import type { ChatApi, ProviderId, RequirementClause } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, catalogWire, providerIdSchema, providerWire } from "@orb/contracts/inference";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";

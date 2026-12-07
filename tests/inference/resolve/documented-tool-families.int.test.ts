@@ -9,6 +9,7 @@
 // @subject packages/inference/src/capability/sources/curated/meta.ts
 // @subject packages/inference/src/capability/sources/curated/open-weights.ts
 // @subject packages/inference/src/catalog/endpoint.ts
+// Model ids: each row is the vendor's documented tool behaviour for one named generation (grok-4.3, kimi-k2.6, glm-4.x and 5.1, Llama 3.1), so earlier ids stay beside the current ones.
 
 import type { DeclaredCapability, GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";

@@ -18,8 +18,8 @@ import {
 import { anthropicTextReply, messageEnd, messageStart } from "@orb/testkit/node/helpers";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 
-const ANTHROPIC_MODEL = modelIdSchema.parse("claude-fable-5-1");
-const GOOGLE_MODEL = modelIdSchema.parse("gemini-3-flash");
+const ANTHROPIC_MODEL = modelIdSchema.parse("claude-fable-5-2");
+const GOOGLE_MODEL = modelIdSchema.parse("gemini-3.8-flash");
 const GOOGLE_STREAM_PATH = ":streamGenerateContent";
 
 interface Wire {

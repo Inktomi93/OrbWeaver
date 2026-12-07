@@ -2,6 +2,7 @@
 // A capability cell's model pattern is read against the model key, through the real resolve: a dated snapshot reads
 // its generation's cells with no date in any row, and a dashed spelling reads the dotted cell. The key never becomes
 // the id a request sends or the embedding space tag, so a fold can never move a vector space (decision 7).
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";

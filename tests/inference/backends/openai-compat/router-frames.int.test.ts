@@ -20,7 +20,7 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../../r
 
 const ROUTER: ProviderId = providerIdSchema.parse("openrouter");
 const COMPATIBLE: ProviderId = providerIdSchema.parse("custom-openai");
-const MODEL = "anthropic/claude-sonnet-5";
+const MODEL = "anthropic/claude-sonnet-5.5";
 const EVENT_STREAM = { "content-type": "text/event-stream" };
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 const CONTINUE_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Continue." }] };

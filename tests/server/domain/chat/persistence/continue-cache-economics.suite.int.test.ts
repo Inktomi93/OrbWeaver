@@ -55,7 +55,7 @@ function nativeCacheReply(physicalIndex: number, kind: (typeof CACHE_KINDS)[numb
     ...cost,
   };
   return new Response(
-    `data: ${JSON.stringify({ id: source, model: "openai/gpt-4.1-mini", choices: [{ index: 0, delta: { content }, ["finish_reason"]: "stop" }], usage })}\n\ndata: [DONE]\n\n`,
+    `data: ${JSON.stringify({ id: source, model: "openai/gpt-6-luna", choices: [{ index: 0, delta: { content }, ["finish_reason"]: "stop" }], usage })}\n\ndata: [DONE]\n\n`,
     { headers },
   );
 }
@@ -67,7 +67,7 @@ function responsesStream(
   usage: { readonly input: number; readonly output: number; readonly cost: { readonly cost?: number } },
 ): string {
   const frame = (type: string, payload: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
-  const response = { id, ["created_at"]: 0, model: "openai/gpt-4.1-mini" };
+  const response = { id, ["created_at"]: 0, model: "openai/gpt-6-luna" };
   return [
     frame("response.created", { response }),
     frame("response.output_item.added", { ["output_index"]: 0, item: { type: "message", id: "msg-cache" } }),
@@ -145,7 +145,7 @@ async function cacheRoom(
     providerId: "openrouter",
     credentialId: credential.id,
     baseUrl: null,
-    model: "openai/gpt-4.1-mini",
+    model: "openai/gpt-6-luna",
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const lifetime = construction.move();

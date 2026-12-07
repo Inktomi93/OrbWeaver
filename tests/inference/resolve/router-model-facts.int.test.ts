@@ -11,6 +11,7 @@
 // @subject packages/inference/src/capability/sources/measured/literouter.ts
 // @subject packages/inference/src/capability/sources/advertised/openai-compat.ts
 // @subject packages/inference/src/catalog/endpoint.ts
+// Model ids: each row is the router's own listing for one named model where the list and the author disagree, so the earlier ids (gemini-2.5-flash, qwen3.5-plus, kimi-k2.7-code) stay beside the current ones.
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";

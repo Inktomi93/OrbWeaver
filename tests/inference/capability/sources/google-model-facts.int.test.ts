@@ -3,6 +3,7 @@
 // which sampler knobs a model honours, on a held connection and on one whose model list was read.
 // @subject packages/inference/src/capability/sources/curated/google.ts
 // @subject packages/inference/src/capability/sources/advertised/google.ts
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";

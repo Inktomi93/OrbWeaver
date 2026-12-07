@@ -2,6 +2,7 @@
 // The direct Anthropic row reads its model facts from the Models API: an id no curated row names resolves the window,
 // output ceiling and thinking its listed row states, and the list's retirement date reaches the model's list row. A
 // curated mode the listed types also spell stands, because the list cannot tell an always-on dial from one off until asked.
+// Model ids: claude-opus-4-6 is the generation whose listed thinking types the case reads, and claude-opus-4-5-20251101 is the listed deprecation; both stay beside the current ids.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

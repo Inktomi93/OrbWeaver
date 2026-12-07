@@ -13,7 +13,7 @@ import { openAiResponsesServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 
 const PROVIDER = "openai";
-const MODEL = modelIdSchema.parse("gpt-5.1");
+const MODEL = modelIdSchema.parse("gpt-6-luna");
 const SEALED = "enc-oath-item-sealed-by-the-vendor";
 const inputItems = z.array(z.looseObject({ type: z.string().optional(), id: z.string().optional(), ["encrypted_content"]: z.string().optional() }));
 

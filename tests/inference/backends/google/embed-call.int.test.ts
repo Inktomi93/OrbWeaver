@@ -5,6 +5,7 @@
 // typed file URI. An input past the model's window is cut and logged. An answer with too few vectors, or one the
 // wrong width, is refused rather than stored in the wrong place or the wrong space. Entry: the executor's `embed` and
 // `imageEmbed`, Google's host scripted.
+// Model ids: gemini-embedding-001 stays beside gemini-embedding-2, because the two answer with different usage and width and the case reads both.
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";

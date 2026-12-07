@@ -69,7 +69,7 @@ async function probeGoogle(answer: typeof fetch): ReturnType<ServerTestHarness["
     providerId: "google",
     credentialId: key.id,
     baseUrl: null,
-    model: "gemini-embedding-001",
+    model: "gemini-embedding-2",
     declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   return await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });

@@ -4,6 +4,7 @@
 // count and the field that could not be read. A speech model, which the list names with a chat model's method, lists
 // with the audio output its curated row states. A family whose curated row says no task this app sends serves it is left
 // off the list and named on the warn line; a family recorded as chat stays.
+// Model ids: the rows are Google's recorded list, which names retired ids beside served ones (gemini-2.5-*, gemini-4-argon), so the list reader's skip and drop paths meet the ids the vendor lists.
 import type { CatalogUnlisted, ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";

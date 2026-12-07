@@ -325,6 +325,7 @@ export function chatCapability(overrides: Partial<GenerationCapability> = {}): C
 }
 
 export function modelForWire(wire: Wire): string {
+  // Opus 4.5 stays: the walk needs a Claude row that carries every sampler beside a thinking budget; Opus 5.5 states only stop.
   return wire === "anthropic-messages" ? "claude-opus-4-5-20251101" : "conformance-model-1";
 }
 

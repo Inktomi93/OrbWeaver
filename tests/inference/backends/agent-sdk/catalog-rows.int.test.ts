@@ -9,7 +9,7 @@ import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { createServerHarness } from "../../roles/runtime.fixtures.ts";
 
-const READABLE = { value: "sonnet", resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "the default", supportsEffort: false };
+const READABLE = { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet", description: "the default", supportsEffort: false };
 // An effort level outside the vocabulary: the one field a runtime version can send that the schema refuses.
 const UNREADABLE = {
   value: "odd",

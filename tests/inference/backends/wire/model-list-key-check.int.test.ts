@@ -20,7 +20,7 @@ const GOOGLE_KEY_INVALID = {
 };
 
 type Backend = "anthropic" | "google";
-const MODELS: Readonly<Record<Backend, string>> = { anthropic: "claude-opus-5", google: "gemini-3-pro" };
+const MODELS: Readonly<Record<Backend, string>> = { anthropic: "claude-opus-5-5", google: "gemini-3.8-flash" };
 
 const CASES: readonly {
   readonly providerId: Backend;

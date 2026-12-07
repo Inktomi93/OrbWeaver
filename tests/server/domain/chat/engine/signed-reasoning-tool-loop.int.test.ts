@@ -24,7 +24,7 @@ const CALL_ID = "toolu_ledger_1";
 
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
-const GEMINI = "gemini-3-flash";
+const GEMINI = "gemini-3.8-flash";
 const SONNET = "claude-sonnet-5-5";
 
 /** Whether step one's thinking streamed with its own signature. */

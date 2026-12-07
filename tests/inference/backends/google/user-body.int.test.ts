@@ -30,7 +30,7 @@ test("an unmodelled extras key reaches the Gemini body, a modelled one rides the
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "google",
-    model: "gemini-3-flash",
+    model: "gemini-3.8-flash",
     capability: generationCapability(),
     extras: { labels, audioTimestamp: true, model: "other-model" },
   });
@@ -72,7 +72,7 @@ test("an unmodelled extras key reaches the Gemini embed body too, beside the SDK
   const connection = await wireConnection(root, {
     task: "embed",
     providerId: "google",
-    model: "gemini-embedding-001",
+    model: "gemini-embedding-2",
     capability: embedding,
     extras: { labels },
   });

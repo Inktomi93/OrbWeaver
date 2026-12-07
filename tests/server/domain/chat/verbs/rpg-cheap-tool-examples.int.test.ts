@@ -144,7 +144,7 @@ test("only a route that states the tool-examples slot sends the state tool examp
       credentialId: credential.id,
       baseUrl: null,
       allowBackground: true,
-      model: modelIdSchema.parse("claude-sonnet-4-5"),
+      model: modelIdSchema.parse("claude-sonnet-5-5"),
       declared: declaredCapabilitySchema.parse({
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, requiredChoice: false, silencesProse: false } },

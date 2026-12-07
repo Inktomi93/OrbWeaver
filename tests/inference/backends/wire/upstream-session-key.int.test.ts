@@ -25,7 +25,7 @@ async function bodyOf(entry: {
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
-    model: "openai/gpt-5",
+    model: "openai/gpt-6-luna",
     api: "chat-completions",
     capability: generationCapability(),
     ...(entry.extras === undefined ? {} : { extras: entry.extras }),

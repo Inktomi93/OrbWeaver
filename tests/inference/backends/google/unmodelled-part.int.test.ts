@@ -30,7 +30,7 @@ test("a turn that ends with no content after an unread part is refused naming th
   expect(failure.kind).toBe("invalid");
   expect(failure.retryable).toBe(false);
   expect(failure.message).toMatch(
-    /google chat \(gemini-3-flash\): the stream ended with no content after the content part "futureContentKind" arrived on the google google-generative-ai route/u,
+    /google chat \(gemini-3.8-flash\): the stream ended with no content after the content part "futureContentKind" arrived on the google google-generative-ai route/u,
   );
 });
 

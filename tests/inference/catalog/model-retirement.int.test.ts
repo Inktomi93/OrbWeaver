@@ -2,6 +2,7 @@
 // A model list that announces a shutdown carries it into the catalog entry the picker reads: OpenAI's `shutdown_date`,
 // OpenRouter's `expiration_date`, NanoGPT's `retirement_date` and `successor`, each folded into one `retirement`. A
 // row that announces none, or whose date is not a real day, still lists with no retirement.
+// Model ids: gpt-5-mini and gpt-5-nano stand for the models a vendor list announces a shutdown for, with gpt-6.1-terra and gpt-6-luna as the models that stay.
 import type { ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDialect } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";

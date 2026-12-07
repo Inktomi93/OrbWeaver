@@ -12,7 +12,7 @@ test("a stored declaration the parse refuses is unreadable, a lifted shape inclu
     providerId: providerIdSchema.parse("openrouter"),
     credentialId: null,
     baseUrl: null,
-    model: modelIdSchema.parse("openai/gpt-4o-mini"),
+    model: modelIdSchema.parse("openai/gpt-6-luna"),
   });
   // The control: a current declaration reads back as written.
   const current = { kind: "generation", server: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } } };
@@ -39,7 +39,7 @@ test("a stored boolean modality estimate reads as unset instead of failing the r
     providerId: providerIdSchema.parse("openrouter"),
     credentialId: null,
     baseUrl: null,
-    model: modelIdSchema.parse("openai/gpt-4o-mini"),
+    model: modelIdSchema.parse("openai/gpt-6-luna"),
   });
   // Another build stored the old whole-set boolean; the members it named are still readable beside it.
   const declaration = JSON.stringify({ kind: "generation", generation: { input: ["text", "image"], modalitiesEstimated: true } });

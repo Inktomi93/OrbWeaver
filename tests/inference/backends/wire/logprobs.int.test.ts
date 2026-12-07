@@ -198,7 +198,7 @@ test("a Gemini route that states logprobs sends responseLogprobs with the depth 
   // Every Gemini model the shipped rows know refuses logprobs, so the connection states them, as a user's own would.
   const route: Route = {
     providerId: GOOGLE,
-    model: "gemini-2.5-flash",
+    model: "gemini-3.8-flash",
     api: "google-generative-ai",
     capability: generationCapability({ logprobs: { maxDepth: 20 } }),
   };
@@ -211,7 +211,11 @@ test("a Gemini route that states logprobs sends responseLogprobs with the depth 
 // The funnel's own refusal, driven at the executor. In the product a one-route NanoGPT connection never reaches it: the
 // preset value is removed before the turn (D68), and the editor omits the row, so no NanoGPT user sees this drop.
 test("a route that states no logprobs gets no ask, and the funnel names the dropped setting", async () => {
-  const { body, turn } = await sentTurn({ providerId: NANOGPT, model: "deepseek-chat", api: "chat-completions" }, { logprobs: DEPTH }, UNSCORED_CHAT);
+  const { body, turn } = await sentTurn(
+    { providerId: NANOGPT, model: "deepseek/deepseek-v4.1-flash", api: "chat-completions" },
+    { logprobs: DEPTH },
+    UNSCORED_CHAT,
+  );
   expect(body).not.toHaveProperty("logprobs");
   expect(body).not.toHaveProperty("top_logprobs");
   expect(logprobDrops(turn)).toHaveLength(1);
@@ -223,7 +227,7 @@ test("a route that states no logprobs gets no ask, and the funnel names the drop
   expect(logprobDrops(control.turn)).toEqual([]);
 });
 
-const OPENAI_REASONING: Route = { providerId: OPENAI, model: "gpt-5.4-mini", api: "chat-completions" };
+const OPENAI_REASONING: Route = { providerId: OPENAI, model: "gpt-6-luna", api: "chat-completions" };
 
 test("an OpenAI model that scores tokens only with reasoning off refuses the ask on a reasoning turn and takes it at effort none", async () => {
   const reasoning = await sentTurn(OPENAI_REASONING, { logprobs: DEPTH, effort: "low" }, UNSCORED_CHAT);

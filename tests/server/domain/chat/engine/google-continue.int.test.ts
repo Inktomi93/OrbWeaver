@@ -24,6 +24,7 @@ interface Route {
   readonly tailRole: "model" | "user";
 }
 
+// Gemini 3.1 Flash-Lite stays: it is the id that continues a model-row tail; Gemini 3.5 Flash-Lite and Gemini 4 refuse one.
 const ROUTES: readonly Route[] = [
   { model: "gemini-3.1-flash-lite", tailRole: "model" },
   { model: "gemini-4-hydrogen", tailRole: "user" },

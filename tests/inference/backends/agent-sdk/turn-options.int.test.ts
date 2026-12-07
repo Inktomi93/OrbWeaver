@@ -42,7 +42,7 @@ const UNLIFTABLE: ChatTool = {
 const REPORT_FORMAT: ResponseFormat = { name: "report", schema: projectJsonSchema(z.object({ mood: z.string() })) };
 
 // A model whose capability row takes structured output, so a structured request is planned instead of refused.
-const STRUCTURED_MODEL = "claude-opus-4-5-20251101";
+const STRUCTURED_MODEL = "claude-opus-5-5";
 
 const idle = (): Promise<ChatToolExecution> => Promise.resolve({ text: "", isError: false });
 const offerOf = (

@@ -2,6 +2,7 @@
 // A Google image request sends its source image and reference pictures as input parts, names the output size as an
 // `imageSize` tier beside the aspect ratio when the model takes one, and a second turn that edits the first turn's
 // picture sends that picture back as its input. The provider's HTTP edge is scripted; no call leaves the process.
+// Model ids: gemini-2.5-flash-image stays as the legacy control that an edit chain must still take.
 import { Buffer } from "node:buffer";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";

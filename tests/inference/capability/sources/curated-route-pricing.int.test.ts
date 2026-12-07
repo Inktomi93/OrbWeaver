@@ -6,6 +6,7 @@
 // platform.claude.com/docs/en/about-claude/pricing (Claude Haiku 5.5 above 100,000).
 // A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
 // and a turn on it records an estimated cost from them.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import { ratesFor } from "@orb/contracts/inference";
 import { createFrozenClock, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

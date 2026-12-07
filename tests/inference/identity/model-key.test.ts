@@ -3,6 +3,7 @@
 // leave alone has one, and the distinct pairs are the valuable half: a free serving, a preview and a sized id that
 // looks like a version must never share a key with the model beside them. The generated half is
 // `model-key-properties.test.ts`.
+// Model ids: the cases fold dated, dashed and router spellings of real ids, so the retired and earlier-generation ids are the inputs the fold reads.
 import { expect, test } from "@orb/testkit/node";
 import { findModel, findSiblingModel, modelKeyOf, sameModel } from "#inference/identity/model-key.ts";
 

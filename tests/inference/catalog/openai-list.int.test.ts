@@ -2,6 +2,7 @@
 // OpenAI's model list names realtime, live, transcription, speech and moderation ids beside its chat models. None serves
 // a turn this app sends on a chat route, so the list leaves each off and names why on the warn line, and a chat model
 // and an audio chat model stay. A `-pro` id lists, and resolves to the row's Responses route, the one it answers on.
+// Model ids: the realtime, live, audio and -pro ids are the vendor list's own non-chat entries; a chat id stands for a model that stays listed.
 import type { CatalogUnlisted, RouteKey } from "@orb/contracts/inference";
 import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";

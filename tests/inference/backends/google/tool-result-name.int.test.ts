@@ -25,7 +25,7 @@ test("a tool result whose call is outside the history reaches Gemini under its o
       return new Response(`data: ${JSON.stringify(REPLY_FRAME)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
   });
-  const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3-flash", capability: generationCapability() });
+  const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3.8-flash", capability: generationCapability() });
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [textPart("Is it raining?")] },
     toolResultRow({ toolCallId: toolCallIdSchema.parse("call-outside"), name: TOOL_NAME, result: "dry", isError: false }),

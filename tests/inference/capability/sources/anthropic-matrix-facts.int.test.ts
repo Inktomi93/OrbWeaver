@@ -2,6 +2,7 @@
 // Claude facts the model matrix measured (docs/law/model-matrix-anthropic.md): a forced choice OpenRouter's Anthropic
 // upstream serves for Haiku 5.5 over the list's refusal, PDF input on the direct Messages wire and nowhere else,
 // Mythos Preview's own limits, and the stop list the Mythos models take.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";

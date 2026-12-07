@@ -14,7 +14,7 @@ import { z } from "zod";
 import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const MODEL = "gemini-3-flash";
+const MODEL = "gemini-3.8-flash";
 const PICTURE = "data:image/png;base64,aGk=";
 const TEXT_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "Done." }] }, finishReason: "STOP" }] };
 

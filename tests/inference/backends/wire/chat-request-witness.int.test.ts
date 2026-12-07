@@ -249,7 +249,7 @@ const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[
       declaredFeatures: { antislop: true, prefill: "prefix-flag" },
       capability: OPENAI_BREAKPOINTS,
       history: HOSTED_HISTORY,
-      replayRow: { providerId: "openrouter", model: "anthropic/claude-sonnet-4.5" },
+      replayRow: { providerId: "openrouter", model: "anthropic/claude-sonnet-5.5" },
     },
     responses: {
       ...hosted("openai-compat", "responses", OPENAI_BREAKPOINTS),

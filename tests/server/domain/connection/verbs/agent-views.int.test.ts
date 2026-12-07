@@ -64,14 +64,18 @@ test("a draft is judged by the create door's own rules, and a refusal names the 
     root.services.connection.checkDraft({ principal, draft });
 
   // A hosted row fixes its own server: the card shows that server, and the key is required.
-  const hosted = await check({ providerId: "openai", baseUrl: null, model: "gpt-4.1" });
+  const hosted = await check({ providerId: "openai", baseUrl: null, model: "gpt-6-luna" });
   expect(hosted).toMatchObject({ admitted: true, keyNeed: "required" });
   expect(hosted.admitted && hosted.endpoint).toMatch(/^https:\/\/api\.openai\.com/u);
 
   // Each rule the create door refuses by a code: the check answers the door's own words for the same draft.
   const refusals = [
     { rule: "an unknown provider", draft: { providerId: "no-such-provider", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.providerUnknown },
-    { rule: "a base URL on a fixed endpoint", draft: { providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-4.1" }, code: CONNECTION_OP_CODES.baseUrlShape },
+    {
+      rule: "a base URL on a fixed endpoint",
+      draft: { providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-6-luna" },
+      code: CONNECTION_OP_CODES.baseUrlShape,
+    },
     { rule: "no base URL on the user's own server", draft: { providerId: "custom-openai", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.baseUrlShape },
   ];
   for (const { rule, draft, code } of refusals) {

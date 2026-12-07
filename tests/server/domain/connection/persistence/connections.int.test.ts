@@ -18,7 +18,7 @@ const CONNECTION_INPUT = {
   providerId: providerIdSchema.parse("openrouter"),
   credentialId: null,
   baseUrl: null,
-  model: modelIdSchema.parse("openai/gpt-4o-mini"),
+  model: modelIdSchema.parse("openai/gpt-6-luna"),
 };
 
 test("owned invalid shapes and malformed bytes refuse before a read-derived update can overwrite them", async ({ db, ownerCaller }) => {

@@ -84,8 +84,8 @@ test("a status field on an error the SDK did not throw is not a provider's statu
 const OPENROUTER_MODERATION = {
   error: {
     code: 403,
-    message: 'openai/gpt-5 requires moderation on OpenRouter. Your input was flagged for "violence".',
-    metadata: { reasons: ["violence"], ["flagged_input"]: "a duel at dawn", ["provider_name"]: "OpenAI", ["model_slug"]: "openai/gpt-5" },
+    message: 'openai/gpt-6-luna requires moderation on OpenRouter. Your input was flagged for "violence".',
+    metadata: { reasons: ["violence"], ["flagged_input"]: "a duel at dawn", ["provider_name"]: "OpenAI", ["model_slug"]: "openai/gpt-6-luna" },
   },
 };
 /** A plain credential 403: no moderation reasons, so the status is a verdict on the key. */

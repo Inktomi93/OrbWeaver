@@ -113,7 +113,7 @@ const SECOND_ROUTES = {
     reply: () => routerSse([{ role: "assistant", content: SECOND_ANSWER }]),
     read: onRouter,
   },
-  google: { provider: providerIdSchema.parse("google"), model: "gemini-3-flash", reply: () => geminiSse(SECOND_ANSWER), read: onGemini },
+  google: { provider: providerIdSchema.parse("google"), model: "gemini-3.8-flash", reply: () => geminiSse(SECOND_ANSWER), read: onGemini },
 } as const satisfies Readonly<Record<string, SecondRoute>>;
 
 function list(url: URL): unknown {

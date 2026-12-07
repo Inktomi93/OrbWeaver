@@ -32,10 +32,10 @@ test("a curated null clears the tools block for the model it names and no other"
     return { tools: generation.tools, structured: generation.output.structured === undefined ? undefined : [...generation.output.structured] };
   };
 
-  const kept = await capabilityOf("gpt-4.1");
+  const kept = await capabilityOf("gpt-6-luna");
   expect(kept.tools).toMatchObject({ parallel: true });
 
-  const cleared = await capabilityOf("gpt-6.1-sol");
+  const cleared = await capabilityOf("gpt-6.2-sol");
   expect(cleared.tools).toBeUndefined();
   expect(cleared.structured).toEqual(["schema"]);
 });

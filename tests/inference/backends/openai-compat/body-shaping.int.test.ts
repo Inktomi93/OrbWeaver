@@ -130,11 +130,11 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
   });
 
   const openRouter = await send(
-    { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-opus-4-5", capability: generationCapability() },
+    { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-opus-5.5", capability: generationCapability() },
     { params },
   );
   expect(openRouter.body).toEqual({
-    model: "anthropic/claude-opus-4-5",
+    model: "anthropic/claude-opus-5.5",
     messages: [
       { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: { type: "ephemeral", ttl: "5m" } }] },
       { role: "user", content: USER_TEXT },
@@ -192,7 +192,7 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
 });
 
 test("an OpenRouter Claude turn pins no upstream of its own, and the user's own provider block goes out whole", async () => {
-  const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5" };
+  const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5.5" };
   // The control: with no provider block of the user's, the route sends none, so sticky routing stays on.
   const control = await send(pinned);
   expect(control.body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
@@ -571,7 +571,7 @@ const OPENAI_SPELLING = generationCapability({
     cacheMinTokens: 1,
   },
 });
-const ANTHROPIC_ON_OPENROUTER = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-4.5", capability: CACHEABLE } as const;
+const ANTHROPIC_ON_OPENROUTER = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5.5", capability: CACHEABLE } as const;
 
 function contentOf(body: RecordedRequest["body"], index: number): unknown {
   return wireRows(body)[index]?.["content"];

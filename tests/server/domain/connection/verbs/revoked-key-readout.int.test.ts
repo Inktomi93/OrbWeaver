@@ -80,12 +80,12 @@ test.for(CRED_REVOKED_REASONS)("a key revoked for %s bound to chat reads its own
   const caller = await root.internalCallerFor(root.ownerId);
   const struck = await root.services.credentials.add({ principal, provider: STRUCK_PROVIDER, key: "sk-struck-fixture-key-000000000000" });
   const healthy = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
-  const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-5-mini" });
+  const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-6-luna" });
   const summarize = await caller.connection.create({
     providerId: "openrouter",
     credentialId: healthy.id,
     baseUrl: null,
-    model: "openai/gpt-4o-mini",
+    model: "openai/gpt-6-luna",
     allowBackground: true,
   });
   await caller.connection.setBinding({ task: "chat", connectionId: chat.id });

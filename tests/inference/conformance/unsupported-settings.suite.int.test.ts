@@ -97,7 +97,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
 
 test("an undeclared saved subscription resolves with no sampler range on the production path (D41)", async () => {
   await using root = await conformanceRoot();
-  const connection = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: "claude-opus-5" });
+  const connection = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: "claude-opus-5-5" });
   expect(connection.capability.kind).toBe("generation");
   if (connection.capability.kind !== "generation") {
     throw new Error("the production chat resolve returned a non-generation model");

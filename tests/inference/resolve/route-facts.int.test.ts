@@ -10,7 +10,7 @@ import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PLAIN_MODEL = "vendor/plain-model";
-const DEEPSEEK_MODEL = "deepseek-v4-flash";
+const DEEPSEEK_MODEL = "deepseek-flash";
 const DEEPSEEK_BETA_PATH = "/beta";
 
 /** The provider's model list answers `rows` on its chat list and nothing on any side list. */

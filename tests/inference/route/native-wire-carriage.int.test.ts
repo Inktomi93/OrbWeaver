@@ -5,6 +5,7 @@
 // Each case runs the real executor over a shipped row and reads the endpoint and body the turn reached.
 // @subject packages/inference/src/plan/sampling.ts
 // @subject packages/inference/src/plan/request.ts
+// Model ids: gpt-4.1 stays: the cases need a model that takes seed, stop and both penalties, which no GPT-6 id does.
 import type { ChatApi, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";

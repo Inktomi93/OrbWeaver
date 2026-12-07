@@ -99,7 +99,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   "options-temperature-top-p": async (root) => {
     // The responses api's default: `@ai-sdk/openai`'s Responses converter sends only these two, so every other stated
     // sampler drops by name and the SDK is never handed one it would warn off.
-    const openai = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: {} });
+    const openai = await planRoute(root, { providerId: "openai", model: "gpt-6-luna", api: "responses", capability: {} });
     expect(openai.connection.features.samplerCarriage).toBe("options-temperature-top-p");
     const spelled = spell(openai, { sampling: { ...MIXED, frequencyPenalty: 0.1, seed: 3, stop: ["XYZ"] } });
     expect(spelled.options).toStrictEqual({ temperature: 0.7, topP: 0.9 });
@@ -108,7 +108,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   },
   "options-with-top-k-without-penalties": async (root) => {
     // The Messages api's default: `@ai-sdk/anthropic` sends `topK` and `stop` and drops the penalties and the seed.
-    const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
+    const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: {} });
     expect(claude.connection.features.samplerCarriage).toBe("options-with-top-k-without-penalties");
     const spelled = spell(claude, { sampling: { ...MIXED, stop: ["XYZ"], frequencyPenalty: 0.1, seed: 3 } });
     expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40, stop: ["XYZ"] });
@@ -134,7 +134,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   },
   none: async (root) => {
     // The bundled runtime takes no sampler at all, so every stated one drops by name.
-    const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+    const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: {} });
     expect(sub.connection.features.samplerCarriage).toBe("none");
     const spelled = spell(sub, { sampling: MIXED });
     expect(spelled.options).toEqual({});
@@ -170,7 +170,7 @@ test("a knob rides exactly where the writer sends it, and is dropped exactly whe
     ["vllm_xargs"]: { [DEFAULT_SAMPLER_KEYS.repetitionPenaltyRange]: 64, [DEFAULT_SAMPLER_KEYS.repetitionPenalty]: 1.1 },
   });
   // A route that takes no sampler rides none, and the writer names each drop.
-  const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+  const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: {} });
   const [none] = planSampling(sub.connection, MIXED);
   expect(knobRides(none.option, "temperature")).toBe(false);
   expect(dropped(spell(sub, { sampling: MIXED }).warnings)).toContain("temperature");
@@ -299,7 +299,7 @@ test("a sampler rides under the row's key and every alias, and the translating r
 
 test("an unset sampler is no statement, so an api that carries nothing names nothing for it", async () => {
   await using root = await createRuntimeRoot();
-  const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+  const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: {} });
   expect(spell(sub, { sampling: { temperature: undefined, seed: 3 } }).warnings.map((warning) => ("knob" in warning ? warning.knob : undefined))).toEqual([
     "seed",
   ]);

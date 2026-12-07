@@ -48,7 +48,7 @@ test("only an in-process provider needs a hub model id, and only the agent runti
   await using root = await createRuntimeRoot();
   const local = await wireConnection(root, { task: "rerank", providerId: "local-light", model: RERANKER });
   expect(requiresHubModelId(local.provider)).toBe(true);
-  const subscription = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: "claude-opus-4-5-20251101" });
+  const subscription = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: "claude-opus-5-5" });
   const compat = await wireConnection(root, { task: "chat", providerId: "openai", model: "plain-model", capability: generationCapability() });
   expect(supportsManagedCompaction(subscription)).toBe(true);
   expect(supportsManagedCompaction(compat)).toBe(false);

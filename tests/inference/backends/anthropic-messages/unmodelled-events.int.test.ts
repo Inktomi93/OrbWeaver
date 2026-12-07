@@ -16,7 +16,7 @@ import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.
 // One chat turn on the direct Anthropic wire against a scripted SSE reply. A provider rejection is RETURNED rather than
 // thrown, so a case reads the typed failure and a resolved case reads the turn.
 
-const MODEL = "claude-opus-5";
+const MODEL = "claude-opus-5-5";
 const ANSWER = "the answer";
 const ROUTE = { provider: "anthropic", api: "anthropic-messages" };
 /** The route as a refusal names it in prose. */

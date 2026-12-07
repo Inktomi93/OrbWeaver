@@ -86,7 +86,7 @@ for (const { model, serves, foreign } of CASES) {
 // A user's own sampling declaration beats a dated measurement of the same field, and the Purpose section names that
 // field: the measured row says this route strips what OpenRouter's catalog lists, so a declared range is the user's
 // word against a probe.
-const MEASURED_ROUTE_MODEL = "anthropic/claude-opus-5";
+const MEASURED_ROUTE_MODEL = "anthropic/claude-opus-5.5";
 // The fact the declaration states and a dated measurement also states, as the note's row handle names it.
 const OVERRIDDEN_KEYS = ["generation", "sampling"] as const;
 const DECLARED_OVER_MEASUREMENT = { kind: "generation", generation: { sampling: { temperature: { min: 0, max: 1 } } } } as const;

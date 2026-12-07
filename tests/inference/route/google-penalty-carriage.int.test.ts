@@ -4,6 +4,7 @@
 // connection declaring the penalties its model takes, and reads the endpoint and body the turn reached.
 // @subject packages/inference/src/plan/sampling.ts
 // @subject packages/inference/src/capability/sources/curated/google.ts
+// Model ids: the roster is every Gemini id the matrix lists (shut-down 2.5, preview, alias and current), because the carriage rule is read per listed id.
 import type { ChatApi, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";

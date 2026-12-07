@@ -39,7 +39,7 @@ async function turnOn(api: (typeof APIS)[number], headers: Record<string, string
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
-    model: "openai/gpt-5",
+    model: "openai/gpt-6-luna",
     api,
     capability: generationCapability(),
     transport: { headers },

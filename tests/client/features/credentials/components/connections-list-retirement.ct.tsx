@@ -27,6 +27,7 @@ const FUTURE_DAY = "2099-12-31";
 const FUTURE_DAY_SHOWN = "Dec 31, 2099";
 const PAST_DAY = "2001-01-01";
 const PAST_DAY_SHOWN = "Jan 1, 2001";
+// The subject is a model list that announces shutdowns, so SOON and GONE name earlier-generation ids a vendor retires.
 const SOON = { model: "gpt-5-mini", label: "Retiring soon" };
 const GONE = { model: "gpt-5-nano", label: "Already retired" };
 const STAYING = { model: "gpt-6.1-terra", label: "Staying put" };

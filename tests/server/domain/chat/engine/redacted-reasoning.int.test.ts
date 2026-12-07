@@ -15,7 +15,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { messageEnd, messageStart, redactedThinkingBlock, textBlock, thinkingBlock } from "@orb/testkit/node/helpers";
 
-const MODEL = modelIdSchema.parse("claude-opus-5");
+const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const REDACTED_PAYLOAD = "REDACTED-PAYLOAD";
 const THOUGHT = "The keeper weighs the lamp.";
 const SIGNATURE = "sig-1";

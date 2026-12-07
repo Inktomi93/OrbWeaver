@@ -85,7 +85,7 @@ test.for(CRED_REVOKED_REASONS)("a member reads the host's key revoked for %s as 
     providerId: "openai",
     credentialId: key.id,
     baseUrl: null,
-    model: "gpt-5-mini",
+    model: "gpt-6-luna",
   });
   await root.services.connection.setBinding({ principal: hostPrincipal, task: "chat", connectionId: row.id });
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;

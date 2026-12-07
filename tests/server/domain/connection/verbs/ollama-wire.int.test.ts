@@ -6,7 +6,7 @@ import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
-const MODEL = "qwen2.5:0.5b";
+const MODEL = "qwen3.8:27b";
 const VALID = { model: MODEL, message: { role: "assistant", content: "A real native answer." }, done: true, ["prompt_eval_count"]: 3, ["eval_count"]: 2 };
 
 function ndjson(value: object): string {

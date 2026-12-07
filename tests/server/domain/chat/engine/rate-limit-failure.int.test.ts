@@ -13,7 +13,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 
-const MODEL = modelIdSchema.parse("claude-opus-5");
+const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const RETRY_AFTER_SECONDS = 3600;
 const MS_PER_SECOND = 1000;
 // The retry loop's longest single backoff; each tick moves the controlled timers past it so every retry fires.

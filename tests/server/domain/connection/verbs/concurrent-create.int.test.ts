@@ -6,13 +6,13 @@ import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 const CREATES = 5;
-const BASE_LABEL = "OpenRouter · openai/gpt-4o-mini";
+const BASE_LABEL = "OpenRouter · openai/gpt-6-luna";
 
 const CONNECTION_INPUT = {
   providerId: providerIdSchema.parse("openrouter"),
   credentialId: null,
   baseUrl: null,
-  model: modelIdSchema.parse("openai/gpt-4o-mini"),
+  model: modelIdSchema.parse("openai/gpt-6-luna"),
 };
 
 test("concurrent creates for one provider and model each get a distinct label", async ({ ownerCaller }) => {

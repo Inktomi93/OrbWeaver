@@ -9,6 +9,7 @@ import { openAiServer } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { createRuntimeRoot, wireConnection } from "./runtime.fixtures.ts";
 
+// Sonnet 5 stays: the batch must raise exactly one warning, and Sonnet 5.5 adds a mandatory-reasoning clamp of its own.
 const MODEL = "anthropic/claude-sonnet-5";
 const PICTURE = "data:image/png;base64,aGk=";
 

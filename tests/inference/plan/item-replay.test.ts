@@ -28,7 +28,7 @@ interface Routes {
 
 async function routes(root: Awaited<ReturnType<typeof createRuntimeRoot>>): Promise<Routes> {
   const openai = (await planRoute(root, { providerId: "openai", api: "responses", capability: CAPABILITY })).connection;
-  const anthropic = (await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: CAPABILITY })).connection;
+  const anthropic = (await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: CAPABILITY })).connection;
   const sibling = (await planRoute(root, { providerId: "openai", api: "responses", model: "sibling-model", capability: CAPABILITY })).connection;
   return {
     openai,

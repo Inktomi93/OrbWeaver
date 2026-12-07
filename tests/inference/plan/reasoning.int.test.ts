@@ -191,7 +191,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     });
   },
   "anthropic-thinking": async (root) => {
-    const budgetRoute = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: BUDGET_REASONING } });
+    const budgetRoute = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { reasoning: BUDGET_REASONING } });
     expect(first("anthropic-messages", budgetRoute, { thinkingBudgetTokens: 2048 })).toMatchObject({
       trait: "manual-budget",
       option: { spelling: { channel: "anthropic-thinking", thinking: { type: "enabled", budgetTokens: 2048 }, effort: undefined } },
@@ -199,7 +199,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     const bound = await planRoute(root, {
       providerId: "anthropic",
-      model: "claude-opus-4-5-20251101",
+      model: "claude-opus-5-5",
       capability: { reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high"], prefixBound: true } },
     });
     // A carried rung replays thinking, so a prefix-bound model is asked to drop a block whose prefix changed.
@@ -217,6 +217,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     const betweenTools = await planRoute(root, {
       providerId: "anthropic",
+      // Opus 4.5 stays: the case demands thinking off, which the later Claude ids refuse as mandatory.
       model: "claude-opus-4-5-20251101",
       capability: { reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high"], offMode: "between-tools" } },
     });
@@ -278,6 +279,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
   "agent-sdk-thinking": async (root) => {
     const sub = await planRoute(root, {
       providerId: "claude-sub",
+      // Opus 4.5 stays: the case demands thinking off, which the later Claude ids refuse as mandatory.
       model: "claude-opus-4-5-20251101",
       capability: {
         reasoning: { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high"], displayModes: ["summarized", "updates"] },
@@ -317,7 +319,7 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
   const effortWord = await planRoute(root, { providerId: "vllm", capability: { reasoning: adaptive } });
   const dropped = first("chat-completions", effortWord, ask);
   expect(dropped.warnings).toContainEqual({ code: WARNING_CODE.displayDropped, message: expect.stringMatching(/\S/u) });
-  const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: adaptive } });
+  const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { reasoning: adaptive } });
   const carried = first("anthropic-messages", messages, ask);
   expect(carried.option.spelling).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
   expect(codes(carried)).not.toContain(WARNING_CODE.displayDropped);
@@ -328,7 +330,7 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
 test("the Anthropic wire drops a stated effort it cannot spell by name, and spells every effort it can", async () => {
   await using root = await createRuntimeRoot();
   const levels: GenerationCapability["reasoning"] = { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] };
-  const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: levels } });
+  const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { reasoning: levels } });
   const [demanded] = plan("anthropic-messages", route, { effort: "minimal" });
   expect(demanded?.option.spelling).toMatchObject({ channel: "anthropic-thinking", thinking: { type: "adaptive" }, effort: undefined });
   expect(demanded?.warnings).toEqual([

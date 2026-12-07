@@ -109,6 +109,7 @@ const cases = [
   },
   {
     name: "unsupported progress display",
+    // Sonnet 5 stays: the case is the point release before 5.5 that has no "updates" display.
     model: modelIdSchema.parse("claude-sonnet-5"),
     intent: { effort: "low", thinkingDisplay: "updates", carryReasoning: "tool-chain" },
     carries: true,

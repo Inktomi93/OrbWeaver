@@ -20,6 +20,7 @@ import {
 } from "@orb/testkit/node/composed";
 
 const PROVIDER = "literouter";
+// gpt-4o-mini:metered stays: the case is the notice LiteRouter streamed for that exact id, quoted below.
 const MODEL = modelIdSchema.parse("gpt-4o-mini:metered");
 const CHAT_PATH = "/chat/completions";
 // The row's spelling the refusal is named by.

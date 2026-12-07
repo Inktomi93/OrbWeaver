@@ -9,7 +9,7 @@ import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
 const BASE_URL = "http://127.0.0.1:11434/v1";
-const OLLAMA_MODEL = "qwen2.5:0.5b";
+const OLLAMA_MODEL = "qwen3.8:27b";
 const PINNED_WINDOW = 8192;
 const VLLM_MODEL = "Qwen/Qwen3-8B";
 const VLLM_WINDOW = 40_960;
