@@ -9,8 +9,20 @@ paths:
 
 A model-specific or provider-specific quirk is a curated row under
 `packages/inference/src/capability/sources/curated/`. `synthesize.ts` folds curated, measured,
-advertised, and declared evidence into one `Capability`. Backend code never branches on a model
-name; it reads the resolved `Capability` instead.
+advertised, and declared evidence into one `Capability`.
+
+Code never branches on a model, provider, server, wire, api, dialect or catalog-reader name. Read
+the fact instead, from one of:
+
+- the resolved `Capability`
+- the route's folded features
+- `WIRE_DEFS`
+- a total `Record` keyed by that union
+
+A comparison against a name literal compiles silently, then mishandles the next vendor or a
+user-declared Custom server. A new union member must fail `tsc` at every table that handles it.
+
+An unknown server gets the protocol standard, never one server's defaults.
 
 `declared` overrides a dated measurement, and a nested field merges one level deep. Add a new
 quirk as a curated row, not a special case in `synthesize.ts`'s fold.
