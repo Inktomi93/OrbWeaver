@@ -751,6 +751,49 @@ test("a Messages row pointed at OpenRouter asks for a response replay and reads 
   expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
 });
 
+test("a replay the connection's own headers configure is read as typed: the lifetime is clamped to the day, and a request's refresh choice wins over the header", async () => {
+  const rowHeaders = { ["x-openrouter-cache"]: "True", ["x-openrouter-cache-ttl"]: "999999999", ["x-openrouter-cache-clear"]: "TRUE" };
+  const configured = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
+  expect(configured.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(configured.sent.headers["x-openrouter-cache-ttl"]).toBe("86400");
+  expect(configured.sent.headers["x-openrouter-cache-clear"]).toBe("true");
+
+  // The request says not to refresh: the clear header the row carried does not go out.
+  const declined = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { refresh: false } });
+  expect(declined.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(declined.sent.headers["x-openrouter-cache-clear"]).toBeUndefined();
+});
+
+test("a request that asks for a refresh clears the replay, and one that does not sends no clear header", async () => {
+  const asked = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true, refresh: true } });
+  expect(asked.sent.headers["x-openrouter-cache-clear"]).toBe("true");
+
+  const plain = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true } });
+  expect(plain.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(plain.sent.headers["x-openrouter-cache-clear"]).toBeUndefined();
+});
+
+test("a replay source id that carries the connection's key is dropped from the reported verdict, and a clean one is kept", async () => {
+  const hit = { "x-openrouter-cache-status": "HIT", "x-openrouter-cache-age": "3", "x-openrouter-cache-ttl": "60" };
+  const leaking = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    server: OPENROUTER_MESSAGES,
+    responseCache: { enabled: true },
+    headers: { ...hit, "x-openrouter-cache-source-id": "gen-sk-ant-not-a-real-key" },
+  });
+  expect(leaking.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 3, ttlSeconds: 60, sourceGenerationId: null });
+
+  const clean = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    server: OPENROUTER_MESSAGES,
+    responseCache: { enabled: true },
+    headers: { ...hit, "x-openrouter-cache-source-id": "gen-clean" },
+  });
+  expect(clean.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 3, ttlSeconds: 60, sourceGenerationId: "gen-clean" });
+});
+
 test("the connection's own headers ride the Messages request, beside the replay controls where the row states a replay", async () => {
   const rowHeaders = { ["x-proxy-auth"]: "local-server-token" };
   const direct = await drive({ model: "claude-opus-5", reply: textReply, rowHeaders });
