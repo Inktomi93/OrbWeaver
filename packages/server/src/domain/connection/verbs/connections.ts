@@ -12,7 +12,8 @@
 
 import type { ConnectionView, UserConnection } from "@orb/contracts/inference";
 import { mintConnectionLabel, providerDisplayLabel } from "@orb/contracts/inference";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import { isConstraintViolation } from "@orb/db/query";
+import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
 import type { CreateConnectionParams, UpdateConnectionParams } from "../contract/params.ts";
 import type { EmbedSpaces } from "../contract/results.ts";
@@ -73,6 +74,31 @@ function createGet(ctx: ConnectionContext): ConnectionService["get"] {
   return async (params): Promise<ConnectionView> => toView(ctx, await requireOwnedRow(ctx, params.principal.userId, params.connectionId));
 }
 
+type NewRow = Omit<Parameters<typeof insertConnection>[1], "label">;
+
+// Creates that run at once each read a label as free, and the owner-and-label unique index refuses the later
+// inserts. A refusal means a competing row landed, so the next read mints past it and every retry sees strictly
+// more taken labels. A refusal that re-mints the label that just failed is no such race and leaves as it came.
+async function insertAtFreeLabel(
+  ctx: ConnectionContext,
+  target: { readonly provider: Parameters<typeof mintConnectionLabel>[0]; readonly model: ModelId; readonly typed: string | undefined },
+  row: NewRow,
+  refused?: { readonly label: string; readonly error: unknown },
+): Promise<void> {
+  const label = mintConnectionLabel(target.provider, target.model, await listOwnedLabels(ctx.db, row.ownerId), target.typed);
+  if (refused?.label === label) {
+    throw refused.error;
+  }
+  try {
+    await insertConnection(ctx.db, { ...row, label });
+  } catch (error) {
+    if (isConstraintViolation(error)?.kind !== "unique") {
+      throw error;
+    }
+    await insertAtFreeLabel(ctx, target, row, { label, error });
+  }
+}
+
 function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
   return async (params: CreateConnectionParams): Promise<ConnectionView> => {
     const ownerId = params.principal.userId;
@@ -84,26 +110,28 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
     await requireCredential(ctx, ownerId, params.credentialId, provider);
     const model = requireModelId(params.model);
     requireCatalogModel(ctx, ownerId, provider, model);
-    const label = mintConnectionLabel(provider, model, await listOwnedLabels(ctx.db, ownerId), params.label);
     const now = ctx.now();
     const id = ctx.newConnectionId();
-    await insertConnection(ctx.db, {
-      id,
-      ownerId,
-      label,
-      providerId: provider.id,
-      credentialId: params.credentialId,
-      baseUrl: params.baseUrl,
-      model,
-      api,
-      declared: params.declared ?? null,
-      transport: params.transport ?? null,
-      modelCheck: params.modelCheck ?? "unchecked",
-      allowBackground: params.allowBackground ?? false,
-      promptCache: params.promptCache ?? null,
-      createdAt: now,
-      updatedAt: now,
-    });
+    await insertAtFreeLabel(
+      ctx,
+      { provider, model, typed: params.label },
+      {
+        id,
+        ownerId,
+        providerId: provider.id,
+        credentialId: params.credentialId,
+        baseUrl: params.baseUrl,
+        model,
+        api,
+        declared: params.declared ?? null,
+        transport: params.transport ?? null,
+        modelCheck: params.modelCheck ?? "unchecked",
+        allowBackground: params.allowBackground ?? false,
+        promptCache: params.promptCache ?? null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    );
     await ctx.audit(
       { actorUserId: ownerId, action: "connection.create", entityType: "connection", entityId: id, metadata: { providerId: provider.id, model } },
       now,
