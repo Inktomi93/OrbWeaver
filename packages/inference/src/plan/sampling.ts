@@ -70,6 +70,7 @@ function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
 }
 
 const UNCARRIED = "this route carries no such sampler field";
+const UNSENT = "this route's SDK sends no such sampler for this model";
 
 /** An options-only carriage: the envelope the route states still rides the body, and every other sampler outside the
  *  options is dropped. */
@@ -82,7 +83,7 @@ function optionsOnly(options: SamplerOptionSet, connection: SampledRoute): Sampl
 }
 
 /** The route facts the carriage reads. */
-type SampledRoute = Pick<Resolved, "features">;
+type SampledRoute = Pick<Resolved, "features" | "capability">;
 
 /** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
  *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
@@ -110,12 +111,18 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
  *  whether the turn states any sampler. */
 export function planSampling(connection: SampledRoute, sampling: ResolvedSampling): Candidates<SamplingPlan, SamplingTrait> {
   const stated = Object.values(sampling).some((value) => value !== undefined);
-  return [{ tag: "demanded", option: CARRIAGE[connection.features.samplerCarriage](connection), trait: stated ? "stated" : "stock", warnings: [] }];
+  const carried = CARRIAGE[connection.features.samplerCarriage](connection);
+  const unsent = connection.capability.kind === "generation" ? connection.capability.generation.unsentSamplers : undefined;
+  const option = unsent === undefined || unsent.length === 0 ? carried : { ...carried, unsent };
+  return [{ tag: "demanded", option, trait: stated ? "stated" : "stock", warnings: [] }];
 }
 
 /** Where `knob` rides under `plan`, mirroring the writer: an option the set carries, else the envelope the row states,
  *  else the body field, else the plan's drop reason. A repetition penalty enters the envelope only beside its window. */
 export function knobCarriageOf(plan: SamplingPlan, sampling: ResolvedSampling, knob: SamplerKnob): KnobCarriage {
+  if (plan.unsent?.includes(knob) === true) {
+    return { knob, dropped: UNSENT };
+  }
   if (OPTION_KNOBS[plan.options].includes(knob)) {
     return { knob, rides: "option" };
   }
@@ -306,30 +313,37 @@ export function adjustedKnobOf(name: string): AdjustedKnob | undefined {
   return ADJUSTED_KNOBS.find((knob) => knob === name);
 }
 
+function droppedWarning(name: string, dropped: string): ResolvedWarning {
+  const knob = adjustedKnobOf(name);
+  return { code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` };
+}
+
 /** One drop warning per stated sampler neither the plan's options nor its envelope carry. */
 function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ResolvedWarning[] {
   const carried = [...OPTION_KNOBS[plan.options], ...(plan.body?.knobs ?? [])];
-  return Object.entries(sampling).flatMap(([name, value]): ResolvedWarning[] => {
-    if (value === undefined || carried.some((carriedKnob) => carriedKnob === name)) {
-      return [];
-    }
-    const knob = adjustedKnobOf(name);
-    return [{ code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` }];
-  });
+  return Object.entries(sampling).flatMap(([name, value]) =>
+    value === undefined || carried.some((carriedKnob) => carriedKnob === name) ? [] : [droppedWarning(name, dropped)],
+  );
 }
 
 /** Spell `plan` over the turn's values: the samplers the V4 options carry, the body the row's spelling writes, and a
- *  warning in `warnings` for each sampler or stage that rides nowhere. */
+ *  warning in `warnings` for each sampler or stage that rides nowhere. A sampler the plan names unsent never reaches the
+ *  options or the body. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
-  const options = OPTION_VALUES[plan.options](values.sampling);
+  const unsent = plan.unsent ?? [];
+  const entries = Object.entries(values.sampling);
+  const sampling: ResolvedSampling = Object.fromEntries(entries.filter(([name]) => !unsent.some((knob) => knob === name)));
+  const withheld = entries.filter(([name, value]) => value !== undefined && unsent.some((knob) => knob === name));
+  warnings.push(...withheld.map(([name]) => droppedWarning(name, UNSENT)));
+  const options = OPTION_VALUES[plan.options](sampling);
   if (plan.dropped !== undefined) {
-    warnings.push(...droppedWarnings(plan, plan.dropped, values.sampling));
+    warnings.push(...droppedWarnings(plan, plan.dropped, sampling));
   }
   if (plan.body === undefined) {
     return { options, body: {} };
   }
   return {
     options,
-    body: spellBody({ sampling: values.sampling, features: plan.body.features, knobs: new Set<SamplerKnob>(plan.body.knobs), warnings, values }),
+    body: spellBody({ sampling, features: plan.body.features, knobs: new Set<SamplerKnob>(plan.body.knobs), warnings, values: { ...values, sampling } }),
   };
 }

@@ -482,6 +482,12 @@ export const generationCapabilitySchema = z
      *  offered routes that each carry a turn whole, the route selector sends it on the one that speaks this api. Absent ⇒
      *  the model states none, and row order decides. */
     nativeApi: historyApiSchema.optional(),
+    /** The samplers the route's AI SDK sends nothing for on this model, though the model may take them (`@ai-sdk/google`
+     *  drops both penalties on the Gemini API for the models its own table marks Vertex-only). The sampling plan carries
+     *  none of them, so the route selector never ranks the route as carrying a turn that states one, and a turn that stays
+     *  there names each in `sampling_knob_dropped`. Absent ⇒ the route sends every sampler its carriage names. Kept outside
+     *  `sampling` for the same reason as `maxStopSequences`: a tier that restates the sampler set would erase it. */
+    unsentSamplers: z.array(z.enum(SAMPLER_KNOBS)).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

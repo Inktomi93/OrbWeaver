@@ -178,6 +178,7 @@ export type GenerationValues = LevelValues<
   | "logprobs"
   | "fastMode"
   | "nativeApi"
+  | "unsentSamplers"
   | "tools"
   | "image"
   | "contextCompression"

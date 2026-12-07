@@ -65,6 +65,7 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | `G.samplersNative3` | native wire, `gemini-3(?!.*-image)`: the same set with no penalties |
 | `G.samplersCompat` | compat scopes: temperature, `topP` and stop for every Gemini id; the same for Gemini 3; stop alone for Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest` |
 | `G.samplersIgnored` | every route, Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest`: `seed` and `stop` only |
+| `G.samplersUnsent` | native wire, the ids `@ai-sdk/google` marks Vertex-only for penalties and every `gemini-2.5` id: `unsentSamplers` names both penalties, so a connection that declares them keeps a turn that states one on the compat route, and a pinned native turn names the drop. Test: `tests/inference/route/google-penalty-carriage.int.test.ts` |
 | `ADV.limits` | `advertisedFromGoogle`: `context.window` from `contextLength` and `output.maxTokens` from `maxCompletionTokens` |
 | `ADV.sampling` | `advertisedFromGoogle`: `temperature` bounded by the list's `maxTemperature` |
 

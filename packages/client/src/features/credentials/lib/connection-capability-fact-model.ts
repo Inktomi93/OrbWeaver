@@ -190,6 +190,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   logprobs: NONE,
   fastMode: NONE,
   nativeApi: NONE,
+  unsentSamplers: NONE,
   image: NONE,
   contextCompression: NONE,
   turns: {
