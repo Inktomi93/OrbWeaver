@@ -2,10 +2,10 @@
 // @subject packages/inference/src/backends/v4/result.ts
 // The fold keeps every source a wire cited, on ONE offset frame: the reply. The two arrival forms are the
 // `source` stream part (OpenRouter) and the `citations` list on a text block's `text-end` (Anthropic), and the
-// fixtures below are copied from the installed providers' own emit sites, not from the design table:
-//   · OpenRouter enqueues `{type:"source", sourceType:"url", url, title: x ?? "", providerMetadata:{openrouter:{
-//     content: x ?? "", startIndex: x ?? 0, endIndex: x ?? 0}}}` for each `url_citation` annotation
-//     (`@openrouter/ai-sdk-provider@3.1.0`).
+// fixtures below follow the emit sites, not the design table:
+//   · OpenRouter: `packages/inference/src/backends/openai-compat/router-frames.ts` enqueues `{type:"source",
+//     sourceType:"url", url, title, providerMetadata:{openrouter:{content, startIndex, endIndex}}}` for each
+//     `url_citation` annotation, each member only where the annotation states it.
 //   · Anthropic attaches `contentBlock.citations.map(mapAnthropicCitation)` to `text-end`, and
 //     `mapAnthropicCitation` builds `{source, citedText}` with no `startIndex`/`endIndex` at all
 //     (`@ai-sdk/anthropic@4.0.115`).
@@ -150,8 +150,8 @@ test("a wire-supplied text-end span is shifted by the block it belongs to", asyn
   expect(drained.sources).toEqual([{ url: "https://example.test/sdk", atChars: 11, endChars: 16 }]);
 });
 
-// OpenRouter's `url_citation` source builder substitutes `?? ""` for a missing title and content and `?? 0` for a
-// missing index (`@openrouter/ai-sdk-provider@3.1.0`), so all three readings mean "the wire supplied none".
+// An empty title, an empty passage and a zero-width span name nothing a reader can show, so each reads as "the wire
+// supplied none".
 test("a source part's empty title, empty passage and zero-width span all read as absent", async () => {
   const drained = await drain([
     { type: "text-start", id: "0" },

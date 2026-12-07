@@ -33,6 +33,16 @@ export const measuredNanoGptRows = [
       cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-grok47-parallel (two tool calls in one turn) and ng-grok47-parallel-off (parallel_tool_calls false, still two calls, three runs)",
     },
   },
+  // The list states `parallel_tool_calls: false` for Grok 4.3, but it calls tools in parallel and the switch reaches it.
+  {
+    match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^x-ai/grok-4\\.3(?![0-9])" },
+    generation: { tools: { parallel: true, parallelControl: true } },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-grok43-parallel (two tool calls in one turn) and ng-grok43-parallel-off (parallel_tool_calls false, one call, three runs)",
+    },
+  },
   // The list states `structured_output: false`, but a strict json_schema turn came back as conforming JSON.
   {
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^qwen/qwen3\\.7-plus$" },

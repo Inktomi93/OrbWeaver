@@ -276,10 +276,11 @@ export function structuredRound(
   };
 }
 
-/** What one structured state call came back with. */
+/** What one structured state call came back with. A `failed` call `replied` when the model answered and the answer was
+ *  no list of changes (a reply the output cap cut reads so), and did not when the provider threw. */
 type StructuredCalls =
   | { readonly kind: "calls"; readonly calls: readonly RpgToolCall[]; readonly unassembled: readonly RpgRecordedToolCall[] }
-  | { readonly kind: "failed"; readonly err: unknown }
+  | { readonly kind: "failed"; readonly err: unknown; readonly replied: boolean }
   | { readonly kind: "cancelled" };
 
 /** Ask for one structured state reply and decode it to tool calls. A provider throw and a reply outside the shape
@@ -319,7 +320,7 @@ export async function requestStructuredCalls(
       return { kind: "cancelled" };
     }
     deps.logger.warn({ event: args.events.failed, ...line, err }, "rpg structured state round failed");
-    return { kind: "failed", err };
+    return { kind: "failed", err, replied: false };
   }
   let changes: RpgStructuredChanges | null;
   // A decoder fault on model output is this round's warned `failed`, never an exception out of the flush.
@@ -327,7 +328,7 @@ export async function requestStructuredCalls(
     changes = STRUCTURED_DECODERS[round.shape](safeJson(text), round.tools);
   } catch (err) {
     deps.logger.warn({ event: args.events.unparseable, ...line, err }, "rpg structured state round: the reply could not be decoded — nothing applied");
-    return { kind: "failed", err };
+    return { kind: "failed", err, replied: true };
   }
   // A reply that addresses none of the round's tools (every entry unreadable, or only tools the round does not offer)
   // has no usable call: it is the round failing, never a quiet beat, as an empty downgraded tool round is retried.
@@ -335,7 +336,7 @@ export async function requestStructuredCalls(
   const offered = new Set(round.tools.map((tool) => tool.name));
   if (changes === null || ![...changes.calls, ...changes.unassembled].some((call) => offered.has(call.name))) {
     deps.logger.warn({ event: args.events.unparseable, ...line }, "rpg structured state round: the reply was not a list of changes — nothing applied");
-    return { kind: "failed", err: new Error(STRUCTURED_REPLY_UNREADABLE) };
+    return { kind: "failed", err: new Error(STRUCTURED_REPLY_UNREADABLE), replied: true };
   }
   if (changes.unreadable > 0 || changes.dropped.length > 0) {
     deps.logger.warn(
@@ -378,8 +379,8 @@ export async function runStructuredStateRound(
   const answered = [...args.priorCalls, ...result.calls];
   const audit = needsInventoryAudit(baseState, turnConnection.transcript, answered)
     ? await structuredInventoryAudit(deps, { input: args.input, refs: args.refs, round: args.round, userPrompt: args.userPrompt })
-    : { calls: [], unassembled: [] };
-  return await foldRoundCalls(deps, {
+    : { calls: [], unassembled: [], failure: null };
+  const delta = await foldRoundCalls(deps, {
     chatId,
     conn,
     baseState,
@@ -389,14 +390,16 @@ export async function runStructuredStateRound(
     unassembled: [...result.unassembled, ...audit.unassembled],
     vehicle: STRUCTURED_ROUND_VEHICLE,
   });
+  return audit.failure === null ? delta : { ...delta, failure: roundFailure(audit.failure) };
 }
 
 /** The selective inventory pass ({@link needsInventoryAudit}) in the round's own structured shape: the same narrowed
- *  tools and plane prompt the tool round's audit uses. Its failure costs only the audit, as on the tool round. */
+ *  tools and plane prompt the tool round's audit uses. As on the tool round, a provider throw costs only the audit, and
+ *  an answer that is no list of changes, which a cut reply is, comes back as the audit's `failure`. */
 async function structuredInventoryAudit(
   deps: RpgRoundsDeps,
   args: { readonly input: Parameters<RpgRunToolRound>[0]; readonly refs: ExtractionRefs; readonly round: StructuredRound; readonly userPrompt: string },
-): Promise<{ readonly calls: readonly RpgToolCall[]; readonly unassembled: readonly RpgRecordedToolCall[] }> {
+): Promise<{ readonly calls: readonly RpgToolCall[]; readonly unassembled: readonly RpgRecordedToolCall[]; readonly failure: unknown }> {
   const { chatId, turnId, turnConnection, signal } = args.input;
   const prose = turnConnection.prose;
   const tools = args.round.tools.filter((tool) => tool.name === "update_inventory" || tool.name === RPG_NO_CHANGES_TOOL);
@@ -413,8 +416,8 @@ async function structuredInventoryAudit(
     events: { failed: "rpg.inventory-audit.failed", unparseable: "rpg.inventory-audit.unparseable" },
   });
   if (result.kind !== "calls") {
-    return { calls: [], unassembled: [] };
+    return { calls: [], unassembled: [], failure: result.kind === "failed" && result.replied ? result.err : null };
   }
   deps.trace?.({ phase: "tool", chatId, turnId, vehicle: "structured inventory audit", calls: [...recordToolCalls(result.calls), ...result.unassembled] });
-  return { calls: result.calls, unassembled: result.unassembled };
+  return { calls: result.calls, unassembled: result.unassembled, failure: null };
 }

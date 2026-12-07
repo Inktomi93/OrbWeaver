@@ -110,7 +110,7 @@ export const embeddersRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "docs/law/openai-api-surface.md, Embeddings: `dimensions` shortens the vector on text-embedding-3 and later; on text-embedding-ada-002 it answers 400 'This model does not support specifying dimensions.', and the width is 1536 (Probe); developers.openai.com/api/docs/models/text-embedding-ada-002: input modalities text",
+      cite: "docs/law/openai-api-surface-replies.md, Embeddings: `dimensions` shortens the vector on text-embedding-3 and later; on text-embedding-ada-002 it answers 400 'This model does not support specifying dimensions.', and the width is 1536 (Probe); developers.openai.com/api/docs/models/text-embedding-ada-002: input modalities text",
     },
   },
   {

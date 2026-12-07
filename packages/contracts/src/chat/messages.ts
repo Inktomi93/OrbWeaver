@@ -124,6 +124,11 @@ export interface ReasoningPartMeta {
 export const responsesItemIdSchema = brandedId("ResponsesItemId");
 export type ResponsesItemId = z.infer<typeof responsesItemIdSchema>;
 
+/** The tag on a stored thinking block that carries no vendor provenance: text a route streamed bare, kept only
+ *  because the model that wrote it takes plain text back. A route that replays only signed thinking refuses a part
+ *  with this tag by name, never by a missing `meta`. */
+export const PLAIN_REASONING_PROVENANCE = "plain" as const;
+
 /** The model's own THINKING as one stored block, the record a replayed reasoning part is built from. Content, not
  *  display: the rendered reasoning a user reads is the variant's `reasoning` string. `text` may be EMPTY — a
  *  redacted thinking block is provenance only. */
@@ -131,6 +136,7 @@ export interface ChatReasoningPart {
   readonly type: "reasoning";
   readonly text: string;
   readonly meta?: ReasoningPartMeta | undefined;
+  readonly provenance?: typeof PLAIN_REASONING_PROVENANCE | undefined;
 }
 
 // Strip mode: also reads stored rows.
@@ -157,6 +163,7 @@ export const chatReasoningPartSchema = z
       })
       .strip()
       .optional(),
+    provenance: z.literal(PLAIN_REASONING_PROVENANCE).optional(),
   })
   .strip() satisfies z.ZodType<ChatReasoningPart>;
 

@@ -133,6 +133,7 @@ Field list from Spec `ChatRequest`. Ranges are the Spec descriptions.
 - `exclude` works on chat completions only. The Responses route ignores it and always returns reasoning items. Docs \[/guides/best-practices/reasoning-tokens]
 - Output: `message.reasoning` (string) and `message.reasoning_details[]` of `reasoning.text` (with `signature`), `reasoning.summary`, `reasoning.encrypted` and `reasoning.server_tool_call`. Streams carry `delta.reasoning_details`. Spec
 - Replay: send `reasoning_details` back unchanged on the assistant message, in the order received. Docs \[/guides/best-practices/reasoning-tokens]
+- Probe: a stream carries one `reasoning.text` entry across many deltas, each with the same `index`, `type` and `format`; only the last carries the `signature`. See the `or-details-stream` line in "Probe log".
 - Probe: a `reasoning` on an assistant tool-call row reaches the upstream as `reasoning_content` for Kimi K3, GLM 5.4, MiniMax M3.1 Flash, MiMo V2.6 Flash, Hy4 Flash and DeepSeek V4.1 Flash. See the `or-*-replay` lines in "Probe log".
 - Mid-conversation effort: a content-less `system` or `developer` message with `configuration_update.reasoning.effort` on chat and Messages, or a `configuration_update` input item on Responses. It keeps the cache for earlier turns. Two adjacent updates are refused. Spec, Docs \[/guides/best-practices/reasoning-tokens]
 - Each catalog row's `reasoning` object states `mandatory`, `supported_efforts` (null means every gateway value), `default_effort`, `default_enabled` and `supports_max_tokens`. `mandatory: true` refuses effort `none`. Spec `ModelReasoning`
@@ -368,6 +369,7 @@ Each line is one live call made with an operator inference key; values are the r
 {"id":"or-grok47-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.7","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3,"upstream.parallel_tool_calls":false}
 {"id":"or-grok43-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.3","provider.order":["xAI"],"status":200,"tool_calls":2}
 {"id":"or-grok43-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.3","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3,"upstream.parallel_tool_calls":false}
+{"id":"or-details-stream","request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","stream":true,"reasoning.max_tokens":1024,"status":200,"detail_deltas":10,"types":["reasoning.text"],"indexes":[0],"formats":["anthropic-claude-v1"],"signature_deltas":1,"signature_on_last":true}
 ```
 
 ## Endpoints not modelled

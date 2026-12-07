@@ -152,13 +152,13 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
     // All inputs of one embeddings request together are at most 300,000 tokens; past that the whole request answers
-    // 400 `max_tokens_per_request` (docs/law/openai-api-surface.md, Embeddings).
+    // 400 `max_tokens_per_request` (docs/law/openai-api-surface-replies.md, Embeddings).
     features: { diagnostics: "openai", embedBatch: { maxTokens: 300_000 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
     // Each route states `serviceTierStandard`: the curated prices are the standard tier's, which a reply reports as
-    // `default` (docs/law/openai-api-surface.md, Service tiers), so a turn on flex or priority warns that its cost is
+    // `default` (docs/law/openai-api-surface-replies.md, Service tiers), so a turn on flex or priority warns that its cost is
     // recorded at that rate.
     // Two routes on one server and one key. Chat is what most frontends use; `/responses` is where the 6.x models
     // put tool calling (the chat cells strike it for them), so a task that needs tools has a route to reach instead

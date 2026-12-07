@@ -44,7 +44,7 @@ import type { BuddyBuildOutcome, BuddyCompactionTrigger, BuddyEvent, BuddyLimitS
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
-import { contextLimitSource } from "@orb/contracts/inference";
+import { contextLimitSource, reasoningReplayOf } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
@@ -56,6 +56,7 @@ import {
   generationOf,
   generationReadOf,
   ProviderError,
+  replayableReasoningParts,
   resolveCarryReasoning,
   resolveChat,
   resolveSideGenSampling,
@@ -572,7 +573,7 @@ async function storeStep(
       {
         kind: "assistant",
         text: result.reply,
-        reasoning: result.reasoningParts ?? [],
+        reasoning: replayableReasoningParts(result.reasoningParts ?? [], result.reasoning, reasoningReplayOf(generation)),
         calls: [
           ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
           ...calls.map((call) => ({
@@ -611,7 +612,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     return refusedCompaction;
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
-  const copy = sendCopy(entries, view.size, stepCarry(turn));
+  const copy = sendCopy(entries, view.size, stepCarry(turn), reasoningReplayOf(generation));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
   // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older

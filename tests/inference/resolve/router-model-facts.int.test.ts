@@ -236,13 +236,14 @@ test("Mistral Large 4 on OpenRouter runs an off turn at low, and offers low, med
   expect(generation.reasoning).toMatchObject({ mandatory: true, effortLevels: ["low", "medium", "high"] });
 });
 
-/** Grok called both tools in one turn on every router. NanoGPT ignored `parallel_tool_calls: false`, and LiteRouter
- *  ignored it for Grok 4.3 alone. */
+/** Grok called both tools in one turn on every router. NanoGPT ignored `parallel_tool_calls: false` for Grok 4.7 alone,
+ *  and LiteRouter for Grok 4.3 alone (`docs/law/nanogpt-api-surface.md`, `docs/law/literouter-api-surface.md`, Probe log). */
 const GROK_ROUTES = [
   { route: "OpenRouter", provider: OPENROUTER, model: "x-ai/grok-4.7", lists: routerLists, control: true },
   { route: "LiteRouter", provider: LITEROUTER, model: "grok-4.7:full-context", lists: liteLists, control: true },
   { route: "LiteRouter", provider: LITEROUTER, model: "grok-4.3:full-context", lists: liteLists, control: false },
   { route: "NanoGPT", provider: NANOGPT, model: "x-ai/grok-4.7", lists: nanoLists, control: false },
+  { route: "NanoGPT", provider: NANOGPT, model: "x-ai/grok-4.3", lists: nanoLists, control: true },
 ] as const;
 
 test.for(GROK_ROUTES)("$model on $route calls tools in parallel, at most 1000 per turn", async ({ provider, model, lists, control }) => {

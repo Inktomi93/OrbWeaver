@@ -39,6 +39,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
 | [NanoGPT API surface replies — vendor facts for the other routes, billing and errors](nanogpt-api-surface-replies.md) | active |
 | [NanoGPT API surface — vendor facts for every route](nanogpt-api-surface.md) | active |
+| [OpenAI API surface — usage, prices, other routes, errors and probes](openai-api-surface-replies.md) | active |
 | [OpenAI API surface — vendor facts for every route](openai-api-surface.md) | active |
 | [OpenRouter API surface — vendor facts for every route](openrouter-api-surface.md) | active |
 | [Plugin system](plugin-system.md) | active |

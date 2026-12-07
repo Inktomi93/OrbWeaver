@@ -140,7 +140,10 @@ const endpointModelSchema = z
     structured: z.boolean().optional(),
     /** Which tool choices the SERVER honours: `required`, a named function, `none`, and `parallel_tool_calls`. Each maps
      *  one-to-one onto the capability's per-mode tool-choice facts. Absent ⇒ not stated. */
-    toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean() }).strip().optional(),
+    toolChoice: z
+      .object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean(), engine: z.literal(true).optional() })
+      .strip()
+      .optional(),
     /** The chat apis the server's list says serve this model natively, for a route whose `features.listGated` admits only
      *  those. Absent ⇒ the list states none. */
     servedApis: z.array(chatApiSchema).optional(),

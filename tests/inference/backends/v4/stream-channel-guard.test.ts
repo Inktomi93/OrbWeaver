@@ -2,8 +2,8 @@
 // The V4 fold refuses a stream that opened a channel it recognises and never closed it. Every installed wire
 // pairs `text-start` with `text-end` and `reasoning-start` with `reasoning-end` before its finish part (each
 // SDK's flush arm closes whatever is still open — `@ai-sdk/openai-compatible@3.0.100`,
-// `@ai-sdk/openai@4.0.130`, `@ai-sdk/anthropic@4.0.115`, `@ai-sdk/google@4.0.133`,
-// `@openrouter/ai-sdk-provider@3.1.0`), so a start with no end is a provider contract violation: the same
+// `@ai-sdk/openai@4.0.130`, `@ai-sdk/anthropic@4.0.115`, `@ai-sdk/google@4.0.133`), so a start with no end is a
+// provider contract violation: the same
 // rule the tool-input triple guard applies to a call. The turn must fail as `truncated` — the kind that
 // retries and records a cut — instead of committing the prose around a block that never finished.
 

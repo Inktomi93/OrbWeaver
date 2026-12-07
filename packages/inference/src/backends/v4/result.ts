@@ -208,7 +208,7 @@ export interface TurnReceiptArgs {
    *  Anthropic and Google drop it at the wire with a `verbosity_dropped` warning, so their `applied` must
    *  not claim it and its code reads in `dropped` — the fold is caller-passed, not canonical, for that.
    *  On a plain compatible route this is what the body carried, not what the server did with it: OpenAI parses the
-   *  top-level `verbosity` field (`docs/law/openai-api-surface.md`) and DeepSeek drops it in silence
+   *  top-level `verbosity` field (`docs/law/openai-api-surface-replies.md`) and DeepSeek drops it in silence
    *  (`docs/law/deepseek-api-surface.md`), so only the route's own facts say whether the receipt's level ran. */
   readonly sentVerbosity?: ResolvedChatKnobs["verbosity"];
   /** Only the breakpoint-placing wires pass this, and the gate is the PLACEMENT (the placer wrote

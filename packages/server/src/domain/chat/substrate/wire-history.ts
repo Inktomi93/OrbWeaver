@@ -33,7 +33,7 @@
 
 import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ProviderExecutedItem, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
-import type { PassageCounter } from "@orb/contracts/inference";
+import type { PassageCounter, ReasoningReplayMode } from "@orb/contracts/inference";
 import type {
   AssistantContentPart,
   AttachmentVerdict,
@@ -49,6 +49,7 @@ import {
   mediaPart,
   providerItemPart,
   reasoningPart,
+  reasoningPartsFor,
   rowIndexAtCacheDepth,
   textPart,
   thoughtSignatureOf,
@@ -479,11 +480,16 @@ interface WireRow {
  *  ONLY ASSISTANT ROWS, and only rows that already carry something: a row whose body converted to nothing is
  *  about to be dropped (`dropEmptyWireRows`), and prepending thinking to it would resurrect a row the model
  *  never wrote as an assistant turn made of pure thinking — which every converter refuses. */
-function carryReasoningParts(parts: readonly AssistantContentPart[], stored: readonly ChatReasoningPart[] | undefined): readonly AssistantContentPart[] {
-  if (stored === undefined || stored.length === 0 || isEmptyPartList(parts)) {
+function carryReasoningParts(
+  parts: readonly AssistantContentPart[],
+  stored: readonly ChatReasoningPart[] | undefined,
+  replay: ReasoningReplayMode,
+): readonly AssistantContentPart[] {
+  const carried = reasoningPartsFor(stored ?? [], replay);
+  if (carried.length === 0 || isEmptyPartList(parts)) {
     return parts;
   }
-  return [...stored.map(reasoningPart), ...parts];
+  return [...carried.map(reasoningPart), ...parts];
 }
 
 /** A prior turn's provider-executed tool items put back on its assistant row, behind its thinking and ahead of its
@@ -624,6 +630,7 @@ function replayToolRows(
     readonly signatures: ContentSignatures | undefined;
     readonly allRecords: readonly ToolCallRecord[];
     readonly carryToolReasoning: boolean;
+    readonly reasoningReplay: ReasoningReplayMode;
     /** The message's stored provider-executed items, read off the store rather than the row's parts: a row with no
      *  prose of its own never had them carried. */
     readonly providerItems: readonly ProviderExecutedItem[];
@@ -682,7 +689,7 @@ function replayToolBatch(
 ): { readonly parts: readonly AssistantContentPart[]; readonly end: number } {
   const { signatures, allRecords, source } = options;
   const parts: AssistantContentPart[] = options.carryToolReasoning
-    ? (toolProvenance(batch[0], signatures, allRecords)?.reasoningParts ?? []).map(reasoningPart)
+    ? reasoningPartsFor(toolProvenance(batch[0], signatures, allRecords)?.reasoningParts ?? [], options.reasoningReplay).map(reasoningPart)
     : [];
   const proseSignatures = row.role === "assistant" ? signatures : undefined;
   let consumed = options.start;
@@ -824,6 +831,7 @@ function withToolReplay(
     signatures,
     allRecords: stored?.toolCalls ?? [],
     carryToolReasoning: env.carryToolReasoning === true && h.role === "assistant",
+    reasoningReplay: env.reasoningReplay,
     providerItems: h.role === "assistant" && h.messageId !== undefined ? (env.providerItemsByMessage.get(h.messageId) ?? []) : [],
   });
   const content = replay.map(rowCostText).join("");
@@ -864,6 +872,9 @@ export async function buildWireHistory(
   env: {
     readonly toolsOk?: boolean;
     readonly carryToolReasoning?: boolean;
+    /** What the route's model takes back of its own thinking (`reasoningReplayOf`): the gate every carried part passes,
+     *  so plain thinking stored on one route never reaches a route that replays only signed thinking. */
+    readonly reasoningReplay: ReasoningReplayMode;
     /** The route's verdict on an attachment's media type (`attachmentVerdictOf`): which attachments resolve into parts. */
     readonly attachmentVerdict: (mediaType: string) => AttachmentVerdict;
     /** The most tokens the fit can give the history (`historyRoomTokens`): an attachment that alone costs more drops. */
@@ -929,7 +940,11 @@ export async function buildWireHistory(
         h.role === "assistant" && h.messageId !== undefined ? replayTextSignatures(bodyParts, env.contentSignaturesByMessage?.get(h.messageId)) : bodyParts;
       const parts =
         h.role === "assistant" && h.messageId !== undefined
-          ? carryReasoningParts(carryProviderItems(signedParts, env.providerItemsByMessage.get(h.messageId)), env.reasoningByMessage.get(h.messageId))
+          ? carryReasoningParts(
+              carryProviderItems(signedParts, env.providerItemsByMessage.get(h.messageId)),
+              env.reasoningByMessage.get(h.messageId),
+              env.reasoningReplay,
+            )
           : signedParts;
       const facts: RowFacts = {
         ...(h.name === undefined ? {} : { name: h.name }),

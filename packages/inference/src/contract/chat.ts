@@ -32,6 +32,7 @@ import type {
   ToolCallId,
   VariantProviderMetadata,
 } from "@orb/contracts/chat";
+import { PLAIN_REASONING_PROVENANCE } from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -43,6 +44,7 @@ import type {
   NormalizedFinishReason,
   ProviderGenerationId,
   ReasoningItemOrigin,
+  ReasoningReplayMode,
   ResolvedWarning,
   RouteOrigin,
   StructuredVehicle,
@@ -217,6 +219,20 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
 export function reasoningPart(stored: ChatReasoningPart): LanguageModelV4ReasoningPart {
   const options = stored.meta === undefined ? undefined : provenanceOptions(stored.meta);
   return { type: "reasoning", text: stored.text, ...(options === undefined ? {} : { providerOptions: options }) };
+}
+
+/** The thinking one model call leaves to replay: the parts the drain kept with their provenance, or, on a model that
+ *  takes plain text back, the text it streamed bare as one part tagged {@link PLAIN_REASONING_PROVENANCE}. A compatible
+ *  route streams thinking with no provenance, so without this its thinking reaches no later call. */
+export function replayableReasoningParts(parts: readonly ChatReasoningPart[], text: string, replay: ReasoningReplayMode): readonly ChatReasoningPart[] {
+  return replay === "text" && parts.length === 0 && text !== "" ? [{ type: "reasoning", text, provenance: PLAIN_REASONING_PROVENANCE }] : parts;
+}
+
+/** The stored thinking a route may take back. Only a model that takes plain text back gets a
+ *  {@link PLAIN_REASONING_PROVENANCE} part: a signed-replay route validates what it gets back, and a chat can move to
+ *  one after the plain part was stored. */
+export function reasoningPartsFor(parts: readonly ChatReasoningPart[], replay: ReasoningReplayMode): readonly ChatReasoningPart[] {
+  return replay === "text" ? parts : parts.filter((part) => part.provenance !== PLAIN_REASONING_PROVENANCE);
 }
 
 /** The Responses reasoning item a prompt part replays, read off the options {@link reasoningPart} writes; `undefined` for

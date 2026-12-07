@@ -50,6 +50,8 @@ export {
   mediaUrlOf,
   providerItemPart,
   reasoningPart,
+  reasoningPartsFor,
+  replayableReasoningParts,
   replayCensusOf,
   textPart,
   thoughtSignatureOf,

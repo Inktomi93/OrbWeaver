@@ -85,6 +85,8 @@ export {
   postureOfTask,
   providerItemPart,
   reasoningPart,
+  reasoningPartsFor,
+  replayableReasoningParts,
   StructuredOutputError,
   statedOnConnection,
   textPart,

@@ -18,6 +18,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { queryFailedLabel } from "#client/data/query-state-copy.ts";
+import { resolvedForLabel } from "#client/features/preset/lib/effective-knobs.ts";
 import {
   PRESET_ACTIONS_PREVIEW_READ_LABEL,
   PRESET_BOUND_COSTS_READ_LABEL,
@@ -43,6 +44,7 @@ const STORY = "tests/client/features/preset/components/_preset-readout-stories/P
 const REFUSAL = "No chat model resolves for this role";
 // The profile's signature line, which says what the profile resolved for; the pick itself is named by the Select above it.
 const PROFILE_SIGNATURE = '[data-slot="effective-profile-signature"]';
+const UTILITY_MODEL = "utility-witness-model";
 const READOUT_READS = [
   ...SECTION_PROCEDURES,
   ...SHELL_MOUNT_PROCEDURES,
@@ -238,6 +240,18 @@ test("Params says a no-chat-model refusal through the profile's failure band bes
 test("Params keeps the settled profile on screen while a switched connection's profile is held", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const { host, presetId } = await setup(root, page);
+  // The Utility role resolves its own model, so the signature can tell its profile from the Chat role's.
+  const utility = await host.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8080/v1",
+    model: UTILITY_MODEL,
+    label: "Utility witness",
+    allowBackground: true,
+    declared: { kind: "generation", server: { detectServer: false } },
+  });
+  await host.connection.setBinding({ task: "summarize", connectionId: utility.id });
+  const utilityProfile = resolvedForLabel(UTILITY_MODEL);
   const hold = holdServed();
   await routeTrpc(page, {
     ...serveCorpusProcedures(host, READOUT_READS),
@@ -248,14 +262,16 @@ test("Params keeps the settled profile on screen while a switched connection's p
   await mount<typeof PresetReadoutStory>(STORY, { presetId, view: "params", chatId: null });
   const signature = page.locator(PROFILE_SIGNATURE);
   await expect(signature).toBeVisible();
+  await expect(signature).not.toContainText(utilityProfile);
   await page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true }).click();
   await page.getByRole("option", { name: presetRoleOptionName("summarize"), exact: true }).click();
   await hold.requested;
   await expect(signature).toBeVisible();
+  await expect(signature).not.toContainText(utilityProfile);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   hold.release();
   await expect(page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true })).toHaveText(presetRoleOptionName("summarize"));
-  await expect(signature).toBeVisible();
+  await expect(signature).toContainText(utilityProfile);
 });
 
 test("Params reads the Utility role after the Chat role's refusal instead of keeping the refusal", async ({ mount, page }) => {

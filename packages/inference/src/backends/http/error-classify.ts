@@ -114,10 +114,10 @@ function vendorRefusesRetry(headers: Readonly<Record<string, string>> | undefine
   return value?.trim().toLowerCase() === SHOULD_RETRY_REFUSED;
 }
 
-/** OpenAI's billing `error.type` (`docs/law/openai-api-surface.md`, Errors and rate limits). A quota body names it with
+/** OpenAI's billing `error.type` (`docs/law/openai-api-surface-replies.md`, Errors and rate limits). A quota body names it with
  *  the code of the same spelling or with no code at all, so the type alone marks the refusal. */
 const OPENAI_QUOTA_TYPE = "insufficient_quota";
-/** OpenAI's 429 `error.code`s for credit, spend and usage limits (`docs/law/openai-api-surface.md`, Errors and rate
+/** OpenAI's 429 `error.code`s for credit, spend and usage limits (`docs/law/openai-api-surface-replies.md`, Errors and rate
  *  limits). They share the status with `rate_limit_exceeded` and `slow_down`, which stay retryable. */
 const OPENAI_SPEND_CODES = [
   OPENAI_QUOTA_TYPE,
