@@ -40,8 +40,9 @@ catalog:
   # a `.cmd`/`.bat` npm-bin shim correctly; a bare `spawn` there cannot resolve PATHEXT, and a
   # hand-rolled quoting pass would be a second, narrower home for the same problem. Already in the lockfile
   # as a transitive dependency of several dev tools; pinned exact so a transitive bump cannot silently
-  # change our own Windows escaping.
-  cross-spawn: 7.1.0
+  # change our own Windows escaping. At least 7.1.2: 7.1.0 ran a PATH-found `.cmd` shim by its bare quoted
+  # name, so the shim's `%~dp0` read the cwd and `pnpm dev` died in cmd.exe on Windows.
+  cross-spawn: 7.1.2
   "@types/cross-spawn": ^6.0.6
   knip: ^6.42.1
   yaml: 2.9.1

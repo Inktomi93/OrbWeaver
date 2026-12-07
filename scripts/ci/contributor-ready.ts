@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { awaitDevClientReady, devMarkerPreload, slowestModuleLines } from "@orb/tooling/dev";
 import { closeProbeSession, launchProbeSession } from "@orb/tooling/floor/browser/browser";
-import type { ChildExit, FullPriorityChild } from "@orb/tooling/floor/process/proc";
+import type { FullPriorityChild } from "@orb/tooling/floor/process/proc";
 import { spawnFullPriorityChild } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { RUN_MARKER_ENV } from "@orb/tooling/floor/process/run-marker";
@@ -73,15 +73,18 @@ const reportSlowestModules = (when: string): void => {
   }
 };
 const startedAt = Date.now();
-let sampler: FullPriorityChild | undefined;
-let samplerExit: Promise<ChildExit> | undefined;
+// Every platform samples memory and the dev tree's CPU across the budget: an overrun can be CPU starvation, swap or a
+// slow module, and only a sample taken during it tells them apart.
+const RESOURCE_SAMPLES = 44;
+const RESOURCE_LOG = join(RUNNER_TEMP, "contributor-resources.log");
+let sampler: FullPriorityChild;
 if (process.platform === "win32") {
   const script = join(RUNNER_TEMP, "contributor-resources.ps1");
   writeFileSync(
     script,
     `
 $ErrorActionPreference = "Stop"
-for ($sample = 0; $sample -lt 44; $sample++) {
+for ($sample = 0; $sample -lt ${String(RESOURCE_SAMPLES)}; $sample++) {
   $memory = Get-CimInstance Win32_OperatingSystem
   $processes = @(Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='tsgo.exe'" |
     Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,PrivatePageCount,KernelModeTime,UserModeTime,ThreadCount)
@@ -91,11 +94,31 @@ for ($sample = 0; $sample -lt 44; $sample++) {
 }
 `,
   );
-  sampler = spawnFullPriorityChild("pwsh", ["-NoProfile", "-NonInteractive", "-File", script], {
-    logPath: join(RUNNER_TEMP, "contributor-resources.log"),
-  });
-  samplerExit = sampler.wait();
+  sampler = spawnFullPriorityChild("pwsh", ["-NoProfile", "-NonInteractive", "-File", script], { logPath: RESOURCE_LOG });
+} else {
+  // `ps` rows carry the parent pid and the command line, so the vite, server and checker children tell apart; every
+  // dev child runs a binary or script under this checkout, and the probe browser is Playwright's headless shell.
+  // macOS reports swap through sysctl and vm_stat; Linux through /proc/meminfo.
+  const script = join(RUNNER_TEMP, "contributor-resources.sh");
+  writeFileSync(
+    script,
+    `
+for sample in $(seq 1 ${String(RESOURCE_SAMPLES)}); do
+  echo "SAMPLE $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  ps -A -o pid=,ppid=,rss=,pcpu=,time=,args= | grep -F -e "$PWD" -e headless_shell | grep -v grep | cut -c1-400
+  if command -v vm_stat >/dev/null 2>&1; then
+    sysctl vm.swapusage
+    vm_stat | grep -E 'Pages free|Pageouts|Swapouts|compressor'
+  else
+    grep -E 'MemAvailable|SwapTotal|SwapFree' /proc/meminfo
+  fi
+  sleep 15
+done
+`,
+  );
+  sampler = spawnFullPriorityChild("sh", [script], { logPath: RESOURCE_LOG });
 }
+const samplerExit = sampler.wait();
 try {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
   while (!((await ready(HEALTHZ)) && (await ready(DEV_ORIGIN)))) {
@@ -155,8 +178,6 @@ try {
     await closeProbeSession(session);
   }
 } finally {
-  if (sampler !== undefined) {
-    sampler.kill("SIGTERM");
-    console.log("RESOURCE_SAMPLER_EXIT", await samplerExit);
-  }
+  sampler.kill("SIGTERM");
+  console.log("RESOURCE_SAMPLER_EXIT", await samplerExit);
 }

@@ -120,8 +120,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Intel macOS: a cold `pnpm dev` with its dev checkers needs more memory than the 7 GB arm64 runner has, and
+        # swapping there runs past the readiness budget. The Intel runner has 14 GB.
         os:
-          - macos-latest
+          - macos-15-intel
           - windows-latest
     env:
       HEALTHZ: http://127.0.0.1:8788/healthz
