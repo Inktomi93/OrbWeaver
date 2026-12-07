@@ -927,6 +927,14 @@ const TEST_CONSTANT_HOMES = {
     "providerErrorFromHttp, OPENAI_SPEND_CODES and ANTHROPIC_SPEND_CODES: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, and the billing codes the retry suite sends one refusal for, which no inference door forwards",
   "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
+  "packages/inference/src/backends/http/sse.ts":
+    "encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE and sseFrameTransform: the SSE framing its unit suite drives over hand-cut byte chunks, whose buffer bound and malformed-frame refusals no inference door forwards",
+  "packages/inference/src/backends/http/retry.ts":
+    "runWithPreCommitRetry and DEFAULT_MAX_ATTEMPTS: the pre-commit retry loop its unit suite drives over scripted attempts, and the retry budget of the HTTP wires which the hosted-row suite spends turn by turn to prove a rate limit ends after it, neither of which an inference door forwards",
+  "packages/inference/src/backends/http/rate-limit-headers.ts":
+    "rateLimitCanaryEvent, rateLimitFromHeaders and retryAfterResetsAt: the vendor rate-limit header reader its unit suite drives over recorded header sets, which no inference door forwards",
+  "packages/inference/src/catalog/joined-warm.ts":
+    "joinedWarms: the join of concurrent warm reads its suite drives over scripted warms, whose shared-failure refusal no inference door forwards",
   "packages/inference/src/backends/http/provider-log.ts":
     "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
@@ -961,8 +969,6 @@ const TEST_CONSTANT_HOMES = {
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
   "packages/inference/src/roles/catalog-warms.ts":
     "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring",
-  "packages/inference/src/backends/http/retry.ts":
-    "DEFAULT_MAX_ATTEMPTS: the pre-commit retry budget of the HTTP wires, which the hosted-row suite spends turn by turn to prove a rate limit ends after it",
   "packages/inference/src/resolve/coherence.ts":
     "selectRoute: the route a resolve describes for a row and a model kind, which the route-selection suite drives over stated provider rows because the incoherent pins it refuses are ones the connection write seam never stores, so no inference door reaches them",
   "packages/inference/src/resolve/embed.ts":

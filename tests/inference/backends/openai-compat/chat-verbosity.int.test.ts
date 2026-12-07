@@ -12,11 +12,13 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../../r
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 
-/** Each route that builds a chat-completions body, with a model its row can serve. */
+/** Each route that builds a chat-completions body, with a model its row can serve. A GPT id states Responses as its vendor api and
+ *  the selector sends it there, so the vendor's and the router's rows use an id that states none (a chat-only audio id, an
+ *  open-weight one) and the turn stays on chat completions, the subject here. */
 const ROUTES = [
-  { why: "the vendor's own route", providerId: "openai", model: "gpt-5.4" },
+  { why: "the vendor's own route", providerId: "openai", model: "gpt-4o-audio-preview" },
   { why: "the permissive compatible route", providerId: "custom-openai", model: "local-model" },
-  { why: "the router's route", providerId: "openrouter", model: "openai/gpt-5.4" },
+  { why: "the router's route", providerId: "openrouter", model: "openai/gpt-oss-120b" },
 ] as const;
 
 async function verbosityTurn(
