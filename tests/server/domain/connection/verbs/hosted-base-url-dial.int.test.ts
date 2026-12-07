@@ -5,7 +5,7 @@
 // that names the address it pointed at.
 import type { ModelListing } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -13,7 +13,6 @@ const PROVIDER = "custom-openai";
 const WEBSITE = { typed: "https://nano-gpt.com/api/v1", host: "nano-gpt.com", models: "/api/v1/models" } as const;
 const API = { typed: "https://api.nano-gpt.com", host: "api.nano-gpt.com", models: "/v1/models" } as const;
 const MODEL = "vendor/long-context-model";
-const PUBLIC_ADDRESS = "93.184.215.14";
 
 interface Dial {
   readonly listing: ModelListing;
@@ -40,7 +39,9 @@ async function dial(typed: string, websiteAnswer: "list" | "redirect"): Promise<
     networkExecution: {
       fetch: scripted,
       resolver: (hostname: string): Promise<string[]> =>
-        hostname === WEBSITE.host || hostname === API.host ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+        hostname === WEBSITE.host || hostname === API.host
+          ? Promise.resolve([PUBLIC_PEER_ADDRESS])
+          : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
   });
   const caller = await root.internalCallerFor(root.ownerId);

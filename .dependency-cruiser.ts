@@ -453,6 +453,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/entry/http/frame-handle-store.ts":
     "CARD_FRAME_CEILINGS and FRAME_HANDLE_TTL_MS: the card store's ceilings and lifetime, which the ceiling suite sizes its fills and expiries by",
   "packages/server/src/domain/character/contract/errors.ts": "CharacterNotFoundError: the refusal class greeting suites assert",
+  "packages/server/src/domain/connection/contract/stored-copy.ts":
+    "STORED_CONNECTION_UNREADABLE_MESSAGE: the words a corrupt stored connection row refuses a read with",
   "packages/server/src/transport/trpc/fault-copy.ts": "UNCLASSIFIED_FAULT_MESSAGE: the words the error formatter sends for every unclassified throw",
   "packages/server/src/domain/imagery/substrate/size.ts": "SIZE_PRESETS: the dimensions a size preset puts on the provider request",
   "packages/server/src/domain/chat/contract/errors.ts": "CHAT_OP_CODES and ChatNotFoundError: the refusal codes and class chat suites assert",

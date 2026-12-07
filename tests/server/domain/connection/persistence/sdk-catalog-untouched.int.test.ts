@@ -11,9 +11,9 @@ import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { MODEL, rootFor, savedConnection } from "../verbs/sdk-wire.fixtures.ts";
+import { MIXED_BAD_MODEL } from "../verbs/sdk-wire-hold.ts";
 
 const LOG_SCAN_LIMIT = 200;
-const SKIP_LINE = "agent-sdk models: skipped 1 of 2 rows the schema cannot read — sdk-unreadable-model: description: ";
 const logEntrySchema = z.object({ providerId: providerIdSchema, msg: z.string() });
 
 test("native SDK malformed model identity refuses instead of entering the catalog", { tags: ["slow"] }, async () => {
@@ -38,7 +38,7 @@ test.for(AGENT_SDK_AUTHS)(
     expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual([MODEL]);
     const skips = root.observability.logLines(LOG_SCAN_LIMIT).flatMap((line) => {
       const entry = logEntrySchema.safeParse(JSON.parse(line));
-      return entry.success && entry.data.msg.includes(SKIP_LINE) ? [entry.data.providerId] : [];
+      return entry.success && entry.data.msg.includes(MIXED_BAD_MODEL) ? [entry.data.providerId] : [];
     });
     expect(skips).toEqual([builtinAgentSdkRow(auth).id]);
   },

@@ -1,9 +1,12 @@
+// @subject packages/server/src/domain/connection/substrate/connection-patch.ts
+// @subject packages/server/src/domain/connection/verbs/bindings.ts
+// @subject packages/server/src/domain/connection/verbs/diagnostics.ts
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
-test("connection admission and use-for-everything retain canonical API and funding decisions", async () => {
+test("create refuses an api the provider does not serve, and use-for-everything binds summarize only once the row consents to background work", async () => {
   await using root = await createServerHarness();
   const { services } = root;
   const ownerPrincipal = await root.principalFor(root.ownerId);

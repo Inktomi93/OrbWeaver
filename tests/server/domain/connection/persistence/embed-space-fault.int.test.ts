@@ -8,14 +8,13 @@ import { userCredentials } from "@orb/db";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
 
-// Any 32-byte key turns on per-user credential storage, so the encoder can carry a key its resolve must open.
-const SECRET_BOX_KEY = Buffer.alloc(32, 7);
 const FOREIGN_TAG = Buffer.alloc(16, 9).toString("base64");
 
 test("a stored key that no longer decrypts fails a space-moving write instead of reading as no space", async () => {
-  await using root = await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_KEY });
+  await using root = await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_TEST_KEY });
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: "custom-openai", key: "embed-space-fault-key" });

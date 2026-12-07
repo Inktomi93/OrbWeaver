@@ -2,20 +2,23 @@
 // runtime does, calling each of a round's calls through the in-process MCP server one after another and asking the
 // host's PostToolBatch hooks once after the whole round. A hook that answers `continue: false` ends the turn there with
 // the frames the real runtime sends: `terminal_reason: hook_stopped`, an empty result, and never the hook's stop reason,
-// which the runtime shows to no output.
+// which the runtime shows to no output. A case that needs the reason the host's hook answered with names a file for the
+// child to write it to.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
+import { parseSdkStdinMessage, writeSdkControlReply } from "@orb/testkit/sdk";
 import { z } from "zod";
-import { parseSdkStdinMessage, writeSdkControlReply } from "../../../../support/node/sdk-process-control.ts";
 
 /** The scripted rounds: each round's calls by tool name, and an optional pause after the script's nth call (counted
  *  across rounds from 1) until the case says go. */
 export const sdkRoundsScriptSchema = z.object({
   rounds: z.array(z.array(z.object({ name: z.string(), args: z.record(z.string(), z.unknown()) }))),
   hold: z.object({ afterCall: z.int(), dir: z.string() }).optional(),
+  /** Write the stop reason a host hook answered with to this file, when a hook ends the turn. */
+  stopReasonFile: z.string().optional(),
   /** End the turn's stream after this round, writing no result frame, as the runtime's cut turn does. */
   truncateAfterRound: z.int().optional(),
   /** Repeat `call` once a round, asking the host's hooks after each, until the runtime's own turn ceiling
@@ -139,8 +142,8 @@ async function holdAfter(script: SdkRoundsScript, call: number): Promise<void> {
   }
 }
 
-// Every PostToolBatch hook the host registered, asked in turn: whether one stopped the turn. Its stop reason goes
-// nowhere, as in the real runtime.
+// Every PostToolBatch hook the host registered, asked in turn: whether one stopped the turn. Its stop reason reaches no
+// output, as in the real runtime; it is written to the script's file only for the case that reads it.
 async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["rounds"][number]): Promise<boolean> {
   const toolCalls = calls.map((call, at) => ({ ["tool_name"]: call.name, ["tool_input"]: call.args, ["tool_use_id"]: `round-${String(round)}-${String(at)}` }));
   for (const callbackId of wire.hookIds) {
@@ -152,6 +155,9 @@ async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["round
       }),
     );
     if (output.continue === false) {
+      if (wire.script.stopReasonFile !== undefined) {
+        writeFileSync(wire.script.stopReasonFile, output.stopReason ?? "");
+      }
       return true;
     }
   }

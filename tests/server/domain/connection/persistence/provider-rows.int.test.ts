@@ -17,8 +17,6 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb, makePluginBundle } from "@orb/testkit/node/composed";
 import { and, eq, sql } from "drizzle-orm";
 
-// Each enable starts the real sandbox child process, which outlasts the default test budget.
-const PLUGIN_LIFECYCLE_TIMEOUT_MS = 30_000;
 const PLUGIN = "acme-plugin";
 const PLUGIN_PROVIDER = pluginProviderId(PLUGIN, "acme");
 
@@ -86,7 +84,7 @@ test("an admin row is created once, replaced in place, dropped once, and never t
   await expect(registry.drop(acme.id)).rejects.toBeInstanceOf(ProviderError);
 });
 
-test("owners of one definition share its row, and each release narrows only its own install", { timeout: PLUGIN_LIFECYCLE_TIMEOUT_MS }, async () => {
+test("owners of one definition share its row, and each release narrows only its own install", { tags: ["slow"] }, async () => {
   await using root = await newRoot();
   const first = root.ownerId;
   const second = (await root.actor()).id;
@@ -108,9 +106,8 @@ test("owners of one definition share its row, and each release narrows only its 
   expect((await root.db.select().from(providerRows)).filter((row) => row.id === PLUGIN_PROVIDER)).toHaveLength(1);
 });
 
-test("one owner's claim never blocks or answers for another owner's different definition of the same id", {
-  timeout: PLUGIN_LIFECYCLE_TIMEOUT_MS,
-}, async () => {
+// Each enable starts the real sandbox child process, which outlasts the default test budget.
+test("one owner's claim never blocks or answers for another owner's different definition of the same id", { tags: ["slow"] }, async () => {
   await using root = await newRoot();
   const squatter = root.ownerId;
   const genuine = (await root.actor()).id;
@@ -121,7 +118,7 @@ test("one owner's claim never blocks or answers for another owner's different de
   expect((await root.db.select().from(providerRows)).filter((row) => row.id === PLUGIN_PROVIDER)).toHaveLength(2);
 });
 
-test("an owner's claim refuses a changed definition before any write, even after its install is gone", { timeout: PLUGIN_LIFECYCLE_TIMEOUT_MS }, async () => {
+test("an owner's claim refuses a changed definition before any write, even after its install is gone", { tags: ["slow"] }, async () => {
   await using root = await newRoot();
   const owner = root.ownerId;
   const caller = await root.principalFor(owner);
@@ -145,7 +142,7 @@ test("an owner's claim refuses a changed definition before any write, even after
   expect(servedLabel(root, owner)).toBe("Acme");
 });
 
-test("a definition row outlives a deleted owner only while another owner's claim still names it", { timeout: PLUGIN_LIFECYCLE_TIMEOUT_MS }, async () => {
+test("a definition row outlives a deleted owner only while another owner's claim still names it", { tags: ["slow"] }, async () => {
   await using root = await newRoot();
   const first = (await root.actor()).id;
   const second = (await root.actor()).id;

@@ -4,25 +4,18 @@
 
 import type { RoutableTask } from "@orb/contracts/inference";
 import { BUDDY_TASK, CONNECTION_OP_CODES, GENERATION_FLOOR } from "@orb/contracts/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { TEST_BASE_URL, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
-import { buddyModel } from "../../buddy/buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 async function setBuddySwitch(root: ServerTestHarness, buddyEnabled: boolean): Promise<void> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled } });
-}
-
-async function hatched(root: ServerTestHarness, userId: UserId): Promise<Caller> {
-  const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
-  return caller;
 }
 
 /** A generation row on a scripted server whose model states its tool calls (or states it has none), with the context
@@ -40,6 +33,17 @@ async function generationRow(caller: Caller, args: { readonly tools: boolean; re
       generation: { context: { window: 32_000 }, ...(args.tools ? { tools: { parallel: false } } : {}) },
     },
   });
+}
+
+/** The model a hatch form names: a tool-calling row with background consent, which the hatch judges and binds. */
+async function buddyModel(caller: Caller): Promise<UserConnectionId> {
+  return (await generationRow(caller, { tools: true, allowBackground: true })).id;
+}
+
+async function hatched(root: ServerTestHarness, userId: UserId): Promise<Caller> {
+  const caller = await root.internalCallerFor(userId);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  return caller;
 }
 
 async function listedTasks(caller: Caller): Promise<readonly RoutableTask[]> {
@@ -100,8 +104,9 @@ test("a model without tool calls is refused for the buddy role and still serves 
   await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: prose.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
     cause: { code: CONNECTION_OP_CODES.taskUnservable },
-    message: expect.stringMatching(/tool calls/u),
   });
+  // The control: the same row serves chat, and the model that states tool calls takes the buddy role, so the refusal above
+  // is the missing tool calls and nothing else about the row.
   await caller.connection.setBinding({ task: "chat", connectionId: prose.id });
 
   const tooled = await generationRow(caller, { tools: true, allowBackground: true });

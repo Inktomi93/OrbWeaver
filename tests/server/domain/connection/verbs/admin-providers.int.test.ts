@@ -17,7 +17,7 @@ import {
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
-import { makeProviderRow, makeProviderRowInput, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
+import { makeProviderRow, makeProviderRowInput, nonEmpty, PUBLIC_PEER_ADDRESS, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -25,7 +25,6 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 const PUBLIC_HOST = "api.acme.test";
 const PRIVATE_HOST = "intranet.acme.test";
 const BOX_HOST = "box.acme.test";
-const PUBLIC_ADDRESS = "93.184.215.14";
 const PRIVATE_ADDRESS = "10.0.0.9";
 const MODEL = "acme-model";
 
@@ -56,8 +55,8 @@ const refusal = (code: string): object => ({ code: "BAD_REQUEST", cause: { code 
 async function newRoot(): Promise<ServerTestHarness> {
   const scripted: typeof fetch = () => Promise.resolve(Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] }));
   const addresses = new Map([
-    [PUBLIC_HOST, PUBLIC_ADDRESS],
-    [BOX_HOST, PUBLIC_ADDRESS],
+    [PUBLIC_HOST, PUBLIC_PEER_ADDRESS],
+    [BOX_HOST, PUBLIC_PEER_ADDRESS],
     [PRIVATE_HOST, PRIVATE_ADDRESS],
   ]);
   return await createServerHarness({

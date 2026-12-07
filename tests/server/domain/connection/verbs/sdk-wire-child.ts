@@ -4,7 +4,7 @@ import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { SdkWireHold } from "./sdk-wire-hold.ts";
-import { SDK_WIRE_HOLD_MARK, SDK_WIRE_HOLDS } from "./sdk-wire-hold.ts";
+import { MIXED_BAD_MODEL, SDK_WIRE_HOLD_MARK, SDK_WIRE_HOLDS } from "./sdk-wire-hold.ts";
 
 const { sdkSessionId: sessionId, frameId, lines } = await readSdkProcessInput();
 
@@ -158,7 +158,6 @@ function writeTurn(model: string, mode: string, reply = "native wire reply"): vo
 
 /** A listing with one row the catalog cannot read (a numeric description) ahead of the good one. */
 const MIXED_MODELS_MODE = "mixed-models";
-const MIXED_BAD_MODEL = "sdk-unreadable-model";
 
 function controlResponse(subtype: string | undefined, model: string, mode: string): object {
   if (subtype === "initialize") {

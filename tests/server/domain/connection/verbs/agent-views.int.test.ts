@@ -9,14 +9,28 @@ import type { Principal } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { DomainOperationError } from "@orb/kit/errors";
 import { makePluginProviderRow, makeProviderRow, PUBLIC_PEER_ADDRESS, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createServerHarness, makePluginBundle, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
 // A host name that spells data an agent read: a lookup of it would hand that data to the name's server.
 const EXFIL_HOST = "user-notes-4d7a9e.exfil.example";
 const EXFIL_URL = `https://${EXFIL_HOST}/v1`;
 const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
+
+/** What the user's create door refuses a draft with: the one source of the words and the code a draft check repeats. */
+async function createRefusal(root: ServerTestHarness, principal: Principal, draft: Record<string, unknown>): Promise<DomainOperationError> {
+  const refusal: unknown = await root.services.connection.create({ principal, providerId: "", baseUrl: null, model: "m", ...draft, credentialId: null }).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  if (!(refusal instanceof DomainOperationError)) {
+    throw new Error("the create door admitted a draft the check refused");
+  }
+  return refusal;
+}
 
 test("a draft check looks no host name up, while the user's create door looks the same name up", async () => {
   const looked: string[] = [];
@@ -54,21 +68,23 @@ test("a draft is judged by the create door's own rules, and a refusal names the 
   expect(hosted).toMatchObject({ admitted: true, keyNeed: "required" });
   expect(hosted.admitted && hosted.endpoint).toMatch(/^https:\/\/api\.openai\.com/u);
 
+  // Each rule the create door refuses by a code: the check answers the door's own words for the same draft.
   const refusals = [
-    { draft: { providerId: "no-such-provider", baseUrl: null, model: "m" }, says: "is not a registered provider" },
-    { draft: { providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-4.1" }, says: "has a fixed endpoint" },
-    { draft: { providerId: "custom-openai", baseUrl: null, model: "m" }, says: "a base URL is required" },
-    { draft: { providerId: "custom-openai", baseUrl: EXFIL_URL, model: "m", credentialId: null }, says: "credentialId" },
+    { rule: "an unknown provider", draft: { providerId: "no-such-provider", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.providerUnknown },
+    { rule: "a base URL on a fixed endpoint", draft: { providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-4.1" }, code: CONNECTION_OP_CODES.baseUrlShape },
+    { rule: "no base URL on the user's own server", draft: { providerId: "custom-openai", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.baseUrlShape },
   ];
-  for (const { draft, says } of refusals) {
+  for (const { rule, draft, code } of refusals) {
+    const door = await createRefusal(root, principal, draft);
+    expect(door.code, rule).toBe(code);
     const refused = await check(draft);
-    expect(refused.admitted, says).toBe(false);
-    expect(refused.admitted ? [] : refused.issues, says).toEqual([expect.stringContaining(says)]);
+    expect(refused.admitted, rule).toBe(false);
+    expect(refused.admitted ? [] : refused.issues, rule).toEqual([door.message]);
   }
-  // The refusals are the door's: the door refuses the same hosted row with a base URL by its code.
-  await expect(
-    root.services.connection.create({ principal, providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-4.1", credentialId: null }),
-  ).rejects.toMatchObject({ code: CONNECTION_OP_CODES.baseUrlShape });
+  // A field the draft shape does not carry is refused by its name, before any rule runs.
+  const stray = await check({ providerId: "custom-openai", baseUrl: EXFIL_URL, model: "m", credentialId: null });
+  expect(stray.admitted).toBe(false);
+  expect(stray.admitted ? [] : stray.issues).toEqual([expect.stringContaining("credentialId")]);
 });
 
 test("the catalog holds the caller's own rows only, and no key, header, body field, label, path or user name", async () => {
@@ -173,13 +189,9 @@ test("the catalog and the draft check follow the human's own doors, for a user a
     providerLabel: expect.stringContaining("Notes box"),
   });
   for (const who of [stranger, admin]) {
-    expect(await root.services.connection.checkDraft({ principal: who, draft })).toEqual({
-      admitted: false,
-      issues: [`"${pluginProvider}" is not a registered provider.`],
-    });
+    // The refusal is the create door's own for the same human.
+    const door = await createRefusal(root, who, draft);
+    expect(door.code).toBe(CONNECTION_OP_CODES.providerUnknown);
+    expect(await root.services.connection.checkDraft({ principal: who, draft })).toEqual({ admitted: false, issues: [door.message] });
   }
-  // The refusal is the create door's own for the same human.
-  await expect(root.services.connection.create({ principal: stranger, ...draft, credentialId: null })).rejects.toMatchObject({
-    code: CONNECTION_OP_CODES.providerUnknown,
-  });
 });

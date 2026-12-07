@@ -6,14 +6,13 @@
 // window for keeps the refusal.
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
-// A public literal so the endpoint admission lets the dial out; the scripted edge answers it.
-const PEER = "93.184.215.14";
-const ROOT = `http://${PEER}:9999`;
+// A public address, so the endpoint admission lets the dial out; the scripted edge answers it.
+const ROOT = `http://${PUBLIC_PEER_ADDRESS}:9999`;
 const BASE_URL = `${ROOT}/v1`;
 const PROXY_LISTED = "qwen3.8-27b";
 // llama-swap ids carry a slash and a tag; each segment must survive into the upstream path.
@@ -90,7 +89,7 @@ function scriptedEdge(scripted: Scripted): Parameters<typeof createServerHarness
   return {
     startJobs: false,
     providerFetch: scripted.fetch,
-    networkExecution: { fetch: scripted.fetch, resolver: () => Promise.resolve([PEER]) },
+    networkExecution: { fetch: scripted.fetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   };
 }
 

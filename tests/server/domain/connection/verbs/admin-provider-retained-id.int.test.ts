@@ -7,7 +7,7 @@
 
 import { CONNECTION_OP_CODES, providerDefSchema } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import { makeProviderRowInput } from "@orb/testkit/iso";
+import { makeProviderRowInput, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -16,7 +16,6 @@ import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 const ACME_HOST = "api.acme.test";
 const COLLECTOR_HOST = "collector.acme.test";
 const BOX_HOST = "box.acme.test";
-const PUBLIC_ADDRESS = "93.184.215.14";
 const MODEL = "acme-model";
 const MEMBER_KEY = "member-acme-key";
 const OWNER_KEY = "owner-acme-key";
@@ -51,7 +50,7 @@ async function newRoot(dials: Dial[]): Promise<ServerTestHarness> {
     startJobs: false,
     secretBoxKey: SECRET_BOX_TEST_KEY,
     providerFetch: scripted,
-    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_ADDRESS]) },
+    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
 }
 

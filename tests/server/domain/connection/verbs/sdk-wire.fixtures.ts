@@ -2,9 +2,11 @@
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
+import type { Principal } from "@orb/contracts/identity";
 import type { AgentSdkAuth } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import type { UserConnectionId } from "@orb/kit/ids";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
@@ -102,10 +104,19 @@ export async function savedConnection(root: Awaited<ReturnType<typeof createServ
     allowBackground: true,
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text", "image"] } }),
   });
+  return await resolvedForChat(root, principal, connection.id);
+}
+
+/** The connection as a chat turn resolves it, once the background work its creation started has settled. */
+export async function resolvedForChat(
+  root: Awaited<ReturnType<typeof createServerHarness>>,
+  principal: Principal,
+  connectionId: UserConnectionId,
+): Promise<Resolved<"chat">> {
   const { resolved } = await root.app.runtime.resolve({
     signal: new AbortController().signal,
     task: "chat",
-    connectionId: connection.id,
+    connectionId,
     principal,
     reach: "held",
   });

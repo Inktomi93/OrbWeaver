@@ -15,6 +15,8 @@ const HEADERS = { ["x-box"]: "lab" };
 const BODY = { includeBody: { ["encoding_format"]: "float" }, excludeBody: ["user"] };
 /** The `transport` column as an embedder stored it before the move, body pair first. */
 const COLUMN_TRANSPORT = { ...BODY, headers: HEADERS };
+/** The vector-space fingerprint of that column shape: a stated value, so a change to the hash shows even when both sides move together. */
+const COLUMN_SHAPE_SPACE = "950d572d62ea2d7fa3bf2466955a38b05d3f554b2d530e85ceffb995746d79d7";
 
 test("an embedder whose body fields sit on its route's entry names the vector space its column shape named", async () => {
   await using root = await createServerHarness({ providerFetch: () => Promise.resolve(Response.json({ data: [{ id: MODEL }] })) });
@@ -47,6 +49,7 @@ test("an embedder whose body fields sit on its route's entry names the vector sp
     extras: resolved.extras,
     transport: resolved.transport,
   };
+  expect(vectorSpaceFingerprint(identity, "embed")).toBe(COLUMN_SHAPE_SPACE);
   expect(vectorSpaceFingerprint(identity, "embed")).toBe(vectorSpaceFingerprint({ ...identity, extras: { ...EXTRAS }, transport: COLUMN_TRANSPORT }, "embed"));
   // The control: the hash does read the body pair, so a route without it names another space.
   expect(vectorSpaceFingerprint(identity, "embed")).not.toBe(vectorSpaceFingerprint({ ...identity, transport: { headers: HEADERS } }, "embed"));
