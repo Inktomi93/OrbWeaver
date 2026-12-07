@@ -13,15 +13,21 @@ plan: model-facts
 
 ## What
 
-Build an upload path so a document attachment reaches DeepSeek as a `file_id`, with the curated row stating the input.
+Build DeepSeek document input through its file API in full:
+
+- A durable file-id store keyed by credential and content hash, so history resends reuse an upload. This is a new table and a migration.
+- A spend leg for the per-page upload charge.
+- An upload step with its own deadline in the chat path; parsing answers only when done.
+- The per-api part spellings: flat `file_id` on chat, `input_file` on Responses, a `document` file source on Messages.
+- The curated row stating document input.
 
 ## Why
 
-DeepSeek takes documents only by uploaded id, and we upload no files, so documents have no home on that route.
+DeepSeek parses documents only through its upload API, and the matrix probes showed attachments cannot reach it today. Each upload is billed per page, so a build without the stored ids and the spend leg would charge again on every turn or restart.
 
 ## Done when
 
-A document attaches through `file_id` on a scripted DeepSeek edge, pinned through `runChatTurn`.
+On a scripted DeepSeek edge, a document uploads once, is reused on the next turn and after a root restart, and its upload charge appears in the spend ledger, pinned through `runChatTurn`.
 
 ## Evidence
 
