@@ -31,6 +31,7 @@ const OPENAI: ProviderId = providerIdSchema.parse("openai");
 const COMPATIBLE: ProviderId = providerIdSchema.parse("custom-openai");
 const OPENROUTER: ProviderId = providerIdSchema.parse("openrouter");
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
+const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
 
 interface ScriptedTurn {
   readonly turn: ChatResult | undefined;
@@ -254,6 +255,49 @@ test.for(CHAT_DIALECTS)("%s: a turn that ends with no content after an unread de
   expect(refused.retryable).toBe(false);
   expect(refused.message).toContain(`the delta key "${FUTURE_KEY}"`);
   expect(refused.message).toContain(`${providerId} chat-completions route`);
+});
+
+// LiteRouter's kimi-k3.1-pro upstream, recorded live: a reply the cap ends while it thinks streams every delta as
+// `{ index: 0, content: "", reasoning_content }`, then a closing `length` chunk with no content at all.
+const LITEROUTER_THOUGHT = [
+  { role: "assistant", content: "" },
+  { index: 0, content: "", ["reasoning_content"]: "We need answer in at most five" },
+  { index: 0, content: "", ["reasoning_content"]: " words. Need repeat words e" },
+];
+
+test("a LiteRouter reply the output cap ends inside its thinking reports the cap, and the delta's index is no unread key", async () => {
+  const turn = resolved(
+    await scriptedTurn({ api: "chat-completions", providerId: LITEROUTER }, chatCompletionsSse(LITEROUTER_THOUGHT, "length")),
+    "capped thought",
+  );
+  expect(turn.finishReason).toBe("length");
+  expect(turn.reply).toBe("");
+  expect(turn.reasoning).toBe("We need answer in at most five words. Need repeat words e");
+  expect(witnessesOf(turn.events)).toEqual([]);
+});
+
+// A witnessed thing never replaces the finish the vendor classified: the cap (or a filter) already says why the turn has
+// nothing to give, so the unread key is warned and the turn reports the finish.
+test.for([
+  { closing: "length", finishReason: "length" },
+  { closing: "content_filter", finishReason: "filter" },
+] as const)(
+  "a LiteRouter turn that ends $closing with no content after an unread key reports $finishReason, with the key warned",
+  async ({ closing, finishReason }) => {
+    const sse = chatCompletionsSse([...LITEROUTER_THOUGHT, { index: 0, [FUTURE_KEY]: "the whole answer" }], closing);
+    const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId: LITEROUTER }, sse), `${closing} after an unread key`);
+    expect(turn.finishReason).toBe(finishReason);
+    expect(turn.reply).toBe("");
+    expect(witnessesOf(turn.events)).toMatchObject([{ key: FUTURE_KEY, route: { provider: LITEROUTER, api: "chat-completions" } }]);
+  },
+);
+
+test("a LiteRouter turn that ends stop with no content after an unread key is still refused", async () => {
+  // The control: the same stream under a finish that explains nothing keeps the backstop.
+  const sse = chatCompletionsSse([...LITEROUTER_THOUGHT, { index: 0, [FUTURE_KEY]: "the whole answer" }], "stop");
+  const refused = rejected(await scriptedTurn({ api: "chat-completions", providerId: LITEROUTER }, sse), "unread answer under stop");
+  expect(refused.kind).toBe("invalid");
+  expect(refused.message).toContain(`the delta key "${FUTURE_KEY}"`);
 });
 
 test.for(CHAT_DIALECTS)(
