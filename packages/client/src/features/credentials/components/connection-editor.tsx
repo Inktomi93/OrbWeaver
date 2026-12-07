@@ -5,7 +5,14 @@
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
-import { carriesOwnServerFeature, EMBED_SPACE_FIELDS, foldRouteFeatures, providerDisplayLabel, withSamplerRecord } from "@orb/contracts/inference";
+import {
+  carriesOwnServerFeature,
+  EMBED_SPACE_FIELDS,
+  foldRouteFeatures,
+  providerDisplayLabel,
+  withOwnRoutes,
+  withSamplerRecord,
+} from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
@@ -620,7 +627,7 @@ function AvailableConnectionEditorBody({
                   onCommit={(next): void => patch(routeTransportPatch(stored, route, next))}
                   transport={transport}
                 />
-                <ConnectionInspector connectionId={connectionId} invalidation={invalidation} trpc={trpc} />
+                <ConnectionInspector connectionId={connectionId} invalidation={invalidation} routes={withOwnRoutes(provider, stored).routes} trpc={trpc} />
               </Stack>
             )}
             <ConnectionReachability

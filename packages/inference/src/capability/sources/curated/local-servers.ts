@@ -78,26 +78,50 @@ const VLLM_SPELLINGS_CITE =
   "vllm 4ba787e vllm/sampling_params.py:296-324 (presence/frequency 0, repetition_penalty 1, top_p 1, top_k 0 and min_p 0 each disable)";
 
 /** KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each `defaultOff` knob runs
- *  off unless sent, so a preset's off is left out; top-k, top-p and the repetition window default on and are sent off.
- *  Its DRY window reads 0 or less as the whole context and has no off; its repetition window is clamped to the context,
- *  so the largest count is the whole context. A server launched with `--gendefaults` runs other defaults; its connection
- *  states its own spellings, which outrank this row. */
+ *  off unless sent on a stock launch, so a preset's off is left out; top-k, top-p and the repetition window default on
+ *  and are sent off. `defaultOff` is only that stock launch's statement: a server launched with `--gendefaults` runs
+ *  other defaults, and a connection that states a default for the knob is sent the off, which each of these spells. Its
+ *  DRY window reads 0 or less as the whole context and has no off; its repetition window is clamped to the context, so
+ *  the largest count is the whole context. */
 const KOBOLD_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
-  topA: { defaultOff: true },
-  minP: { defaultOff: true },
-  typicalP: { defaultOff: true },
-  topNSigma: { defaultOff: true },
-  repetitionPenalty: { defaultOff: true },
-  presencePenalty: { defaultOff: true },
-  mirostatMode: { defaultOff: true },
-  dryMultiplier: { defaultOff: true },
-  xtcProbability: { defaultOff: true },
-  dynatempRange: { defaultOff: true },
-  smoothingFactor: { defaultOff: true },
+  topA: { off: 0, defaultOff: true },
+  minP: { off: 0, defaultOff: true },
+  typicalP: { off: 1, defaultOff: true },
+  topNSigma: { off: 0, defaultOff: true },
+  repetitionPenalty: { off: 1, defaultOff: true },
+  presencePenalty: { off: 0, defaultOff: true },
+  mirostatMode: { off: 0, defaultOff: true },
+  dryMultiplier: { off: 0, defaultOff: true },
+  xtcProbability: { off: 0, defaultOff: true },
+  dynatempRange: { off: 0, defaultOff: true },
+  smoothingFactor: { off: 0, defaultOff: true },
   repetitionPenaltyRange: { off: 0, special: { wholeContext: LLAMA_TOKEN_COUNT.max } },
   dryPenaltyLastN: { special: { wholeContext: 0 } },
+} as const satisfies SamplerSpellings;
+
+/** Ollama merges its defaults, the model's Modelfile and the request's options, then hands llama-server every one of them,
+ *  so an unsent knob runs the default (top-k 40, top-p 0.9, a 64-token repetition window) or the Modelfile's: each off is
+ *  sent. A negative repetition window is read as the whole context. */
+const OLLAMA_SPELLINGS = {
+  topK: { off: 0 },
+  topP: { off: 1 },
+  minP: { off: 0 },
+  repetitionPenalty: { off: 1 },
+  frequencyPenalty: { off: 0 },
+  presencePenalty: { off: 0 },
+  repetitionPenaltyRange: { off: 0, special: { wholeContext: -1 } },
+} as const satisfies SamplerSpellings;
+
+/** LM Studio runs the sampler settings of the loaded model's preset for a knob the request leaves out, so each off is
+ *  sent. */
+const LM_STUDIO_SPELLINGS = {
+  topK: { off: 0 },
+  topP: { off: 1 },
+  repetitionPenalty: { off: 1 },
+  frequencyPenalty: { off: 0 },
+  presencePenalty: { off: 0 },
 } as const satisfies SamplerSpellings;
 
 /** The DRY, XTC, Mirostat and dynamic-temperature samplers both llama.cpp and KoboldCpp take. */
@@ -275,7 +299,7 @@ export const localServerRows = [
     generation: { samplerSpellings: KOBOLD_SPELLINGS },
     evidence: {
       dated: SPELLINGS_DATED,
-      cite: "koboldcpp 69dedbe koboldcpp.py:2470-2514 generate() defaults (top_k 100, top_p 0.9, rep_pen_range 320; top_a 0, min_p 0, typical 1, nsigma 0, rep_pen 1, presence_penalty 0, mirostat 0, dry_multiplier 0, xtc_probability 0, dynatemp_range 0, smoothing_factor 0); kcpp_src/gpttype_adapter.cpp:1281 top_k <= 0, :1900 top_p >= 1 and :1814-1820 rep_pen_range 0 each skip; koboldcpp.py:2555 clamps rep_pen_range to max_context_length; kcpp_src/gpttype_adapter.cpp:1555 sample_dry reads dry_penalty_last_n <= 0 as n_ctx",
+      cite: "koboldcpp 69dedbe koboldcpp.py:2470-2514 generate() defaults (top_k 100, top_p 0.9, rep_pen_range 320; top_a 0, min_p 0, typical 1, nsigma 0, rep_pen 1, presence_penalty 0, mirostat 0, dry_multiplier 0, xtc_probability 0, dynatemp_range 0, smoothing_factor 0); kcpp_src/gpttype_adapter.cpp:1281 top_k <= 0, :1900 top_p >= 1 and :1814-1820 rep_pen_range 0 each skip; koboldcpp.py:2555 clamps rep_pen_range to max_context_length; kcpp_src/gpttype_adapter.cpp:1555 sample_dry reads dry_penalty_last_n <= 0 as n_ctx; koboldcpp bc74893 koboldcpp.py:8480-8495 --gendefaults fills only the keys the body leaves out (all of them under --gendefaultsoverwrite), so an off the body states wins; :1603 /api/extra/version reports only that the defaults were modified, never their values",
     },
   },
   {
@@ -324,6 +348,15 @@ export const localServerRows = [
     },
   },
   {
+    // Both Ollama routes: a knob the `/v1` route cannot take is never sent, so its spelling is never read there.
+    match: { model: ANY_MODEL, provider: "ollama", api: CHAT_BODY },
+    generation: { samplerSpellings: OLLAMA_SPELLINGS },
+    evidence: {
+      dated: SPELLINGS_DATED,
+      cite: "ollama 8c13b10 api/types.go:1132-1147 DefaultOptions (top_k 40, top_p 0.9, repeat_last_n 64, repeat_penalty 1.0, penalties 0); :1033 Options.FromMap sets a stated 0; llm/llama_server.go:2099-2107 hands llama-server every option, so an unsent knob runs its default; :134-141 repeat_last_n below 0 becomes the context size, and the offs llama.cpp reads are LLAMA_SPELLINGS' (0 top_k, 1 top_p, 0 min_p, 1 repeat_penalty, 0 repeat_last_n and penalties)",
+    },
+  },
+  {
     match: { model: ANY_MODEL, provider: "lm-studio", api: CHAT_BODY },
     generation: {
       sampling: {
@@ -341,6 +374,14 @@ export const localServerRows = [
     evidence: {
       dated: DATED,
       cite: "lmstudio.ai/docs/developer/openai-compat/chat-completions 'Supported payload parameters' (top_p, top_k, temperature, stop, presence/frequency_penalty, logit_bias, repeat_penalty, seed)",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, provider: "lm-studio", api: CHAT_BODY },
+    generation: { samplerSpellings: LM_STUDIO_SPELLINGS },
+    evidence: {
+      dated: SPELLINGS_DATED,
+      cite: "lmstudio.ai/docs/developer/rest/chat (repeat_penalty '1 is no penalty'; top_p a cumulative probability in [0,1]; presence/frequency_penalty read as OpenAI's, whose 0 is off); lmstudio.ai/changelog/lmstudio/lmstudio-v0.3.15 ('top-k sampling parameter could not be set to 0' fixed for GGUF, whose engine is llama.cpp, where 0 disables top_k); the server documents no default, and the loaded model's preset supplies one",
     },
   },
   {

@@ -25,7 +25,7 @@ import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
 import { parseUrl } from "./url-parse.ts";
 import type { CatalogReader, ServerDiagnostics, Wire } from "./wires.ts";
-import { DIAGNOSTICS_ROUTES, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
+import { DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
 //  place so the two populations can never cross (§5.9).
@@ -183,6 +183,12 @@ export function diagnosticsOf(provider: Pick<ProviderDef, "features" | "routes">
   }
   const [only, ...rest] = diagnosticsOnRoutes(provider.routes);
   return rest.length > 0 ? undefined : (only ?? "none");
+}
+
+/** Whether some route answers on a wire that implements inspect ({@link inspectsOnRoute}): the editor offers a test
+ *  request only to a connection one of whose routes can carry it. */
+export function inspectsOnRoutes(routes: readonly Pick<ProviderRoute, "wire" | "apis">[]): boolean {
+  return routes.some((route) => (route.apis.length === 0 ? inspectsOnRoute(route.wire, null) : route.apis.some((api) => inspectsOnRoute(route.wire, api))));
 }
 
 /** The diagnostics protocols a row's routes' wires speak, in {@link SERVER_DIAGNOSTICS} order. */

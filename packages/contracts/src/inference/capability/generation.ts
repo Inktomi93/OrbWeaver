@@ -318,8 +318,10 @@ export const SAMPLER_MEANINGS: { readonly [K in SamplerKnob]: SamplerMeaning } =
  *  `features.samplerKeys`, and the hard range is `sampling[knob]`.
  *
  *  - `off`: the server's spelling of off. Unstated, a preset's off is left out and the server's own default runs, since a
- *    value the server never said means off may be one it refuses or reads otherwise.
- *  - `defaultOff`: the server runs the knob off when the request leaves it unset, so a preset's off is left out.
+ *    value the server never said means off may be one it refuses or reads otherwise; the turn names the knob in a drop
+ *    warning unless the default is known to be off.
+ *  - `defaultOff`: a stock server runs the knob off when the request leaves it unset, so a preset's off is left out. A
+ *    default the connection or the server states for the knob outranks it.
  *  - `special`: the server's spelling of each special meaning. Unstated, the value is dropped with a warning.
  *  - `format`: the format a list knob rides in, where its meaning allows more than one.
  *  - `scale`: the factor the server's unit is of the preset's (a server that reads thousandths of the preset's value

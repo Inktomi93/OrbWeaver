@@ -33,6 +33,24 @@ export const DIAGNOSTICS_ROUTES: Readonly<Record<ServerDiagnostics, { readonly w
   none: null,
 };
 
+/** The chat api each wire's "Send a test request" dials, or `null` for a wire whose backend implements no inspect. Inspect
+ *  runs on the first route of the connection whose wire inspects, not on the leading protocol's diagnostics: a server
+ *  that answers Messages first and chat completions second is tested through chat. A new wire fails `tsc` here until it
+ *  says whether it inspects. */
+export const WIRE_INSPECT_API: Readonly<Record<Wire, ChatApi | null>> = {
+  "openai-compat": "chat-completions",
+  "anthropic-messages": null,
+  "google-generative-ai": null,
+  "agent-sdk": null,
+  "local-light": null,
+};
+
+/** Whether a route of `wire` that answers `api` (`null`: a route with no chat api, such as an embedder's) can be inspected. */
+export function inspectsOnRoute(wire: Wire, api: ChatApi | null): boolean {
+  const inspected = WIRE_INSPECT_API[wire];
+  return inspected !== null && (api === null || api === inspected);
+}
+
 /** Where a chat protocol keeps the conversation: the request carries the whole transcript as a history array, or the
  *  runtime holds a session and the request carries the next prompt beside a seed. */
 export const TRANSCRIPT_HOMES = ["request", "session"] as const;

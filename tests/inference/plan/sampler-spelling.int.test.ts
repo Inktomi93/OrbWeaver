@@ -10,11 +10,13 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const LLAMA_CPP = providerIdSchema.parse("llama-cpp");
 const KOBOLDCPP = providerIdSchema.parse("koboldcpp");
+const OLLAMA = providerIdSchema.parse("ollama");
+const LM_STUDIO = providerIdSchema.parse("lm-studio");
 const CUSTOM = providerIdSchema.parse("custom-openai");
 const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 
@@ -58,6 +60,40 @@ async function send(providerId: ProviderId, params: UserIntent, declared?: Decla
     warnings: warningsOf(turn.events),
     generation: connection.capability.kind === "generation" ? connection.capability.generation : undefined,
   };
+}
+
+const OLLAMA_MODEL = "spelling-model";
+const OLLAMA_URL = "http://127.0.0.1:11434/v1";
+const OLLAMA_DONE = JSON.stringify({ model: OLLAMA_MODEL, message: { role: "assistant", content: "ok" }, done: true, ["done_reason"]: "stop" });
+
+/** One chat turn on an Ollama connection, whose turn goes out on the native `/api/chat` route with its samplers in
+ *  `options`; the options the server received and the turn's warnings. */
+async function sendToOllama(params: UserIntent): Promise<{ readonly options: unknown; readonly warnings: readonly ResolvedWarning[] }> {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname !== "/api/chat") {
+        return Response.json({ data: [{ id: OLLAMA_MODEL }] });
+      }
+      recorded.push(await recordRequest(request));
+      return new Response(OLLAMA_DONE, { headers: { "content-type": "application/x-ndjson" } });
+    },
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: OLLAMA, model: OLLAMA_MODEL, baseUrl: OLLAMA_URL, declaredFeatures: {} });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    params,
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+  });
+  const [first] = recorded;
+  if (first === undefined) {
+    throw new Error("the turn reached no endpoint");
+  }
+  return { options: first.body["options"], warnings: warningsOf(turn.events) };
 }
 
 /** A Custom connection that says its server takes top-k, min-p and the DRY breakers, and spells them its own way: top-k
@@ -106,11 +142,12 @@ test("an off the server already runs is left out, and an off it does not run is 
   expect((await send(LLAMA_CPP, { minP: 0 })).body["min_p"]).toBe(0);
 });
 
-test("an off the server states no spelling for is left out with no warning, so the server's own default runs", async () => {
-  // NanoGPT takes top-k from 1, and its row says nothing of an off: 0 would sit below the range it states.
+test("an off the server states no spelling for is left out and named in a drop warning, so the user learns it did not reach the server", async () => {
+  // NanoGPT takes top-k from 1, and its row says nothing of an off: 0 would sit below the range it states, and what its
+  // own default runs is not known to be off.
   const nano = await send(NANOGPT, { topK: 0 });
   expect(nano.body).not.toHaveProperty("top_k");
-  expect(samplerWarnings(nano.warnings)).toEqual([]);
+  expect(samplerWarnings(nano.warnings)).toMatchObject([{ code: WARNING_CODE.samplingKnobDropped, knob: "topK" }]);
   // Control: a value that is not off and past the range still rides at its end, and says so.
   const past = await send(NANOGPT, { topK: 500 });
   expect(past.body["top_k"]).toBe(200);
@@ -146,11 +183,11 @@ test("a whole-context penalty window reaches each server in its own spelling, an
   expect(llama.body).not.toHaveProperty("dry_penalty_last_n");
   expect(droppedKnobs(llama.warnings)).toEqual(["repetitionPenaltyRange", "dryPenaltyLastN"]);
 
-  // KoboldCpp has no off for its DRY window, because 0 is the whole context there: the off is left out, and off is no
-  // clamp or drop, so the turn says nothing.
+  // KoboldCpp has no off for its DRY window, because 0 is the whole context there: the off is left out, and the turn
+  // names it, since the window its own default runs is not known to be off.
   const koboldOff = await send(KOBOLDCPP, { dryPenaltyLastN: 0 });
   expect(koboldOff.body).not.toHaveProperty("dry_penalty_last_n");
-  expect(samplerWarnings(koboldOff.warnings)).toEqual([]);
+  expect(droppedKnobs(koboldOff.warnings)).toEqual(["dryPenaltyLastN"]);
 
   // A server that states a window's range but no whole-context spelling never gets -1 below its minimum.
   const unstated = declaredCapabilitySchema.parse({
@@ -174,4 +211,51 @@ test("a value past the server's hard range rides at its end, and the turn says w
   const inside = await send(LLAMA_CPP, { temperature: 1.2 });
   expect(inside.body["temperature"]).toBe(1.2);
   expect(inside.warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobClamped)).toEqual([]);
+});
+
+test("an Ollama turn sends each off and a whole-context window in Ollama's own spelling, where its defaults run top-k 40 and top-p 0.9", async () => {
+  const sent = await sendToOllama({
+    topK: 0,
+    topP: 1,
+    minP: 0,
+    repetitionPenalty: 1,
+    frequencyPenalty: 0,
+    presencePenalty: 0,
+    repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW,
+  });
+  expect(sent.options).toMatchObject({
+    ["top_k"]: 0,
+    ["top_p"]: 1,
+    ["min_p"]: 0,
+    ["repeat_penalty"]: 1,
+    ["frequency_penalty"]: 0,
+    ["presence_penalty"]: 0,
+    ["repeat_last_n"]: -1,
+  });
+  expect(samplerWarnings(sent.warnings)).toEqual([]);
+  // Control: a value on the scale rides as the preset states it.
+  expect((await sendToOllama({ topK: 40 })).options).toMatchObject({ ["top_k"]: 40 });
+});
+
+test("an LM Studio turn sends each off in LM Studio's own spelling, whatever the loaded model's preset runs", async () => {
+  const sent = await send(LM_STUDIO, { topK: 0, topP: 1, repetitionPenalty: 1, frequencyPenalty: 0, presencePenalty: 0 });
+  expect(sent.body).toMatchObject({ ["top_k"]: 0, ["top_p"]: 1, ["repeat_penalty"]: 1, ["frequency_penalty"]: 0, ["presence_penalty"]: 0 });
+  expect(samplerWarnings(sent.warnings)).toEqual([]);
+  // Control: a value on the scale rides as the preset states it.
+  expect((await send(LM_STUDIO, { topK: 40 })).body["top_k"]).toBe(40);
+});
+
+test("a KoboldCpp connection that states its own defaults is sent each off by that statement, not by the stock flags", async () => {
+  // Launched with `--gendefaults`, the server runs min-p at 0.05 and top-a at 0.2 unless the body says otherwise.
+  const gendefaults = declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { samplingDefaults: { minP: 0.05, topA: 0.2 } },
+  });
+  const stated = await send(KOBOLDCPP, { minP: 0, topA: 0, typicalP: 1 }, gendefaults);
+  expect(stated.body["min_p"]).toBe(0);
+  expect(stated.body["top_a"]).toBe(0);
+  // Control: a knob the connection states no default for stays on the stock flag, so its off is left out.
+  expect(stated.body).not.toHaveProperty("typical_p");
+  expect(samplerWarnings(stated.warnings)).toEqual([]);
 });
