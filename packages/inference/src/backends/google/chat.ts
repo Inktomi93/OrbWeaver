@@ -163,24 +163,28 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());
         response.requestIds = requestIdsFromHeaders(result.response?.headers);
         live.onResponse();
-        return await drainStream(result.stream, {
-          label,
-          onRaw: (raw) => {
-            witnessUnmodelledGoogleParts(raw, book);
-            nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
-            logprobs.onRaw(raw);
+        return await drainStream(
+          result.stream,
+          {
+            label,
+            onRaw: (raw) => {
+              witnessUnmodelledGoogleParts(raw, book);
+              nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
+              logprobs.onRaw(raw);
+            },
+            onPart: idle.reset,
+            onText: (text) => {
+              commit();
+              onDelta?.({ kind: "text", text });
+            },
+            onReasoning: (text) => {
+              commit();
+              onDelta?.({ kind: "reasoning", text });
+            },
+            onImage: commit,
           },
-          onPart: idle.reset,
-          onText: (text) => {
-            commit();
-            onDelta?.({ kind: "text", text });
-          },
-          onReasoning: (text) => {
-            commit();
-            onDelta?.({ kind: "reasoning", text });
-          },
-          onImage: commit,
-        });
+          book,
+        );
       } finally {
         idle.dispose();
       }

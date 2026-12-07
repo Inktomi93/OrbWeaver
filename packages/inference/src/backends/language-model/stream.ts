@@ -33,6 +33,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { classifyHttpStatus } from "#backends/http";
+import type { WitnessBook, WitnessKind } from "#backends/wire";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
@@ -718,9 +719,16 @@ export function cutCallLabel(call: CutToolCall): string {
   return call.name === undefined ? `tool-call id "${call.id}"` : `"${call.name}" (tool-call id "${call.id}")`;
 }
 
-/** Hands one part to the stage its role names. Each branch narrows `part` to that role's members, so the closing
- *  check leaves `never` only while every role is dispatched. */
-function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
+const UNKNOWN_PART_KIND = "frame type" satisfies WitnessKind;
+
+/** Hands one part to the stage its role names. A part type the table does not name is a newer SDK's: it is witnessed
+ *  and the turn goes on. Each branch narrows `part` to that role's members, so the closing check leaves `never` only
+ *  while every named role is dispatched. */
+function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks, witness: WitnessBook | undefined): void {
+  if (!Object.hasOwn(PART_ROLE, part.type)) {
+    witness?.add(UNKNOWN_PART_KIND, part.type);
+    return;
+  }
   if (hasRole(part, "raw")) {
     callbacks.onRaw?.(part.rawValue);
   } else if (hasRole(part, "content")) {
@@ -734,7 +742,7 @@ function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: 
   }
 }
 
-export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks): Promise<StreamDrain> {
+export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks, witness?: WitnessBook): Promise<StreamDrain> {
   const acc: Accumulator = {
     nextPartOrdinal: 0,
     reply: "",
@@ -764,7 +772,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
         break;
       }
       callbacks.onPart?.();
-      foldPart(acc, value, callbacks);
+      foldPart(acc, value, callbacks, witness);
     }
   } finally {
     reader.releaseLock();

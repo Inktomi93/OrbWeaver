@@ -7,7 +7,7 @@
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
-import { bareCatalogEntry } from "#backends/wire";
+import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
 import type {
   AgentToolServer,
   ChatRequest,
@@ -66,6 +66,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     childEnv,
   };
+  const logged = createWitnessLog();
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);
   const chatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (req.api !== "agent-sdk") {
@@ -73,7 +74,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
         new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk backend received a non-agent-sdk request (api="${req.api}")` }),
       );
     }
-    return runChatTurn(req, resolved, sessions, logFor(req.connection));
+    return runChatTurn(req, resolved, { sessions, logged }, logFor(req.connection));
   };
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> => {
     const concurrency = req.connection.features.concurrency.summarize;

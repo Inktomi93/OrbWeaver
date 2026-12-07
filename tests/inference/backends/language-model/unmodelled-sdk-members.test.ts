@@ -1,0 +1,61 @@
+// @subject packages/inference/src/backends/language-model/stream.ts
+// @subject packages/inference/src/backends/language-model/result.ts
+// A stream part type or a warning type a newer SDK adds is witnessed, not thrown: the fold and the warning map are exhaustive
+// over the members this build names, and a member it does not name still reaches them at run time.
+
+import { WARNING_CODE } from "@orb/contracts/inference";
+import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
+import { sdkWarnings } from "#inference/backends/language-model/result.ts";
+import { drainStream } from "#inference/backends/language-model/stream.ts";
+import { witnessBook } from "#inference/backends/wire/index.ts";
+
+type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
+type SdkWarning = Parameters<typeof sdkWarnings>[0][number];
+
+const USAGE = {
+  inputTokens: { total: 11, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 4, text: 4, reasoning: undefined },
+} as const;
+const FINISH = { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: USAGE } as const;
+
+const FUTURE = "a_part_type_from_a_newer_sdk";
+
+/** A part and a warning of a type no installed SDK declares, which only a newer one can send. */
+function futurePart(): StreamPart {
+  // Parsed through an unchecked schema, not asserted: the member exists only on the wire of a newer SDK, so no declaration can state it.
+  return z.custom<StreamPart>().parse({ type: FUTURE });
+}
+
+function streamOf(parts: readonly StreamPart[]): ReadableStream<StreamPart> {
+  return new ReadableStream<StreamPart>({
+    start(controller) {
+      for (const part of parts) {
+        controller.enqueue(part);
+      }
+      controller.close();
+    },
+  });
+}
+
+test("a stream part type the table does not name is witnessed and the reply around it is kept", async () => {
+  const book = witnessBook();
+  const drained = await drainStream(
+    streamOf([{ type: "text-start", id: "0" }, { type: "text-delta", id: "0", delta: "kept" }, futurePart(), { type: "text-end", id: "0" }, FINISH]),
+    { label: "fixture" },
+    book,
+  );
+  expect(drained.reply).toBe("kept");
+  expect(book.report().things.map((thing) => thing.name)).toEqual([FUTURE]);
+  // The control: a part type the table does name, here an ignored one, is not witnessed.
+  const quiet = witnessBook();
+  await drainStream(streamOf([{ type: "ping" }, FINISH]), { label: "fixture" }, quiet);
+  expect(quiet.report().things).toEqual([]);
+});
+
+test("an SDK warning type this build does not name becomes a compatibility warning that carries the type", () => {
+  const future = z.custom<SdkWarning>().parse({ type: FUTURE });
+  const [warning] = sdkWarnings([future]);
+  expect(warning).toMatchObject({ code: WARNING_CODE.sdkCompatibility });
+  expect(warning?.message).toContain(FUTURE);
+});

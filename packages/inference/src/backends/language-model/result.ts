@@ -25,13 +25,13 @@ import {
   unpricedCost,
   WARNING_CODE,
 } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
-import { assertNever } from "#src/contract/errors.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
@@ -158,9 +158,18 @@ function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
       return { code: WARNING_CODE.sdkCompatibility, message: `the provider reports "${warning.setting}" as deprecated: ${warning.message}` };
     case "other":
       return { code: WARNING_CODE.sdkCompatibility, message: warning.message };
-    default:
-      return assertNever(warning, "resolvedWarningOf");
+    default: {
+      // Exhaustive over the SDK's known warning types; a type a newer SDK adds still reaches here at run time.
+      const unmodelled: never = warning;
+      return unmodelledWarningOf(unmodelled);
+    }
   }
+}
+
+/** A warning of a type this build does not model: it is said, with the type, and the turn goes on. */
+function unmodelledWarningOf(warning: unknown): ResolvedWarning {
+  const type = isPlainObject(warning) ? warning["type"] : undefined;
+  return { code: WARNING_CODE.sdkCompatibility, message: `the provider sent a warning of type "${String(type)}", which this build does not read` };
 }
 
 /** Every SDK warning the drain collected → our `ResolvedWarning`s. The caller folds these into the turn's
