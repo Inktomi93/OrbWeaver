@@ -33,6 +33,7 @@
 //
 // Measured by the matrix in `tests/.../shape.test.ts`: before this, 12 of 84 cells failed, ALL `completion`.
 
+import { inlineSpeaker } from "@orb/contracts/inference";
 import type { NamesBehavior } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import type { MessageKind } from "@orb/kit/message-author";
@@ -151,10 +152,10 @@ export function applyNamesBehavior(
       return defaultModeRow(m, author, speakers, { multiCharacter, multiHuman });
     }
     if (mode === "content") {
-      return { role: m.role, content: `${author}: ${m.content}`, messageId: m.messageId };
+      return { role: m.role, content: inlineSpeaker(author, m.content), messageId: m.messageId };
     }
     return mergesAdjacent
-      ? { role: m.role, content: `${author}: ${m.content}`, messageId: m.messageId }
+      ? { role: m.role, content: inlineSpeaker(author, m.content), messageId: m.messageId }
       : { role: m.role, content: m.content, name: author, messageId: m.messageId };
   });
 }
@@ -170,10 +171,10 @@ function defaultModeRow(
   room: { readonly multiCharacter: boolean; readonly multiHuman: boolean },
 ): SquashRow {
   if (m.role === "user" && ((room.multiHuman && m.messageId !== undefined) || author !== speakers.user)) {
-    return { role: m.role, content: `${author}: ${m.content}`, messageId: m.messageId };
+    return { role: m.role, content: inlineSpeaker(author, m.content), messageId: m.messageId };
   }
   if (m.role === "assistant" && room.multiCharacter && m.authorName !== null && m.authorName !== undefined) {
-    return { role: m.role, content: `${author}: ${m.content}`, messageId: m.messageId };
+    return { role: m.role, content: inlineSpeaker(author, m.content), messageId: m.messageId };
   }
   return { role: m.role, content: m.content, messageId: m.messageId };
 }

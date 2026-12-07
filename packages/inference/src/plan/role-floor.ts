@@ -5,7 +5,10 @@
 //
 //   1. fold a system row the level or the model does not take where it sits into bare user text (SYSTEM_ROW_PLACEMENT,
 //      `turns.midConversationSystem` for a run that ends the history, `turns.historySystemRows` for one inside it);
-//   2. at every level but `none`, join adjacent same-role rows with the squash separator.
+//   2. at every level but `none`, inline each speaker name into its row (`inlineSpeaker`) and join adjacent same-role
+//      rows with the squash separator. SHAPE's names pass does the same on a merging level: a surviving name field
+//      would keep two speakers' rows apart, so two humans posting back to back would reach the wire as the adjacent
+//      pair the floor forbids. Inlined, the rows merge and each speaker stays attributed.
 //
 // A turn whose cache plan keeps block ends (the policy the backend resolved) keeps user and assistant runs apart, as
 // SHAPE's `canonApart` does: the wire groups them (the openai-compat body's same-role fold, the Messages converter), so a marked block never grows.
@@ -14,7 +17,7 @@
 
 import type { LanguageModelV4TextPart } from "@ai-sdk/provider";
 import type { ResolvedWarning, SystemRowPlacement } from "@orb/contracts/inference";
-import { ROLE_MERGE_SEPARATOR, roleLevelFor, SYSTEM_ROW_PLACEMENT, turnsLevelFor, WARNING_CODE } from "@orb/contracts/inference";
+import { inlineSpeaker, ROLE_MERGE_SEPARATOR, roleLevelFor, SYSTEM_ROW_PLACEMENT, turnsLevelFor, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRole, TranscriptChatRequest } from "../contract/chat.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import { generationReadOf } from "../contract/resolved.ts";
@@ -99,6 +102,33 @@ function joins(previous: ChatHistoryMessage, row: ChatHistoryMessage, keepApart:
 
 type JoinedPart = Extract<ChatHistoryMessage, { readonly role: "user" }>["content"][number];
 
+// The row with its speaker inlined ahead of its text and no name field. Only a row the join may merge is inlined: a
+// row that keeps its own message (a tool exchange, reasoning, its own options) keeps its name too.
+function inlineName(row: ChatHistoryMessage): ChatHistoryMessage | undefined {
+  if (row.name === undefined || (row.role !== "user" && row.role !== "assistant") || !isPlainRow(row)) {
+    return undefined;
+  }
+  const { name, ...rest } = row;
+  const parts: readonly JoinedPart[] = row.role === "user" ? row.content : row.content.filter(isJoinedPart);
+  const [first, ...tail] = parts;
+  const content: JoinedPart[] =
+    first?.type === "text" ? [{ ...first, text: inlineSpeaker(name, first.text) }, ...tail] : [{ type: "text", text: inlineSpeaker(name, "") }, ...parts];
+  return { ...rest, role: row.role, content };
+}
+
+function inlineNames(rows: readonly ChatHistoryMessage[]): { readonly rows: readonly ChatHistoryMessage[]; readonly inlined: number } {
+  let inlined = 0;
+  const out = rows.map((row) => {
+    const named = inlineName(row);
+    if (named === undefined) {
+      return row;
+    }
+    inlined += 1;
+    return named;
+  });
+  return { rows: out, inlined };
+}
+
 // Two runs of parts as one, the boundary text parts joined with the separator, as a string join of their rows reads.
 function joinParts(head: readonly JoinedPart[], tail: readonly JoinedPart[]): JoinedPart[] {
   const last = head.at(-1);
@@ -143,9 +173,10 @@ function joinSameRole(rows: readonly ChatHistoryMessage[], keepApart: boolean): 
   return { rows: out, joined };
 }
 
-function reshapedWarning(folded: number, joined: number): ResolvedWarning {
+function reshapedWarning(folded: number, inlined: number, joined: number): ResolvedWarning {
   const changes = [
     ...(folded === 0 ? [] : [`${String(folded)} system row${folded === 1 ? "" : "s"} folded into user text`]),
+    ...(inlined === 0 ? [] : [`${String(inlined)} speaker name${inlined === 1 ? "" : "s"} written into the row text`]),
     ...(joined === 0 ? [] : [`${String(joined)} row${joined === 1 ? "" : "s"} joined into the same-role row before`]),
   ];
   return {
@@ -163,9 +194,10 @@ export function roleFloorTurnOf(req: TranscriptChatRequest, cache: ResolvedCache
   const level = roleLevelFor(read, knob);
   const { midConversationSystem, historySystemRows } = turnsLevelFor(read, knob);
   const fold = foldSystemRows(req.history, { placement: SYSTEM_ROW_PLACEMENT[level], midConversationSystem, historySystemRows });
-  const join = level === "none" ? { rows: fold.rows, joined: 0 } : joinSameRole(fold.rows, cache.plan.prefix.preservesBlockEnds);
-  if (fold.folded === 0 && join.joined === 0) {
+  const named = level === "none" ? { rows: fold.rows, inlined: 0 } : inlineNames(fold.rows);
+  const join = level === "none" ? { rows: named.rows, joined: 0 } : joinSameRole(named.rows, cache.plan.prefix.preservesBlockEnds);
+  if (fold.folded === 0 && named.inlined === 0 && join.joined === 0) {
     return { history: req.history, warnings: [] };
   }
-  return { history: join.rows, warnings: [reshapedWarning(fold.folded, join.joined)] };
+  return { history: join.rows, warnings: [reshapedWarning(fold.folded, named.inlined, join.joined)] };
 }

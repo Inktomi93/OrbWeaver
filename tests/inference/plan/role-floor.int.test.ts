@@ -4,11 +4,11 @@
 // case builds its own request (as a buddy step or a side generation does, with no SHAPE behind it), sends it through the
 // real executor on a root whose provider edge is scripted, and reads the roles of the rows the provider received.
 import type { ChatApi, DeclaredCapability, GenerationCapability, RoleHandling, TranscriptChatApi, UserRoleHandling, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CHAT_APIS, carriesTranscript, ROLE_MERGE_SEPARATOR, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CHAT_APIS, carriesTranscript, inlineSpeaker, ROLE_MERGE_SEPARATOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveRouteTurn, modelForWire } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
@@ -174,6 +174,28 @@ forEachNonEmpty(CHAT_APIS.filter(carriesTranscript), "composing apis", (api) => 
     expect(sent.rows.map((row) => row.role)).toEqual(["user", route.assistant, "user"]);
     expect(sent.reshaped).toBe(0);
   });
+});
+
+/** Two people posting back to back, as a multi-human room's turn holds them when no SHAPE names pass ran. */
+const TWO_SPEAKERS: readonly ChatHistoryMessage[] = [
+  { role: "user", name: "Ana", content: [{ type: "text", text: `${MARK}-p1` }] },
+  { role: "user", name: "Bo", content: [{ type: "text", text: `${MARK}-p2` }] },
+  { role: "assistant", content: [{ type: "text", text: `${MARK}-b1` }] },
+];
+
+test("chat-completions: two named speakers back to back on a strict floor send one user row, each speaker inlined", async () => {
+  const sent = await send("chat-completions", TWO_SPEAKERS, stated("strict"));
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "assistant"]);
+  const joined = `${inlineSpeaker("Ana", `${MARK}-p1`)}${ROLE_MERGE_SEPARATOR}${inlineSpeaker("Bo", `${MARK}-p2`)}`;
+  expect(sent.rows[0]?.text).toContain(JSON.stringify(joined).slice(1, -1));
+  expect(sent.reshaped).toBe(1);
+});
+
+test("chat-completions: on a floor that does not merge, two named speakers keep their own rows", async () => {
+  const sent = await send("chat-completions", TWO_SPEAKERS, stated("none"));
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "user", "assistant"]);
+  expect(nonEmpty(sent.rows)[0].text).not.toContain(inlineSpeaker("Ana", ""));
+  expect(sent.reshaped).toBe(0);
 });
 
 // The level the step runs is the one `roleLevelFor` names: a stated floor clamps the knob (stricter only), and an

@@ -5,9 +5,10 @@
 // the turn-scoped cue with `clear_at` included, rides as SHAPE sent it. Each case sends a real chat turn on a curated
 // model's row, with a system note inside the history and one that ends it, and reads the room's own warning log for the
 // step's reshape warning; the provider's replies are the only scripted edge.
+import { createCharacterSchema } from "@orb/contracts/character";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider, modelIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, inlineSpeaker, modelIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -24,6 +25,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { anthropicSse, messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
+import { invitePerson, personaRoom, seatPersona } from "../persona-cache-physical.ts";
 import { coreProse } from "./core-physical.ts";
 import { room as signedGroupRoom } from "./round-cue-replay.fixtures.ts";
 
@@ -191,5 +193,36 @@ test("the turn-scoped cue SHAPE delivers in its slot with clear_at rides unchang
 
   const [first] = nonEmpty(await fixture.inputs());
   expect(first.at(-1)).toMatchObject({ role: "system", ["clear_at"]: "next_user_message" });
+  expect(await reshapes(h)).toBe(0);
+});
+
+test("two players posting back to back reach a strict model as one attributed user row, and the step adds nothing", async () => {
+  // A manual room schedules no reply to a send, so the two posts sit adjacent until the host asks the character.
+  await using h = await personaRoom([REPLY], {
+    characters: [createCharacterSchema.parse({ handle: "keeper", name: "Keeper", description: "Keeps the gate." })],
+    group: { policy: "manual", output: "per-speaker" },
+    multiHuman: true,
+  });
+  const bob = await invitePerson(h);
+  await seatPersona(h, h.owner, "Alice", "ALICE-DESC");
+  await seatPersona(h, bob, "Bob", "BOB-DESC");
+  for (const [principal, content] of [
+    [h.owner, "We knock twice."],
+    [bob, "I wave the lantern."],
+  ] as const) {
+    expect((await h.root.services.chat.send({ principal, chatId: h.chatId, content })).aborted).toBe(false);
+  }
+  const keeper = present(h.characters[0]);
+  expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, speakerCharacterId: keeper.id })).aborted).toBe(false);
+
+  const [body] = nonEmpty(await chatBodies(h));
+  const parsed: unknown = JSON.parse(body);
+  const rows: unknown = isPlainObject(parsed) ? parsed["messages"] : undefined;
+  const messages = Array.isArray(rows) ? rows.filter(isPlainObject) : [];
+  const roles = messages.map((message) => message["role"]);
+  expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(true);
+  const players = messages.find((message) => JSON.stringify(message).includes("I wave the lantern."));
+  expect(JSON.stringify(players)).toContain(JSON.stringify(inlineSpeaker("Alice", "We knock twice.")).slice(1, -1));
+  expect(JSON.stringify(players)).toContain(JSON.stringify(inlineSpeaker("Bob", "I wave the lantern.")).slice(1, -1));
   expect(await reshapes(h)).toBe(0);
 });

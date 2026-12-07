@@ -360,6 +360,12 @@ export function turnsLevelFor(
 /** The separator a merging level joins adjacent same-role rows with. */
 export const ROLE_MERGE_SEPARATOR = "\n\n";
 
+/** A speaker's line with the name inlined ahead of the text. A merging level carries names this way, because a name
+ *  field would keep two speakers' adjacent rows apart and send the same-role pair the floor forbids. */
+export function inlineSpeaker(name: string, text: string): string {
+  return `${name}: ${text}`;
+}
+
 /** The level a turn runs on this model under the preset's knob: {@link clampRoleHandling} over the floor
  *  {@link turnsLevelFor} hands back. The one home of the composition: SHAPE clamps the same floor the chat pipeline
  *  reads through {@link turnsLevelFor}, and the cache plan and the inference floor step read this. */
