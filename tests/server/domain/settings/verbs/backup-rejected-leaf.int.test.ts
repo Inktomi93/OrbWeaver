@@ -67,6 +67,16 @@ test.for([
     ],
   },
   {
+    // `customStoppingStrings` reads its list element by element and drops what fails, so the parse succeeds: only the file read can name the loss.
+    name: "two rejected elements of a list that reads element by element",
+    file: { customStoppingStrings: ["STOP", 1, "END", {}] },
+    lands: { customStoppingStrings: ["STOP", "END"] },
+    noted: [
+      { path: "chat.customStoppingStrings.1", outcome: "left-out" },
+      { path: "chat.customStoppingStrings.3", outcome: "left-out" },
+    ],
+  },
+  {
     name: "a run of rejected elements and one at the end of the list",
     file: { autoSwipe: { enabled: false, minLength: 3, blacklist: ["keep1", 1, 2, "keep2", 3, "keep3", 4] } },
     lands: { autoSwipe: { enabled: false, minLength: 3, blacklist: ["keep1", "keep2", "keep3"] } },

@@ -37,7 +37,7 @@ export function createStaleGenerationOwners(ctx: EmbeddingsContext): EmbeddingsS
       }
       const space = embedSpaceOf(connection.model, embedDtypeOf(connection.capability));
       const served = storedGenerationServes(target, { connection, via: target.via, space });
-      if (served === "whole-features") {
+      if (served === "legacy") {
         await adoptNarrowedFingerprint(ctx.db, target.generationId, vectorSpaceFingerprint(connection, target.via));
       }
       const idMoved = served === null;

@@ -4,7 +4,7 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
-import { isUnresolvableBinding, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
+import { acceptedFingerprints, isUnresolvableBinding, storedGenerationServes } from "#primitives/embedding-generation";
 import { SEARCH_NO_SPACE, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 import type { ActiveQuerySpace, QueryEmbedConnection, SearchContext } from "../contract/service.ts";
 import { readActiveGeneration, readGeneration } from "./active-space.ts";
@@ -68,7 +68,7 @@ async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: Emb
       throw new SearchError(SEARCH_NO_SPACE, `no ${task} connection is bound for this user — bind one in Connections`);
     }
     return {
-      fingerprint: vectorSpaceFingerprint(connection, task),
+      fingerprints: acceptedFingerprints(connection, task),
       model: embedSpaceOf(connection.model, embedDtypeOf(connection.capability)),
       via: task,
       connection,
@@ -83,7 +83,7 @@ async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: Emb
   if (connection === null || storedGenerationServes(active, { connection, via: active.via, space: active.space }) === null) {
     throw new SearchError(SEARCH_SPACE_REINDEXING, "the connection for your indexed library changed — re-indexing is required");
   }
-  return { generationId: active.id, fingerprint: active.fingerprint, model: active.space, via: active.via, connection };
+  return { generationId: active.id, fingerprints: acceptedFingerprints(connection, active.via), model: active.space, via: active.via, connection };
 }
 
 /** THE JOINT-SPACE RULE's read-side answer (§10-3): WHERE an owner's pictures are, and HOW a query reaches
@@ -103,7 +103,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
   const image = await resolveConnection(ctx, scope, "imageEmbed");
   if (image !== null && servesImageVectors(image.capability)) {
     return {
-      fingerprint: vectorSpaceFingerprint(image, "imageEmbed"),
+      fingerprints: acceptedFingerprints(image, "imageEmbed"),
       model: embedSpaceOf(image.model, embedDtypeOf(image.capability)),
       via: "imageEmbed",
       connection: image,
@@ -114,7 +114,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
     throw new SearchError(SEARCH_NO_SPACE, "no imageEmbed or embed connection is bound for this user — bind one in Connections");
   }
   return {
-    fingerprint: vectorSpaceFingerprint(embed, "embed"),
+    fingerprints: acceptedFingerprints(embed, "embed"),
     model: embedSpaceOf(embed.model, embedDtypeOf(embed.capability)),
     via: "embed",
     connection: embed,

@@ -164,7 +164,7 @@ async function generationFor(
   if (prior === undefined || served === null) {
     return candidate.id;
   }
-  if (served === "whole-features" && args.adopt) {
+  if (served === "legacy" && args.adopt) {
     await adoptNarrowedFingerprint(ctx.db, prior.generationId, vectorSpaceFingerprint(connection, via));
   }
   return prior.generationId;

@@ -7,9 +7,10 @@
 // - Of the resolved features, only the keys of `SPACE_FEATURES` join the identity, and each only for the task (`via`) whose
 //   requests it shapes. Every other feature says how a request is sent, priced or diagnosed, and changing it moves no
 //   vector; a row that gains one must not re-index a library. Price never joins it.
-// - A generation stored before the identity narrowed was hashed over the whole features object. It stays its owner's
-//   generation: {@link storedGenerationServes} accepts its old fingerprint for the same connection, and the caller
-//   rewrites the stored fingerprint to the narrowed one, so a later feature change cannot strand it.
+// - A generation stored before the identity narrowed was hashed over the whole features object, and one stored by the release
+//   before that over the whole capability too. It stays its owner's generation: {@link storedGenerationServes} accepts its
+//   old fingerprint for the same connection when every space-defining input still matches, and the caller rewrites the
+//   stored fingerprint to the narrowed one, so a later feature change cannot strand it.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { Capability, EndpointFeatures } from "@orb/contracts/inference";
@@ -18,6 +19,7 @@ import type { EmbedGenerationId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { sha256Hex } from "#primitives/content-hash";
+import { NARROWING_BUILD_FEATURES, RELEASE_0_7_1_FEATURES } from "./legacy-features.ts";
 
 export { isUnresolvableBinding } from "./binding.ts";
 export { GenerationSupersededError, runUntilSettled } from "./settle.ts";
@@ -80,7 +82,11 @@ function connectionFingerprintOver(connection: EmbeddingConnectionIdentity, feat
   );
 }
 
-function vectorSpaceFingerprintOver(connection: EmbeddingConnectionIdentity, features: unknown): string {
+function vectorSpaceFingerprintOver(
+  connection: EmbeddingConnectionIdentity,
+  features: unknown,
+  capability: unknown = spaceFactsOf(connection.capability),
+): string {
   return sha256Hex(
     stableStringify({
       providerId: connection.providerId,
@@ -88,7 +94,7 @@ function vectorSpaceFingerprintOver(connection: EmbeddingConnectionIdentity, fea
       api: connection.api,
       wire: connection.wire,
       baseUrl: connection.baseUrl,
-      capability: spaceFactsOf(connection.capability),
+      capability,
       features,
       extras: connection.extras,
       transport: connection.transport,
@@ -107,28 +113,91 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, 
   return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
-/** A feature a built-in row gained in the same change that narrowed the identity. A generation stored before it was
- *  hashed without it, so the old fingerprint is recomputed without it. `rowValue` pins the row's own value when no user
- *  declaration can have named it before: the NanoGPT route list held only `vllm-messages`, never `embedding-items`.
- *  Without `rowValue`, a user may have declared the key before, so the old fingerprint is tried both with and without
- *  it: the Gemini embedding rows gained their price, which a user could already state. */
-const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures; readonly rowValue?: unknown }[] = [
-  { providerId: "nanogpt", key: "imageEmbedApi", rowValue: "embedding-items" },
-  { providerId: "google", key: "pricing" },
+const IMAGE_ROUTE = "imageEmbedApi";
+const PRICING = "pricing";
+
+interface LegacyScheme {
+  /** The resolved features of each built-in provider, as the minting code folded them; see `legacy-features.ts`. */
+  readonly features: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly capabilities: (capability: Capability) => readonly unknown[];
+  /** The body the build sent an image encoder whose features state no route; `undefined` when it sent none. */
+  readonly unstatedImageRoute: (capability: Capability) => EndpointFeatures["imageEmbedApi"];
+}
+
+// The build that hashed every resolved feature beside the space facts of its capability, and the release before it, which hashed
+// the whole capability, the window and batch limits and its estimate mark among them. The release marked a window it had
+// guessed on the capability itself; today's mark lives beside the capability, so the guess is tried both ways.
+const LEGACY_SCHEMES: readonly LegacyScheme[] = [
+  {
+    features: NARROWING_BUILD_FEATURES,
+    capabilities: (capability) => [spaceFactsOf(capability)],
+    unstatedImageRoute: (capability) => (capability.kind === "embedding" && capability.embedding.imageItem !== undefined ? "embedding-items" : undefined),
+  },
+  {
+    features: RELEASE_0_7_1_FEATURES,
+    capabilities: (capability) =>
+      capability.kind === "embedding" ? [capability, { ...capability, embedding: { ...capability.embedding, windowEstimated: true } }] : [],
+    unstatedImageRoute: () => "vllm-messages",
+  },
 ];
 
-// The fingerprints a generation stored before the narrowing may carry: every resolved feature hashed, less what a row
-// gained with the narrowing.
-function wholeFeaturesFingerprints(connection: EmbeddingConnectionIdentity): readonly string[] {
-  const added = ADDED_WITH_NARROWING.filter(
-    (entry) =>
-      entry.providerId === connection.providerId &&
-      entry.key in connection.features &&
-      (!("rowValue" in entry) || connection.features[entry.key] === entry.rowValue),
+function without(features: Readonly<Record<string, unknown>>, key: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(features).filter(([name]) => name !== key));
+}
+
+// An image generation holds the vectors of the request body it was sent with, so a stored image route stands for today's only
+// where it is the same body. The routes a stored set may have held: the connection's own, which a user's declaration or a row
+// that states the same route hashed; none, where the build sent the body today's route names. A text embed never reads the
+// route, so every route a build could have hashed serves it.
+function storedImageRoutes(
+  scheme: LegacyScheme,
+  table: Readonly<Record<string, unknown>>,
+  connection: EmbeddingConnectionIdentity,
+  via: EmbeddingTask,
+): readonly unknown[] {
+  const today = connection.features[IMAGE_ROUTE];
+  const unstated = scheme.unstatedImageRoute(connection.capability) === today;
+  if (via === "embed") {
+    return [table[IMAGE_ROUTE], today, undefined];
+  }
+  return unstated ? [today, undefined] : [today];
+}
+
+// A scheme's features are a table of its own output, so a connection whose provider is not in it, or that states a feature the
+// table does not hold beyond the price and the image route, or sits on a detected server, matches nothing here. A feature the
+// connection states that the table holds carries today's value (a server it does not probe, a spelling), and the table's own
+// value is tried too. Everything else a scheme hashed is today's connection: a changed endpoint, extras, transport or
+// space-defining leaf hashes to another value, so a real encoder change still moves. A key a row gains later is not in the
+// table, so a row edit never reaches this code.
+function legacyFeatureSets(
+  scheme: LegacyScheme,
+  table: Readonly<Record<string, unknown>>,
+  connection: EmbeddingConnectionIdentity,
+  via: EmbeddingTask,
+): readonly unknown[] {
+  const fixed = without(table, IMAGE_ROUTE);
+  const stated = Object.fromEntries(Object.entries(connection.features).filter(([key]) => key in fixed));
+  const withRoutes = [fixed, { ...fixed, ...stated }].flatMap((set) =>
+    storedImageRoutes(scheme, table, connection, via).map((route) => (route === undefined ? set : { ...set, [IMAGE_ROUTE]: route })),
   );
-  const keys = new Set<string>(added.map((entry) => entry.key));
-  const withoutAdded = vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
-  return added.some((entry) => !("rowValue" in entry)) ? [withoutAdded, vectorSpaceFingerprintOver(connection, connection.features)] : [withoutAdded];
+  // The Gemini rows gained their price after the identities were minted; a user's own price was hashed, the row's never was.
+  if (PRICING in table || !(PRICING in connection.features)) {
+    return withRoutes;
+  }
+  return [...withRoutes.map((set) => ({ ...set, [PRICING]: connection.features[PRICING] })), ...withRoutes];
+}
+
+function legacyFingerprints(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly string[] {
+  return LEGACY_SCHEMES.flatMap((scheme) => {
+    const table = scheme.features[String(connection.providerId)];
+    if (table === undefined) {
+      return [];
+    }
+    const featureSets = legacyFeatureSets(scheme, table, connection, via);
+    return scheme
+      .capabilities(connection.capability)
+      .flatMap((capability) => featureSets.map((features) => vectorSpaceFingerprintOver(connection, features, capability)));
+  });
 }
 
 /** A stored generation's provenance, as `embed_generations` holds it. */
@@ -142,21 +211,30 @@ export interface StoredGeneration {
 /**
  * Whether a stored generation is the one `connection` writes now, for the same owner and task.
  *
- * @returns `current` when its fingerprint is the narrowed one; `whole-features` when it carries the fingerprint of the
- * same configuration from before the narrowing, which the caller rewrites to {@link vectorSpaceFingerprint}; `null`
- * when the encoder moved.
+ * @returns `current` when its fingerprint is the narrowed one; `legacy` when it carries the fingerprint of the same
+ * configuration from before the narrowing, which the caller rewrites to {@link vectorSpaceFingerprint}; `null` when the
+ * encoder moved.
  */
 export function storedGenerationServes(
   stored: StoredGeneration,
   current: { readonly connection: EmbeddingConnectionIdentity; readonly via: EmbeddingTask; readonly space: string },
-): "current" | "whole-features" | null {
+): "current" | "legacy" | null {
   if (stored.connectionId !== current.connection.connectionId || stored.via !== current.via || stored.space !== current.space) {
     return null;
   }
   if (stored.fingerprint === vectorSpaceFingerprint(current.connection, current.via)) {
     return "current";
   }
-  return wholeFeaturesFingerprints(current.connection).includes(stored.fingerprint) ? "whole-features" : null;
+  return legacyFingerprints(current.connection, current.via).includes(stored.fingerprint) ? "legacy" : null;
+}
+
+/**
+ * Every fingerprint a generation of `connection`'s encoder may carry for `via`: the narrowed one, then each the identity
+ * held before it narrowed. A reader that matches generations by fingerprint across owners, as a room's document scan does,
+ * takes all of them, because each owner's stored fingerprint is rewritten only when that owner's own resolve runs.
+ */
+export function acceptedFingerprints(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly string[] {
+  return [...new Set([vectorSpaceFingerprint(connection, via), ...legacyFingerprints(connection, via)])];
 }
 
 /** The width whose generations hash no width term, so every id minted without one stays valid. */
