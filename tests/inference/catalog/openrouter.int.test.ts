@@ -226,3 +226,18 @@ test("a row served on no route the provider dials is left out of the list, and t
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
   expect(warnings).toEqual([unservedRowsLine(LIST_LABEL, 1, "openai/gpt-oss-20b:batch")]);
 });
+
+test("a warn line names the first three rows it reports and counts the rest", async () => {
+  const zeroWindowRows = ["vendor/zero-a", "vendor/zero-b", "vendor/zero-c", "vendor/zero-d", "vendor/zero-e"].map((id) => ({ id, ["context_length"]: 0 }));
+  const host: typeof fetch = (input, init) => {
+    const list = listNameOf(new URL(new Request(input, init).url));
+    return Promise.resolve(Response.json({ data: list === "chat" ? zeroWindowRows : [ROWS[list]] }));
+  };
+  const warnings: string[] = [];
+  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  expect(warnings).toHaveLength(1);
+  const [line] = warnings;
+  expect(line).toContain("5 stated limits");
+  expect(line).toContain("vendor/zero-a: context_length; vendor/zero-b: context_length; vendor/zero-c: context_length (+2 more)");
+  expect(line).not.toContain("vendor/zero-d");
+});

@@ -7,7 +7,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
+import { refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "deepseek";
@@ -216,4 +216,20 @@ test("a listed row the reader cannot read is skipped and named on the warn line,
   expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["ds/pro-like"]);
   // A blank id names no row, so the line falls back to the row's name field.
   expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(skippedRowsLine("DeepSeek models", 1, 2, `Model ${blankId}: id: the id is blank`));
+});
+
+test("an output cap above the row's own window lists the row without the cap and is named on the warn line, and the row beside it keeps its cap", async () => {
+  const page = { object: "list", data: [row("ds/pro-like"), row("ds/over-cap", { ["context_window"]: 100_000, ["max_output_tokens"]: 200_000 })] };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    ["ds/pro-like", WINDOW, OUTPUT],
+    ["ds/over-cap", 100_000, null],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("DeepSeek models", 1, "ds/over-cap: max_output_tokens"));
 });

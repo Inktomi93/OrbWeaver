@@ -1,6 +1,6 @@
 // Real owned resolution and execution; only raw provider protocols vary by wire.
 
-import { wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
@@ -492,7 +492,7 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
           ]),
         )
       : await executor.runChatTurn(request);
-  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  const response = await root.http.request(`${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`);
   if (response.status !== 200) {
     throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
   }
@@ -589,7 +589,7 @@ export async function driveRouteTurn(
   );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const turn = await root.app.runtime.executor.runChatTurn(await build(root, chatId));
-  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  const response = await root.http.request(`${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`);
   if (response.status !== 200) {
     throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
   }

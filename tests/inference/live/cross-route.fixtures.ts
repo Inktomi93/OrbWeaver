@@ -17,7 +17,7 @@
 //
 // Every send carries a deadline, so a turn that never settles fails its case instead of holding the run, and asks for
 // no response-cache replay, so the second send of the cache turn reaches the vendor.
-import { wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inference";
 import {
   acceptsMidConversationSystem,
@@ -520,7 +520,7 @@ export async function driveCase(
   // the rejection: the rest of the reply is still arriving. So the read waits for one capture per send made.
   const sends = results.length + (error === null || isPreSendRefusal(error) ? 0 : 1);
   const read = async (): Promise<z.infer<typeof wireCapturesResponseSchema>["captures"]> => {
-    const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+    const response = await root.http.request(`${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`);
     return wireCapturesResponseSchema.parse(await response.json()).captures;
   };
   await caseExpect.poll(async () => (await read()).length, { timeout: CAPTURE_WAIT_MS }).toBeGreaterThanOrEqual(sends);

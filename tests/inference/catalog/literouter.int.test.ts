@@ -6,6 +6,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "literouter";
@@ -278,4 +279,20 @@ test("an image row lists as a model that takes a text prompt and returns an imag
     output: ["image"],
     imageEdit: undefined,
   });
+});
+
+const LOG_SCAN_LIMIT = 200;
+
+test("an output cap above the row's own window lists the row without the cap and is named on the warn line, and the row beside it keeps its cap", async () => {
+  const page = {
+    object: "list",
+    data: [row("lite/in-window", "base"), row("lite/over-cap", "base", { ["context_window"]: 100_000, ["max_output_tokens"]: 200_000 })],
+  };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    ["lite/in-window", null, OUTPUT],
+    ["lite/over-cap", null, null],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("LiteRouter models", 1, "lite/over-cap: max_output_tokens"));
 });

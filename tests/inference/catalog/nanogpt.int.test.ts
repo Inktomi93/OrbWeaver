@@ -18,6 +18,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { OpenAiServer } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/endpoint.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -634,4 +635,18 @@ test("a paused row is absent from the listed models, and an available row and on
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], PAUSED_LIST) });
   const listing = await draftListing(root);
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["vendor/available", "vendor/unstated-availability"]);
+});
+
+const LOG_SCAN_LIMIT = 200;
+
+test("an output cap above the row's own window lists the row without the cap and is named on the warn line, and the row beside it keeps its cap", async () => {
+  const over = { id: "nano/over-cap", object: "model", ["context_length"]: 100_000, ["max_output_tokens"]: 200_000, capabilities: {} };
+  const page = { object: "list", data: [DETAILED_LIST.data[0], over] };
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], page), logLevel: "warn" });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    [STATED_MODEL, STATED_WINDOW, STATED_OUTPUT],
+    ["nano/over-cap", 100_000, null],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("NanoGPT models", 1, "nano/over-cap: max_output_tokens"));
 });

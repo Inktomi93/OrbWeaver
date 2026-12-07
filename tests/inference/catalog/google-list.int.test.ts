@@ -169,3 +169,69 @@ test("a Google family no task this app sends can use is left off the list and na
   // Every reason a curated row can give is one this case lists a family for.
   expect(new Set(LISTED_FAMILIES.flatMap(([, reason]) => (reason === null ? [] : [reason])))).toEqual(new Set(UNLISTED_REASONS));
 });
+
+const PROVIDER_ID = providerIdSchema.parse(GOOGLE_PROVIDER);
+
+/** Read Google's list over `host` with `secret`, naming the page tokens the reader asked for. */
+function readList(host: typeof fetch, secret: string | null): ReturnType<typeof fetchGoogleModels> {
+  return fetchGoogleModels(
+    { baseUrl: googleBaseUrl(), secret, secrets: NO_PROVIDER_SECRETS, label: GOOGLE_LIST_LABEL, signal: new AbortController().signal, warn: () => undefined },
+    host,
+    PROVIDER_ID,
+  );
+}
+
+test.each([
+  { why: "no key", secret: null },
+  { why: "an empty key", secret: "" },
+])("Google's list is refused with $why before any request is sent, and the same page lists under a key", async ({ secret }) => {
+  const asked: string[] = [];
+  const host: typeof fetch = (input) => {
+    asked.push(String(input instanceof Request ? input.url : input));
+    return Promise.resolve(Response.json(PAGE));
+  };
+  await expect(readList(host, secret)).rejects.toMatchObject({ kind: "invalid", retryable: false });
+  expect(asked).toEqual([]);
+  expect((await readList(host, RUNTIME_KEY)).map((entry) => entry.id)).toEqual([GOOD_MODEL]);
+  expect(asked).toHaveLength(1);
+});
+
+test("a list longer than one page is read through its page tokens, and a repeated token is refused, not followed forever", async () => {
+  const tokens: (string | null)[] = [];
+  const paged: typeof fetch = (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const token = url.searchParams.get("pageToken");
+    tokens.push(token);
+    return Promise.resolve(
+      Response.json(
+        token === null
+          ? { models: [GOOD_ROW], nextPageToken: "page-2" }
+          : { models: [{ ["name"]: "models/gemini-second", ["supportedGenerationMethods"]: [GENERATE_CONTENT] }] },
+      ),
+    );
+  };
+  expect((await readList(paged, RUNTIME_KEY)).map((entry) => entry.id)).toEqual([GOOD_MODEL, "gemini-second"]);
+  expect(tokens).toEqual([null, "page-2"]);
+
+  const stuck: typeof fetch = () => Promise.resolve(Response.json({ models: [GOOD_ROW], nextPageToken: "same" }));
+  await expect(readList(stuck, RUNTIME_KEY)).rejects.toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: expect.stringContaining("repeated a page token"),
+  });
+});
+
+test("a row that takes embedContent lists as an embedder, one that takes neither method is left off, and a chat row beside them stays", async () => {
+  const page = {
+    models: [
+      GOOD_ROW,
+      { ["name"]: "models/gemini-embed", ["supportedGenerationMethods"]: ["embedContent"] },
+      { ["name"]: "models/gemini-batch-only", ["supportedGenerationMethods"]: ["batchGenerateContent"] },
+    ],
+  };
+  const entries = await readList(() => Promise.resolve(Response.json(page)), RUNTIME_KEY);
+  expect(entries.map((entry) => [entry.id, entry.kind])).toEqual([
+    [GOOD_MODEL, "generation"],
+    ["gemini-embed", "embedding"],
+  ]);
+});

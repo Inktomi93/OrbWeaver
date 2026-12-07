@@ -115,6 +115,16 @@ export function refusedLimits(raw: readonly unknown[], fields: readonly LimitFie
   );
 }
 
+/** Each row whose output cap is a valid limit above its own valid window, as `row: <output field>`: the cap cannot be run,
+ *  so {@link statedLimits} drops it. A limit {@link refusedLimits} names is never named here. */
+export function overWindowCaps(raw: readonly unknown[], window: LimitField, output: LimitField): string[] {
+  return raw.flatMap((row, index) => {
+    const stated = STATED_LIMIT.safeParse(valueAtPath(row, window)).data;
+    const cap = STATED_LIMIT.safeParse(valueAtPath(row, output)).data;
+    return stated !== null && stated !== undefined && cap !== null && cap !== undefined && cap > stated ? [`${rowName(row, index)}: ${output.join(".")}`] : [];
+  });
+}
+
 /** Report the limits a list stated that read as assumed: a value that is not a positive whole number, or an output cap
  *  above its own window. The row still lists; only the named limit is dropped. */
 export function reportRefusedLimits(warn: ((message: string) => void) | undefined, label: string, refused: readonly string[]): void {

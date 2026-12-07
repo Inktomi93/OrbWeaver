@@ -4,7 +4,7 @@
 // `prompt_cache_key` and `service_tier`. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked
 // for when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few tokens on the cheapest listed chat model.
-import { wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
@@ -70,7 +70,7 @@ test("the OpenAI row's chat body is accepted and carries the cache key and the s
     }
     return skip(reason);
   }
-  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  const response = await root.http.request(`${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`);
   const [captured] = wireCapturesResponseSchema.parse(await response.json()).captures;
   expect(captured?.wire).toBe("openai-compat");
   expect(captured?.body["prompt_cache_key"]).toBe(chatId);
