@@ -5260,13 +5260,41 @@
             "carryReasoning": { "status": "refused", "code": "model-unstated" },
             "reasoningSeed": { "status": "refused", "code": "model-unstated" },
             "providerContextCompression": { "status": "refused", "code": "model-unstated" },
-            "temperature": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 2 } } },
-            "topP": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 1 } } },
+            "temperature": {
+              "status": "carried",
+              "offer": {
+                "kind": "range",
+                "range": { "min": 0, "max": 2 },
+                "server": { "sentAs": "temperature", "route": { "wire": "openai-compat", "api": "chat-completions", "path": null } }
+              }
+            },
+            "topP": {
+              "status": "carried",
+              "offer": {
+                "kind": "range",
+                "range": { "min": 0, "max": 1 },
+                "server": { "sentAs": "top_p", "route": { "wire": "openai-compat", "api": "chat-completions", "path": null } }
+              }
+            },
             "topK": { "status": "refused", "code": "model-unstated" },
             "minP": { "status": "refused", "code": "model-unstated" },
             "topA": { "status": "refused", "code": "model-unstated" },
-            "frequencyPenalty": { "status": "carried", "offer": { "kind": "range", "range": { "min": -2, "max": 2 } } },
-            "presencePenalty": { "status": "carried", "offer": { "kind": "range", "range": { "min": -2, "max": 2 } } },
+            "frequencyPenalty": {
+              "status": "carried",
+              "offer": {
+                "kind": "range",
+                "range": { "min": -2, "max": 2 },
+                "server": { "sentAs": "frequency_penalty", "route": { "wire": "openai-compat", "api": "chat-completions", "path": null } }
+              }
+            },
+            "presencePenalty": {
+              "status": "carried",
+              "offer": {
+                "kind": "range",
+                "range": { "min": -2, "max": 2 },
+                "server": { "sentAs": "presence_penalty", "route": { "wire": "openai-compat", "api": "chat-completions", "path": null } }
+              }
+            },
             "repetitionPenalty": { "status": "refused", "code": "model-unstated" },
             "repetitionPenaltyRange": { "status": "refused", "code": "model-unstated" },
             "typicalP": { "status": "refused", "code": "model-unstated" },
@@ -8570,7 +8598,7 @@
             "auth": "endpoint",
             "catalog": "url",
             "metered": false,
-            "features": { "diagnostics": "openai", "detectServer": true },
+            "features": { "diagnostics": "openai", "detectServer": true, "declaredTurns": true },
             "routes": [{ "wire": "openai-compat", "dialect": "openai-compatible", "apis": ["chat-completions"] }]
           },
           "available": true

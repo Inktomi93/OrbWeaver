@@ -558,6 +558,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/credentials/lib/credentials-names.ts": "SAVED_KEYS_EMPTY_TITLE and SAVED_KEYS_EMPTY_DESCRIPTION: the Saved keys empty state",
   "packages/client/src/features/credentials/lib/sampler-grid-names.ts":
     "SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE, SAMPLER_SAVE_NAME and samplerEditName: the sampler grid's field labels, title and control names, which the grid suite reads back",
+  "packages/client/src/lib/body-key-owner-names.ts":
+    "sentAsTakenText: the refusal a sent-as editor shows for a key another owner holds, which the deck suite reads back",
   "packages/client/src/features/preset/lib/sent-as-names.ts":
     "SENT_AS_FIELD_LABELS, WHOLE_CONTEXT_LABEL, sentAsChangeName, sentAsLine, sentAsSaveName and wholeContextName: the words of a slider's sent-as line and its editor, which the deck suite reads back",
   "packages/client/src/features/rpg/lib/rpg-names.ts":
