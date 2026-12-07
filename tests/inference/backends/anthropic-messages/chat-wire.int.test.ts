@@ -249,7 +249,8 @@ test("a required choice compose downgraded to auto takes the offered cut path, a
   });
   expect(downgraded.turn.finishReason).toBe("length");
   expect(downgraded.turn.reply).toBe("Checking.");
-  expect(warningCodes(downgraded.turn.events)).toEqual(expect.arrayContaining([WARNING_CODE.toolChoiceDowngraded, WARNING_CODE.toolCallCutByOutputCap]));
+  const named = [WARNING_CODE.toolChoiceDowngraded, WARNING_CODE.toolCallCutByOutputCap];
+  expect(warningCodes(downgraded.turn.events).filter((code) => named.includes(code))).toEqual(named);
 });
 
 test("a redacted thinking block marks the turn redacted and keeps its opaque payload, and a turn with no reasoning is not marked", async () => {
@@ -467,6 +468,10 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
   expect(refused).toBeInstanceOf(ProviderError);
   expect(refused).toMatchObject({ kind: "uncomposable", retryable: false });
   expect(recorded).toHaveLength(0);
+
+  // The control: the same model, with no trailing assistant row, is sent.
+  const control = await drive({ model: "claude-opus-5", reply: textReply });
+  expect(control.sent.body["model"]).toBe("claude-opus-5");
 });
 
 test("a prefill on a model that takes one goes out with thinking off and a warning, because the API refuses a prefill while thinking is on", async () => {

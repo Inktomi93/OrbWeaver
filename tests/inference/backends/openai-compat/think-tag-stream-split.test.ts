@@ -74,7 +74,9 @@ test("a native reasoning channel gets no middleware, so the split cannot double-
   expect(thinkTagMiddleware({ reasoningKeys: ["reasoning_content"], tags: BRACKET_PAIR })).toEqual([]);
 });
 
-test("a pair the middleware cannot carry falls back to the post-hoc split", () => {
+test("a pair the middleware cannot carry gets no stream middleware, where a plain pair does", () => {
+  // The control: a pair it can carry yields one middleware, so the empty answers below are refusals of the pair.
+  expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: XML_PAIR })).toHaveLength(1);
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "", suffix: "[/thinking]" } })).toEqual([]);
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "[thinking]", suffix: "" } })).toEqual([]);
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "|||", suffix: "|||" } })).toEqual([]);

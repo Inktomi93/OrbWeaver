@@ -35,16 +35,10 @@ test("either spelling parses into the canonical routed row", () => {
   expect(flat.routes[0]?.apis).toEqual(["chat-completions"]);
 });
 
-test("a routed row that also states the flat spelling is refused, not silently stripped", () => {
-  // This is the shape a plugin installed while an invalid wire rode along unnoticed: the routed member refuses the
-  // stray key, and the flat member must not accept the row either by dropping `routes`.
-  expect(() => providerDefSchema.parse({ ...ROUTED, wire: "guest-backend" })).toThrow(/Unrecognized key/);
-  expect(() => providerDefSchema.parse({ ...FLAT, routes: ROUTED.routes })).toThrow(/Unrecognized key/);
-});
-
 test("the document is strict, and the stored read stays tolerant", () => {
   // The document level refuses a stray key: a routed row carrying `wire` is the flat spelling half-written, and the
-  // flat union member must not then accept it by dropping `routes`.
+  // flat union member must not then accept it by dropping `routes`. This is the shape a plugin installed while an
+  // invalid wire rode along unnoticed.
   expect(() => providerDefSchema.parse({ ...ROUTED, wire: "guest-backend" })).toThrow(/Unrecognized key/);
   expect(() => providerDefSchema.parse({ ...FLAT, routes: ROUTED.routes })).toThrow(/Unrecognized key/);
   // The BLOCKS stay strip mode, because this same schema is the stored-row read and an older release's row may carry a
