@@ -8,10 +8,10 @@ import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { sdkWarnings } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
-import { witnessBook } from "#inference/backends/wire/index.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type SdkWarning = Parameters<typeof sdkWarnings>[0][number];
+type Witness = NonNullable<Parameters<typeof drainStream>[2]>;
 
 const USAGE = {
   inputTokens: { total: 11, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
@@ -27,6 +27,18 @@ function futurePart(): StreamPart {
   return z.custom<StreamPart>().parse({ type: FUTURE });
 }
 
+/** A recording book typed off the drain's own parameter, so the test reaches no backend internals. */
+function recordingBook(): { readonly book: Witness; readonly names: readonly string[] } {
+  const names: string[] = [];
+  const book: Witness = {
+    add: (_kind, name) => {
+      names.push(name);
+    },
+    report: () => ({ things: names.map((name) => ({ kind: "frame type", name })), truncated: false }),
+  };
+  return { book, names };
+}
+
 function streamOf(parts: readonly StreamPart[]): ReadableStream<StreamPart> {
   return new ReadableStream<StreamPart>({
     start(controller) {
@@ -39,18 +51,18 @@ function streamOf(parts: readonly StreamPart[]): ReadableStream<StreamPart> {
 }
 
 test("a stream part type the table does not name is witnessed and the reply around it is kept", async () => {
-  const book = witnessBook();
+  const { book, names } = recordingBook();
   const drained = await drainStream(
     streamOf([{ type: "text-start", id: "0" }, { type: "text-delta", id: "0", delta: "kept" }, futurePart(), { type: "text-end", id: "0" }, FINISH]),
     { label: "fixture" },
     book,
   );
   expect(drained.reply).toBe("kept");
-  expect(book.report().things.map((thing) => thing.name)).toEqual([FUTURE]);
+  expect(names).toEqual([FUTURE]);
   // The control: a part type the table does name, here an ignored one, is not witnessed.
-  const quiet = witnessBook();
-  await drainStream(streamOf([{ type: "ping" }, FINISH]), { label: "fixture" }, quiet);
-  expect(quiet.report().things).toEqual([]);
+  const quiet = recordingBook();
+  await drainStream(streamOf([{ type: "ping" }, FINISH]), { label: "fixture" }, quiet.book);
+  expect(quiet.names).toEqual([]);
 });
 
 test("an SDK warning type this build does not name becomes a compatibility warning that carries the type", () => {
