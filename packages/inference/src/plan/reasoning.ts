@@ -447,8 +447,6 @@ function offReasoning(capability: GenerationCapability, chosen: boolean): Resolv
   return { mode: r.mode, enabled: false, offMode: reasoningOffModeOf(capability), ...(chosen ? { offChosen: true } : {}) };
 }
 
-/** The reasoning a turn resolves to, over the posture's intent. A side-generation call reads only its reply text, so
- *  it asks for no reasoning display. */
 // A turn that asks a model which cannot reason for an effort is told so, as a level the model does not list is.
 function noteEffortWithoutReasoning(
   params: UserIntent,
@@ -461,6 +459,8 @@ function noteEffortWithoutReasoning(
   }
 }
 
+/** The reasoning a turn resolves to, over the posture's intent. A side-generation call reads only its reply text, so
+ *  it asks for no reasoning display. */
 export function resolveReasoning(params: UserIntent, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): ResolvedReasoning {
   const r = capability.reasoning;
   const { enabled, effort } = reasoningEnabledFor(params, capability, warnings);
