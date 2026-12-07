@@ -73,8 +73,9 @@ const deepPartialGeneration = generationCapabilitySchema.partial().extend({
 });
 
 /** Why a model a provider's list names serves no task this app sends on that wire: it is reached only through another of
- *  the vendor's APIs, or its only input is one no task sends. */
-export const UNLISTED_REASONS = ["api-not-on-wire", "input-no-task-sends"] as const;
+ *  the vendor's APIs, its only input is one no task sends, or the vendor retired it and answers every call with an
+ *  error naming its replacement. */
+export const UNLISTED_REASONS = ["api-not-on-wire", "input-no-task-sends", "retired"] as const;
 
 /** A model every list reader leaves off the list, why, and the vendor's own words for it. */
 const catalogUnlistedSchema = z.object({ reason: z.enum(UNLISTED_REASONS), cite: z.string().min(1) }).strip();

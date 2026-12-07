@@ -333,6 +333,38 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     expect([continued.turns.stamp, continued.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
     expect(composed(composeTurn("responses", responses.connection, responses.generation, askOf(responses, { params: OFF }))).fallbacks).toEqual([]);
   },
+  "forced-choice-beside-native-format": async (root) => {
+    // Google's OpenAI-compatible layer answers 400 to a forced choice beside a JSON schema format, on its curated row.
+    const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "gemini-3.1-flash-lite" });
+    const gemini: PlanRoute = { connection, generation: generationOf(connection, ROUTE_LABEL) };
+    const turn = composed(
+      composeTurn(
+        "chat-completions",
+        gemini.connection,
+        gemini.generation,
+        askOf(gemini, { tools: [LOOKUP_TOOL], toolChoice: FORCED, formats: [ANSWER_FORMAT] }),
+      ),
+    );
+    expect([turn.structured.responseFormat?.vehicle, turn.structured.toolChoice]).toEqual(["response-format", { type: "auto" }]);
+    expect(turn.fallbacks).toEqual([
+      { axis: "tools", row: "forced-choice-beside-native-format", warning: WARNING_CODE.toolChoiceDowngraded, demanded: "forced", chosen: "offered" },
+    ]);
+    // Controls: the forced choice with no format keeps it there, and a route that states no refusal keeps it beside one.
+    const unformatted = composed(
+      composeTurn("chat-completions", gemini.connection, gemini.generation, askOf(gemini, { tools: [LOOKUP_TOOL], toolChoice: FORCED })),
+    );
+    expect([unformatted.structured.toolChoice, unformatted.fallbacks]).toEqual([FORCED, []]);
+    const deepseek = await deepseekChat(root, ["schema"]);
+    const kept = composed(
+      composeTurn(
+        "chat-completions",
+        deepseek.connection,
+        deepseek.generation,
+        askOf(deepseek, { params: OFF, tools: [LOOKUP_TOOL], toolChoice: FORCED, formats: [ANSWER_FORMAT] }),
+      ),
+    );
+    expect([kept.structured.toolChoice, kept.fallbacks]).toEqual([FORCED, []]);
+  },
 };
 
 for (const [row, drive] of Object.entries(ROW_CASES)) {

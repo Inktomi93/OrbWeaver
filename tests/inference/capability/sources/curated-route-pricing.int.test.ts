@@ -143,7 +143,6 @@ const GEMINI_FLAT: readonly GeminiRow[] = [
   ["gemini-4-carbon", 4, 20, 0.2],
   ["gemini-4-neon", 3, 15, 0.15],
   ["gemini-4-hydrogen", 1.5, 7.5, 0.075],
-  ["gemini-4-argon", 4, 20, 0.2],
   ["gemini-3.5-flash-lite", 0.3, 2.5, 0.03],
 ];
 
@@ -183,6 +182,14 @@ test("every flat Gemini route carries the Standard paid-tier rates the page list
   }
 });
 
+test("a Gemini id the vendor answers 404 for carries no route price, while the id it names as replacement does", async () => {
+  await using root = await createRuntimeRoot();
+  for (const model of ["gemini-4-argon", "gemini-2.5-flash-lite"]) {
+    expect((await wireConnection(root, { task: "chat", providerId: "google", model })).features.pricing, model).toBeUndefined();
+  }
+  expect((await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-4-carbon" })).features.pricing).toMatchObject({ inputPerMTok: 4 });
+});
+
 // Each model's text, image and video rate and cache read beside its audio input rate, then output, Standard paid tier
 // per 1M tokens, read from ai.google.dev/gemini-api/docs/pricing 2026-12-05.
 type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, audioCacheRead: number, output: number];
@@ -190,7 +197,6 @@ type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number,
 const GEMINI_AUDIO_SPLIT: readonly GeminiAudioRow[] = [
   ["gemini-3-flash-preview", 0.5, 0.05, 1, 0.1, 3],
   ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 0.05, 1.5],
-  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.03, 0.4],
 ];
 
 test("a Gemini model that bills audio input and its cache reads above text carries both sets of rates", async () => {

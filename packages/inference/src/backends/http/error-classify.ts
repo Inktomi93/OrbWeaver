@@ -80,9 +80,11 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
 /**
  * Map a service's answer, its status, its parsed body and its headers, → the typed error kind. A 400 whose body names
  * the key by a structured code the `wire` speaks ({@link credentialCodeOf}) is a key refusal: Google answers a bad key
- * that way, never with a 401. A 429 whose body names a billing or spend-cap code ({@link namesSpendCap}) is a billing
- * refusal: no retry succeeds until the user acts or the vendor resets the cap. An `x-should-retry: false` header clears
- * `retryable` on any kind. Every other answer reads as its status.
+ * that way, never with a 401. On Google's own wire a 403 judges the key only when its body names the key the same way;
+ * a 403 that names nothing is about a resource, such as an expired `cachedContents` id or a missing file, so it is a
+ * refusal that never strikes the key. A 429 whose body names a billing or spend-cap code ({@link namesSpendCap}) is a
+ * billing refusal: no retry succeeds until the user acts or the vendor resets the cap. An `x-should-retry: false`
+ * header clears `retryable` on any kind. Every other answer reads as its status.
  */
 export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire, headers?: Readonly<Record<string, string>>): ErrorClassification {
   const classified = classifyAnswerBody(status, body, wire);
@@ -90,8 +92,12 @@ export function classifyHttpAnswer(status: number | undefined, body: unknown, wi
 }
 
 function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wire): ErrorClassification {
-  if (status === HTTP_STATUS.badRequest && credentialCodeOf(body, wire) !== undefined) {
+  const namesTheKey = credentialCodeOf(body, wire) !== undefined;
+  if (status === HTTP_STATUS.badRequest && namesTheKey) {
     return { kind: "auth_failed", retryable: false };
+  }
+  if (status === HTTP_STATUS.forbidden && wire === GOOGLE_WIRE && !namesTheKey) {
+    return { kind: "invalid", retryable: false };
   }
   if (status === HTTP_STATUS.tooManyRequests && namesSpendCap(body)) {
     return { kind: "billing", retryable: false };
@@ -265,15 +271,31 @@ export function badRequestCodeOf(error: unknown): string | undefined {
   return readStatusCode(error) === HTTP_STATUS.badRequest ? errorCodeBodySchema.safeParse(upstreamBody(error)).data?.error.code : undefined;
 }
 
+/** Google's `google.rpc.ErrorInfo` reasons that judge the API key itself: invalid, or refused by one of the key's own
+ *  restrictions (https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason).
+ *  The project-scoped reasons (`CONSUMER_SUSPENDED`, `SERVICE_DISABLED`, `BILLING_DISABLED`) judge the account, not the key. */
+const GOOGLE_KEY_REASONS = [
+  "API_KEY_INVALID",
+  "API_KEY_SERVICE_BLOCKED",
+  "API_KEY_HTTP_REFERRER_BLOCKED",
+  "API_KEY_IP_ADDRESS_BLOCKED",
+  "API_KEY_ANDROID_APP_BLOCKED",
+  "API_KEY_IOS_APP_BLOCKED",
+] as const;
+/** The code our reader names Google's leaked-key refusal by: Google sends it as a 403 with no `ErrorInfo`, only the fixed
+ *  notice below (https://aistudio.google.com/docs/troubleshooting, "Leaked or blocked API keys"). */
+const GOOGLE_LEAKED_KEY_CODE = "leaked_api_key";
+const GOOGLE_LEAKED_KEY_NOTICE = "Your API key was reported as leaked";
 /** The structured codes that name the key itself: OpenAI's `error.code` `invalid_api_key`, which NanoGPT also sends,
- *  NanoGPT's `missing_api_key`, and Google's `google.rpc.ErrorInfo` `reason` `API_KEY_INVALID`. A body that carries
- *  only prose names nothing. */
-const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key", "API_KEY_INVALID"] as const;
+ *  NanoGPT's `missing_api_key`, Google's key-scoped `ErrorInfo` reasons and its leaked-key notice. A body that carries
+ *  only other prose names nothing. */
+const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key", ...GOOGLE_KEY_REASONS, GOOGLE_LEAKED_KEY_CODE] as const;
 const credentialCodeSchema = z.enum(CREDENTIAL_ERROR_CODES);
 const credentialCodeBodySchema = z.looseObject({ error: z.looseObject({ code: credentialCodeSchema }) });
 const GOOGLE_ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 const googleErrorBodySchema = z.looseObject({ error: z.looseObject({ details: z.array(z.unknown()) }) });
-const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: credentialCodeSchema });
+const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: z.enum(GOOGLE_KEY_REASONS) });
+const googleMessageBodySchema = z.looseObject({ error: z.looseObject({ message: z.string() }) });
 /** The one wire whose answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
  *  own Google key, so the `ErrorInfo` reason judges that key and never the one we sent. */
 const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
@@ -293,7 +315,8 @@ function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_C
       return info.data.reason;
     }
   }
-  return undefined;
+  // Google's own fixed notice, matched only on its own wire: the leaked-key refusal carries nothing structured.
+  return googleMessageBodySchema.safeParse(body).data?.error.message.startsWith(GOOGLE_LEAKED_KEY_NOTICE) === true ? GOOGLE_LEAKED_KEY_CODE : undefined;
 }
 
 /** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */

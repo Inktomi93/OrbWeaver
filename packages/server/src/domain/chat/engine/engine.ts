@@ -39,10 +39,13 @@ import {
   EMPTY_GENERATION_CAUSE,
   HIDDEN_TAG_BROKEN_CODE,
   INLINE_REPLY_ORIGIN,
+  OUTPUT_CAP_REACH,
+  VARIANT_METADATA_OUTPUT_CAP_KEY,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_MS_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
+  variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { CostUsage, GenerationUsageLeg, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
 import {
@@ -744,7 +747,7 @@ function buildCommitPlan(args: {
   }
   // continue: extend the selected variant in place; snapshot the pre-continue state so undo/revert round-trip.
   const continuationContent = continuePostfixDelimiter(prep) + result.content;
-  const metadata = continuedSignatureMetadata({
+  const signed = continuedSignatureMetadata({
     beforeContent: target.content,
     additionContent: continuationContent,
     before: target.metadata,
@@ -753,6 +756,7 @@ function buildCommitPlan(args: {
     additionTools: variant.toolCalls ?? [],
     additionOffset: continuePostfixDelimiter(prep).length,
   });
+  const metadata = withContinuedCapFact(target, signed);
   return {
     statements: continueVariantStatements(ctx.db, {
       variantId: target.selectedVariantId,
@@ -772,6 +776,15 @@ function buildCommitPlan(args: {
     messageId: target.messageId,
     loadView: (): Promise<MessageView> => readCommittedView(ctx, target.messageId),
   };
+}
+
+// The continue's sidecar replaces the stopped call's, so a reply continued past its output cap is stamped here, with
+// which body ran past it: an undo of this continue clears only what this continue added.
+function withContinuedCapFact(target: SlotTarget, metadata: VariantMetadata | null): VariantMetadata | null {
+  if (variantRunFactsOf(target.metadata, target.continuationUndone).outputCapReached) {
+    return { ...metadata, [VARIANT_METADATA_OUTPUT_CAP_KEY]: OUTPUT_CAP_REACH.carried };
+  }
+  return target.finishReason === BUDGET_FINISH_REASON ? { ...metadata, [VARIANT_METADATA_OUTPUT_CAP_KEY]: OUTPUT_CAP_REACH.lastContinue } : metadata;
 }
 
 /** The warning a committed turn owes for its global plane: a held plane that a macro read or wrote, or staged writes

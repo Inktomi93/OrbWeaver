@@ -26,6 +26,13 @@ export function googleServedModelOf(body: unknown): string | null {
   return parsed.success ? (parsed.data.modelVersion ?? null) : null;
 }
 
+const servedTierSchema = z.object({ serviceTier: z.string().min(1) }).strip();
+
+/** The service tier `usageMetadata` says served the request, or `null` when the reply names none. */
+export function googleServiceTierOf(raw: unknown): string | null {
+  return servedTierSchema.safeParse(raw).data?.serviceTier ?? null;
+}
+
 export function googleTokenUsageOf(raw: unknown): TokenUsage {
   const parsed = rawUsageSchema.safeParse(raw);
   const usage = parsed.success ? parsed.data : undefined;
@@ -61,6 +68,15 @@ export function googleTokenDetailsOf(raw: unknown): TokenDetails | null {
     ...(cacheTokensDetails === undefined ? {} : { cacheRead: modalityCountsOf(cacheTokensDetails) }),
   };
   return Object.keys(details).length > 0 ? details : null;
+}
+
+// An embed reply spells its per-modality list `promptTokenDetails`, where a generate reply spells it `promptTokensDetails`.
+const embedUsageSchema = z.object({ usageMetadata: z.object({ promptTokenDetails: z.array(modalityCount).optional().catch(undefined) }).strip() }).strip();
+
+/** The input modalities an embed reply reports, or `null` when it reports none (`gemini-embedding-001` reports no usage). */
+export function googleEmbedTokenDetailsOf(body: unknown): TokenDetails | null {
+  const details = embedUsageSchema.safeParse(body).data?.usageMetadata.promptTokenDetails;
+  return details === undefined ? null : { input: modalityCountsOf(details) };
 }
 
 function modalityCountsOf(counts: readonly z.infer<typeof modalityCount>[]): NonNullable<TokenDetails["input"]> {

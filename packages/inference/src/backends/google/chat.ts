@@ -3,6 +3,7 @@
 
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
@@ -36,7 +37,27 @@ import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
-import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
+import { googleServedModelOf, googleServiceTierOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
+
+// The tier every route price states. Flex bills at half of it and Priority above it, and no price carries a tier
+// (service tiers are out of the model-facts plan's scope), so a turn another tier served records the Standard rate.
+const STANDARD_TIER = "standard";
+
+/** The note a turn carries when a tier other than Standard served it: the tier the reply names, else the one the
+ *  connection's `extras` asked for when the reply names none. `null` on a Standard turn. */
+function servedTierNote(raw: unknown, connection: GoogleChatRequest["connection"]): ResolvedWarning | null {
+  const asked = connection.extras?.["serviceTier"];
+  const tier = googleServiceTierOf(raw) ?? (typeof asked === "string" ? asked : null);
+  if (tier === null || tier.toLowerCase() === STANDARD_TIER) {
+    return null;
+  }
+  return {
+    code: WARNING_CODE.serviceTierPricedStandard,
+    value: tier,
+    route: connection.route,
+    message: `the ${tier} service tier served this turn; its cost is recorded at the Standard rate`,
+  };
+}
 
 /** One Gemini turn as compose plans it, beside the prompt layout its ask read. */
 interface GoogleTurnPlan {
@@ -169,6 +190,10 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     throw classify(err);
   });
   warnings.push(...sdkWarnings(drain.warnings));
+  const tierNote = servedTierNote(drain.usage?.raw, connection);
+  if (tierNote !== null) {
+    warnings.push(tierNote);
+  }
   const thinking = options.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.["thinkingConfig"];
   let appliedEffort: ChatResult["appliedEffort"] = null;
   if (isJsonObject(thinking)) {

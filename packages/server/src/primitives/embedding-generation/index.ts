@@ -107,18 +107,28 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, 
   return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
-/** A value a built-in row gained in the same change that narrowed the identity. A generation stored before it was
- *  hashed without it, so the old fingerprint is recomputed without it. The value is the row's own: before the change
- *  the route list held only `vllm-messages`, so no user declaration can have named `embedding-items`. */
-const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures; readonly rowValue: unknown }[] = [
+/** A feature a built-in row gained in the same change that narrowed the identity. A generation stored before it was
+ *  hashed without it, so the old fingerprint is recomputed without it. `rowValue` pins the row's own value when no user
+ *  declaration can have named it before: the NanoGPT route list held only `vllm-messages`, never `embedding-items`.
+ *  Without `rowValue`, a user may have declared the key before, so the old fingerprint is tried both with and without
+ *  it: the Gemini embedding rows gained their price, which a user could already state. */
+const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures; readonly rowValue?: unknown }[] = [
   { providerId: "nanogpt", key: "imageEmbedApi", rowValue: "embedding-items" },
+  { providerId: "google", key: "pricing" },
 ];
 
-// The fingerprint a generation stored before the narrowing carries: every resolved feature hashed.
-function wholeFeaturesFingerprint(connection: EmbeddingConnectionIdentity): string {
-  const added = ADDED_WITH_NARROWING.filter((entry) => entry.providerId === connection.providerId && connection.features[entry.key] === entry.rowValue);
+// The fingerprints a generation stored before the narrowing may carry: every resolved feature hashed, less what a row
+// gained with the narrowing.
+function wholeFeaturesFingerprints(connection: EmbeddingConnectionIdentity): readonly string[] {
+  const added = ADDED_WITH_NARROWING.filter(
+    (entry) =>
+      entry.providerId === connection.providerId &&
+      entry.key in connection.features &&
+      (!("rowValue" in entry) || connection.features[entry.key] === entry.rowValue),
+  );
   const keys = new Set<string>(added.map((entry) => entry.key));
-  return vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
+  const withoutAdded = vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
+  return added.some((entry) => !("rowValue" in entry)) ? [withoutAdded, vectorSpaceFingerprintOver(connection, connection.features)] : [withoutAdded];
 }
 
 /** A stored generation's provenance, as `embed_generations` holds it. */
@@ -146,7 +156,7 @@ export function storedGenerationServes(
   if (stored.fingerprint === vectorSpaceFingerprint(current.connection, current.via)) {
     return "current";
   }
-  return stored.fingerprint === wholeFeaturesFingerprint(current.connection) ? "whole-features" : null;
+  return wholeFeaturesFingerprints(current.connection).includes(stored.fingerprint) ? "whole-features" : null;
 }
 
 /** The width whose generations hash no width term, so every id minted without one stays valid. */

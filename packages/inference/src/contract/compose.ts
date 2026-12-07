@@ -288,6 +288,7 @@ const ROUTE_FACTS = [
   "forced-tool-needs-reasoning-off",
   "native-format-refused-by-prefill",
   "prefill-refused-while-thinking",
+  "forced-choice-refused-beside-native-format",
 ] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
 

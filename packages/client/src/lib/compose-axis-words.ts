@@ -20,6 +20,7 @@ export const CONFLICT_ROW_WORDS: Readonly<Record<ConflictRowId, string>> = {
   "tools-uncarried-offered": "this protocol carries no tools",
   "tools-uncarried-required": "this turn needs its tools, and this protocol carries none",
   "continue-uncarried": "this protocol can't continue your last message",
+  "forced-choice-beside-native-format": "this protocol can't require a tool call beside structured output",
 };
 
 /** Why an axis does not carry a preset's settings on the connection, as the clause after the axis's name. */

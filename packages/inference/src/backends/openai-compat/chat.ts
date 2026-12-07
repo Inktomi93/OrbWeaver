@@ -541,6 +541,9 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const onNativeBody = (body: Readonly<Record<string, unknown>>): void => {
     attempt.nativeBody = body;
   };
+  // A model that states the pair it writes its reasoning under splits by that pair: it is what the reply carries, where a
+  // preset's or side generation's pair is a guess for a model that states none.
+  const reasoningTags = generation.reasoning.inlineTags ?? req.reasoningTags;
   const run = (includeReasoning: boolean): Promise<StreamDrain> =>
     runWithPreCommitRetry(
       (markCommitted) => {
@@ -567,7 +570,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           warnings,
           extraBody: shape.extraBody,
           cacheMarkers: cache.patches,
-          ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
+          ...(reasoningTags !== undefined ? { reasoningTags } : {}),
         };
         // Per attempt: a redial must not inherit the first attempt's words.
         const tap = chatCompletionsTap({

@@ -99,6 +99,7 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
     connection.features.forcedToolNeedsReasoningOff || generation?.tools?.forcedNeedsReasoningOff === true,
   "native-format-refused-by-prefill": ({ connection }) => connection.features.nativeFormatRefusedByPrefill,
   "prefill-refused-while-thinking": ({ connection }) => connection.features.prefillRefusedWhileThinking,
+  "forced-choice-refused-beside-native-format": ({ generation }) => generation?.tools?.forcedChoiceWithNativeFormat === false,
 };
 
 /** The conflict table. One entry per row id, so a new id fails `tsc` until it is written here. */
@@ -211,6 +212,13 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
     yields: ["turns"],
     warning: "prefill_continuation_lost",
     reason: "this route cannot continue a trailing assistant row, so it rides as a plain message and the model answers it fresh",
+  },
+  "forced-choice-beside-native-format": {
+    fact: "forced-choice-refused-beside-native-format",
+    when: { structured: ["native"], tools: ["forced"] },
+    yields: ["tools"],
+    warning: "tool_choice_downgraded",
+    reason: 'this route refuses a forced tool choice beside a native response format; the tools ride under "auto"',
   },
 };
 

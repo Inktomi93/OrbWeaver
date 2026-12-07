@@ -100,6 +100,63 @@ test.for(CASES)(
   },
 );
 
+/** Google's live answer to a request naming a `cachedContents` id that does not exist: a 403 with no `ErrorInfo`. */
+const MISSING_CACHE_BODY = { error: { code: HTTP_STATUS.forbidden, message: "CachedContent not found (or permission denied)", status: "PERMISSION_DENIED" } };
+
+test("a Google 403 about a resource fails as a refusal and leaves the key alone, while the bad-key 400 still strikes it", async () => {
+  const embedAnswered = async (body: unknown, status: number): Promise<{ readonly kind: string; readonly status: unknown; readonly struck: boolean }> => {
+    await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(body, { status })) });
+    const connection = await wireConnection(root, { task: "embed", providerId: GOOGLE, model: GOOGLE_MODEL, capability: EMBEDDING, key: RUNTIME_KEY });
+    const settled = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" }));
+    const [credential] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+    const error = present(settled.error);
+    return { kind: error.kind, status: error.apiErrorStatus, struck: credential?.revokedReason === "auth_failed" };
+  };
+
+  expect(await embedAnswered(MISSING_CACHE_BODY, HTTP_STATUS.forbidden)).toEqual({ kind: "invalid", status: HTTP_STATUS.forbidden, struck: false });
+  expect(await embedAnswered(KEY_INVALID_BODY, HTTP_STATUS.badRequest)).toEqual({ kind: "auth_failed", status: HTTP_STATUS.badRequest, struck: true });
+});
+
+/** A 403 Google sends when one of the key's own restrictions refuses the call, each named by its `ErrorInfo` reason
+ *  (https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason). */
+function keyBlockedBody(reason: string): unknown {
+  return {
+    error: {
+      code: HTTP_STATUS.forbidden,
+      message: "Requests to this API are blocked.",
+      status: "PERMISSION_DENIED",
+      details: [{ ["@type"]: ERROR_INFO_TYPE, reason, domain: "googleapis.com", metadata: { service: "generativelanguage.googleapis.com" } }],
+    },
+  };
+}
+
+const KEY_SCOPED_403S = [
+  { answer: "API_KEY_SERVICE_BLOCKED", body: keyBlockedBody("API_KEY_SERVICE_BLOCKED") },
+  { answer: "API_KEY_HTTP_REFERRER_BLOCKED", body: keyBlockedBody("API_KEY_HTTP_REFERRER_BLOCKED") },
+  { answer: "API_KEY_IP_ADDRESS_BLOCKED", body: keyBlockedBody("API_KEY_IP_ADDRESS_BLOCKED") },
+  { answer: "API_KEY_ANDROID_APP_BLOCKED", body: keyBlockedBody("API_KEY_ANDROID_APP_BLOCKED") },
+  { answer: "API_KEY_IOS_APP_BLOCKED", body: keyBlockedBody("API_KEY_IOS_APP_BLOCKED") },
+  { answer: "API_KEY_INVALID", body: keyBlockedBody(KEY_REASON) },
+  // Google's leaked-key refusal carries no `ErrorInfo`, only its fixed notice (aistudio.google.com/docs/troubleshooting).
+  {
+    answer: "the leaked-key notice",
+    body: { error: { code: HTTP_STATUS.forbidden, message: "Your API key was reported as leaked. Please use another API key.", status: "PERMISSION_DENIED" } },
+  },
+] as const;
+
+test.for(KEY_SCOPED_403S)("a Google 403 that names the key by $answer fails as auth_failed and strikes the key", async ({ body }) => {
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(body, { status: HTTP_STATUS.forbidden })) });
+  const connection = await wireConnection(root, { task: "embed", providerId: GOOGLE, model: GOOGLE_MODEL, capability: EMBEDDING, key: RUNTIME_KEY });
+  const settled = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" }));
+  const [credential] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+  const error = present(settled.error);
+  expect({ kind: error.kind, status: error.apiErrorStatus, struck: credential?.revokedReason === "auth_failed" }).toEqual({
+    kind: "auth_failed",
+    status: HTTP_STATUS.forbidden,
+    struck: true,
+  });
+});
+
 test.for(CASES)("a $providerId model list answered 400 with $answer says the key was refused: $struck", async ({ providerId, body, struck }) => {
   await using root = await createRuntimeRoot({ providerFetch: answering(body) });
   const listing = await root.services.connection.draftCatalogModels({

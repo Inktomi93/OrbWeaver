@@ -965,7 +965,6 @@ export function setMessageSeqStatement(db: Db, messageId: MessageId, seq: number
  */
 export function buildCommittedMessageView(params: InsertCanonMessageParams): MessageView {
   const metadata = parseVariantMetadata(params.variant.metadata);
-  const providerMetadata = metadata.providerMetadata;
   const economics = variantEconomics(params.variant);
   return {
     id: params.messageId,
@@ -984,7 +983,7 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     variantCount: 1,
     // A freshly-committed variant has never been continued — its D26 snapshot columns are null.
     hasContinuation: false,
-    ...variantRunFactsOf(providerMetadata),
+    ...variantRunFactsOf(metadata),
     modalitySplit: modalitySplitOf(params.variant.tokenDetails ?? null),
     unpricedReason: unpricedReasonOf(costUsageOf(economics.costUsd, economics.costProvenance, params.variant.costDetails ?? null).costDetails),
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,

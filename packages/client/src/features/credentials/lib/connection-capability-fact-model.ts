@@ -176,6 +176,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     prefixBound: NONE,
     prefixEditSafe: NONE,
     supportsMaxTokens: NONE,
+    inlineTags: NONE,
     seedable: NONE,
   },
   tools: [{ keys: TOOLS_KEYS, name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED }],

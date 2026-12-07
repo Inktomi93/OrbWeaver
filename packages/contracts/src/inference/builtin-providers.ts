@@ -21,10 +21,12 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apis: ["google-generative-ai"],
+    // A 403 judges the key only when its body names the key: the wire's own rule, `classifyHttpAnswer` in
+    // packages/inference/src/backends/http/error-classify.ts, so no `features` key states it.
     features: { diagnostics: "google", structuredMode: "gemini-schema" },
     catalog: "url",
     metered: true,
-    docsUrl: "https://ai.google.dev/gemini-api/docs",
+    docsUrl: "https://aistudio.google.com/docs",
   },
   {
     id: OPENROUTER_PROVIDER_ID,

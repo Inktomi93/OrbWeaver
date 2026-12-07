@@ -289,6 +289,13 @@ const reasoningCapabilitySchema = z
      *  false, so a prefix-bound model on the route keeps its thinking inside one turn (`carryReasoning: tool-chain`). */
     prefixEditSafe: z.boolean().optional(),
     supportsMaxTokens: z.boolean().optional(),
+    /** The tag pair this model wraps its reasoning in inside the reply text, on a route with no reasoning field for it.
+     *  The OpenAI-compatible transport splits it into the reasoning channel at stream time, ahead of any pair a preset
+     *  names. Absent ⇒ the model states none, and a preset's pair, if any, is used. */
+    inlineTags: z
+      .object({ prefix: z.string().min(1), suffix: z.string().min(1) })
+      .strip()
+      .optional(),
     /** The route carries a preset's authored chain of thought (`reasoningSeed`) on a continue row. A route fact,
      *  stamped after synthesis by the inference capability floor, which replaces whatever a row states. */
     seedable: z.boolean().optional(),
@@ -384,6 +391,9 @@ const toolsCapabilitySchema = z
     parallelControl: z.boolean().optional(),
     /** Tool calls on this route require an explicitly disabled reasoning turn. */
     requiresReasoningOff: z.boolean().optional(),
+    /** `false` = a forced tool choice beside a native response format is refused on this route (Google's
+     *  OpenAI-compatible layer answers 400), so the planner lets the choice fall to `auto`. Absent ⇒ accepted. */
+    forcedChoiceWithNativeFormat: z.boolean().optional(),
     /** A forced tool choice (`required` or a named tool) holds only on a turn that does not reason: the model's own API
      *  refuses one under thinking. The per-model twin of the route feature `forcedToolNeedsReasoningOff`; either one
      *  makes a reasoning turn give its forced choice up as `auto`, loudly. */
