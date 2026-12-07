@@ -250,6 +250,20 @@ function locate(config: Record<string, unknown>, path: readonly PropertyKey[], m
 }
 
 const CAUGHT_MESSAGE = "the schema replaced this value";
+const CAUGHT_ELEMENT_MESSAGE = "the schema cannot read this list element";
+
+// Held only while a file is read leaf by leaf (`parseDroppingRejected`), whose parse is synchronous: a `tolerantArray`
+// then reports each element it cannot read as an issue instead of dropping it unseen.
+let namingDroppedElements = false;
+
+function safeParseNamingDropped<T>(schema: z.ZodType<T>, config: Record<string, unknown>): z.ZodSafeParseResult<T> {
+  namingDroppedElements = true;
+  try {
+    return schema.safeParse(config);
+  } finally {
+    namingDroppedElements = false;
+  }
+}
 
 // The paths whose value the schema replaced: a scalar the parse answered differently, or a value whose container kind
 // the parse changed. A list is compared by kind only; its elements are the schema's own to keep or drop. A key the
@@ -331,7 +345,7 @@ export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedC
     }
     const config = lifted.config;
     const dropped = new Map<string, VersionedDroppedLeaf>();
-    for (let parsed = def.schema.safeParse(config); ; parsed = def.schema.safeParse(config)) {
+    for (let parsed = safeParseNamingDropped(def.schema, config); ; parsed = safeParseNamingDropped(def.schema, config)) {
       if (parsed.success) {
         // A leaf with its own `.catch()` never fails: the schema answers its default and nothing says so. A value the schema
         // changed is not the file's value, so it is repaired as rejected: the current value, or the default.
@@ -375,15 +389,22 @@ export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedC
  * this is what a leaf must use so `intact: true` keeps meaning "the stored blob was fully read".
  */
 export function tolerantArray<T>(entry: z.ZodType<T>, whenNotAnArray: readonly T[]): z.ZodType<T[]> {
-  return z
-    .array(z.unknown())
-    .transform((rows): T[] =>
-      rows.flatMap((row): T[] => {
+  return z.preprocess(
+    (value) => (Array.isArray(value) ? value : [...whenNotAnArray]),
+    z.array(z.unknown()).transform((rows, ctx): T[] =>
+      rows.flatMap((row, index): T[] => {
         const parsed = entry.safeParse(row);
-        return parsed.success ? [parsed.data] : [];
+        if (parsed.success) {
+          return [parsed.data];
+        }
+        // A stored blob loses the element quietly; a file read raises it so the read names it and takes it out.
+        if (namingDroppedElements) {
+          ctx.issues.push({ code: "custom", message: CAUGHT_ELEMENT_MESSAGE, input: row, path: [index] });
+        }
+        return [];
       }),
-    )
-    .catch([...whenNotAnArray]);
+    ),
+  );
 }
 
 export const versionedParseFailureSchema = z.enum(VERSIONED_PARSE_FAILURES) satisfies z.ZodType<VersionedParseFailure>;

@@ -153,3 +153,21 @@ test("declaring one rate keeps every other part the route states, so a declared 
   const turn: PricedUsage = { ...MILLION_IN, reasoningTokens: 0 };
   expect(estimatedCostOf(pricing, turn, Date.parse("2026-12-31T00:00:00Z")).costUsd).toBeCloseTo(0.21, 12);
 });
+
+// Declaring one part of a price the route states adopts every other part the editor draws (the base pair, each optional rate and
+// the prompt-length step), and a declared price replaces the route's whole price. So a declared price is one unit: Reset on any
+// of its parts clears all of them, and never leaves a half price that the schema refuses or that bills a rate nobody chose.
+const FULL_PRICE_WITH_STEP = {
+  pricing: { ...FULL_PRICE.pricing, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }] },
+} as const satisfies EndpointFeatures;
+
+test.for(["inputPerMTok", "outputPerMTok", ...OPTIONAL_PART_KEYS] as const)(
+  "Reset on the %s of a declared price clears every part that declaring it adopted",
+  (part) => {
+    const declared = declare(FULL_PRICE_WITH_STEP, null, ["features", "pricing", "inputPerMTok"] as const, "0.2");
+    // The control: the declaration did adopt the whole price, step included, so there is something beyond the part to clear.
+    expect(declared.features?.pricing).toEqual({ ...FULL_PRICE_WITH_STEP.pricing, inputPerMTok: 0.2 });
+    const reset = withoutDeclaredOverride(declared, rowAt(rowsOf(FULL_PRICE_WITH_STEP, declared), ["features", "pricing", part]));
+    expect(reset).toBeNull();
+  },
+);
