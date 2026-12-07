@@ -13,11 +13,14 @@ import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, toyIds, toyPieces, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { ProxyReadiness } from "#inference/backends/openai-compat/tokenize-copy.ts";
 import { PROXY_READINESS, proxySilentLine, TOKENIZER_GATE_REASONS } from "#inference/backends/openai-compat/tokenize-copy.ts";
+import { endpointTokensKey } from "#inference/contract/catalog-keys.ts";
+import { planTokenCount } from "#inference/plan/tokens.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const BASE_URL = "http://box.local:8703/v1";
@@ -286,4 +289,47 @@ test("Inspect drops the words the model's own server tokenized, so the editor as
   });
 
   expect((await editorLookup(subject)).result.words).toMatchObject([{ ok: true, ids: toyIds(WORD).map((id) => id + shift) }]);
+});
+
+const STORED_AT = 1;
+const UPSTREAM_TOKENIZE = `${UPSTREAM}${TOKENIZE_PATH}`;
+
+/** The store key of the model's lookups on the server its connection tokenizes at. */
+function lexiconKeyOf(subject: Proxied): string {
+  const plan = planTokenCount(subject.connection);
+  if (plan.mechanism !== MEASURED) {
+    throw new Error("the connection counts by estimate, so it keeps no lexicon");
+  }
+  return endpointTokensKey(plan.endpoint.serverUrl, plan.endpoint.model);
+}
+
+test("a lexicon the store holds is read back without a second dial, and a word it lacks is asked once and stored beside it", async () => {
+  await using stack = new AsyncDisposableStack();
+  const subject = await proxied(stack, 0);
+  const stored = { ids: [901, 902], pieces: ["he", "llo"] };
+  await plantForeignCatalogSnapshot(subject.root, lexiconKeyOf(subject), JSON.stringify([[WORD, stored]]), STORED_AT);
+
+  const { result, asked } = await editorLookup(subject, [WORD, "world"]);
+  expect(result).toStrictEqual({
+    available: true,
+    words: [
+      { ok: true, word: WORD, ...stored },
+      { ok: true, word: "world", ids: toyIds("world"), pieces: toyPieces("world") },
+    ],
+  });
+  // The persisted word is served as stored; only the word it lacked dials the model's server.
+  expect(asked.filter((path) => path === UPSTREAM_TOKENIZE)).toHaveLength(1);
+});
+
+test("a lexicon the store holds as cut-off text is no lexicon: the word is tokenized again and the store is rewritten whole", async () => {
+  await using stack = new AsyncDisposableStack();
+  const subject = await proxied(stack, 0);
+  const key = lexiconKeyOf(subject);
+  await plantForeignCatalogSnapshot(subject.root, key, '[["hello",{"ids":[901,9', STORED_AT);
+
+  const { result, asked } = await editorLookup(subject);
+  expect(result).toStrictEqual({ available: true, words: [{ ok: true, word: WORD, ids: toyIds(WORD), pieces: toyPieces(WORD) }] });
+  expect(asked.filter((path) => path === UPSTREAM_TOKENIZE)).toHaveLength(1);
+  const rewritten = (await subject.root.services.settings.getGlobalSetting(key))?.value;
+  expect(JSON.parse(String(rewritten))).toStrictEqual([[WORD, { ids: toyIds(WORD), pieces: toyPieces(WORD) }]]);
 });
