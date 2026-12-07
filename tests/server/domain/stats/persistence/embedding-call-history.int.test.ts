@@ -167,6 +167,43 @@ openRouterTest(
   },
 );
 
+openRouterTest(
+  "a rerank whose router states its cost reads as measured spend, live and after Recompute, though the connection also declares a price",
+  async ({ app, fundingProvider, harness, ownerCaller }) => {
+    const statedUsd = 0.0004;
+    fundingProvider.embeddingCost(statedUsd);
+    const provider = providerIdSchema.parse("openrouter");
+    const credential = await ownerCaller.credentials.add({ provider, key: FUNDING_KEY });
+    // The declared price would estimate 0.004002 from its fee on the two search units the router reports, so the stated charge is what shows.
+    const reranker = await fundingConnection({
+      reach: "full",
+      ownerCaller,
+      harness,
+      task: "rerank",
+      providerId: provider,
+      baseUrl: null,
+      credentialId: credential.id,
+      pricing: { inputPerMTok: 2, outputPerMTok: 0, perRequestUsd: 0.002 },
+    });
+    await app.runtime.executor.rerank({
+      signal: new AbortController().signal,
+      connection: reranker,
+      query: "control",
+      documents: [{ id: "first", text: "control" }],
+    });
+
+    const [call] = await harness.services.stats.embeddingCalls(harness.ownerId);
+    expect(call).toMatchObject({ task: "rerank", costUsd: statedUsd, costProvenance: "measured" });
+    const shown = async (): Promise<unknown> => {
+      const overview = await harness.services.stats.overview(harness.ownerId);
+      return { costUsd: overview?.costUsd, estimatedCostUsd: overview?.estimatedCostUsd };
+    };
+    expect(await shown()).toEqual({ costUsd: statedUsd, estimatedCostUsd: 0 });
+    await harness.services.stats.reconcile(harness.ownerId);
+    expect(await shown()).toEqual({ costUsd: statedUsd, estimatedCostUsd: 0 });
+  },
+);
+
 test("a rerank that carries an image records no cost on a priced connection, because its price is for text", async ({ app, db, harness, ownerCaller }) => {
   const reranker = await fundingConnection({ reach: "full", ownerCaller, harness, task: "rerank", pricing: { inputPerMTok: 2, outputPerMTok: 0 } });
   const rerank = (image: Uint8Array | undefined): Promise<unknown> =>

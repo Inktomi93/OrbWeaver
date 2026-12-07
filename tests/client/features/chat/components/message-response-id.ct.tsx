@@ -124,6 +124,28 @@ test("a reply shows its provider response id under the message-id toggle, and th
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(room.responseId);
 });
 
+test("under a skin that seats the message number beside the portrait, the number sits there and the response id stays in the metadata row", async ({
+  mount,
+  page,
+}) => {
+  const look = { showMessageId: true, chatStyle: "ripple" } as const;
+  await using room = await repliedRoom(page, look);
+  await mount<typeof RoomTranscriptStory>(STORY, {
+    chatId: room.chatId,
+    width: 960,
+    height: 900,
+    appearance: appearanceSettingsSchema.parse(look),
+    startTurnLabel: "Start a turn",
+  });
+  const row = page.locator(`[data-message-id="${room.replyId}"]`);
+  const metadata = row.locator('[data-slot="message-metadata-row"]');
+  // The positive control: the skin took the number out of the metadata row and set it under the portrait, so the number exists
+  // exactly once in the row and not in the metadata band.
+  await expect(row.locator('[data-slot="message-metadata-id"]')).toHaveCount(1);
+  await expect(metadata.locator('[data-slot="message-metadata-id"]')).toHaveCount(0);
+  await expect(metadata.locator(RESPONSE_SLOT)).toContainText(room.responseId);
+});
+
 test("a reply shows its provider request id beside the response id, and the control beside it copies exactly that id", async ({ mount, page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await using room = await repliedRoom(page, { showMessageId: true });

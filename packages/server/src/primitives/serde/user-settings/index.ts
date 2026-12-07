@@ -27,6 +27,7 @@
 // gate. A file written before the stamp says version 1 and carries no settings version; its payload is read as the last
 // settings version before the stamp.
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import { importNoteLine } from "@orb/contracts/import";
 import type { PortableParse, SettingNote } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
@@ -108,7 +109,7 @@ const REJECTED_LEAF: Record<VersionedLeafFallback, string> = {
 
 /** The fence, applied at the wire boundary: only the allowlisted namespaces the file actually carried
  *  survive; any non-allowlisted key (a crafted `routing`/`credential`) is never read. */
-function takeShareSafe({ settings: raw, settingsVersion }: BackupFile, kept: Partial<PortableUserSettings>): PortableParse<Partial<PortableUserSettings>> {
+function takeShareSafe({ settings: raw, settingsVersion }: BackupFile, kept: Partial<PortableUserSettings>): UserSettingsParse {
   if (!isPlainObject(raw)) {
     return { ok: false, reason: "malformed" };
   }
@@ -142,6 +143,17 @@ const userSettingsSerde = defineJsonObjectSerde<BackupFile, { readonly schemaVer
   fromWire: (body) => ({ settings: body.settings, settingsVersion: payloadSettingsVersion(body.schemaVersion) }),
 });
 
+/** A rejected setting's note: this serde raises no other, so what took the setting's place is always named. */
+export interface RejectedSettingNote extends ImportFieldNote {
+  readonly fallback: VersionedLeafFallback;
+}
+
+/** What {@link parseUserSettingsBackup} answers: the namespaces the file carried and a note for each rejected setting, or the
+ *  reason the file was refused. */
+export type UserSettingsParse =
+  | { readonly ok: true; readonly value: Partial<PortableUserSettings>; readonly notes: readonly RejectedSettingNote[] }
+  | Extract<PortableParse<never>, { readonly ok: false }>;
+
 /** Serialize a share-safe settings projection to the orb-native user-settings-backup JSON bytes (the
  *  inverse of `parseUserSettingsBackup`). Emits only the present allowlisted namespaces, in allowlist
  *  order. */
@@ -159,7 +171,7 @@ export function buildUserSettingsBackup(safe: Partial<PortableUserSettings>): Ui
 /** Parse orb-native user-settings-backup JSON bytes to a `Partial<PortableUserSettings>`, or the typed reason they
  *  were refused. `kept` is the settings the file lands on: a leaf the file carries but the schema rejects takes the
  *  value `kept` holds there, or its default when `kept` holds none. */
-export function parseUserSettingsBackup(bytes: Uint8Array, kept: Partial<PortableUserSettings>): PortableParse<Partial<PortableUserSettings>> {
+export function parseUserSettingsBackup(bytes: Uint8Array, kept: Partial<PortableUserSettings>): UserSettingsParse {
   const parsed = userSettingsSerde.parse(bytes);
   return parsed.ok ? takeShareSafe(parsed.value, kept) : parsed;
 }

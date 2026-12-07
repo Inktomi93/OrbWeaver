@@ -123,3 +123,33 @@ test("a declared price adopts only the prompt-length step the editor draws, with
   const pricing = declare(twoSteps, null, ["features", "pricing", "outputPerMTok"] as const, "2.5").features?.pricing;
   expect(pricing).toEqual({ inputPerMTok: 1, outputPerMTok: 2.5, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }] });
 });
+
+// A route whose price states every part the editor draws a row for: a reranker's request fee beside the token rates, the cache
+// and one-hour cache write rates, and a reasoning rate.
+const FULL_PRICE = {
+  pricing: {
+    inputPerMTok: 1,
+    outputPerMTok: 2,
+    cacheReadPerMTok: 0.1,
+    cacheWritePerMTok: 1.25,
+    cacheWrite1hPerMTok: 2,
+    reasoningPerMTok: 3,
+    perRequestUsd: 0.01,
+  },
+} as const satisfies EndpointFeatures;
+const OPTIONAL_PART_KEYS = ["cacheReadPerMTok", "cacheWritePerMTok", "cacheWrite1hPerMTok", "reasoningPerMTok", "perRequestUsd"] as const;
+
+test.for(OPTIONAL_PART_KEYS)("a flat price offers a row for its %s, and declaring it adds that part to the base pair", (part) => {
+  expect(rowAt(rowsOf(FLAT, null), ["features", "pricing", part])).toMatchObject({ value: "not set", overridden: false });
+  const declared = declare(FLAT, null, ["features", "pricing", part], "0.5");
+  expect(declared.features?.pricing).toEqual({ inputPerMTok: 1, outputPerMTok: 2, [part]: 0.5 });
+});
+
+test("declaring one rate keeps every other part the route states, so a declared rate never erases the request fee or a cache rate", () => {
+  const pricing = declare(FULL_PRICE, null, ["features", "pricing", "inputPerMTok"] as const, "0.2").features?.pricing;
+  expect(pricing).toEqual({ ...FULL_PRICE.pricing, inputPerMTok: 0.2 });
+  // A million input tokens at the declared rate, plus the fee the route still charges for the request. The route states a
+  // reasoning rate, so the turn says how many of its output tokens were reasoning.
+  const turn: PricedUsage = { ...MILLION_IN, reasoningTokens: 0 };
+  expect(estimatedCostOf(pricing, turn, Date.parse("2026-12-31T00:00:00Z")).costUsd).toBeCloseTo(0.21, 12);
+});

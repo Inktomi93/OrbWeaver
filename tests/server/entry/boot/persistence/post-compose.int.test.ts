@@ -1,8 +1,9 @@
 // A root that opens over a box's stored databases runs boot's post-compose steps the lifecycle runs: a buddy workspace
-// row whose user is gone is swept, and an owner whose stored embedding target was minted under the previous identity
-// gets its one-time re-index raised, with no call from the case. Production entry: `createServerHarness`, whose
-// construction makes the lifecycle's `runPostComposeBoot` call. Layer: storage-subject integration. Red: a root that
-// skips either step leaves the orphan row, or logs no re-derived space.
+// row whose user is gone is swept, an owner whose stored embedding target no identity accepts gets its one-time re-index
+// raised, and a target stored with the pre-narrowing fingerprint raises none and has the fingerprint rewritten, with no call
+// from the case. Production entry: `createServerHarness`, whose construction makes the lifecycle's `runPostComposeBoot` call.
+// Layer: storage-subject integration. Red: a root that skips a step leaves the orphan row, logs no re-derived space for the
+// stale target, or re-indexes (or leaves unrewritten) the old-scheme one.
 // @subject packages/server/src/entry/boot/post-compose.ts
 
 import { BUDDY_MEMORY_KINDS } from "@orb/contracts/buddy";
@@ -30,7 +31,6 @@ import { executeAdmitted } from "../../../domain/workloads/funding.fixtures.ts";
 
 const CARD_INDEX = { kind: "index", params: { source: "text" } } satisfies StartWorkloadInput;
 const LOG_SCAN_LIMIT = 500;
-const REDERIVED_EVENT = "embeddings.generationRederived";
 const logRecordSchema = z.looseObject({ event: z.string().optional(), spaces: z.number().optional() });
 
 const corpusExecution = (): ReturnType<typeof createCorpusProviderExecution>["execute"] =>
@@ -72,8 +72,18 @@ test("a root opened over a buddy database sweeps the workspace rows of a user wh
   expect(await buddy.db.select({ id: buddyMemories.id }).from(buddyMemories)).toEqual([]);
 });
 
-/** Index one card for the owner, then store their embed target under an id the current identity does not mint. */
-async function indexUnderPreviousHash(root: ServerTestHarness, ownerId: UserId): Promise<void> {
+// What the identity before the narrowing stored for the corpus embedder after one index run (every resolved feature hashed),
+// read from the generation row that code wrote for this same seeded connection, never derived from the code under test.
+const STORED_BEFORE_NARROWING = "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840";
+
+/** The fingerprint of a target stored by no identity at all: neither the current nor the pre-narrowing scheme mints it. */
+const staleFingerprintOf = (ownerId: UserId): string => `previous-hash-${ownerId}`;
+
+/**
+ * Index one card for the owner, then store their embed target under an id and a fingerprint the current identity does not mint.
+ * @returns the fingerprint the current identity minted for the target before it was replaced.
+ */
+async function indexUnderPreviousHash(root: ServerTestHarness, ownerId: UserId, plantedFingerprint: string): Promise<string> {
   const principal = await root.principalFor(ownerId);
   const embed = await seedEmbeddingConnection(root, principal, { model: CORPUS_EMBED_MODEL });
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: embed.id });
@@ -94,23 +104,25 @@ async function indexUnderPreviousHash(root: ServerTestHarness, ownerId: UserId):
     throw new Error("the first index run stored no target generation");
   }
   const previous: EmbedGenerationId = brandedId("EmbedGenerationId").parse(`previous-hash-${ownerId}`);
-  await root.db.insert(embedGenerations).values({ ...current, id: previous });
+  await root.db.insert(embedGenerations).values({ ...current, id: previous, fingerprint: plantedFingerprint });
   await root.db.update(embedGenerationTargets).set({ generationId: previous }).where(eq(embedGenerationTargets.ownerId, ownerId));
   await root.db.update(embedSpaceState).set({ activeGenerationId: previous }).where(eq(embedSpaceState.activeGenerationId, current.id));
+  return current.fingerprint;
 }
 
+// The re-derived-spaces record is the only log record carrying a `spaces` count; its event name stays inside the embeddings domain.
 const rederivedLogs = (root: ServerTestHarness): readonly z.infer<typeof logRecordSchema>[] =>
   root.observability
     .logLines(LOG_SCAN_LIMIT)
     .map((line) => logRecordSchema.parse(JSON.parse(line)))
-    .filter((record) => record.event === REDERIVED_EVENT);
+    .filter((record) => record.spaces !== undefined);
 
 test("a root opened over an owner whose embed target was minted under the previous identity raises the re-index", async () => {
   using held = await freshDb();
   let lineage: Lineage;
   {
     await using first = await createServerHarness({ db: held.db, providerFetch: corpusExecution(), logLevel: "info", startJobs: false });
-    await indexUnderPreviousHash(first, first.ownerId);
+    await indexUnderPreviousHash(first, first.ownerId, staleFingerprintOf(first.ownerId));
     // Positive control: the first root opened before the stale target existed, so its own boot found nothing to re-derive.
     expect(rederivedLogs(first)).toEqual([]);
     lineage = { ownerId: first.ownerId, clock: first.clock, ids: first.ids };
@@ -120,4 +132,25 @@ test("a root opened over an owner whose embed target was minted under the previo
   await second.settleBackground();
 
   expect(rederivedLogs(second)).toEqual([expect.objectContaining({ spaces: 1 })]);
+});
+
+test("a root opened over an owner whose embed target carries the pre-narrowing fingerprint raises no re-index and rewrites it", async () => {
+  using held = await freshDb();
+  let lineage: Lineage;
+  let narrowed: string;
+  {
+    await using first = await createServerHarness({ db: held.db, providerFetch: corpusExecution(), logLevel: "info", startJobs: false });
+    narrowed = await indexUnderPreviousHash(first, first.ownerId, STORED_BEFORE_NARROWING);
+    // Positive control: the planted fingerprint is a different one from the current scheme's, so the rewrite below is a change.
+    expect(narrowed).not.toBe(STORED_BEFORE_NARROWING);
+    lineage = { ownerId: first.ownerId, clock: first.clock, ids: first.ids };
+  }
+
+  await using second = await createServerHarness({ db: held.db, providerFetch: corpusExecution(), logLevel: "info", startJobs: false, ...lineage });
+  await second.settleBackground();
+
+  expect(rederivedLogs(second)).toEqual([]);
+  const stored = await second.db.select({ fingerprint: embedGenerations.fingerprint }).from(embedGenerations);
+  expect(stored.map((row) => row.fingerprint)).toContain(narrowed);
+  expect(stored.map((row) => row.fingerprint)).not.toContain(STORED_BEFORE_NARROWING);
 });

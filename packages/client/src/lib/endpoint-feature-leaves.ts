@@ -199,13 +199,29 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     { keys: ["sleep", "isSleepingPath"], name: "sleep check path", edit: { kind: "text" } },
     { keys: ["sleep", "wakePath"], name: "wake path", edit: { kind: "text" } },
   ],
-  // Pricing is one required base pair with separately declared optional cache rates. The price list can state several
-  // prompt-length steps; the editor offers the first one, which every vendor sheet needs.
+  // Pricing is one required base pair with separately declared optional rates: the cache and reasoning rates and the
+  // per-request fee. The price list can state several prompt-length steps; the editor offers the first one, which every
+  // vendor sheet needs.
   pricing: [
     { keys: ["pricing", "inputPerMTok"], name: "price in", edit: numberEdit(RATES.inputPerMTok), format: perMillionTokens },
     { keys: ["pricing", "outputPerMTok"], name: "price out", edit: numberEdit(RATES.outputPerMTok), format: perMillionTokens },
     { keys: ["pricing", "cacheReadPerMTok"], name: "cache read price", edit: numberEdit(RATES.cacheReadPerMTok), format: perMillionTokens, unset: NOT_SET },
     { keys: ["pricing", "cacheWritePerMTok"], name: "cache write price", edit: numberEdit(RATES.cacheWritePerMTok), format: perMillionTokens, unset: NOT_SET },
+    {
+      keys: ["pricing", "cacheWrite1hPerMTok"],
+      name: "one-hour cache write price",
+      edit: numberEdit(RATES.cacheWrite1hPerMTok),
+      format: perMillionTokens,
+      unset: NOT_SET,
+    },
+    { keys: ["pricing", "reasoningPerMTok"], name: "reasoning price", edit: numberEdit(RATES.reasoningPerMTok), format: perMillionTokens, unset: NOT_SET },
+    {
+      keys: ["pricing", "perRequestUsd"],
+      name: "fee per request",
+      edit: numberEdit(RATES.perRequestUsd),
+      format: (value): string => `$${String(value)} per request`,
+      unset: NOT_SET,
+    },
     {
       keys: PRICE_TIER_THRESHOLD_KEYS,
       name: "long-prompt threshold",

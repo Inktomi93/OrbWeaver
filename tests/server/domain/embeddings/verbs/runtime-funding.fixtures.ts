@@ -30,7 +30,7 @@ export interface FundingProvider {
   readonly fetch: typeof fetch;
   readonly span: InferenceDeps["span"];
   embedding: (model: string, vector: readonly number[]) => void;
-  /** The cost the provider states on each embedding response, as OpenRouter does; none until set. */
+  /** The cost the provider states on each embedding and rerank response, as OpenRouter does; none until set. */
   embeddingCost: (usd: number) => void;
   /** Stop stating search units on rerank responses, as a server that bills none does. */
   omitSearchUnits: () => void;
@@ -153,7 +153,11 @@ function createFundingProvider(): FundingProvider {
     if (path.endsWith("/rerank")) {
       return Response.json({
         results: [{ index: 0, ["relevance_score"]: 1 }],
-        usage: { ["total_tokens"]: 1, ...(searchUnits === null ? {} : { ["search_units"]: searchUnits }) },
+        usage: {
+          ["total_tokens"]: 1,
+          ...(searchUnits === null ? {} : { ["search_units"]: searchUnits }),
+          ...(embeddingCostUsd === null ? {} : { cost: embeddingCostUsd }),
+        },
       });
     }
     if (path.endsWith("/chat/completions")) {

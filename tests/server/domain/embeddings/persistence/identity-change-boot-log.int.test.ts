@@ -26,7 +26,6 @@ import { executeAdmitted } from "../../workloads/funding.fixtures.ts";
 
 const CARD_INDEX = { kind: "index", params: { source: "text" } } satisfies StartWorkloadInput;
 const LOG_SCAN_LIMIT = 500;
-const REDERIVED_EVENT = "embeddings.generationRederived";
 const logRecordSchema = z.looseObject({ event: z.string().optional(), spaces: z.number().optional(), owners: z.number().optional() });
 // Each rebuild's sweeps can queue the next kind, so the drain stops at a pass that finds nothing queued.
 const DRAIN_PASS_LIMIT = 10;
@@ -90,11 +89,12 @@ async function drainQueued(root: ServerTestHarness, ownerIds: readonly UserId[])
   throw new Error("the catch-up kept queueing work past the drain limit");
 }
 
+// The re-derived-spaces record is the only log record carrying a `spaces` count; its event name stays inside the embeddings domain.
 const rederivedLogs = (root: ServerTestHarness): readonly z.infer<typeof logRecordSchema>[] =>
   root.observability
     .logLines(LOG_SCAN_LIMIT)
     .map((line) => logRecordSchema.parse(JSON.parse(line)))
-    .filter((record) => record.event === REDERIVED_EVENT);
+    .filter((record) => record.spaces !== undefined);
 
 const boot = async (root: ServerTestHarness): Promise<void> => {
   root.app.detachStaleSpaceReindex();

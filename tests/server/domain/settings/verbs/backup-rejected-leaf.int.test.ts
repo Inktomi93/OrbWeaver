@@ -158,3 +158,20 @@ test.for([
   expect((await exported(root, owner)).settings).toStrictEqual(before);
   expect(outcome.ok && "settingNotes" in outcome ? outcome.settingNotes : undefined).toStrictEqual([{ path: noted, outcome: "kept" }]);
 });
+
+test("a backup the schema accepts whole names nothing", async () => {
+  await using root = await createCorpusHarness(undefined, { startJobs: false });
+  const owner = await root.principalFor(root.ownerId);
+  const file = await exported(root, owner);
+  const bytesOf = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value));
+  // Positive control: the same file with one leaf broken does name it, so the clean answer is the absence of a note and not a missing field.
+  const broken = await settingsPort(root).importFile(owner.userId, {
+    filename: FILENAME,
+    bytes: bytesOf({ ...file, settings: { ...file.settings, chat: { ...file.settings["chat"], autoSwipe: null } } }),
+  });
+  expect(broken.ok && "settingNotes" in broken ? broken.settingNotes : undefined).toStrictEqual([{ path: "chat.autoSwipe", outcome: "kept" }]);
+
+  const outcome = await settingsPort(root).importFile(owner.userId, { filename: FILENAME, bytes: bytesOf(file) });
+
+  expect(outcome).toStrictEqual({ ok: true, created: false });
+});

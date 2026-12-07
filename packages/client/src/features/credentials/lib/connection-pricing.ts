@@ -4,6 +4,8 @@ import { PRICE_TIER_THRESHOLD_KEYS } from "#lib";
 
 /** The first prompt-length step's own leaves, in the order the schema states them. */
 const TIER_FIELDS = ["minPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"] as const;
+/** The base price's optional parts the editor draws a row for, in the order the schema states them. */
+const OPTIONAL_PARTS = ["cacheReadPerMTok", "cacheWritePerMTok", "cacheWrite1hPerMTok", "reasoningPerMTok", "perRequestUsd"] as const;
 const [PRICING_KEY, TIERS_KEY, FIRST_TIER] = PRICE_TIER_THRESHOLD_KEYS;
 
 type PricingTier = NonNullable<TokenPricing["tiers"]>[number];
@@ -19,8 +21,9 @@ function isThreshold(keys: FeatureKeys): boolean {
 }
 
 /** What a pricing write must set beside the leaf, because the schema needs it together at the declared write boundary.
- *  Declaring one leaf of a price the row states adopts the rest of that price the editor draws a row for, the prompt-length
- *  steps included, so a write never narrows what the user did not touch. A declared price replaces the row's whole price,
+ *  Declaring one leaf of a price the row states adopts the rest of that price the editor draws a row for, the optional rates
+ *  and the per-request fee and the prompt-length steps included, so a write never narrows what the user did not touch: a
+ *  reranker's curated fee survives a declared token rate. A declared price replaces the row's whole price,
  *  so a dated step or a per-modality rate the editor cannot show is never adopted: nothing the user cannot see bills them.
  *  A step is one unit: a leaf of a declared step carries its other leaves, so
  *  Reset removes the step instead of leaving half of it. A step opened fresh starts at the flat price. */
@@ -38,6 +41,9 @@ export function pricingSiblings(keys: FeatureKeys, folded: EndpointFeatures, dec
       ? [
           { keys: ["features", PRICING_KEY, "inputPerMTok"], value: pricing.inputPerMTok },
           { keys: ["features", PRICING_KEY, "outputPerMTok"], value: pricing.outputPerMTok },
+          ...OPTIONAL_PARTS.flatMap((part): FactSibling[] =>
+            pricing[part] === undefined ? [] : [{ keys: ["features", PRICING_KEY, part], value: pricing[part] }],
+          ),
           ...(shownTier === undefined ? [] : [{ keys: ["features", PRICING_KEY, TIERS_KEY], value: [shownTier] } as const]),
         ]
       : [];

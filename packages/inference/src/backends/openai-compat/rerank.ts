@@ -28,6 +28,7 @@ import { authHeaders, fetchJson } from "../http/fetch-json.ts";
 import { logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
+import { reportedCostOf } from "../v4/result.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { taskPostFetch } from "./model.ts";
 
@@ -106,7 +107,8 @@ function toResult(response: RerankResponse, documents: readonly RerankDocument[]
 }
 
 /** One reranker call is one batch: the sent documents are its inputs, and the wire states a total token count and, on a
- *  server that bills by search unit, the units. */
+ *  server that bills by search unit, the units. A router that states the charge (OpenRouter's `usage.cost`) is the spend, ahead
+ *  of any price the connection declares. */
 function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse, at: number): EmbeddingBatchObservation {
   const totalTokens = response.usage?.total_tokens ?? null;
   const searchUnits = response.usage?.search_units ?? null;
@@ -121,7 +123,7 @@ function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[],
       promptTokens: totalTokens,
       requestUnits: searchUnits,
       pricing: req.connection.features.pricing,
-      measured: null,
+      measured: reportedCostOf(response.usage),
       textOnly: !carriesImage,
       at,
     }),

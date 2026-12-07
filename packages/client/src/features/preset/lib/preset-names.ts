@@ -2,8 +2,9 @@
 // loading the component graph.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { LimitSource } from "@orb/contracts/inference";
+import type { LimitSource, RoutableTask } from "@orb/contracts/inference";
 import type { TemplateKind } from "@orb/contracts/preset";
+import { CONNECTION_ROLE_LABELS } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "#src/lib/context-names.ts";
 
 /** The Actions readout's trailing sentence under a template shown without a chat, per kind. A kind's tokens are not all chat
@@ -248,6 +249,11 @@ export const PRESET_READOUT_STAGE_UNREAD = "couldn’t read";
 
 /** The capability panel's connection picker. */
 export const PRESET_CAPABILITY_CONNECTION_NAME = "Connection to describe";
+
+/** The picker's item for a role, which is also what the picker reads once that role is picked. */
+export function presetRoleOptionName(task: RoutableTask): string {
+  return `${CONNECTION_ROLE_LABELS[task]} role`;
+}
 
 /** The section drill-in region, named for the section it edits. */
 export function presetSectionEditorName(section: string): string {

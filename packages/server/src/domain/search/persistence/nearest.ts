@@ -9,6 +9,7 @@ import type { ReadOnlyDb } from "@orb/db";
 import { characterEmbeddings, characters, documentChunks, documents, embedGenerations, embedSpaceState } from "@orb/db";
 import type { CharacterId, DocumentChunkId, DocumentId, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { ResolveActiveDocumentScopeOp } from "../contract/service.ts";
 
 interface NearestCharacter {
@@ -86,7 +87,12 @@ interface NearestDocumentChunksParams {
   readonly queryVector: Float32Array;
   /** The space tag — same space the chunks were embedded in (invariant 6). */
   readonly model: string;
-  readonly generationFingerprint?: string | undefined;
+  /** The space's fingerprint as the query read it. A room member's documents sit under their own generation row, so the
+   *  scan matches by fingerprint, not by id. */
+  readonly generationFingerprint: string;
+  /** The generation the query was embedded under. A resolve rewrites a stored fingerprint in place, so the scan reads the
+   *  generation's fingerprint again from its own row instead of trusting `generationFingerprint` when it is known. */
+  readonly generationId?: EmbedGenerationId | undefined;
   readonly limit: number;
 }
 
@@ -98,10 +104,12 @@ export async function nearestDocumentChunks(
 ): Promise<NearestDocumentChunk[]> {
   const currentScope = await resolveActiveDocumentScope(params.scope);
   const distance = sql<number>`vector_distance_cos(${documentChunks.embedding}, vector32(${toVectorBlob(params.queryVector)}))`;
-  const generationCondition =
-    params.generationFingerprint === undefined
-      ? undefined
-      : and(eq(embedGenerations.fingerprint, params.generationFingerprint), eq(embedSpaceState.activeGenerationId, embedGenerations.id));
+  const spaceGeneration = alias(embedGenerations, "space_generation");
+  const spaceFingerprint =
+    params.generationId === undefined
+      ? params.generationFingerprint
+      : db.select({ fingerprint: spaceGeneration.fingerprint }).from(spaceGeneration).where(eq(spaceGeneration.id, params.generationId));
+  const generationCondition = and(eq(embedGenerations.fingerprint, spaceFingerprint), eq(embedSpaceState.activeGenerationId, embedGenerations.id));
   // databank's compose-injected resolveActiveDocumentScope supplies the independent current WHERE after query embedding; its shared junction subqueries preserve D85 room credits, and personal scope binds documents.ownerId. The gate cannot inspect this injected SQL. Ends if currentScope leaves the WHERE or the scope operation no longer comes from databank.
   // the generation is pinned to documents.ownerId, whose independent current databank WHERE admits the row before ranking; room credits may belong to another present member, not the query funder. Ends if currentScope or the owner match is dropped.
   // the active documents space is pinned to the same admitted document owner through embedGenerations.ownerId. Ends if currentScope or either owner match is dropped.
