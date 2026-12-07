@@ -3,10 +3,11 @@
 // under the per-user write serializer; `created` is always false (merge into the always-present singleton).
 // The file is read leaf by leaf against the stored settings, inside the write serializer so they cannot move between
 // the read and the write: a leaf the schema rejects keeps the stored value, as an omitted namespace does, and its path
-// rides the outcome's notes, so a bad leaf never overwrites a good value and the user sees what was skipped. A merge
-// the schema still rejects is refused with the stored settings untouched (`requireValidMerge`).
+// and what took its place ride the outcome's `settingNotes` as data (the client names the setting), so a bad leaf never
+// overwrites a good value and the user sees what was skipped. Every note this serde raises is a rejected setting, so the
+// outcome carries no text notes. A merge the schema still rejects is refused with the stored settings untouched
+// (`requireValidMerge`).
 
-import { importNoteLine } from "@orb/contracts/import";
 import type { PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { UserSettings } from "@orb/contracts/settings";
@@ -68,15 +69,11 @@ export function createImportUserSettings(input: SettingsAssemblyContext): (owner
       if (!parsed.ok) {
         return { ok: false, error: portableParseError(USER_SETTINGS_SCHEMA_KIND, parsed.reason) };
       }
-      // A rejected setting travels as data (its path and what took its place); the client names it. Any other note is a line of text.
-      const settingNotes = (parsed.notes ?? []).flatMap(({ field, fallback }) =>
-        fallback === undefined ? [] : [{ path: field.slice(SETTINGS_NOTE_PREFIX.length), outcome: fallback }],
-      );
-      const notes = (parsed.notes ?? []).filter(({ fallback }) => fallback === undefined).map(importNoteLine);
+      // A rejected setting travels as data (its path and what took its place); the client names it.
+      const settingNotes = parsed.notes.map(({ field, fallback }) => ({ path: field.slice(SETTINGS_NOTE_PREFIX.length), outcome: fallback }));
       const landed: PortableSettingsRestoreOutcome = {
         ok: true,
         created: false,
-        ...(notes.length > 0 ? { notes } : {}),
         ...(settingNotes.length > 0 ? { settingNotes } : {}),
       };
       const { merged, applied } = mergeCarried(current, parsed.value);
