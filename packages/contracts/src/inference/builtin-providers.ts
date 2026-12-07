@@ -3,7 +3,7 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
 import type { ServerDiagnostics } from "./wires.ts";
@@ -241,7 +241,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     ],
   },
   {
-    id: "nanogpt",
+    id: NANOGPT_PROVIDER_ID,
     label: "NanoGPT",
     wire: "openai-compat",
     dialect: "openai-compatible",
@@ -777,19 +777,9 @@ export const BUILTIN_PROVIDER_ROWS = [
     dialect: "openai-compatible",
     auth: "endpoint",
     apis: ["chat-completions"],
-    // The template thinking switch rides here too. A proxy that refuses `chat_template_kwargs` is answered by the
-    // connection itself: `excludeBody` drops the key, its own body sets another value, or a declared
-    // `thinkingOff: "none"` sends nothing. The user's body always wins over the switch (`openai-compat/body.ts`).
-    // A self-hosted multimodal embedder behind this row is a vLLM-shaped server, so the image embed keeps that body; a
-    // connection to another shape declares its own.
-    features: {
-      diagnostics: "openai",
-      detectServer: true,
-      thinkingOff: "chat_template_kwargs",
-      structuredMode: "hosted-common",
-      imageEmbedApi: "vllm-messages",
-      errorSpellings: ["chat-template-roles"],
-    },
+    // An endpoint row bakes nothing beyond the OpenAI chat-completions standard: the protocol defaults hold until the
+    // connection declares what its server reads, or detection names the server and its own row's features apply.
+    features: { diagnostics: "openai", detectServer: true },
     catalog: "url",
     metered: false,
   },

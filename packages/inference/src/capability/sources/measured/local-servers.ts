@@ -3,8 +3,8 @@
 // turns co-emitted prose and tool calls in streaming and non-streaming; every other local model keeps the
 // endpoint floor's fail-closed `silencesProse: true` (`../../floor.ts`).
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 // Matches the served name, the GGUF file name, the checkpoint path and an Ollama tag alike ("qwen3.8-27b",
 // "Qwen3.8-27B-UD-Q4_K_M.gguf", ".../Qwen3.8-27B-W8A8-…", "qwen3.8:27b"); not Flash-Next or other sizes.
@@ -38,4 +38,4 @@ export const measuredLocalServerRows = [
       cite: `${PROBE}: Ollama 0.35.1, UD-Q4_K_M GGUF imported FROM the file (rendered with the GGUF's embedded template), think off; co-emitted 4/10 streaming and 3/10 non-streaming, 0 empty, 0 leaked calls`,
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

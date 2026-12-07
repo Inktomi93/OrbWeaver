@@ -1,8 +1,8 @@
+import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 // Curated capability rows — embedders. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
-
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
 export const embeddersRows = [
   {
@@ -22,7 +22,7 @@ export const embeddersRows = [
   {
     match: {
       model: "^cohere/embed-5",
-      provider: "nanogpt",
+      provider: NANOGPT_PROVIDER_ID,
     },
     kind: "embedding",
     embedding: {
@@ -39,7 +39,7 @@ export const embeddersRows = [
   {
     match: {
       model: "^nvidia/nemotron-3\\.5-embed",
-      provider: "nanogpt",
+      provider: NANOGPT_PROVIDER_ID,
     },
     kind: "embedding",
     embedding: {
@@ -259,4 +259,4 @@ export const embeddersRows = [
       cite: "huggingface.co/Qwen/Qwen3-Embedding-0.6B series table: Qwen3-Embedding-8B embedding dimension 4096; Ollama's untagged qwen3-embedding is the 8B",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

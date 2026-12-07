@@ -2,8 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 // The current Gemini text model ids after `gemini-`, with the ids that serve one of them: the `-latest` aliases,
 // `3.1-flash-lite-preview`, `3.1-pro-preview-customtools`, and 3.5 and 3.7 Flash, which 3.6 and 3.8 Flash serve
@@ -62,9 +62,9 @@ const COMPAT_SCOPES = [{ provider: "google", api: "chat-completions" }, { provid
  *  (`googleModelId`): a Gemma pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server
  *  has no such clash there. */
 function onCompat(
-  row: CapabilityOverrideInput & { readonly match: { readonly model: string } },
+  row: ShippedRowInput & { readonly match: { readonly model: string } },
   onGoogle: { readonly model?: string } = {},
-): readonly CapabilityOverrideInput[] {
+): readonly ShippedRowInput[] {
   return COMPAT_SCOPES.map((scope) => ({
     ...row,
     match: { ...row.match, ...(scope.provider === "google" && onGoogle.model !== undefined ? { model: onGoogle.model } : {}), ...scope },
@@ -881,7 +881,7 @@ export const googleRows = [
     },
   },
   ...FLAT_PRICES.map(
-    ({ model, aliases, ...rates }): CapabilityOverrideInput => ({
+    ({ model, aliases, ...rates }): ShippedRowInput => ({
       match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
       features: { pricing: rates },
       evidence: {
@@ -891,7 +891,7 @@ export const googleRows = [
     }),
   ),
   ...AUDIO_SPLIT_PRICES.map(
-    ({ model, aliases, audio, ...rates }): CapabilityOverrideInput => ({
+    ({ model, aliases, audio, ...rates }): ShippedRowInput => ({
       match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
       features: { pricing: { ...rates, inputByModality: { audio } } },
       evidence: {
@@ -948,4 +948,4 @@ export const googleRows = [
       cite: "https://ai.google.dev/api/generate-content#generationconfig: responseLogprobs, and logprobs 0 to 20 only with it; live 2026-12-06 generateContent and streamGenerateContent with responseLogprobs true and logprobs 2: gemini-4-hydrogen, gemini-4-neon, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite and gemini-3-flash-preview answer 400 'Logprobs is not enabled for this model'; gemini-2.5-flash-lite answers 404, no longer available to new users",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

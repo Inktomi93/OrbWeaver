@@ -2,8 +2,8 @@
 // An image embed sends the body of the route its server states (`features.imageEmbedApi`): vLLM's chat-shaped
 // `messages` body, with `dimensions` only for a model that honours it (`mrl`). A server on the same wire that states no
 // image route (OpenRouter, whose multimodal embeddings take `input` parts) is refused before any dial, never sent the
-// vLLM shape. The user's own server row states vLLM's route and is sent its body, so the route is the row's statement and
-// never its provider. NanoGPT's `embedding-items` route sends one `input` item in the form the model's curated row
+// vLLM shape. A Custom server row states no route, so it is refused until its connection declares vLLM's, and is then
+// sent that body: the route is the row's or the connection's statement, never its provider. NanoGPT's `embedding-items` route sends one `input` item in the form the model's curated row
 // states, and a model whose row states no form is refused before any dial. No error text decides a retry.
 import type { Capability } from "@orb/contracts/inference";
 import type { ImageEmbedInput } from "@orb/contracts/role-clients";
@@ -51,13 +51,22 @@ test.for([
   // An MRL model is asked for its width; the 400 that names `dimensions` fails the call instead of a silent re-ask.
   { row: "vllm", mrl: true, sent: [{ dimensions: true, messages: true }], refusal: "invalid" },
   { row: "openrouter", mrl: false, sent: [], refusal: "invalid" },
-  // The user's own server row states the same route as vLLM's, so it is sent the same body.
-  { row: "custom-openai", mrl: false, sent: [{ dimensions: false, messages: true }], refusal: null },
-] as const)("a $row image embed with mrl $mrl sends the stated body and is refused as $refusal", async ({ row, mrl, sent, refusal }) => {
+  // The Custom row bakes no image route: its server is unknown, so nothing is sent until the connection declares one.
+  { row: "custom-openai", mrl: false, sent: [], refusal: "invalid" },
+  // A connection that declares vLLM's route is sent vLLM's body.
+  { row: "custom-openai", mrl: false, declared: { imageEmbedApi: "vllm-messages" }, sent: [{ dimensions: false, messages: true }], refusal: null },
+] as const)("a $row image embed with mrl $mrl sends the stated body and is refused as $refusal", async ({ row, mrl, sent, refusal, ...rest }) => {
   const server = embeddingServer();
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
   const target = row === "openrouter" ? { key: "router-key" } : { baseUrl: LOCAL_URL };
-  const connection = await wireConnection(root, { task: "imageEmbed", providerId: row, model: MODEL, ...target, capability: jointCapability(mrl) });
+  const connection = await wireConnection(root, {
+    task: "imageEmbed",
+    providerId: row,
+    model: MODEL,
+    ...target,
+    capability: jointCapability(mrl),
+    ...("declared" in rest ? { declaredFeatures: rest.declared } : {}),
+  });
   const { error } = await settledProviderError(() =>
     root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input: { kind: "text", input: "a lake at dusk" } }),
   );

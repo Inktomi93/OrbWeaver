@@ -861,11 +861,20 @@ test.for([
     readUnder: undefined,
     served: null,
   },
+  // The Custom row no longer states a route, so a connection that declares none embeds no image: the library holds a body
+  // it can no longer send, and serves again once the connection declares that route.
   {
     stored: "the row's own route",
     providerId: "custom-openai",
     fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
     readUnder: undefined,
+    served: null,
+  },
+  {
+    stored: "the row's own route",
+    providerId: "custom-openai",
+    fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
+    readUnder: "vllm-messages",
     served: "legacy",
   },
   {

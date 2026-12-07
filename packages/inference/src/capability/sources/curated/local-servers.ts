@@ -1,9 +1,11 @@
 // Curated capability rows — the sampler set each local server takes, whatever model it runs, composed LAST so
 // it replaces a family row's set (`sampling` replaces). A Custom endpoint's default set composes FIRST instead:
-// it may proxy a hosted family, whose own stated set must win. Body spellings live on the provider rows.
+// it may proxy a hosted family, whose own stated set must win, and it is the OpenAI chat standard, since an unknown
+// server is never given one server's extras. Body spellings live on the provider rows.
 
-import type { CapabilityOverrideInput, Range } from "@orb/contracts/inference";
+import type { Range } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
 /** Each set below is a chat-completions body's; a server's `/responses` body is a row of its own where one is read. */
@@ -91,6 +93,17 @@ const VLLM_XARGS_SAMPLING = {
 
 /** The generating routes besides chat completions whose vLLM request carries the envelope. */
 const ENVELOPE_APIS = ["responses", "anthropic-messages"] as const;
+
+/** The OpenAI chat-completions request's sampling parameters: the set an unknown OpenAI-compatible server is offered. */
+const OPENAI_STANDARD_SAMPLING = {
+  temperature: OPENAI_TEMPERATURE,
+  topP: PROBABILITY,
+  frequencyPenalty: PENALTY,
+  presencePenalty: PENALTY,
+  seed: true,
+  stop: true,
+  logitBias: true,
+} as const;
 
 /** vLLM's chat request: the OpenAI set plus its documented extras (`top_k`, `min_p`, `repetition_penalty`). */
 const VLLM_SAMPLING = {
@@ -252,7 +265,7 @@ export const localServerRows = [
   },
   {
     match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: CHAT_BODY },
-    // Beyond the Custom default: `bad_words` and `ignore_eos` (chat_completion/protocol.py), spelled on its row.
+    // Beyond the vLLM chat set: `bad_words` and `ignore_eos` (chat_completion/protocol.py), spelled on its row.
     generation: { sampling: { ...VLLM_SAMPLING, bannedStrings: true, banEos: true } },
     evidence: {
       dated: DATED,
@@ -311,25 +324,25 @@ export const localServerRows = [
       cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest and entrypoints/anthropic/protocol.py AnthropicMessagesRequest carry vllm_xargs into SamplingParams.extra_args",
     } as const,
   })),
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];
 
 /** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its
- *  model: an unknown server gets the vLLM set, a proxied hosted model keeps its family's (D68). */
+ *  model: an unknown server gets the OpenAI standard, a proxied hosted model keeps its family's (D68). */
 export const customEndpointRows = [
   {
     match: { model: ANY_MODEL, provider: "custom-openai", api: CHAT_BODY },
-    generation: { sampling: VLLM_SAMPLING },
+    generation: { sampling: OPENAI_STANDARD_SAMPLING },
     evidence: {
-      dated: DATED,
-      cite: "an unknown OpenAI-compatible server is offered the vLLM set; a family row states its own, and the connection's declared sampling replaces both",
+      dated: "2026-12-07",
+      cite: "platform.openai.com/docs/api-reference/chat/create (temperature, top_p, frequency_penalty, presence_penalty, stop, seed, logit_bias); a family row states its own, and the connection's declared sampling replaces both",
     },
   },
   {
     match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat", api: CHAT_BODY },
-    generation: { sampling: VLLM_SAMPLING },
+    generation: { sampling: OPENAI_STANDARD_SAMPLING },
     evidence: {
-      dated: "2026-12-05",
-      cite: "an admin or plugin row on the OpenAI-compatible wire is an unknown server, offered the Custom endpoint's vLLM set; a family row states its own, and the connection's declared sampling replaces both",
+      dated: "2026-12-07",
+      cite: "an admin or plugin row on the OpenAI-compatible wire is an unknown server, offered the OpenAI chat standard; a family row states its own, and the connection's declared sampling replaces both",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

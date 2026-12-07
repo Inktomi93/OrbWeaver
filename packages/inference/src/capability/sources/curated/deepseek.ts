@@ -6,12 +6,16 @@
 // matches the model alone, and a ROUTE row (tool choice, structured vehicles, turns, sampling ranges) matches the route
 // members of the endpoint it was measured on, for every model. DeepSeek's four routes differ (docs/law/deepseek-api-surface.md).
 
-import type { CapabilityOverrideInput, PriceWeekday } from "@orb/contracts/inference";
+import type { PriceWeekday } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
-/** Every id the direct API serves. `deepseek-chat` and `deepseek-reasoner` are retired in the docs but still answer,
- *  served by the Flash model (live 2026-12-05), so they take the Flash rows. */
-const DIRECT_MODELS = "^deepseek-(flash|v4-pro|v4-flash|v4-flash-vision-exp|chat|reasoner)$";
+/** The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are retired in the docs but still answer, served by
+ *  the Flash model (live 2026-12-05), so they take the Flash rows. */
 const FLASH_IDS = ["deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-chat", "deepseek-reasoner"];
+const PRO_ID = "deepseek-v4-pro";
+/** Every id the direct API serves, as one regex for the rows that state a fact for all of them. Built from the id lists, so
+ *  an id added to one list is in every row that reads them. */
+const DIRECT_MODELS = `^(${[...FLASH_IDS, PRO_ID].join("|")})$`;
 
 /** `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends. */
 const TOP_P = { min: 0.01, max: 1 } as const;
@@ -49,7 +53,7 @@ const DIRECT_PRICES = [
     peak: { inputPerMTok: 0.3, outputPerMTok: 1.2, cacheReadPerMTok: 0.006 },
   },
   {
-    match: { model: "^deepseek-v4-pro$" },
+    match: { model: `^${PRO_ID}$` },
     offPeak: { inputPerMTok: 0.66, outputPerMTok: 1.98, cacheReadPerMTok: 0.022 },
     peak: { inputPerMTok: 1.32, outputPerMTok: 3.96, cacheReadPerMTok: 0.044 },
   },
@@ -130,7 +134,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      ids: ["deepseek-v4-pro"],
+      ids: [PRO_ID],
     },
     generation: {
       input: ["text"],
@@ -268,7 +272,7 @@ export const deepseekRows = [
     },
   },
   ...DIRECT_PRICES.map(
-    ({ match, offPeak, peak }): CapabilityOverrideInput => ({
+    ({ match, offPeak, peak }): ShippedRowInput => ({
       match: { provider: "deepseek", ...match },
       features: { pricing: { ...offPeak, windows: PEAK_WINDOWS.map((window) => ({ ...window, ...peak })) } },
       evidence: {
@@ -277,4 +281,4 @@ export const deepseekRows = [
       },
     }),
   ),
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

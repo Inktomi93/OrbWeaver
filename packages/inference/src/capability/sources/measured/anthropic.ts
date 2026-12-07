@@ -1,11 +1,11 @@
+import type { ShippedRowInput } from "../rows.ts";
+
 // DATED PROBE RECEIPTS ONLY — script, date and request id — for the DIRECT anthropic-messages wire. A measured row here
 // outranks the curated cell and its stated `sampling` set REPLACES the curated one, so each row states every knob the
 // API honoured for its models on this wire, and a knob it refused stays unstated (D68). The probe sends each field
 // alone on a `max_tokens: 4` request; a 400 naming the field is a refusal, a 400 naming a range is the span, and a 200
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
 // Same authoring form as every row module: `as const satisfies`, zod-parsed at load.
-
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
 const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
 
@@ -47,4 +47,4 @@ export const measuredAnthropicRows = [
       cite: `${PROBE}: temperature 0.7, top_p 0.9 and top_k 40 each 400 '\`<field>\` is deprecated for this model' and stop_sequences 200 on claude-opus-4-7, claude-opus-4-8, claude-opus-5 (req_011Chj2j2CwTKDr3bJiY2MMe, req_011Chj2j8fdQqHDrKpnkJCUg, req_011Chj2j9AtbVTioEtUJ4kJY, req_011Chj2j9hPXM7QnV9CrmvWt), claude-opus-5-5 (req_011Chj2imnX9LZEvvqUEPgBo, req_011Chj2iqvZ4p6sU61dRsM44), claude-sonnet-5, claude-sonnet-5-5, claude-fable-5, claude-fable-5-1, claude-fable-5-2 and claude-haiku-5-5; temperature 1, the default, answered 200 on each, so only the default value rides`,
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

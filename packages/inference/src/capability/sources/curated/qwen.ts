@@ -2,8 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const qwenRows = [
   {
@@ -52,4 +52,4 @@ export const qwenRows = [
       cite: "a VL checkpoint accepts image + video parts (#317); non-VL Qwen stays text-only unless the connection declares otherwise",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

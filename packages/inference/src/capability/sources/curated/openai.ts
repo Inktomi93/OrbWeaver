@@ -2,8 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
 // generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
@@ -193,7 +193,7 @@ export const openaiRows = [
           dated: "2026-12-07",
           cite: 'https://developers.openai.com/api/docs/guides/migrate-to-responses: "While Chat Completions remains supported, Responses is recommended for all new projects"',
         },
-      }) as const satisfies CapabilityOverrideInput,
+      }) as const satisfies ShippedRowInput,
   ),
   ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
@@ -849,7 +849,7 @@ export const openaiRows = [
       [CHAT_LATEST_IDS, GPT5_MAX_OUTPUT],
     ] as const
   ).map(
-    ([model, max]): CapabilityOverrideInput => ({
+    ([model, max]): ShippedRowInput => ({
       match: { model, provider: "openai", wire: "openai-compat", api: "responses" },
       generation: { output: { maxTokens: { min: RESPONSES_MIN_OUTPUT, max } } },
       evidence: {
@@ -892,7 +892,7 @@ export const openaiRows = [
     },
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(
-    ({ model, short, long }): CapabilityOverrideInput => ({
+    ({ model, short, long }): ShippedRowInput => ({
       match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
       features: {
         pricing: {
@@ -920,7 +920,7 @@ export const openaiRows = [
     }),
   ),
   ...OPENAI_FLAT_PRICES.map(
-    ({ model, price }): CapabilityOverrideInput => ({
+    ({ model, price }): ShippedRowInput => ({
       match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
       features: {
         pricing: {
@@ -952,4 +952,4 @@ export const openaiRows = [
     generation: { logprobs: { maxDepth: 20, offOnly: true } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];
