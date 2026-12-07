@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Resolve each export `pnpm knip:prod` reports unused: `CONNECTION_ROLE_LABELS`, `STORED_AUDIO_MIMES`, `acceptsVideoInput`, `REPLAY_DROP_FIELD`, `presetAxesOf`, `seedBootAccounts`, `ProviderItemMetadata`, `ThinkingRead`. Find the intended production reader first; otherwise drop the door forward and point its tests at the owning file through a `TEST_CONSTANT_HOMES` row.
+Resolve each export `pnpm knip:prod` reports unused: `CONNECTION_ROLE_LABELS`, `STORED_AUDIO_MIMES`, `REPLAY_DROP_FIELD`, `presetAxesOf`, `seedBootAccounts` and `ProviderItemMetadata`. Find the intended production reader first; otherwise drop the door forward and point its tests at the owning file through a `TEST_CONSTANT_HOMES` row. The unwired review deleted `acceptsVideoInput` and `ThinkingRead` under 5004.
 
 ## Why
 
