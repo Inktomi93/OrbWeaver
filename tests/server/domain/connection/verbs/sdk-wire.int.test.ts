@@ -9,6 +9,8 @@ import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
 import { z } from "zod";
+import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "#inference/backends/agent-sdk/translate.ts";
+import { MALFORMED_EXTERNAL_MESSAGE } from "#inference/backends/agent-sdk/wire-read-copy.ts";
 import { MODEL, rootFor, SDK_TOKEN, savedConnection } from "./sdk-wire.fixtures.ts";
 
 const PROBE_PARAMETERS: Record<string, unknown> = {
@@ -81,9 +83,9 @@ test("the mounted tool server keeps the namespace every tool name is prefixed wi
     }),
   );
   const wire = probeReportSchema.parse(JSON.parse(result.reply));
-  expect(wire.allowedTools).toBe("mcp__orbweaver__*");
-  expect(wire.servers).toEqual(["orbweaver"]);
-  expect(wire.replies[0]?.result?.serverInfo).toEqual({ name: "orbweaver", version: "1.0.0" });
+  expect(wire.allowedTools).toBe(`mcp__${MCP_NAMESPACE}__*`);
+  expect(wire.servers).toEqual([MCP_NAMESPACE]);
+  expect(wire.replies[0]?.result?.serverInfo).toEqual({ name: MCP_NAMESPACE, version: MCP_SERVER_VERSION });
   expect(wire.replies[1]?.result?.tools?.map((tool) => tool.name)).toEqual(["probe"]);
   expect(wire.replies[2]?.result?.content).toEqual([{ type: "text", text: "probed" }]);
   expect(calls).toEqual([{ toolCallId: "mcp_probe_1", name: "probe", arguments: '{"label":"wire"}' }]);
@@ -110,7 +112,7 @@ test.each(["bad-cost", "bad-tokens", "bad-text"])(
           },
         }),
       ),
-    ).rejects.toThrow("malformed external message fields");
+    ).rejects.toThrow(MALFORMED_EXTERNAL_MESSAGE);
     expect(observed).toEqual([]);
   },
 );
@@ -217,7 +219,7 @@ test.each([
         history: [{ role: "user", content: [{ type: "text", text: "wire control" }] }],
       }),
     ),
-  ).rejects.toThrow("malformed external message fields");
+  ).rejects.toThrow(MALFORMED_EXTERNAL_MESSAGE);
   expect(events).toEqual([]);
   expect(deltas).toEqual([]);
   expect(observed).toEqual([]);
@@ -258,7 +260,7 @@ test("native SDK malformed property paths never survive in error serialization o
   expect(logged).toHaveLength(1);
   expect(logged.join("\n")).not.toContain(SDK_TOKEN);
   expect(JSON.stringify(root.observability.serializeError(failure))).not.toContain(SDK_TOKEN);
-  expect(failure.message).toBe("agent-sdk: malformed external message fields");
+  expect(failure.message).toBe(MALFORMED_EXTERNAL_MESSAGE);
   expect(failure.toLog()).toMatchObject({ kind: "invalid", retryable: false });
   expect(JSON.stringify(failure.toLog())).not.toContain(SDK_TOKEN);
   expect(failure.cause).toBeUndefined();

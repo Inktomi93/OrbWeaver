@@ -5,6 +5,7 @@ import { generationUsageLegSchema, generationUsageSchema } from "@orb/contracts/
 import { z } from "zod";
 import { compactionTriggerSchema, compactResultSchema, ProviderError, rateLimitStatusSchema, sdkActivityStatusSchema } from "#contract";
 import { assertInitFrameShape } from "./verify.ts";
+import { MALFORMED_EXTERNAL_MESSAGE } from "./wire-read-copy.ts";
 
 const tokenCount = generationUsageSchema.options[0].shape.tokensIn.unwrap();
 const cost = generationUsageSchema.options[0].shape.costUsd;
@@ -239,5 +240,5 @@ export function assertSdkMessageRead(message: unknown): void {
     }
   }
   // Schema issues contain untrusted property paths; a raw cause would expose those bytes through error serializers.
-  throw new ProviderError({ kind: "invalid", retryable: false, message: "agent-sdk: malformed external message fields" });
+  throw new ProviderError({ kind: "invalid", retryable: false, message: MALFORMED_EXTERNAL_MESSAGE });
 }

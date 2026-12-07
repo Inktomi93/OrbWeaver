@@ -21,7 +21,7 @@ import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";
 
 /** How long a failed live fetch is answered from memory. The several resolves of one connection write, or a burst of
  *  turns, then share one wait on a dead server instead of each dialing it again; past it the next warm asks again. */
-const FAILED_WARM_HOLD_MS = 10_000;
+export const FAILED_WARM_HOLD_MS = 10_000;
 
 const snapshotSchema = z.object({ fetchedAt: z.number(), value: z.unknown() }).strip();
 
