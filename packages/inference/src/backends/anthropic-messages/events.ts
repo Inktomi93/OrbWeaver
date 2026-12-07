@@ -1,5 +1,5 @@
 // The Anthropic Messages stream's EVENT vocabulary, screened at the fetch seam before the SDK parses it. The SDK's chunk
-// schema (`@ai-sdk/anthropic@4.0.85`, `anthropicChunkSchema`) is a closed discriminated union: an event type, a
+// schema (`@ai-sdk/anthropic@4.0.115`, `anthropicChunkSchema`) is a closed discriminated union: an event type, a
 // `content_block_start` block type or a `content_block_delta` delta type it does not model is a parse miss, which the
 // stream turns into an `error` part, so a vendor that adds one would fail a turn that already has its answer.
 //

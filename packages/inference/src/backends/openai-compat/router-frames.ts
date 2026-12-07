@@ -32,7 +32,7 @@ const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
 /** The assistant-message field the router reads a replayed turn's reasoning text from. */
 const REASONING_KEY = "reasoning";
-/** The compatible converter's fixed message-metadata key (`getOpenAIMetadata`, `@ai-sdk/openai-compatible@3.0.75`). */
+/** The compatible converter's fixed message-metadata key (`getOpenAIMetadata`, `@ai-sdk/openai-compatible@3.0.100`). */
 const COMPATIBLE_MESSAGE_KEY = "openaiCompatible";
 const TEXT_DETAIL = "reasoning.text";
 const SUMMARY_DETAIL = "reasoning.summary";

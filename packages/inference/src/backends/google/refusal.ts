@@ -2,7 +2,7 @@
 // (`promptFeedback.blockReason` with `promptFeedback.safetyRatings`) or a CANDIDATE (`finishReason` is one of
 // SAFETY / RECITATION / BLOCKLIST / PROHIBITED_CONTENT / SPII, with the candidate's `safetyRatings` and its
 // `finishMessage`; the image kinds IMAGE_SAFETY / IMAGE_PROHIBITED_CONTENT / IMAGE_RECITATION too). The SDK already carries all of it on the `finish` part's `providerMetadata.google`
-// (`@ai-sdk/google@4.0.102` dist, the stream `flush`), and nothing read it: a blocked turn arrived as an empty
+// (`@ai-sdk/google@4.0.133` dist, the stream `flush`), and nothing read it: a blocked turn arrived as an empty
 // reply with `explanation: null`.
 //
 // THE GATE IS GOOGLE'S OWN FINISH REASON, not the SDK's normalisation of it. The SDK maps only some block reasons to
