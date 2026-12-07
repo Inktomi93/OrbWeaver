@@ -135,8 +135,7 @@ export function createDocuments(ctx: SearchContext): SearchService["documents"] 
         documentIds: allowlist,
         queryVector,
         model: space.model,
-        generationFingerprint: space.fingerprint,
-        generationId: space.generationId,
+        generationFingerprints: space.fingerprints,
         limit: Math.min(k * OWNER_OVERFETCH, SCOPED_POOL_K),
       });
 

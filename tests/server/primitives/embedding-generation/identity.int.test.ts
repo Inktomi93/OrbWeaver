@@ -8,7 +8,7 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, EndpointFeatures } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
   declaredCapabilitySchema,
@@ -286,18 +286,67 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
   },
 ];
 
-// Built-in rows resolved through the product, every space-defining leaf declared so no catalog read can move one.
-// `storedWithWholeFeatures` is the fingerprint each generation was stored with before the identity narrowed to the
-// space-defining features, read off the code that minted it; `narrowed` is the one it mints now. The NanoGPT text
-// embedder and the Google embedder keep their stored generations; NanoGPT's Cohere Embed 5 and Nemotron 3.5 Embed gained
-// image input and their input-type words, so theirs moved.
+// What a connection declares: the model's own facts, a server-level image route, or a price on every route it speaks.
+interface Declaration {
+  readonly embedding: Partial<EmbeddingCapability>;
+  readonly imageEmbedApi?: EndpointFeatures["imageEmbedApi"];
+  readonly price?: { readonly inputPerMTok: number; readonly outputPerMTok: number };
+}
+
+type PinnedConnection = Awaited<ReturnType<ServerTestHarness["app"]["embeddings"]["resolveGeneration"]>>["connection"];
+
+/** The connection snapshot the embeddings service resolves for the owner's binding and its space: the input a stored
+ *  generation's fingerprint is hashed over. Resolving the connection by id through the runtime answers another shape. */
+async function productionGeneration(
+  providerId: string,
+  model: string,
+  declaration: Declaration,
+): Promise<{ readonly resolved: PinnedConnection; readonly space: string }> {
+  const refused: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
+  await using root = await createServerHarness({
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    providerFetch: refused,
+    networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: providerId, key: KEY });
+  const provider = root.app.runtime.providers.registry.get(providerId, root.ownerId);
+  if (provider === undefined) {
+    throw new Error(`the production graph registers no ${providerId} provider`);
+  }
+  const { embedding, imageEmbedApi, price } = declaration;
+  const declared = declaredCapabilitySchema.parse({
+    kind: "embedding",
+    embedding,
+    ...(imageEmbedApi === undefined ? {} : { server: { imageEmbedApi } }),
+    ...(price === undefined ? {} : { routes: declaredRouteKeysOf(provider).map((route) => ({ route, features: { pricing: price } })) }),
+  });
+  const row = await root.services.connection.create({
+    principal,
+    providerId,
+    credentialId: credential.id,
+    baseUrl: null,
+    model,
+    declared,
+    allowBackground: true,
+  });
+  await (await root.internalCallerFor(root.ownerId)).connection.setBinding({ task: "embed", connectionId: row.id });
+  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  return { resolved, space };
+}
+
+// Built-in rows, every space-defining leaf declared so no catalog read can move one. `storedWithWholeFeatures` is the
+// fingerprint the generation row held after the code at c5033fc40b, before the identity narrowed, indexed under this
+// declaration: it came from that commit's own resolve and generation write in a scratch worktree, never from the code
+// under test. `narrowed` is the one the generation mints now. Every row gained something since: NanoGPT's text embedders
+// their image route, the Gemini embedder its price. The old identity held neither, so all four stay their owners' generations.
 interface ResolvedEncoder {
   readonly providerId: string;
   readonly model: string;
   readonly declared: Partial<EmbeddingCapability>;
   readonly storedWithWholeFeatures: string;
   readonly narrowed: string;
-  readonly served: ReturnType<typeof storedGenerationServes>;
 }
 
 const TEXT_ONLY = { mrl: false, output: ["vector"], instructionAware: false } as const satisfies Partial<EmbeddingCapability>;
@@ -307,117 +356,60 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     providerId: "nanogpt",
     model: "qwen/qwen3-embedding-8b",
     declared: { ...TEXT_ONLY, dims: 4096, input: ["text"] },
-    storedWithWholeFeatures: "3eb723c01722cbcf902dd400fabec11f010b6bb836c588b26cad3bd8a3e14249",
-    narrowed: "ea597e9ab37bf838210b72712e0c25c6cdd5ff4a56228bfd913eb4a3d8fef4af",
-    served: "whole-features",
+    storedWithWholeFeatures: "6f9c27359796a0f9eb9aa1d468f9c2782cb6001040f9abcd9dbc9e89fea1963d",
+    narrowed: "fb9e6e2586804bd3837ddde455494f4473acca0b3e327aae775f66ce0f33c92f",
   },
   {
     providerId: "google",
     model: "gemini-embedding-001",
     declared: { ...TEXT_ONLY, dims: 3072, input: ["text"] },
-    storedWithWholeFeatures: "712485374b1c02f183a56144b5c28e0323ec52f086d5123f9f9649c419406fbe",
-    narrowed: "848d3e9275f6f1ea129accd04a3eb025281176d044316f166e0eb90ae0eb4b57",
-    served: "whole-features",
+    storedWithWholeFeatures: "a39fecce2c7482c94eb26a0a7b04376ef3a9a32fdd754735c10d60b238d5d0a5",
+    narrowed: "0a09175408019d430a0ed35fdd7069399766353fa36df6b56c033dd37e83ac99",
   },
   {
     providerId: "nanogpt",
     model: "cohere/embed-5-fast",
     declared: { ...TEXT_ONLY, dims: 2048 },
-    storedWithWholeFeatures: "b7330cecd3fabcacf5648ff525920244c8fc08eec916de9ce6025dd8caf604d9",
-    narrowed: "43f53ffb14c1be7129c63eaf2c8e93265cbcb706c461995c938c5b994f479306",
-    served: null,
+    storedWithWholeFeatures: "b7ea3a49cfc749288d46157bb8257251d118d5e1170b5aae8c2a204087a686da",
+    narrowed: "6caae1ac2c073ef77e3e833ad0530ee7e309a5d6b27646e2cca5ee6d99a7a3c4",
   },
   {
     providerId: "nanogpt",
     model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
     declared: { ...TEXT_ONLY, dims: 2048 },
-    storedWithWholeFeatures: "60af0188d636cb7d795b1fcc025ddcc4022a2eeaa2635e87746d952928678df8",
-    narrowed: "c10f7b2494a8eafdff804c634d9ff374651b65905a9b60ecde802cf9608429a2",
-    served: null,
+    storedWithWholeFeatures: "edf659542c4233fffc32637e5f61e4ab08c7cbc0cde5ca4d4a703bac117d2c72",
+    narrowed: "2c89c659017da3aa25930711178d0029f4c084e257db160013b31d27345e6dde",
   },
 ];
 
 test.each(RESOLVED_ENCODERS)(
-  "the built-in $providerId row's $model generation stored before the narrowing is served: $served",
-  async ({ providerId, model, declared, storedWithWholeFeatures, narrowed, served }) => {
-    const refused: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
-    await using root = await createServerHarness({
-      startJobs: false,
-      secretBoxKey: SECRET_BOX_TEST_KEY,
-      providerFetch: refused,
-      networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
-    });
-    const principal = await root.principalFor(root.ownerId);
-    const credential = await root.services.credentials.add({ principal, provider: providerId, key: KEY });
-    const row = await root.services.connection.create({
-      principal,
-      providerId,
-      credentialId: credential.id,
-      baseUrl: null,
-      model,
-      declared: { kind: "embedding", embedding: declared },
-      allowBackground: true,
-    });
-    const resolved = await resolveEmbed(root, principal, row.id);
-    const space = embedSpaceOf(resolved.model, embedDtypeOf(resolved.capability));
+  "the built-in $providerId row's $model generation stored before the narrowing is served",
+  async ({ providerId, model, declared, storedWithWholeFeatures, narrowed }) => {
+    const { resolved, space } = await productionGeneration(providerId, model, { embedding: declared });
     expect(vectorSpaceFingerprint(resolved, "embed")).toBe(narrowed);
     const stored = { connectionId: resolved.connectionId, via: "embed", space } as const;
-    expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: resolved, via: "embed", space })).toBe(served);
+    expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: resolved, via: "embed", space })).toBe("whole-features");
     // A generation another connection row stored is never this one's, whatever its fingerprint.
     expect(storedGenerationServes({ ...stored, connectionId: "conn_other", fingerprint: narrowed }, { connection: resolved, via: "embed", space })).toBeNull();
   },
 );
 
 // A Gemini library whose owner declared the embedder's price before the identity narrowed. The fingerprint is the one the
-// generation row held after the code before the narrowing indexed a document under this same declaration (the whole resolved
-// features hashed), never derived from the code under test. The price was the user's own then, so the built-in rows' later
-// price changes nothing about it.
+// generation row held after the code at c5033fc40b indexed under this same declaration (the whole resolved features
+// hashed). The price was the user's own then, so the built-in rows' later price changes nothing about it.
 const DECLARED_GEMINI_PRICE = { inputPerMTok: 0.15, outputPerMTok: 0 };
 const GEMINI_STORED_UNDER_DECLARED_PRICE = "d59ae935ff9fd853d4822f3d10551a6e68dda411b037a84997081ee7db7d1536";
-
-// The connection a stored generation is hashed over is the one the embeddings service resolves for the owner's binding.
-async function geminiResolvedUnder(price: typeof DECLARED_GEMINI_PRICE): Promise<{
-  readonly resolved: Awaited<ReturnType<ServerTestHarness["app"]["embeddings"]["resolveGeneration"]>>["connection"];
-  readonly space: string;
-}> {
-  const refused: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
-  await using root = await createServerHarness({
-    startJobs: false,
-    secretBoxKey: SECRET_BOX_TEST_KEY,
-    providerFetch: refused,
-    networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
-  });
-  const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "google", key: KEY });
-  const provider = root.app.runtime.providers.registry.get("google", root.ownerId);
-  if (provider === undefined) {
-    throw new Error("the production graph registers no google provider");
-  }
-  const declared = declaredCapabilitySchema.parse({
-    kind: "embedding",
-    embedding: { dims: 3072, mrl: false, input: ["text"], output: ["vector"], instructionAware: false },
-    routes: declaredRouteKeysOf(provider).map((route) => ({ route, features: { pricing: price } })),
-  });
-  const row = await root.services.connection.create({
-    principal,
-    providerId: "google",
-    credentialId: credential.id,
-    baseUrl: null,
-    model: "gemini-embedding-001",
-    declared,
-    allowBackground: true,
-  });
-  await (await root.internalCallerFor(root.ownerId)).connection.setBinding({ task: "embed", connectionId: row.id });
-  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
-  return { resolved, space };
-}
+const GEMINI_EMBEDDING: Partial<EmbeddingCapability> = { dims: 3072, mrl: false, input: ["text"], output: ["vector"], instructionAware: false };
 
 test("a Gemini library stored before the narrowing under a price the user declared is served, and a different price is another encoder", async () => {
-  const { resolved, space } = await geminiResolvedUnder(DECLARED_GEMINI_PRICE);
+  const { resolved, space } = await productionGeneration("google", "gemini-embedding-001", { embedding: GEMINI_EMBEDDING, price: DECLARED_GEMINI_PRICE });
   const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: GEMINI_STORED_UNDER_DECLARED_PRICE } as const;
   expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("whole-features");
   // The control: the same library read under another declared price was hashed with that price, so this fingerprint is not its own.
-  const other = await geminiResolvedUnder({ ...DECLARED_GEMINI_PRICE, inputPerMTok: 0.16 });
+  const other = await productionGeneration("google", "gemini-embedding-001", {
+    embedding: GEMINI_EMBEDDING,
+    price: { ...DECLARED_GEMINI_PRICE, inputPerMTok: 0.16 },
+  });
   expect(
     storedGenerationServes({ ...stored, connectionId: other.resolved.connectionId }, { connection: other.resolved, via: "embed", space: other.space }),
   ).toBeNull();
@@ -449,29 +441,34 @@ test("a feature that defines no vector space, or a price, leaves the identity wh
   expect(ids(itemsRoute, "imageEmbed")).not.toContain(ids(vllmRoute, "imageEmbed")[0]);
 });
 
-// A NanoGPT text generation stored before the narrowing, read off the code that minted it: one on the row as it was, with
-// no image route, and one whose user declared vLLM's image route. Both hashed a feature that defines no space, so the
-// narrowed fingerprint differs and only the old-fingerprint recompute can accept them. The row now states its own route,
-// which the old fingerprint never held; a route the user declared was always in it.
-const NANOGPT_STORED = {
-  connectionId: "conn_fixture",
-  providerId: "nanogpt",
-  model: "cohere/embed-5-fast",
-  api: null,
-  wire: "openai-compat",
-  baseUrl: "https://api.nano-gpt.com/api/v1",
-  extras: {},
-  transport: null,
-  capability: { kind: "embedding", embedding: { ...STATED, dims: 2048, maxInputTokens: 8192 } },
-} as const satisfies Omit<Parameters<typeof vectorSpaceFingerprint>[0], "features">;
+// A NanoGPT text generation stored before the narrowing, as the code at c5033fc40b wrote it for this declaration: the row as it
+// was, which stated no image route, and a user's own server-level image route, either value the schema allowed. Each hashed
+// a feature set the narrowed fingerprint no longer holds, so only the old-fingerprint recompute can accept them. The row
+// now states `embedding-items` itself, which the first never held; the user's route was always in the hash.
+const NANOGPT_TEXT_EMBEDDING: Partial<EmbeddingCapability> = {
+  dims: 2048,
+  mrl: false,
+  maxInputTokens: 8192,
+  input: ["text"],
+  output: ["vector"],
+  instructionAware: false,
+};
 
 test.for([
-  { route: "embedding-items", storedWithWholeFeatures: "fcf20f4ae0f04f14749a0feb289da8dd6cfea8d738c89000388febc7cc1aa1b9" },
-  { route: "vllm-messages", storedWithWholeFeatures: "c8e3595818da640a6d0c471d53917eff0b8179940f647d437787c8b0ecd1caa6" },
-] as const)("a NanoGPT text generation stored before the narrowing is served under the image route $route", ({ route, storedWithWholeFeatures }) => {
-  const connection = { ...NANOGPT_STORED, features: endpointFeaturesSchema.parse({ diagnostics: "openai", imageEmbedApi: route }) };
-  const stored = { connectionId: NANOGPT_STORED.connectionId, via: "embed", space: NANOGPT_STORED.model, fingerprint: storedWithWholeFeatures } as const;
-  expect(storedGenerationServes(stored, { connection, via: "embed", space: NANOGPT_STORED.model })).toBe("whole-features");
+  { declared: "no image route", imageEmbedApi: undefined, storedWithWholeFeatures: "6ca3276eba1ff1c776ef70121b06fd367d083a596c740674f035844741ef2ce3" },
+  {
+    declared: "embedding-items",
+    imageEmbedApi: "embedding-items",
+    storedWithWholeFeatures: "2f34f5e761b9d8fdf1d32f7ce87c7452456d3369afc466d80725f3da46e99b0d",
+  },
+  { declared: "vllm-messages", imageEmbedApi: "vllm-messages", storedWithWholeFeatures: "1e2d5b2f03b29ad4c548de0e5d067bd5fb299d054c8465bb57145d32479de478" },
+] as const)("a NanoGPT text generation stored before the narrowing under $declared is served", async ({ imageEmbedApi, storedWithWholeFeatures }) => {
+  const { resolved, space } = await productionGeneration("nanogpt", "cohere/embed-5-fast", {
+    embedding: NANOGPT_TEXT_EMBEDDING,
+    ...(imageEmbedApi === undefined ? {} : { imageEmbedApi }),
+  });
+  const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: storedWithWholeFeatures } as const;
+  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("whole-features");
 });
 
 test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {

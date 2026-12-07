@@ -68,7 +68,9 @@ export type ResolveQueryConnection = ResolveEmbeddingConnectionOp<QueryEmbedConn
  *  in both arms. */
 export interface ActiveQuerySpace {
   readonly generationId?: EmbedGenerationId | undefined;
-  readonly fingerprint: string;
+  /** Every fingerprint a generation of this encoder may carry now, the narrowed one and the pre-narrowing ones: a scan
+   *  that matches other owners' generations reads them all, since each owner's row is rewritten by that owner's own resolve. */
+  readonly fingerprints: readonly string[];
   readonly model: string;
   readonly via: EmbeddingTask;
   readonly connection: QueryEmbedConnection;

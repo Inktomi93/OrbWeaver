@@ -165,3 +165,17 @@ test("a library stored under a fingerprint neither identity mints is a moved enc
   await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
   await expect(searchOf(root, library.ownerId)).rejects.toMatchObject({ code: SEARCH_SPACE_REINDEXING });
 });
+
+test("boot leaves a moved encoder's stored fingerprint as it was and re-indexes its owner", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+  const library = await indexedLibrary(root);
+  await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
+
+  root.app.detachStaleSpaceReindex();
+  await root.settleBackground();
+
+  // Rewriting it would make the old encoder's vectors read as the current encoder's.
+  expect(await storedTarget(root, library.ownerId)).toEqual({ generationId: library.generationId, fingerprint: "moved-encoder" });
+  const admin = await root.principalFor(root.ownerId);
+  expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).not.toEqual([]);
+});
