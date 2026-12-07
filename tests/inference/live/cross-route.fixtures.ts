@@ -17,7 +17,6 @@
 //
 // Every send carries a deadline, so a turn that never settles fails its case instead of holding the run, and asks for
 // no response-cache replay, so the second send of the cache turn reaches the vendor.
-import { lookup } from "node:dns/promises";
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inference";
 import {
@@ -28,6 +27,8 @@ import {
   reasoningOffModeOf,
   turnsOf,
   WIRE_ADDS_THINKING_BUDGET,
+  WIRE_DEFS,
+  WIRES,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatToolDefinition, ChatTurnInput, Resolved } from "@orb/inference";
@@ -37,9 +38,9 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
+import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
 /** Every turn a route runs, in the order the item lists them. */
 export const CROSS_ROUTE_TURNS = [
@@ -137,14 +138,13 @@ export interface CrossRouteCase {
   readonly finding?: string;
 }
 
-const probeFirst = (names: readonly ProviderKeyName[]): readonly ProviderKeyName[] => names.toReversed();
-const ANTHROPIC_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.anthropic);
-const OPENROUTER_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.openrouter);
-const OPENAI_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.openai);
-const GOOGLE_KEYS = PROVIDER_KEY_NAMES_BY_PROVIDER.google;
-const DEEPSEEK_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.deepseek);
-const NANOGPT_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.nanogpt);
-const LITEROUTER_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.literouter);
+const ANTHROPIC_KEYS = keyNamesOf("anthropic", true);
+const OPENROUTER_KEYS = keyNamesOf("openrouter", true);
+const OPENAI_KEYS = keyNamesOf("openai", true);
+const GOOGLE_KEYS = keyNamesOf("google", true);
+const DEEPSEEK_KEYS = keyNamesOf("deepseek", true);
+const NANOGPT_KEYS = keyNamesOf("nanogpt", true);
+const LITEROUTER_KEYS = keyNamesOf("literouter", true);
 /** The built-in Google row's OpenAI-compatible route. */
 const GEMINI_COMPAT_PATH = "/v1beta/openai";
 const DIRECT_LABEL = "direct";
@@ -318,8 +318,7 @@ export function casesOf(model: LiveModel): readonly CrossRouteCase[] {
 }
 
 export function keyFor(route: LiveRoute): string | null {
-  const env = readMainEnv();
-  return route.keyNames.map((name) => operatorKey(name, env)).find((key) => key !== null) ?? null;
+  return keyFromNames(route.keyNames);
 }
 
 /** A failed turn's error as text: its class and message, or none when the turn settled. */
@@ -330,36 +329,18 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : JSON.stringify(error);
 }
 
-/** Why the vendor's answer makes the key unusable, or undefined when the failure is a verdict on the turn. */
-export function keyUnusableReason(error: unknown): string | undefined {
-  const status = error instanceof ProviderError ? error.apiErrorStatus : undefined;
-  return status === 401 || status === 403 ? `key unusable: the service answered ${status}` : undefined;
-}
-
-async function resolveHost(hostname: string): Promise<string[]> {
-  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
-}
-
 /** The composed root with the wire-capture ring on, dialing the real network unless a case scripts `providerFetch`. */
 export function crossRouteRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
   return conformanceRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost }, ...options });
 }
 
-/** The wire an api speaks on the rows here. */
+/** The wire an api speaks. */
 function wireOf(api: ChatApi): Wire {
-  switch (api) {
-    case "anthropic-messages":
-      return "anthropic-messages";
-    case "google-generative-ai":
-      return "google-generative-ai";
-    case "agent-sdk":
-      return "agent-sdk";
-    case "chat-completions":
-    case "responses":
-      return "openai-compat";
-    default:
-      throw new Error(`no wire for the ${String(api satisfies never)} api`);
+  const wire = WIRES.find((candidate) => WIRE_DEFS[candidate].apis.includes(api));
+  if (wire === undefined) {
+    throw new Error(`no wire speaks the ${api} api`);
   }
+  return wire;
 }
 
 type CredentialId = Awaited<ReturnType<ServerTestHarness["services"]["credentials"]["add"]>>["id"];
@@ -515,10 +496,10 @@ function isPreSendRefusal(error: unknown): boolean {
   return error instanceof ProviderError && error.kind === "uncomposable";
 }
 
-/** Runs one case's turn on the root and reads the bodies the route sent for it. */
 /** The running case's own `expect`: a concurrent case's poll needs its context. */
 type CaseExpect = Pick<typeof expect, "poll">;
 
+/** Runs one case's turn on the root and reads the bodies the route sent for it. */
 export async function driveCase(
   root: ServerTestHarness,
   connection: Resolved<"chat">,

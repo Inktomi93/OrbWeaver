@@ -24,6 +24,7 @@ import { freshDb } from "@orb/testkit/node/composed";
 import { createServerHarness, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../../../roles/runtime.fixtures.ts";
 
 const ROUTER_HOST = "openrouter.ai";
+const DIRECT_HOST = "api.deepseek.com";
 const DIRECT_MODEL = "deepseek-v9-pro";
 const TEXT_MODEL = "deepseek-v9-lite";
 const CURATED_MODEL = "deepseek-v4-pro";
@@ -172,10 +173,13 @@ test.each(["full", "held"] as const)(
     // The restarted process read the stored snapshot and never dialed the router.
     expect(restarted.hosts).not.toContain(ROUTER_HOST);
 
-    // The control: a process with no stored snapshot has nothing to copy, so the window is the floor's guess.
+    // The control: a process with no stored snapshot has nothing to copy, so the window is the floor's guess, and its
+    // edge records the direct route's own dial, so the router-free tap above is a snapshot that was read and not a tap that sees nothing.
     using cold = await freshDb();
-    await using fresh = await createServerHarness({ db: cold.db, providerFetch: edge([]).fetch });
+    const coldEdge = edge([]);
+    await using fresh = await createServerHarness({ db: cold.db, providerFetch: coldEdge.fetch });
     expect(windowOf(requireGenerationRead(await directView(fresh, "deepseek", DIRECT_MODEL)))).toEqual(FLOOR_GUESS);
+    expect(coldEdge.hosts).toContain(DIRECT_HOST);
   },
 );
 

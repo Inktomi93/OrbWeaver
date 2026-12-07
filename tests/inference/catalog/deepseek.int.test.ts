@@ -7,6 +7,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "deepseek";
@@ -202,7 +203,8 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
 });
 
 test("a listed row the reader cannot read is skipped and named on the warn line, and the row beside it still lists", async () => {
-  const page = { object: "list", data: [row("  "), row("ds/pro-like")] };
+  const blankId = "  ";
+  const page = { object: "list", data: [row(blankId), row("ds/pro-like")] };
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
   const listing = await root.services.connection.draftCatalogModels({
     principal: await root.principalFor(root.ownerId),
@@ -212,7 +214,6 @@ test("a listed row the reader cannot read is skipped and named on the warn line,
   });
 
   expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["ds/pro-like"]);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toMatch(
-    /DeepSeek models: skipped 1 of 2 rows the schema cannot read — .*id: the id is blank/u,
-  );
+  // A blank id names no row, so the line falls back to the row's name field.
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(skippedRowsLine("DeepSeek models", 1, 2, `Model ${blankId}: id: the id is blank`));
 });

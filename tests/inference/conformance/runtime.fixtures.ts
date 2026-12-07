@@ -29,9 +29,9 @@ const CONFORMANCE_PROMPT = "Say something.";
 
 const CONFORMANCE_SYSTEM_PROMPT = "You are a conformance fixture.";
 
-const CONTEXT_WINDOW = 200_000;
+export const CONTEXT_WINDOW = 200_000;
 
-const MAX_OUTPUT_TOKENS = 8192;
+export const MAX_OUTPUT_TOKENS = 8192;
 
 const PRICING = { inputPerMTok: 3, outputPerMTok: 15 };
 
@@ -302,11 +302,11 @@ function agentSdkFrames(script: ChatScript, model: string): Record<string, unkno
   return frames;
 }
 
-export function skipReasonFor(wire: Wire, task: ConformanceTask, driver: typeof hasDriver = hasDriver): SkipReason | null {
+export function skipReasonFor(wire: Wire, task: ConformanceTask): SkipReason | null {
   if (!servesConformanceTask(wire, task)) {
     return "unserved";
   }
-  return driver(wire, task) ? null : "no-driver";
+  return hasDriver(wire, task) ? null : "no-driver";
 }
 
 export function hasDriver(wire: Wire, task: ConformanceTask): boolean {
@@ -511,19 +511,53 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
 }
 
 /** One hosted chat turn whose only scripted reply is `refusal`: the failure it settles with and every request it sent. A
- *  retry spends a reply the plan does not hold, so the plan refuses it and fails at disposal. */
+ *  retry spends a reply the plan does not hold, so the plan refuses it and fails at disposal. A vLLM row asks its sleep
+ *  probe before the turn, so `asksSleep` answers the probe awake ahead of the refusal. */
 export async function driveRefusedChat(
   route: ChatRoute,
-  options: Pick<ChatArmOptions, "providerId" | "model"> & { readonly refusal: () => Response },
+  options: Pick<ChatArmOptions, "providerId" | "model" | "tools"> & { readonly refusal: () => Response; readonly asksSleep?: true },
 ): Promise<{ readonly error: ProviderError | null; readonly sent: readonly RecordedRequest[] }> {
   const sent: RecordedRequest[] = [];
+  const replies = options.asksSleep === true ? [(): Response => Response.json({ ["is_sleeping"]: false }), options.refusal] : [options.refusal];
   using plans = new DisposableStack();
-  await using root = await conformanceRoot({ providerFetch: plans.use(scriptedResponses([options.refusal], sent)).execute });
+  await using root = await conformanceRoot({ providerFetch: plans.use(scriptedResponses(replies, sent)).execute });
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
   const request = await chatRequestFor(root, route, { script: { deltas: [], stop: "stop", tokensIn: 0, tokensOut: 0 }, ...options }, sink);
   const { error } = await settledProviderError(() => root.app.runtime.executor.runChatTurn(request));
   return { error, sent };
+}
+
+const reasonAsError = (reason: unknown): Error => (reason instanceof Error ? reason : new Error(String(reason)));
+
+/** One hosted chat turn whose request never answers: `reason` aborts it once the request is on the wire, and a request the
+ *  turn sends after that fails at once, so a retried abort settles as an error and never hangs. */
+export async function driveInFlightAbort(
+  route: ChatRoute,
+  reason: unknown,
+): Promise<{ readonly error: ProviderError | null; readonly value: unknown; readonly requests: number }> {
+  let requests = 0;
+  const onWire = Promise.withResolvers<void>();
+  const providerFetch: typeof fetch = (input, init) => {
+    const { signal } = new Request(input, init);
+    requests += 1;
+    if (requests > 1) {
+      return Promise.reject(new Error("the aborted turn sent a second request"));
+    }
+    onWire.resolve();
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(reasonAsError(signal.reason)), { once: true });
+    });
+  };
+  await using root = await conformanceRoot({ providerFetch });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
+  const controller = new AbortController();
+  const request = await chatRequestFor(root, route, { script: { deltas: [], stop: "stop", tokensIn: 0, tokensOut: 0 }, signal: controller.signal }, sink);
+  const settled = settledProviderError(() => root.app.runtime.executor.runChatTurn(request));
+  await onWire.promise;
+  controller.abort(reason);
+  return { ...(await settled), requests };
 }
 
 /** What one caller-built turn put on the wire: the provider requests (hosted routes), the root's wire captures, and the
@@ -570,10 +604,6 @@ const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {
 
 const TRUNCATED_JSON_EVENT = 'data: {"choices": \n\n';
 
-function eventStreamFetch(body: string): typeof fetch {
-  return () => Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }));
-}
-
 function agentSdkStructuredFrames(model: string, structuredOutput: unknown): Record<string, unknown>[] {
   return [
     { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: "none", model },
@@ -600,10 +630,17 @@ function agentSdkStructuredFrames(model: string, structuredOutput: unknown): Rec
  *  states its own bytes. */
 export async function driveStructuredMalformed(wire: Wire, events: string = TRUNCATED_JSON_EVENT): Promise<unknown> {
   const model = modelForWire(wire);
+  using plans = new DisposableStack();
   await using root = await conformanceRoot(
     wire === "agent-sdk"
       ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkStructuredFrames(model, undefined) }).spawn }
-      : { providerFetch: eventStreamFetch(events) },
+      : {
+          // The local-light wire serves no structured task, so the resolve refuses before any request exists.
+          providerFetch:
+            wire === "local-light"
+              ? (): Promise<Response> => Promise.reject(new Error("the refused structured task must not reach the network"))
+              : plans.use(scriptedResponses([() => new Response(events, { status: 200, headers: { "content-type": "text/event-stream" } })])).execute,
+        },
   );
   const request: StructuredRequest = {
     connection: await wireConnection(root, {

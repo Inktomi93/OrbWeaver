@@ -25,6 +25,7 @@ import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import { MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { unpinnedWindowLine } from "../backends/wire/list-copy.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import { NANOGPT_SAMPLER_SPANS } from "../capability/sources/curated/hosted-routers.ts";
@@ -285,7 +286,7 @@ const nanoGptRowSchema = z.looseObject({
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
-const NANOGPT_DETAILED_PATH = "/models?detailed=true";
+export const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
 
 /** The embedding list's fields this reader keeps (docs.nano-gpt.com Embedding Models): `dimensions` is the default
@@ -953,7 +954,7 @@ function ollamaWindow(
   const pinText = show?.parameters === undefined ? undefined : NUM_CTX_RE.exec(show.parameters)?.[1];
   const pinned = pinText === undefined ? undefined : Number.parseInt(pinText, 10);
   if (pinned === 0) {
-    args.warn?.(`${model}: Modelfile num_ctx 0 is not a window; read as unpinned`);
+    args.warn?.(unpinnedWindowLine(model));
   }
   const window =
     pinned === undefined || pinned === 0

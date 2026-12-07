@@ -4,26 +4,25 @@
 // records cost `unrecorded` and never a negative figure. A stored snapshot that still carries a negative price is
 // refused, so the next warm fetches the list again.
 import { modelCatalogEntrySchema } from "@orb/contracts/inference";
-import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { makeResolvedView } from "@orb/testkit/node/helpers";
+import type { OpenAiServer, RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
-import { toChatResult } from "#inference/backends/v4/result.ts";
-import { drainStream } from "#inference/backends/v4/stream.ts";
+import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
-type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
-type ResultContext = Parameters<typeof toChatResult>[1];
-
 const BASE_URL = "https://catalog.test/api/v1";
+const LIST_LABEL = "OpenRouter models";
 const AUTO = "openrouter/auto";
 const PRICED = "vendor/priced";
 const ARCHITECTURE = { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] };
 const AUTO_ROW = { id: AUTO, architecture: ARCHITECTURE, pricing: { prompt: "-1", completion: "-1" } };
 const PRICED_ROW = { id: PRICED, architecture: ARCHITECTURE, pricing: { prompt: "0.000001", completion: "0.000002" } };
+const TOKENS_IN = 1000;
+const TOKENS_OUT = 500;
 
 function host(rows: readonly Record<string, unknown>[]): typeof fetch {
   return (input) => {
@@ -32,53 +31,13 @@ function host(rows: readonly Record<string, unknown>[]): typeof fetch {
   };
 }
 
-async function turnCost(pricing: ResultContext["pricing"]): Promise<{ readonly costUsd: number | null; readonly provenance: string }> {
-  const parts: StreamPart[] = [
-    { type: "text-start", id: "0" },
-    { type: "text-delta", id: "0", delta: "ok" },
-    { type: "text-end", id: "0" },
-    {
-      type: "finish",
-      finishReason: { unified: "stop", raw: "stop" },
-      usage: {
-        inputTokens: { total: 1000, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
-        outputTokens: { total: 500, text: 500, reasoning: undefined },
-      },
-    },
-  ];
-  const drained = await drainStream(
-    new ReadableStream<StreamPart>({
-      start(controller) {
-        for (const part of parts) {
-          controller.enqueue(part);
-        }
-        controller.close();
-      },
-    }),
-    { label: "fixture" },
-  );
-  const { usage } = toChatResult(drained, {
-    model: testModelId(AUTO),
-    providerId: testProviderId("openrouter"),
-    providerMetadataKey: "openrouter",
-    wire: "openai-compat",
-    route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
-    connectionId: makeResolvedView().connectionId,
-    generation: makeGenerationCapability(),
-    maxOutputTokens: 1024,
-    startedAt: 0,
-    firstDeltaAt: undefined,
-    now: 1,
-    measuredCost: null,
-    pricing,
-    cacheWriteTtl: null,
-    generationId: null,
-    appliedEffort: null,
-    rateLimit: null,
-    requestIds: null,
-    warnings: [],
-  });
-  return { costUsd: usage.costUsd, provenance: usage.costProvenance };
+/** The catalog host for its list reads, and the chat server for the turns sent to it: each turn answers its one reply. */
+function hostWithChat(rows: readonly Record<string, unknown>[], chat: OpenAiServer): typeof fetch {
+  const list = host(rows);
+  return (input, init) => {
+    const request = new Request(input, init);
+    return request.method === "GET" ? list(request) : chat.execute(request);
+  };
 }
 
 test("a row stating -1 reads as unpriced and is named on the warn line, and a priced row beside it keeps its price", async () => {
@@ -94,27 +53,36 @@ test("a row stating -1 reads as unpriced and is named on the warn line, and a pr
   }
   expect(catalog.complete.find((entry) => entry.id === AUTO)).not.toHaveProperty("pricing");
   expect(catalog.complete.find((entry) => entry.id === PRICED)?.pricing).toEqual({ inputPerMTok: expect.closeTo(1, 9), outputPerMTok: expect.closeTo(2, 9) });
-  expect(warnings).toEqual([
-    expect.stringMatching(
-      /^inference: OpenRouter models: 1 rows state a negative price, the router's no-price marker, so they read as unpriced — openrouter\/auto$/u,
-    ),
-  ]);
+  expect(warnings).toEqual([noPriceMarkersLine(LIST_LABEL, 1, AUTO)]);
 });
 
 test("a turn on a -1 row records cost unrecorded, and a turn on a priced row records an estimate", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: host([AUTO_ROW, PRICED_ROW]) });
+  const recorded: RecordedRequest[] = [];
+  using chat = openAiServer(recorded, () => ({ usage: { prompt: TOKENS_IN, completion: TOKENS_OUT } }), 2);
+  await using root = await createRuntimeRoot({ providerFetch: hostWithChat([AUTO_ROW, PRICED_ROW], chat) });
   await root.services.connection.draftCatalogModels({
     signal: new AbortController().signal,
     principal: await root.principalFor(root.ownerId),
     providerId: "openrouter",
   });
-  const auto = await wireConnection(root, { task: "chat", providerId: "openrouter", model: AUTO });
-  const priced = await wireConnection(root, { task: "chat", providerId: "openrouter", model: PRICED });
+  const turnCost = async (model: string): Promise<{ readonly costUsd: number | null; readonly costProvenance: string }> => {
+    const connection = await wireConnection(root, { task: "chat", providerId: "openrouter", model });
+    const turn = await root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+    });
+    return { costUsd: turn.usage.costUsd, costProvenance: turn.usage.costProvenance };
+  };
 
-  expect(auto.features.pricing).toBeUndefined();
-  expect(await turnCost(auto.features.pricing)).toEqual({ costUsd: null, provenance: "unrecorded" });
-  // The control: the priced row folds a price, and the same turn on it is an estimate.
-  expect(await turnCost(priced.features.pricing)).toEqual({ costUsd: expect.closeTo(0.002, 9), provenance: "estimated" });
+  expect(await turnCost(AUTO)).toEqual({ costUsd: null, costProvenance: "unrecorded" });
+  // The control: the priced row folds a price, and the same turn on it is an estimate, 1000 in at $1 and 500 out at $2 per million.
+  expect(await turnCost(PRICED)).toEqual({ costUsd: expect.closeTo(0.002, 9), costProvenance: "estimated" });
+  // Both turns reached the chat edge, each on its own row.
+  expect(recorded.map((request) => request.body["model"])).toEqual([AUTO, PRICED]);
 });
 
 test("a stored snapshot carrying a negative price is refused and the list is fetched again", async () => {

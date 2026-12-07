@@ -1,6 +1,6 @@
 // @subject packages/inference/src/plan/request.ts
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
-import type { Wire } from "@orb/contracts/inference";
+import type { ChatApi, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
@@ -12,6 +12,17 @@ import type { ChatScript } from "./runtime.fixtures.ts";
 import { CONFORMANCE_CHAT_ROUTES, cellTest, chatCapability, conformanceRoot, driveChat, warningCodesOf } from "./runtime.fixtures.ts";
 
 const KNOB = "temperature";
+
+/** Where a stated temperature of 0.9 ends on each api: in the body, or dropped by name. A `Record` over the apis, so an api
+ *  joining the roster fails `tsc` here until it states its outcome. The Messages api withholds temperature while the
+ *  default adaptive effort has thinking on, and the agent-sdk runtime takes no sampler ranges at all. */
+const TEMPERATURE_OUTCOME: Readonly<Record<ChatApi, { readonly sent: boolean; readonly announced: boolean }>> = {
+  "chat-completions": { sent: true, announced: false },
+  responses: { sent: true, announced: false },
+  "anthropic-messages": { sent: false, announced: true },
+  "google-generative-ai": { sent: true, announced: false },
+  "agent-sdk": { sent: false, announced: true },
+};
 
 function scriptFor(wire: Wire): ChatScript {
   return { deltas: ["ok"], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 3, tokensOut: 2 };
@@ -46,12 +57,10 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     }
   });
 
-  cellTest(route, "chat", "a knob the capability DOES expose is either SENT or announced as dropped — never neither", async () => {
-    // THE D41 DISJUNCTION, and the positive control for the arm above in one: without it, a wire that
-    // dropped EVERY knob unconditionally would pass the degrade pin while being broken in the opposite
-    // direction. Stated as `sent || announced` rather than "sent", because which of the two a wire owes
-    // depends on whether that wire can spell the knob at all — and THAT is a per-wire fact the suite must
-    // not hand-roster. What no wire may do is neither: resolve the knob, report it applied, and send nothing.
+  cellTest(route, "chat", "a knob the capability DOES expose ends where its api puts it: sent, or announced as dropped (D41)", async () => {
+    // The positive control for the arm above: a wire that dropped EVERY knob would pass the degrade pin while
+    // broken in the opposite direction. Each api owes one stated outcome, so a wire that sends nothing and says
+    // nothing, or drops what it can spell, fails here.
     const { events, captured } = await driveChat(route, {
       script: scriptFor(wire),
       capability: chatCapability({ sampling: { temperature: { min: 0, max: 2 } } }),
@@ -67,7 +76,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
         (event.code === WARNING_CODE.samplingKnobDropped || event.code === WARNING_CODE.sdkUnsupportedSetting) &&
         event.knob === KNOB,
     );
-    expect([sent, announced], `"${KNOB}" was resolved, reported applied, and then neither sent nor announced as dropped`).toContain(true);
+    expect({ sent, announced }, `"${KNOB}" on the ${route.api} api`).toEqual(TEMPERATURE_OUTCOME[route.api]);
   });
 
   cellTest(route, "chat", "an authored chain of thought that no continue row can carry is announced as dropped and never sent", async () => {

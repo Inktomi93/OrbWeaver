@@ -13,7 +13,8 @@ import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, Spa
 import { ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "../wire/list-rows.ts";
+import { SKIP_REASONS_SHOWN } from "../wire/list-copy.ts";
+import { decodeRows, reportSkipped } from "../wire/list-rows.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";

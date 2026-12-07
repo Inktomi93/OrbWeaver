@@ -4,38 +4,23 @@
 // `prompt_cache_key` and `service_tier`. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked
 // for when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few tokens on the cheapest listed chat model.
-import { lookup } from "node:dns/promises";
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { providerIdSchema } from "@orb/contracts/inference";
-import { ProviderError } from "@orb/inference";
-import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
-import { generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
+import { wireConnection } from "../roles/runtime.fixtures.ts";
+import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
 const PROVIDER = providerIdSchema.parse("openai");
-const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.openai;
-// The operator's key, read through the one reader that never prints a value: the process env wins over the main
-// checkout's env file, so this suite runs from a worktree whose own env file does not exist.
-const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
-const NO_KEY_REASON = `no OpenAI key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
+const KEY_NAMES = keyNamesOf(PROVIDER);
+const KEY = keyFromNames(KEY_NAMES);
+const NO_KEY_REASON = noKeyReason("OpenAI", KEY_NAMES);
 // The cheapest chat model the live list carries, in preference order: a non-reasoning nano first, so a few tokens end in text.
 const MODELS = ["gpt-4o-mini", "gpt-5-nano"] as const;
 const MAX_TOKENS = 16;
 const SERVICE_TIER = "default";
 const LIVE_TIMEOUT_MS = 60_000;
-
-async function resolveHost(hostname: string): Promise<string[]> {
-  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
-}
-
-/** Why the service's own answer makes this key unusable, or undefined when the failure is not a verdict on the key. */
-function keyUnusableReason(error: unknown): string | undefined {
-  const status = error instanceof ProviderError ? error.apiErrorStatus : undefined;
-  return status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden ? `OpenAI key unusable: the service answered ${status}` : undefined;
-}
 
 test("the OpenAI row's chat body is accepted and carries the cache key and the service tier", { tags: ["live"], timeout: LIVE_TIMEOUT_MS }, async ({
   skip,
@@ -65,17 +50,6 @@ test("the OpenAI row's chat body is accepted and carries the cache key and the s
     providerId: PROVIDER,
     model: model ?? MODELS[0],
     key: KEY,
-    capability: generationCapability({
-      reasoning: { mode: "none", enabled: false },
-      turns: {
-        assistantPrefill: false,
-        midConversationSystem: false,
-        historySystemRows: false,
-        roleHandlingFloor: "strict",
-        explicitPromptCache: false,
-        promptCacheKey: true,
-      },
-    }),
     extras: { ["service_tier"]: SERVICE_TIER },
   });
   try {
@@ -90,7 +64,7 @@ test("the OpenAI row's chat body is accepted and carries the cache key and the s
     });
     expect(turn.reply.length).toBeGreaterThan(0);
   } catch (error) {
-    const reason = keyUnusableReason(error);
+    const reason = keyUnusableReason(error, "OpenAI");
     if (reason === undefined) {
       throw error;
     }

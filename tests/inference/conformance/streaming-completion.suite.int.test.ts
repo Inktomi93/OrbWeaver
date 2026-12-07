@@ -6,6 +6,7 @@ import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { STREAM_CUT_WITHOUT_FINISH_PART } from "#inference/backends/v4/stream.ts";
 
 import type { ChatScript } from "./runtime.fixtures.ts";
 
@@ -72,6 +73,7 @@ test("openai-compat/chat-completions — the plain dialect's cut is truncated, n
   expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
   expect(error?.kind, "a clean close with no terminal frame is a TRUNCATED turn").toBe("truncated");
   expect(error?.retryable, "a truncated turn may be retaken once").toBe(true);
+  // The sentence is the SDK's, spelled here on purpose: the fold matches it by text, so an SDK rewording must red this case.
   expect(error?.message, "the operator reads the SDK's own verdict").toContain("Response stream ended without a finish reason.");
 });
 
@@ -84,5 +86,5 @@ test("openai-compat/chat-completions — the OpenAI dialect's cut is truncated t
   expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
   expect(error?.kind).toBe("truncated");
   expect(error?.retryable).toBe(true);
-  expect(error?.message).toContain("the stream ended without a finish part");
+  expect(error?.message).toContain(STREAM_CUT_WITHOUT_FINISH_PART);
 });

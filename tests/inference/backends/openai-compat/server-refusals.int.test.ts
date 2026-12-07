@@ -9,7 +9,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
-import { driveChat, settledProviderError, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
+import { driveChat, driveRefusedChat, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
 
 const TEMPLATE_WORDS = "System message must be at the beginning.";
 const JINJA_WORDS = "tools param requires --jinja flag";
@@ -47,20 +47,9 @@ test.for(CASES)(
   "a $providerId $api turn (tools $tools) refused with server words names its fix: $fix",
   async ({ providerId, api, words, status, tools, asksSleep, fix }) => {
     const refusal = (): Response => Response.json({ error: { message: words, type: "invalid_request_error" } }, { status });
-    const { error } = await settledProviderError(() =>
-      driveChat(
-        { wire: "openai-compat", api },
-        {
-          script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
-          providerId,
-          refusals: asksSleep === true ? [(): Response => Response.json({ ["is_sleeping"]: false }), refusal] : [refusal],
-          ...(tools ? { tools: [TOOL] } : {}),
-        },
-      ).catch((thrown: unknown) => {
-        // The reply plan holds a success after the refusal; a refusal that is not retried leaves it unused, and the plan's
-        // disposal reports that over the turn's own error.
-        throw thrown instanceof SuppressedError ? thrown.suppressed : thrown;
-      }),
+    const { error } = await driveRefusedChat(
+      { wire: "openai-compat", api },
+      { providerId, refusal, ...(asksSleep === true ? { asksSleep } : {}), ...(tools ? { tools: [TOOL] } : {}) },
     );
     if (error === null) {
       throw new Error("the refused turn settled with a reply");

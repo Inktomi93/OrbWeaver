@@ -924,7 +924,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
   "packages/inference/src/backends/http/error-classify.ts":
-    "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
+    "providerErrorFromHttp, OPENAI_SPEND_CODES and ANTHROPIC_SPEND_CODES: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, and the billing codes the retry suite sends one refusal for, which no inference door forwards",
   "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
   "packages/inference/src/backends/http/provider-log.ts":
@@ -940,9 +940,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/v4/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/inference/src/backends/v4/stream.ts":
-    "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
+    "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
-    "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back",
+    "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, which the catalog list suites read back",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":
@@ -960,7 +960,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
-    "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
+    "fetchEndpointModels and NANOGPT_DETAILED_PATH: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards, and the path of the NanoGPT list the live and scripted suites read the request by",
   "packages/inference/src/capability/sources/curated/anthropic.ts":
     "OPENROUTER_ANTHROPIC_UPSTREAM: the upstream an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/capability/sources/curated/loader.ts":
@@ -1005,6 +1005,8 @@ const TEST_CONSTANT_HOMES = {
     "SamplingValues, SpelledSampling, planSampling, samplerBodyKeys and spellSampling: the sampling planner, its writer and their shapes, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference/src/plan/turns.ts":
     "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
+  "packages/inference/src/contract/resolve.ts":
+    "ADAPTIVE_DEFAULT_EFFORT: the effort an adaptive model runs at when a turn states none, which the Claude matrix suite reads off the request a turn sends",
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",

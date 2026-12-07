@@ -13,7 +13,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeChatId, ownedTempDir } from "@orb/testkit/node/helpers";
 import { afterAll, beforeAll, describe } from "vitest";
-import type { BodyDiff, CaseOutcome, CrossRouteCase, CrossRouteTurn, LiveModel, LiveRoute } from "./cross-route.fixtures.ts";
+import type { BodyDiff, CaseOutcome, CrossRouteCase, CrossRouteTurn, JudgedView, LiveModel, LiveRoute } from "./cross-route.fixtures.ts";
 import {
   caseName,
   casesOf,
@@ -26,13 +26,13 @@ import {
   factSkip,
   judgedView,
   keyFor,
-  keyUnusableReason,
   LIVE_MODELS,
   LIVE_TIMEOUT_MS,
   SPEND_CEILING_USD,
   spendOf,
   vendorFindingHit,
 } from "./cross-route.fixtures.ts";
+import { keyUnusableReason } from "./live-key.fixtures.ts";
 
 const ROOT_TIMEOUT_MS = 60_000;
 const ERROR_NOTE_CHARS = 600;
@@ -156,15 +156,17 @@ function modelSuite(title: string, model: LiveModel): void {
           if (vendorFinding !== undefined) {
             await annotate(vendorFinding, "known finding");
           }
-          // A turn the vendor's reply sent into a known finding is that finding, already matched by its error.
-          expect(vendorFinding === undefined ? judgedView(route, turn, outcome, expected) : expected).toEqual(expected);
+          // A turn the vendor's reply sent into a known finding passes as that finding: the turn was refused, which its
+          // matched error shows, so the one part it must read is that it was not accepted.
+          const judged: JudgedView = vendorFinding === undefined ? expected : { accepted: false };
+          expect(judgedView(route, turn, outcome, judged)).toEqual(judged);
         });
       }
     });
 
     const routed = model.routes.filter((route) => route.direct !== undefined);
     test.skipIf(routed.length === 0 || model.skip !== undefined)(
-      `${model.name}: OpenRouter's forwarded bodies against the direct route's`,
+      `${model.name}: every settled OpenRouter chat case carries its forwarded body, and the diffs against the direct route's are annotated`,
       { tags: ["live"] },
       async ({ annotate }) => {
         const { diffs, missingEcho } = upstreamDiffs(routed, sent);
