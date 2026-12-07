@@ -56,8 +56,9 @@ function resolved(outcome: ScriptedTurn, label: string): ChatResult {
   return outcome.turn;
 }
 
-/** A chat-completions stream: one chunk per delta, a closing `stop` chunk with the usage, and the `[DONE]` line. */
-function chatCompletionsSse(deltas: readonly Record<string, unknown>[]): string {
+/** A chat-completions stream: one chunk per delta, a closing chunk with the finish (`stop` unless named) and the usage,
+ *  and the `[DONE]` line. */
+function chatCompletionsSse(deltas: readonly Record<string, unknown>[], closing = "stop"): string {
   const chunk = (delta: Record<string, unknown>, finish: string | null, totals?: Record<string, unknown>): string =>
     `data: ${JSON.stringify({
       id: "gen-scripted",
@@ -68,7 +69,7 @@ function chatCompletionsSse(deltas: readonly Record<string, unknown>[]): string 
       ...(totals === undefined ? {} : { usage: totals }),
     })}\n\n`;
   const usage = { ["prompt_tokens"]: 10, ["completion_tokens"]: 5, ["total_tokens"]: 15 };
-  return `${deltas.map((delta) => chunk(delta, null)).join("")}${chunk({}, "stop", usage)}data: [DONE]\n\n`;
+  return `${deltas.map((delta) => chunk(delta, null)).join("")}${chunk({}, closing, usage)}data: [DONE]\n\n`;
 }
 
 /** One `/responses` stream frame: a JSON object that names its own type. */
@@ -254,6 +255,20 @@ test.for(CHAT_DIALECTS)("%s: a turn that ends with no content after an unread de
   expect(refused.message).toContain(`the delta key "${FUTURE_KEY}"`);
   expect(refused.message).toContain(`${providerId} chat-completions route`);
 });
+
+test.for(CHAT_DIALECTS)(
+  "%s: a capped reply that is all thought ends on Gemini's signature delta and completes as a reasoning-only turn",
+  async (providerId) => {
+    // Gemini's compatible layer, live: a reply the cap ends while it thinks streams one delta holding only
+    // `extra_content.google.thought_signature`, then `finish_reason: "length"`. The signature belongs to the thought, so
+    // nothing the user could be given went unread.
+    const signature = { role: "assistant", ["extra_content"]: { google: { ["thought_signature"]: "c2lnbmVk" } } };
+    const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, chatCompletionsSse([signature], "length")), "all thought");
+    expect(turn.finishReason).toBe("length");
+    expect(turn.reply).toBe("");
+    expect(witnessesOf(turn.events)).toEqual([]);
+  },
+);
 
 test("a delta key one dialect's SDK reads and the other strips is witnessed only where it is stripped", async () => {
   // The citation as OpenAI sends it, with the span indices its own SDK's chunk schema requires.

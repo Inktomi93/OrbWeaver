@@ -229,8 +229,9 @@ export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
 
 /** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
  *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`;
- *  `options-with-body-penalties` = the call options without the two penalties, and `top_k` and both penalties in the
- *  body, for a Responses route whose server takes them where the SDK drops them; `none` = no sampler rides.
+ *  `options-with-body-penalties` = the call options without the two penalties and `stop`, and `top_k`, both penalties
+ *  and `stop` in the body, for a Responses route whose server takes them where the SDK drops them; `none` = no sampler
+ *  rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
 export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "options-with-body-penalties", "none"] as const;

@@ -195,6 +195,63 @@ test("a thinking and tool loop sends the first leg's reasoning back with its sig
   ]);
 });
 
+// The API's own shape for a reply its output cap cuts inside a call (live, Sonnet 4.6 at max_tokens 40): the tool_use
+// block opens, its input starts, and the message ends on max_tokens with no content_block_stop, so the SDK never
+// sends the call.
+function cutCallReply(model: string, before: readonly AnthropicStreamEvent[]): AnthropicStreamEvent[] {
+  const index = before.filter((event) => event.type === "content_block_start").length;
+  const opened = toolUseBlock(index, { id: "toolu_cut", name: "get_weather", inputJson: '{"ci' }).filter((event) => event.type !== "content_block_stop");
+  return [messageStart(model), ...before, ...opened, ...messageEnd({ stopReason: "max_tokens" })];
+}
+
+test("a reply the output cap cuts inside an offered tool call keeps its prose as a length-capped turn and names the dropped call", async () => {
+  const cut = await drive({ model: "claude-sonnet-4-6", reply: (model) => cutCallReply(model, textBlock(0, "Checking.")), tools: [WEATHER] });
+  expect(cut.turn.finishReason).toBe("length");
+  expect(cut.turn.reply).toBe("Checking.");
+  expect(cut.turn.toolCalls).toBeUndefined();
+  expect(cut.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.toolCallCutByOutputCap)).toMatchObject([
+    { key: "get_weather", message: expect.stringContaining("toolu_cut") },
+  ]);
+
+  // A call the stream finished before the cut is still the model's call, and only the cut one is named.
+  const finished = await drive({
+    model: "claude-sonnet-4-6",
+    reply: (model) => cutCallReply(model, toolUseBlock(0, { id: "toolu_1", name: "get_weather", inputJson: '{"city":"Paris"}' })),
+    tools: [WEATHER],
+  });
+  expect(finished.turn.toolCalls?.map((call) => call.toolCallId)).toEqual(["toolu_1"]);
+  expect(warningCodes(finished.turn.events).filter((code) => code === WARNING_CODE.toolCallCutByOutputCap)).toHaveLength(1);
+});
+
+test("a forced tool turn the output cap cuts inside its call is a max_output refusal naming the call, never prose", async () => {
+  const forced = drive({
+    model: "claude-opus-5",
+    reply: (model) => cutCallReply(model, textBlock(0, "Checking.")),
+    tools: [WEATHER],
+    toolChoice: { type: "required" },
+  });
+  await expect(forced).rejects.toBeInstanceOf(ProviderError);
+  await expect(forced).rejects.toMatchObject({
+    kind: "max_output",
+    retryable: false,
+    message: expect.stringContaining('"get_weather" (tool-call id "toolu_cut")'),
+  });
+});
+
+// A required choice the route cannot keep was already given up at compose, with its own warning, so the turn is an
+// offered-tool turn when the cap cuts its call.
+test("a required choice compose downgraded to auto takes the offered cut path, after the downgrade's own warning", async () => {
+  const downgraded = await drive({
+    model: "claude-opus-5-5",
+    reply: (model) => cutCallReply(model, textBlock(0, "Checking.")),
+    tools: [WEATHER],
+    toolChoice: { type: "required" },
+  });
+  expect(downgraded.turn.finishReason).toBe("length");
+  expect(downgraded.turn.reply).toBe("Checking.");
+  expect(warningCodes(downgraded.turn.events)).toEqual(expect.arrayContaining([WARNING_CODE.toolChoiceDowngraded, WARNING_CODE.toolCallCutByOutputCap]));
+});
+
 test("a redacted thinking block marks the turn redacted and keeps its opaque payload, and a turn with no reasoning is not marked", async () => {
   const redacted = await drive({ model: "claude-opus-5", reply: redactedReply });
   expect(redacted.turn.reasoningRedacted).toBe(true);

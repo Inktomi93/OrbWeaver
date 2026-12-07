@@ -1,6 +1,6 @@
 // @subject packages/inference/src/backends/v4/fetch.ts
 // @subject packages/inference/src/backends/wire/upstream-echo.ts
-// A router asked to echo returns the body it actually forwarded as the stream's FIRST frame; the route's echo row
+// A router asked to echo returns the body it actually forwarded on an early frame of the stream; the route's echo row
 // names the ask and the answer (OpenRouter's is `debug.echo_upstream_body`). The transport records it beside the
 // request it sent, scrubbed by the same value pass the request body takes, and records nothing when the final outgoing
 // body never asked, whatever the provider echoes anyway.
@@ -165,6 +165,32 @@ test("a reply that echoes the key in an escaped spelling is captured with the ke
   // Positive control: the capture still holds the reply as the wire spelled it.
   expect(entry.responseBody).toContain(LITERAL_ACCENT);
   expect(entry.responseBody).toContain('"content":"your key ');
+});
+
+// OpenRouter's Responses stream answers on a `response.debug` frame after the envelope's own frames (live, Claude).
+const RESPONSES_ECHO_STREAM = [
+  frame({ type: "response.created", response: { id: "resp-1" } }),
+  frame({ type: "response.in_progress", response: { id: "resp-1" } }),
+  frame({ type: "response.debug", debug: { ["echo_upstream_body"]: ECHOED } }),
+  frame({ type: "response.output_text.delta", delta: "hi" }),
+].join("");
+
+test("a Responses stream's echo on its debug frame is recorded, though frames without one come first", async () => {
+  const { entries, provider } = scripted(RESPONSES_ECHO_STREAM);
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+  expect(present(entries.map(captured)[0]).upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
+});
+
+test("a send whose consumer throws after the first frame still records its row and echo once the rest arrives", async () => {
+  const { entries, provider } = scripted(RESPONSES_ECHO_STREAM);
+  const response = await provider("https://example.test/v1/responses", { method: "POST", body: JSON.stringify(ASKED) });
+  const reader = present(response.body).getReader();
+  await reader.read();
+  // The SDK's side breaks the turn, as a refused frame does: its branch is cancelled with the reply unread.
+  await reader.cancel(new Error("refused frame"));
+  await expect.poll(() => entries.length).toBe(1);
+  expect(present(entries.map(captured)[0]).upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
 });
 
 test("a provider that echoes nothing still leaves the asking step's request row", async () => {

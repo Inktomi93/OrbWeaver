@@ -160,6 +160,12 @@ export interface ResultContext {
   readonly logprobs?: readonly TokenLogprob[] | undefined;
 }
 
+/** One tool call the output cap cut mid-arguments: its wire id, and its tool when the stream named one. */
+export interface CutToolCall {
+  readonly id: string;
+  readonly name: string | undefined;
+}
+
 export interface StreamDrain {
   readonly reply: string;
   readonly textSignatures: readonly TextSignature[];
@@ -172,6 +178,10 @@ export interface StreamDrain {
    *  wire-opaque provenance the next leg must replay (§A1). Empty when the wire surfaced no reasoning. */
   readonly reasoningParts: readonly ChatReasoningPart[];
   readonly toolCalls: readonly ToolCallInput[];
+  /** The calls the output cap cut before their terminal part, in the order the stream opened them: a `length` finish
+   *  only, where they are dropped from {@link toolCalls} and the turn says so. `name` is absent for an id the stream
+   *  sent argument bytes for without opening it. */
+  readonly cutToolCalls: readonly CutToolCall[];
   /** The tools the provider ran inside this turn, calls and results in stream order; empty when it ran none. */
   readonly providerItems: readonly ProviderExecutedItem[];
   readonly images: readonly GeneratedImage[];

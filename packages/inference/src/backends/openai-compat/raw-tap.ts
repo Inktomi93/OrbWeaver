@@ -70,11 +70,23 @@ export interface RawTap {
 
 /** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
  *  send. */
-const CHAT_DELTA_KEYS = ["role", "content", "reasoning_content", "reasoning", "tool_calls", "refusal", "reasoning_details", "images", "annotations"] as const;
+const CHAT_DELTA_KEYS = [
+  "role",
+  "content",
+  "reasoning_content",
+  "reasoning",
+  "tool_calls",
+  "refusal",
+  "reasoning_details",
+  "images",
+  "annotations",
+  "extra_content",
+] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
 /** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
- *  `router`: the router frames read its members, and each member they cannot read is witnessed here. */
-type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}`;
+ *  `router`: the router frames read its members, and each member they cannot read is witnessed here. `unsent`: known,
+ *  and it carries nothing this route can show or send back, so it is neither read nor witnessed. */
+type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}` | `unsent: ${string}`;
 const WITNESSED_PREFIX = "witnessed: ";
 const ROUTER_PREFIX = "router: ";
 
@@ -82,6 +94,10 @@ const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
 const ROUTER_FRAMES_READ = "router: the router frames read its members (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
+/** Gemini's compatible layer puts a thought's signature on a delta of its own (live: a capped all-thought reply is that
+ *  one delta). The tool-call copy rides `tool_calls[].extra_content`, which the compatible SDK reads; a text part has no
+ *  field to send this one back on, and the signature is no answer. */
+const THOUGHT_SIGNATURE_UNSENT = "unsent: a thought's signature, which no text part of this route sends back";
 
 /** One SDK package's verdict per delta key. Total over the keys, and each transport (`Transport.deltaHandling` in
  *  `model.ts`) names its package's table, so a key added to the tuple needs a verdict in every table and a transport
@@ -99,6 +115,7 @@ export const OPENAI_DELTA_HANDLING: ChatDeltaHandling = {
   ["reasoning_details"]: `witnessed: ${OPENAI_STRIPS}`,
   images: `witnessed: ${OPENAI_STRIPS}`,
   annotations: "forwarded: the SDK emits them as sources",
+  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
 };
 
 /** `@ai-sdk/openai-compatible`'s chat model. */
@@ -112,6 +129,7 @@ export const COMPATIBLE_DELTA_HANDLING: ChatDeltaHandling = {
   ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
   images: `witnessed: ${COMPAT_STRIPS}`,
   annotations: `witnessed: ${COMPAT_STRIPS}`,
+  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
 };
 
 /** The compatible chat model behind the router frames. */
@@ -125,6 +143,7 @@ export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   ["reasoning_details"]: ROUTER_FRAMES_READ,
   images: ROUTER_FRAMES_READ,
   annotations: ROUTER_FRAMES_READ,
+  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
 };
 
 /** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.130`,

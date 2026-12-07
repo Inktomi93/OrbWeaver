@@ -12,7 +12,8 @@
 // A tool-input triple is dropped by contract (the terminal `tool-call` part is mandatory), and a stream that
 // opens one and never sends that call fails closed by the same rule. A text or reasoning block the stream OPENS
 // is the same shape: the paired `*-end` part is what closes it, and a stream that leaves one open fails closed
-// rather than committing the prose around a block the provider never finished.
+// rather than committing the prose around a block the provider never finished. A `length` finish exempts both: the
+// cap is why the block or call has no end, so the drain keeps what arrived and hands the cut calls to the caller.
 
 import type {
   JSONObject,
@@ -33,7 +34,7 @@ import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
-import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
+import type { CutToolCall, DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { classifyHttpStatus } from "../http/error-classify.ts";
 
@@ -51,6 +52,7 @@ const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_
  *  plain JSON payloads, and Anthropic's own `InvalidResponseDataError` is a message-sequence violation. */
 const STREAM_ENDED_WITHOUT_FINISH = "Response stream ended without a finish reason.";
 const INTERRUPTED_FINISH = "interrupted" satisfies LanguageModelV4FinishReason["unified"];
+const LENGTH_FINISH = "length" satisfies LanguageModelV4FinishReason["unified"];
 const STREAM_SENTINEL_NAME = "AI_InvalidResponseDataError";
 
 function isStreamEndedError(error: Error): boolean {
@@ -648,7 +650,7 @@ function openChannelOf(acc: Accumulator): OpenChannel | undefined {
  *  that reports a NORMAL finish and leaves a block open is refused, because nothing explains the silence. */
 function refuseOnUnfinishedChannel(acc: Accumulator, label: string): void {
   const open = openChannelOf(acc);
-  if (open === undefined || acc.finish?.unified === "length") {
+  if (open === undefined || acc.finish?.unified === LENGTH_FINISH) {
     return;
   }
   throw new ProviderError({
@@ -656,6 +658,11 @@ function refuseOnUnfinishedChannel(acc: Accumulator, label: string): void {
     retryable: true,
     message: `${label}: the stream opened the ${open.channel} block "${open.id}" but never sent its ${open.terminal} part (provider contract violation)`,
   });
+}
+
+/** A cut or unfinished call as an operator reads it: its tool when the stream named one, and its wire id. */
+export function cutCallLabel(call: CutToolCall): string {
+  return call.name === undefined ? `tool-call id "${call.id}"` : `"${call.name}" (tool-call id "${call.id}")`;
 }
 
 export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks): Promise<StreamDrain> {
@@ -719,16 +726,18 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in
   // `applyContentPart`) would leave the turn with the prose around a call that does not exist. The `tool-call`
   // part carries the triple's id as `toolCallId`, so that is the key both sides share.
-  const [unfinished] = [...acc.toolInputsStarted.entries()].filter(
-    ([id]) => !(acc.toolCalls.some((call) => call.toolCallId === id) || acc.providerItems.some((item) => item.toolCallId === id)),
-  );
-  if (unfinished !== undefined) {
-    const [id, name] = unfinished;
-    const which = name === undefined ? `tool-call id "${id}"` : `"${name}" (tool-call id "${id}")`;
+  const unfinished = [...acc.toolInputsStarted.entries()]
+    .filter(([id]) => !(acc.toolCalls.some((call) => call.toolCallId === id) || acc.providerItems.some((item) => item.toolCallId === id)))
+    .map(([id, name]): CutToolCall => ({ id, name }));
+  // The length-cut exemption of `refuseOnUnfinishedChannel`, for a call: the cap ended generation inside the
+  // arguments (Anthropic ends on `max_tokens` with no `content_block_stop` for the block), so the call has no end and
+  // the turn keeps what came before it. The caller decides what a cut call costs a turn that needed one.
+  const [broken] = acc.finish.unified === LENGTH_FINISH ? [] : unfinished;
+  if (broken !== undefined) {
     throw new ProviderError({
       kind: "truncated",
       retryable: true,
-      message: `${callbacks.label}: the stream sent tool-input deltas for ${which} but no terminal tool-call part (provider contract violation)`,
+      message: `${callbacks.label}: the stream sent tool-input deltas for ${cutCallLabel(broken)} but no terminal tool-call part (provider contract violation)`,
     });
   }
   return {
@@ -736,6 +745,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     textSignatures: [...acc.textParts.values()].flatMap((part) =>
       part.thoughtSignature === undefined ? [] : [{ text: part.text, thoughtSignature: part.thoughtSignature }],
     ),
+    cutToolCalls: unfinished,
     sources: acc.sources,
     reasoning: acc.reasoning,
     reasoningParts: reasoningPartsOf(acc),

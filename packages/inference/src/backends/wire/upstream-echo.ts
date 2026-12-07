@@ -1,5 +1,6 @@
 // The UPSTREAM ECHO: a router that can be asked to return the body it forwarded to the upstream. Each way of asking is
-// one row: the body path whose `true` asks, and the path, in the stream's first data frame, that answers. The capture
+// one row: the body path whose `true` asks, and the path, in the first data frame that carries it, that answers. Chat
+// completions answers on the stream's first frame; Responses answers on a `response.debug` frame after the envelope's. The capture
 // (`v4/fetch.ts`) reads a row and never a vendor's field name, so a router that echoes another way is one more row.
 // A server names its row in `features.upstreamEcho` (`UPSTREAM_ECHOES` in `@orb/contracts/inference`).
 
@@ -33,16 +34,15 @@ export function asksEcho(spelling: EchoSpelling | null, body: Record<string, unk
   return spelling !== null && valueAt(body, spelling.ask) === true;
 }
 
-/** The body the router says it forwarded, off the stream's FIRST data frame. `undefined` when that frame carries none:
- *  a router that ignored the ask, a non-streaming reply, or a head cut mid-frame. */
+/** The body the router says it forwarded, off the first data frame that carries one. `undefined` when none in the head
+ *  does: a router that ignored the ask, a non-streaming reply, or a head cut mid-frame. */
 export function echoedBodyOf(spelling: EchoSpelling, text: string): Record<string, unknown> | undefined {
   for (const line of text.split("\n")) {
     const payload = sseDataPayload(line.trim());
-    if (payload === undefined) {
-      continue;
+    const echoed = payload === undefined ? undefined : valueAt(parseJsonText(payload), spelling.answer);
+    if (isPlainObject(echoed)) {
+      return echoed;
     }
-    const echoed = valueAt(parseJsonText(payload), spelling.answer);
-    return isPlainObject(echoed) ? echoed : undefined;
   }
   return undefined;
 }

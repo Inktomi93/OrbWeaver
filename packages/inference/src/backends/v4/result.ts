@@ -23,15 +23,18 @@ import {
   reasoningItemOriginOf,
   routeOriginOf,
   unpricedCost,
+  WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
-import { finishReasonOfV4 } from "#contract";
+import { finishReasonOfV4, ProviderError } from "#contract";
+import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
+import { cutCallLabel } from "./stream.ts";
 
 /** The cost members a usage frame may carry beyond the SDK's typed mapping: the charge, the per-phase upstream split
  *  and the BYOK bit. Optional throughout: a frame that reports none states no cost. */
@@ -161,6 +164,37 @@ function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
  *  from one place. */
 export function sdkWarnings(warnings: readonly SharedV4Warning[]): ResolvedWarning[] {
   return warnings.map(resolvedWarningOf);
+}
+
+/** A turn whose chosen plan states its result through a call: a forced choice, terminal declarations, or a
+ *  structured payload riding a tool. Prose cannot stand in for that call. */
+function needsCall(chosen: ChosenAxes): boolean {
+  return (
+    chosen.tools.trait === "forced" ||
+    chosen.tools.trait === "required" ||
+    chosen.structured.trait === "forced-tool" ||
+    chosen.structured.trait === "offered-tool"
+  );
+}
+
+/** The calls the output cap cut (`StreamDrain.cutToolCalls`), each a warning naming its tool. A turn that needed a
+ *  call cannot end as prose, so there the first cut call is a `max_output` refusal naming it instead: the cap is the
+ *  user's lever, and a resend at the same cap re-buys the same cut, so it is not retried.
+ *  @throws {@link ProviderError} `max_output` when the chosen plan needs a call and the cap cut one. */
+export function cutCallWarnings(drain: StreamDrain, chosen: ChosenAxes, label: string): ResolvedWarning[] {
+  const [first] = drain.cutToolCalls;
+  if (first !== undefined && needsCall(chosen)) {
+    throw new ProviderError({
+      kind: "max_output",
+      retryable: false,
+      message: `${label}: the output cap ended the reply inside the call to ${cutCallLabel(first)}, which this turn needs`,
+    });
+  }
+  return drain.cutToolCalls.map((call) => ({
+    code: WARNING_CODE.toolCallCutByOutputCap,
+    message: `the output cap ended the reply inside the call to ${cutCallLabel(call)}, so the call was dropped`,
+    ...(call.name === undefined ? {} : { key: call.name }),
+  }));
 }
 
 /** Which warning codes a `provider.sampling` receipt lists under `dropped` — the funnel's own drops PLUS the

@@ -15,22 +15,22 @@
 //      the branch is drained to the SAME 64 KiB cap with the SAME `reader.cancel()` discipline as control 3
 //      (one number, one reason), and the entry emitted when that drain ends — so the request body, the response
 //      headers AND the literal reply text ride ONE ring row. A connection whose extras ask the provider to
-//      echo its upstream body (`debug.echo_upstream_body`) gets that body too: the payload rides the FIRST SSE
-//      frame, so the same branch reads the head to the SSE line bound instead and records the frame's echo
-//      beside the request, independent of the reply tap. The gate is the FINAL outgoing body, never the
+//      echo its upstream body (`debug.echo_upstream_body`) gets that body too: the payload rides an early SSE
+//      frame (the first on chat, a `response.debug` frame on Responses), so the same branch reads the head to the
+//      SSE line bound instead and records the frame's echo beside the request, independent of the reply tap. The gate is the FINAL outgoing body, never the
 //      incoming frame: a provider that echoes unasked must not fill the ring.
 //
 //      REJECTED ALTERNATIVE, so nobody re-derives it: `includeRawChunks` + the V4 `raw` stream part cannot
 //      carry this capture. `includeRawChunks` only decides whether the OR provider re-emits each
 //      ALREADY-PARSED chunk as a `{type:"raw", rawValue}` part; it changes neither the request nor the SSE
-//      bytes. `debug.echo_upstream_body` is a REQUEST BODY field whose payload rides the first SSE frame, so
+//      bytes. `debug.echo_upstream_body` is a REQUEST BODY field whose payload rides an early SSE frame, so
 //      the raw part is what the SDK needs to SURFACE the echo as a part, never what a capture needs to SEE
 //      it: it is one toggle at the SDK part layer only, and this transport sits underneath it. The raw part
 //      is also strictly weaker evidence — post-parse JSON, one payload per chunk (so either a second entry
 //      shape or a fully deferred emit), and reachable only from a `doStream` call site, while this tap is
 //      the literal wire, at one site, for every surface (chat, embed, image, diagnostics) on both hosted
 //      wires. It rests on exactly the argument control 4 already makes for the request side.
-//      `debug.echo_upstream_body` is a REQUEST option whose payload returns as the stream's first chunk.
+//      `debug.echo_upstream_body` is a REQUEST option whose payload returns in one of the stream's first chunks.
 //   • `transport.responseMap` + `features.reasoningKeys`: each SSE chunk / the JSON body is reshaped through
 //     the user's dot paths BEFORE the SDK parses it, so a non-OpenAI reply still lands on the SDK's chunk
 //     schema. Only when a map or key list is set — the untouched stream passes through by reference otherwise.

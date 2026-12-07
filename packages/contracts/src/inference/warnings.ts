@@ -124,6 +124,9 @@ export const WARNING_CODE = {
   // connection's `extras` asked for it. Prices are stated for the standard tier only, so the recorded cost is the
   // standard rate. `value` names the tier and `route` the provider and api.
   serviceTierPricedStandard: "service_tier_priced_standard",
+  // The output cap ended the reply inside a tool call's arguments, so the call was dropped and the turn ended on the cap
+  // with what came before it. `key` names the tool when the stream named one.
+  toolCallCutByOutputCap: "tool_call_cut_by_output_cap",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 
@@ -174,7 +177,7 @@ const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
-  key: [WARNING_CODE.customParametersIgnored],
+  key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped, WARNING_CODE.serviceTierPricedStandard],
   field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   leaf: LEAF_CODES,

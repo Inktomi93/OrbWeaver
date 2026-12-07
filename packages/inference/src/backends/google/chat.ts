@@ -26,7 +26,7 @@ import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
-import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
@@ -189,7 +189,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   ).catch((err: unknown): never => {
     throw classify(err);
   });
-  warnings.push(...sdkWarnings(drain.warnings));
+  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   const tierNote = servedTierNote(drain.usage?.raw, connection);
   if (tierNote !== null) {
     warnings.push(tierNote);

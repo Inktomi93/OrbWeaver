@@ -49,7 +49,7 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, replayedPlan, withMessageOptions } from "../v4/prompt.ts";
-import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -405,7 +405,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   });
   // The SDK's OWN drops land in the SAME array as the funnel's, BEFORE the result is folded — so one
   // push reaches the turn's `warning` events, the capability receipt and the sampling receipt alike.
-  warnings.push(...sdkWarnings(drain.warnings));
+  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;

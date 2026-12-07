@@ -59,7 +59,12 @@ function register(entry: CrossRouteCase): { readonly skip: boolean; readonly fai
 type Skip = (note?: string) => never;
 
 /** One case's live turn, skipping with the reason when its key is missing or the vendor refuses it. */
-async function liveOutcome(root: ServerTestHarness, route: LiveRoute, turn: CrossRouteTurn, skip: Skip): Promise<CaseOutcome> {
+async function liveOutcome(
+  root: ServerTestHarness,
+  route: LiveRoute,
+  turn: CrossRouteTurn,
+  { skip, caseExpect }: { readonly skip: Skip; readonly caseExpect: typeof expect },
+): Promise<CaseOutcome> {
   const key = keyFor(route);
   if (key === null) {
     return skip(`no key: ${route.keyNames.join(" and ")} are set in neither the environment nor the main checkout's env file`);
@@ -70,7 +75,7 @@ async function liveOutcome(root: ServerTestHarness, route: LiveRoute, turn: Cros
     return skip(factReason);
   }
   const chatId: ChatId = makeChatId();
-  const outcome = await driveCase(root, connection, turn, chatId);
+  const outcome = await driveCase(root, connection, turn, { chatId, caseExpect });
   const reason = keyUnusableReason(outcome.error);
   return reason === undefined ? outcome : skip(reason);
 }
@@ -135,8 +140,12 @@ function modelSuite(title: string, model: LiveModel): void {
       for (const entry of casesOf(model)) {
         const { route, turn } = entry;
         const { skip: skipped, fails, note } = register(entry);
-        test(`${caseName(model, route, turn)}${note}`, { tags: ["live"], timeout: LIVE_TIMEOUT_MS, skip: skipped, fails }, async ({ skip, annotate }) => {
-          const outcome = await liveOutcome(rootOf(), route, turn, skip);
+        test(`${caseName(model, route, turn)}${note}`, { tags: ["live"], timeout: LIVE_TIMEOUT_MS, skip: skipped, fails }, async ({
+          skip,
+          annotate,
+          expect: caseExpect,
+        }) => {
+          const outcome = await liveOutcome(rootOf(), route, turn, { skip, caseExpect });
           remember(sent, route.label, turn, outcome);
           await annotate(tally(outcome), "spend");
           if (outcome.error !== null) {

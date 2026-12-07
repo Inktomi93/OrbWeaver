@@ -11,9 +11,9 @@
 // A finding the request shows is a known failure every run. A finding the vendor's reply decides (`VENDOR_FINDINGS`)
 // passes its case as that finding only when the turn fails with the finding's own error.
 //
-// An OpenRouter chat or Messages connection asks for `debug.echo_upstream_body`, so its capture also holds the body
+// An OpenRouter chat or Responses connection asks for `debug.echo_upstream_body`, so its capture also holds the body
 // OpenRouter sent upstream; the suite diffs it against the body the direct route sent for the same model and turn. The
-// Responses route does not ask: its `response.debug` frame ends the turn with no content (a board finding).
+// Messages route does not ask: OpenRouter's Messages stream carries no echo (docs/law/openrouter-api-surface.md).
 //
 // Every send carries a deadline, so a turn that never settles fails its case instead of holding the run, and asks for
 // no response-cache replay, so the second send of the cache turn reaches the vendor.
@@ -34,6 +34,7 @@ import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatToolDefinition, C
 import { ProviderError, toChatRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import type { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
 import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
@@ -68,8 +69,8 @@ const MODEL_FACT_TURNS: ReadonlySet<CrossRouteTurn> = new Set<CrossRouteTurn>([
 ]);
 
 export const MAX_OUTPUT_TOKENS = 32;
-/** A tool call or a structured answer cut by the cap is a stalled turn on some routes (a board finding), so the turns
- *  that end in one get room for a short call. */
+/** A forced call or a structured answer the cap cuts is a `max_output` refusal, so the turns that end in one get room
+ *  for a short call. */
 const CALL_OUTPUT_TOKENS = 64;
 /** The Agent SDK runtime fails a turn the cap cuts, retrying it first, so its turns get room for a short reply. */
 const AGENT_SDK_OUTPUT_TOKENS = 1024;
@@ -116,8 +117,6 @@ export interface LiveRoute {
   readonly path: string | null;
   /** The operator key names, probe key first. */
   readonly keyNames: readonly ProviderKeyName[];
-  /** A custom endpoint's base URL; absent on a hosted row. */
-  readonly baseUrl?: string;
   /** The label of the direct route the same turn is compared with, on a router route. */
   readonly direct?: string;
 }
@@ -146,7 +145,8 @@ const GOOGLE_KEYS = PROVIDER_KEY_NAMES_BY_PROVIDER.google;
 const DEEPSEEK_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.deepseek);
 const NANOGPT_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.nanogpt);
 const LITEROUTER_KEYS = probeFirst(PROVIDER_KEY_NAMES_BY_PROVIDER.literouter);
-const GEMINI_COMPAT_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
+/** The built-in Google row's OpenAI-compatible route. */
+const GEMINI_COMPAT_PATH = "/v1beta/openai";
 const DIRECT_LABEL = "direct";
 const DIRECT_RESPONSES_LABEL = "direct Responses";
 
@@ -192,7 +192,7 @@ function gemini(id: string, tier: LiveModel["tier"], skip?: string): LiveModel {
     tier,
     routes: [
       { label: "native", providerId: "google", model: id, api: "google-generative-ai", path: null, keyNames: GOOGLE_KEYS },
-      { label: "compat", providerId: "custom-openai", model: id, api: "chat-completions", path: null, keyNames: GOOGLE_KEYS, baseUrl: GEMINI_COMPAT_BASE },
+      { label: "compat", providerId: "google", model: id, api: "chat-completions", path: GEMINI_COMPAT_PATH, keyNames: GOOGLE_KEYS },
     ],
     ...(skip === undefined ? {} : { skip }),
   };
@@ -265,26 +265,7 @@ interface KnownFinding {
   readonly turns: readonly CrossRouteTurn[];
 }
 
-const KNOWN_FINDINGS: readonly KnownFinding[] = [
-  {
-    finding: "Gemini compat sends no reasoning_effort: a set effort and off both ride as chat_template_kwargs",
-    family: "gemini-",
-    route: "compat",
-    turns: ["tools-forced", "structured", "thinking-effort", "thinking-off", "tools-with-thinking", "structured-with-tools"],
-  },
-  {
-    finding: "OpenRouter Responses drops a Claude turn's stop sequences that its facts carry",
-    family: "claude-",
-    route: "OpenRouter Responses",
-    turns: ["stop-sequence"],
-  },
-  {
-    finding: "OpenRouter Responses places no prompt-cache breakpoint for Claude though its facts state explicit markers",
-    family: "claude-",
-    route: "OpenRouter Responses",
-    turns: ["cache-write-then-read"],
-  },
-];
+const KNOWN_FINDINGS: readonly KnownFinding[] = [];
 
 /** A finding the vendor's reply decides: the defect fires only when the model's capped reply takes a given shape, which
  *  differs from run to run. A case in its scope passes when the turn is accepted, and passes as the finding when the turn
@@ -297,26 +278,7 @@ interface VendorFinding {
   readonly signature: string;
 }
 
-const VENDOR_FINDINGS: readonly VendorFinding[] = [
-  {
-    finding: 'OpenRouter Responses fails a Claude turn that streams "response.reasoning_text" frames: the row declares no responsesReasoningStream "text"',
-    family: "claude-",
-    applies: (route) => route.label === "OpenRouter Responses",
-    signature: 'received the frame "response.reasoning_text.delta"',
-  },
-  {
-    finding: 'Gemini compat fails a turn whose capped reply is all thought: the stream ends on an "extra_content" delta with no content',
-    family: "gemini-",
-    applies: (route) => route.label === "compat",
-    signature: 'the delta key "extra_content" arrived',
-  },
-  {
-    finding: "A Messages turn cut by its output cap inside a tool call fails: the stream ends with tool-input deltas and no tool call",
-    family: "",
-    applies: (route) => route.api === "anthropic-messages",
-    signature: "but no terminal tool-call part",
-  },
-];
+const VENDOR_FINDINGS: readonly VendorFinding[] = [];
 
 /** The vendor-decided finding a failed case reproduced, or none when its error is not one. */
 export function vendorFindingHit(model: LiveModel, route: LiveRoute, error: unknown): string | undefined {
@@ -415,9 +377,9 @@ function credentialFor(root: ServerTestHarness, providerId: string, key: string)
   return stored;
 }
 
-/** The connection's stored declaration: the model's kind, and on an OpenRouter chat or Messages route the echo ask. */
+/** The connection's stored declaration: the model's kind, and on an OpenRouter chat or Responses route the echo ask. */
 function declaredFor(route: LiveRoute): ReturnType<typeof declaredCapabilitySchema.parse> {
-  const echoes = route.providerId === OPENROUTER_PROVIDER_ID && route.api !== "responses";
+  const echoes = route.providerId === OPENROUTER_PROVIDER_ID && route.api !== "anthropic-messages";
   const entry = { route: { wire: wireOf(route.api), api: route.api, path: route.path }, extras: ECHO_EXTRAS };
   return declaredCapabilitySchema.parse({ kind: "generation", ...(echoes ? { routes: [entry] } : {}) });
 }
@@ -445,7 +407,7 @@ async function createConnection(root: ServerTestHarness, route: LiveRoute, key: 
     providerId: route.providerId,
     credentialId: await credentialFor(root, route.providerId, key),
     label: `${route.label} · ${route.model}`,
-    baseUrl: route.baseUrl ?? null,
+    baseUrl: null,
     model: route.model,
     api: route.api,
     allowBackground: true,
@@ -545,8 +507,24 @@ export interface CaseOutcome {
   readonly upstreamBodies: readonly (Record<string, unknown> | undefined)[];
 }
 
+/** How long a case waits for the capture of a send whose turn threw while its reply was still streaming. */
+const CAPTURE_WAIT_MS = 30_000;
+
+/** A refusal the turn met before any send: the selector's or the planner's, so no capture follows it. */
+function isPreSendRefusal(error: unknown): boolean {
+  return error instanceof ProviderError && error.kind === "uncomposable";
+}
+
 /** Runs one case's turn on the root and reads the bodies the route sent for it. */
-export async function driveCase(root: ServerTestHarness, connection: Resolved<"chat">, turn: CrossRouteTurn, chatId: ChatId): Promise<CaseOutcome> {
+/** The running case's own `expect`: a concurrent case's poll needs its context. */
+type CaseExpect = Pick<typeof expect, "poll">;
+
+export async function driveCase(
+  root: ServerTestHarness,
+  connection: Resolved<"chat">,
+  turn: CrossRouteTurn,
+  { chatId, caseExpect }: { readonly chatId: ChatId; readonly caseExpect: CaseExpect },
+): Promise<CaseOutcome> {
   const shape = TURNS[turn];
   const results: ChatResult[] = [];
   let error: unknown = null;
@@ -557,8 +535,15 @@ export async function driveCase(root: ServerTestHarness, connection: Resolved<"c
   } catch (thrown) {
     error = thrown;
   }
-  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
-  const { captures } = wireCapturesResponseSchema.parse(await response.json());
+  // A send's capture lands when the tap's own branch finishes reading, which on a turn that threw mid-stream is after
+  // the rejection: the rest of the reply is still arriving. So the read waits for one capture per send made.
+  const sends = results.length + (error === null || isPreSendRefusal(error) ? 0 : 1);
+  const read = async (): Promise<z.infer<typeof wireCapturesResponseSchema>["captures"]> => {
+    const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+    return wireCapturesResponseSchema.parse(await response.json()).captures;
+  };
+  await caseExpect.poll(async () => (await read()).length, { timeout: CAPTURE_WAIT_MS }).toBeGreaterThanOrEqual(sends);
+  const captures = await read();
   return { connection, results, error, bodies: captures.map((entry) => entry.body), upstreamBodies: captures.map((entry) => entry.upstreamBody) };
 }
 
@@ -604,15 +589,16 @@ function stringsOf(value: unknown): readonly string[] | undefined {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : undefined;
 }
 
-/** Every `cache_control` key in the body, at any depth. */
-function cacheMarkersIn(value: unknown): number {
+/** Every key in the body, at any depth, that the route spells a cache marker with: `cache_control` on chat and
+ *  Messages, `prompt_cache_breakpoint` on a Responses `input_text` (docs/law/openrouter-api-surface.md, Responses route). */
+function cacheMarkersIn(value: unknown, markerKey = "cache_control"): number {
   if (Array.isArray(value)) {
-    return value.reduce<number>((sum, item) => sum + cacheMarkersIn(item), 0);
+    return value.reduce<number>((sum, item) => sum + cacheMarkersIn(item, markerKey), 0);
   }
   if (typeof value !== "object" || value === null) {
     return 0;
   }
-  return Object.entries(value).reduce((sum, [key, item]) => sum + (key === "cache_control" ? 1 : 0) + cacheMarkersIn(item), 0);
+  return Object.entries(value).reduce((sum, [key, item]) => sum + (key === markerKey ? 1 : 0) + cacheMarkersIn(item, markerKey), 0);
 }
 
 const SYSTEM_ROLES = new Set(["system", "developer"]);
@@ -676,7 +662,7 @@ function responsesView(body: Record<string, unknown>): WireView {
     ...nestedReasoning(body["reasoning"]),
     offSpelling: undefined,
     midChatSystemRows: systemRowsAfterOpening(list(body["input"])),
-    cacheMarkers: cacheMarkersIn(body),
+    cacheMarkers: cacheMarkersIn(body, "prompt_cache_breakpoint"),
     cacheKey: body["prompt_cache_key"],
     stop: stringsOf(body["stop"]),
   };

@@ -239,6 +239,7 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 - Responses streams end with `response.completed`, `response.incomplete` or `response.failed`; usage rides the terminal event. Spec `StreamEvents` adds OpenRouter events (`response.fusion_call.*`, `response.debug`) to the OpenAI set. Docs \[/api_reference/streaming], Spec
 - Messages streams use the Anthropic events: `message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`, `ping`, `error`. Spec `MessagesStreamEvents`
 - `debug.echo_upstream_body: true` returns the body sent upstream once per attempted provider: a first chat chunk with a `debug` field, or a `response.debug` event. Spec, Docs \[/api_reference/debugging]
+- Probe: on Responses the `response.debug` event follows `response.created` and `response.in_progress`. The Messages stream carries no echo for a Claude model.
 - OpenRouter retries another provider only before any output reaches the client. Docs \[/api_reference/errors-and-debugging]
 - Probe: the echoed upstream body is not the whole forwarded request. It carries `<included to upstream but not in debug info>` for `user`, `safety_identifier` and `prompt_cache_key`, and omits `prompt_cache_options` entirely though that field is forwarded. A field missing from the echo is not proof that it was dropped.
 
@@ -246,6 +247,8 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 
 - Stateless: `store: true` or a non-null `previous_response_id` answers `400`. Send the full history each time. Docs \[/api_reference/responses/overview]
 - Samplers: `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `stop`, `max_output_tokens`, `top_logprobs`. No `min_p`, `top_a`, `repetition_penalty`, `seed` or `logit_bias`. Spec
+- Probe: a Claude call with `stop: ["PELICAN"]` stopped before the word.
+- Probe: a thinking Claude call streams `response.reasoning_text.delta` and `.done` with `item_id` and `content_index`, never a `reasoning_summary_*` event.
 - Probe: a request with `top_k`, `frequency_penalty` and `presence_penalty` answers `200`, and the result echoes both penalties. The result has no `top_k` field, so its effect is unconfirmed.
 - `text.format` takes `text`, `json_object` or `json_schema`; `text.verbosity` takes `low`, `medium`, `high`, `xhigh`, `max`. Spec
 - `tool_choice` adds `allowed_tools`, `apply_patch`, `shell` and `mcp` to the chat values. `max_tool_calls` caps server-tool steps at 30. Spec

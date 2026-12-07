@@ -474,6 +474,11 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
           "This model's earlier thinking stays valid only while the conversation before it is unchanged, and this connection can't protect a reply from an earlier edit. So the model kept its thinking only within this reply's tool calls.",
         title: "Reasoning carry was limited to this reply",
       };
+    case "tool_call_cut_by_output_cap":
+      return {
+        description: `The model reached ${MAX_OUTPUT_NAME} while writing a tool call, so the call was dropped and the reply ends where it stopped. Raise ${MAX_OUTPUT_NAME}, or use ${CHAT_CONTINUE_REPLY_NAME} to let the model carry on.`,
+        title: "A tool call was cut off",
+      };
     // NOT a "wasn't used" sentence: the setting DID apply, with the provider's own value in place of the one
     // this model spells differently. Naming the knob when it is known keeps the notice actionable.
     case "provider_compatibility_mode":

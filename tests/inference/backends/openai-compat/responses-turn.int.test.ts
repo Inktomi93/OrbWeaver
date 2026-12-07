@@ -5,7 +5,7 @@
 // @subject packages/inference/src/backends/openai-compat/responses.ts
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
@@ -213,6 +213,37 @@ test("OpenRouter's Responses route sends top_k and both penalties in the body, w
   }).toEqual({ temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 });
   const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
   expect(dropped).toEqual([]);
+});
+
+// Claude on OpenRouter's Responses route, on its curated facts: the declaration states the kind alone.
+const OPENROUTER_CLAUDE: Connection = {
+  providerId: OPENROUTER_PROVIDER_ID,
+  model: "anthropic/claude-haiku-5.5",
+  declared: declaredCapabilitySchema.parse({ kind: "generation" }),
+};
+
+test("Claude on OpenRouter's Responses route sends its stop sequences in the body, where the SDK would drop them", async () => {
+  const sent = await send(OPENROUTER_CLAUDE, { params: { stop: ["PELICAN"] } satisfies UserIntent });
+  expect(sent.body["stop"]).toEqual(["PELICAN"]);
+  const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting ? [event.message] : []));
+  expect(dropped).toEqual([]);
+});
+
+test("Claude on OpenRouter's Responses route marks its cached system prefix with prompt_cache_breakpoint", async () => {
+  const sent = await send(OPENROUTER_CLAUDE);
+  const input = rolesArray.parse(sent.body["input"]);
+  expect(JSON.stringify(input[0])).toContain('"prompt_cache_breakpoint"');
+  expect(JSON.stringify(sent.body)).not.toContain('"cache_control"');
+});
+
+test("Claude's raw reasoning frames on OpenRouter's Responses route fold onto reasoning deltas, beside its upstream echo frame", async () => {
+  // The echo OpenRouter sends after the envelope when the body asks for it (live): the capture's, never the turn's.
+  const debug = { type: "response.debug", debug: { ["echo_upstream_body"]: { model: "claude-haiku-5-5" } } };
+  const [created, ...rest] = RAW_REASONING_FRAMES;
+  const folded = await send(OPENROUTER_CLAUDE, { fetch: frameTape([...(created === undefined ? [] : [created]), debug, ...rest]) });
+  expect(folded.turn.reasoning).toBe("Thinking hard.");
+  expect(folded.turn.reply).toBe("391");
+  expect(folded.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
 });
 
 test("the structured plan's strict flag rides explicitly — strict on default-on, off when the row declines to force it", async () => {
