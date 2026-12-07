@@ -13,7 +13,9 @@ One row per current Gemini chat model, one table per axis group, with the vendor
 | Route | What dials it | Rows that match it |
 | - | - | - |
 | Native | the shipped `google` provider row, `POST /v1beta/models/{id}:generateContent` through `@ai-sdk/google` | rows with no `provider` or with `provider: "google"` / `wire: "google-generative-ai"` |
-| Compat | a user's `custom-openai` row pointed at `/v1beta/openai/`, `POST /chat/completions` | rows with no `provider` or with `provider: "custom-openai"` |
+| Compat | the shipped `google` row's second route, `POST /v1beta/openai/chat/completions`, reached by a `chat-completions` pin; a user's `custom-openai` row pointed at the same layer keeps the same facts | rows with no `provider`, or written once through `onCompat` in `curated/google.ts` for both `provider: "google"` + `api: "chat-completions"` and `provider: "custom-openai"` |
+
+The native route leads the row, so an `auto` connection sends native; the selector moves a turn to compat only when native cannot compose it whole. A later system row is not such a case today: native folds it as a witnessed drop, which route choice does not weigh. The compat route states `reasoning_effort` for effort and off, and `prefill: "native"`, so a continue on a model that takes no prefill is refused before the send on both routes.
 
 OpenRouter and the other routers serve Gemini too; their matrix belongs to the router lanes.
 
@@ -117,7 +119,7 @@ Levels are `thinkingLevel` natively and `reasoning_effort` on compat. Native ret
 | `gemini-3.5-flash-lite` | `minimal` to `high` (`minimal`) (DOCS) | MATCH, G:390; `defaultEffort` MISSING | MATCH, G:309 |
 | `gemini-3.1-pro-preview`, `-customtools` | `low`, `medium`, `high` (`high`) (DOCS) | MATCH, G:464 | MATCH, G:464 |
 | `gemini-3.1-flash-lite`, `-preview`, `gemini-3-flash-preview` | `minimal` to `high` (`minimal`; `high` on 3 Flash) (DOCS) | MATCH, G:390 | MATCH, G:309 |
-| `gemini-2.5-flash-lite` | budget `512` to `24,576`, off by default, `0` is off (DOCS) | MATCH, G:92 and G:547-553; `defaultEnabled: false` MISSING | effort `minimal` to `high` MATCH, G:309; an off turn sends `chat_template_kwargs`, which this layer does not define (not probed: the id answers `404` here) |
+| `gemini-2.5-flash-lite` | budget `512` to `24,576`, off by default, `0` is off (DOCS) | MATCH, G:92 and G:547-553; `defaultEnabled: false` MISSING | effort `minimal` to `high` MATCH, G:309; an off turn sends `reasoning_effort: "none"` (not probed: the id answers `404` here) |
 | `gemini-2.5-pro`, `gemini-2.5-flash` | budget; Pro cannot turn off (DOCS) | MATCH, G:92, G:385, G:540-562 | MATCH, G:309, G:321 |
 | `gemini-flash-latest`, `-lite-latest`, `gemini-pro-latest` | as the served model. With no config the Flash and Pro aliases thought and the Flash-Lite alias did not (PROBE: `thoughtsTokenCount`); a `16`-token cap ended both thinking replies at `MAX_TOKENS` | MISSING: no reasoning row matches; G:58 states `mode: "none"`, ADV:22-24 adds `enabled` only, so no level is ever sent | MISSING: G:302 needs `gemini-2.5` or `gemini-3` |
 | `gemma-4-*` | thinks by default; takes `thinkingLevel` (PROBE: `HIGH` spent more thought tokens than the default); `thinkingBudget` answers `400` "Thinking budget is not supported for this model"; compat puts the thought into `content` as a `<thought>` text (PROBE) | MISSING: no row; FLOOR `mode: "none"` | MISSING; the leaked `<thought>` text reaches the reply |

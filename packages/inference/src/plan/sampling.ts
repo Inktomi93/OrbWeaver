@@ -38,14 +38,14 @@ const STANDARD_OPTION_KNOBS: readonly SamplerKnob[] = SAMPLER_KNOBS.filter((knob
 
 /** The samplers the `@ai-sdk/openai` Responses converter warns off and drops, which a Responses server may still take in
  *  the body. */
-const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty"] as const satisfies readonly SamplerKnob[];
+const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty", "stop"] as const satisfies readonly SamplerKnob[];
 
 /** The samplers each option set carries. */
 const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] } = {
   none: [],
   standard: STANDARD_OPTION_KNOBS,
   "standard-with-top-k": [...STANDARD_OPTION_KNOBS, TOP_K],
-  "standard-without-penalties": STANDARD_OPTION_KNOBS.filter((knob) => !RESPONSES_BODY_KNOBS.some((body) => body === knob)),
+  "standard-without-responses-body": STANDARD_OPTION_KNOBS.filter((knob) => !RESPONSES_BODY_KNOBS.some((body) => body === knob)),
 };
 
 /** The sampling the V4 options builder reads for each option set. It reads only the modelled fields, so the keys a set
@@ -54,7 +54,7 @@ const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSamp
   none: () => ({}),
   standard: ({ topK: _bodySpelled, ...standard }) => standard,
   "standard-with-top-k": (sampling) => sampling,
-  "standard-without-penalties": ({ topK: _topK, frequencyPenalty: _frequency, presencePenalty: _presence, ...rest }) => rest,
+  "standard-without-responses-body": ({ topK: _topK, frequencyPenalty: _frequency, presencePenalty: _presence, stop: _stop, ...rest }) => rest,
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
@@ -89,7 +89,7 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
     const envelope = connection.features.samplerEnvelope;
     const enveloped = envelope === undefined ? [] : SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs;
     return {
-      options: "standard-without-penalties",
+      options: "standard-without-responses-body",
       body: { knobs: [...RESPONSES_BODY_KNOBS, ...enveloped], features: samplerFeaturesOf(connection.features) },
       dropped: UNCARRIED,
     };

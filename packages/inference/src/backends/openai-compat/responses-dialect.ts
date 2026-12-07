@@ -91,6 +91,8 @@ const RESPONSES_FRAME_KINDS = [
   "response.content_part.done",
   "response.output_text.done",
   "response.reasoning_summary_text.done",
+  // OpenRouter's answer to `debug.echo_upstream_body`: the body it sent upstream, which the wire capture reads.
+  "response.debug",
 ] as const;
 type ResponsesFrameKind = (typeof RESPONSES_FRAME_KINDS)[number];
 type FrameHandling = "mapped" | "forwarded" | `read: ${string}` | `dropped: ${string}` | `refused: ${string}`;
@@ -131,6 +133,7 @@ const RESPONSES_FRAME_HANDLING = {
   "response.content_part.done": "dropped: the content parts repeat text the delta frames already carried",
   "response.output_text.done": "dropped: the text arrived on its delta frames",
   "response.reasoning_summary_text.done": "dropped: the summary arrived on its delta frames",
+  "response.debug": "dropped: it holds the body the router sent upstream, which the wire capture reads (`wire/upstream-echo.ts`)",
 } as const satisfies Record<ResponsesFrameKind, FrameHandling>;
 
 /** The same allowlist on a row whose spelling is NOT `text`. Only the raw-reasoning pair changes verdict: the row

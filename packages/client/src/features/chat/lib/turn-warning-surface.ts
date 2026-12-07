@@ -185,6 +185,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "context_window_clamped":
     case "carry_reasoning_downgraded":
     case "provider_compatibility_mode":
+    case "tool_call_cut_by_output_cap":
       return true;
     case "dynamic_context_demoted":
     case "tool_result_error_dropped":

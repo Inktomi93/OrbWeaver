@@ -17,13 +17,40 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "google",
     label: "Google Gemini",
-    wire: "google-generative-ai",
     auth: "apiKey",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    apis: ["google-generative-ai"],
     // A 403 judges the key only when its body names the key: the wire's own rule, `classifyHttpAnswer` in
     // packages/inference/src/backends/http/error-classify.ts, so no `features` key states it.
-    features: { diagnostics: "google", structuredMode: "gemini-schema" },
+    // The model list is the native `GET /v1beta/models`, which names every model both routes serve.
+    features: { diagnostics: "google", catalogReader: "google" },
+    // The native route leads, so auto keeps it; the OpenAI-compatible layer serves a pinned connection and a turn native
+    // cannot carry whole (a later system row, which native folds). Per-model facts for each route live in
+    // `curated/google.ts` (docs/law/model-matrix-google-gemini.md).
+    routes: [
+      {
+        wire: "google-generative-ai",
+        apis: ["google-generative-ai"],
+        features: { structuredMode: "gemini-schema" },
+      },
+      {
+        // https://aistudio.google.com/docs/openai: `POST /v1beta/openai/chat/completions` with a bearer key.
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        path: "/v1beta/openai",
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: {
+          structuredMode: "hosted-common",
+          // The layer continues a trailing assistant row as native Gemini does, and answers 400 on a model that takes no
+          // prefill (docs/law/model-matrix-google-gemini.md, Turns and roles), so the turn is refused before the send.
+          prefill: "native",
+          // The layer reads `reasoning_effort` and maps it onto the model's thinking level, and `none` is its off where
+          // the model has one (docs/law/model-matrix-google-gemini.md, Thinking).
+          effort: "reasoning_effort",
+          thinkingOff: "reasoning_effort",
+        },
+      },
+    ],
     catalog: "url",
     metered: true,
     docsUrl: "https://aistudio.google.com/docs",
@@ -89,9 +116,12 @@ export const BUILTIN_PROVIDER_ROWS = [
         features: {
           effort: "reasoning_effort",
           upstreamRouting: "openrouter-provider",
-          // The OpenAPI `responses` request takes `top_k` and both penalties beside `temperature` and `top_p`, and a live
-          // call answered 200 and echoed both penalties (docs/law/openrouter-api-surface.md).
+          // The OpenAPI `responses` request takes `top_k`, both penalties and `stop` beside `temperature` and `top_p`; a
+          // live call echoed both penalties, and a Claude call stopped at its `stop` word (docs/law/openrouter-api-surface.md).
           samplerCarriage: "options-with-body-penalties",
+          // A Claude upstream streams its thinking as raw `response.reasoning_text.delta/done` frames, never the summary
+          // spelling (docs/law/openrouter-api-surface.md, Responses route); an OpenAI upstream's summary frames still pass.
+          responsesReasoningStream: "text",
         },
       },
       {

@@ -51,7 +51,7 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, replayedPlan, withImagePartOptions, withoutEncryptedReasoning, withPartBreakpoints } from "../v4/prompt.ts";
-import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -379,7 +379,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     log,
     logged: deps.loggedWitnesses,
   });
-  warnings.push(...sdkWarnings(drain.warnings));
+  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
     model: connection.model,

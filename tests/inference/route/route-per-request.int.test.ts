@@ -535,3 +535,62 @@ test("an effort the preset does not state is no loss where a route cannot send i
   expect((await routed("chat-completions", {})).routeOffer).toBeUndefined();
   expect((await routed("chat-completions", stated)).routeOffer).toBe("anthropic-messages");
 });
+
+test("Gemini on auto keeps the native route, and a pin on chat completions reaches Google's OpenAI-compatible layer", async () => {
+  await using root = await createRuntimeRoot();
+  const routed = async (api: "auto" | "chat-completions"): Promise<ChatRequest> => {
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse("google"),
+      model: "gemini-4-hydrogen",
+      api,
+      declared: declaredCapabilitySchema.parse({ kind: "generation" }),
+    });
+    return routedChatRequest({
+      api: api === "auto" ? "google-generative-ai" : api,
+      connection,
+      signal: new AbortController().signal,
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  };
+  const auto = await routed("auto");
+  expect(auto.api).toBe("google-generative-ai");
+  expect(auto.connection.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta");
+  const pinned = await routed("chat-completions");
+  expect(pinned.api).toBe("chat-completions");
+  expect(pinned.connection.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta/openai");
+});
+
+// Gemini 4 takes a level; only Gemini 2.5 Flash turns thinking off on the compatible layer (aistudio.google.com/docs/openai).
+const COMPAT_EFFORTS = [
+  { model: "gemini-4-hydrogen", effort: "low" },
+  { model: "gemini-2.5-flash", effort: "none" },
+] as const;
+
+test("Gemini pinned to Google's compatible layer sends a set effort and thinking off as reasoning_effort", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "ok" }), COMPAT_EFFORTS.length);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  for (const { model, effort } of COMPAT_EFFORTS) {
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse("google"),
+      model,
+      api: "chat-completions",
+      declared: declaredCapabilitySchema.parse({ kind: "generation" }),
+    });
+    await root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: statedOnConnection({ effort }, connection),
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  }
+  expect(recorded.map((request) => new URL(request.url).pathname)).toEqual(COMPAT_EFFORTS.map(() => "/v1beta/openai/chat/completions"));
+  expect(recorded.map((request) => request.body["reasoning_effort"])).toEqual(["low", "none"]);
+  expect(recorded.map((request) => request.body["chat_template_kwargs"])).toEqual([undefined, undefined]);
+});

@@ -107,14 +107,16 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, 
   return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
-/** A feature a built-in row gained in the same change that narrowed the identity. A generation stored before it was
- *  hashed without it, so the old fingerprint is recomputed without it. `rowValue` pins the row's own value when no user
- *  declaration can have named it before: the NanoGPT route list held only `vllm-messages`, never `embedding-items`.
+/** A feature a built-in row gained with or after the change that narrowed the identity. A generation stored before it
+ *  was hashed without it, so the old fingerprint is recomputed without it. `rowValue` pins the row's own value when no
+ *  user declaration can have named it before: the NanoGPT route list held only `vllm-messages`, never `embedding-items`,
+ *  and the Google row named its list reader only when it gained its compatible route.
  *  Without `rowValue`, a user may have declared the key before, so the old fingerprint is tried both with and without
  *  it: the Gemini embedding rows gained their price, which a user could already state. */
 const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures; readonly rowValue?: unknown }[] = [
   { providerId: "nanogpt", key: "imageEmbedApi", rowValue: "embedding-items" },
   { providerId: "google", key: "pricing" },
+  { providerId: "google", key: "catalogReader", rowValue: "google" },
 ];
 
 // The fingerprints a generation stored before the narrowing may carry: every resolved feature hashed, less what a row
@@ -126,9 +128,12 @@ function wholeFeaturesFingerprints(connection: EmbeddingConnectionIdentity): rea
       entry.key in connection.features &&
       (!("rowValue" in entry) || connection.features[entry.key] === entry.rowValue),
   );
-  const keys = new Set<string>(added.map((entry) => entry.key));
-  const withoutAdded = vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
-  return added.some((entry) => !("rowValue" in entry)) ? [withoutAdded, vectorSpaceFingerprintOver(connection, connection.features)] : [withoutAdded];
+  const without = (keys: ReadonlySet<string>): string =>
+    vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
+  const all = new Set<string>(added.map((entry) => entry.key));
+  // A pinned key was never the user's, so it is stripped from both; an unpinned one may have been declared.
+  const pinned = new Set<string>(added.filter((entry) => "rowValue" in entry).map((entry) => entry.key));
+  return all.size > pinned.size ? [without(all), without(pinned)] : [without(all)];
 }
 
 /** A stored generation's provenance, as `embed_generations` holds it. */

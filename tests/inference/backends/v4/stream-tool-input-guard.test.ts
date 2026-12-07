@@ -1,7 +1,8 @@
 // @subject packages/inference/src/backends/v4/stream.ts
 // The V4 fold drops a tool-input triple by contract — the terminal `tool-call` part is mandatory — so a stream
 // that sends the deltas and no call must fail loudly instead of committing a prose-only turn. The KIND is the
-// contract the caller acts on, not just the message: a stream cut inside a tool call is `truncated`, so the loop
+// contract the caller acts on, not just the message: a stream cut inside a tool call (with no `length` finish to
+// explain it) is `truncated`, so the loop
 // retries it and records the cut, where `server` blamed the provider and ended the build `provider-failed`.
 
 import { ProviderError } from "@orb/inference";
@@ -56,6 +57,13 @@ test("a tool-input triple with no terminal tool-call fails loudly", async () => 
   expect(failure.kind).toBe("truncated");
   expect(failure.retryable).toBe(true);
   expect(failure.message).toMatch(/sent tool-input deltas for "lookup" \(tool-call id "call-1"\) but no terminal tool-call part/u);
+});
+
+// The output cap, not the stream, is why such a call has no end: the drain keeps what came before and names the cut.
+test("a triple the output cap cut resolves with no call and hands the cut call to the caller", async () => {
+  const drained = await drain([...TOOL_INPUT_TRIPLE.slice(0, 2), { ...FINISH, finishReason: { unified: "length", raw: "max_tokens" } }]);
+  expect(drained.toolCalls).toEqual([]);
+  expect(drained.cutToolCalls).toEqual([{ id: "call-1", name: "lookup" }]);
 });
 
 test("the same triple with its terminal tool-call resolves to the call", async () => {
