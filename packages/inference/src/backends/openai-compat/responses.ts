@@ -60,7 +60,7 @@ import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
@@ -168,7 +168,7 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
   const generation = generationOf(connection, chatLabelOf(connection, "responses"));
   const policy = openAiCompatCachePolicy(req);
   // A marker plan splits the system prompt, as chat does, so the static half stays a row of its own for the marker.
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, splitSystem: policy.plan.prefix.action === "markers" });
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: floorHistoryOf(req, policy), splitSystem: policy.plan.prefix.action === "markers" });
   const composed = composeTurn("responses", connection, generation, composeAskOf(req, plan, policy));
   return { policy, plan: replayedPlan(plan, composed), composed };
 }

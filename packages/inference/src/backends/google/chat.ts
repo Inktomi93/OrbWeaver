@@ -36,7 +36,7 @@ import type { WirePlan } from "#src/contract/v4.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
@@ -78,13 +78,13 @@ interface GoogleTurnPlan {
 export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
   const cache = resolveCachePolicy({
     context: cachePolicyContextOf(connection, false),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
   });
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: floorHistoryOf(req, cache), includeAssistantMedia: true });
   const composed = composeTurn(GOOGLE_WIRE, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), composed };
 }

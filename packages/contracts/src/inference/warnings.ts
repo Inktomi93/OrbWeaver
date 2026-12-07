@@ -136,6 +136,9 @@ export const WARNING_CODE = {
   // The SDK's converter sent a different number of messages than the turn planned, so the speaker names and the prior
   // replies' media the wire re-attaches by row were left off rather than put on the wrong rows.
   rowReattachSkipped: "row_reattach_skipped",
+  // The history the caller built broke the model's role floor, so the turn merged adjacent same-role rows or folded
+  // system rows into user text before it was sent. The message names what changed.
+  historyReshapedForRoleFloor: "history_reshaped_for_role_floor",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 

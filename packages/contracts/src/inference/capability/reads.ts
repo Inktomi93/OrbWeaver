@@ -357,6 +357,16 @@ export function turnsLevelFor(
   };
 }
 
+/** The separator a merging level joins adjacent same-role rows with. */
+export const ROLE_MERGE_SEPARATOR = "\n\n";
+
+/** The level a turn runs on this model under the preset's knob: {@link clampRoleHandling} over the floor
+ *  {@link turnsLevelFor} hands back. The one home of the composition: SHAPE clamps the same floor the chat pipeline
+ *  reads through {@link turnsLevelFor}, and the cache plan and the inference floor step read this. */
+export function roleLevelFor(read: GenerationRead, knob: RoleHandling | undefined): RoleHandling {
+  return clampRoleHandling(turnsLevelFor(read, knob).roleHandlingFloor, knob);
+}
+
 /** The preset-knob levels a model with this floor can actually run: the user levels at or above it. */
 export function userRoleHandlingOptions(floor: RoleHandling): readonly UserRoleHandling[] {
   return USER_ROLE_HANDLING.filter((level) => !isStricterRoleHandling(floor, level));

@@ -13,6 +13,7 @@ import {
   requirementClauses,
   requirementMet,
   rerankCapabilitySchema,
+  roleLevelFor,
   TURNS_FLOOR,
   turnsLevelFor,
   userRoleHandlingOptions,
@@ -43,6 +44,20 @@ test("a stated floor stays the floor whatever the knob says, and an estimated fl
   expect(turnsLevelFor(estimated, "none").roleHandlingFloor).toBe("none");
   // An unset knob on an estimated floor still runs the fail-closed floor.
   expect(turnsLevelFor(estimated, undefined).roleHandlingFloor).toBe("semi-strict");
+});
+
+test("the level a turn runs clamps the knob on a stated floor and lets it through on an estimated one", () => {
+  const capability = makeGenerationCapability({
+    turns: { ...TURNS_FLOOR, roleHandlingFloor: "merge", midConversationSystem: false, historySystemRows: false },
+  });
+  const stated = makeGenerationRead(capability);
+  expect(roleLevelFor(stated, "none")).toBe("merge");
+  expect(roleLevelFor(stated, "strict")).toBe("strict");
+  expect(roleLevelFor(stated, undefined)).toBe("merge");
+  const estimated = makeGenerationRead(capability, { estimated: ESTIMATED_FLOOR });
+  expect(roleLevelFor(estimated, "none")).toBe("none");
+  expect(roleLevelFor(estimated, "strict")).toBe("strict");
+  expect(roleLevelFor(estimated, undefined)).toBe("merge");
 });
 
 test("a system row rides where the model states it may, or where the cell is only a guess", () => {

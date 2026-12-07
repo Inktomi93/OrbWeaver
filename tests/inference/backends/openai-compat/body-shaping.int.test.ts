@@ -715,7 +715,18 @@ test("same-role rows fold into one message of parts on a block-end-preserving pr
   expect(contentOf(folded.body, 1)).toEqual([{ type: "text", text: "One." }, expect.objectContaining({ text: "Uno.", ["cache_control"]: expect.anything() })]);
   expect(wireRows(folded.body)).toHaveLength(4);
 
-  const plain = await send({ capability: CACHEABLE }, { history });
+  // A floor that passes rows through preserves no block ends, so the wire folds nothing and neither does the role floor.
+  const passThrough = generationCapability({
+    turns: {
+      assistantPrefill: false,
+      midConversationSystem: false,
+      historySystemRows: false,
+      roleHandlingFloor: "none",
+      explicitPromptCache: true,
+      cacheMinTokens: 1,
+    },
+  });
+  const plain = await send({ capability: passThrough }, { history });
   expect(wireRows(plain.body)).toHaveLength(5);
 });
 

@@ -2869,6 +2869,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "cache_control_adjusted":
     case "tool_call_cut_by_output_cap":
     case "row_reattach_skipped":
+    case "history_reshaped_for_role_floor":
       // `adjustment: code` IS the MATCH: `PROVIDER_ADJUSTMENT_KINDS` is built from these `WARNING_CODE` members,
       // so a code dropped from that tuple fails `tsc` right here. The three detail fields ride straight through —
       // the resolver is the only layer that knows them, and re-deriving them in the domain would be inventing a

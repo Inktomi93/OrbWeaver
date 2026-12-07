@@ -46,7 +46,7 @@ import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backe
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeAskOf, composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
@@ -214,7 +214,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
   const prefix = prefixOptions(policy.plan, generation, req.chatId);
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
-    history: req.history,
+    history: floorHistoryOf(req, policy),
     splitSystem: prefix.splitSystem,
   });
   const composed = composeTurn("chat-completions", connection, generation, composeAskOf(req, plan, policy));

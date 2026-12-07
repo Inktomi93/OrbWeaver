@@ -11,7 +11,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider, modelIdSchema } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, modelIdSchema, ROLE_MERGE_SEPARATOR } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
@@ -473,11 +473,12 @@ test("compaction keeps the record, records the host's open state over the model'
   // The compaction is offered only its own summary tool, the structured vehicle of a wire with no native format, and
   // carries no tool rows: the call and its result arrive as text.
   expect(compaction?.tools?.map((tool) => tool.function.name)).toStrictEqual([COMPACTION_FORMAT.name]);
-  expect(lastOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
+  // The instruction follows the flattened result, a user row, so the unmeasured server's fail-closed floor joins them.
+  expect(lastOf(compaction ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${COMPACTION_INSTRUCTION}`)).toBe(true);
   expect(compaction?.messages.filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
   expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
-  expect(lastOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);
+  expect(lastOf(restatement ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${RESTATE_LINE}`)).toBe(true);
   expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit", "ask_user"]);
   const head = (await buddy.caller.buddy.listSessions())[0]?.headSnapshotId;
   expect(head).toBe(before?.headSnapshotId);
@@ -538,7 +539,7 @@ test("a summary missing its next step is retried with the issue, then refused un
     cause: { code: BUDDY_OP_CODES.compactionRefused },
   });
   const [first, retry] = buddy.sent.slice(2);
-  expect(lastOf(first ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
+  expect(lastOf(first ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${COMPACTION_INSTRUCTION}`)).toBe(true);
   // The retry names the missing field to the model.
   expect(lastOf(retry ?? { messages: [] })).toContain("nextStep");
   const kinds = async (): Promise<readonly string[]> => (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind);
@@ -560,7 +561,10 @@ test("a summary missing its next step is retried with the issue, then refused un
   builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Greet again." }));
   const rowOf = (request: SentRequest | undefined): string | undefined =>
     request?.messages.map((message) => textOf(message.content)).find((text) => text.includes(summary));
-  const firstRow = rowOf(buddy.sent[sentBefore]);
+  // The restatement send is the one exception: its line joins the user rows above it on this server's fail-closed role
+  // floor, so the row is stable from the step after it.
+  expect(rowOf(buddy.sent[sentBefore])?.endsWith(`${ROLE_MERGE_SEPARATOR}${RESTATE_LINE}`)).toBe(true);
+  const firstRow = rowOf(buddy.sent[sentBefore + 1]);
   expect(firstRow).toBeDefined();
   expect(rowOf(buddy.sent[sentBetween])).toBe(firstRow);
 });
@@ -1098,11 +1102,10 @@ test("a prompt the provider refuses as past its window compacts once and sends t
   // Five model sends: the first step, the refused step, the compaction, the restatement, and the step after it.
   expect(buddy.sent).toHaveLength(5);
   expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");
-  // The measured role-handling gap: this restatement send is the compaction summary and the restatement line as
-  // two adjacent user rows — the one adjacency chat's squash would merge at its shaping boundary, which the buddy's
-  // copy keeps. A one-call-per-step build alternates (the suite's first case captures zero adjacent same-role rows),
-  // and a multi-call round repeats `tool` once per call, which every wire requires and chat's squash also never merges.
-  expect((buddy.sent[3] ?? { messages: [] }).messages.map((message) => message.role)).toStrictEqual(["system", "user", "user"]);
+  // The buddy's copy holds the compaction summary and the restatement line as two adjacent user rows; the role floor
+  // joins them on this unmeasured server's fail-closed floor, as chat's squash would. A multi-call round still repeats
+  // `tool` once per call, which every wire requires and neither ever merges.
+  expect((buddy.sent[3] ?? { messages: [] }).messages.map((message) => message.role)).toStrictEqual(["system", "user"]);
 });
 
 test("a second overflow with nothing left to compact ends the build as provider-failed", { tags: ["slow"], timeout: 120_000 }, async () => {
@@ -1591,6 +1594,53 @@ test("a step's model output is a live stream frame on the run's room, never a to
   expect(nonEmpty(seen).every((event) => event.workloadId === id)).toBe(true);
   // The ring a reconnecting client replays holds the run's lifecycle, never a token: the stored entry is what replaces it.
   expect(nonEmpty(buddy.root.app.workloadEvents.getRecentWorkloadEvents(id)).some((event) => event.type === "stream")).toBe(false);
+});
+
+test("on a strict connection every step alternates: the compaction and restatement rows the loop adds join the user row before", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("strict floor", [
+    bash("echo hi", { promptTokens: 17_000, completionTokens: 10 }),
+    summarize("finish."),
+    done("Goal: say hi. Open state: hi ran. Next step: finish."),
+    done("Finished."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  // The connection states the strict floor and no system row past the prompt, as a strict server does.
+  const row = await buddy.root.services.connection.create({
+    principal: buddy.principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 20_000 },
+        tools: { parallel: false },
+        turns: { roleHandlingFloor: "strict", midConversationSystem: false, historySystemRows: false },
+      },
+      server: { detectServer: false },
+    },
+  });
+  await buddy.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  const [, compaction, restatement] = buddy.sent;
+  // The compaction asks after the flattened result and the restatement after the summary: each adds a user row behind
+  // a user row, and the strict server takes the pair only as one message.
+  expect(lastOf(compaction ?? { messages: [] })).toContain(COMPACTION_INSTRUCTION);
+  expect(lastOf(restatement ?? { messages: [] })).toContain(RESTATE_LINE);
+  for (const request of buddy.sent) {
+    const [prompt, ...history] = request.messages;
+    expect(prompt?.role).toBe("system");
+    expect(history.map((message) => message.role).includes("system")).toBe(false);
+    expect(nonEmpty(history).every((message, index) => index === 0 || message.role !== history[index - 1]?.role || message.role === "tool")).toBe(true);
+  }
 });
 
 test("a build whose step no route of the connection composes ends provider-failed and tells the user to fix the connection", {

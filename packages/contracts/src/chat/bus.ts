@@ -262,6 +262,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.pinnedRouteFellBack,
   WARNING_CODE.toolCallCutByOutputCap,
   WARNING_CODE.rowReattachSkipped,
+  WARNING_CODE.historyReshapedForRoleFloor,
   PROVIDER_COMPATIBILITY_MODE,
 ] as const;
 type ProviderAdjustmentKind = (typeof PROVIDER_ADJUSTMENT_KINDS)[number];
