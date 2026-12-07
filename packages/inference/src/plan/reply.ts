@@ -9,6 +9,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { ChatResult } from "../contract/chat.ts";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "../contract/structured.ts";
+import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { extractJsonObject } from "./json.ts";
 
 type Segment = { readonly kind: "name"; readonly name: string } | { readonly kind: "items" } | { readonly kind: "values" };
@@ -236,7 +237,7 @@ export function structuredChatResult(planned: ChatResult, plan: StructuredPlan):
   if (format === undefined) {
     return result;
   }
-  if (format.vehicle === "response-format") {
+  if (STRUCTURED_VEHICLE_ROWS[format.vehicle].native) {
     return { ...result, reply: normalizeStructuredText(result.reply, format) };
   }
   const calls = result.toolCalls ?? [];

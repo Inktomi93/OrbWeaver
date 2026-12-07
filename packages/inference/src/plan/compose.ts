@@ -27,6 +27,7 @@ import type {
   ToolTrait,
   TurnTrait,
   UncomposableTurn,
+  WarningCode,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
@@ -54,19 +55,20 @@ import type {
   ToolsProposal,
   TurnOption,
 } from "../contract/compose.ts";
-import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
+import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
 import type { StructuredFit, StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
+import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
 import { knobRides, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
-import { planTools } from "./tools.ts";
+import { carriesParallelOff, planTools } from "./tools.ts";
 import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
 const ENABLE_THINKING_KEY = "enable_thinking";
@@ -378,9 +380,14 @@ interface StructuredPermission {
   readonly withheld: readonly StructuredVehicle[];
 }
 
-/** What a structured candidate permits; the trait a row reads is the materialized carrier. */
-const PERMISSION_TRAITS = ["every-carrier", "no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const;
+/** What a structured candidate permits, the demanded one first and the fallbacks in preference order; the trait a row
+ *  reads is the materialized carrier. */
+const PERMISSION_TRAITS = ["every-carrier", "no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const satisfies readonly [
+  "every-carrier",
+  ...string[],
+];
 type PermissionTrait = (typeof PERMISSION_TRAITS)[number];
+const [EVERY_CARRIER, ...FALLBACK_PERMISSIONS] = PERMISSION_TRAITS;
 
 const PERMISSIONS: { readonly [T in PermissionTrait]: readonly StructuredVehicle[] } = {
   "every-carrier": [],
@@ -389,9 +396,6 @@ const PERMISSIONS: { readonly [T in PermissionTrait]: readonly StructuredVehicle
   "no-native-or-forced-tool": ["response-format", "forced-tool"],
   "no-tool-carrier": ["forced-tool", "offered-tool"],
 };
-
-/** The fallback permissions, in preference order. */
-const FALLBACK_PERMISSIONS = ["no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const satisfies readonly PermissionTrait[];
 
 const FORCED_MODES: ReadonlySet<LanguageModelV4ToolChoice["type"]> = new Set<LanguageModelV4ToolChoice["type"]>(["required", "tool"]);
 
@@ -437,7 +441,7 @@ function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (con
     structured: ({ ask }): Candidates<StructuredPermission, PermissionTrait> => {
       const caller = ask.withheld ?? [];
       const withheld = (trait: PermissionTrait): readonly StructuredVehicle[] => [...new Set([...caller, ...PERMISSIONS[trait]])];
-      const demanded = single<StructuredPermission, PermissionTrait>({ withheld: withheld("every-carrier") }, "every-carrier");
+      const demanded = single<StructuredPermission, PermissionTrait>({ withheld: withheld(EVERY_CARRIER) }, EVERY_CARRIER);
       if ((ask.formats ?? []).length === 0) {
         return demanded;
       }
@@ -457,18 +461,7 @@ function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (con
 
 /** The carrier the materialized plan's payload rides. */
 function structuredTraitOf(plan: StructuredPlan): StructuredTrait {
-  const vehicle = plan.responseFormat?.vehicle;
-  switch (vehicle) {
-    case undefined:
-      return "none";
-    case "response-format":
-      return "native";
-    case "forced-tool":
-    case "offered-tool":
-      return vehicle;
-    default:
-      return assertNever(vehicle, "structuredTraitOf");
-  }
+  return plan.responseFormat === undefined ? "none" : STRUCTURED_VEHICLE_ROWS[plan.responseFormat.vehicle].trait;
 }
 
 /** The caller's tools as the materialized plan carries them: absent where none ride (none asked, or the tools planner
@@ -581,6 +574,8 @@ export function composeTurn<A extends ChatApi>(
   const chosenReasoning = at(lists.reasoning, picked.reasoning);
   const chosenCache = at(lists.cache, picked.cache);
   const chosenTools = at(lists.tools, picked.tools);
+  // A tool vehicle's payload rides one call, and that need rides exactly where a user's own ask for one call would.
+  const parallelOff = chosenTools.option.parallelOff || (plan.parallelToolCalls === false && carriesParallelOff(connection));
   const itemReplay = planItemReplay(connection, ask.replayItems, chosenReasoning.option.resolved.enabled);
   const chosen: ChosenAxes = {
     turns: { tag: chosenTurn.tag, trait: traits.turns },
@@ -595,7 +590,7 @@ export function composeTurn<A extends ChatApi>(
     knobs,
     reasoning: chosenReasoning.option,
     structured: plan,
-    tools: chosenTools.option,
+    tools: { ...chosenTools.option, parallelOff },
     turns: chosenTurn.option,
     itemReplay: itemReplay.plan,
     cache: chosenCache.option,
@@ -626,15 +621,49 @@ export function composeTurn<A extends ChatApi>(
   return { ...turn, warnings: [...turn.warnings, offer] };
 }
 
-/** The value each warning names when a planner or the knob funnel does not send a value the turn states. A sampler drop
- *  names its own knob where it carries one. */
-const STATED_DROPS: Partial<Readonly<Record<ResolvedWarning["code"], string>>> = {
+/** The value each warning names when a planner or the knob funnel does not send a value the turn states, or `null` for a
+ *  code that is no such drop. A sampler drop names its own knob where it carries one. Total over the codes, so a new
+ *  code fails `tsc` here until it says whether a route that raises it gives something up, which steers route choice. */
+const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.samplingKnobDropped]: "a sampler",
   [WARNING_CODE.effortDropped]: "effort",
   [WARNING_CODE.adaptiveBudgetDropped]: "the thinking budget",
   [WARNING_CODE.displayDropped]: "the thinking display",
   [WARNING_CODE.verbosityDropped]: "verbosity",
   [WARNING_CODE.prefillReasoningDropped]: "the reasoning seed",
+  [WARNING_CODE.samplingKnobConflict]: null,
+  [WARNING_CODE.dynamicContextDemoted]: null,
+  [WARNING_CODE.imageEditDropped]: null,
+  [WARNING_CODE.imageCountDropped]: null,
+  [WARNING_CODE.imageSizeDropped]: null,
+  [WARNING_CODE.imageFeatureDropped]: null,
+  [WARNING_CODE.reasoningMandatoryClamp]: null,
+  [WARNING_CODE.reasoningBudgetClamped]: null,
+  [WARNING_CODE.effortMayFillOutputCap]: null,
+  [WARNING_CODE.customParametersIgnored]: null,
+  [WARNING_CODE.cacheControlAdjusted]: null,
+  [WARNING_CODE.contextWindowClamped]: null,
+  [WARNING_CODE.toolResultErrorDropped]: null,
+  [WARNING_CODE.toolChoiceDowngraded]: null,
+  [WARNING_CODE.carryReasoningDowngraded]: null,
+  [WARNING_CODE.pinnedRouteFellBack]: null,
+  [WARNING_CODE.reasoningDroppedForPrefill]: null,
+  [WARNING_CODE.prefillSuppressedByTools]: null,
+  [WARNING_CODE.prefillContinuationLost]: null,
+  [WARNING_CODE.declaredOverridesMeasured]: null,
+  [WARNING_CODE.backgroundTaskDegraded]: null,
+  [WARNING_CODE.ownServerFeaturesIgnored]: null,
+  [WARNING_CODE.sdkUnsupportedSetting]: null,
+  [WARNING_CODE.sdkUnsupportedTool]: null,
+  [WARNING_CODE.sdkCompatibility]: null,
+  [WARNING_CODE.unmodelledWireField]: null,
+  [WARNING_CODE.requestFieldDropped]: null,
+  [WARNING_CODE.imageWithheld]: null,
+  [WARNING_CODE.videoWithheld]: null,
+  [WARNING_CODE.audioWithheld]: null,
+  [WARNING_CODE.fileWithheld]: null,
+  [WARNING_CODE.serviceTierPricedStandard]: null,
+  [WARNING_CODE.toolCallCutByOutputCap]: null,
 };
 
 /** What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and
@@ -644,7 +673,7 @@ function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
   const values = composed.knobs.sampling;
   const dropped = composed.warnings.flatMap((warning) => {
     const named = STATED_DROPS[warning.code];
-    if (named === undefined) {
+    if (named === null) {
       return [];
     }
     return [warning.code === WARNING_CODE.samplingKnobDropped && warning.knob !== undefined ? warning.knob : named];
@@ -765,11 +794,10 @@ export function prefillFitFor(connection: Pick<Resolved, "features">, { tools }:
  *  the caller's: the posture is decided by the shell's fold, and the floor may not reach up to read it. */
 export function structuredFitFor(connection: Resolved, format: Pick<ResponseFormat, "name" | "schema">, reasoningOff: boolean): StructuredFit {
   const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
-  const permissions = PERMISSION_TRAITS.map((trait) => PERMISSIONS[trait]);
   const planOf = (index: number): StructuredPlan | StructuredRefusal =>
-    planStructuredFor(connection, { formats: [format], withheld: permissions[index] ?? PERMISSIONS["every-carrier"] });
+    planStructuredFor(connection, { formats: [format], withheld: PERMISSIONS[at(PERMISSION_TRAITS, index)] });
   const choice = chooseCombination({
-    sizes: { turns: 1, reasoning: 1, structured: permissions.length, tools: 1, sampling: 1, cache: 1 },
+    sizes: { turns: 1, reasoning: 1, structured: PERMISSION_TRAITS.length, tools: 1, sampling: 1, cache: 1 },
     rows: rowsFor({ connection, generation }),
     materialize: (indices) => {
       const plan = planOf(indices.structured);
@@ -790,7 +818,7 @@ export function structuredFitFor(connection: Resolved, format: Pick<ResponseForm
   });
   if (choice.ok) {
     const plan = planOf(choice.indices.structured);
-    return { ok: true, native: plan.ok && plan.responseFormat?.vehicle === "response-format" };
+    return { ok: true, native: plan.ok && nativeFormatOf(plan) !== undefined };
   }
   const first = choice.violations[0]?.vehicle;
   const demanded = planOf(0);

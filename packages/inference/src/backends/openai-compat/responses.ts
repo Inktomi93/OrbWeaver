@@ -60,6 +60,7 @@ import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
+import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
@@ -128,7 +129,7 @@ async function sentWithoutRefusedReasoning<T>(
 function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheFields): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { knobs, sampling, structured } = turn;
   const effort = turn.reasoning.word;
-  const strict = structured.responseFormat?.vehicle === "response-format" ? structured.responseFormat.strict : undefined;
+  const strict = nativeFormatOf(structured)?.strict;
   const providerOptions: SharedV4ProviderOptions = {
     [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",

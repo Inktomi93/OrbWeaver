@@ -76,6 +76,17 @@ export interface ParallelPlan {
 
 const PARALLEL_UNASKED: ParallelPlan = { off: false, warnings: [] };
 
+/** Whether a request for one tool call at a time reaches this route's model: the route's control always carries it, or
+ *  carries it where the model's server reads the field and this one does. A turn's own need for one call (a structured
+ *  tool vehicle, `plan/compose.ts`) asks here, so it rides only where a user's ask would. */
+export function carriesParallelOff(connection: Pick<Resolved, "features" | "capability">): boolean {
+  const { reach } = PARALLEL_CONTROL[connection.features.parallelToolControl];
+  return (
+    reach === "always" ||
+    (reach === "where-honoured" && connection.capability.kind === "generation" && honoursParallelControl(connection.capability.generation))
+  );
+}
+
 /** The parallel switch for tools that ride this turn. A caller whose tools never reach `planTools` (the agent-sdk mounts
  *  them as an in-process server) asks here directly, and only for a turn that carries tools. */
 export function planParallelControl(connection: Pick<Resolved, "features" | "capability">, params: UserIntent | undefined): ParallelPlan {
@@ -87,7 +98,7 @@ export function planParallelControl(connection: Pick<Resolved, "features" | "cap
   if (row.reach === "always") {
     return parallelToolCalls ? PARALLEL_UNASKED : { off: true, warnings: [] };
   }
-  const reaches = row.reach === "where-honoured" && connection.capability.kind === "generation" && honoursParallelControl(connection.capability.generation);
+  const reaches = carriesParallelOff(connection);
   if (reaches && !parallelToolCalls) {
     return { off: true, warnings: [] };
   }
