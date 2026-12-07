@@ -42,7 +42,14 @@ Ranges alone cannot say that top-k off is `0` on one server and `-1` on another,
 
 ## Done when
 
-A preset top-k off and a whole-context penalty window each reach two servers as their own spellings, proved red with the translation removed, and adding a knob to `SAMPLER_KNOBS` adds its grid row with no UI change.
+The off value follows one rule: the planner omits the field when the server's default is already off, and sends that server's off spelling only when its default is on.
+
+Two cases are proved red with the translation removed:
+
+- a preset with top-k off reaches each of two servers in that server's own spelling;
+- a whole-context penalty window reaches each of two servers in that server's own spelling.
+
+Adding a knob to `SAMPLER_KNOBS` adds its grid row with no UI change.
 
 ## Evidence
 
