@@ -11,6 +11,7 @@ import { modalitySchema } from "../modalities.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "../prompt-cache.ts";
 import { STRUCTURED_SHAPES } from "../structured-shape.ts";
 import { WIRE_SCHEMA_MODES } from "../wire-subset.ts";
+import { SESSION_CHAT_APIS } from "../wires.ts";
 
 /** How a model reasons — distinct from on/off (`reasoning.enabled`); `EFFORT_LEVELS` has no `'none'`. */
 export const REASONING_MODES = ["none", "effort", "budget", "adaptive"] as const;
@@ -439,8 +440,8 @@ const logprobsCapabilitySchema = z
   })
   .strip();
 
-// An api that carries a history; the Agent SDK carries a prompt, so no turn ever weighs it against a history route.
-const historyApiSchema = chatApiSchema.exclude(["agent-sdk"]);
+// An api that carries a history; a session protocol carries a prompt, so no turn ever weighs it against a history route.
+const historyApiSchema = chatApiSchema.exclude(SESSION_CHAT_APIS);
 
 /** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
  *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
