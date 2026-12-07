@@ -675,6 +675,22 @@ export const googleRows = [
       cite: "docs/law/google-gemini-api-surface.md probe: presencePenalty or frequencyPenalty answers 400 INVALID_ARGUMENT 'Penalty is not enabled for this model' on gemini-3.6-flash and gemini-3.1-flash-lite; @ai-sdk/google marks both penalties Vertex-only and drops them on the Gemini API",
     },
   },
+  // The ids `@ai-sdk/google` marks Vertex-only for penalties in its model table, and any `gemini-2.5` id its fallback
+  // classifies by name. A listed id it marks penalties `true` (the `-latest` aliases, `gemini-3.1-pro-preview-customtools`) and
+  // an unlisted one outside 2.5 (`gemini-3.1-flash-lite`, Gemma 4) send them.
+  {
+    match: {
+      model:
+        "^(models/)?gemini-(2[.]5([.-].*)?|3[.]1-(pro-preview|flash-image-preview|flash-lite-preview)|3-(flash-preview|pro-image-preview)|3[.]5-flash(-lite)?|3[.][678]-flash|4-(argon|carbon|hydrogen|neon)|nano-banana-2[.]1)$",
+      wire: "google-generative-ai",
+    },
+    generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "@ai-sdk/google@4.0.133 (dist/index.js, read 2026-12-07): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
+    },
+  },
   // These models ignore temperature, top-p and top-k on every route, so a knob for them would only mislead. The ids
   // 3.5 and 3.7 Flash are served by 3.6 and 3.8 Flash.
   {

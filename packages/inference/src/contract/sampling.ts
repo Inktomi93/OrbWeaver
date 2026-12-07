@@ -23,8 +23,10 @@ interface SamplerBody {
 }
 
 /** Where a turn's samplers ride: the option set, and either the row's body spelling or, on an api with no body field for
- *  a sampler, why each stated sampler the options do not carry is named in a drop warning instead. */
-export type SamplingPlan = { readonly options: SamplerOptionSet } & (
+ *  a sampler, why each stated sampler the options do not carry is named in a drop warning instead. `unsent` names the
+ *  samplers the route's SDK sends nothing for on this model (`generation.unsentSamplers`), which ride nowhere and are
+ *  named in a drop warning whichever carriage the route has. */
+export type SamplingPlan = { readonly options: SamplerOptionSet; readonly unsent?: readonly SamplerKnob[] } & (
   | { readonly body: SamplerBody; readonly dropped?: never }
   /** A route with no body field for most samplers: the envelope it states may still carry some (`body`), and every other
    *  stated sampler outside the options is dropped with this reason. */
