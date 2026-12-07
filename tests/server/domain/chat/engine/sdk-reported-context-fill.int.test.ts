@@ -4,6 +4,7 @@
 // against the window the runtime states for that model; a reply on any other backend carries none, so its readers
 // keep the fit's estimate.
 import type { MessageView } from "@orb/contracts/chat";
+import { EMPTY_GENERATION_CAUSE } from "@orb/contracts/chat";
 import type { JsonValue } from "@orb/kit/json";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -114,6 +115,16 @@ const SYNTHETIC_FRAME = {
     },
   },
 };
+
+test("a reply cut at the output cap before any text settles as the chat's own output-limit refusal, never the runtime's failure", async () => {
+  await using fixture = await sdkRoom({
+    server: { ids: createSeededIds() },
+    policy: { foreground: "fail", inputTokens: PROMPT_TOKENS, modelUsage: MODEL_USAGE, frames: [SYNTHETIC_FRAME] },
+  });
+  await expect(fixture.turn()).rejects.toMatchObject({ detail: { cause: EMPTY_GENERATION_CAUSE.outputLimit } });
+  // The control: the refused turn wrote no reply, and the runtime's notice is no model output.
+  expect(await lastReply(fixture.h)).toBeUndefined();
+});
 
 test("a reply cut at the output cap keeps its own text and last real call's fill, never the runtime's failure notice", async () => {
   await using fixture = await sdkRoom({

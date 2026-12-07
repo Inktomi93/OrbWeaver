@@ -32,6 +32,7 @@ export const CHAT_BODY_KEY = {
   continueFinalMessage: "continue_final_message",
   addGenerationPrompt: "add_generation_prompt",
   chatTemplateKwargs: "chat_template_kwargs",
+  reasoningEffort: "reasoning_effort",
 } as const;
 
 /** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */
