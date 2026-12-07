@@ -16,6 +16,13 @@ const FLASH_IDS = ["deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vis
 /** `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends. */
 const TOP_P = { min: 0.01, max: 1 } as const;
 
+/** `stop` and `stop_sequences` at most 16 on chat and the Anthropic route; a 17th answers 400 for the whole list. */
+const MAX_STOP_SEQUENCES = 16;
+
+/** The shortest prompt a repeat was measured to hit the implicit cache on. Hits arrive in 128-token units, and a repeat of
+ *  a 256-token prompt hit nothing where a 258-token one hit 124. */
+const CACHE_MIN_TOKENS = 257;
+
 const TURNS = {
   midConversationSystem: true,
   historySystemRows: true,
@@ -23,6 +30,7 @@ const TURNS = {
   // running as under the fail-closed `strict` floor; only the fold placement changes.
   roleHandlingFloor: "merge",
   providerImplicitPromptCache: true,
+  cacheMinTokens: CACHE_MIN_TOKENS,
 } as const;
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const satisfies readonly PriceWeekday[];
@@ -144,9 +152,10 @@ export const deepseekRows = [
   //   • `json_schema` with `strict` is enforced in both thinking modes, though the docs list only `json_object`.
   //   • temperature is inert in thinking mode and top_p's effective value is mode- and model-dependent; the
   //     documented-deprecated penalties stay out of the set; `stop` holds up to 16 sequences.
+  //   • `json_object` is documented and `json_schema` is not, so the route states both carriers.
   //   • every error status the vendor's Error Codes page lists already maps in the shared classifier
   //     (`backends/http/error-classify.ts`); an unknown model answers 400, not 403, so
-  //     `forbiddenIsNotCredentialVerdict` stays unset. No cache cell states a minimum: the current pages state none.
+  //     `forbiddenIsNotCredentialVerdict` stays unset. The cache pages state no minimum, so `cacheMinTokens` is the measured one.
   {
     match: {
       provider: "deepseek",
@@ -163,7 +172,7 @@ export const deepseekRows = [
         parallelControl: false,
       },
       output: {
-        structured: ["schema"],
+        structured: ["schema", "json-object"],
       },
       turns: { ...TURNS, assistantPrefill: true },
       sampling: {
@@ -171,11 +180,12 @@ export const deepseekRows = [
         topP: TOP_P,
         stop: true,
       },
+      maxStopSequences: MAX_STOP_SEQUENCES,
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-05",
-      cite: 'api-docs.deepseek.com /api/create-chat-completion + /guides/tool_calls + /guides/kv_cache + /quick_start/error_codes and live probes 2026-11-16/17 and 2026-12-05 on deepseek-flash and deepseek-v4-pro: response_format json_schema strict enforced thinking on and off (an off-prompt schema answered {"zeta":1,"qux":true}); tool_choice none answers in prose (both modes); required and a named function force the call with thinking off, and a named function under thinking answers 200 with the model replying in text; two calls in one turn measured, parallel_tool_calls:false answers 200 and is ignored; system rows mid-history and trailing 200 on both models (the basis for roleHandlingFloor merge; a system row directly above a prefix continue row also continued 3/3); prefix continue works on /beta; server range errors state temperature [0, 2] and top_p (0, 1.0] verbatim; stop [\' 3\'] cut the reply at the sequence; assistant tool_calls+tool history answers 200 with a fresh call even in thinking mode with no replayed reasoning_content, and an inserted mid-history call+result pair is accepted and folded (measured 2026-11-17, outranking the two doc claims to the contrary); wrong key 401 on chat and /models, unknown model 400 invalid_request_error',
+      cite: 'api-docs.deepseek.com /api/create-chat-completion + /guides/tool_calls + /guides/kv_cache + /quick_start/error_codes and live probes 2026-11-16/17 and 2026-12-05 on deepseek-flash and deepseek-v4-pro: response_format json_schema strict enforced thinking on and off (an off-prompt schema answered {"zeta":1,"qux":true}); tool_choice none answers in prose (both modes); required and a named function force the call with thinking off, and a named function under thinking answers 200 with the model replying in text; two calls in one turn measured, parallel_tool_calls:false answers 200 and is ignored; system rows mid-history and trailing 200 on both models (the basis for roleHandlingFloor merge; a system row directly above a prefix continue row also continued 3/3); prefix continue works on /beta; server range errors state temperature [0, 2] and top_p (0, 1.0] verbatim; stop [\' 3\'] cut the reply at the sequence; assistant tool_calls+tool history answers 200 with a fresh call even in thinking mode with no replayed reasoning_content, and an inserted mid-history call+result pair is accepted and folded (measured 2026-11-17, outranking the two doc claims to the contrary); wrong key 401 on chat and /models, unknown model 400 invalid_request_error; live 2026-12-06: a 17-entry stop answers 400 "Stop string array too long: 17"; a repeat of an identical prompt hit nothing at 256 prompt tokens and below and hit 124 of 258, 128 of 276, 256 of 420 and 384 of 624, so cacheMinTokens is 257 (docs/law/deepseek-api-surface.md, Cache hit sizes)',
     },
   },
   // ROUTE: `/responses`. The vendor's `api_capabilities` declares only `anthropic_messages` and Vercel's catalog names
@@ -236,11 +246,23 @@ export const deepseekRows = [
         parallelControl: false,
       },
       turns: { ...TURNS, assistantPrefill: true },
+      // Samplers the route honours. `top_k` is accepted and ignored, so it stays out of the set. `output_config.format`
+      // is accepted and ignored too, so the route states no structured carrier (the empty set, not an absent one) and a
+      // schema turn is composed on the chat route. The service takes temperature up to 2, but `@ai-sdk/anthropic` clamps
+      // it to 1 (`maxTemperature ?? 1` in `prepareRequest`) and `createAnthropic` offers no option to raise it, so 1 is
+      // the most this wire sends.
+      sampling: {
+        temperature: { min: 0, max: 1 },
+        topP: TOP_P,
+        stop: true,
+      },
+      maxStopSequences: MAX_STOP_SEQUENCES,
+      output: { structured: [] },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-12-05",
-      cite: "/guides/anthropic_api + /api/create-message: forced and named tool non-thinking only, disable_parallel_tool_use ignored; live 2026-11-17: thinking+tool_use blocks interleave, omitted thinking blocks tolerated on replay (one sample), tool_choice any 400 under thinking with client tools; live 2026-12-05 (coordinator probe ds-probe4): a trailing assistant row is continued natively (200), deepseek-flash and deepseek-v4-pro answer by their own ids",
+      dated: "2026-12-06",
+      cite: "/guides/anthropic_api + /api/create-message: forced and named tool non-thinking only, disable_parallel_tool_use ignored; live 2026-11-17: thinking+tool_use blocks interleave, omitted thinking blocks tolerated on replay (one sample); live 2026-12-05 (coordinator probe ds-probe4): a trailing assistant row is continued natively (200), deepseek-flash and deepseek-v4-pro answer by their own ids; live 2026-12-06 on deepseek-flash (docs/law/deepseek-api-surface.md, Anthropic-compatible route): tool_choice any with thinking on and a client tool answers 200 and the model replies in text, with thinking off it forces the call; temperature 2 answers 200 and 2.5 answers 400 'valid range of temperature is [0, 2]' with thinking on and off; top_p 0 and 1.5 answer 400 'valid range of top_p is (0, 1.0]'; top_k 5 answers 200; stop_sequences 16 answers 200 and 17 answers 400 'Stop string array too long: 17'; an output_config.format json_schema answers 200 with plain text",
     },
   },
   // ROUTE: token logprobs on the OpenAI-shaped routes, thinking on or off. The Messages route has no such field.

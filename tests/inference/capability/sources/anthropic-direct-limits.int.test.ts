@@ -56,7 +56,7 @@ test.for(DIRECT_LIMITS)("%s states its published window, output ceiling and thin
   expect(resolved.reasoning).toMatchObject(reasoning);
 });
 
-test("Haiku 5.5 and Fable 5.2 take a slotted system row on the direct wire, and only Fable 5.2 a tail row", async () => {
+test("Haiku 5.5 and Fable 5.2 take a slotted system row on the direct wire and OpenRouter, and only Fable 5.2 a tail row", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
   const turnsOf = async (providerId: "anthropic" | "openrouter", model: string): Promise<readonly [boolean, boolean]> => {
     const turns = present(generation((await wireConnection(root, { task: "chat", providerId, model })).capability).turns);
@@ -64,7 +64,9 @@ test("Haiku 5.5 and Fable 5.2 take a slotted system row on the direct wire, and 
   };
   expect(await turnsOf("anthropic", "claude-haiku-5-5")).toEqual([true, false]);
   expect(await turnsOf("anthropic", "claude-fable-5-2")).toEqual([true, true]);
-  // Controls: unmeasured on OpenRouter, and Sonnet 4.6 400s any system row.
-  expect(await turnsOf("openrouter", "anthropic/claude-fable-5.2")).toEqual([false, false]);
+  // OpenRouter keeps the row in place upstream and obeys it the same way on both.
+  expect(await turnsOf("openrouter", "anthropic/claude-haiku-5.5")).toEqual([true, false]);
+  expect(await turnsOf("openrouter", "anthropic/claude-fable-5.2")).toEqual([true, true]);
+  // Control: Sonnet 4.6 400s any system row.
   expect(await turnsOf("anthropic", "claude-sonnet-4-6")).toEqual([false, false]);
 });

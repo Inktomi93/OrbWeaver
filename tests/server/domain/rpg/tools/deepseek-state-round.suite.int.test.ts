@@ -14,7 +14,7 @@ import { promises as dnsPromises } from "node:dns";
 import process from "node:process";
 import type { ConnectionApi } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
-import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
+import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_STATE_ROUND_FAILED_SUMMARY, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
 import { appendedBy, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -391,6 +391,59 @@ test("a cheap round cut by the output cap before any call flushes as failed, whi
   const after = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event).filter((event) => "outcome" in event);
   expect(after.length).toBeGreaterThan(flushed.length);
   expect(after.at(-1)).not.toMatchObject({ outcome: "failed" });
+});
+
+/** One round answer that carries a single call with its own arguments, streamed the way the vendor streams a tool call. */
+function deepseekCallWithArgs(name: string, args: Readonly<Record<string, unknown>>): CoreWireReply {
+  return () =>
+    coreSse([
+      coreFrame({
+        choices: [{ delta: { ["tool_calls"]: [{ index: 0, id: "call_0", type: "function", function: { name, arguments: JSON.stringify(args) } }] } }],
+      }),
+      terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 1200, completionTokens: 40 } }),
+    ]);
+}
+
+// The selective inventory audit is a second forced round: its cut by the output cap with no call must surface on the turn's
+// record like the primary round's does, while the calls the primary round did make still apply.
+test("an inventory audit cut by the output cap before any call records a failure beside the primary round's own writes", async () => {
+  const cutAudit = (): Response =>
+    coreSse([
+      coreFrame({ choices: [{ delta: { content: "" } }] }),
+      terminalSseLine({ finishReason: "length", usage: { promptTokens: 900, completionTokens: 2048 } }),
+    ]);
+  await using h = await deepseekRoom(
+    [
+      // Turn one stocks the pack, so the next beat that names the item earns the audit.
+      (): Response => coreProse("Corvin takes the rusted sword from the rack."),
+      deepseekCallWithArgs("update_inventory", { targetRef: "player", add: [{ name: "rusted sword" }] }),
+      // Turn two: the beat names the sword, the primary round answers without an inventory call, and the audit is cut.
+      (): Response => coreProse("Corvin raises the rusted sword against the rats."),
+      deepseekToolCallReply([SCENE_TOOL], null),
+      cutAudit,
+      // Control: the audit answers no_changes, which is a finished round.
+      (): Response => coreProse("Corvin lowers the rusted sword."),
+      deepseekToolCallReply([SCENE_TOOL], null),
+      deepseekToolCallReply([RPG_NO_CHANGES_TOOL], null),
+    ],
+    "tools",
+    false,
+  );
+  const params = turnParams(h);
+  await runTurn(h, params);
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("rusted sword");
+
+  const cut = await runTurn(h, params);
+  expect(cut).toHaveLength(3);
+  const [newest] = await h.root.services.rpg.listTurnToolCalls(params);
+  expect(newest?.failure).toContain(RPG_STATE_ROUND_FAILED_SUMMARY);
+  // The primary round's own write still landed.
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+
+  const finished = await runTurn(h, params);
+  expect(finished).toHaveLength(3);
+  const [afterFinished] = await h.root.services.rpg.listTurnToolCalls(params);
+  expect(afterFinished?.failure ?? null).toBeNull();
 });
 
 test("the round's real tool-call answer writes through the fold, and the next round dials with the written state in its prompt", async () => {

@@ -39,7 +39,16 @@ import { STATE_ROUND_WITHHELD } from "#src/domain/rpg/substrate/readonly-axis.ts
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";
-import { isCancelled, logCancelled, logExtractionOutcome, logToolCallLosses, logToolRoundUsage, roundFailure, safeJson } from "./round-log.ts";
+import {
+  isCancelled,
+  logCancelled,
+  logExtractionOutcome,
+  logToolCallLosses,
+  logToolRoundUsage,
+  roundFailure,
+  safeJson,
+  truncatedRoundFailure,
+} from "./round-log.ts";
 
 /** The structured state round's `responseFormat.name`, and the vehicle name its logs and trace carry. */
 const STATE_CHANGES_SCHEMA_NAME = "rpg_state_changes";
@@ -100,6 +109,13 @@ function needsInventoryAudit(baseState: RpgSnapshotState, transcript: readonly R
   );
 }
 
+/** What the selective inventory pass came back with: its calls, and the failure of a pass the output cap cut before any call.
+ *  A provider throw costs only the audit and carries no failure; a cut is the same silent no-writes fold the primary round refuses. */
+interface InventoryAudit {
+  readonly calls: readonly RpgToolCall[];
+  readonly failure: Error | null;
+}
+
 /** Run the selective inventory pass without making the primary round own a second provider-error branch. */
 async function runInventoryAudit(args: {
   readonly deps: RpgRoundsDeps;
@@ -107,7 +123,7 @@ async function runInventoryAudit(args: {
   readonly prose: ProseOverrides;
   readonly tools: ForcedToolRoundInput["tools"];
   readonly turnId: ChatTurnId;
-}): Promise<readonly RpgToolCall[]> {
+}): Promise<InventoryAudit> {
   const { chatId, connection } = args.round;
   try {
     const audit = await args.deps.executor.runChatTurn(
@@ -116,17 +132,26 @@ async function runInventoryAudit(args: {
     logToolRoundUsage({ logger: args.deps.logger, chatId, api: connection.api, pass: "inventory-audit", result: audit });
     const calls = audit.toolCalls ?? [];
     args.deps.trace?.({ phase: "tool", chatId, turnId: args.turnId, vehicle: "cheap inventory audit", calls: recordToolCalls(calls) });
-    return calls;
+    const failure = truncatedRoundFailure({
+      logger: args.deps.logger,
+      chatId,
+      model: connection.model,
+      api: connection.api,
+      pass: "inventory-audit",
+      result: audit,
+    });
+    return { calls, failure };
   } catch (err) {
     if (err instanceof GenerationObservationPersistenceError) {
       throw err;
     }
     args.deps.logger.warn({ event: "rpg.inventory-audit.failed", chatId, model: connection.model, api: connection.api, err }, "rpg inventory audit failed");
-    return [];
+    return { calls: [], failure: null };
   }
 }
 
-/** The round's calls plus the selective inventory pass's, when {@link needsInventoryAudit} says the beat earned one. */
+/** The round's calls plus the selective inventory pass's, when {@link needsInventoryAudit} says the beat earned one. The
+ *  calls the primary round made stay applied beside a cut audit's `failure`, which the caller carries onto the round's delta. */
 export async function withInventoryAudit(args: {
   readonly deps: RpgRoundsDeps;
   readonly round: ForcedToolRoundInput;
@@ -136,12 +161,13 @@ export async function withInventoryAudit(args: {
   readonly baseState: RpgSnapshotState;
   readonly transcript: readonly RpgTurnTranscriptMessage[];
   readonly calls: readonly RpgToolCall[];
-}): Promise<readonly RpgToolCall[]> {
+}): Promise<InventoryAudit> {
   if (!needsInventoryAudit(args.baseState, args.transcript, args.calls)) {
-    return args.calls;
+    return { calls: args.calls, failure: null };
   }
   const tools = args.wireTools.filter((tool) => tool.name === "update_inventory" || tool.name === RPG_NO_CHANGES_TOOL);
-  return [...args.calls, ...(await runInventoryAudit({ deps: args.deps, round: args.round, prose: args.prose, tools, turnId: args.turnId }))];
+  const audit = await runInventoryAudit({ deps: args.deps, round: args.round, prose: args.prose, tools, turnId: args.turnId });
+  return { calls: [...args.calls, ...audit.calls], failure: audit.failure };
 }
 
 /** The dedicated round's shared tail, whichever vehicle carried the calls: fold them → an RpgExtraction → the

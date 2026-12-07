@@ -64,9 +64,9 @@ The list names only the two current ids. D:13 matches all six, and D:14 gives th
 
 | Route | Vendor | Ours |
 | - | - | - |
-| Chat, Chat beta | `json_object` (DOCS) and `json_schema` strict enforced in both thinking modes (surface doc PROBE) | `["schema"]` MATCH, D:144; `json-object` MISSING |
+| Chat, Chat beta | `json_object` (DOCS) and `json_schema` strict enforced in both thinking modes (surface doc PROBE) | `["schema", "json-object"]` MATCH, D:175 |
 | Responses | `text.format` `json_schema` with the strict grammar in the surface doc (DOCS, PROBE) | MATCH, D:183-184 |
-| Anthropic | `output_config` takes `effort` only (DOCS); an `output_config.format` schema answers `200` with plain text, ignored (PROBE) | MISSING: no structured cell; the only enforcing carrier here is a forced tool with thinking off |
+| Anthropic | `output_config` takes `effort` only (DOCS); an `output_config.format` schema answers `200` with plain text, ignored (surface doc PROBE) | MATCH, D:260: the route states the empty set, so a schema turn composes on the chat route, which is first in row order; the only enforcing carrier here is a forced tool with thinking off |
 
 ## Thinking
 
@@ -82,7 +82,7 @@ All PROBE on `deepseek-flash` unless tagged.
 
 | Combination | Chat | Responses | Anthropic | Ours |
 | - | - | - | - | - |
-| Forced tool + thinking | `200`, forced choice ignored, text reply | `400` | `200`, `any` ignored, text reply | MATCH: `forcedToolNeedsReasoningOff` on every route |
+| Forced tool + thinking | `200`, forced choice ignored, text reply | `400` | `200`, `any` ignored, text reply (surface doc PROBE) | MATCH: `forcedToolNeedsReasoningOff` on every route |
 | Structured + thinking | `json_schema` enforced at `low` | enforced at `low` | no schema carrier | MATCH |
 | Structured + tools, auto | `200`; the model answered schema JSON (thinking off and `low`); `json_object` beside tools also `200` | `200`; at effort `none` the model called a tool and answered text, cut at the cap; at `low` it answered schema JSON | no schema carrier | MATCH |
 | Structured + forced tool | `200`; the forced call wins over the schema (thinking off) | `200`; the forced call wins (effort `none`) | not applicable | MATCH: no refusal to state |
@@ -104,21 +104,21 @@ All PROBE on `deepseek-flash` unless tagged.
 
 | Route | Vendor | Ours |
 | - | - | - |
-| Chat, Chat beta | `temperature` `[0, 2]`, inert under thinking; `top_p` `(0, 1]`, clamped per model and mode; penalties inert under thinking; `stop` at most `16` (PROBE: `17` answers `400` "Stop string array too long: 17") | ranges MATCH, D:147-151; `maxStopSequences` MISSING, so a 17th stop rides and the turn answers `400` |
+| Chat, Chat beta | `temperature` `[0, 2]`, inert under thinking; `top_p` `(0, 1]`, clamped per model and mode; penalties inert under thinking; `stop` at most `16` (PROBE: `17` answers `400` "Stop string array too long: 17") | MATCH, D:178-183: the ranges, and `maxStopSequences` `16`, so the funnel keeps the first 16 and names the rest |
 | Responses | as chat; `stop` silently ignored (surface doc PROBE) | MATCH, D:187-191 |
-| Anthropic | `temperature` `[0, 2]` honoured with thinking off (DOCS; PROBE: `2.5` answers `400`); `top_p` per model; `top_k` ignored; `stop_sequences` at most `16` (PROBE: `17` answers `400`) | MISSING: no sampling cell, so FLOOR drops every sampler; `maxStopSequences` MISSING |
+| Anthropic | `temperature` `[0, 2]` with thinking off and on (surface doc PROBE: `2.5` answers `400`); `top_p` `(0, 1]`; `top_k` accepted and ignored; `stop_sequences` at most `16` (PROBE: `17` answers `400`) | MATCH, D:254-259, with one narrowing: `temperature` is stated as `[0, 1]`, because `@ai-sdk/anthropic` clamps it to 1 and `createAnthropic` has no option to raise that. `top_k` is absent, so the funnel drops it by name |
 
 ## Caching
 
 | Route | Vendor | Ours |
 | - | - | - |
-| every route | automatic, account-wide, no request knob; hits counted in `128`-token blocks (PROBE: `cached_tokens` `128` of `354`); no minimum or TTL stated (DOCS \[/guides/kv_cache]) | `providerImplicitPromptCache` MATCH, D:25; `cacheMinTokens` MISSING, so the floor `4,096` applies |
+| every route | automatic, account-wide, no request knob; no minimum, unit or TTL stated (DOCS \[/guides/kv_cache]). A repeat of an identical prompt hit nothing at `256` prompt tokens and below, then `124` of `258`, `128` of `276`, `256` of `420` and `384` of `624` (surface doc PROBE) | `providerImplicitPromptCache` MATCH, D:32; `cacheMinTokens` `257` MATCH, D:24: the shortest prompt measured to hit is `258` |
 
 ## Request fields that answer 400
 
 | Field | Where | Ours |
 | - | - | - |
-| `stop` or `stop_sequences` past `16` | chat, Anthropic (PROBE) | sent: no ceiling stated |
+| `stop` or `stop_sequences` past `16` | chat, Anthropic (PROBE) | clipped to 16 with one named warning, D:183 and D:259 |
 | `temperature` outside `[0, 2]`, `top_p` of `0` | chat, Responses, Anthropic (PROBE) | clamped, D:147-149 and D:17 |
 | `prefix: true` on the plain base | chat (surface doc PROBE) | never sent: the route feature is `uncarried` |
 | `required` or named `tool_choice` under thinking | Responses (surface doc PROBE) | dropped by `forcedToolNeedsReasoningOff` |

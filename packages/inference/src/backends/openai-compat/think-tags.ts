@@ -10,7 +10,7 @@
 // parts, and it solves the chunk-boundary problem ours never did (a tag arriving split across two SSE
 // chunks). It is a pure `LanguageModelMiddleware` applied through `wrapLanguageModel` — both are pure
 // middleware over the V4 parts, and neither pulls in `streamText`, the agent loop, the UI stream or the tool
-// executor (`ai@7.0.148`: the middleware declares `specificationVersion: "v4"` and implements only
+// executor (`ai@7.0.189`: the middleware declares `specificationVersion: "v4"` and implements only
 // `wrapGenerate` and `wrapStream`).
 //
 // WHEN IT APPLIES, and the two fences are both real:
@@ -19,7 +19,7 @@
 //     model that emits BOTH would double-count the trace.
 //   • the preset's tag pair must be SPLITTABLE: a matched XML `<X>`/`</X>` (the middleware builds the pair
 //     from the bare name), or any other pair taken verbatim as `{ opening, closing }`, such as a user's
-//     `[thinking]`/`[/thinking]` or a mismatched `<think>`/`</reasoning>` (`ai@7.0.148` declares `tagName` as
+//     `[thinking]`/`[/thinking]` or a mismatched `<think>`/`</reasoning>` (`ai@7.0.189` declares `tagName` as
 //     either form). Only a pair with an empty side, or two identical delimiters, yields no middleware; that pair
 //     falls to the post-hoc split, which still serves every case.
 // The preset stays the user control either way (`reasoningParse.autoParse` gates both halves).

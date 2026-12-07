@@ -1,5 +1,5 @@
 // The Google GenerateContent stream's PART vocabulary, read off the raw chunks beside the SDK's transform. The SDK's
-// `content.parts` cascade (`@ai-sdk/google@4.0.102` dist, `doStream`'s part loop) has no final `else`: a part
+// `content.parts` cascade (`@ai-sdk/google@4.0.133` dist, `doStream`'s part loop) has no final `else`: a part
 // carrying a key it does not model is skipped with no error and no stream part, so a vendor that starts
 // streaming a new content kind would lose it in silence. A part that carries none of the modelled keys is therefore
 // WITNESSED (decision 18): the turn goes on with an `unmodelled_wire_field` warning naming the keys, and is refused only

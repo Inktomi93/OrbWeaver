@@ -263,6 +263,9 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
 - Context caching is automatic, account-wide, no request knob; hits arrive in
   `usage.prompt_cache_hit_tokens` / `prompt_tokens_details.cached_tokens`. On `/responses` hits land in
   `usage.input_tokens_details.cached_tokens`. Docs \[/guides/kv_cache], Probe.
+- The cache page states no minimum prompt length and no unit. Probe: a repeat of an identical prompt hit nothing at 256
+  prompt tokens and below, and hit 124 of 258, 126 of 260, 128 of 276, 256 of 420 and 384 of 624. The uncached tail was never
+  under 134 tokens, and the cached share was 124, 126, 128, 256 or 384. See "Cache hit sizes" below.
 - `user_id` (chat `user_id`, `/responses` `user`): at most 512 bytes, `[a-zA-Z0-9_-]`; a concurrency-isolation
   key. Docs \[/quick_start/rate_limit]
 - `logprobs` and `top_logprobs` (0 to 20) ride chat, FIM and `/responses`. Docs \[/api/create-chat-completion, /api/create-completion, /api/create-response]
@@ -364,6 +367,64 @@ The same key serves `POST /anthropic/v1/messages`. Docs \[/api/create-message, /
 - Each model row's `system_prompt_update` capability states whether mid-history `system` rows update the prompt. Docs.
 
 - A trailing assistant row is continued natively (200). Probe.
+
+- `temperature` takes `[0, 2]` with thinking off and on (`2` answers 200, `2.5` answers 400 "the valid range of
+  temperature is \[0, 2]"); `top_p` takes `(0, 1.0]` (`0` and `1.5` answer 400); `top_k` answers 200 and has no effect;
+  `stop_sequences` holds 16 and a 17th answers 400 "Stop string array too long: 17". Probe.
+
+- `output_config.format` with a `json_schema` answers 200 with plain text: the route enforces no schema. Probe.
+
+- `tool_choice` `any` with a client tool forces the call with thinking off, and with thinking on answers 200 and the
+  model replies in text. Docs say 400 there. Probe.
+
+## Cache hit sizes
+
+`deepseek-flash`, chat route, `thinking: {"type": "disabled"}`, `max_tokens` 4, a user row of the numbered words and
+`Reply with the word ok.`. Each prompt is unique to its run, sent once to write and then repeated at 6 or 10 seconds.
+The capture holds the prompt token count and the cache hit count of each repeat.
+
+```jsonl
+{"probe":"cache-units","model":"deepseek-flash","route":"/v1/chat/completions"}
+{"promptTokens":104,"repeatHits":[0]}
+{"promptTokens":140,"repeatHits":[0,0,0]}
+{"promptTokens":220,"repeatHits":[0,0,0]}
+{"promptTokens":224,"repeatHits":[0]}
+{"promptTokens":256,"repeatHits":[0,0]}
+{"promptTokens":258,"repeatHits":[124,124]}
+{"promptTokens":260,"repeatHits":[126,126]}
+{"promptTokens":276,"repeatHits":[128,128]}
+{"promptTokens":300,"repeatHits":[128,128,128]}
+{"promptTokens":304,"repeatHits":[128]}
+{"promptTokens":420,"repeatHits":[256,256,256]}
+{"promptTokens":624,"repeatHits":[384]}
+```
+
+## Messages route samplers and structured output
+
+`deepseek-flash`, `POST /anthropic/v1/messages`, `max_tokens` 200 (2000 with thinking on), the user row
+`Reply with the word ok.` unless the case names another. The capture holds the case, the status and the first words of
+the error or the content block types.
+
+```jsonl
+{"case":"temperature 1.5, thinking off","status":200,"reply":"text"}
+{"case":"temperature 2, thinking off","status":200,"reply":"text"}
+{"case":"temperature 2.5, thinking off","status":400,"error":"Invalid temperature value, the valid range of temperature is [0, 2]"}
+{"case":"temperature 1, thinking on","status":200,"reply":"thinking, text"}
+{"case":"temperature 2.5, thinking on","status":400,"error":"Invalid temperature value, the valid range of temperature is [0, 2]"}
+{"case":"top_p 0.5","status":200,"reply":"text"}
+{"case":"top_p 0","status":400,"error":"Invalid top_p value, the valid range of top_p is (0, 1.0]"}
+{"case":"top_p 1.5","status":400,"error":"Invalid top_p value, the valid range of top_p is (0, 1.0]"}
+{"case":"top_k 5","status":200,"reply":"text"}
+{"case":"top_k 0","status":200,"reply":"text"}
+{"case":"stop_sequences, 16 entries","status":200,"reply":"text"}
+{"case":"stop_sequences, 17 entries","status":400,"error":"Stop string array too long: 17"}
+{"case":"output_config.format json_schema, thinking off","status":200,"reply":"text, prose that ignores the schema"}
+{"case":"tool_choice any, a weather tool, a weather prompt, thinking on","status":200,"reply":"thinking, tool_use"}
+{"case":"tool_choice any, a weather tool, a weather prompt, thinking off","status":200,"reply":"tool_use"}
+{"case":"tool_choice any, a weather tool, the ok prompt, thinking on","status":200,"reply":"thinking, text"}
+{"case":"tool_choice any, a weather tool, the ok prompt, thinking off","status":200,"reply":"tool_use"}
+{"case":"tool_choice none, a weather tool, a weather prompt, thinking off","status":200,"reply":"text"}
+```
 
 ## Endpoints not modelled
 

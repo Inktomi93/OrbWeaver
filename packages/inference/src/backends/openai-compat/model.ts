@@ -8,11 +8,11 @@
 //
 // FORBIDDEN: a factory `name` other than the connection's exact registry id. It is not a label — the SDK
 // derives `provider` as `${name}.${modelType}` (`getCommonModelConfig`) and reads `providerOptionsName` off
-// `provider.split(".")[0].trim()` (`@ai-sdk/openai-compatible@3.0.75`), and files `providerMetadata` under
+// `provider.split(".")[0].trim()` (`@ai-sdk/openai-compatible@3.0.100`), and files `providerMetadata` under
 // whichever key that resolves to. A shared literal or a pretty name silently orphans the bag our result
 // mapper reads (`drain.providerMetadata?.[ctx.providerMetadataKey]`, `v4/result.ts`, whose key each runner
 // derives from `providerOptionsKey`), and the same footgun exists on the anthropic wire (`getProviderOptionsName`,
-// `@ai-sdk/anthropic@4.0.85`).
+// `@ai-sdk/anthropic@4.0.115`).
 
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -102,7 +102,7 @@ export function taskPostFetch(call: ModelCall): typeof fetch {
 /** The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK
  *  accepts BOTH the raw name and its camel form, but pushes a `deprecated` warning on EVERY call when the
  *  raw form differs and is the one present (`warnIfDeprecatedProviderOptionsKey`,
- *  `@ai-sdk/openai-compatible@3.0.75`) — and our provider ids are hyphenated (`custom-openai`, `lm-studio`). The camel form is
+ *  `@ai-sdk/openai-compatible@3.0.100`) — and our provider ids are hyphenated (`custom-openai`, `lm-studio`). The camel form is
  *  the non-deprecated spelling, so it is the only one we write. */
 function providerOptionsKey(providerId: ProviderId): string {
   return providerId.replace(/[_-]([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
@@ -179,7 +179,7 @@ function compatibleProvider(call: ModelCall, headers: Record<string, string>, in
     supportsStructuredOutputs: true,
     // Structured tool results ride as parts instead of being JSON-stringified into `content` (the
     // `supportsMultiPartToolContent` flag of `convertToOpenAICompatibleChatMessages`, default `false`,
-    // `@ai-sdk/openai-compatible@3.0.75`). Inert for our history today — `v4/prompt.ts`'s tool-result arm
+    // `@ai-sdk/openai-compatible@3.0.100`). Inert for our history today — `v4/prompt.ts`'s tool-result arm
     // emits only `text`/`error-text` tool outputs, so the `content` arm this gates is unreachable — and correct
     // the moment a `content` output exists, since a stringified array is not what a multi-part-tolerant
     // endpoint should receive.
@@ -304,9 +304,9 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *  factory off the server process's `OPENAI_API_KEY` fallback. Per-call like every other factory here.
  *
  *  `reasoningEffort` closes one SDK gap at the body seam: the responses converter gates its whole
- *  `reasoning` arm on its OWN catalog (`getOpenAILanguageModelCapabilities` — o-series/gpt-5 regexes),
+ *  `reasoning` arm on its OWN catalog (`getOpenAILanguageModelCapabilities`, over the SDK's model catalog),
  *  so for every off-catalog id on this wire an options-level `reasoning` is silently DROPPED from the
- *  body (in 4.0.99's dist, `isReasoningModel &&` gates the arm). The shapeBody hook rides the
+ *  body (in 4.0.130's dist, `isReasoningModel &&` gates the arm, and `forceReasoning` is the SDK's own switch for it). The shapeBody hook rides the
  *  field the SDK should have written — only when the SDK's own body carries no `reasoning` arm, so a
  *  catalog model that spelled its own is never touched, and the capture sees the final bytes.
  *

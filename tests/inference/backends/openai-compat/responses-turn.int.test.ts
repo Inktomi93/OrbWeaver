@@ -505,7 +505,7 @@ test("the turn's capability and sampling receipts reach the root log with the fu
 });
 
 // A frame type the route's table does not name is WITNESSED, never the SDK's silent drop and never a failed turn that
-// still has content. `@ai-sdk/openai@4.0.99`'s chunk union has a catch-all arm that turns every unknown frame into an
+// still has content. `@ai-sdk/openai@4.0.130`'s chunk union has a catch-all arm that turns every unknown frame into an
 // `unknown_chunk` it drops, so the raw-chunk tap is what names it: the turn completes with an `unmodelled_wire_field`
 // warning, and is refused only when it ended with no content.
 const UNKNOWN_FRAME_TYPE = "response.future_content_kind.delta";

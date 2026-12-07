@@ -1,6 +1,6 @@
 // @subject packages/inference/src/backends/google/frames.ts
 // The Google GenerateContent stream's part vocabulary is read at the raw seam. The installed SDK's part cascade
-// (`@ai-sdk/google@4.0.102`, `doStream`) ends without an `else`: a candidate part carrying none of the keys it models is
+// (`@ai-sdk/google@4.0.133`, `doStream`) ends without an `else`: a candidate part carrying none of the keys it models is
 // stripped by the chunk schema and skipped by the transform. A vendor that starts streaming a new content kind is
 // WITNESSED instead of lost in silence: the turn completes with an `unmodelled_wire_field` warning naming the part's
 // keys and the route, and is refused only when it ended with no content.

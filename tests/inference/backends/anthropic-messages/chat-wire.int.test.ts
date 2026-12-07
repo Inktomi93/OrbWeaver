@@ -546,6 +546,25 @@ test("a turn-scoped system cue after a user row reaches the wire with clear_at u
   expect(sent.headers["anthropic-beta"]).toContain("mid-conversation-system-clear-at");
 });
 
+test("a turn-scoped system cue reaches the wire with clear_at on the models whose direct row was measured to clear it", async () => {
+  for (const model of ["claude-haiku-5-5", "claude-fable-5-2"]) {
+    const { sent, turn } = await drive({
+      model,
+      reply: textReply,
+      history: [
+        { role: "user", content: [{ type: "text", text: "Where to?" }] },
+        { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
+      ],
+    });
+    expect(sent.body["messages"], model).toMatchObject([{ role: "user" }, { role: "system", ["clear_at"]: "next_user_message" }]);
+    expect(sent.headers["anthropic-beta"], model).toContain("mid-conversation-system-clear-at");
+    expect(
+      turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.dynamicContextDemoted),
+      model,
+    ).toEqual([]);
+  }
+});
+
 test("the per-turn system half stays in system[] beside the cached static block, on a model with mid-conversation system rows and one without", async () => {
   for (const model of ["claude-opus-5", "claude-haiku-4-5"]) {
     const { sent } = await drive({ model, reply: textReply, systemPrompt: { static: "STATIC", dynamic: "DYNAMIC" } });

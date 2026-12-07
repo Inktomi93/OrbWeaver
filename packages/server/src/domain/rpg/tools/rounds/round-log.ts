@@ -238,7 +238,7 @@ export function truncatedRoundFailure(args: {
   readonly chatId: ChatId;
   readonly model: string;
   readonly api: ChatApi | null;
-  readonly pass: "primary" | "resync";
+  readonly pass: "primary" | "resync" | "inventory-audit";
   readonly result: ChatResult;
 }): Error | null {
   const { result } = args;
