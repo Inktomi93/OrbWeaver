@@ -16,8 +16,8 @@
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
-import type { PromptCacheTtl, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
+import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import { DEFAULT_ATTACHMENT_QUALITY, PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
@@ -145,8 +145,6 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
 
 /** The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching). */
 const EXPLICIT_BREAKPOINT = { mode: "explicit" } as const;
-/** The long lifetime's write axis: a `12h` breakpoint's writes bill at the price's long-write rate. */
-const LONG_WRITE_TTL = "1h" satisfies PromptCacheTtl;
 
 /** One `/responses` turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
 interface ResponsesTurnPlan {
@@ -399,7 +397,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
-    cacheWriteTtl: breakpointKeepsLong(promptCache) ? LONG_WRITE_TTL : composed.cache.prefix.ttl,
+    // A `12h` breakpoint's writes bill at the price's long-write rate.
+    cacheWriteTtl: breakpointKeepsLong(promptCache) ? PROMPT_CACHE_LONG_TTL : composed.cache.prefix.ttl,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,
     // What the built options carried — what was asked, read off the body that went out, never recomputed.

@@ -108,9 +108,13 @@ function vendorRefusesRetry(headers: Readonly<Record<string, string>> | undefine
   return value?.trim().toLowerCase() === SHOULD_RETRY_REFUSED;
 }
 
+/** OpenAI's billing `error.type` (`docs/law/openai-api-surface.md`, Errors and rate limits). A quota body names it with
+ *  the code of the same spelling or with no code at all, so the type alone marks the refusal. */
+const OPENAI_QUOTA_TYPE = "insufficient_quota";
 /** OpenAI's 429 `error.code`s for credit, spend and usage limits (`docs/law/openai-api-surface.md`, Errors and rate
  *  limits). They share the status with `rate_limit_exceeded` and `slow_down`, which stay retryable. */
 const OPENAI_SPEND_CODES = [
+  OPENAI_QUOTA_TYPE,
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
@@ -121,12 +125,15 @@ const OPENAI_SPEND_CODES = [
 /** Anthropic's 429 `error.details.error_code`s for a spend cap (`docs/law/anthropic-api-surface-replies.md`). Its ramp
  *  limit shares the status and honors `retry-after`, so it stays retryable. */
 const ANTHROPIC_SPEND_CODES = ["enforced_spend_limit_reached", "contract_spend_limit_reached"] as const;
-const openAiSpendBodySchema = z.looseObject({ error: z.looseObject({ code: z.enum(OPENAI_SPEND_CODES) }) });
+const openAiSpendBodySchema = z.looseObject({
+  error: z.union([z.looseObject({ code: z.enum(OPENAI_SPEND_CODES) }), z.looseObject({ type: z.literal(OPENAI_QUOTA_TYPE) })]),
+});
 const anthropicSpendBodySchema = z.looseObject({
   error: z.looseObject({ details: z.looseObject({ ["error_code"]: z.enum(ANTHROPIC_SPEND_CODES) }) }),
 });
 
-/** Whether a parsed 429 body names a billing or spend-cap code, in OpenAI's or Anthropic's shape. */
+/** Whether a parsed 429 body names a billing or spend-cap code, or OpenAI's billing type, in OpenAI's or Anthropic's
+ *  shape. */
 function namesSpendCap(body: unknown): boolean {
   return openAiSpendBodySchema.safeParse(body).success || anthropicSpendBodySchema.safeParse(body).success;
 }

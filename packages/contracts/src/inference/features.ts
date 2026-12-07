@@ -503,6 +503,10 @@ export const apiFeaturesSchema = z
      *  `effort.supported_levels` names `max` and the field accepts it). Absent ⇒ the V4 mapping holds and our
      *  `max` rides as the wire's `xhigh`. */
     effortMaxLiteral: z.boolean().optional(),
+    /** The service tier word this server reports when its standard price applies (OpenAI's `default`). A curated price
+     *  is that tier's, so a turn served on another tier warns that its cost is recorded at the standard rate. Absent ⇒
+     *  the server bills the tier it was asked for at a price it reports or prices itself, and no tier warns. */
+    serviceTierStandard: z.string().min(1).optional(),
     /** The key a sampler rides under on this server, where it differs from `DEFAULT_SAMPLER_KEYS` (llama.cpp
      *  reads `repeat_penalty`; KoboldCpp reads `typical`, `nsigma`, `rep_pen_range`, and on its OpenAI route
      *  only `mirostat_mode`). Folds key by key. */

@@ -8,18 +8,22 @@ import type { Resolved } from "#contract";
 
 /** The OpenAI body and reply key, also read by the raw-chunk tap. */
 export const SERVICE_TIER_KEY = "service_tier";
-/** The tier a reply reports when the standard price applies (`docs/law/openai-api-surface.md`, Service tiers). */
-const STANDARD_TIER = "default";
 /** A request tier that asks for the project's setting, which is `default` unless the project changed it. A reply then
  *  states the tier that served it. */
 const PROJECT_TIER = "auto";
 
-/** The warning for a turn priced at the standard rate while another tier served it, or none. The reply's reported
- *  tier is the truth; with no report, the tier the connection's merged `extras` asked for stands in. */
+/** The warning for a turn priced at the standard rate while another tier served it, or none. Only a route that states
+ *  its standard tier (`features.serviceTierStandard`) prices one tier; a router bills and reports the tier it was asked
+ *  for. The reply's reported tier is the truth; with no report, the tier the connection's merged `extras` asked for
+ *  stands in. */
 export function servicePricedStandard(reported: string | undefined, connection: Pick<Resolved, "extras" | "features" | "route">): readonly ResolvedWarning[] {
+  const standard = connection.features.serviceTierStandard;
+  if (standard === undefined) {
+    return [];
+  }
   const asked = connection.features.mergesExtras ? connection.extras?.[SERVICE_TIER_KEY] : undefined;
   const tier = reported ?? (typeof asked === "string" && asked !== PROJECT_TIER ? asked : undefined);
-  if (tier === undefined || tier === STANDARD_TIER) {
+  if (tier === undefined || tier === standard) {
     return [];
   }
   return [

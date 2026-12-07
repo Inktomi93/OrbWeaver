@@ -160,7 +160,7 @@ const OPENAI_ROUTES = [
 const ANTHROPIC_ROW = { providerId: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", stop: "end_turn" } as const;
 
 /** OpenAI's error body (`docs/law/openai-api-surface.md`, Errors and rate limits). */
-function openAiRefusal(code: string, type: string): () => Response {
+function openAiRefusal(code: string | null, type: string): () => Response {
   return () => Response.json({ error: { message: "refused", type, param: null, code } }, { status: STATUS_RATE_LIMITED });
 }
 
@@ -179,16 +179,23 @@ const OPENAI_BILLING_CASES = [
   "organization_usage_limit_exceeded",
   "usage_limit_exceeded",
 ].flatMap((code) => OPENAI_ROUTES.map((row) => ({ ...row, code, refusal: openAiRefusal(code, "insufficient_quota") })));
+// The long-standing quota body names the billing type, with the code of the same spelling or none.
+const OPENAI_QUOTA_TYPE_CASES = (["insufficient_quota", null] as const).flatMap((code) =>
+  OPENAI_ROUTES.map((row) => ({ ...row, code: `type insufficient_quota, code ${String(code)}`, refusal: openAiRefusal(code, "insufficient_quota") })),
+);
 const ANTHROPIC_BILLING_CASES = ["enforced_spend_limit_reached", "contract_spend_limit_reached"].map((code) => ({
   ...ANTHROPIC_ROW,
   code,
   refusal: anthropicRefusal(STATUS_RATE_LIMITED, code),
 }));
 
-test.for([...OPENAI_BILLING_CASES, ...ANTHROPIC_BILLING_CASES])("a $providerId $api 429 naming $code fails the turn once as billing", async (row) => {
-  const { error, sent } = await driveRefusedChat(row, { providerId: row.providerId, refusal: row.refusal });
-  expect({ kind: error?.kind, retryable: error?.retryable, sent: sent.length }).toEqual({ kind: "billing", retryable: false, sent: 1 });
-});
+test.for([...OPENAI_BILLING_CASES, ...OPENAI_QUOTA_TYPE_CASES, ...ANTHROPIC_BILLING_CASES])(
+  "a $providerId $api 429 naming $code fails the turn once as billing",
+  async (row) => {
+    const { error, sent } = await driveRefusedChat(row, { providerId: row.providerId, refusal: row.refusal });
+    expect({ kind: error?.kind, retryable: error?.retryable, sent: sent.length }).toEqual({ kind: "billing", retryable: false, sent: 1 });
+  },
+);
 
 // The temporary 429 codes keep retrying: the positive control for the billing cases above.
 test.for(

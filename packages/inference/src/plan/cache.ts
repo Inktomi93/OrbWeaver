@@ -2,7 +2,7 @@
 // spelling and the cache upstream are the model's facts on this route (`turns.promptCacheFormat`,
 // `turns.cacheUpstream`), never read off the wire or a model name.
 import type { CachePolicy, CachePolicyContext, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
-import { clampRoleHandling, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
+import { clampRoleHandling, PROMPT_CACHE_LONG_TTL, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
@@ -76,16 +76,13 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
   return ttl ?? null;
 }
 
-/** The long lifetime choice; a route that states a long retention reads it as the ask for that retention. */
-const LONG_TTL = "1h" satisfies PromptCacheSettings["ttl"];
-
 /** The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the
  *  long lifetime and the route states one, else its standard retention. */
 function implicitRetentionSeconds(settings: PromptCacheSettings, facts: GenerationCapability["turns"]): number | null {
   if (facts?.providerImplicitPromptCache !== true) {
     return null;
   }
-  const long = settings.ttl === LONG_TTL ? facts.longCacheRetentionSeconds : undefined;
+  const long = settings.ttl === PROMPT_CACHE_LONG_TTL ? facts.longCacheRetentionSeconds : undefined;
   return long ?? facts.cacheRetentionSeconds ?? null;
 }
 

@@ -33,6 +33,7 @@ import { modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import type { PromptCacheTtl } from "./prompt-cache.ts";
+import { PROMPT_CACHE_LONG_TTL } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { RouteKey } from "./route-key.ts";
 import { routeKeySchema } from "./route-key.ts";
@@ -235,12 +236,10 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
   return total;
 }
 
-const ONE_HOUR_RETENTION = "1h" satisfies PromptCacheTtl;
-
 // The rate the call's cache writes pay, or why the price cannot say. A one-hour write needs the one-hour rate: billing
 // it at the default rate would under-report a vendor that charges more for the longer retention.
 function cacheWriteRateOf(usage: PricedUsage, rates: PriceRates): number | UnpricedReason {
-  if (usage.cacheWriteTtl === ONE_HOUR_RETENTION) {
+  if (usage.cacheWriteTtl === PROMPT_CACHE_LONG_TTL) {
     return rates.cacheWrite1hPerMTok ?? "cache-write-1h-rate-missing";
   }
   return rates.cacheWritePerMTok ?? "cache-write-rate-missing";

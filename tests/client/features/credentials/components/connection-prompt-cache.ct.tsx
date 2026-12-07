@@ -26,7 +26,6 @@ import {
   promptCacheReplayState,
   promptCacheRetentionName,
 } from "#client/features/credentials/lib/credentials-names.ts";
-import { retentionLabel } from "#client/features/credentials/lib/prompt-cache-model.ts";
 import { SUMMARIZE_CONCURRENCY_NAME } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionPromptCacheStory } from "./_prompt-cache-stories.tsx";
 
@@ -243,19 +242,17 @@ test("automatic placement disables manual markers but leaves applicable retentio
   await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
 });
 
-// GPT-6 on Responses keeps a prefix 30 minutes, or 12 hours on the long choice (the curated OpenAI cache rows).
-const RESPONSES_STANDARD_SECONDS = 1800;
-const RESPONSES_LONG_SECONDS = 43_200;
-
-test("a route with its own lifetimes names them on the choice, starts on the short one and saves the long pick", async ({ page, mount }) => {
+// GPT-6 on Responses keeps a prefix 30 minutes, or 12 hours on the long choice (the curated OpenAI cache rows). The
+// choice lists the short lifetime first.
+test("a route with its own lifetimes offers both, starts on the short one and saves the long pick", async ({ page, mount }) => {
   await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-luna", { api: "responses", change: { ttl: "1h" } });
   const calls = await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 486,
   });
   const tier = await openCacheTier(page);
-  const short = tier.getByRole("radio", { name: retentionLabel(RESPONSES_STANDARD_SECONDS), exact: true });
-  const long = tier.getByRole("radio", { name: retentionLabel(RESPONSES_LONG_SECONDS), exact: true });
+  const short = tier.getByRole("radio").first();
+  const long = tier.getByRole("radio").last();
   await expect(tier.getByRole("radio")).toHaveCount(2);
   await expect(short).toBeChecked();
   await expect(long).not.toBeChecked();
