@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Anthropic model matrix — per-model facts on every route, against what we resolve
@@ -173,7 +173,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Fact | Vendor | Ours | Mark |
 | - | - | - | - |
 | Top-level `system` | every model | `system` field | MATCH |
-| `system` row inside `messages` | Fable and Mythos 5, 5.1, 5.2, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Haiku 5.5 (DOCS \[/build-with-claude/mid-conversation-system-messages]); Haiku 4.5 and Sonnet 4.6 answer 400 `role 'system' is not supported on this model` (PROBE) | `SYSTEM_ROW_MODELS` (`anthropic.ts`): Opus 5, Opus 5.5, Fable 5, Fable 5.1, Fable 5.2, Sonnet 5, Sonnet 5.5, Opus 4.8, Haiku 5.5, on the direct wire and OpenRouter (PROBE: OpenRouter keeps the row in place for Haiku 5.5 and Fable 5.2, obeyed 3/3 each); `clearAt` on the same set (PROBE: Haiku 5.5 and Fable 5.2 clear it, and keep the same row without it); a tail row is obeyed on `TAIL_SYSTEM_MODELS`, which leaves Haiku 5.5 out (obeyed 11/25 direct, 3/5 on OpenRouter) | MATCH; MISSING the Mythos ids (DOCS; the probe key answers 404, not measurable) |
+| `system` row inside `messages` | Fable and Mythos 5, 5.1, 5.2, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Haiku 5.5 (DOCS \[/build-with-claude/mid-conversation-system-messages]); Haiku 4.5 and Sonnet 4.6 answer 400 `role 'system' is not supported on this model` (PROBE) | `SYSTEM_ROW_MODELS` (`anthropic.ts`): Opus 5, Opus 5.5, Fable 5, Fable 5.1, Fable 5.2, Sonnet 5, Sonnet 5.5, Opus 4.8, Haiku 5.5, on the direct wire and OpenRouter (PROBE: OpenRouter keeps the row in place for Haiku 5.5 and Fable 5.2, obeyed 3/3 each); `clearAt` on the same set (PROBE: Haiku 5.5 and Fable 5.2 clear it, and keep the same row without it); a tail row is obeyed on `TAIL_SYSTEM_MODELS`, which leaves Haiku 5.5 out (obeyed 11/25 direct, 3/5 on OpenRouter, 0/8 on the re-probe in Probe capture) and takes Opus 4.8 in (an earlier probe obeyed 0/4; the re-probe obeyed 27/28 direct and 6/6 on OpenRouter) | MATCH; MISSING the Mythos ids (DOCS; the probe key answers 404, not measurable) |
 | Sonnet 5 `system` row | DOCS: not available; PROBE: a tail and a mid-array row answer 200 and are obeyed | on `SYSTEM_ROW_MODELS` | MATCH (PROBE outranks DOCS) |
 | `system` row placement | after a `user` row only; after an `assistant` row answers 400 (PROBE) | `roleHandlingFloor: "slotted"` (`anthropic.ts:686-703`) | MATCH |
 | Consecutive same-role turns | combined into one turn; 200 (DOCS \[/api/messages/create], PROBE Haiku 5.5) | `roleHandlingFloor: "strict"` on the family base | MATCH |
@@ -222,7 +222,7 @@ Explicit `cache_control` breakpoints, at most 4, TTL `5m` or `1h`, plus opt-in t
 
 ## Probe capture
 
-Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01`, `max_tokens` 16 unless the row needs a 1024 budget. The last two rows ran on `https://openrouter.ai/api/v1/chat/completions`, pinned to the `Anthropic` upstream with fallbacks off.
+Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01`, `max_tokens` 16 unless the row needs a 1024 budget. Each `or-` row ran on `https://openrouter.ai/api/v1/chat/completions`, pinned to the `Anthropic` upstream with fallbacks off.
 
 ```jsonl
 {"dated":"2026-12-06","script":"cb-mx-anthropic probe.ts (session scratch)"}
@@ -260,4 +260,10 @@ Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01
 {"name":"s46-enabled-any","model":"claude-sonnet-4-6","status":400,"requestId":"req_011ChmFJUgiWvsMDNyfGA52j","error":"Thinking may not be enabled when tool_choice forces tool use."}
 {"name":"or-h55-required","model":"anthropic/claude-haiku-5.5","status":200,"id":"gen-1796595535-04IhwT7eKDXuUF5MTWlT","toolCalls":1}
 {"name":"or-h55-named","model":"anthropic/claude-haiku-5.5","status":200,"id":"gen-1796595536-97s5BXfp5mYOh4HYE4AK","toolCalls":1}
+{"dated":"2026-12-07","note":"tail system row: a user row, then a system row that says to reply with one word; obeyed counts replies that are only that word; max_tokens 64 or 1024"}
+{"name":"tail-h55","model":"claude-haiku-5-5","thinking":"disabled","status":[200,200,200,200,200,200,200,200],"obeyed":"0/8"}
+{"name":"tail-o48-a","model":"claude-opus-4-8","thinking":"disabled","status":[200,200,200,200,200,200,200,200],"obeyed":"8/8"}
+{"name":"tail-o48-b","model":"claude-opus-4-8","thinking":"disabled","system":"Answer in at most five words.","status":[200,200,200,200,200,200,200,200],"obeyed":"7/8"}
+{"name":"tail-o48-adaptive","model":"claude-opus-4-8","thinking":"adaptive","effort":["low","high"],"status":"200 each","obeyed":"6/6 at low, 6/6 at high"}
+{"name":"or-tail-o48","model":"anthropic/claude-opus-4.8","reasoning.effort":"none","provider.order":["Anthropic"],"status":[200,200,200,200,200,200],"obeyed":"6/6"}
 ```
