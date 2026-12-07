@@ -34,6 +34,21 @@ test("a turn that ends with no content after an unread part is refused naming th
   );
 });
 
+// The finish the vendor classified is never replaced by the witness: the cap already says why the turn has no content.
+test("a turn the output cap ends with no content after an unread part reports the cap, with the part warned", async () => {
+  const capped = {
+    candidates: [{ content: { role: "model", parts: [] }, finishReason: "MAX_TOKENS" }],
+    usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3, totalTokenCount: 12 },
+  };
+  const { turn, rejection } = await googleChatTurn([FUTURE_PART_FRAME, capped]);
+  expect(rejection, "the cap explains the empty turn").toBeUndefined();
+  expect(turn?.finishReason).toBe("length");
+  expect(turn?.reply).toBe("");
+  expect(turn?.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toMatchObject([
+    { key: "futureContentKind", route: { provider: "google", api: "google-generative-ai" } },
+  ]);
+});
+
 // Positive control: the same scripted service and the same harness on a tape of modelled parts folds the
 // turn with no witness, so the warning above is the unknown part kind and not the harness failing on every stream.
 test("the same service with modelled parts folds the turn and witnesses nothing", async () => {

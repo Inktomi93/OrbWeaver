@@ -2,16 +2,18 @@
 // A vendor adding a delta key, a frame type, an output item type or a content part must never break a route, so the
 // turn goes on and carries an `unmodelled_wire_field` warning naming the thing and the route, and the log says so once
 // per route and name. The turn is refused only when the unread thing may have been the answer: it ended with nothing
-// the user can be given after something unread arrived.
+// the user can be given after something unread arrived. A finish that already says why there is nothing (the output cap
+// or a filter) is that explanation, so such a turn is warned and reports its finish; a witness never replaces a
+// classified finish.
 //
 // The names come from vendor bytes, so every structure here is bounded: one turn names at most
 // `MAX_WITNESSES_PER_TURN` things, a name is cut at `MAX_WITNESS_NAME_LENGTH`, and a backend remembers at most
 // `MAX_LOGGED_WITNESSES` logged ids. A wire reads a stream through `witnessBook`, then folds the turn through
 // `foldWitnesses`; no wire spells its own warning or its own backstop.
 
-import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import type { NormalizedFinishReason, ResolvedWarning, RouteKey } from "@orb/contracts/inference";
 import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import { ProviderError } from "#contract";
+import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { PROVIDER_UNMODELLED_EVENT } from "../http/provider-log.ts";
@@ -100,14 +102,21 @@ export function createWitnessLog(): WitnessLog {
   };
 }
 
-/** Whether a drained turn holds anything the user can be given. */
-export function hasAnswer(drain: StreamDrain): boolean {
-  return drain.reply !== "" || drain.toolCalls.length > 0 || drain.images.length > 0;
+/** The finishes that already say why a turn has nothing to give: the vendor's own word that the output cap or a filter
+ *  ended it. */
+const EXPLAINING_FINISHES: ReadonlySet<NormalizedFinishReason> = new Set<NormalizedFinishReason>(["length", "filter"]);
+
+/** Whether a drained turn ends in something the user can be told: content to give, or a finish that explains why there is
+ *  none. A witness finding never replaces a classified finish, so the unread thing is warned and the turn reports the
+ *  finish. */
+export function hasOutcome(drain: StreamDrain): boolean {
+  return drain.reply !== "" || drain.toolCalls.length > 0 || drain.images.length > 0 || EXPLAINING_FINISHES.has(finishReasonOfV4(drain.finish));
 }
 
 interface FoldWitnessesArgs {
   readonly report: WitnessReport;
-  /** The turn gave the user something: content, or a refusal (a refusal is an answer, so it never trips the backstop). */
+  /** The turn gave the user something: content, a refusal (a refusal is an answer, so it never trips the backstop), or a
+   *  finish that explains why there is none ({@link hasOutcome}). */
   readonly answered: boolean;
   readonly label: string;
   /** The route the payload came from. */
@@ -132,9 +141,9 @@ export function unmodelledWarnings(report: WitnessReport, route: RouteKey): Reso
   });
 }
 
-/** Each witnessed thing becomes a warning (and a log line once per route and name). A turn that was not answered after
- *  something unread arrived is refused, naming the first thing and the route, because that thing may have been the
- *  answer. */
+/** Each witnessed thing becomes a warning (and a log line once per route and name). A turn that was neither answered nor
+ *  explained by its finish, after something unread arrived, is refused, naming the first thing and the route, because
+ *  that thing may have been the answer. */
 export function foldWitnesses(args: FoldWitnessesArgs): void {
   const { report, route } = args;
   const named = describeRoute(route);

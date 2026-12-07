@@ -32,7 +32,7 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
-import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasOutcome, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions } from "./options.ts";
@@ -202,7 +202,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const refusal = googleRefusalOf(drain, connection.model, deps.now());
   foldWitnesses({
     report: attempt.book.report(),
-    answered: refusal !== null || hasAnswer(drain),
+    answered: refusal !== null || hasOutcome(drain),
     label,
     route: connection.route,
     warnings,

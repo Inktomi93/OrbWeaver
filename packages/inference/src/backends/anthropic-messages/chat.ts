@@ -58,7 +58,7 @@ import { contextCompressionBody } from "../wire/context-compression.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
-import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasOutcome, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { anthropicEventStream } from "./events.ts";
@@ -432,7 +432,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
   foldWitnesses({
     report,
-    answered: refusal !== null || hasAnswer(drain),
+    answered: refusal !== null || hasOutcome(drain),
     label,
     route: req.connection.route,
     warnings,

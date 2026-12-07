@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # LiteRouter API surface — vendor facts for every route
@@ -114,7 +114,7 @@ Docs \[/model-naming]
 - Probe outranks Docs: with the sliders at their default, a plain id and a `:metered` id do not trim. They answer `200`, `finish_reason: "stop"`, zero usage, and an assistant `content` that is LiteRouter's setup notice (`**Chat memory setup required for this model**`, then a `[LiteRouter]` line naming the dashboard page and the `:full-context`, `:metered:full-context` and `:payg` ids). The notice arrives as the model's reply, not as an error.
 - Probe: the notice fires before the plan check; an ultimate-tier `:metered` id gave the same notice.
 - Probe: the notice's text is fixed apart from the model id. Its first line is `**Chat memory setup required for this model**`. The probe log holds the full text for `gpt-4o-mini`.
-- Probe: a streamed notice is one content chunk, then a `stop` chunk and `[DONE]`, with no usage frame even when `stream_options.include_usage` is sent. Its headers, `id`, `model` and `finish_reason` match a real reply's. Real `:full-context`, `:32k-context`, `:payg` and Claude streams also send no usage frame, so on a stream only the text marks the notice.
+- Probe: a streamed notice is one content chunk, then a `stop` chunk and `[DONE]`, with no usage frame even when `stream_options.include_usage` is sent. Its headers, `id`, `model` and `finish_reason` match a real reply's. Whether a real stream sends a usage frame depends on the upstream (see Streaming), so on a stream only the text marks the notice.
 - Probe: a `:free` id trims. A chat of about 5,400 prompt tokens arrived as 940 prompt tokens, and the model no longer saw the first message. `:full-context` and `:32k-context` sent the whole chat (5,366 prompt tokens) and answered from the first message.
 
 ## Server-side prompt changes
@@ -171,7 +171,8 @@ These dashboard settings change the request after it leaves the client. Docs \[/
 ## Streaming
 
 - `"stream": true` returns server-sent events of OpenAI chunks, `data: {"choices":[{"delta":{"content":...}}]}`, ending with `data: [DONE]`. Docs \[/streaming]
-- Probe: a Claude stream with `stream_options.include_usage: true` sent no usage chunk.
+- Probe: whether a stream carries usage depends on the upstream, not on the variant suffix. With `stream_options.include_usage: true`, `gpt-4o-mini` (`:full-context`, `:metered:full-context`) and Claude streams sent no usage chunk. `deepseek-v4-flash:free`, `gpt-6-luna:full-context` and `kimi-k3.1-pro:full-context` did: a closing chunk with `usage.{prompt_tokens, completion_tokens, total_tokens}` (`gpt-6-luna` on its own chunk with empty `choices`, `kimi` on the `finish_reason` chunk beside `reasoning_tokens`).
+- Probe: `kimi-k3.1-pro:full-context` streams its thinking as `delta.reasoning` and `delta.reasoning_content` (the same text under both keys), or as `reasoning_content` alone. Some of its upstreams repeat the choice's `index` on every delta (`{"index":0,"content":"","reasoning_content":"..."}`), and the closing chunk carries a `choices[].response_error` object. A reply the output cap ends inside its thinking closes with `finish_reason: "length"` and no `content`. A request is sometimes answered `502`.
 - LiteRouter can switch provider only before a reply starts. A provider that breaks off mid-reply leaves the text where it stopped. Docs \[/errors]
 
 ## Images
@@ -225,6 +226,9 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"request":"POST /chat/completions","model":"gpt-4o-mini:metered:full-context","stream":true,"include_usage":true,"status":200,"usage_chunk":false,"every_chunk_usage":null,"last_finish_reason":"stop"}
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
 {"request":"POST /chat/completions","model":"deepseek-v4-flash:free","stream":true,"include_usage":true,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":36,"completion_tokens":24}}
+{"dated":"2026-12-07","request":"POST /chat/completions","model":"gpt-6-luna:full-context","stream":true,"include_usage":true,"max_tokens":16,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":29,"completion_tokens":12,"total_tokens":41},"usage_chunk_choices":[]}
+{"dated":"2026-12-07","request":"POST /chat/completions","model":"kimi-k3.1-pro:full-context","stream":true,"include_usage":true,"max_tokens":32,"stop":["PELICAN"],"streams":30,"status_502":2,"finish_length_no_content":8,"delta_index_streams":3,"delta_keys":["role","content","index","reasoning","reasoning_content"]}
+{"dated":"2026-12-07","request":"POST /chat/completions","model":"kimi-k3.1-pro:full-context","stream":true,"include_usage":true,"max_tokens":32,"finish_reason":"length","usage_on_finish_chunk":true,"usage":{"prompt_tokens":2049,"completion_tokens":25,"reasoning_tokens":24},"choice_response_error":{"extra_tags":["only_thinking"]}}
 {"request":"POST /chat/completions","model":"ministral-3b-2512:full-context","status":403,"body":{"error":"[LiteRouter] Model 'ministral-3b-2512:full-context' is not available or misspelled"}}
 {"request":"POST /chat/completions","model":"claude-haiku-5.5-cheap:payg","reasoning_effort":["omit","none","minimal","low","high","xhigh","max"],"status":200,"reasoning_text":{"omit":false,"none":false,"minimal":true,"low":true,"high":true,"xhigh":true,"max":true}}
 {"request":"POST /chat/completions","model":"deepseek-v4-flash:payg","reasoning_effort":["omit","none","low","medium","high"],"status":200,"reasoning_tokens":{"omit":22,"none":0,"low":164,"medium":44,"high":50}}
