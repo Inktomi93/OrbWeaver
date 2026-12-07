@@ -19,6 +19,7 @@ import type {
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
+import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
 // in progress can outlast it; the process exit then tears the worker down mid-run and aborts (exit 134).
@@ -75,7 +76,7 @@ function workerLostError(detail: string): ProviderError {
 // egress firewall (installed per thread, on the server thread only) never sees it. Only bytes cross.
 function requireImageBytes(image: ImageInput): Uint8Array {
   if (typeof image === "string") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: an image must be bytes, never a URL or a path" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: IMAGE_NOT_BYTES_MESSAGE });
   }
   return image;
 }
@@ -84,11 +85,7 @@ function requireImageBytes(image: ImageInput): Uint8Array {
 // The connection verbs refuse such an id at write time, but a stored row is never re-judged on read, so every call
 // is checked here too, before the worker starts or the id crosses to it.
 function notHubModelIdError(): ProviderError {
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
-    message: 'local-light: a model id must be a Hugging Face "owner/repo" id, never a path or a URL',
-  });
+  return new ProviderError({ kind: "invalid", retryable: false, message: NOT_HUB_MODEL_ID_MESSAGE });
 }
 
 interface Pending {
