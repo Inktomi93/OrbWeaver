@@ -115,43 +115,66 @@ const CHAT_SEED_DROP: ResolvedWarning = {
     "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
 };
 
+/** What a stamp reads once the shared guards let a trailing row through: the keys the user's own body settles, the
+ *  stated seed's drop, and the plain row that is every stamp's fallback. */
+interface StampArgs extends TurnsArgs {
+  readonly owned: ReadonlySet<string>;
+  readonly seedDrop: readonly ResolvedWarning[];
+  readonly plain: TurnCandidate & { readonly tag: "fallback" };
+}
+
 /** A route that sends the row in the body it builds. A trailing assistant row is stamped where the folded
  *  `features.prefill` names a stamp, the capability says the model continues a prefill, and the user's own body leaves
- *  the keys the stamp writes alone; the plain row is its fallback, which only a conflict row may choose. The
- *  `prefix-flag` stamp carries the seed and rides the row's beta route; every other candidate drops a stated seed. */
-function stampedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
-  const seedDrop = args.prefillReasoning === undefined ? [] : [CHAT_SEED_DROP];
-  if (!args.endsOnAssistant) {
-    return only("closed", seedDrop);
-  }
-  const plain: TurnCandidate & { readonly tag: "fallback" } = { tag: "fallback", option: NO_STAMP, trait: "plain-trailing-row", warnings: seedDrop };
-  const mode = args.connection.features.prefill;
-  const owned = userOwnedBodyKeys(args.connection);
-  if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
-    return continueUncarried(seedDrop);
-  }
-  if (owned.has(CHAT_BODY_KEY.messages)) {
-    // Their array is never stamped, but it may hold its own `prefix` row, so a `prefix-flag` turn still rides the
-    // beta route, where both spellings answer.
-    const option: TurnOption = { stamp: { kind: "none" } };
-    return { ok: true, candidates: [{ tag: "demanded", option, trait: "plain-trailing-row", warnings: seedDrop }] };
-  }
-  if (mode === "continue-final-message" && !owned.has(CHAT_BODY_KEY.continueFinalMessage) && !owned.has(CHAT_BODY_KEY.addGenerationPrompt)) {
-    return {
-      ok: true,
-      candidates: [{ tag: "demanded", option: { stamp: { kind: "continue-final-message" } }, trait: "continue-final-message", warnings: seedDrop }, plain],
-    };
-  }
-  if (mode === "prefix-flag") {
-    return {
-      ok: true,
-      candidates: [{ tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: args.prefillReasoning } }, trait: "prefix-flag", warnings: [] }, plain],
-    };
-  }
-  // The model takes a prefill and the row names no stamp to write: either the user's own body settles the stamp, or the
-  // server continues a trailing row as it is (`prefill: "none"` is that, not "cannot continue"). The row rides plain and
-  // nothing is lost; only a model that takes no prefill, above, loses the continuation.
+ *  the keys the stamp writes alone; the plain row is its fallback, which only a conflict row may choose. The guards run
+ *  here for every mode, then the mode's own `stamp` decides. */
+function stampedTurns(stamp: (args: StampArgs) => Proposal<TurnOption, TurnTrait>): (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> {
+  return (args) => {
+    const seedDrop = args.prefillReasoning === undefined ? [] : [CHAT_SEED_DROP];
+    if (!args.endsOnAssistant) {
+      return only("closed", seedDrop);
+    }
+    if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
+      return continueUncarried(seedDrop);
+    }
+    const owned = userOwnedBodyKeys(args.connection);
+    if (owned.has(CHAT_BODY_KEY.messages)) {
+      // Their array is never stamped, but it may hold its own `prefix` row, so a `prefix-flag` turn still rides the
+      // beta route, where both spellings answer.
+      return only("plain-trailing-row", seedDrop);
+    }
+    return stamp({ ...args, owned, seedDrop, plain: { tag: "fallback", option: NO_STAMP, trait: "plain-trailing-row", warnings: seedDrop } });
+  };
+}
+
+// The model takes a prefill and the row names no stamp to write: either the user's own body settles the stamp, or the
+// server continues a trailing row as it is (`prefill: "none"` is that, not "cannot continue"). The row rides plain and
+// nothing is lost; only a model that takes no prefill, behind the shared guards, loses the continuation.
+function unstamped({ seedDrop }: StampArgs): Proposal<TurnOption, TurnTrait> {
   return only("plain-trailing-row", seedDrop);
+}
+
+const UNSTAMPED_TURNS = stampedTurns(unstamped);
+
+// The stamp is two body keys the user's own body may settle; then the row rides plain.
+function continueFinalMessageStamp(args: StampArgs): Proposal<TurnOption, TurnTrait> {
+  if (args.owned.has(CHAT_BODY_KEY.continueFinalMessage) || args.owned.has(CHAT_BODY_KEY.addGenerationPrompt)) {
+    return unstamped(args);
+  }
+  return {
+    ok: true,
+    candidates: [
+      { tag: "demanded", option: { stamp: { kind: "continue-final-message" } }, trait: "continue-final-message", warnings: args.seedDrop },
+      args.plain,
+    ],
+  };
+}
+
+// The `prefix-flag` stamp carries the seed and rides the row's beta route; every other candidate drops a stated seed.
+function prefixFlagStamp({ prefillReasoning, plain }: StampArgs): Proposal<TurnOption, TurnTrait> {
+  return {
+    ok: true,
+    candidates: [{ tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: prefillReasoning } }, trait: "prefix-flag", warnings: [] }, plain],
+  };
 }
 
 // A model that takes no prefill refuses a trailing assistant row with a 400 (`claude-opus-5`: "This model does not
@@ -177,10 +200,10 @@ function uncarriedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
 /** One turns planner per prefill mode the route states. A mapped table over the feature's vocabulary, so a new mode
  *  fails `tsc` here until it has one. */
 const TURN_PLANNERS: { readonly [M in PrefillMode]: (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> } = {
-  "continue-final-message": stampedTurns,
-  "prefix-flag": stampedTurns,
-  deliver: stampedTurns,
-  none: stampedTurns,
+  "continue-final-message": stampedTurns(continueFinalMessageStamp),
+  "prefix-flag": stampedTurns(prefixFlagStamp),
+  deliver: UNSTAMPED_TURNS,
+  none: UNSTAMPED_TURNS,
   native: nativePrefillTurns,
   uncarried: uncarriedTurns,
   "sdk-frames": (args) => ({ ok: true, candidates: agentSdkTurn(args.connection, args) }),

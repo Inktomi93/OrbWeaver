@@ -6,6 +6,7 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4FunctionTool, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ResolvedSampling } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
+import { nativeFormatOf } from "#src/contract/structured.ts";
 
 /** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does NOT model are the wire's to
  *  spell (`spellSampling` in `plan/sampling.ts`); a wire whose capability states none of them sends none. */
@@ -52,10 +53,10 @@ export function plannedOptions(
   plan: StructuredPlan,
   opts: { readonly cacheLastTool?: SharedV4ProviderOptions | undefined } = {},
 ): Pick<LanguageModelV4CallOptions, "tools" | "toolChoice" | "responseFormat"> {
-  const format = plan.responseFormat;
+  const format = nativeFormatOf(plan);
   return {
     ...(plan.tools !== undefined ? { tools: functionTools(plan.tools, opts.cacheLastTool) } : {}),
     ...(plan.toolChoice !== undefined ? { toolChoice: plan.toolChoice } : {}),
-    ...(format?.vehicle === "response-format" ? { responseFormat: jsonResponseFormat(format) } : {}),
+    ...(format !== undefined ? { responseFormat: jsonResponseFormat(format) } : {}),
   };
 }

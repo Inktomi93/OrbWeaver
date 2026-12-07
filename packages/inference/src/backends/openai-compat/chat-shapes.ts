@@ -15,6 +15,7 @@ import type { OpenAiCompatChatRequest, ResolvedChatKnobs } from "#contract";
 import type { ChatCompletionsReasoningSpelling } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
+import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
@@ -44,7 +45,7 @@ export interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatComp
 
 /** The planned response format's strictness, where one rides natively. */
 function plannedStrict(plan: StructuredPlan): boolean | undefined {
-  return plan.responseFormat?.vehicle === "response-format" ? plan.responseFormat.strict : undefined;
+  return nativeFormatOf(plan)?.strict;
 }
 
 export interface TurnShape {
@@ -151,7 +152,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
       ...upstreamRoutingBody(connection, req.chatId),
       ...contextCompressionBody(connection, knobs),
-      ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
+      ...(turn.parallelOff ? { parallel_tool_calls: false } : {}),
     },
   };
 }

@@ -63,6 +63,7 @@ import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-b
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
+import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "#src/contract/structured.ts";
 import type { DrainCallbacks, StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
@@ -152,12 +153,12 @@ function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguag
   if (vehicle === undefined) {
     return {};
   }
-  return vehicle === "response-format" ? { structuredOutputMode: "outputFormat" } : { disableParallelToolUse: true };
+  return STRUCTURED_VEHICLE_ROWS[vehicle].native ? { structuredOutputMode: "outputFormat" } : { disableParallelToolUse: true };
 }
 
 /** The planned schema when the payload rides `output_config.format`; a tool vehicle's schema is the tool's own. */
 function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknown> | undefined {
-  return plan?.responseFormat?.vehicle === "response-format" ? plan.responseFormat.schema : undefined;
+  return plan === undefined ? undefined : nativeFormatOf(plan)?.schema;
 }
 
 function anthropicOptions(

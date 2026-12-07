@@ -11,7 +11,8 @@ import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
-import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget } from "../contract/structured.ts";
+import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget, StructuredVehicleRow } from "../contract/structured.ts";
+import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { structuredTargetOf } from "./target.ts";
 
 /** The description a structured tool carries when the caller gave none: the callers describe the schema, not
@@ -140,9 +141,9 @@ function responseFormatAttempt(format: ResponseFormat, target: StructuredTarget,
 
 function toolVehicleAttempt(
   format: ResponseFormat,
-  vehicle: Exclude<StructuredVehicle, "response-format">,
-  target: StructuredTarget,
-  downgrades: ResolvedWarning[],
+  vehicle: StructuredVehicle,
+  row: Extract<StructuredVehicleRow, { readonly native: false }>,
+  { target, downgrades }: PlanningTurn,
 ): Attempt {
   const planned = planTool(
     { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema: format.schema },
@@ -168,7 +169,7 @@ function toolVehicleAttempt(
         reshapedPaths: planned.scrub.reshapedPaths,
       },
       tools: [planned.tool],
-      toolChoice: vehicle === "forced-tool" ? { type: "tool", toolName: format.name } : { type: "auto" },
+      toolChoice: row.choice === "named" ? { type: "tool", toolName: format.name } : { type: "auto" },
       parallelToolCalls: false,
     },
   };
@@ -223,8 +224,9 @@ function planToolTurn({ target, downgrades, callerTools, toolChoice }: PlanningT
   };
 }
 
-function vehicleAttempt(format: ResponseFormat, vehicle: StructuredVehicle, { target, downgrades, callerTools }: PlanningTurn): Attempt {
-  return vehicle === "response-format" ? responseFormatAttempt(format, target, callerTools) : toolVehicleAttempt(format, vehicle, target, downgrades);
+function vehicleAttempt(format: ResponseFormat, vehicle: StructuredVehicle, turn: PlanningTurn): Attempt {
+  const row = STRUCTURED_VEHICLE_ROWS[vehicle];
+  return row.native ? responseFormatAttempt(format, turn.target, turn.callerTools) : toolVehicleAttempt(format, vehicle, row, turn);
 }
 
 // A carrier another axis withheld names its own cause through the conflict row in `compose.ts`.
@@ -235,7 +237,7 @@ function noVehicleCause({ target, callerTools }: PlanningTurn): Extract<WireSche
 function planFormats(formats: readonly ResponseFormat[], turn: PlanningTurn): StructuredPlan | StructuredRefusal {
   const { target, downgrades, callerTools, toolChoice } = turn;
   // A request that also carries the caller's tools keeps them, so its payload can only ride the native carrier.
-  const vehicles = callerTools.length > 0 ? target.vehicles.filter((vehicle) => vehicle === "response-format") : target.vehicles;
+  const vehicles = callerTools.length > 0 ? target.vehicles.filter((vehicle) => STRUCTURED_VEHICLE_ROWS[vehicle].native) : target.vehicles;
   if (vehicles.length === 0) {
     return { ok: false, violations: [{ kind: "no-vehicle", mode: target.mode, cause: noVehicleCause(turn) }] };
   }
@@ -250,7 +252,7 @@ function planFormats(formats: readonly ResponseFormat[], turn: PlanningTurn): St
           mode: target.mode,
           shape,
           ...attempt.plan,
-          ...(vehicle === "response-format" && toolChoice !== undefined ? { toolChoice } : {}),
+          ...(STRUCTURED_VEHICLE_ROWS[vehicle].native && toolChoice !== undefined ? { toolChoice } : {}),
           downgrades,
         };
       }

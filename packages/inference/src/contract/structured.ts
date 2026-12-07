@@ -1,13 +1,14 @@
 // The structured contract: the planner's ask, plan and target (`plan/structured.ts`), and the bounded structured turn
 // (D79): what `runStructuredTurn` takes, what its one retry reports, and the error it throws when both attempts fail.
 // The caller owns the payload schema, the prompt, the recovery policy and the tracing; this package owns only the
-// mechanics.
+// mechanics. Every reader of a planned vehicle reads it through {@link STRUCTURED_VEHICLE_ROWS}, never by its name.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   EndpointFeatures,
   ResolvedWarning,
   StructuredSchemaTarget,
+  StructuredTrait,
   StructuredVehicle,
   WireSchemaMode,
   WireSchemaViolation,
@@ -25,6 +26,29 @@ export interface StructuredAsk {
   /** The carriers another axis of this turn rules out (`plan/compose.ts` decides which); the planner never tries
    *  them. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
+}
+
+/** What one structured vehicle means to every reader. A native row rides the endpoint's own response-format slot: the
+ *  format's schema and strictness ride there, the reply text is the payload, and the caller's tools and tool choice may
+ *  ride beside it. A tool row carries the payload as one tool call under `choice`, and the reply is that call's
+ *  arguments. */
+export type StructuredVehicleRow =
+  | { readonly native: true; readonly trait: Extract<StructuredTrait, "native"> }
+  | { readonly native: false; readonly trait: Extract<StructuredTrait, "forced-tool" | "offered-tool">; readonly choice: "named" | "auto" };
+
+/** The one table every reader of a planned vehicle reads. A mapped table, so a new vehicle fails `tsc` here until each
+ *  reader's question has an answer; `forced-tool` and `offered-tool` stay two rows. */
+export const STRUCTURED_VEHICLE_ROWS: { readonly [V in StructuredVehicle]: StructuredVehicleRow } = {
+  "response-format": { native: true, trait: "native" },
+  "forced-tool": { native: false, trait: "forced-tool", choice: "named" },
+  "offered-tool": { native: false, trait: "offered-tool", choice: "auto" },
+};
+
+/** The planned payload where it rides the endpoint's native response-format slot; undefined for a tool vehicle or a
+ *  turn with no payload. */
+export function nativeFormatOf(plan: Pick<StructuredPlan, "responseFormat">): PlannedResponseFormat | undefined {
+  const format = plan.responseFormat;
+  return format !== undefined && STRUCTURED_VEHICLE_ROWS[format.vehicle].native ? format : undefined;
 }
 
 /** The structured payload as planned: the scrubbed schema, how it rides, and the paths the reply drops a null at. */

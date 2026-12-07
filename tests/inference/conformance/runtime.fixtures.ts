@@ -359,6 +359,8 @@ export interface ChatArmOptions {
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
   readonly tools?: readonly ChatTool[] | undefined;
+  /** The structured payload a hosted wire's turn asks for. Ignored on the agent-sdk. */
+  readonly responseFormat?: ResponseFormat | undefined;
   /** The history a hosted wire's turn carries; absent: the one conformance prompt row. Ignored on the agent-sdk. */
   readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
@@ -395,6 +397,19 @@ function historyOf(options: Pick<ChatArmOptions, "history">): readonly ChatHisto
   return options.history ?? [{ role: "user", content: [{ type: "text", text: CONFORMANCE_PROMPT }] }];
 }
 
+/** What a hosted wire's turn carries beside the shared request: its history, tools and structured payload. */
+function hostedOf(options: Pick<ChatArmOptions, "history" | "tools" | "responseFormat">): {
+  readonly history: readonly ChatHistoryMessage[];
+  readonly tools?: readonly ChatTool[];
+  readonly responseFormat?: ResponseFormat;
+} {
+  return {
+    history: historyOf(options),
+    ...(options.tools === undefined ? {} : { tools: options.tools }),
+    ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
+  };
+}
+
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
   const capability = options.capability ?? chatCapability();
@@ -428,7 +443,6 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = historyOf(options);
   if (wire === "agent-sdk") {
     return {
       ...common,
@@ -437,7 +451,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
     } satisfies RequestOnApi<"agent-sdk">;
   }
-  const hosted = { history, ...(options.tools === undefined ? {} : { tools: options.tools }) };
+  const hosted = hostedOf(options);
   if (wire === "anthropic-messages") {
     return { ...common, api: "anthropic-messages", ...hosted } satisfies RequestOnApi<"anthropic-messages">;
   }
@@ -600,7 +614,7 @@ export async function driveRouteTurn(
   return { sent, captured: wireCapturesResponseSchema.parse(await response.json()).captures.map((entry) => entry.body), turn };
 }
 
-const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {
+export const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {
   name: "conformance_answer",
   description: "Record the conformance answer.",
   schema: projectJsonSchema(z.object({ answer: z.string() })),
