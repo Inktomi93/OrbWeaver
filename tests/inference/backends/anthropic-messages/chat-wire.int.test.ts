@@ -1088,6 +1088,19 @@ test("an Opus 4.5 turn with a budget and an effort sends both, and a budget alon
   expect(budgetOnly.sent.body).not.toHaveProperty("output_config");
 });
 
+test("a Haiku 4.5 budget turn with an effort sends the budget alone and drops the effort by name", async () => {
+  // Haiku 4.5 states no effort beside a budget, so a stated effort cannot reach `output_config`.
+  const { sent, turn } = await drive({
+    model: "claude-haiku-4-5",
+    reply: textReply,
+    params: { effort: "medium", thinkingBudgetTokens: 4096, maxOutputTokens: 16_000 },
+  });
+  expect(thinkingOf(sent)).toEqual({ type: "enabled", ["budget_tokens"]: 4096 });
+  expect(sent.body).not.toHaveProperty("output_config");
+  const dropped = turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.effortDropped);
+  expect(dropped).toHaveLength(1);
+});
+
 test("a text file held by a URL rides as a document block with a url source", async () => {
   const notes = "https://files.example/notes.txt";
   const { sent, turn } = await drive({

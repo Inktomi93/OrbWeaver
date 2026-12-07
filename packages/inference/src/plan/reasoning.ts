@@ -486,6 +486,22 @@ interface ReasoningTurn {
   readonly warnings: ResolvedWarning[];
 }
 
+// The caller's effort beside a budget. Without a stated budget the effort sized it, so it was used; with one, a model
+// that takes no effort beside its budget drops the effort by name.
+function effortBesideBudget(turn: ReasoningTurn, r: GenerationCapability["reasoning"], effort: UserIntent["effort"]): EffortLevel | undefined {
+  const { asked, warnings } = turn;
+  if (!statesEffort(asked) || effort === undefined || effort === EFFORT_OFF) {
+    return undefined;
+  }
+  if (r.budgetEffortLevels !== undefined) {
+    return resolveEffort(effort, r.budgetEffortLevels, warnings);
+  }
+  if (asked.thinkingBudgetTokens !== undefined) {
+    warnings.push({ code: WARNING_CODE.effortDropped, message: `effort "${effort}" ignored: this model takes a thinking budget, not an effort` });
+  }
+  return undefined;
+}
+
 // The budget arm. Its effort is only one the caller stated, on a model that takes one beside its budget: the posture
 // derives an effort from a budget alone so that thinking turns on (`budgetIntent`), and that level is no ask of the
 // caller's.
@@ -495,14 +511,14 @@ function budgetReasoning(
   effort: UserIntent["effort"],
   sizing: OutputSizing,
 ): Extract<ResolvedReasoning, { mode: "budget" }> {
-  const { intent, asked, warnings } = turn;
+  const { intent, warnings } = turn;
   const rawBudget = resolveBudget(intent.thinkingBudgetTokens, r.budgetRange, effort);
   const fitted = (budget: number): number =>
     sizing.grows || sizing.adds
       ? fitBudgetBeside(budget, sizing, r.budgetRange, warnings)
       : clampBudgetToOutput(budget, sizing.visible, r.budgetRange, warnings);
   const budgetTokens = rawBudget !== undefined ? fitted(rawBudget) : undefined;
-  const beside = r.budgetEffortLevels === undefined || !statesEffort(asked) ? undefined : resolveEffort(effort, r.budgetEffortLevels, warnings);
+  const beside = effortBesideBudget(turn, r, effort);
   return { mode: "budget", enabled: true, ...(budgetTokens !== undefined ? { budgetTokens } : {}), ...(beside !== undefined ? { effort: beside } : {}) };
 }
 
