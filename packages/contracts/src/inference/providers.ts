@@ -14,7 +14,7 @@ import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
 import type { DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
-import { foldFeatures } from "./features.ts";
+import { foldFeatures, foldRouteFeatures } from "./features.ts";
 import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
 import { isPluginProviderId, PLUGIN_PROVIDER_ID_PREFIX, pluginNameOfProviderId } from "./provider-id.ts";
 import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
@@ -189,11 +189,13 @@ export function serverFeaturesOf(provider: Pick<ProviderDef, "features">, ...upp
 }
 
 /** Every route key the row speaks, route by route and api by api in row order: the keys a fact read before a route is
- *  chosen is asked under. A route with no chat api has one key, its api `null`. */
-export function routeKeysOf(provider: Pick<ProviderDef, "id" | "routes">): readonly RouteKey[] {
+ *  chosen is asked under. A route with no chat api has one key, its api `null`. The row layers fold under the api's
+ *  protocol default, as the resolver folds them; the detected server and the connection's declaration do not exist
+ *  before a route is chosen, so a key read here covers the row layers only. */
+export function routeKeysOf(provider: Pick<ProviderDef, "id" | "routes" | "features">): readonly RouteKey[] {
   return provider.routes.flatMap((route) =>
     (route.apis.length === 0 ? [null] : route.apis).map((api) =>
-      routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: route.features ?? {} }),
+      routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) }),
     ),
   );
 }
@@ -217,10 +219,12 @@ export function declaredRouteKeysOf(provider: Pick<ProviderDef, "routes">): read
   return keys.filter((key, index) => keys.findIndex((other) => sameDeclaredRoute(other, key)) === index);
 }
 
-/** The key of the row's leading route and api: where a draft, which pins no api, reads its list. */
+/** The key of the row's leading route and api: where a draft, which pins no api, reads its list. Like {@link routeKeysOf}
+ *  it folds the row layers only, since a draft has no detected server or declaration yet. */
 export function leadingRouteKey(provider: ProviderDef): RouteKey {
   const route = primaryRoute(provider);
-  return routeKeyOf({ provider: provider.id, wire: route.wire, api: route.apis[0] ?? null, path: route.path, features: route.features ?? {} });
+  const api = route.apis[0] ?? null;
+  return routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) });
 }
 
 /** The `openai-compat` transport package the row's server speaks; `undefined` for a row with no such route.
