@@ -97,10 +97,18 @@ export {
   toolResultText,
   withPresetWindow,
 } from "./contract/index.ts";
-export type { LocalLightModelCache, LocalLightPrefetchTarget } from "./contract/local-light.ts";
+export type { LocalLightPrefetchTarget } from "./contract/local-light.ts";
 export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/local-light-kernel.ts";
 export type { ProviderRegistry } from "./contract/registry.ts";
-export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./contract/runtime.ts";
+export type {
+  BindingStore,
+  ConnectionStore,
+  InferenceDeps,
+  LocalLightModelCache,
+  ProviderSnapshot,
+  ProviderStore,
+  SnapshotStore,
+} from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
 export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";

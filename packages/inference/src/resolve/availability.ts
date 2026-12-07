@@ -15,9 +15,8 @@ import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import type { BackendRegistry } from "../contract/backend.ts";
-import type { LocalLightModelCache } from "../contract/local-light.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import type { ReachabilityProbe } from "../contract/runtime.ts";
+import type { LocalLightModelCache, ReachabilityProbe } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.ts";
 import { isResolveRefusal, NoConnectionError, resolveTask } from "./resolve-task.ts";
 

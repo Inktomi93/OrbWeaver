@@ -5,11 +5,12 @@
 // shared classifier's reading. The jinja refusal answers only a turn that carries tools. Both apis also warn when a
 // metered service, or a route that cannot carry it, ignores an own-server feature.
 import type { ChatApi, ErrorSpelling } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat, driveRefusedChat, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
+import { observeRuntimeTimers } from "../../roles/runtime.fixtures.ts";
 
 const TEMPLATE_WORDS = "System message must be at the beginning.";
 const JINJA_WORDS = "tools param requires --jinja flag";
@@ -67,7 +68,7 @@ const REASONING_CAP_WORDS =
 test("a LiteRouter 502 that says reasoning used up the output cap is one max_output refusal, never retried", async () => {
   const spelling: ErrorSpelling = "literouter-reasoning-cap";
   const refusal = (): Response => Response.json({ error: { message: REASONING_CAP_WORDS } }, { status: HTTP_STATUS.badGateway });
-  const { error, sent } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "literouter", refusal });
+  const { error, sent } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: LITEROUTER_PROVIDER_ID, refusal });
   if (error === null) {
     throw new Error("the refused turn settled with a reply");
   }
@@ -77,6 +78,42 @@ test("a LiteRouter 502 that says reasoning used up the output cap is one max_out
     spelling,
     requests: 1,
   });
+});
+
+// The control for the refusal above: a LiteRouter 502 whose words are anything else keeps the shared reading, a
+// retryable server fault, so the turn waits out its backoff, asks again and answers.
+const OTHER_BAD_GATEWAY_WORDS =
+  "[LiteRouter] All providers failed. Attempts: 5x. Provider response: upstream connect error or disconnect/reset before headers.";
+const REQUEST_TIMEOUT_MS = 50;
+
+test("a LiteRouter 502 with other words is still retried and the turn answers", async () => {
+  const timer = observeRuntimeTimers();
+  const cancel = new AbortController();
+  const outcome = driveChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    {
+      script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
+      providerId: LITEROUTER_PROVIDER_ID,
+      refusals: [(): Response => Response.json({ error: { message: OTHER_BAD_GATEWAY_WORDS } }, { status: HTTP_STATUS.badGateway })],
+      timers: timer.timers,
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      signal: cancel.signal,
+    },
+  );
+  try {
+    // Besides each request's idle window, the retry's wait is the one window the turn asks for.
+    const wait = await Promise.race([
+      timer.next((window) => window.ms !== REQUEST_TIMEOUT_MS, cancel.signal),
+      outcome.then((): never => {
+        throw new Error("the 502 turn settled without asking for its retry window");
+      }),
+    ]);
+    wait.fire();
+    expect((await outcome).turn.reply).toBe("Hi");
+  } finally {
+    cancel.abort();
+    await outcome.catch(() => undefined);
+  }
 });
 
 test.for([

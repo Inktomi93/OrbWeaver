@@ -7,13 +7,8 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { embedSpaceOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import type {
-  LocalLightBackend,
-  LocalLightBackendDeps,
-  LocalLightModelCache,
-  LocalLightPrefetchTarget,
-  LocalLightReadinessHandle,
-} from "#src/contract/local-light.ts";
+import type { LocalLightBackend, LocalLightBackendDeps, LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/local-light.ts";
+import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import { resolveEmbedDtype } from "./model-cache.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
 import { createLocalLightReadiness } from "./readiness.ts";

@@ -1018,6 +1018,8 @@ const TEST_CONSTANT_HOMES = {
     "EMBED_KNOB_DROPPED_LOG: the log message a dropped embed knob is written under, which the role client's log suite filters the ring by",
   "packages/inference/src/backends/openai-compat/server-refusals.ts":
     "CHAT_TEMPLATE_ROLES_FIX: the fix a chat template's role refusal is re-voiced as, which the side-generation suite reads on a summarize turn",
+  "packages/inference/src/backends/openai-compat/chat-shapes.ts":
+    "PARALLEL_TOOL_CALLS_KEY: the body field a one-call turn sends, which the structured tool suite reads the captured body by",
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":

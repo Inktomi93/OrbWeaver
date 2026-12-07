@@ -3,9 +3,11 @@
 // unless the row says its 403 judges nothing and the body names no key code. A NanoGPT embed or rerank, a LiteRouter
 // image or an OpenRouter rerank or image, refused for its model, leaves the key alone and fails in the service's own words;
 // a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
+import { PDF_MIME } from "@orb/contracts/assets";
 import type { Capability, Task } from "@orb/contracts/inference";
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
+import { mediaPart } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -140,6 +142,76 @@ test.for(CASES)(
     expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
     const error = present(settled.error);
     expect({ kind: error.kind, status: error.apiErrorStatus, named: error.message.includes(words) }).toEqual({ kind, status, named: true });
+  },
+);
+
+// A chat turn's document upload is a call of its own that no chat classifier reads: the executor's strike decision is the
+// one rule that judges its refusal, on the same terms as every other task.
+const PDF_BASE64 = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF").toString("base64");
+const UPLOAD_PATH = "/files";
+
+const UPLOAD_CASES = [
+  {
+    answer: "a 403 on a row whose 403 judges nothing",
+    judgesNothing: true,
+    body: MODEL_REFUSAL_BODY,
+    kind: "invalid",
+    struck: false,
+  },
+  { answer: "a 403 coded invalid_api_key on that row", judgesNothing: true, body: wrongKey, kind: "auth_failed", struck: true },
+  { answer: "a 403 on a row without the rule", judgesNothing: false, body: MODEL_REFUSAL_BODY, kind: "auth_failed", struck: true },
+] as const satisfies readonly {
+  readonly answer: string;
+  readonly judgesNothing: boolean;
+  readonly body: unknown;
+  readonly kind: ProviderErrorKind;
+  readonly struck: boolean;
+}[];
+
+test.for(UPLOAD_CASES)(
+  "a document upload answered $answer fails the chat turn as $kind, and strikes the key: $struck",
+  async ({ judgesNothing, body, kind, struck }) => {
+    const requests: string[] = [];
+    const providerFetch: typeof fetch = (input, init) => {
+      const request = new Request(input, init);
+      requests.push(`${request.method} ${new URL(request.url).pathname}`);
+      return Promise.resolve(Response.json(body, { status: HTTP_STATUS.forbidden }));
+    };
+    await using root = await createRuntimeRoot({ providerFetch });
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: VLLM_PROVIDER_ID,
+      model: MODEL,
+      api: "chat-completions",
+      key: RUNTIME_KEY,
+      capability: generationCapability({ input: ["text", "file"] }),
+      declaredFeatures: {
+        documentUpload: { path: UPLOAD_PATH, purpose: "text_recognition", usdPerPage: 0 },
+        ...(judgesNothing ? { forbiddenIsNotCredentialVerdict: true } : {}),
+      },
+    });
+    const settled = await settledProviderError(() =>
+      root.app.runtime.executor.runChatTurn({
+        api: "chat-completions",
+        connection,
+        signal: new AbortController().signal,
+        params: {},
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        history: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "Read it." }, mediaPart({ kind: "file", url: `data:${PDF_MIME};base64,${PDF_BASE64}`, mediaType: PDF_MIME })],
+          },
+        ],
+      }),
+    );
+    const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+    expect(others).toEqual([]);
+    expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
+    const error = present(settled.error);
+    expect({ kind: error.kind, status: error.apiErrorStatus, retryable: error.retryable }).toEqual({ kind, status: HTTP_STATUS.forbidden, retryable: false });
+    // The refusal came from the upload, once: the turn never reached its chat request and never asked again.
+    expect(requests.filter((line) => line === `POST ${UPLOAD_PATH}`)).toHaveLength(1);
   },
 );
 

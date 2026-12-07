@@ -164,11 +164,13 @@ test("a declared window keeps the floor it replaced, and the winning values are 
     { source: "declared", outcome: "stated", won: true },
   ]);
   expect(samplers.attempts.at(-1)?.value).toEqual({ temperature: { min: 0, max: 1 } });
-  // The curated Ollama row states tools; the endpoint posture adds the local silence fact at its own stage.
+  // The curated Ollama row states tools; the endpoint posture adds the local silence fact at its own stage, and the route
+  // restates that its server takes no parallel switch, so that stage wins the leaf.
   expect(shown(leafOf(explanation, ["tools"]))).toEqual([
     { source: "kind-floor", outcome: "absent", won: false },
     { source: "curated", outcome: "stated", won: false },
-    { source: "endpoint-posture", outcome: "stated", won: true },
+    { source: "endpoint-posture", outcome: "stated", won: false },
+    { source: "route", outcome: "stated", won: true },
   ]);
   expect(shown(leafOf(explanation, ["output", "structured"]))).toEqual([
     { source: "kind-floor", outcome: "absent", won: false },

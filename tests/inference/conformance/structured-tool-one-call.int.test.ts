@@ -6,6 +6,7 @@
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { PARALLEL_TOOL_CALLS_KEY } from "#inference/backends/openai-compat/chat-shapes.ts";
 import type { ChatRoute } from "./runtime.fixtures.ts";
 import { CONFORMANCE_RESPONSE_FORMAT, chatCapability, driveChat, MAX_OUTPUT_TOKENS } from "./runtime.fixtures.ts";
 
@@ -36,7 +37,7 @@ test.each(BODIES)(
     });
     expect(honoured.captured.length).toBeGreaterThan(0);
     expect(offersFormatTool(honoured.captured[0])).toBe(true);
-    expect(honoured.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
+    expect(honoured.captured[0]).toMatchObject({ [PARALLEL_TOOL_CALLS_KEY]: false });
 
     const unread = await driveChat(route, {
       script: SCRIPT,
@@ -46,6 +47,28 @@ test.each(BODIES)(
     });
     // Control: the payload still rides its tool, so the absence below is the gate and not a turn that carried nothing.
     expect(offersFormatTool(unread.captured[0])).toBe(true);
-    expect(JSON.stringify(unread.captured[0])).not.toContain("parallel_tool_calls");
+    expect(JSON.stringify(unread.captured[0])).not.toContain(PARALLEL_TOOL_CALLS_KEY);
+  },
+);
+
+/** Routes whose own row states no parallel switch: the model's server never reads the field, whatever its catalog says, so a
+ *  turn on a cold catalog (nothing answered yet) is sent none either. */
+const ROUTES_WITHOUT_THE_SWITCH: readonly { readonly body: string; readonly route: ChatRoute; readonly providerId: string }[] = [
+  { body: "DeepSeek chat", route: { wire: "openai-compat", api: "chat-completions" }, providerId: "deepseek" },
+  { body: "Ollama Responses", route: { wire: "openai-compat", api: "responses" }, providerId: "ollama" },
+];
+
+test.each(ROUTES_WITHOUT_THE_SWITCH)(
+  "a structured tool turn on the $body route is sent no parallel switch on a cold catalog",
+  async ({ route, providerId }) => {
+    const cold = await driveChat(route, {
+      script: SCRIPT,
+      providerId,
+      capability: chatCapability({ output: TOOL_VEHICLE_OUTPUT, tools: { parallel: true } }),
+      responseFormat: CONFORMANCE_RESPONSE_FORMAT,
+    });
+    // Control: the payload still rides its tool, so the absence below is the gate and not a turn that carried nothing.
+    expect(offersFormatTool(cold.captured[0])).toBe(true);
+    expect(JSON.stringify(cold.captured[0])).not.toContain(PARALLEL_TOOL_CALLS_KEY);
   },
 );

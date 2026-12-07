@@ -181,6 +181,32 @@ test("a modality-split price records why it has no cost where the turn cannot sa
   expect(estimatedCostOf(AUDIO_SPLIT, cachedText, FROZEN_AT_MS).costProvenance).toBe("estimated");
 });
 
+test("two modalities that cannot be priced report the reason of the first one the price states", () => {
+  const image = { inputPerMTok: 2, cacheReadPerMTok: 0.2 };
+  // No audio cache rate: the cached audio has no rate to pay.
+  const audio = { inputPerMTok: 3 };
+  const usage = {
+    ...UNCACHED,
+    cacheReadTokens: 300,
+    tokenDetails: {
+      input: [
+        { modality: "image" as const, tokens: 100 },
+        { modality: "audio" as const, tokens: 100 },
+      ],
+      // More cached image than the turn's image (overlap), and cached audio the price cannot rate.
+      cacheRead: [
+        { modality: "image" as const, tokens: 200 },
+        { modality: "audio" as const, tokens: 100 },
+      ],
+    },
+  };
+  const reasonOf = (inputByModality: NonNullable<TokenPricing["inputByModality"]>): unknown =>
+    estimatedCostOf({ ...FLAT, inputByModality }, usage, FROZEN_AT_MS).costDetails;
+
+  expect(reasonOf({ audio, image })).toEqual({ unpricedReason: "cache-modality-rate-missing" });
+  expect(reasonOf({ image, audio })).toEqual({ unpricedReason: "counts-overlap" });
+});
+
 test("every other unpriced estimate states its own reason", () => {
   const reasonOf = (pricing: TokenPricing | undefined, usage: Parameters<typeof estimatedCostOf>[1]): unknown =>
     estimatedCostOf(pricing, usage, FROZEN_AT_MS).costDetails;

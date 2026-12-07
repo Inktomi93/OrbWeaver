@@ -31,7 +31,7 @@ import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import type { Modality } from "./modalities.ts";
-import { modalitySchema } from "./modalities.ts";
+import { isModality, modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
 import { PRICE_WEEKDAYS, tokenPricingSchema } from "./pricing.ts";
 import type { PromptCacheTtl } from "./prompt-cache.ts";
@@ -256,7 +256,8 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
     return "modality-split-missing";
   }
   let total: RatedShare = { uncached: 0, cached: 0, dollars: 0 };
-  for (const modality of modalitySchema.options) {
+  // The price's own key order, so the reason reported for two failing modalities is the first one the price states.
+  for (const modality of Object.keys(rates.inputByModality ?? {}).filter(isModality)) {
     const rate = rates.inputByModality?.[modality];
     if (rate === undefined) {
       continue;

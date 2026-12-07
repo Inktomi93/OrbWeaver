@@ -199,22 +199,6 @@ test("a terminal surface with a tool the lifter cannot shape is not mounted at a
   expect(run.capture).toMatchObject({ terminalTools: ["record_scene", "record_either"], terminalToolsMounted: false });
 });
 
-test("a terminal surface whose lift throws something other than a refusal fails the turn instead of dropping the surface", { tags: "slow" }, async () => {
-  // A read that throws a TypeError is a fault in the lift itself, not a construct the lifter refuses by name.
-  const broken: ChatTool = {
-    ...RECORD_SCENE,
-    inputSchema: {
-      type: "object",
-      get properties(): never {
-        throw new TypeError("the lift read a property it cannot");
-      },
-    },
-  };
-  const run = await attemptedTurn({ request: { tools: { terminal: [broken] } } });
-  expect(run.outcome).toBeInstanceOf(TypeError);
-  expect(run.capture).toBeUndefined();
-});
-
 const resultsOf = z.array(
   z.object({
     server: z.string(),

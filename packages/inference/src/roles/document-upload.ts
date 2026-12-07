@@ -7,8 +7,9 @@
 // The server finishes and bills a parse even after its client leaves (`docs/law/deepseek-api-surface.md`, Document
 // parsing). So a sent upload is never cancelled with its turn: it runs to its own deadline, then records its id and
 // charge, and a stopped turn hands it to the runtime's supervisor. A turn that sends a document another turn is still
-// uploading on the same key joins that upload instead of paying for a second. A key replaced while its upload runs may
-// sign in to another account, which cannot read the file: the upload's charge lands, its id is not kept.
+// uploading on the same key joins that upload instead of paying for a second; a turn on a key replaced meanwhile does
+// not, and uploads on its own. A key replaced while its upload runs may sign in to another account, which cannot read
+// the file: the upload's charge lands, its id is not kept.
 //
 // A stored id the server no longer knows (a file deleted at the vendor) fails the turn's request. The executor then asks
 // the server for each stored id the request reused, forgets the ones it answers unknown for, and sends the turn once more
@@ -101,13 +102,15 @@ function stoppedRefusal(): ProviderError {
   return new ProviderError({ kind: "aborted", retryable: false, message: `${UPLOAD_LABEL}: request aborted` });
 }
 
-// One document of one turn on one key, with the evidence of the material the key sent.
+// One document of one turn on one key, with the evidence of the material the key sent and the secret that material
+// signs in with.
 interface UploadJob {
   readonly req: ChatRequest;
   readonly upload: DocumentUpload;
   readonly document: InlineDocument;
   readonly key: DocumentUploadKey;
   readonly executionWitness: CredentialExecutionWitness;
+  readonly secret: string;
 }
 
 interface UploadArgs extends InlineDocument {
@@ -164,10 +167,18 @@ async function untilStopped<T>(work: Promise<T>, signal: AbortSignal, supervise:
   }
 }
 
+// The two ids a URL parser reads as a directory step instead of a name: encoding leaves a dot alone, so `..` would ask
+// the server's root and `.` its file list.
+const DOT_SEGMENT_IDS: ReadonlySet<string> = new Set([".", ".."]);
+
 // Whether the server knows the stored id: it answers the file's own path, and a 404 is the one answer that says it does
 // not. Every other failure is the lookup's own and fails the turn as the request's did. The id is the server's own
-// spelling, so it is asked about whatever its shape, as one encoded path segment.
+// spelling, so it is asked about whatever its shape, as one encoded path segment. A dot-segment id has no path of its
+// own to ask, so it is never asked: it counts as unknown, and the resend uploads the document again.
 async function serverKnows(req: ChatRequest, stored: ReusedUpload, deps: DocumentUploadDeps): Promise<boolean> {
+  if (DOT_SEGMENT_IDS.has(stored.fileId)) {
+    return false;
+  }
   const { connection } = req;
   try {
     await fetchJson({
@@ -194,8 +205,11 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
   const inFlight = new Map<string, Promise<UploadOutcome>>();
   const supervise = (operation: () => unknown): void => deps.superviseDetached(DETACHED_SPAN, {}, operation);
 
-  const outcomeOf = ({ req, upload, document, key, executionWitness }: UploadJob): Promise<UploadOutcome> => {
-    const slot = `${key.credentialId}\u0000${key.contentHash}\u0000${key.purpose}`;
+  const outcomeOf = ({ req, upload, document, key, executionWitness, secret }: UploadJob): Promise<UploadOutcome> => {
+    // The secret is in the slot because a key replace keeps its credential id: a turn on the new key must not share an
+    // upload the old key sent, whose file id the new account cannot read. A digest keeps the secret out of the map.
+    const material = createHash("sha256").update(secret).digest("hex");
+    const slot = `${key.credentialId}\u0000${material}\u0000${key.contentHash}\u0000${key.purpose}`;
     const running = inFlight.get(slot);
     if (running !== undefined) {
       return running;
@@ -234,7 +248,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
       if (req.signal.aborted) {
         throw stoppedRefusal();
       }
-      const { credentialId, executionWitness } = req.connection.credential;
+      const { credentialId, executionWitness, secret } = req.connection.credential;
       const reused: ReusedUpload[] = [];
       const referenced = async (part: UserContentPart): Promise<UserContentPart[]> => {
         const document = inlineDocumentOf(part);
@@ -245,7 +259,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
           return [];
         }
         const key = { credentialId, contentHash: createHash("sha256").update(document.bytes).digest("hex"), purpose: upload.purpose };
-        const outcome = await untilStopped(outcomeOf({ req, upload, document, key, executionWitness }), req.signal, supervise);
+        const outcome = await untilStopped(outcomeOf({ req, upload, document, key, executionWitness, secret }), req.signal, supervise);
         if (outcome.reused) {
           reused.push({ ...key, fileId: outcome.fileId, path: upload.path });
         }
