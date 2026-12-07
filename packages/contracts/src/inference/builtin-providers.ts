@@ -10,6 +10,9 @@ import type { ServerDiagnostics } from "./wires.ts";
 // A shipped row states the protocol its server is probed by, never leaving it to the wires its routes speak.
 type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diagnostics: ServerDiagnostics } };
 
+/** The service tier an OpenAI reply reports when the standard price applies. */
+const OPENAI_STANDARD_TIER = "default";
+
 export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "google",
@@ -146,10 +149,15 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "OpenAI",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
-    features: { diagnostics: "openai" },
+    // All inputs of one embeddings request together are at most 300,000 tokens; past that the whole request answers
+    // 400 `max_tokens_per_request` (docs/law/openai-api-surface.md, Embeddings).
+    features: { diagnostics: "openai", embedBatch: { maxTokens: 300_000 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
+    // Each route states `serviceTierStandard`: the curated prices are the standard tier's, which a reply reports as
+    // `default` (docs/law/openai-api-surface.md, Service tiers), so a turn on flex or priority warns that its cost is
+    // recorded at that rate.
     // Two routes on one server and one key. Chat is what most frontends use; `/responses` is where the 6.x models
     // put tool calling (the chat cells strike it for them), so a task that needs tools has a route to reach instead
     // of reading as "this model cannot call tools".
@@ -166,6 +174,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           images: "images-api",
           strictJson: "declared-only",
           structuredMode: "strict-compatible",
+          serviceTierStandard: OPENAI_STANDARD_TIER,
         },
       },
       {
@@ -178,7 +187,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         // reasoning item comes back encrypted on request and rides a later stateless input
         // (https://developers.openai.com/api/docs/guides/reasoning: reasoning items "include an encrypted_content property
         // … that you can pass to future calls").
-        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content" },
+        // `reasoning.effort` takes `max` here on the models that list it; Chat lists `xhigh` as its top and refuses
+        // `max` (docs/law/model-matrix-openai-2.md probes resp-effort-max-gpt-6-luna and chat-effort-max-gpt-6-luna).
+        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content", effortMaxLiteral: true, serviceTierStandard: OPENAI_STANDARD_TIER },
       },
     ],
   },

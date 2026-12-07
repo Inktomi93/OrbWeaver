@@ -112,21 +112,59 @@ export function responseCacheHeaders(args: {
  *  `/responses` provider options cannot gate the same question two ways. `retention` is the resolved policy's
  *  (already narrowed to what the route documents), `key` needs both the capability's `promptCacheKey` fact and
  *  a chat id to name, and `breakpoint` is only spelled on a row whose format IS the OpenAI breakpoint. */
-export interface ImplicitPromptCacheFields {
+export interface ImplicitPromptCacheFields<Ttl extends BreakpointTtl = BreakpointTtl> {
   readonly retention: CachePolicy["implicit"]["retention"];
   readonly key: ChatId | null;
-  readonly breakpoint: { readonly mode: "implicit" | "explicit"; readonly ttl: "30m" } | null;
+  readonly breakpoint: { readonly mode: "implicit" | "explicit"; readonly ttl: Ttl } | null;
+}
+
+/** The OpenAI breakpoint lifetimes by the retention they keep (`docs/law/openai-api-surface.md`, prompt caching): `30m`
+ *  on every route, `12h` on a GPT-5.6 or later Responses turn whose row states it as its long retention. */
+const THIRTY_MINUTES_SECONDS = 1800;
+const TWELVE_HOURS_SECONDS = 43_200;
+const BREAKPOINT_TTLS = [
+  { ttl: "30m", seconds: THIRTY_MINUTES_SECONDS },
+  { ttl: "12h", seconds: TWELVE_HOURS_SECONDS },
+] as const;
+type BreakpointTtl = (typeof BREAKPOINT_TTLS)[number]["ttl"];
+/** The one lifetime Chat takes: `12h` answers 400 there whatever the model. */
+type ChatBreakpointTtl = (typeof BREAKPOINT_TTLS)[0]["ttl"];
+/** The controls a Chat turn sends, whose breakpoint can only keep the standard lifetime. */
+export type ChatPromptCacheFields = ImplicitPromptCacheFields<ChatBreakpointTtl>;
+
+/** The breakpoint lifetime the resolved retention spells; the standard `30m` for any other retention. */
+function breakpointTtlOf(policy: CachePolicy): BreakpointTtl {
+  return BREAKPOINT_TTLS.find((entry) => entry.seconds === policy.implicit.minimumRetentionSeconds)?.ttl ?? BREAKPOINT_TTLS[0].ttl;
+}
+
+/** Whether the breakpoint the turn sends keeps the long lifetime, so its cache writes bill at the long-write rate. */
+export function breakpointKeepsLong(fields: ImplicitPromptCacheFields): boolean {
+  return fields.breakpoint?.ttl === BREAKPOINT_TTLS[1].ttl;
 }
 
 export function implicitPromptCacheFields(
   policy: CachePolicy,
   generation: GenerationCapability | undefined,
   chatId: ChatId | undefined,
+  api: "chat-completions",
+): ImplicitPromptCacheFields<ChatBreakpointTtl>;
+export function implicitPromptCacheFields(
+  policy: CachePolicy,
+  generation: GenerationCapability | undefined,
+  chatId: ChatId | undefined,
+  api: "responses",
+): ImplicitPromptCacheFields;
+export function implicitPromptCacheFields(
+  policy: CachePolicy,
+  generation: GenerationCapability | undefined,
+  chatId: ChatId | undefined,
+  api: "chat-completions" | "responses",
 ): ImplicitPromptCacheFields {
+  const ttl = api === "responses" ? breakpointTtlOf(policy) : BREAKPOINT_TTLS[0].ttl;
   return {
     retention: policy.implicit.retention,
     key: generation?.turns?.promptCacheKey === true && chatId !== undefined ? chatId : null,
-    breakpoint: policy.prefix.format === "openai-breakpoint" ? { mode: policy.implicit.disableApplied ? "explicit" : "implicit", ttl: "30m" } : null,
+    breakpoint: policy.prefix.format === "openai-breakpoint" ? { mode: policy.implicit.disableApplied ? "explicit" : "implicit", ttl } : null,
   };
 }
 

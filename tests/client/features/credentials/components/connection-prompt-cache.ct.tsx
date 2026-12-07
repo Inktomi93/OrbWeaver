@@ -6,7 +6,7 @@ import {
   PROMPT_CACHE_REQUEST_SETTING,
   PROMPT_CACHE_SYSTEM_SETTING,
 } from "@orb/client/lib";
-import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
+import type { ConnectionApi, DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
 import type { TrpcInput, TrpcRecorder } from "@orb/testkit/ct";
@@ -71,9 +71,14 @@ const CACHE_READS = [
 async function captureCacheRoute(
   providerId: ProviderId,
   model: string,
-  options: { readonly replay?: "true" | "false"; readonly change?: Partial<PromptCacheSettings>; readonly declared?: DeclaredCapability } = {},
+  options: {
+    readonly replay?: "true" | "false";
+    readonly change?: Partial<PromptCacheSettings>;
+    readonly declared?: DeclaredCapability;
+    readonly api?: ConnectionApi;
+  } = {},
 ): Promise<CacheCapture> {
-  const { replay, change, declared } = options;
+  const { replay, change, declared, api } = options;
   const provider = builtinProvider(providerId);
   if (provider?.baseUrl === undefined) {
     throw new Error("The cache witness requires a canonical hosted provider");
@@ -129,6 +134,7 @@ async function captureCacheRoute(
     model,
     ...(replay === undefined ? {} : { transport: { headers: { "X-OpenRouter-Cache": replay } } }),
     ...(declared === undefined ? {} : { declared }),
+    ...(api === undefined ? {} : { api }),
   });
   const connectionId = connection.id;
   const catalog = await caller.connection.catalogModels({ connectionId });
@@ -240,6 +246,25 @@ test("automatic placement disables manual markers but leaves applicable retentio
   await expect(system).toBeDisabled();
   await expect(depth).toBeDisabled();
   await expect(tier.getByRole("radio").first()).toBeEnabled();
+  await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
+});
+
+// GPT-6 on Responses keeps a prefix 30 minutes, or 12 hours on the long choice (the curated OpenAI cache rows). The
+// choice lists the short lifetime first.
+test("a route with its own lifetimes offers both, starts on the short one and saves the long pick", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-luna", { api: "responses", change: { ttl: "1h" } });
+  const calls = await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  const short = tier.getByRole("radio").first();
+  const long = tier.getByRole("radio").last();
+  await expect(tier.getByRole("radio")).toHaveCount(2);
+  await expect(short).toBeChecked();
+  await expect(long).not.toBeChecked();
+  await long.click();
+  await expect(long).toBeChecked();
   await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
 });
 

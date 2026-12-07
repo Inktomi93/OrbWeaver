@@ -10,6 +10,9 @@ import { z } from "zod";
  *  drops the whole block (the OpenRouter probe). */
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;
 export type PromptCacheTtl = (typeof PROMPT_CACHE_TTLS)[number];
+/** The long lifetime choice: Anthropic's one-hour marker, and on a route that states a long retention (OpenAI
+ *  Responses' 12 hours) the ask for that retention. Its writes bill on the long-write rate either way. */
+export const PROMPT_CACHE_LONG_TTL = "1h" satisfies PromptCacheTtl;
 
 /** Earlier OpenAI retention controls are distinct from marker TTLs and modern request options. */
 export const PROMPT_CACHE_RETENTIONS = ["in_memory", "24h"] as const;
@@ -52,7 +55,7 @@ export const promptCacheSettingsSchema = z
 export type PromptCacheSettings = z.infer<typeof promptCacheSettingsSchema>;
 
 /** What a row with no settings (`prompt_cache` NULL) gets: the wire's body when no settings are stored. */
-export const SHIPPED_PROMPT_CACHE: PromptCacheSettings = { enabled: true, cacheSystem: true, historyDepth: null, ttl: "1h" };
+export const SHIPPED_PROMPT_CACHE: PromptCacheSettings = { enabled: true, cacheSystem: true, historyDepth: null, ttl: "5m" };
 
 /** The settings a turn runs on: the row's own, or the shipped behavior when it stored none. */
 export function effectivePromptCache(

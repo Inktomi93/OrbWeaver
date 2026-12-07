@@ -6,7 +6,7 @@
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { Capability, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
-import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
@@ -283,7 +283,7 @@ test("a minimal turn sends exactly one request body, so a provider SDK upgrade t
     thinking: { type: "adaptive", display: "summarized" },
     ["output_config"]: { effort: "high" },
     metadata: { ["user_id"]: anthropicOwnerDigest(ownerId) },
-    system: [{ type: "text", text: "You are a helpful assistant.", ["cache_control"]: { type: "ephemeral", ttl: "1h" } }],
+    system: [{ type: "text", text: "You are a helpful assistant.", ["cache_control"]: { type: "ephemeral", ttl: "5m" } }],
     messages: [{ role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] }],
     stream: true,
   });
@@ -296,12 +296,13 @@ test("a turn's cache writes are priced at the rate of the retention its marks we
     ...textBlock(0, "ok"),
     ...messageEnd({ stopReason: "end_turn", outputTokens: 3 }),
   ];
-  const oneHour = await drive({ model: "claude-opus-5", reply });
+  const oneHour = await drive({ model: "claude-opus-5", reply, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: PROMPT_CACHE_LONG_TTL } });
   expect(oneHour.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "1h" } }]);
   // 10 x 5 + 1,000 x 10 + 3 x 25.
   expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.010_125, 12) });
-  // The control: the same counts on a connection that sends five-minute marks pay the five-minute write rate.
-  const fiveMinute = await drive({ model: "claude-opus-5", reply, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: "5m" } });
+  // The control: the same counts on a connection that stores no lifetime send the shipped five-minute marks and pay the
+  // five-minute write rate.
+  const fiveMinute = await drive({ model: "claude-opus-5", reply });
   expect(fiveMinute.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "5m" } }]);
   expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.006_375, 12) });
 });
@@ -755,7 +756,7 @@ test("a fallback turn's cache writes are priced on every iteration at the rate o
     }),
   ];
   // The pricing page's write rates per MTok: Opus 5.5 at 5 for five minutes and 8 for an hour, Sonnet 5.5 at 2.5 and 4.
-  const oneHour = await drive({ model: ASKED, reply: written });
+  const oneHour = await drive({ model: ASKED, reply: written, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: PROMPT_CACHE_LONG_TTL } });
   expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 2000, costProvenance: "estimated", costUsd: expect.closeTo(0.012, 12) });
   const fiveMinute = await drive({ model: ASKED, reply: written, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: "5m" } });
   expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 2000, costProvenance: "estimated", costUsd: expect.closeTo(0.0075, 12) });

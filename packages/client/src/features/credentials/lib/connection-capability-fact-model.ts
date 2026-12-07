@@ -203,6 +203,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     disablesImplicitPromptCache: NONE,
     cacheRetentionRefresh: NONE,
     cacheRetentionSeconds: NONE,
+    longCacheRetentionSeconds: NONE,
     cacheMinTokens: NONE,
     fixedCacheTtl: NONE,
     cacheUpstream: NONE,

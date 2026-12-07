@@ -146,6 +146,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   strictJson: [{ keys: ["strictJson"], name: "strict JSON", edit: { kind: "enum", options: STRICT_JSON_MODES }, unset: NOT_SET }],
   effort: [{ keys: ["effort"], name: "effort field", edit: { kind: "enum", options: EFFORT_SPELLINGS }, unset: NOT_SET }],
   effortMaxLiteral: [{ keys: ["effortMaxLiteral"], name: "effort max rides the wire as-is", edit: { kind: "boolean" }, unset: NOT_SET }],
+  serviceTierStandard: [{ keys: ["serviceTierStandard"], name: "standard service tier", edit: { kind: "text" }, unset: "not set: no tier is priced apart" }],
   outputCapField: [{ keys: ["outputCapField"], name: "output cap field", edit: { kind: "enum", options: OUTPUT_CAP_FIELDS }, unset: NOT_SET }],
   reasoningKeys: [{ keys: ["reasoningKeys"], name: "reasoning fields", edit: { kind: "list" }, unset: NOT_SET }],
   images: [{ keys: ["images"], name: "image generation arm", edit: { kind: "enum", options: IMAGE_ARMS }, unset: "not set: no image generation" }],
@@ -239,6 +240,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       name: "embedding slow-server floor",
       edit: numberEdit(EMBED_BATCH_FIELDS.floorTokensPerSec),
       format: (value): string => `${String(value)} tokens/second`,
+      unset: NOT_SET,
     },
   ],
   requestTimeoutMs: [

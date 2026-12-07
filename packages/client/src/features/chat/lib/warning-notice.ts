@@ -281,6 +281,11 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "The provider answered with a different model than the one this connection names. Check the connection's model.",
         title: "A different model wrote this reply",
       };
+    case "service_tier_priced_standard":
+      return {
+        description: "The provider served this reply on a faster or cheaper tier. Its cost is shown at the standard price, so it may be off.",
+        title: "This reply's cost is an estimate",
+      };
     // Says that nothing ran, so the reader knows the reply is safe to keep, and names the one thing that helps.
     case "tool_permission_denied":
       return {

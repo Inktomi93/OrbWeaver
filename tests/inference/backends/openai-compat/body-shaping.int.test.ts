@@ -126,7 +126,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
   expect(openRouter.body).toEqual({
     model: "anthropic/claude-opus-4-5",
     messages: [
-      { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: { type: "ephemeral", ttl: "1h" } }] },
+      { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: { type: "ephemeral", ttl: "5m" } }] },
       { role: "user", content: USER_TEXT },
     ],
     reasoning: { effort: "high" },

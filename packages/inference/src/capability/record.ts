@@ -157,6 +157,7 @@ type TurnsValues = LevelValues<
   | "disablesImplicitPromptCache"
   | "cacheRetentionRefresh"
   | "cacheRetentionSeconds"
+  | "longCacheRetentionSeconds"
   | "cacheMinTokens"
   | "fixedCacheTtl"
   | "cacheUpstream"

@@ -65,7 +65,8 @@ export const VENDOR_METADATA_WITNESS = {
   openaiResponses: {
     responseId: "read: v4/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
     logprobs: "not read: the logprob tap reads the same scores off the raw delta frames on every wire (`wire/logprobs.ts`), so the SDK's copy has no reader",
-    serviceTier: "not read: no request states a service tier (work item 4689); the openai-compat arm keeps it in its `raw` bag",
+    serviceTier:
+      "read: openai-compat/raw-tap, off the response frame the SDK reads it from, so a tier other than the standard one warns that its cost is recorded at the standard rate (`openai-compat/service-tier.ts`)",
     reasoningContext: "not read: the vendor echoes it only for a request that sets `reasoningContext`, and no request does (`openai-compat/responses.ts`)",
     promptCacheDiagnostics: "not read: no field models the cache-miss reason; the openai-compat arm keeps it in its `raw` bag",
     inputTransformations: "not read: no field models the transformed inputs; the openai-compat arm keeps them in its `raw` bag",
@@ -82,10 +83,11 @@ export const VENDOR_METADATA_WITNESS = {
     logprobs: "not read: the logprob tap reads the same scores off the raw chunks on every dialect (`wire/logprobs.ts`), so the SDK's copy has no reader",
   },
   openaiCompatibleChat: {
-    acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
-    rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
+    acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
+    rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
     systemFingerprint: "read: wire/provider-metadata (`systemFingerprintOf`, `ChatResult.systemFingerprint`)",
-    serviceTier: "not read: `@ai-sdk/openai-compatible@3.0.100`'s chunk schema strips `service_tier` and no request states a tier (work item 4689)",
+    serviceTier:
+      "read: openai-compat/raw-tap, off the raw chunk the SDK's chunk schema strips it from, so a tier other than the standard one warns that its cost is recorded at the standard rate (`openai-compat/service-tier.ts`)",
   },
   openrouter: {
     provider: "read: wire/provider-metadata (the upstream vendor that served the turn)",

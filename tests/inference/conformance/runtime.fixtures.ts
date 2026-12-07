@@ -510,6 +510,22 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
   };
 }
 
+/** One hosted chat turn whose only scripted reply is `refusal`: the failure it settles with and every request it sent. A
+ *  retry spends a reply the plan does not hold, so the plan refuses it and fails at disposal. */
+export async function driveRefusedChat(
+  route: ChatRoute,
+  options: Pick<ChatArmOptions, "providerId" | "model"> & { readonly refusal: () => Response },
+): Promise<{ readonly error: ProviderError | null; readonly sent: readonly RecordedRequest[] }> {
+  const sent: RecordedRequest[] = [];
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot({ providerFetch: plans.use(scriptedResponses([options.refusal], sent)).execute });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
+  const request = await chatRequestFor(root, route, { script: { deltas: [], stop: "stop", tokensIn: 0, tokensOut: 0 }, ...options }, sink);
+  const { error } = await settledProviderError(() => root.app.runtime.executor.runChatTurn(request));
+  return { error, sent };
+}
+
 /** What one caller-built turn put on the wire: the provider requests (hosted routes), the root's wire captures, and the
  *  turn itself. */
 export interface RouteTurn {

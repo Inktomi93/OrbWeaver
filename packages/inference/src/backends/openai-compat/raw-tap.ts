@@ -41,6 +41,7 @@ import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
+import { SERVICE_TIER_KEY } from "./service-tier.ts";
 import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
@@ -63,6 +64,8 @@ export interface RawTap {
   readonly fingerprint?: () => string | undefined;
   /** One warning per sampler the server reported it left out or ran at another value. */
   readonly samplerWarnings: () => readonly ResolvedWarning[];
+  /** The service tier the stream last reported, which neither SDK's chat chunk schema keeps. */
+  readonly serviceTier: () => string | undefined;
 }
 
 /** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
@@ -196,6 +199,7 @@ const chatChunkSchema = z.looseObject({
     .transform((values) => values.flatMap((value) => samplerChangeSchema.safeParse(value).data ?? []))
     .nullish()
     .catch(null),
+  [SERVICE_TIER_KEY]: z.string().min(1).nullish().catch(null),
 });
 
 const responsesFrameSchema = z.looseObject({
@@ -208,6 +212,7 @@ const responsesFrameSchema = z.looseObject({
       content: z.array(z.looseObject({ type: z.string(), refusal: z.string().optional() })).nullish(),
     })
     .optional(),
+  response: z.looseObject({ [SERVICE_TIER_KEY]: z.string().min(1).nullish().catch(null) }).optional(),
 });
 
 function deltaHandlingOf(handling: ChatDeltaHandling, key: string): DeltaHandling | undefined {
@@ -329,6 +334,7 @@ export function chatCompletionsTap(args: {
   let fingerprint: string | undefined;
   const dropped = new Set<string>();
   const changes: SamplerChange[] = [];
+  let serviceTier: string | undefined;
   return {
     onRaw: (raw): void => {
       const chunk = chatChunkSchema.safeParse(raw);
@@ -340,6 +346,7 @@ export function chatCompletionsTap(args: {
         dropped.add(name);
       }
       changes.push(...(chunk.data["effective_sampler_parameters"] ?? []));
+      serviceTier = chunk.data[SERVICE_TIER_KEY] ?? serviceTier;
       const deltas = (chunk.data.choices ?? []).flatMap((choice) => Object.entries(choice.delta ?? {}));
       for (const [key, value] of deltas) {
         const piece = refusalWordsOfDeltaKey(context, key, value);
@@ -350,6 +357,7 @@ export function chatCompletionsTap(args: {
     claimsText: pieces.claims,
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
+    serviceTier: (): string | undefined => serviceTier,
     ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
     samplerWarnings: () => samplerWarningsOf(dropped, changes, args.samplerKnobOfKey),
   };
@@ -374,6 +382,7 @@ export function responsesTap(): RawTap {
   let streamed = "";
   let final: string | undefined;
   let inItems = "";
+  let serviceTier: string | undefined;
   const pieces = refusalPieces();
   return {
     claimsText: pieces.claims,
@@ -384,6 +393,8 @@ export function responsesTap(): RawTap {
       }
       const { type, item } = frame.data;
       witnessResponsesFrame(book, type, item?.type);
+      // The created frame echoes the asked tier and the completed frame states the one that served, so the last wins.
+      serviceTier = frame.data.response?.[SERVICE_TIER_KEY] ?? serviceTier;
       if (type === RESPONSES_REFUSAL_DELTA) {
         streamed += frame.data.delta ?? "";
         pieces.add(frame.data.delta ?? "");
@@ -397,6 +408,7 @@ export function responsesTap(): RawTap {
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at),
     witnessed: book.report,
     samplerWarnings: () => [],
+    serviceTier: (): string | undefined => serviceTier,
   };
 }
 

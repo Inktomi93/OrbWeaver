@@ -18,7 +18,8 @@ const priceRates = {
   cacheReadPerMTok: usd.optional(),
   /** The default (five-minute) cache-write rate, and the rate of a write sent with no retention. */
   cacheWritePerMTok: usd.optional(),
-  /** The rate of a cache write sent with one-hour retention, on a vendor that bills that retention apart. */
+  /** The rate of a cache write sent with the long lifetime, on a vendor that bills it apart: Anthropic's one-hour marker,
+   *  OpenAI's 12-hour breakpoint. */
   cacheWrite1hPerMTok: usd.optional(),
   /** The rate of the reasoning share of the output tokens, on a vendor that bills it apart from the output rate. */
   reasoningPerMTok: usd.optional(),

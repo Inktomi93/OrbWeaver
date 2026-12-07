@@ -2,7 +2,7 @@
 // spelling and the cache upstream are the model's facts on this route (`turns.promptCacheFormat`,
 // `turns.cacheUpstream`), never read off the wire or a model name.
 import type { CachePolicy, CachePolicyContext, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
-import { clampRoleHandling, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
+import { clampRoleHandling, PROMPT_CACHE_LONG_TTL, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
@@ -74,6 +74,16 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
     warn(warnings, "Invalid prefix retention was not sent; the provider's five-minute default applies");
   }
   return ttl ?? null;
+}
+
+/** The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the
+ *  long lifetime and the route states one, else its standard retention. */
+function implicitRetentionSeconds(settings: PromptCacheSettings, facts: GenerationCapability["turns"]): number | null {
+  if (facts?.providerImplicitPromptCache !== true) {
+    return null;
+  }
+  const long = settings.ttl === PROMPT_CACHE_LONG_TTL ? facts.longCacheRetentionSeconds : undefined;
+  return long ?? facts.cacheRetentionSeconds ?? null;
 }
 
 function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["replay"] {
@@ -151,7 +161,7 @@ export function resolveCachePolicy(args: ResolveCachePolicyInput): ResolvedCache
       implicit: {
         supported: facts?.providerImplicitPromptCache ?? null,
         disableApplied,
-        minimumRetentionSeconds: facts?.providerImplicitPromptCache === true ? (facts.cacheRetentionSeconds ?? null) : null,
+        minimumRetentionSeconds: implicitRetentionSeconds(settings, facts),
         refreshOnHit: facts?.providerImplicitPromptCache === true ? (facts.cacheRetentionRefresh ?? null) : null,
         retention: implicitRetention(args, warnings),
       },

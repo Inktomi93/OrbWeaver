@@ -324,6 +324,9 @@ const turnsCapabilitySchema = z
     cacheRetentionRefresh: z.boolean().optional(),
     /** Fixed request-wide retention for a protocol that does not use block TTLs. */
     cacheRetentionSeconds: z.int().positive().optional(),
+    /** The retention the long lifetime choice (`1h`) asks for in place of `cacheRetentionSeconds`, on a route whose
+     *  markers carry no TTL of their own. Absent ⇒ the route offers one retention. */
+    longCacheRetentionSeconds: z.int().positive().optional(),
     /** Per-model minimum cacheable prefix; `CACHE_MIN_FLOOR` when absent. */
     cacheMinTokens: z.int().positive().optional(),
     /** The route fixes cache retention; a different requested TTL is reported and clamped. */
