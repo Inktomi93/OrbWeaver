@@ -5,7 +5,8 @@
 // dial that fails or lists nothing is `listed: false` with its reason, never a throw and never an empty success
 // — the pane offers the typed-id fallback and says why (§7.4).
 //   • `draftCatalogModels` — the add dialog, before the row exists: the provider being authored, its saved
-//     credential or raw key, and an endpoint row's own server. The provider id is the one the key was sealed
+//     credential or raw key, and an endpoint row's own server with the protocols it states (the leading one picks the
+//     list's reader, as a saved row's does). The provider id is the one the key was sealed
 //     under, so a re-list by a saved credential opens it (a probe judged under another id cannot decrypt).
 //   • `catalogModels` — a saved row, read through the same draft built from the row.
 
@@ -15,6 +16,7 @@ import { ConnectionNotFoundError } from "../contract/errors.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";
+import { requireDeclaredRoutes, withPickedRoutes } from "../substrate/connection-patch.ts";
 
 function createCatalogModels(ctx: ConnectionContext): ConnectionService["catalogModels"] {
   return async (params): Promise<ModelListing> => {
@@ -41,7 +43,11 @@ function createCatalogModels(ctx: ConnectionContext): ConnectionService["catalog
 /** A named credential is gated even when a raw key rides beside it, so naming a stranger's id is always refused. */
 function createDraftCatalogModels(ctx: ConnectionContext): ConnectionService["draftCatalogModels"] {
   return async (params): Promise<ModelListing> => {
-    const provider = requireProvider(ctx, params.principal.userId, params.providerId);
+    const registered = requireProvider(ctx, params.principal.userId, params.providerId);
+    // The draft states its own server as `create` takes it, so a server answering Messages first lists as Anthropic does.
+    const declared = withPickedRoutes(params.declared);
+    requireDeclaredRoutes(registered, declared, null);
+    const provider = withOwnRoutes(registered, declared);
     const baseUrl = params.baseUrl ?? null;
     const credentialId = params.credentialId ?? null;
     await requireBaseUrl(ctx, provider, baseUrl);

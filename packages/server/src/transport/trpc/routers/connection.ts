@@ -22,6 +22,7 @@ import {
   connectionFieldsSchema,
   connectionRefSchema,
   connectionViewSchema,
+  declaredCapabilitySchema,
   embedSpaceChangePreviewSchema,
   FACTS_REACHES,
   listBindingsInputSchema,
@@ -187,6 +188,8 @@ export const connectionRouter = t.router({
         key: z.string().optional(),
         baseUrl: z.string().min(1).optional(),
         headers: z.record(z.string(), z.string()).optional(),
+        // The protocols the draft's server answers and what runs there: the list is read through the reader the leading one names.
+        declared: declaredCapabilitySchema.pick({ ownRoutes: true, serverType: true }).optional(),
       }),
     )
     .output(strictTwin(modelListingSchema))

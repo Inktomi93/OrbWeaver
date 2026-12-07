@@ -134,6 +134,8 @@ export interface DraftCatalogModelsParams extends ActorParams {
   readonly key?: string | undefined;
   readonly baseUrl?: string | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
+  /** The protocols the draft's server answers and the server type it names, as `create` takes them. */
+  readonly declared?: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
 }
 
 export interface RefreshCatalogParams {

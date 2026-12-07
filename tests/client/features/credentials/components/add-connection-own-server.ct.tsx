@@ -47,15 +47,21 @@ const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
 const CUSTOM = "custom-openai";
 const MODEL = "box/served-model";
+const MESSAGES_MODEL = "box/served-by-messages";
+const ANTHROPIC_VERSION_HEADER = "anthropic-version";
 
-/** The box: it lists {@link MODEL} and answers nothing else. */
+/** The box: it lists {@link MODEL} to the OpenAI list and {@link MESSAGES_MODEL} to the Anthropic one, whose version
+ *  header only its own reader sends, and answers nothing else. */
 const boxServers: typeof fetch = (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
+  if (url.hostname !== BOX_HOST || url.pathname !== "/v1/models") {
+    return Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound }));
+  }
   return Promise.resolve(
-    url.hostname === BOX_HOST && url.pathname === "/v1/models"
-      ? Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] })
-      : new Response("{}", { status: HTTP_STATUS.notFound }),
+    request.headers.has(ANTHROPIC_VERSION_HEADER)
+      ? Response.json({ data: [{ id: MESSAGES_MODEL, type: "model" }], ["has_more"]: false })
+      : Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] }),
   );
 };
 
@@ -74,8 +80,8 @@ async function boxRoot(): Promise<Root> {
   });
 }
 
-/** Mounts the Connections section and opens Add connection on the Custom row, URL typed and the box's model picked. */
-async function openCustomDialog(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
+/** Mounts the Connections section and opens Add connection on the Custom row with the box's URL typed. */
+async function openCustomDraft(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
   const caller = await root.internalCallerFor(root.ownerId);
   const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === CUSTOM)?.provider;
   if (provider === undefined) {
@@ -91,6 +97,12 @@ async function openCustomDialog(root: Root, page: Page, mount: PlaywrightTestArg
     .first()
     .click();
   await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(BOX_URL);
+  return dialog;
+}
+
+/** The draft of {@link openCustomDraft}, listed, with the box's model picked. */
+async function openCustomDialog(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
+  const dialog = await openCustomDraft(root, page, mount);
   await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
   await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
   return dialog;
@@ -173,4 +185,32 @@ test("the Protocol pin offers the protocols ticked, and a Messages pin saves", a
   await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
   const caller = await root.internalCallerFor(root.ownerId);
   await expect.poll(async () => (await caller.connection.list()).find((row) => row.providerId === CUSTOM)?.api).toBe("anthropic-messages");
+});
+
+test("a draft that answers Messages alone lists its models through the Anthropic list before it is saved", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDraft(root, page, mount);
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  await protocolSwitch(dialog, "anthropic-messages").click();
+  await protocolSwitch(dialog, "chat-completions").click();
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  const listed = dialog.getByRole("option", { name: new RegExp(MESSAGES_MODEL, "u") });
+  await expect(listed).toBeVisible();
+  await expect(dialog.getByRole("option", { name: new RegExp(`^${RegExp.escape(MODEL)}`, "u") })).toHaveCount(0);
+  await listed.click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  // The draft that listed is the draft that saved, on the Messages route alone.
+  await expect.poll(() => savedDeclaration(root)).toEqual({ ownRoutes: [protocolRoute("anthropic-messages")] });
+});
+
+test("ticking another protocol after the list was read retires the list", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDraft(root, page, mount);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  const option = dialog.getByRole("option", { name: new RegExp(MODEL, "u") });
+  await expect(option).toBeVisible();
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  await protocolSwitch(dialog, "anthropic-messages").click();
+  // The list was read for the draft as it stood; a different server statement is a different draft.
+  await expect(option).toHaveCount(0);
 });

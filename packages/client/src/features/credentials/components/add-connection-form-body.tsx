@@ -139,7 +139,10 @@ export function AddConnectionFormBody({
 
   /** The model picker's source for the current draft: the list read FOR this draft, otherwise the typed arm
    *  with the provider's reason. */
-  const modelSourceFor = (provider: ProviderDef, values: Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId">): ModelCatalogSource => {
+  const modelSourceFor = (
+    provider: ProviderDef,
+    values: Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId" | "serverType" | "protocols">,
+  ): ModelCatalogSource => {
     if (
       values.credentialId !== null &&
       held === null &&
@@ -217,7 +220,17 @@ export function AddConnectionFormBody({
     const mintedDraft = listingKeyFor(provider, values);
     setListing((current) =>
       current !== null && current.forDraft === mintedDraft
-        ? { ...current, forDraft: listingKeyFor(provider, { baseUrl: values.baseUrl, headers: values.headers, key: "", credentialId: credential.id }) }
+        ? {
+            ...current,
+            forDraft: listingKeyFor(provider, {
+              baseUrl: values.baseUrl,
+              headers: values.headers,
+              key: "",
+              credentialId: credential.id,
+              serverType: values.serverType,
+              protocols: values.protocols,
+            }),
+          }
         : current,
     );
     form.setFieldValue("key", "");

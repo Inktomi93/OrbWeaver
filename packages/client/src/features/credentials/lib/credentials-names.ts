@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
-import type { AttemptOutcome, DeclarableApi, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { AttemptOutcome, ChatApi, DeclarableApi, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 import type { FactScope } from "./connection-route-scope.ts";
@@ -491,7 +491,45 @@ export const OWN_SERVER_COPY = {
   noProtocol: "Tick at least one protocol your server answers.",
   pinUnticked: "Pick Auto, or a protocol your server answers under More.",
   pathInvalid: "A path starts with / and holds no spaces, query or fragment.",
+  replacesOwn: "The protocols you set on this connection are replaced by the ones this server type answers.",
 } as const;
+
+/** What the connection editor's "What is it?" section says around the shared picker. */
+export const SERVER_TYPE_EDITOR_COPY = {
+  hint: "Picks the protocols, samplers and spellings this kind of server uses. Detection pre-selects it; your pick wins.",
+  changesTitle: "Saving this changes",
+  keeps: "Your declared facts, samplers, parameters and the statements for routes that stay are kept as they are.",
+  save: "Save server type",
+  cancel: "Keep it as it is",
+} as const;
+
+/** The editor's focus registry key for the "What is it?" picker, which takes focus back after its write settles. */
+export const SERVER_TYPE_FOCUS_PATH = "server-type";
+
+/** One protocol the picked server starts to answer. */
+export function serverTypeStartsLine(api: DeclarableApi): string {
+  return `Starts answering ${CHAT_API_LABELS[api]}.`;
+}
+
+/** One protocol the picked server stops answering. */
+export function serverTypeStopsLine(api: DeclarableApi): string {
+  return `Stops answering ${CHAT_API_LABELS[api]}.`;
+}
+
+/** One protocol that stays answered on a different path (`""` is the base URL as typed). */
+export function serverTypeMovesLine(api: DeclarableApi, path: string): string {
+  return `${CHAT_API_LABELS[api]} moves to ${path === "" ? "the base URL as typed" : path}.`;
+}
+
+/** A statement for a route the picked server does not answer: it stays stored, and Advanced offers its removal. */
+export function serverTypeStaleLine(route: string): string {
+  return `Your statements for ${route} stay stored, but nothing reads them while this server does not answer it. Advanced lists them with a way to remove each.`;
+}
+
+/** The Protocol pin names a protocol the picked server does not answer, so the same save sets it back to Auto. */
+export function serverTypePinResetLine(pin: ChatApi): string {
+  return `The Protocol pin on ${CHAT_API_LABELS[pin]} is set back to Auto: this server does not answer it.`;
+}
 
 /** The label of a protocol's path field. */
 export function protocolPathLabel(api: DeclarableApi): string {

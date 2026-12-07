@@ -18,7 +18,7 @@
 // THE ENDPOINT BUTTON STAYS FOCUSABLE WHILE PENDING (`loading`, which renders `aria-disabled`): a natively disabled
 // button drops focus to the document, and the picker then takes the caret when the list lands.
 
-import type { ProviderDef } from "@orb/contracts/inference";
+import type { DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
@@ -57,6 +57,9 @@ export interface DraftModelsCheckProps {
   readonly onListing: (listing: DraftListing) => void;
   /** A refusal of the URL itself (the caught error) — the dialog puts it on the Server URL field. */
   readonly onUrlRefusal: (err: unknown) => void;
+  /** The protocols the endpoint answers and the server type picked, when the draft states them: the list is read through
+   *  the reader the leading protocol names, as the saved connection's is. */
+  readonly ownServer: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
 }
 
 /** What authenticates the dial: a pasted draft key, a saved credential id, or nothing. */
@@ -83,13 +86,14 @@ export function DraftModelsCheck({
   listsOnInput,
   onListing,
   onUrlRefusal,
+  ownServer,
 }: DraftModelsCheckProps): ReactElement | null {
   const list = useDraftCatalogModels({ trpc, invalidation, failureShownInline: "the connection form's address refusal line" });
   const auth = dialAuth(keyValue, heldCredentialId);
   // An endpoint needs its URL (its key is optional); a hosted list needs the key it is read under.
   const ready = !credentialUnavailable && (baseUrl === null ? Object.keys(auth).length > 0 : baseUrl.trim() !== "");
 
-  const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId });
+  const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
@@ -104,6 +108,7 @@ export function DraftModelsCheck({
         providerId,
         ...(baseUrl === null ? {} : { baseUrl: baseUrl.trim() }),
         ...(Object.keys(named).length === 0 ? {} : { headers: named }),
+        ...(ownServer === undefined ? {} : { declared: ownServer }),
         ...auth,
       })
       .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry) }))
