@@ -107,11 +107,11 @@ test("DeepSeek on auto shows the reasoning seed, which only its /beta route carr
   await openParams(page, mount, preset.id);
   await expect(page.getByRole("textbox", { name: SEED, exact: true })).toBeVisible();
 
-  // The Anthropic route's curated row (packages/inference/src/capability/sources/curated/deepseek.ts) states no sampler, so
-  // temperature is omitted there; effort rides its `output_config.effort` (deepseek-api-surface.md).
+  // The Anthropic route's curated row (packages/inference/src/capability/sources/curated/deepseek.ts) states temperature and
+  // top-p but no seed, so the seed is omitted there; effort rides its `output_config.effort` (deepseek-api-surface.md).
   await bindChat(caller, pinned.id);
   await openParams(page, mount, preset.id);
   await expect(page.getByRole("combobox", { name: EFFORT, exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: TEMPERATURE, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: TEMPERATURE, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: SEED, exact: true })).toHaveCount(0);
 });
