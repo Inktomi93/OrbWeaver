@@ -371,9 +371,11 @@ function namingName(parent: Node): Node | undefined {
   return undefined;
 }
 
-// A type literal inside these wrappers types whatever the wrapper types.
+// A type literal inside these wrappers types whatever the wrapper types: a mapped type's template is typed per key, so
+// `{ [K in Kinds]: z.ZodType<{ readonly kind: K }> }` in a `satisfies` checks the value and declares nothing.
 const wrapsType = (node: Node): boolean =>
   isTypeLiteralNode(node) ||
+  node.kind === SyntaxKind.MappedType ||
   node.kind === SyntaxKind.ArrayType ||
   node.kind === SyntaxKind.TypeOperator ||
   node.kind === SyntaxKind.TupleType ||
@@ -382,8 +384,8 @@ const wrapsType = (node: Node): boolean =>
   node.kind === SyntaxKind.ParenthesizedType ||
   isTypeReferenceNode(node);
 
-// Whether a member's type literal, through array, tuple, union, operator and parenthesis wrappers, is a `satisfies`
-// clause's type: `[…] satisfies readonly { value: V; label: string }[]`.
+// Whether a member's type literal, through array, tuple, union, operator, mapped, reference and parenthesis wrappers, is a
+// `satisfies` clause's type: `[…] satisfies readonly { value: V; label: string }[]`.
 function typesOnlyASatisfies(member: Node): boolean {
   for (let at = member.parent; wrapsType(at); at = at.parent) {
     if (isSatisfiesExpression(at.parent) && sameNode(at.parent.type, at)) {
@@ -2348,9 +2350,10 @@ const storesArgument = (store: Node, name: Node): boolean =>
 // A stored value no literal spells key by key, holding the name.
 const storedWhole = (value: Node, name: Node): boolean => !isObjectLiteralExpression(value) && value.pos <= name.pos && name.end <= value.end;
 
-// A value a `satisfies` holds to a type: a binding or a literal, never a builder call such as a zod schema.
+// A value a `satisfies` holds to a type: a binding, a member read off one (`plan.imageConfig satisfies Options["x"]`) or a
+// literal, never a builder call such as a zod schema.
 const isCheckedValue = (value: Node | undefined): boolean =>
-  value !== undefined && (isIdentifier(value) || isObjectLiteralExpression(value) || isArrayLiteralExpression(value));
+  value !== undefined && (isIdentifier(value) || isPropertyAccessExpression(value) || isObjectLiteralExpression(value) || isArrayLiteralExpression(value));
 
 // The operators whose result is one operand or the other, as a conditional's is one branch or the other.
 const EITHER_OPERAND: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken]);

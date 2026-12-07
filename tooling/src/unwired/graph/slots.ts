@@ -4,7 +4,9 @@
 //
 // - A mapped property names its source member's declaration; it carries that member's data only when the source type
 //   fits it (`Partial`, `Readonly`, `Pick`). A mapping that changes the type (`{ [F in keyof V]: Schema<V[F]> }`) fills
-//   a table keyed by the member: a key use of it, not a write.
+//   a table keyed by the member: a key use of it, not a write. A mapping the checker gives no declarations (its keys an
+//   alias of `keyof R`) whose template never names its key keys a table by the member the origin walk names, when that
+//   member's type does not fit the template; one that fits may carry the member's value on, so it writes it.
 // - A zod schema's inferred type maps each shape key's schema to the value it parses, so a mapped member whose source is a
 //   shape key is that field itself: a literal typed by `z.infer` or `z.input` writes the key, as a read through it reads.
 // - A literal handed to a generic parameter `T` has only itself as its slot; when a sibling argument is a function
@@ -32,6 +34,7 @@ import {
   isCallExpression,
   isGetAccessorDeclaration,
   isIdentifier,
+  isMappedTypeNode,
   isMethodDeclaration,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -45,10 +48,11 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
-import { hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
+import { eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
 import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import { declaredNameOf } from "./declared.ts";
 import { libraryNames, ZOD_PACKAGE } from "./library-names.ts";
 import { answer, keyText, unwrap } from "./resolve.ts";
 import type { ComputedKeyProperty, FileSites, LiteralProperty } from "./sites.ts";
@@ -247,12 +251,71 @@ function slotWrites(state: GraphState, variants: Variants, sites: FileSites, wri
     ? writes.flatMap((_, x) => (resolved[x]?.size === 0 && !keyed.has(x) && (hits[x] ?? []).some((symbol) => symbol.declarations.length === 0) ? [x] : []))
     : [];
   const walks = state.origins(bare.flatMap((x) => (writes[x] === undefined ? [] : [{ type: writes[x].type, name: writes[x].name }])));
+  const keyFree = keyFreeSlots(
+    state,
+    bare.map((x) => writes[x]?.type),
+  );
+  const asks = bare.flatMap((x, y) => {
+    const member = keyFree[y] === true ? hits[x]?.find((symbol) => symbol.declarations.length === 0) : undefined;
+    return member === undefined ? [] : (walks[y]?.decls ?? []).map((key) => ({ y, key, member }));
+  });
+  const unfit = unfitSources(state, asks);
+  const tables = new Set(asks.flatMap(({ y, key }, z) => (unfit[z] === true ? [`${y}:${key}`] : [])));
   for (const [y, x] of bare.entries()) {
     for (const key of walks[y]?.decls ?? []) {
-      resolved[x]?.add(key);
+      if (tables.has(`${y}:${key}`)) {
+        state.role(key, "key", sites.file, writes[x]?.at ?? 0);
+      } else {
+        resolved[x]?.add(key);
+      }
     }
   }
   recordWrites(state, variants, sites, { writes, resolved });
+}
+
+// Whether each slot is a mapping whose template never names its key, as `{ readonly [N in BlockName]: Spec }` over
+// `BlockName = keyof Blocks`: each member holds the template's value whatever its key. A template that names the key
+// (`Row[K]`, `VariantProps`' `keyof V[K]`) carries the member's data, and the write fills it.
+function keyFreeSlots(state: GraphState, slots: readonly (Type | undefined)[]): boolean[] {
+  const symbols = state.batch(slots.map((slot) => (slot?.isMappedType() === true ? slot.getSymbol.gen() : answer(undefined))));
+  const nodes = state.batch(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? answer(undefined) : symbol.declarations[0].resolve.gen())));
+  return nodes.map(
+    (node) => node !== undefined && isMappedTypeNode(node) && node.type !== undefined && !namesIdentifier(node.type, node.typeParameter.name.text),
+  );
+}
+
+// For each origin member of a key-free slot, whether its type does not fit the slot member's: such a write keys a table
+// by the member and holds none of its data. A source that fits (`{ [K in HeldName]: string }` over string members) may
+// carry the member's value on, as the direct `keyof` path judges it (`transformingMapped`).
+function unfitSources(state: GraphState, asks: readonly { readonly key: DeclKey; readonly member: NativeSymbol }[]): boolean[] {
+  const { checker } = state.world;
+  const targets = state.batch(asks.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
+  const located = asks.flatMap(({ key }, z) => {
+    const node = declaredNameOf(state.world, key);
+    return node === undefined ? [] : [{ z, node }];
+  });
+  const sources = state.world.typesAt(located.map(({ node }) => node));
+  const fits = state.batch(
+    located.map(({ z }, w) => {
+      const target = targets[z];
+      const source = sources[w];
+      return target === undefined || source === undefined ? answer(true) : checker.isTypeAssignableTo.gen(source, target);
+    }),
+  );
+  const out = asks.map(() => false);
+  for (const [w, { z }] of located.entries()) {
+    out[z] = fits[w] === false;
+  }
+  return out;
+}
+
+// Whether a type node spells the identifier `name` anywhere inside it.
+function namesIdentifier(node: Node, name: string): boolean {
+  let found = isIdentifier(node) && node.text === name;
+  eachDescendant([node], (inner) => {
+    found ||= isIdentifier(inner) && inner.text === name;
+  });
+  return found;
 }
 
 // Each write's slot members: a member a transforming mapped type keys is a key use, recorded here; any other is the

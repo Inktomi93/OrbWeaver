@@ -5,15 +5,23 @@
 //   a one-off two-state alias is an axis (Spine-TypeScript-and-Patterns §7.5): it re-spells a home with its member
 //   set, is a slice of one when a strict subset, or is repeated with no home when spelled at several sites.
 // - A union handed beside a type argument that has every member as a property is a key list (`Pick<T, "a" | "b">`),
-//   not an axis.
+//   not an axis; so is a `Record`'s key union intersected with a type that has every member as a property.
 // - An ESLint registry site is an object literal in tooling/src/eslint/ with `path` and `name` (a function a rule
 //   exempts) or `owner` and `op` (a ruled joint-batch op), each read as the checker types it, so a path held in a
 //   constant resolves.
 import type { Node, UnionTypeNode } from "@typescript/native/ast";
-import { isExpressionWithTypeArguments, isTypeAliasDeclaration, isTypeReferenceNode } from "@typescript/native/ast";
+import {
+  isExpressionWithTypeArguments,
+  isIdentifier,
+  isIntersectionTypeNode,
+  isParenthesizedTypeNode,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { propertyNamed } from "../native.ts";
+import { KEY_TRANSPARENT } from "./library-names.ts";
 import { keyText } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
@@ -31,6 +39,7 @@ export const SERVER_SOURCE = "packages/server/src/";
 const TWO_STATE = 2;
 
 const UNNAMED_CONTEXT = "(unnamed)";
+const RECORD = "Record";
 
 /** Read one file's axis spellings and registry sites into the graph. */
 export function fileSpellings(state: GraphState, sites: FileSites): void {
@@ -62,11 +71,31 @@ export function fileSpellings(state: GraphState, sites: FileSites): void {
   }
 }
 
-// The type arguments a union is handed beside, when it is one.
+// The type a `Record<K, V>` stands beside in an intersection, through parentheses and the wrappers that keep their
+// argument's keys (`Readonly<Record<K, V>>`): `PricedUsage & Readonly<Record<"a" | "b", number>>` keys the record by
+// members the other side already holds. A wrapper that holds the record some other way (`Set<Record<K, V>>`) is not
+// keyed by it.
+function recordIntersected(record: Node): readonly Node[] {
+  let at: Node = record;
+  for (
+    let up = at.parent;
+    isParenthesizedTypeNode(up) ||
+    (isTypeReferenceNode(up) && up.typeArguments?.length === 1 && isIdentifier(up.typeName) && KEY_TRANSPARENT.has(up.typeName.text));
+    up = at.parent
+  ) {
+    at = up;
+  }
+  const { parent } = at;
+  return isIntersectionTypeNode(parent) ? parent.types.filter((part) => part !== at) : [];
+}
+
+// The type arguments a union is handed beside, when it is one, and the intersection's other sides when the union keys a
+// `Record`.
 function siblingArguments(node: UnionTypeNode): readonly Node[] {
   const { parent } = node;
   const args = isTypeReferenceNode(parent) || isExpressionWithTypeArguments(parent) ? (parent.typeArguments ?? []) : [];
-  return args.filter((argument) => argument !== node);
+  const keysRecord = isTypeReferenceNode(parent) && isIdentifier(parent.typeName) && parent.typeName.text === RECORD && args[0] === node;
+  return [...args.filter((argument) => argument !== node), ...(keysRecord ? recordIntersected(parent) : [])];
 }
 
 function inlineUnions(state: GraphState, sites: FileSites, unions: FileSites["stringUnions"]): void {

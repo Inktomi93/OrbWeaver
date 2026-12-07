@@ -18,7 +18,8 @@
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive. A `{@link}` to a name declared outside the file's scope is a valid cite under the
 //   .claude/rules/comments.md cite grammar when it resolves to one declaration: a bare name one holder declares, or a
-//   qualified name whose path, each name held by the one before it, ends at one member. It is listed as cross-scope when
+//   qualified name whose path, each name held by the one before it or read through the type the name before it declares,
+//   ends at one member. It is listed as cross-scope when
 //   the cite is ambiguous or its path ends at nothing, and one whose last name is declared nowhere is stale.
 // - A class member is judged once its class is live; a member code we do not see calls (a platform-dispatched override,
 //   a runtime protocol member) is reached, as is one an `extends` or `implements` clause dispatches.
@@ -527,14 +528,14 @@ class Analyser {
       }
       return true;
     };
-    for (const { file, line, text, path } of state.danglingDocs.filter(({ file: at }) => isProduction(at))) {
+    for (const { file, line, text, path, typed } of state.danglingDocs.filter(({ file: at }) => isProduction(at))) {
       const row = { label: `${file}:${String(line)} ${text}`, row: `${file} ${text}`, key: null, note: null };
       const declared = named.get(text) ?? [];
       const qualifiers = path.slice(0, -1);
       const targets = qualifiers.length === 0 ? new Set(declared.map(({ holder }) => holder)).size : declared.filter((info) => onPath(info, qualifiers)).length;
       if (declared.length === 0) {
         this.#push("doc-link-stale", row);
-      } else if (targets !== 1) {
+      } else if (targets !== 1 && typed !== 1) {
         this.#push("doc-link-cross-scope", row);
       }
     }

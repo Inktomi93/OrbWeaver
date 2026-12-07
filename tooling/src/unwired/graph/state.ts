@@ -224,6 +224,8 @@ export interface DanglingDoc {
   readonly text: string;
   /** The link's whole name, qualifiers first: `["Box", "size"]` for `Box.size`. */
   readonly path: readonly string[];
+  /** How many members the path reaches through the type each declaration of its first name declares; 0 for a bare name. */
+  readonly typed: number;
 }
 
 /** The doors a message can cross (message-doors.ts): the names {@link MessageReceiver.door} reports. */

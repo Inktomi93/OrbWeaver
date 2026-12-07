@@ -3,7 +3,7 @@
 // declaration has is stale.
 import { expect, test } from "@orb/testkit/tooling";
 import type { Bucket, GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan } from "./_planted.ts";
+import { GRAPH_SOURCE, graphScan, ZOD_MODULE } from "./_planted.ts";
 
 const MAIN = `${GRAPH_SOURCE}/main.ts`;
 const LIB = `${GRAPH_SOURCE}/lib.ts`;
@@ -39,18 +39,23 @@ test("an entry reaches what it runs; a typeof-only unit is type-only, a tagged o
 // An out-of-scope link that resolves to one declaration is a valid cite and no row: `inner`, and `Box.size`, though two
 // types declare `size`. A qualified link resolves through its whole path. `twin` bare and `Pair.left` are ambiguous, since
 // two holders declare each. `Box.depth` resolves to nothing, because only `Crate` declares `depth`.
-test("a doc link to a name nothing declares is stale; one out of scope is cross-scope only when two holders declare its name", {
+test("a doc link to a name nothing declares is stale; one out of scope is cross-scope only when two holders declare its name or its path ends at nothing", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,
     {
       [MAIN]: [
-        "/** Calls {@link Gone}, {@link inner}, {@link twin}, {@link Box.size}, {@link Box.depth} and {@link Pair.left}. */",
+        "/** Calls {@link Gone}, {@link inner}, {@link twin}, {@link Box.size}, {@link Box.depth}, {@link Pair.left}, {@link Cap.ceiling} and {@link Cap.size}. */",
         "export const run = (): number => 1;",
         "run();",
       ].join("\n"),
+      ...ZOD_MODULE,
       [LIB]: [
+        'import { z } from "zod";',
+        // a schema's inferred type holds the schema's keys: a link through the type names the key
+        "export const capSchema = z.strictObject({ ceiling: z.number() });",
+        "export type Cap = z.infer<typeof capSchema>;",
         "export const outer = (): number => {",
         "  const inner = (): number => 1;",
         "  const twin = (): number => 2;",
@@ -78,5 +83,5 @@ test("a doc link to a name nothing declares is stale; one out of scope is cross-
     { entries: [MAIN] },
   );
   expect(labels(scan, "doc-link-stale")).toEqual([`${MAIN}:1 Gone`]);
-  expect(labels(scan, "doc-link-cross-scope")).toEqual([`${MAIN}:1 twin`, `${MAIN}:1 depth`, `${MAIN}:1 left`]);
+  expect(labels(scan, "doc-link-cross-scope")).toEqual([`${MAIN}:1 twin`, `${MAIN}:1 depth`, `${MAIN}:1 left`, `${MAIN}:1 size`]);
 });
