@@ -10,10 +10,15 @@ import { settings } from "@orb/db";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { DAEMON_LIST_LABEL } from "#inference/backends/agent-sdk/catalog.ts";
+import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { MODEL, rootFor, savedConnection } from "../verbs/sdk-wire.fixtures.ts";
 import { MIXED_BAD_MODEL } from "../verbs/sdk-wire-hold.ts";
 
 const LOG_SCAN_LIMIT = 200;
+// The scripted runtime lists two rows, one with no readable description: the skip line names that row and its field. The
+// schema's own wording after the field is not the case's to state, so the expected line stops where it begins.
+const SKIP_LINE = skippedRowsLine(DAEMON_LIST_LABEL, 2, [`${MIXED_BAD_MODEL}: description: `], 1);
 const logEntrySchema = z.object({ providerId: providerIdSchema, msg: z.string() });
 
 test("native SDK malformed model identity refuses instead of entering the catalog", { tags: ["slow"] }, async () => {
@@ -38,7 +43,7 @@ test.for(AGENT_SDK_AUTHS)(
     expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual([MODEL]);
     const skips = root.observability.logLines(LOG_SCAN_LIMIT).flatMap((line) => {
       const entry = logEntrySchema.safeParse(JSON.parse(line));
-      return entry.success && entry.data.msg.includes(MIXED_BAD_MODEL) ? [entry.data.providerId] : [];
+      return entry.success && entry.data.msg.includes(SKIP_LINE) ? [entry.data.providerId] : [];
     });
     expect(skips).toEqual([builtinAgentSdkRow(auth).id]);
   },

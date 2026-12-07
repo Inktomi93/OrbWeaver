@@ -948,7 +948,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/v4/stream.ts":
     "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
-    "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back",
+    "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back; skippedRowsLine: the warn line for the rows a list could not read, which the agent-sdk catalog suite reads back",
+  "packages/inference/src/backends/agent-sdk/catalog.ts": "DAEMON_LIST_LABEL: the label the agent-sdk daemon list names itself by in its skip line",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":

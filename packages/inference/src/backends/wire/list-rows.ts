@@ -4,7 +4,7 @@
 // backends' own list readers (the agent-sdk daemon catalog) decode rows the same way the catalog readers do.
 import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
-import { unlistedModelsLine } from "./list-copy.ts";
+import { skippedRowsLine, unlistedModelsLine } from "./list-copy.ts";
 
 /** A list's rows as the schema read them, and a line per row it could not. */
 interface DecodedRows<T> {
@@ -61,9 +61,5 @@ export function reportSkipped(warn: ((message: string) => void) | undefined, lab
   if (warn === undefined || skipped.length === 0) {
     return;
   }
-  const shown = skipped.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = skipped.length - shown.length;
-  warn(
-    `inference: ${label}: skipped ${skipped.length} of ${total} rows the schema cannot read — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(skippedRowsLine(label, total, skipped, SKIP_REASONS_SHOWN));
 }
