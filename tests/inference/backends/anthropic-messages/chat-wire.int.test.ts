@@ -406,6 +406,20 @@ test("a connection's fast-mode extra rides only to a model that runs fast mode, 
   expect(opus.turn.usage.costUsd).toBeCloseTo((10 * 8 + 3 * 40) / 1e6, 12);
 });
 
+test("a connection's inference-region extra rides to Claude 4.6 and later, and drops by name before 4.6", async () => {
+  const ignored = (turn: ChatResult): readonly (string | undefined)[] =>
+    turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
+  // Haiku 4.5 answers `inference_geo` with a 400, so the key never reaches its wire.
+  const haiku = await drive({ model: "claude-haiku-4-5-20251001", reply: textReply, params: {}, extras: { inferenceGeo: "us" } });
+  expect(haiku.sent.body).not.toHaveProperty("inference_geo");
+  expect(ignored(haiku.turn)).toEqual(["inferenceGeo"]);
+  for (const model of ["claude-opus-4-6", "claude-sonnet-5-5"]) {
+    const taken = await drive({ model, reply: textReply, extras: { inferenceGeo: "us" } });
+    expect(taken.sent.body["inference_geo"], model).toBe("us");
+    expect(ignored(taken.turn), model).toEqual([]);
+  }
+});
+
 test("a thinking turn on a Claude 4.6-or-earlier model drops temperature and top_k by name, and an unthinking one keeps them", async () => {
   const droppedKnobs = (turn: ChatResult): readonly (string | undefined)[] =>
     turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));

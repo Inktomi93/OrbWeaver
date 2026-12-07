@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import type { JSONObject } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Resolved } from "#contract";
@@ -29,12 +29,26 @@ function isExtrasKey(key: string): key is keyof typeof ANTHROPIC_EXTRAS_SCHEMAS 
   return Object.hasOwn(ANTHROPIC_EXTRAS_SCHEMAS, key);
 }
 
-const SPEED_KEY = "speed" satisfies keyof typeof ANTHROPIC_EXTRAS_SCHEMAS;
+// The API answers a 400 for `speed` on a model without fast mode, `standard` included, and for `inference_geo` on a
+// model before Claude 4.6, so each key rides only where the capability states it, and drops by name elsewhere.
+const GATED_EXTRAS = {
+  speed: { stated: (generation) => generation.fastMode === true, lacks: "has no fast mode" },
+  inferenceGeo: { stated: (generation) => generation.inferenceGeo === true, lacks: "takes no inference region" },
+} as const satisfies {
+  readonly [K in keyof typeof ANTHROPIC_EXTRAS_SCHEMAS]?: { readonly stated: (generation: GenerationCapability) => boolean; readonly lacks: string };
+};
 
-// The API answers a 400 for `speed` on a model without fast mode, `standard` included, so the key rides only where the
-// capability states one.
-function runsFastMode(connection: Resolved): boolean {
-  return connection.capability.kind === "generation" && connection.capability.generation.fastMode === true;
+function isGatedKey(key: string): key is keyof typeof GATED_EXTRAS {
+  return Object.hasOwn(GATED_EXTRAS, key);
+}
+
+// Why the connection's model refuses a gated key, or undefined when it takes it.
+function refusalOf(key: string, connection: Resolved): string | undefined {
+  if (!isGatedKey(key)) {
+    return undefined;
+  }
+  const gate = GATED_EXTRAS[key];
+  return connection.capability.kind === "generation" && gate.stated(connection.capability.generation) ? undefined : gate.lacks;
 }
 
 /** The `extras` keys {@link anthropicExtras} places through the SDK, which the body hook therefore does not merge. */
@@ -72,8 +86,9 @@ export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[
       warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: the value is not a valid ${key} block` });
       continue;
     }
-    if (key === SPEED_KEY && !runsFastMode(connection)) {
-      warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: ${connection.model} has no fast mode` });
+    const refusal = refusalOf(key, connection);
+    if (refusal !== undefined) {
+      warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: ${connection.model} ${refusal}` });
       continue;
     }
     out[key] = parsed.data;

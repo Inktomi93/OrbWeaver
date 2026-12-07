@@ -177,6 +177,7 @@ export type GenerationValues = LevelValues<
   | "verbosity"
   | "logprobs"
   | "fastMode"
+  | "inferenceGeo"
   | "nativeApi"
   | "tools"
   | "image"

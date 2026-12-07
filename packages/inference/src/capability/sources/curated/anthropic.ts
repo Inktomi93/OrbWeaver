@@ -821,6 +821,21 @@ export const anthropicRows = [
       cite: 'https://platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing: fast mode is available for Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5 and Claude Opus 5; live claude-opus-5-5 speed fast -> 200 usage.speed "fast" (req_011ChkwzfUNwLQTDLx5MZXCy), claude-haiku-5-5 -> 400 "does not support the `speed` parameter" (req_011Chkwzh1eVHbzLQc7p9FTF), docs/law/anthropic-api-surface-replies.md',
     },
   },
+  // Every Claude id from 4.6 on takes a pinned region. The exclusion names the generations before 4.6, a set that cannot
+  // grow, so a new id keeps the user's residency choice instead of dropping it.
+  {
+    match: {
+      model: "^claude-(?!(instant|[123])([-.].*)?$|(opus|sonnet)-4([-.][015])?$|haiku-4[-.]5$)",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: { inferenceGeo: true },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "docs/law/anthropic-api-surface.md, request fields: inference_geo defaults to the workspace's default_inference_geo, and models before Claude 4.6 answer 400. docs/law/anthropic-api-surface-replies.md, Probe capture: claude-haiku-5-5 inference_geo us -> 200 (req_011ChkwzhZ9FpKSz66AVNqwU); claude-haiku-4-5 -> 400 'does not support inference_geo' (req_011Chkwzo3YFNSZpaJthYSHA)",
+    },
+  },
   // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
   // row a later point release (opus-5-6, sonnet-5-1, fable-5-2) inherits its family row's adaptive thinking but no
   // `prefixBound`, so a `conversation` carry replays thinking with no `drop_block` and a prefix edit is a 400.

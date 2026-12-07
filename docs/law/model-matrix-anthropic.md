@@ -212,7 +212,7 @@ Explicit `cache_control` breakpoints, at most 4, TTL `5m` or `1h`, plus opt-in t
 | Field | Refused on | Evidence | Ours | Mark |
 | - | - | - | - | - |
 | `speed: "fast"` | every model without fast mode, Haiku 5.5 included; SDK marks `speed: true` only on Opus 5.5, Opus 5, Fable 5.2, Opus 4.8, Opus 4.6 | PROBE Haiku 5.5; SDK | `generation.fastMode` on Opus 5.5, Opus 5, Fable 5.2 and Mythos 5.2 (`anthropic.ts`); `anthropicExtras` drops `speed` with `custom_parameters_ignored` elsewhere | MATCH on the docs' four; Opus 4.8 answers 400 and Opus 4.6 answers 200 with `usage.speed` `standard` (PROBE), so neither runs fast mode and neither is stated: MATCH |
-| `inference_geo` | models before Claude 4.6 | PROBE Haiku 4.5 | the extra is the user's choice; no capability leaf says which models take it, so a pre-4.6 turn sends it and answers 400 | MISSING (recommended as its own item: a leaf gated like `fastMode`) |
+| `inference_geo` | models before Claude 4.6 | PROBE Haiku 4.5 | `inferenceGeo: true` on every direct Claude id but the generations before 4.6 (`anthropic.ts`); a connection's region extra drops with `custom_parameters_ignored` where it is not stated | MATCH |
 | `output_config.effort` | Haiku 4.5 | PROBE | `budget` mode sends no effort | MATCH |
 | `thinking.type: "adaptive"` | Opus 4.5, Haiku 4.5 | PROBE Haiku 4.5 | `budget` mode | MATCH |
 | `thinking.type: "enabled"` | Fable, Mythos, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Sonnet 5.5, Sonnet 5, Haiku 5.5 | PROBE Haiku 5.5; LIST `types.enabled` | adaptive or none; no budget mode | MATCH |

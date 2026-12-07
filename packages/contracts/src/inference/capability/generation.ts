@@ -478,6 +478,9 @@ export const generationCapabilitySchema = z
     /** Whether the model runs a fast mode a turn can ask for (Anthropic's `speed: "fast"`). Absent ⇒ not stated, and a
      *  connection's fast-mode extra is dropped with a warning: the vendor answers a 400 for a model without one. */
     fastMode: z.boolean().optional(),
+    /** Whether the model takes a pinned inference region (Anthropic's `inference_geo`). Absent ⇒ not stated, and a
+     *  connection's region extra is dropped with a warning: the vendor answers a 400 for a model that takes none. */
+    inferenceGeo: z.boolean().optional(),
     /** The api the model's own vendor serves it on (Claude on Messages, GPT on Responses, Gemini on its native API). Among
      *  offered routes that each carry a turn whole, the route selector sends it on the one that speaks this api. Absent ⇒
      *  the model states none, and row order decides. */
