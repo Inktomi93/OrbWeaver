@@ -1154,7 +1154,7 @@ class Builder {
         addAll(this.#fileReaders.readers, decl, [from]);
       }
       if (symbols[at] === undefined) {
-        state.danglingDocs.push({ file: sites.file, line: sites.lineOf(node), text: nameText(node) });
+        state.danglingDocs.push({ file: sites.file, line: sites.lineOf(node), text: nameText(node), root: nameText(docRoot(node)) });
       }
     }
   }
@@ -1428,6 +1428,18 @@ function nameReaders(
 }
 
 const nameText = (node: Node): string => ("text" in node && typeof node.text === "string" ? node.text : "");
+
+// The leftmost qualifier of a doc link's qualified name, or the name itself.
+function docRoot(node: Node): Node {
+  let at = node;
+  while (isQualifiedName(at.parent)) {
+    at = at.parent;
+  }
+  while (isQualifiedName(at)) {
+    at = at.left;
+  }
+  return at;
+}
 
 // `ns.member` and `ns.Type` resolve alone; only a bare use hands the namespace on.
 function namesAMember(node: Node): boolean {

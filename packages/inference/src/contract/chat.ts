@@ -102,7 +102,8 @@ export type UserContentPart = HistoryRow<"user">["content"][number];
 
 /** The media kinds a history file part carries, as the chat domain classified the asset (D180). Each is the
  *  generation input modality that admits it. */
-export type HistoryMediaKind = Extract<GenerationInputModality, "image" | "video" | "audio" | "file">;
+const HISTORY_MEDIA_KINDS = ["image", "video", "audio", "file"] as const satisfies readonly GenerationInputModality[];
+export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 
 // The document types a `file` part carries: a PDF, or text of any subtype.
 const PDF_MEDIA_TYPE = "application/pdf";

@@ -217,11 +217,13 @@ export interface CssName {
   readonly name: string;
 }
 
-/** A doc link whose target is declared nowhere. */
+/** A doc link whose target is declared nowhere in its file's scope. */
 export interface DanglingDoc {
   readonly file: string;
   readonly line: number;
   readonly text: string;
+  /** The name the link resolves by: a qualified link's leftmost qualifier, else the name itself. */
+  readonly root: string;
 }
 
 /** The doors a message can cross (message-doors.ts): the names {@link MessageReceiver.door} reports. */

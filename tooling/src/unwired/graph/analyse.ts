@@ -16,8 +16,10 @@
 // - A testkit self-test is a consumer root, yet a unit only self-tests reach, with no test, tool or script outside the
 //   testkit reaching it, is `testkit-self-only` and names those self-tests: it exists to keep the testkit's tests alive.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
-// - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
-//   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
+// - A doc link keeps nothing alive. A `{@link}` to a name declared outside the file's scope is a valid cite under the
+//   .claude/rules/comments.md cite grammar when one holder declares the name it resolves by (a qualified link's leftmost
+//   qualifier). It is listed as cross-scope only when two holders declare that name, because the cite is ambiguous.
+//   One declared nowhere is stale.
 // - A class member is judged once its class is live; a member code we do not see calls (a platform-dispatched override,
 //   a runtime protocol member) is reached, as is one an `extends` or `implements` clause dispatches.
 // - A binding (a local, a parameter, an import binding) is unread when no name but its own reads it, judged in every
@@ -504,14 +506,17 @@ class Analyser {
 
   #docLinks(): void {
     const state = this.#state;
-    const declared = new Set([...state.decls.values()].map(({ name }) => name));
-    for (const { file, line, text } of state.danglingDocs.filter(({ file: at }) => isProduction(at))) {
-      this.#push(declared.has(text) ? "doc-link-cross-scope" : "doc-link-stale", {
-        label: `${file}:${String(line)} ${text}`,
-        row: `${file} ${text}`,
-        key: null,
-        note: null,
-      });
+    const holders = new Map<string, Set<GraphKey>>();
+    for (const { name, holder } of state.decls.values()) {
+      holders.set(name, (holders.get(name) ?? new Set()).add(holder));
+    }
+    for (const { file, line, text, root } of state.danglingDocs.filter(({ file: at }) => isProduction(at))) {
+      const row = { label: `${file}:${String(line)} ${text}`, row: `${file} ${text}`, key: null, note: null };
+      if (!holders.has(text)) {
+        this.#push("doc-link-stale", row);
+      } else if ((holders.get(root)?.size ?? 0) > 1) {
+        this.#push("doc-link-cross-scope", row);
+      }
     }
   }
 
