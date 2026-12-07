@@ -5,6 +5,8 @@
 // catalogue and again after a failed refresh must mint the SAME id, or every cold read queues a reindex of a library
 // nothing moved. A real space change still mints a new id.
 
+import type { EmbeddingTask } from "@orb/contracts/embeddings";
+import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { Capability } from "@orb/contracts/inference";
 import {
@@ -304,7 +306,7 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "qwen/qwen3-embedding-8b",
     declared: { ...TEXT_ONLY, dims: 4096, input: ["text"] },
     storedWithWholeFeatures: "3eb723c01722cbcf902dd400fabec11f010b6bb836c588b26cad3bd8a3e14249",
-    narrowed: "d95ed0ff688ad5ab091888b2848643c406aa386a6007178a8cff4b21fb4c58ae",
+    narrowed: "ea597e9ab37bf838210b72712e0c25c6cdd5ff4a56228bfd913eb4a3d8fef4af",
     served: "whole-features",
   },
   {
@@ -320,7 +322,7 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "cohere/embed-5-fast",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "b7330cecd3fabcacf5648ff525920244c8fc08eec916de9ce6025dd8caf604d9",
-    narrowed: "27f43226cc17031478ced279ef425a16491649555c5668e3a272bf628f190880",
+    narrowed: "43f53ffb14c1be7129c63eaf2c8e93265cbcb706c461995c938c5b994f479306",
     served: null,
   },
   {
@@ -328,7 +330,7 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "60af0188d636cb7d795b1fcc025ddcc4022a2eeaa2635e87746d952928678df8",
-    narrowed: "508bc4c5a668a2cad75dbde78cca2e843c11bb47736e8e258b33416a0ee1707c",
+    narrowed: "c10f7b2494a8eafdff804c634d9ff374651b65905a9b60ecde802cf9608429a2",
     served: null,
   },
 ];
@@ -356,7 +358,7 @@ test.each(RESOLVED_ENCODERS)(
     });
     const resolved = await resolveEmbed(root, principal, row.id);
     const space = embedSpaceOf(resolved.model, embedDtypeOf(resolved.capability));
-    expect(vectorSpaceFingerprint(resolved)).toBe(narrowed);
+    expect(vectorSpaceFingerprint(resolved, "embed")).toBe(narrowed);
     const stored = { connectionId: resolved.connectionId, via: "embed", space } as const;
     expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: resolved, via: "embed", space })).toBe(served);
     // A generation another connection row stored is never this one's, whatever its fingerprint.
@@ -366,29 +368,60 @@ test.each(RESOLVED_ENCODERS)(
 
 const SAMPLE_PRICE = { inputPerMTok: 0.02, outputPerMTok: 0 };
 
-test("a feature that defines no vector space, or a price, leaves the identity where it was, and the image route moves it", () => {
-  const capability = capabilityOf();
+test("a feature that defines no vector space, or a price, leaves the identity where it was, and the image route moves only the image space", () => {
+  const capability = capabilityOf({ input: ["text", "image"] });
   const base = { ...CONNECTION, capability };
-  const ids = (features: Readonly<Record<string, unknown>>): readonly string[] => {
+  const ids = (features: Readonly<Record<string, unknown>>, via: EmbeddingTask): readonly string[] => {
     const connection = { ...base, features };
     return [
-      connectionFingerprint(connection),
-      vectorSpaceFingerprint(connection),
-      generationIdOf({ ownerId: "owner_fixture", task: "embed", via: "embed", connection, space: CONNECTION.model }),
+      connectionFingerprint(connection, via),
+      vectorSpaceFingerprint(connection, via),
+      generationIdOf({ ownerId: "owner_fixture", task: via, via, connection, space: CONNECTION.model }),
     ];
   };
-  const stated = ids({});
-  expect(ids(endpointFeaturesSchema.parse({ forbiddenIsNotCredentialVerdict: true, keyCheckPath: "/models" }))).toEqual(stated);
-  expect(ids(endpointFeaturesSchema.parse({ pricing: SAMPLE_PRICE }))).toEqual(stated);
-  // The control: the hash still reads the features, so the image request body names another space.
-  expect(ids(endpointFeaturesSchema.parse({ imageEmbedApi: "embedding-items" }))).not.toContain(stated[0]);
+  const vllmRoute = endpointFeaturesSchema.parse({ imageEmbedApi: "vllm-messages" });
+  const itemsRoute = endpointFeaturesSchema.parse({ imageEmbedApi: "embedding-items" });
+  for (const via of EMBEDDING_TASKS) {
+    const stated = ids(vllmRoute, via);
+    expect(ids({ ...vllmRoute, ...endpointFeaturesSchema.parse({ forbiddenIsNotCredentialVerdict: true, keyCheckPath: "/models" }) }, via)).toEqual(stated);
+    expect(ids({ ...vllmRoute, ...endpointFeaturesSchema.parse({ pricing: SAMPLE_PRICE }) }, via)).toEqual(stated);
+  }
+  // A text library never sends an image, so the image route leaves its space where it was.
+  expect(ids(itemsRoute, "embed")).toEqual(ids(vllmRoute, "embed"));
+  // The control: the image space reads the route, so another image request body names another space.
+  expect(ids(itemsRoute, "imageEmbed")).not.toContain(ids(vllmRoute, "imageEmbed")[0]);
+});
+
+// A NanoGPT text generation stored before the narrowing, read off the code that minted it: one on the row as it was, with
+// no image route, and one whose user declared vLLM's image route. Both hashed a feature that defines no space, so the
+// narrowed fingerprint differs and only the old-fingerprint recompute can accept them. The row now states its own route,
+// which the old fingerprint never held; a route the user declared was always in it.
+const NANOGPT_STORED = {
+  connectionId: "conn_fixture",
+  providerId: "nanogpt",
+  model: "cohere/embed-5-fast",
+  api: null,
+  wire: "openai-compat",
+  baseUrl: "https://api.nano-gpt.com/api/v1",
+  extras: {},
+  transport: null,
+  capability: { kind: "embedding", embedding: { ...STATED, dims: 2048, maxInputTokens: 8192 } },
+} as const satisfies Omit<Parameters<typeof vectorSpaceFingerprint>[0], "features">;
+
+test.for([
+  { route: "embedding-items", storedWithWholeFeatures: "fcf20f4ae0f04f14749a0feb289da8dd6cfea8d738c89000388febc7cc1aa1b9" },
+  { route: "vllm-messages", storedWithWholeFeatures: "c8e3595818da640a6d0c471d53917eff0b8179940f647d437787c8b0ecd1caa6" },
+] as const)("a NanoGPT text generation stored before the narrowing is served under the image route $route", ({ route, storedWithWholeFeatures }) => {
+  const connection = { ...NANOGPT_STORED, features: endpointFeaturesSchema.parse({ diagnostics: "openai", imageEmbedApi: route }) };
+  const stored = { connectionId: NANOGPT_STORED.connectionId, via: "embed", space: NANOGPT_STORED.model, fingerprint: storedWithWholeFeatures } as const;
+  expect(storedGenerationServes(stored, { connection, via: "embed", space: NANOGPT_STORED.model })).toBe("whole-features");
 });
 
 test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {
   const identity = { ...CONNECTION, ...connection, capability: { kind: "embedding", embedding } satisfies Capability };
   expect({
-    fingerprint: connectionFingerprint(identity),
-    vectorSpace: vectorSpaceFingerprint(identity),
+    fingerprint: connectionFingerprint(identity, "embed"),
+    vectorSpace: vectorSpaceFingerprint(identity, "embed"),
     generation: generationIdOf({ ownerId: "owner_fixture", task: "embed", via: "embed", connection: identity, space }),
   }).toStrictEqual({ fingerprint, vectorSpace, generation });
 });

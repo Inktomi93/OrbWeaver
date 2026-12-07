@@ -165,7 +165,7 @@ async function generationFor(
     return candidate.id;
   }
   if (served === "whole-features" && args.adopt) {
-    await adoptNarrowedFingerprint(ctx.db, prior.generationId, vectorSpaceFingerprint(connection));
+    await adoptNarrowedFingerprint(ctx.db, prior.generationId, vectorSpaceFingerprint(connection, via));
   }
   return prior.generationId;
 }
@@ -226,7 +226,7 @@ async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: UserId, 
   const signal = new AbortController().signal;
   const first = await ctx.resolveEmbeddingConnection(ownerId, via, { signal });
   const current = await ctx.resolveEmbeddingConnection(ownerId, via, { signal });
-  return first.connectionId === current.connectionId && connectionFingerprint(first) === connectionFingerprint(current) ? first : current;
+  return first.connectionId === current.connectionId && connectionFingerprint(first, via) === connectionFingerprint(current, via) ? first : current;
 }
 
 async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven, attempt }: ResolveAttempt): Promise<PinnedGeneration> {
@@ -236,7 +236,7 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
   const { space, dims } = candidate;
   const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: true });
   const moves = movesTarget(prior, id);
-  const fingerprint = vectorSpaceFingerprint(connection);
+  const fingerprint = vectorSpaceFingerprint(connection, via);
   await ctx.db
     .insert(embedGenerations)
     .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space })

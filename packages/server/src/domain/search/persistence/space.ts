@@ -68,7 +68,7 @@ async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: Emb
       throw new SearchError(SEARCH_NO_SPACE, `no ${task} connection is bound for this user — bind one in Connections`);
     }
     return {
-      fingerprint: vectorSpaceFingerprint(connection),
+      fingerprint: vectorSpaceFingerprint(connection, task),
       model: embedSpaceOf(connection.model, embedDtypeOf(connection.capability)),
       via: task,
       connection,
@@ -103,7 +103,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
   const image = await resolveConnection(ctx, scope, "imageEmbed");
   if (image !== null && servesImageVectors(image.capability)) {
     return {
-      fingerprint: vectorSpaceFingerprint(image),
+      fingerprint: vectorSpaceFingerprint(image, "imageEmbed"),
       model: embedSpaceOf(image.model, embedDtypeOf(image.capability)),
       via: "imageEmbed",
       connection: image,
@@ -114,7 +114,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
     throw new SearchError(SEARCH_NO_SPACE, "no imageEmbed or embed connection is bound for this user — bind one in Connections");
   }
   return {
-    fingerprint: vectorSpaceFingerprint(embed),
+    fingerprint: vectorSpaceFingerprint(embed, "embed"),
     model: embedSpaceOf(embed.model, embedDtypeOf(embed.capability)),
     via: "embed",
     connection: embed,

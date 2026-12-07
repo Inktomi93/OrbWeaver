@@ -1,15 +1,18 @@
 // A library stored before generation identity narrowed to the space-defining features keeps its vectors: its generation
-// row carries the fingerprint hashed over every resolved feature, and search still serves from it, boot re-indexes
-// nothing and rewrites the row to the narrowed fingerprint. A fingerprint neither identity mints is a moved encoder, and
+// row carries the fingerprint hashed over every resolved feature, and search still serves from it. Boot re-indexes
+// nothing and rewrites the row to the narrowed fingerprint; so does the first embed that resolves the owner's target
+// before boot's scan reaches it, keeping the stored id. A fingerprint neither identity mints is a moved encoder, and
 // search refuses it as re-indexing.
 // @subject packages/server/src/primitives/embedding-generation/index.ts
 // @subject packages/server/src/domain/embeddings/verbs/stale-generation-owners.ts
+// @subject packages/server/src/domain/embeddings/persistence/generation.ts
 // @subject packages/server/src/domain/search/persistence/space.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
-import { characterEmbeddings, embedGenerations, embedGenerationTargets } from "@orb/db";
+import { characterEmbeddings, embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -109,6 +112,50 @@ test("a library stored under the whole-features fingerprint keeps serving search
     .get();
   expect(after).toEqual({ generationId: library.generationId, fingerprint: library.fingerprint });
   expect(await storedVectors(root, library.generationId)).toBe(vectors);
+  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+});
+
+/** The owner's embed target and its generation's fingerprint, as stored. */
+async function storedTarget(root: ServerTestHarness, ownerId: UserId): Promise<{ readonly generationId: string; readonly fingerprint: string } | undefined> {
+  return await root.db
+    .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
+    .from(embedGenerationTargets)
+    .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
+    .where(and(eq(embedGenerationTargets.ownerId, ownerId), eq(embedGenerationTargets.task, "embed")))
+    .get();
+}
+
+/** Move the library onto the row a pre-narrowing install holds: its own id, minted by the old hash, and the old
+ *  fingerprint, with the target, the active space and the vectors pointing at it. */
+async function plantPreNarrowingRow(root: ServerTestHarness, generationId: EmbedGenerationId): Promise<EmbedGenerationId> {
+  const current = await root.db.select().from(embedGenerations).where(eq(embedGenerations.id, generationId)).get();
+  if (current === undefined) {
+    throw new Error("the stored target names no generation row");
+  }
+  const previous = brandedId("EmbedGenerationId").parse(`pre-narrowing-${generationId}`);
+  await root.db.insert(embedGenerations).values({ ...current, id: previous, fingerprint: STORED_WITH_WHOLE_FEATURES });
+  await root.db.update(characterEmbeddings).set({ generationId: previous }).where(eq(characterEmbeddings.generationId, generationId));
+  await root.db.update(embedGenerationTargets).set({ generationId: previous }).where(eq(embedGenerationTargets.generationId, generationId));
+  await root.db.update(embedSpaceState).set({ activeGenerationId: previous }).where(eq(embedSpaceState.activeGenerationId, generationId));
+  return previous;
+}
+
+test("an index run over a pre-narrowing library keeps its id and vectors and rewrites its fingerprint, before any boot scan", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+  const library = await indexedLibrary(root);
+  const previous = await plantPreNarrowingRow(root, library.generationId);
+  const vectors = await storedVectors(root, previous);
+  expect(vectors).toBeGreaterThan(0);
+  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+
+  const caller = await root.internalCallerFor(root.ownerId);
+  const job = await caller.workloads.start({ input: { kind: "index", params: { source: "all" } }, mode: "singular" });
+  await executeAdmitted(root, job.id);
+  await expect.poll(async () => (await caller.workloads.get({ id: job.id })).status).toBe("succeeded");
+  await root.settleBackground();
+
+  expect(await storedTarget(root, library.ownerId)).toEqual({ generationId: previous, fingerprint: library.fingerprint });
+  expect(await storedVectors(root, previous)).toBe(vectors);
   expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
 });
 

@@ -4,9 +4,9 @@
 // model key never enters the hashed input.
 //
 // Rulings this file holds (Tier-3b-Providers.md §9):
-// - Of the resolved features, only the keys of `SPACE_FEATURE_REASONS` join the identity. Every other feature says how a request
-//   is sent, priced or diagnosed, and changing it moves no vector; a row that gains one must not re-index a library.
-//   Price never joins it.
+// - Of the resolved features, only the keys of `SPACE_FEATURES` join the identity, and each only for the task (`via`) whose
+//   requests it shapes. Every other feature says how a request is sent, priced or diagnosed, and changing it moves no
+//   vector; a row that gains one must not re-index a library. Price never joins it.
 // - A generation stored before the identity narrowed was hashed over the whole features object. It stays its owner's
 //   generation: {@link storedGenerationServes} accepts its old fingerprint for the same connection, and the caller
 //   rewrites the stored fingerprint to the narrowed one, so a later feature change cannot strand it.
@@ -35,17 +35,24 @@ interface EmbeddingConnectionIdentity {
   readonly transport: unknown;
 }
 
-/** The resolved features that define a vector space, each with the reason it does. */
-const SPACE_FEATURE_REASONS = {
-  // The image request body: vLLM's `messages` form wraps an image in an instruction and a generation prompt, the
-  // items form sends it bare, so one model answers the same image with another vector.
-  imageEmbedApi: "the image request body the encoder reads",
-} as const satisfies { readonly [Key in keyof EndpointFeatures]?: string };
+interface SpaceFeature {
+  /** The tasks whose requests the feature shapes; it joins only their generations' identity. */
+  readonly via: readonly EmbeddingTask[];
+  readonly reason: string;
+}
 
-const SPACE_FEATURE_KEYS: readonly string[] = Object.keys(SPACE_FEATURE_REASONS);
+/** The resolved features that define a vector space. */
+const SPACE_FEATURES = {
+  // vLLM's `messages` form wraps an image in an instruction and a generation prompt, the items form sends it bare, so
+  // one model answers the same image with another vector. A text embed never reads it.
+  imageEmbedApi: { via: ["imageEmbed"], reason: "the image request body the encoder reads" },
+} as const satisfies { readonly [Key in keyof EndpointFeatures]?: SpaceFeature };
 
-function spaceFeaturesOf(features: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(Object.entries(features).filter(([key]) => SPACE_FEATURE_KEYS.includes(key)));
+const SPACE_FEATURE_ENTRIES: readonly (readonly [string, SpaceFeature])[] = Object.entries(SPACE_FEATURES);
+
+function spaceFeaturesOf(features: Readonly<Record<string, unknown>>, via: EmbeddingTask): Readonly<Record<string, unknown>> {
+  const keys = new Set(SPACE_FEATURE_ENTRIES.filter(([, feature]) => feature.via.includes(via)).map(([key]) => key));
+  return Object.fromEntries(Object.entries(features).filter(([key]) => keys.has(key)));
 }
 
 // The facts that define a vector space are the embedding leaves `EMBED_LEAF_DEFINES_SPACE` marks; this file only hashes them.
@@ -89,26 +96,29 @@ function vectorSpaceFingerprintOver(connection: EmbeddingConnectionIdentity, fea
   );
 }
 
-export function connectionFingerprint(connection: EmbeddingConnectionIdentity): string {
-  return connectionFingerprintOver(connection, spaceFeaturesOf(connection.features));
+/** The connection's identity for generations of `via`, connection row included. */
+export function connectionFingerprint(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): string {
+  return connectionFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
 /** Compatibility identity for vector comparison. Distinct user connection rows may serve the same
  * provider/endpoint configuration, so connectionId is deliberately excluded. */
-export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity): string {
-  return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features));
+export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): string {
+  return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
-/** Features a built-in row gained in the same change that narrowed the identity. A generation stored before it was
- *  hashed without them, so the old fingerprint is recomputed without them too. */
-const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures }[] = [
-  { providerId: "nanogpt", key: "imageEmbedApi" },
+/** A value a built-in row gained in the same change that narrowed the identity. A generation stored before it was
+ *  hashed without it, so the old fingerprint is recomputed without it. The value is the row's own: before the change
+ *  the route list held only `vllm-messages`, so no user declaration can have named `embedding-items`. */
+const ADDED_WITH_NARROWING: readonly { readonly providerId: string; readonly key: keyof EndpointFeatures; readonly rowValue: unknown }[] = [
+  { providerId: "nanogpt", key: "imageEmbedApi", rowValue: "embedding-items" },
 ];
 
 // The fingerprint a generation stored before the narrowing carries: every resolved feature hashed.
 function wholeFeaturesFingerprint(connection: EmbeddingConnectionIdentity): string {
-  const added = new Set(ADDED_WITH_NARROWING.filter((entry) => entry.providerId === connection.providerId).map((entry) => entry.key));
-  return vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !added.has(key))));
+  const added = ADDED_WITH_NARROWING.filter((entry) => entry.providerId === connection.providerId && connection.features[entry.key] === entry.rowValue);
+  const keys = new Set<string>(added.map((entry) => entry.key));
+  return vectorSpaceFingerprintOver(connection, Object.fromEntries(Object.entries(connection.features).filter(([key]) => !keys.has(key))));
 }
 
 /** A stored generation's provenance, as `embed_generations` holds it. */
@@ -133,7 +143,7 @@ export function storedGenerationServes(
   if (stored.connectionId !== current.connection.connectionId || stored.via !== current.via || stored.space !== current.space) {
     return null;
   }
-  if (stored.fingerprint === vectorSpaceFingerprint(current.connection)) {
+  if (stored.fingerprint === vectorSpaceFingerprint(current.connection, current.via)) {
     return "current";
   }
   return stored.fingerprint === wholeFeaturesFingerprint(current.connection) ? "whole-features" : null;
@@ -165,7 +175,7 @@ export function generationIdOf(params: {
         task,
         via,
         connectionId: connection.connectionId,
-        fingerprint: connectionFingerprint(connection),
+        fingerprint: connectionFingerprint(connection, via),
         space,
         ...(dims === LEGACY_GENERATION_DIMS ? {} : { dims }),
       }),
