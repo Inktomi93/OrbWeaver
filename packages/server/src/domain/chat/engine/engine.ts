@@ -449,6 +449,7 @@ function variantPayloadOf(
     reasoningTokens: e?.reasoningTokens ?? null,
     costDetails: e?.costDetails ?? null,
     ...replayMaterialOf(e),
+    logprobs: e?.logprobs ?? null,
     // The cue SHAPE sent ahead of this reply, replayed verbatim before it on a prefix-bound carry.
     cue: result.cue,
     contextBoundaryMessageId: result.contextBoundaryMessageId,
@@ -808,6 +809,8 @@ async function commitGeneration(args: {
   readonly inlineReplyAssetIds: readonly AssetId[];
   /** Set when the caller's Stop or a shutdown ended this turn after text streamed, and the reply is kept. */
   readonly kept?: KeptReply | undefined;
+  /** Called once the reply's batch has landed, before anything after it that can still throw. */
+  readonly onCommitted?: (() => void) | undefined;
 }): Promise<MessageView> {
   const { ctx, deps, prep, persist, target, nextSeq, genStartedAt, genFinishedAt, kept } = args;
   const facts = await args.observations.load();
@@ -896,6 +899,7 @@ async function commitGeneration(args: {
     // above is in-memory statement building; this is where the turn stops being reversible.
     await assertTurnMayCommit(ctx, deps, prep, kept !== undefined);
     await args.observations.commit(statements, facts, retainedStats.predicate);
+    args.onCommitted?.();
     return loadView();
   };
 
@@ -2014,6 +2018,8 @@ async function keepStoppedReply(args: {
     await emitCapabilityDropWarnings(deps.emit, prep.chatId, kept.stopped.result);
   }
   let view: MessageView;
+  // The committed reply carries the cut call's leg, so a failure after its batch landed must not record that call again.
+  const commit = { landed: false };
   try {
     view = await commitGeneration({
       observations: args.observations,
@@ -2029,11 +2035,14 @@ async function keepStoppedReply(args: {
       genStartedAt: args.window.genStartedAt,
       genFinishedAt: kept.kind === "cut" ? ctx.now() : kept.genFinishedAt,
       kept,
+      onCommitted: () => {
+        commit.landed = true;
+      },
     });
   } catch (commitErr) {
     const reason: TurnAbortReason = commitErr instanceof ChatOperationError && commitErr.code === CHAT_OP_CODES.aborted ? "stale" : "error";
-    // The reply that would have carried the cut call's estimate did not commit.
-    if (kept.kind === "cut") {
+    // Only a reply that did not commit leaves the cut call's estimate unrecorded.
+    if (kept.kind === "cut" && !commit.landed) {
       await recordCutCall(ctx, prep, args.observations, { stopped: kept.stopped, reason });
     }
     await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason, automationDepth });

@@ -14,6 +14,7 @@ export { migrateHandoffOfferVocabOnBoot } from "./migrate-handoff-offer-vocab.ts
 export { migratePluginToolWireNamesOnBoot } from "./migrate-plugin-tool-wire-names.ts";
 export { migrateProseSlotVocabOnBoot } from "./migrate-prose-slot-vocab.ts";
 export { announceOwnerClaim, removeOwnerClaimFileOnSpend } from "./owner-claim.ts";
+export { runPostComposeBoot } from "./post-compose.ts";
 export { reactivatePluginsOnBoot } from "./reactivate-plugins.ts";
 export { rebuildStatsTimelineOnBoot } from "./rebuild-stats-timeline.ts";
 export { reclaimLocksOnBoot } from "./reclaim-locks.ts";

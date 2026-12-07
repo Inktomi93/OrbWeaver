@@ -18,7 +18,7 @@
 // plan), so a route that pins one still folds every upstream.
 
 import type { AttemptCite, EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, generationInputOf, LOGPROB_DEPTH_MAX, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
@@ -34,6 +34,10 @@ const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 /** The `supported_parameters` member without which an upstream ignores every `tool_choice` form. */
 const TOOL_CHOICE_PARAMETER = "tool_choice";
 const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
+/** The `supported_parameters` member that says a model returns token logprobs, to the vendor's 20 alternatives. The
+ *  router does not route on it (a turn that asks can land on an upstream that sends none), so with the provider list
+ *  read it holds only where every upstream lists it. */
+const LOGPROBS_PARAMETER = "logprobs";
 
 type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
 type Upstream = UpstreamList["endpoints"][number];
@@ -188,8 +192,11 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
     return { patch, guesses };
   }
   // The provider list was read, so the facts it decides are stated apart, with its cite, and only those.
-  const { sampling: _modelSampling, tools: _modelTools, ...rest } = patch;
-  const decided = upstreams === undefined ? { sampling: patch.sampling } : upstreamFacts(patch, upstreams);
+  const { sampling: _modelSampling, tools: _modelTools, logprobs: _modelLogprobs, ...rest } = patch;
+  const decided =
+    upstreams === undefined
+      ? { sampling: patch.sampling, ...(patch.logprobs === undefined ? {} : { logprobs: patch.logprobs }) }
+      : upstreamFacts(patch, upstreams);
   return {
     patch: { ...rest, ...(patch.tools === undefined || "tools" in decided ? {} : { tools: patch.tools }) },
     guesses,
@@ -202,11 +209,24 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
  *  caching. */
 function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ...Upstream[]]): GenerationPatch {
   const implicit = implicitCachingOf(upstreams);
+  const shared = everyUpstreamTakes(upstreams);
   return {
-    sampling: listedKnobs(everyUpstreamTakes(upstreams)),
-    ...(patch.tools === undefined ? {} : { tools: toolFactsOf(upstreams) }),
+    sampling: listedKnobs(shared),
+    ...(patch.tools === undefined || patch.tools === null ? {} : { tools: toolFactsOf(upstreams) }),
+    ...(patch.logprobs === undefined ? {} : { logprobs: shared.has(LOGPROBS_PARAMETER) ? patch.logprobs : null }),
     ...(implicit === undefined ? {} : { turns: { providerImplicitPromptCache: implicit } }),
   };
+}
+
+/** The tools cell the model row states. Most tool models list no `parallel_tool_calls`, and the cell cannot say
+ *  "unknown", so parallel calls are claimed only where the list names the switch; where the upstream list was read, its
+ *  tool facts replace this cell. A row that names parameters but not `tools` states none: the router answers a tool
+ *  request for it with a 404, so no family row may claim them. An empty list (a cold row) states nothing. */
+function listedTools(routed: ReadonlySet<string>): Pick<GenerationPatch, "tools"> {
+  if (routed.has(TOOLS_PARAMETER)) {
+    return { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } };
+  }
+  return routed.size === 0 ? {} : { tools: null };
 }
 
 function generationPatchOf(
@@ -231,15 +251,14 @@ function generationPatchOf(
     sampling,
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    // Most tool models list no `parallel_tool_calls`, and the cell cannot say "unknown", so parallel calls are claimed
-    // only where the list names the switch. Where the upstream list was read, its tool facts replace this cell.
-    ...(routed.has(TOOLS_PARAMETER) ? { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
+    ...listedTools(routed),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
       ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: ["schema"] } : {}),
       modalities: outputModalities,
     },
     ...(entry.contextLength !== null ? { context: { window: entry.contextLength } } : {}),
+    ...(routed.has(LOGPROBS_PARAMETER) ? { logprobs: { maxDepth: LOGPROB_DEPTH_MAX } } : {}),
     // `image.edit` ⇐ image IN and image OUT (the model both accepts a reference image and produces one — R1).
     ...(inputModalities.includes("image") && outputModalities.includes("image") ? { image: { edit: true } } : {}),
   };

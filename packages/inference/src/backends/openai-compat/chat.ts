@@ -49,6 +49,8 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import type { LogprobTap } from "../wire/logprobs.ts";
+import { chatLogprobsBody, logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { ownedBodyKeysOf } from "./body.ts";
@@ -351,8 +353,14 @@ async function drainWithReplay(
   }
 }
 
-/** The turn's shape: the planner chose the spelling, the route's transport chooses the SDK that writes it. */
-function chatShapeOf(args: {
+/** The turn's shape, with the logprob ask every dialect writes into the raw body (`packages/inference/src/backends/wire/logprobs.ts`). */
+function chatShapeOf(args: Parameters<typeof dialectShapeOf>[0]): TurnShape {
+  const shape = dialectShapeOf(args);
+  return { ...shape, extraBody: { ...shape.extraBody, ...chatLogprobsBody(args.turn.knobs.logprobs) } };
+}
+
+/** The planner chose the spelling, the route's transport chooses the SDK that writes it. */
+function dialectShapeOf(args: {
   readonly req: OpenAiCompatChatRequest;
   readonly turn: TurnKnobs;
   readonly spelling: ChatCompletionsReasoningSpelling;
@@ -453,6 +461,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     requestIds: RequestIds | null;
     responseCache: ResponseCache | undefined;
     tap: RawTap | undefined;
+    logprobs: LogprobTap | undefined;
   } = {
     shape: undefined,
     nativeBody: undefined,
@@ -460,6 +469,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     requestIds: null,
     responseCache: undefined,
     tap: undefined,
+    logprobs: undefined,
   };
   const secrets = resolvedScrubSet(connection);
   // Composed once per turn, never per attempt: a retry or the mandatory-reasoning replay must not warn twice.
@@ -566,6 +576,8 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           reasoningKeys: connection.features.reasoningKeys,
         });
         attempt.tap = tap;
+        const logprobs = logprobTap("chat-completions", knobs.logprobs);
+        attempt.logprobs = logprobs;
         return streamOnce({
           scheduleTimeout: deps.scheduleTimeout,
           call,
@@ -574,7 +586,10 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           label,
           now: deps.now,
           markCommitted,
-          onRaw: tap.onRaw,
+          onRaw: (raw) => {
+            tap.onRaw(raw);
+            logprobs.onRaw(raw);
+          },
           claimsText: tap.claimsText,
           onFirstDelta: (at) => {
             firstDeltaAt = at;
@@ -648,6 +663,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     rateLimit: attempt.rateLimit,
     requestIds: attempt.requestIds,
     warnings,
+    logprobs: attempt.logprobs?.tokens(),
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
   await observeChatResult(req, folded);

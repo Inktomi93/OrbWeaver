@@ -6,7 +6,7 @@
 // rows that do have one.
 
 import type { AnthropicUsageIteration } from "@ai-sdk/anthropic";
-import type { CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
+import type { BilledAs, CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { Resolved } from "#contract";
@@ -45,13 +45,32 @@ function pricingFor(iteration: Iteration, connection: Pick<Resolved, "model" | "
 export interface IterationsSent {
   readonly at: number;
   readonly cacheWriteTtl: PromptCacheTtl | null;
+  readonly billedAs: BilledAs;
+}
+
+const FAST_SPEED = "fast";
+// The turn's `usage` as the Messages API reports it: `speed` names fast mode, `inference_geo` the region a pinned turn
+// ran in. A value of another shape states nothing.
+const billedUsageSchema = z.looseObject({
+  speed: z.string().optional().catch(undefined),
+  ["inference_geo"]: z.string().min(1).optional().catch(undefined),
+});
+
+/** How the turn's reported usage says it was run, for the rate it pays. */
+export function billedAsOf(raw: unknown): BilledAs {
+  const parsed = billedUsageSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {};
+  }
+  const region = parsed.data["inference_geo"];
+  return { ...(parsed.data.speed === FAST_SPEED ? { fast: true } : {}), ...(region === undefined ? {} : { region }) };
 }
 
 function costOfIterations(
   iterations: readonly Iteration[],
   connection: Pick<Resolved, "model" | "features">,
   routePriceOf: RoutePriceOf,
-  { at, cacheWriteTtl }: IterationsSent,
+  { at, cacheWriteTtl, billedAs }: IterationsSent,
 ): CostUsage {
   let totalUsd = 0;
   let promptUsd = 0;
@@ -68,6 +87,7 @@ function costOfIterations(
         reasoningTokens: null,
         tokenDetails: null,
         cacheWriteTtl,
+        ...billedAs,
       },
       at,
     );

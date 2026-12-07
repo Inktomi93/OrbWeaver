@@ -76,6 +76,8 @@ export interface PinnedDownloadLimits {
   readonly allowedHosts: readonly string[];
   readonly maxBytes: number;
   readonly deadlineMs: number;
+  /** The caller's cancel: it ends the download on the wire, beside the deadline. */
+  readonly signal: AbortSignal;
 }
 
 export type EgressResolver = (host: string) => Promise<readonly string[]>;

@@ -18,7 +18,7 @@ import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon, seedChatInv
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { TAIL_ROSTER } from "../verbs/turn-lifetimes-roster.ts";
 import type { CoreWireReply } from "./core-physical.ts";
-import { CORE_RATES, coreFrame, coreHeldReply, coreHttpRoom, corePartialReply, coreProse, coreSse, coreUsdAt, priceCoreChat } from "./core-physical.ts";
+import { CORE_RATES, coreFrame, coreHeldReply, coreHttpRoom, corePartialReply, coreProse, coreSse, priceCoreChat } from "./core-physical.ts";
 
 const KEPT = "The lantern gutters as the door";
 const USER_STOP = "user" satisfies TurnAbortReason;
@@ -140,8 +140,9 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
   await partial.closed;
   const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
   expect(kept).toMatchObject({ content: KEPT, tokenProvenance: "estimated", costProvenance: "estimated" });
-  expect(kept.tokensIn).toBeGreaterThan(0);
-  const priced = coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0);
+  // The estimate: 71 in x 1 + 8 out x 2 = 87 micro-dollars at CORE_RATES.
+  expect(kept).toMatchObject({ tokensIn: 71, tokensOut: 8 });
+  const priced = 0.000_087;
   expect(kept.costUsd).toBeCloseTo(priced, 12);
   // Every stats grain counts the whole cost as estimated, and a rebuild from canon agrees on each.
   const live = await statsViews(h);
@@ -159,6 +160,30 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
   expect(economics?.estimatedCostUsd).toBeCloseTo(priced, 12);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(live);
+});
+
+test("a Stop on a turn's first call stores the cut call as the reply's only leg, and its cost is that leg's estimate alone", async () => {
+  const partial = corePartialReply([textFrame(KEPT)]);
+  await using h = await coreHttpRoom([partial.respond]);
+  await priceCoreChat(h);
+  await stopOnceStreamed(h, KEPT, send(h));
+  await partial.closed;
+  const file = present(await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId: h.chatId }));
+  const parsed = parseChatBundleFile(file.bytes);
+  if (!parsed.ok) {
+    throw new Error("the room produced no readable chat bundle");
+  }
+  const variant = present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0));
+  const legs = parseVariantMetadata(variant.metadata).usageLegs ?? [];
+  // The cut call's estimate: 71 in x 1 + 8 out x 2 = 87 micro-dollars at CORE_RATES.
+  expect(legs).toMatchObject([
+    { tokensIn: 71, tokensOut: 8, tokenProvenance: "estimated", costProvenance: "estimated", terminalReason: USER_STOP, modelCalls: 1 },
+  ]);
+  expect(legs[0]?.costUsd).toBeCloseTo(0.000_087, 12);
+  const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
+  // No call completed, so the reply's cost is the cut leg's, never a sum the missing completed cost would leave unpriced.
+  expect(kept).toMatchObject({ tokensIn: 71, tokensOut: 8, costProvenance: "estimated" });
+  expect(kept.costUsd).toBeCloseTo(0.000_087, 12);
 });
 
 /** Stop a turn on its second call, after a first call that completed with a character reaction and reported `usage`
@@ -226,8 +251,9 @@ test("a kept reply stopped after a completed tool call bills that call's priced 
   expect(kept.content.endsWith(KEPT)).toBe(true);
   expect(kept.toolCalls).toHaveLength(1);
   // The completed call's 4 in and 2 out are part of the reply's counts, and the cost covers both calls at the price.
-  expect(kept.tokensIn).toBeGreaterThan(4);
-  expect(kept.costUsd).toBeCloseTo(coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+  // 4 + 71 in x 1 and 2 + 8 out x 2 = 95 micro-dollars at CORE_RATES.
+  expect(kept).toMatchObject({ tokensIn: 75, tokensOut: 10 });
+  expect(kept.costUsd).toBeCloseTo(0.000_095, 12);
 });
 
 test("a kept reply's exported cost is the summed estimate, with no breakdown the two calls could not share", async () => {
@@ -279,7 +305,8 @@ test("a kept reply stopped after a completed tool call holds a leg for each bill
   expect(live.models).toMatchObject([both]);
   expect(live.days).toMatchObject([both]);
   expect(live.overview).toMatchObject(both);
-  expect(live.overview?.costUsd).toBeCloseTo(coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+  // 75 in x 1 + 10 out x 2 = 95 micro-dollars at CORE_RATES.
+  expect(live.overview?.costUsd).toBeCloseTo(0.000_095, 12);
   expect(live.characters[0]?.estimatedCostUsd).toBeCloseTo(present(kept.costUsd), 12);
   // The rebuild folds the same two legs, its estimated samples included, to the same views.
   expect(rebuilt).toEqual(live);
@@ -309,7 +336,9 @@ test("a swipe over a kept reply moves its estimated cost off the stats with the 
   // The provider reported tokens and no cost, so the declared price produced the swipe's cost.
   expect(swiped).toMatchObject({ tokenProvenance: "measured", costProvenance: "estimated" });
   const live = await statsViews(h);
-  expect(live.overview?.estimatedCostUsd).toBeCloseTo(coreUsdAt(swiped.tokensIn ?? 0, swiped.tokensOut ?? 0), 12);
+  // 4 in x 1 + 2 out x 2 = 8 micro-dollars at CORE_RATES.
+  expect(swiped).toMatchObject({ tokensIn: 4, tokensOut: 2 });
+  expect(live.overview?.estimatedCostUsd).toBeCloseTo(0.000_008, 12);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(live);
 });
@@ -334,8 +363,9 @@ test("a Stop that keeps no reply still records the cut call's spend as an estima
   const live = await h.root.services.stats.overview(h.owner.userId);
   // Nothing streamed, so the estimate is the prompt the call sent and no output.
   expect(live).toMatchObject({ tokensOut: 0, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
-  expect(live?.tokensIn).toBeGreaterThan(0);
-  expect(live?.costUsd).toBeCloseTo(coreUsdAt(live?.tokensIn ?? 0, 0), 12);
+  // 71 in x 1 = 71 micro-dollars at CORE_RATES.
+  expect(live?.tokensIn).toBe(71);
+  expect(live?.costUsd).toBeCloseTo(0.000_071, 12);
   expect(live?.estimatedCostUsd).toBe(live?.costUsd);
   const views = await statsViews(h);
   expect(views.models).toMatchObject([{ generations: 0, tokensOut: 0, tokensOutProvenance: "estimated" }]);

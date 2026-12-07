@@ -73,6 +73,8 @@ test("only PRESENT owner assets reach byte processing, the turn's host included;
   forbidden = false;
   expect(await resolve({ signal: new AbortController().signal, chatId: room.id, ref: { kind: "external", url: "https://cdn.example/image" } })).toEqual({
     media: "image",
+    // An external link names no type of its own, so the reference carries the media's wildcard (4114).
+    mime: "image/*",
     url: "https://cdn.example/image",
   });
 });

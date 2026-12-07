@@ -164,6 +164,14 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
   { model: "chat-latest", price: { input: 5, output: 30, cacheRead: 0.5 } },
 ];
 
+/** The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
+ *  `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none. */
+const NON_REASONING_LOGPROB_IDS = "gpt-4(\\.1|o)(-mini)?";
+const OFF_ONLY_LOGPROB_IDS = "gpt-(5\\.(1|2|4(-mini|-nano)?|5|6-(luna|terra|sol))|6-(luna|sol)|6\\.1-terra)";
+const LOGPROB_PROBE_DATED = "2026-12-06";
+const LOGPROB_PROBE_CITE =
+  "live probe 2026-12-06, logprobs + top_logprobs on /v1/chat/completions and top_logprobs + include message.output_text.logprobs on /v1/responses: gpt-4o and gpt-4.1 200 with 20 alternatives on both, gpt-4o-mini and gpt-4.1-mini on chat, 21 answers 400 'must be less than or equal to 20'; gpt-5.1 through gpt-6.1-terra at effort none 200 on both, chat answers 400 'must be less than or equal to 5' at 20 and responses returns up to 20; gpt-5.4-mini at effort low answers 400 'logprobs is not supported with this model' (chat) and 'logprobs are not supported with reasoning models' (responses); gpt-5 and gpt-5-mini answer 403 'You are not allowed to request logprobs from this model'. developers.openai.com/api/docs/guides/latest-model: 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'";
+
 /** The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row. */
 function exactModel(model: string): string {
   return `^${model.replaceAll(".", "\\.")}$`;
@@ -949,4 +957,21 @@ export const openaiRows = [
       },
     }),
   ),
+  // Token logprobs on the direct API. The non-reasoning ids return them on both routes; the reasoning ids that take
+  // effort `none` return them only with it, and chat completions caps their depth at 5 where `/responses` takes 20.
+  {
+    match: { model: `^${NON_REASONING_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat" },
+    generation: { logprobs: { maxDepth: 20 } },
+    evidence: { tier: "curated", dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
+  },
+  {
+    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    generation: { logprobs: { maxDepth: 5, offOnly: true } },
+    evidence: { tier: "curated", dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
+  },
+  {
+    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat", api: "responses" },
+    generation: { logprobs: { maxDepth: 20, offOnly: true } },
+    evidence: { tier: "curated", dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

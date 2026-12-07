@@ -128,6 +128,21 @@ test.for(SAMPLER_CELLS)("the native route's samplers: $why ($model, effort $effo
   expect(dropped.toSorted((a, b) => a.localeCompare(b))).toEqual(SAMPLER_KNOBS.filter((knob) => !kept.includes(knob)).toSorted((a, b) => a.localeCompare(b)));
 });
 
+test("on its curated row gpt-5.1 withholds temperature and top-p by name when the effort is unset, and sends them at effort none", async () => {
+  const ours = (turn: Turn): readonly string[] =>
+    turn.warnings
+      .filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped)
+      .map((warning) => String(warning.knob))
+      .toSorted((a, b) => a.localeCompare(b));
+  // The model reasons unless told not to, so an unset effort is a reasoning turn: the funnel drops both, before the SDK.
+  const unset = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, topP: 0.9 } });
+  expect(["temperature", "top_p"].filter((field) => field in unset.body)).toEqual([]);
+  expect(ours(unset)).toEqual(["temperature", "topP"]);
+  // Control: effort none is the turn that takes them.
+  const off = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, effort: "none" } });
+  expect([off.body["temperature"], ours(off)]).toEqual([0.7, []]);
+});
+
 test("the compatible route sends all four samplers to the same reasoning model, so the stripping is the native factory's", async () => {
   const { body, warnings } = await chatTurn(CUSTOM_OPENAI, "gpt-5.4", { capability: SAMPLERS_STATED, params: { ...ASKED, effort: "medium" } });
   for (const knob of SAMPLER_KNOBS) {
