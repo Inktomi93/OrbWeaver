@@ -6,7 +6,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
+import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "literouter";
@@ -295,4 +295,26 @@ test("an output cap above the row's own window lists the row without the cap and
     ["lite/over-cap", null, null],
   ]);
   expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("LiteRouter models", 1, "lite/over-cap: max_output_tokens"));
+});
+
+test("a zero or negative window and cap list the row without the cap, each named on the warn line, and a cap equal to its window is kept", async () => {
+  const page = {
+    object: "list",
+    data: [
+      row("lite/in-window", "base"),
+      row("lite/zero", "base", { ["context_window"]: 0, ["max_output_tokens"]: -5 }),
+      row("lite/at-cap", "base", { ["context_window"]: 100_000, ["max_output_tokens"]: 100_000 }),
+    ],
+  };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await draftListing(root);
+  // The base variant's window is unstated by design, so the window column is null for every row; the cap column is the proof.
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    ["lite/in-window", null, OUTPUT],
+    ["lite/zero", null, null],
+    ["lite/at-cap", null, 100_000],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(
+    refusedLimitsLine("LiteRouter models", 2, namedItems(["lite/zero: context_window", "lite/zero: max_output_tokens"])),
+  );
 });

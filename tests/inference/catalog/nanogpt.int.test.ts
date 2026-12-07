@@ -18,7 +18,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { OpenAiServer } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
+import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/endpoint.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -649,4 +649,20 @@ test("an output cap above the row's own window lists the row without the cap and
     ["nano/over-cap", 100_000, null],
   ]);
   expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("NanoGPT models", 1, "nano/over-cap: max_output_tokens"));
+});
+
+test("a zero or negative window and cap list the row without them, each named on the warn line, and a cap equal to its window is kept", async () => {
+  const zero = { id: "nano/zero", object: "model", ["context_length"]: 0, ["max_output_tokens"]: -5, capabilities: {} };
+  const atCap = { id: "nano/at-cap", object: "model", ["context_length"]: 100_000, ["max_output_tokens"]: 100_000, capabilities: {} };
+  const page = { object: "list", data: [DETAILED_LIST.data[0], zero, atCap] };
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], page), logLevel: "warn" });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    [STATED_MODEL, STATED_WINDOW, STATED_OUTPUT],
+    ["nano/zero", null, null],
+    ["nano/at-cap", 100_000, 100_000],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(
+    refusedLimitsLine("NanoGPT models", 2, namedItems(["nano/zero: context_length", "nano/zero: max_output_tokens"])),
+  );
 });

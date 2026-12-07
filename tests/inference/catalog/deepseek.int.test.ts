@@ -7,7 +7,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
+import { namedItems, refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "deepseek";
@@ -232,4 +232,30 @@ test("an output cap above the row's own window lists the row without the cap and
     ["ds/over-cap", 100_000, null],
   ]);
   expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("DeepSeek models", 1, "ds/over-cap: max_output_tokens"));
+});
+
+test("a zero or negative window and cap list the row without them, each named on the warn line, and a cap equal to its window is kept", async () => {
+  const page = {
+    object: "list",
+    data: [
+      row("ds/pro-like"),
+      row("ds/zero", { ["context_window"]: 0, ["max_output_tokens"]: -5 }),
+      row("ds/at-cap", { ["context_window"]: 100_000, ["max_output_tokens"]: 100_000 }),
+    ],
+  };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    ["ds/pro-like", WINDOW, OUTPUT],
+    ["ds/zero", null, null],
+    ["ds/at-cap", 100_000, 100_000],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(
+    refusedLimitsLine("DeepSeek models", 2, namedItems(["ds/zero: context_window", "ds/zero: max_output_tokens"])),
+  );
 });
