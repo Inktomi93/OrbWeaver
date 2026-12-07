@@ -5,7 +5,7 @@
 // stamp the user's body already decides is no candidate at all. The planner also owns the provider-owned items a turn sends
 // back (`planItemReplay`): what the route's replay features take rides, and every drop is a named warning.
 
-import type { GenerationCapability, PrefillMode, ResolvedRouteFeatures, ResolvedWarning, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
+import type { PrefillMode, ResolvedRouteFeatures, ResolvedWarning, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   describeRoute,
@@ -73,7 +73,6 @@ export interface TurnsAsk {
 
 interface TurnsArgs extends TurnsAsk {
   readonly connection: Resolved;
-  readonly generation: GenerationCapability;
 }
 
 type TurnCandidate = Candidate<TurnOption, TurnTrait>;
@@ -263,6 +262,6 @@ export function planItemReplay(
 }
 
 /** The turn candidates of one turn on this route, or every reason the route carries none. */
-export function planTurns(connection: Resolved, generation: GenerationCapability, ask: TurnsAsk): Proposal<TurnOption, TurnTrait> {
-  return TURN_PLANNERS[connection.features.prefill]({ ...ask, connection, generation });
+export function planTurns(connection: Resolved, ask: TurnsAsk): Proposal<TurnOption, TurnTrait> {
+  return TURN_PLANNERS[connection.features.prefill]({ ...ask, connection });
 }

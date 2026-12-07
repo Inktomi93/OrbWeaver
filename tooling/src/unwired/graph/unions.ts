@@ -702,17 +702,25 @@ function outerType(node: Node): Node {
   return at;
 }
 
-// Whether the mapped type's value slot names its key parameter, which hands each key on as a value.
+// Whether the mapped type's value slot names its key parameter, which hands each key on as a value. The index of a lookup,
+// `Shape[K]`, reads the property type the key names and hands no key on.
 function namesKeyParameter(mapped: MappedTypeNode): boolean {
   const { type } = mapped;
   if (type === undefined) {
     return false;
   }
   const parameter = mapped.typeParameter.name.text;
+  const passesKey = (node: Node): boolean => {
+    if (!(isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === parameter)) {
+      return false;
+    }
+    const lookup = outerType(node).parent;
+    return !(isIndexedAccessTypeNode(lookup) && sameNode(unparenType(lookup.indexType), node));
+  };
   // The walk visits below its root, so the slot itself is read first.
-  let named = isTypeReferenceNode(type) && isIdentifier(type.typeName) && type.typeName.text === parameter;
+  let named = passesKey(type);
   eachDescendant([type], (node) => {
-    named ||= isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === parameter;
+    named ||= passesKey(node);
   });
   return named;
 }

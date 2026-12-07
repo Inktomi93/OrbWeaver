@@ -352,7 +352,6 @@ function dialectShapeOf(args: {
   readonly transport: ReturnType<typeof transportFactsOf>;
   readonly prefix: ReturnType<typeof prefixOptions>;
   readonly key: string;
-  readonly warnings: ResolvedWarning[];
   readonly includeReasoning: boolean;
 }): TurnShape {
   const { spelling, prefix } = args;
@@ -534,7 +533,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     runWithPreCommitRetry(
       (markCommitted) => {
         // The planner chose the spelling; the route's transport chose the SDK that writes it.
-        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, transport, prefix, key: providerMetadataKey, warnings, includeReasoning });
+        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, transport, prefix, key: providerMetadataKey, includeReasoning });
         attempt.shape = shape;
         const call: ModelCall = {
           cachePolicy: policy.plan,

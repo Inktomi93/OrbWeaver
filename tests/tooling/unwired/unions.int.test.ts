@@ -521,6 +521,15 @@ const KEY_ONLY_TREE = {
     "export type Handlers = { readonly [K in EventName]: (name: K) => string };",
     'const SIDES = ["left", "right"] as const;',
     "export type Side = keyof { readonly [K in (typeof SIDES)[number]]: true };",
+    // A key parameter that only indexes a lookup (`Shape[K]`) reads a property type and hands no key on, so `STATED`
+    // lists keys. `TAGGED` also places its key parameter in a tuple, which hands each key on as a value.
+    "interface Shape { readonly fill?: string; readonly stroke?: number; readonly tag?: string; readonly kind?: string }",
+    'const STATED = ["fill", "stroke"] as const;',
+    "type Stated = (typeof STATED)[number];",
+    "export type StatedDefaults = { readonly [K in Stated]-?: Exclude<Shape[K], undefined> };",
+    'const TAGGED = ["tag", "kind"] as const;',
+    "type Tagged = (typeof TAGGED)[number];",
+    "export type TaggedPairs = { readonly [K in Tagged]: readonly [K, Shape[K]] };",
   ].join("\n"),
 };
 
@@ -528,7 +537,7 @@ test("the unions scan lists a tuple only a product mapped type's key set names a
   timeout: 120_000,
 }, async ({ plantedTree }) => {
   const report = await scanUnions(plantedTree, KEY_ONLY_TREE);
-  expect(report.keyLists).toEqual(["packages/a/src/features.ts:FEATURES", "packages/a/src/features.ts:LIMITS"]);
+  expect(report.keyLists).toEqual(["packages/a/src/features.ts:FEATURES", "packages/a/src/features.ts:LIMITS", "packages/a/src/features.ts:STATED"]);
   expect(report.unwired.map(({ kind, home, member }) => `${kind} ${home}.${member}`).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "unbuilt ASKED.far",
     "unbuilt ASKED.near",
@@ -540,6 +549,8 @@ test("the unions scan lists a tuple only a product mapped type's key set names a
     "unbuilt MODES.slow",
     "unbuilt SIDES.left",
     "unbuilt SIDES.right",
+    "unbuilt TAGGED.kind",
+    "unbuilt TAGGED.tag",
     "unbuilt WHOLE.first",
     "unbuilt WHOLE.second",
   ]);

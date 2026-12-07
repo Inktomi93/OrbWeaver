@@ -205,10 +205,6 @@ export function acceptsImageInput(capability: GenerationCapability): boolean {
   return accepts(capability, "image");
 }
 
-export function acceptsVideoInput(capability: GenerationCapability): boolean {
-  return accepts(capability, "video");
-}
-
 /** Accepts an init/reference image on the image-GENERATION call — distinct from `acceptsImageInput`. */
 export function acceptsImageEdit(capability: GenerationCapability): boolean {
   return capability.image?.edit === true;
