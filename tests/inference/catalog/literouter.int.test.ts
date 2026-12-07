@@ -216,11 +216,19 @@ test("each listed id carries the lowest plan its row names, and a row that names
 test("a row whose thinking the reply shows offers its efforts and an off switch, and a hidden thinker offers no thinking", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
   const visible = (await capabilityOf(root, VISIBLE_THINKER_ID)).reasoning;
-  expect({ mode: visible.mode, enabled: visible.enabled, effortLevels: visible.effortLevels, mandatory: visible.mandatory }).toEqual({
+  expect({
+    mode: visible.mode,
+    enabled: visible.enabled,
+    effortLevels: visible.effortLevels,
+    mandatory: visible.mandatory,
+    defaultEnabled: visible.defaultEnabled,
+  }).toEqual({
     mode: "effort",
     enabled: true,
     effortLevels: ["low", "medium", "high"],
     mandatory: undefined,
+    // Whether an omitted effort thinks depends on the upstream (a Claude id does not, a DeepSeek id does), so none is stated.
+    defaultEnabled: undefined,
   });
   expect((await capabilityOf(root, HIDDEN_THINKER_ID)).reasoning.enabled).toBe(false);
 });

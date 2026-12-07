@@ -305,6 +305,20 @@ test("a window that runs past midnight holds on its own days from its start to i
   expect(ratesFor(NIGHTLY, 100_001, Date.parse("2026-12-07T23:00:00Z"))).toEqual({ ...FLAT, inputPerMTok: 2, outputPerMTok: 8 });
 });
 
+test("a window's bounds count minutes as well as hours, and a window whose ends are equal covers the whole day", () => {
+  const halfPast: TokenPricing = { ...FLAT, windows: [{ startMinute: 90, endMinute: 150, inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 01:30 to 02:30 UTC: open from its start minute, shut from its end minute.
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:29:59Z"))).toEqual(FLAT);
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:30:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:29:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:30:00Z"))).toEqual(FLAT);
+  const allDay: TokenPricing = { ...FLAT, windows: [{ startMinute: 0, endMinute: 0, days: ["saturday"], inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 2026-12-12 is a Saturday: open at its first minute and its last; the control is the Friday before.
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T00:00:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T23:59:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-11T12:00:00Z"))).toEqual(FLAT);
+});
+
 test("an estimate on a windowed price uses the rates in force when the turn ran", () => {
   // 1,000 x 1 + 500 x 4 = 3,000 micro-dollars outside; 1,000 x 0.5 + 500 x 2 = 1,500 inside.
   expect(estimatedCostOf(NIGHTLY, { ...UNCACHED, tokenDetails: null }, Date.parse("2026-12-07T12:00:00Z")).costUsd).toBeCloseTo(0.003, 12);

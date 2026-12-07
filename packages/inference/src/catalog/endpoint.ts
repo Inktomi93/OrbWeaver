@@ -444,10 +444,11 @@ function literouterWindow(row: LiteRouterRow, native: number | null): number | n
   return native === null ? served : Math.min(served, native);
 }
 
-/** The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. The list does not
- *  say whether an omitted word thinks; it reads as on, the default of the reasoning upstreams it serves. */
+/** The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. Whether an omitted
+ *  word thinks is the upstream's: live, a Claude id did not think and a DeepSeek id did, and the list says neither, so no
+ *  default is stated. */
 function literouterThinking(row: LiteRouterRow): EndpointModel["thinking"] {
-  return row.supported_parameters?.includes(EFFORT_PARAMETER) === true ? { values: [...LITEROUTER_EFFORTS, false], default: true } : undefined;
+  return row.supported_parameters?.includes(EFFORT_PARAMETER) === true ? { values: [...LITEROUTER_EFFORTS, false] } : undefined;
 }
 
 function literouterModel(row: LiteRouterRow): EndpointModel {

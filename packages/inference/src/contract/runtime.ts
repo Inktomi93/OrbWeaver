@@ -136,9 +136,10 @@ const endpointModelSchema = z
      *  one-to-one onto the capability's per-mode tool-choice facts. Absent ⇒ not stated. */
     toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean() }).strip().optional(),
     /** The model's thinking controls as its server describes them (Ollama `/api/show` `thinking`): the boolean and named
-     *  values `think` takes, and the one an omitted `think` runs. Absent ⇒ not stated; `thinks` alone names no level. */
+     *  values `think` takes, and the one an omitted `think` runs, absent where the server does not say. Absent ⇒ not
+     *  stated; `thinks` alone names no level. */
     thinking: z
-      .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]) })
+      .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]).optional() })
       .strip()
       .optional(),
     /** Whether the server continues a delivered trailing assistant row as sent today: `deliver` = it continues,
