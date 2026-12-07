@@ -575,6 +575,7 @@ test("an owner clone generates only through its disposable scripted connection a
       ownerId: source.ownerId,
       idSource: createIdSource(),
       startJobs: false,
+      bootReindex: false,
       temporaryParentDir: parent,
     });
     const principal = await root.principalFor(source.ownerId);

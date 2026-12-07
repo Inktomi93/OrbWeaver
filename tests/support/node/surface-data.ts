@@ -371,6 +371,7 @@ function surfaceHarnessOptions(
     ownerId: prepared.owner.userId,
     idSource: createIdSource(),
     startJobs: false,
+    bootReindex: false,
     pluginSpawn: spawn,
     ...(clientDistDir === undefined ? {} : { clientDistDir }),
     temporaryParentDir: prepared.runRoot,
