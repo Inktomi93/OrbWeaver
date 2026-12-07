@@ -11,7 +11,8 @@
 //    frame type or an output item type must never break a route, so the turn goes on and carries an
 //    `unmodelled_wire_field` warning naming the thing and the route, and the log says so once per route and key. It is
 //    REFUSED only when the unread thing may have been the answer: the turn ended with no content after something unread
-//    arrived. The warning, the log and the backstop are `backends/wire/unmodelled-witness.ts`'s, shared with every wire.
+//    arrived, and no finish (the output cap, a filter) says why. The warning, the log and the backstop are
+//    `backends/wire/unmodelled-witness.ts`'s, shared with every wire.
 //
 // THE HOME is the SDK's raw-chunk tap (`includeRawChunks` + `drainStream`'s `onRaw`), the door the Google wire reads
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
@@ -38,7 +39,7 @@ import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
-import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasOutcome, witnessBook } from "../wire/unmodelled-witness.ts";
 import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
 import { foldUnnamedFields, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
@@ -83,6 +84,7 @@ const CHAT_DELTA_KEYS = [
   "images",
   "annotations",
   "extra_content",
+  "index",
 ] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
 /** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
@@ -100,6 +102,8 @@ const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
  *  one delta). The tool-call copy rides `tool_calls[].extra_content`, which the compatible SDK reads; a text part has no
  *  field to send this one back on, and the signature is no answer. */
 const THOUGHT_SIGNATURE_UNSENT = "unsent: a thought's signature, which no text part of this route sends back";
+/** Some LiteRouter upstreams repeat the choice's own `index` on the delta beside an empty `content`; it names no content. */
+const CHOICE_INDEX_UNSENT = "unsent: the choice's index repeated on the delta, which names no content";
 
 /** One SDK package's verdict per delta key. Total over the keys, and each transport (`Transport.deltaHandling` in
  *  `model.ts`) names its package's table, so a key added to the tuple needs a verdict in every table and a transport
@@ -118,6 +122,7 @@ export const OPENAI_DELTA_HANDLING: ChatDeltaHandling = {
   images: `witnessed: ${OPENAI_STRIPS}`,
   annotations: "forwarded: the SDK emits them as sources",
   ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  index: CHOICE_INDEX_UNSENT,
 };
 
 /** `@ai-sdk/openai-compatible`'s chat model. */
@@ -132,6 +137,7 @@ export const COMPATIBLE_DELTA_HANDLING: ChatDeltaHandling = {
   images: `witnessed: ${COMPAT_STRIPS}`,
   annotations: `witnessed: ${COMPAT_STRIPS}`,
   ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  index: CHOICE_INDEX_UNSENT,
 };
 
 /** The compatible chat model behind the router frames. */
@@ -146,6 +152,7 @@ export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   images: ROUTER_FRAMES_READ,
   annotations: ROUTER_FRAMES_READ,
   ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  index: CHOICE_INDEX_UNSENT,
 };
 
 /** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.130`,
@@ -455,14 +462,14 @@ interface FoldTapArgs {
 
 /** What a drained turn becomes once its attempt's tap is read: the drain the result folds from, and the refusal
  *  events to append to it. Each witnessed thing is warned and a turn that ends with no content after something unread
- *  arrived is refused (`foldWitnesses`). A refusal is an answer, so it never trips the backstop. */
+ *  arrived and no finish explains it is refused (`foldWitnesses`). A refusal is an answer, so it never trips the backstop. */
 export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; readonly events: readonly RefusalEvent[] } {
   const { tap, drained } = args;
   const refusal = tap?.eventOf(args.model, args.at) ?? null;
   args.warnings.push(...(tap?.samplerWarnings() ?? []));
   foldWitnesses({
     report: tap?.witnessed() ?? { things: [], truncated: false },
-    answered: refusal !== null || hasAnswer(drained),
+    answered: refusal !== null || hasOutcome(drained),
     label: args.label,
     route: args.route,
     warnings: args.warnings,

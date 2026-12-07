@@ -137,6 +137,17 @@ test.for(UNMODELLED)("a turn that ends with no content after an unmodelled $kind
   expect(rejection?.message).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ROUTE_NAMED} route`);
 });
 
+// The finish the vendor classified is never replaced by the witness: the cap already says why the turn has no content.
+test.for(UNMODELLED)("a turn the output cap ends with no content after an unmodelled $kind reports the cap, with the thing warned", async (thing) => {
+  const { turn, rejection } = await turnOf([messageStart(MODEL), ...thing.frames(false), ...messageEnd({ stopReason: "max_tokens" })]);
+  expect(rejection, "the cap explains the empty turn").toBeUndefined();
+  expect(turn?.finishReason).toBe("length");
+  expect(turn?.reply).toBe("");
+  expect(turn?.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toMatchObject([
+    { key: thing.name, route: ROUTE },
+  ]);
+});
+
 // A stream cut after the screen withheld content it could not read: the SDK reads what is left as a plain truncation,
 // which is retried into the same frame, so the turn is refused instead. A bare unmodelled event carried no content, so a
 // cut after only that keeps the cut's own retry.
