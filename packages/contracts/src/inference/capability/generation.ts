@@ -65,6 +65,10 @@ export const REASONING_DISPLAY_MODES = ["summarized", "omitted", "updates"] as c
 export type ReasoningDisplayMode = (typeof REASONING_DISPLAY_MODES)[number];
 const reasoningDisplayModeSchema = z.enum(REASONING_DISPLAY_MODES) satisfies z.ZodType<ReasoningDisplayMode>;
 
+/** The display modes the Claude runtime and the Messages thinking block take: every mode but the `updates` stream spelling. */
+export type ClaudeDisplayMode = Exclude<ReasoningDisplayMode, "updates">;
+export const CLAUDE_DISPLAY_MODES: readonly ClaudeDisplayMode[] = REASONING_DISPLAY_MODES.filter((mode): mode is ClaudeDisplayMode => mode !== "updates");
+
 /** The message-handling ladder, least to most strict; the tuple order IS the strictness order. Each level adds
  *  to the one before it:
  *
@@ -219,15 +223,19 @@ export const samplerOrderSchema = z
 //  the first-listed and drops the other with `sampling_knob_conflict`. Both members are `SamplerKnob`, so a
 //  row that misspells one fails the parse (and `tsc` on shipped rows) instead of switching the rule off.
 //  `samplerOrder` is the stages the server can order, in the server's own default order.
+const samplingFlagShape = {
+  seed: z.boolean().optional(),
+  logitBias: z.boolean().optional(),
+  stop: z.boolean().optional(),
+  drySequenceBreakers: z.boolean().optional(),
+  bannedStrings: z.boolean().optional(),
+  banEos: z.boolean().optional(),
+} satisfies Record<(typeof SAMPLING_FLAG_KNOBS)[number], z.ZodOptional<z.ZodBoolean>>;
+
 export const samplingCapabilitySchema = z
   .object({
     ...samplingRangeShape,
-    seed: z.boolean().optional(),
-    logitBias: z.boolean().optional(),
-    stop: z.boolean().optional(),
-    drySequenceBreakers: z.boolean().optional(),
-    bannedStrings: z.boolean().optional(),
-    banEos: z.boolean().optional(),
+    ...samplingFlagShape,
     samplerOrder: samplerOrderSchema.optional(),
     /** The server is an antislop proxy that takes the preset's slop list by name, and how hard it pushes the list's
      *  words down. A route fact: `markRouteFacts` stamps both from the connection's `antislop` switch. */
@@ -411,12 +419,9 @@ export const generationInputModalitySchema = z.enum(GENERATION_INPUT_MODALITIES)
 
 /** The generation-carriable members of a catalog's modality list, in the list's order. */
 export function generationInputOf(modalities: readonly Modality[]): GenerationInputModality[] {
-  return modalities.filter((modality): modality is GenerationInputModality => (GENERATION_INPUT_MODALITIES as readonly Modality[]).includes(modality));
+  return modalities.filter((modality): modality is GenerationInputModality => generationInputModalitySchema.safeParse(modality).success);
 }
 
-/** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
- *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
- *  init/reference image may ride, and `detail` says the reply carries the vendor's own per-image detail. */
 /** The most alternatives per token any route returns: OpenAI's, OpenRouter's, DeepSeek's and Gemini's `top_logprobs`
  *  (or `logprobs`) all stop at 20. */
 export const LOGPROB_DEPTH_MAX = 20;
@@ -437,6 +442,9 @@ const logprobsCapabilitySchema = z
 // An api that carries a history; the Agent SDK carries a prompt, so no turn ever weighs it against a history route.
 const historyApiSchema = chatApiSchema.exclude(["agent-sdk"]);
 
+/** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
+ *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
+ *  init/reference image may ride, and `detail` says the reply carries the vendor's own per-image detail. */
 const imageCapabilitySchema = z
   .object({
     edit: z.boolean().optional(),

@@ -6,10 +6,13 @@ export type ImageDetail = (typeof IMAGE_DETAILS)[number];
 export const VIDEO_MAX_RESOLUTIONS = ["original", "1080", "720", "480"] as const;
 export type VideoMaxResolution = (typeof VIDEO_MAX_RESOLUTIONS)[number];
 
+const DEFAULT_IMAGE_DETAIL = "auto" satisfies ImageDetail;
+const DEFAULT_VIDEO_MAX_RESOLUTION = "720" satisfies VideoMaxResolution;
+
 export const attachmentQualitySchema = z
   .object({
-    imageDetail: z.enum(IMAGE_DETAILS).catch("auto").default("auto"),
-    videoMaxResolution: z.enum(VIDEO_MAX_RESOLUTIONS).catch("720").default("720"),
+    imageDetail: z.enum(IMAGE_DETAILS).catch(DEFAULT_IMAGE_DETAIL).default(DEFAULT_IMAGE_DETAIL),
+    videoMaxResolution: z.enum(VIDEO_MAX_RESOLUTIONS).catch(DEFAULT_VIDEO_MAX_RESOLUTION).default(DEFAULT_VIDEO_MAX_RESOLUTION),
   })
   .strip()
   .prefault({});

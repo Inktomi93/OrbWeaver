@@ -5,6 +5,7 @@
 
 import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
+import type { Task } from "./tasks.ts";
 import type { ServerDiagnostics } from "./wires.ts";
 
 // A shipped row states the protocol its server is probed by, never leaving it to the wires its routes speak.
@@ -12,6 +13,15 @@ type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diag
 
 /** The service tier an OpenAI reply reports when the standard price applies. */
 const OPENAI_STANDARD_TIER = "default";
+
+/** What a chat-completions server serves as text: the set most rows state, so a task added to it is one edit. */
+const TEXT_TASKS = ["chat", "summarize", "structured", "buddy"] satisfies Task[];
+
+/** The path the OpenAI-shaped rerank routes share. */
+const RERANK_PATH = "/rerank";
+
+/** OpenRouter's credits route: any key reads it, so it is the credit read and the key check both. */
+const CREDITS_PATH = "/api/v1/credits";
 
 export const BUILTIN_PROVIDER_ROWS = [
   {
@@ -38,7 +48,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openai-compatible",
         apis: ["chat-completions"],
         path: "/v1beta/openai",
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           structuredMode: "hosted-common",
           // The layer continues a trailing assistant row as native Gemini does, and answers 400 on a model that takes no
@@ -63,15 +73,15 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The server's own facts, the same on every route.
     features: {
       diagnostics: "openai",
-      rerankPath: "/rerank",
+      rerankPath: RERANK_PATH,
       rerankRequest: "text-query-image-documents",
       // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
       catalogReader: "openrouter",
       // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
       responseReplay: "openrouter-headers",
       // https://openrouter.ai/docs/api-reference/get-credits. Any key reads it, so it is the key check too.
-      creditsPath: "/api/v1/credits",
-      keyCheckPath: "/api/v1/credits",
+      creditsPath: CREDITS_PATH,
+      keyCheckPath: CREDITS_PATH,
       // https://openrouter.ai/docs/api-reference/errors: 403 is a guardrail, budget, moderation or permission block, and
       // 401 is the bad key.
       forbiddenIsNotCredentialVerdict: true,
@@ -112,7 +122,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openrouter",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           effort: "reasoning_effort",
           upstreamRouting: "openrouter-provider",
@@ -133,7 +143,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         path: "/api",
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         // Every OpenRouter inference route takes `plugins` (docs/law/openrouter-api-surface.md), the `middle-out`
         // transform among them.
         features: { upstreamRouting: "openrouter-provider", contextCompression: true },
@@ -218,7 +228,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT
         // route's: `/responses` builds its own body, so a chat field stated here would be a fact nothing reads. A
         // reasoning item comes back encrypted on request and rides a later stateless input
@@ -247,7 +257,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       effort: "reasoning_effort",
       modelInfoApi: "nanogpt",
       // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
-      rerankPath: "/rerank",
+      rerankPath: RERANK_PATH,
       // The embeddings route takes image items in `input`, in a form that differs by model; the docs give none, so
       // only a model whose curated row states its `imageItem` embeds an image (`docs/law/nanogpt-api-surface.md`).
       imageEmbedApi: "embedding-items",
@@ -288,7 +298,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { listGated: true },
       },
       {
@@ -307,7 +317,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { listGated: true },
       },
       {
@@ -315,7 +325,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "google-generative-ai",
         apis: ["google-generative-ai"],
         path: "/v1beta",
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { listGated: true },
       },
     ],
@@ -328,7 +338,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "DeepSeek",
     auth: "apiKey",
     // The documented base (api-docs.deepseek.com, no `/v1`). The OpenAI-shaped routes dial `/v1/...` under it by the
-    // transports' version convention; those forms answer (live 2026-12-05) though the docs print the bare paths.
+    // transports' version convention; those forms answer though the docs print the bare paths.
     baseUrl: "https://api.deepseek.com",
     // A document reaches the model only as the `file_id` of a parsed upload, on every route (guides/document_parsing).
     // Parsing bills per page at upload, $0.225 per 1,000 pages (quick_start/pricing); text-only recognition, because
@@ -347,26 +357,26 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["chat-completions"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           effort: "reasoning_effort",
           // The wire spells our `max` itself: `/models` `effort.supported_levels` names `max` and the field accepts it
-          // (measured 2026-11-16; `xhigh` would sit silently under it).
+          // (`xhigh` would sit silently under it).
           effortMaxLiteral: true,
-          // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; measured 2026-11-16: no
-          // `reasoning_content` came back), so the effort field is the whole switch.
+          // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; no
+          // `reasoning_content` comes back), so the effort field is the whole switch.
           thinkingOff: "reasoning_effort",
-          // `response_format: json_schema` with `strict` is enforced here in both thinking modes (live 2026-12-05 on
+          // `response_format: json_schema` with `strict` is enforced here in both thinking modes (seen on
           // deepseek-flash and deepseek-v4-pro), though the chat docs list only `json_object`. Strict tools are a
           // `/beta` feature, so this route sends none.
           strictJson: "never",
           structuredMode: "strict-compatible",
-          // The plain base answers 400 `prefix is only available when using beta api` (live 2026-12-05).
+          // The plain base answers 400 `prefix is only available when using beta api`.
           prefill: "uncarried",
-          // `parallel_tool_calls: false` answers 200 and is ignored (measured 2026-11-17).
+          // `parallel_tool_calls: false` answers 200 and is ignored.
           parallelToolControl: "none",
           // A forced tool choice holds with thinking off only: under thinking chat answers 200 and ignores it, and
-          // `/responses` and `/anthropic` refuse it (live 2026-12-05; /api/create-message).
+          // `/responses` and `/anthropic` refuse it (/api/create-message).
           forcedToolNeedsReasoningOff: true,
         },
       },
@@ -375,13 +385,13 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openai-compatible",
         apis: ["chat-completions"],
         path: "/beta",
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           effort: "reasoning_effort",
           effortMaxLiteral: true,
           thinkingOff: "reasoning_effort",
           // Strict tool mode is documented on `/beta` only (guides/tool_calls); its grammar is the OpenAI-shaped
-          // all-required/closed/anyOf-with-null set (measured 2026-11-16).
+          // all-required/closed/anyOf-with-null set.
           strictJson: "default-on",
           structuredMode: "strict-compatible",
           // A trailing-assistant continue is a `prefix: true` flag on the row (guides/chat_prefix_completion; live
@@ -395,7 +405,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           effort: "reasoning_effort",
           effortMaxLiteral: true,
@@ -407,17 +417,17 @@ export const BUILTIN_PROVIDER_ROWS = [
           forcedToolNeedsReasoningOff: true,
           // The `/responses` route streams reasoning as raw `response.reasoning_text.*` frames, which the
           // SDK's chunk union drops silently; the dialect rewrites them onto the summary spelling
-          // (`responses-dialect.ts`, measured 2026-11-17 against deepseek-v4-pro).
+          // (`responses-dialect.ts`, against deepseek-v4-pro).
           responsesReasoningStream: "text",
         },
       },
       {
-        // `/anthropic/v1/messages` takes DeepSeek's own ids and a `claude-*` name alike, with `x-api-key` or a bearer
-        // (live 2026-12-05); `/beta/anthropic` is a 404, so this route is the plain base's alone.
+        // `/anthropic/v1/messages` takes DeepSeek's own ids and a `claude-*` name alike, with `x-api-key` or a bearer;
+        // `/beta/anthropic` is a 404, so this route is the plain base's alone.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         path: "/anthropic",
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           // `disable_parallel_tool_use` is ignored (/guides/anthropic_api).
           parallelToolControl: "none",
@@ -443,7 +453,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         isSleepingPath: "/is_sleeping",
         wakePath: "/wake_up",
       },
-      rerankPath: "/rerank",
+      rerankPath: RERANK_PATH,
       imageEmbedApi: "vllm-messages",
       // vLLM renders the chat template server-side and hands its exception back.
       errorSpellings: ["chat-template-roles"],
@@ -477,7 +487,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openai-compatible",
         apis: ["responses"],
         // `/v1/responses` generates only; embeddings, rerank and images stay on the chat route's server endpoints.
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           // As on the DeepSeek row: the `/responses` arm reads the effort spelling and its `none` switch, the
           // strict tool mode, the structured vehicle and the budget field, so a `responses` pin keeps them.
@@ -501,7 +511,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // refuses a forced choice beside manual thinking, as the vendor does.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { prefill: "uncarried", forcedToolRefusedByManualThinking: false },
       },
     ],
@@ -541,7 +551,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { structuredCarrier: "none" },
       },
       {
@@ -551,7 +561,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // names no parallel switch and no `thinking` or effort field, so none is stated as reaching the model.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { structuredCarrier: "none", prefill: "uncarried", toolChoiceForms: ["required"], parallelToolControl: "none", thinkingReads: [] },
       },
     ],
@@ -573,7 +583,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       errorSpellings: ["chat-template-roles"],
     },
     // `server/routes.go` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`, each through its own
-    // middleware into the one chat handler (ollama 5823000cfc7ce4f4d30b291503eeedd0441a9510, after v0.40.21).
+    // middleware into the one chat handler (ollama 5823000cfc7ce4f4d30b291503eeedd0441a9510).
     routes: [
       {
         wire: "openai-compat",
@@ -597,7 +607,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { thinkingOff: "reasoning_effort", structuredMode: "gbnf" },
       },
       {
@@ -607,7 +617,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // disabled one turns it off, and with no block the effort becomes `think`.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           structuredCarrier: "none",
           toolChoiceForms: [],
@@ -638,7 +648,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       errorSpellings: ["llama-cpp-jinja", "chat-template-roles"],
       // server.cpp registers `/rerank` and `/v1/rerank` alike, so the path joins under a root or a `/v1` base URL;
       // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model.
-      rerankPath: "/rerank",
+      rerankPath: RERANK_PATH,
     },
     // `tools/server/server.cpp` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`
     // (llama.cpp 2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737). Both other protocols convert to the chat body
@@ -665,7 +675,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { structuredMode: "gbnf" },
       },
       {
@@ -675,7 +685,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // `disable_parallel_tool_use`, and reads no disabled `thinking` block.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           structuredCarrier: "none",
           toolChoiceForms: ["required"],
@@ -735,7 +745,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: { effort: "none", structuredCarrier: "none" },
       },
       {
@@ -745,7 +755,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // forced only without `--jinja`; `disable_parallel_tool_use` and `thinking` are not read.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
-        serves: ["chat", "summarize", "structured", "buddy"],
+        serves: TEXT_TASKS,
         features: {
           structuredCarrier: "none",
           toolChoiceForms: ["none"],
@@ -794,19 +804,21 @@ export const BUILTIN_PROVIDER_ROWS = [
   },
 ] as const satisfies readonly StatedProtocolRow[];
 
+type BuiltinRowId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
+
 /**
  * The base URL a built-in row's image generation answers on, where its service puts images on another host than chat.
  *
  * @remarks SECURITY: the row's key is sent to this host. It lives beside the shipped rows and outside the persisted
  * provider row, so a plugin, admin or user row can never name a host that receives a key.
  */
-export const BUILTIN_IMAGE_BASE_URLS: Readonly<Partial<Record<(typeof BUILTIN_PROVIDER_ROWS)[number]["id"], string>>> = {
-  literouter: "https://image.literouter.com/v1",
+export const BUILTIN_IMAGE_BASE_URLS: Readonly<Partial<Record<BuiltinRowId, string>>> = {
+  [LITEROUTER_PROVIDER_ID]: "https://image.literouter.com/v1",
 };
 
 /** A typical Server URL per built-in endpoint row, shown as the field placeholder. Static pane metadata kept out of
  *  the persisted provider row, so plugin and admin rows carry none. */
-export const BUILTIN_EXAMPLE_BASE_URLS: Readonly<Record<string, string>> = {
+export const BUILTIN_EXAMPLE_BASE_URLS: Readonly<Partial<Record<BuiltinRowId, string>>> = {
   [VLLM_PROVIDER_ID]: "http://localhost:8000",
   "lm-studio": "http://localhost:1234",
   ollama: "http://localhost:11434",

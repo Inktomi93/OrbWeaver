@@ -8,11 +8,11 @@
 import type { CapabilityOverride, ReasoningMode } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import type { GenerationPatch } from "#src/contract/capability.ts";
-import { isModelEffortLevel } from "./openrouter.ts";
+import { isModelEffortLevel, MIN_OUTPUT_TOKENS, schemaShapes } from "./shared.ts";
 
 /** The record modes each listed thinking type is the request spelling of. */
-const MODES_OF_TYPE: Readonly<Record<string, readonly ReasoningMode[]>> = { adaptive: ["adaptive", "effort"], enabled: ["budget"] };
 const ADAPTIVE_TYPE = "adaptive";
+const MODES_OF_TYPE: Readonly<Record<string, readonly ReasoningMode[]>> = { [ADAPTIVE_TYPE]: ["adaptive", "effort"], enabled: ["budget"] };
 const DISABLED_TYPE = "disabled";
 const BETWEEN_TOOLS_TYPE = "between_tools";
 
@@ -42,8 +42,8 @@ export function advertisedFromAnthropic(entry: ListedRow, curated: readonly Capa
   const curatedMode = curated.findLast((row) => row.generation?.reasoning?.mode !== undefined)?.generation?.reasoning?.mode;
   const cap = entry.maxCompletionTokens;
   const output: GenerationPatch["output"] = {
-    ...(cap === null || cap === undefined ? {} : { maxTokens: { min: 1, max: cap } }),
-    ...(entry.structured === undefined ? {} : { structured: entry.structured ? ["schema"] : [] }),
+    ...(cap === null || cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap } }),
+    ...(entry.structured === undefined ? {} : { structured: schemaShapes(entry.structured) }),
   };
   return {
     ...(entry.contextLength === null ? {} : { context: { window: entry.contextLength } }),

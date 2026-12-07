@@ -5,11 +5,12 @@
 // delivered assistant row is continued (the server's rendered prompt leaves it open), and the sampler values the
 // server runs when a request leaves a knob unset. Everything else is curated or declared (§5.7, §6.3).
 
-import type { EmbeddingCapability, EndpointFeatures, ModelKind, StructuredShape } from "@orb/contracts/inference";
+import type { EmbeddingCapability, EndpointFeatures, ModelKind } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
-import { isModelEffortLevel, samplingFromOr } from "./openrouter.ts";
+import { LEAF_PICKS } from "#src/contract/capability.ts";
+import { isModelEffortLevel, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
 /** A stated window, else the server's floor for an unstated one. */
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
@@ -37,13 +38,13 @@ function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloo
 function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "structured" | "output">): Pick<GenerationPatch, "output"> {
   const cap = entry.maxCompletionTokens;
   const stated = {
-    ...(entry.structured === undefined ? {} : { structured: (entry.structured ? ["schema"] : []) satisfies StructuredShape[] }),
+    ...(entry.structured === undefined ? {} : { structured: schemaShapes(entry.structured) }),
     ...(entry.output === undefined ? {} : { modalities: [...entry.output] }),
   };
   if (cap === null || cap === undefined || cap < 1) {
     return Object.keys(stated).length === 0 ? {} : { output: stated };
   }
-  return { output: { maxTokens: { min: 1, max: cap }, ...stated } };
+  return { output: { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap }, ...stated } };
 }
 
 /** The server's defaults keyed by sampler knob: each knob's value under the key this row spells it with
@@ -75,7 +76,7 @@ function advertisedEmbedding(
   }
   return entry.contextFloor === undefined
     ? { patch: dims, guesses: [] }
-    : { patch: { ...dims, maxInputTokens: entry.contextFloor }, guesses: [{ keys: ["maxInputTokens"] }] };
+    : { patch: { ...dims, maxInputTokens: entry.contextFloor }, guesses: [LEAF_PICKS.embeddingWindow] };
 }
 
 /** A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
@@ -127,13 +128,14 @@ export function advertisedFromOpenAiCompat(
   kind: ModelKind,
   features: EndpointFeatures,
 ): AdvertisedStatement {
-  if (kind === "embedding") {
-    return { kind, ...advertisedEmbedding(entry) };
+  switch (kind) {
+    case "embedding":
+      return { kind, ...advertisedEmbedding(entry) };
+    case "rerank":
+      return { kind, patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
+    case "generation":
+      return { kind, patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [LEAF_PICKS.window] : [] };
   }
-  if (kind === "rerank") {
-    return { kind, patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
-  }
-  return { kind, patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [{ keys: ["context", "window"] }] : [] };
 }
 
 function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompat>[0], features: EndpointFeatures): GenerationPatch {

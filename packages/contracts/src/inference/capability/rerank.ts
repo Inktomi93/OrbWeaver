@@ -47,6 +47,7 @@ export type RerankCapability = z.infer<typeof rerankCapabilitySchema>;
  *  special tokens plus a few tokens of query and of document. A smaller one leaves a side nothing to score. */
 export const RERANK_MIN_WINDOW_TOKENS = 16;
 
+// The pair window of a reranker nothing describes: its own floor, not the embedder's text window.
 export const RERANK_FLOOR: RerankCapability = {
   maxInputTokens: 512,
   input: ["text"],

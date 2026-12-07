@@ -6,6 +6,7 @@
 // base URL is untrusted: it is printable ASCII (a look-alike Unicode host cannot pose as a known one), and it carries no
 // userinfo, query or fragment, so no part of it is a place for a key. The card shows it as written.
 
+import type { ModelId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
@@ -17,15 +18,16 @@ import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderAuth, ProviderDef } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
+import { parseUrl } from "./url-parse.ts";
 
 // A label is a short user-facing name (the pane auto-mints `<provider> · <model>`).
 const CONNECTION_LABEL_MAX_CHARS = 120;
 
-/** The writable fields of a connection row: the create door takes them whole, the update door a field-wise patch. */
 // The create door's base URL is text: the connection domain's admission rule judges its shape and address, so a bad
 // one is refused with that rule's own code rather than a parse error.
 const doorBaseUrlTextSchema = z.string().min(1);
 
+/** The writable fields of a connection row: the create door takes them whole, the update door a field-wise patch. */
 export const connectionFieldsSchema = z.strictObject({
   label: z.string().min(1).max(CONNECTION_LABEL_MAX_CHARS).optional(),
   providerId: providerIdSchema,
@@ -40,18 +42,6 @@ export const connectionFieldsSchema = z.strictObject({
   promptCache: promptCacheSettingsSchema.nullable().optional(),
 });
 
-// The WHATWG URL parser, a global in both the browser and Node; contracts declares no host types, so the members read
-// here are declared locally, as `providers.ts` does. The parser is the one `fetch` dials through.
-declare const URL: {
-  readonly parse: (url: string) => {
-    readonly protocol: string;
-    readonly username: string;
-    readonly password: string;
-    readonly search: string;
-    readonly hash: string;
-  } | null;
-};
-
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/u;
 
 /** Why a drafted base URL is refused, or `undefined` for one a draft may carry. */
@@ -59,7 +49,7 @@ function draftBaseUrlIssue(raw: string): string | undefined {
   if (!PRINTABLE_ASCII.test(raw)) {
     return "a drafted base URL is printable ASCII with no spaces; write an international host in its xn-- form";
   }
-  const url = URL.parse(raw);
+  const url = parseUrl(raw);
   if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) {
     return "a drafted base URL is an http(s) URL";
   }
@@ -149,7 +139,7 @@ export interface AgentProviderEntry {
 export interface AgentConnectionEntry {
   readonly providerId: ProviderDef["id"];
   readonly providerLabel: string;
-  readonly model: string;
+  readonly model: ModelId;
   /** The base URL's scheme, host and port only, or `null` when the provider fixes it. */
   readonly origin: string | null;
 }

@@ -13,6 +13,8 @@ export const PART_PROVENANCE_KEY = {
   reasoningDetails: "reasoning_details",
   itemId: "itemId",
   reasoningEncryptedContent: "reasoningEncryptedContent",
+  signature: "signature",
+  redactedData: "redactedData",
 } as const;
 
 /** The Responses `include` member that asks for each reasoning item's encrypted content. */

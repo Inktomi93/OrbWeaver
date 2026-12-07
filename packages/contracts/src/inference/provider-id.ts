@@ -4,9 +4,10 @@ import type { Branded, LookupText } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
 
-const PROVIDER_ID = /^(?:[a-z0-9-]+|plugin:[a-z0-9-]+\/[a-z0-9-]+)$/;
-const PLUGIN_PROVIDER_ID = /^plugin:([a-z0-9-]+)\/[a-z0-9-]+$/;
+/** What a plugin row's id starts with: a built-in id is bare, so this prefix keeps the two populations apart. */
 export const PLUGIN_PROVIDER_ID_PREFIX = "plugin:";
+const PROVIDER_ID = new RegExp(`^(?:[a-z0-9-]+|${PLUGIN_PROVIDER_ID_PREFIX}[a-z0-9-]+/[a-z0-9-]+)$`);
+const PLUGIN_PROVIDER_ID = new RegExp(`^${PLUGIN_PROVIDER_ID_PREFIX}([a-z0-9-]+)/[a-z0-9-]+$`);
 /** Where a provider row came from: a shipped row, or one an admin or a plugin authored. A capability row can match on
  *  it, because an authored row has no curated row of its own. */
 export const PROVIDER_ORIGINS = ["builtin", "authored"] as const;
@@ -20,7 +21,7 @@ export const LITEROUTER_PROVIDER_ID = "literouter";
 export type ProviderId = Branded<"ProviderId">;
 export const providerIdSchema: z.ZodType<ProviderId, string> = z
   .string()
-  .regex(PROVIDER_ID, "a provider id is bare [a-z0-9-]+ (built-in) or plugin:<name>/<id>")
+  .regex(PROVIDER_ID, `a provider id is bare [a-z0-9-]+ (built-in) or ${PLUGIN_PROVIDER_ID_PREFIX}<name>/<id>`)
   .pipe(brandedId("ProviderId"));
 
 export function isPluginProviderId(id: LookupText<ProviderId>): boolean {

@@ -10,6 +10,7 @@ import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { EndpointFeatures } from "../features.ts";
 import { modalitySchema } from "../modalities.ts";
+import { BUILT_IN_EMBED_DIMS } from "../tasks.ts";
 
 const NATIVE_TEXT_WINDOW_TOKENS = 512;
 const localTextEncodingSchema = z
@@ -38,6 +39,12 @@ export const SMALL_EMBED_WINDOW_TOKENS = CARD_EMBED_WINDOW_TOKENS / 2;
 export const EMBEDDING_IMAGE_ITEMS = ["content-object", "part-array"] as const;
 export type EmbeddingImageItem = (typeof EMBEDDING_IMAGE_ITEMS)[number];
 
+/** The side of a retrieval an embedding request is for; {@link EmbeddingCapability.inputTypes} names the word a model takes for each. */
+export type EmbedInputType = "query" | "document";
+
+// The conversation scaffolds an embedder was trained on (`promptScaffold` below).
+const EMBEDDING_PROMPT_SCAFFOLDS = ["chatml", "gemini-retrieval"] as const;
+
 export const embeddingCapabilitySchema = z
   .object({
     dims: z.int().positive(),
@@ -58,7 +65,7 @@ export const embeddingCapabilitySchema = z
     /** The text scaffold the encoder was trained on when served over a plain `/v1/embeddings` `input`:
      *  `chatml` = the Qwen3-VL-Embedding cookbook conversation (`<|im_start|>system … assistant\n`). A
      *  capability fact the curated row states, never a wire feature — a served OpenAI embedder has none. */
-    promptScaffold: z.enum(["chatml", "gemini-retrieval"]).optional(),
+    promptScaffold: z.enum(EMBEDDING_PROMPT_SCAFFOLDS).optional(),
     /** The model supports retrieval task types through a native embedding API. */
     retrievalTaskType: z.boolean().optional(),
     /** The model takes the request's `input_type` (`query` or `document`) on an OpenAI-shaped `/embeddings` body; a
@@ -165,9 +172,9 @@ export function embedSpaceOf(model: ModelId, dtype: string | undefined): string 
 }
 
 export const EMBEDDING_FLOOR: EmbeddingCapability = {
-  dims: 1024,
+  dims: BUILT_IN_EMBED_DIMS,
   mrl: false,
-  maxInputTokens: 512,
+  maxInputTokens: NATIVE_TEXT_WINDOW_TOKENS,
   input: ["text"],
   output: ["vector"],
   instructionAware: false,

@@ -2,8 +2,9 @@
 // schema after `scrubWireSchema`, summed across the request, because the ceilings are per request and the reshape
 // moves weight between them (`strict-compatible` turns every optional into a nullable union).
 
+import { isPlainObject } from "@orb/kit/guards";
 import type { StructuredVehicle, WireSchemaLimits, WireSchemaMode } from "./wire-subset.ts";
-import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, scrubWireSchema, WIRE_SUBSETS } from "./wire-subset.ts";
+import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, OBJECT_TYPE, requiredNamesOf, scrubWireSchema, WIRE_SUBSETS } from "./wire-subset.ts";
 
 // A grammar ceiling's kind, in the order {@link countWireSchemas} reports them.
 const WIRE_SCHEMA_CEILINGS = [
@@ -141,8 +142,8 @@ interface SchemaWeight {
   longEnumChars: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+function emptyWeight(): SchemaWeight {
+  return { optionalProps: 0, unionProps: 0, objectProps: 0, depth: 0, enumValues: 0, nameChars: 0, longEnumChars: 0 };
 }
 
 function isUnion(param: Record<string, unknown>): boolean {
@@ -152,13 +153,13 @@ function isUnion(param: Record<string, unknown>): boolean {
 // One node's own weight; its children are the walk's.
 function weighNode(node: Record<string, unknown>, weight: SchemaWeight): void {
   const properties = node["properties"];
-  if (isRecord(properties)) {
-    const required = new Set(Array.isArray(node["required"]) ? node["required"] : []);
+  if (isPlainObject(properties)) {
+    const required = requiredNamesOf(node);
     for (const [key, param] of Object.entries(properties)) {
       weight.objectProps += 1;
       weight.nameChars += key.length;
       weight.optionalProps += required.has(key) ? 0 : 1;
-      weight.unionProps += isRecord(param) && isUnion(param) ? 1 : 0;
+      weight.unionProps += isPlainObject(param) && isUnion(param) ? 1 : 0;
     }
   }
   weighNames(node, weight);
@@ -180,7 +181,7 @@ function weighNames(node: Record<string, unknown>, weight: SchemaWeight): void {
   }
   for (const key of DEF_MAP_KEYWORDS) {
     const defs = node[key];
-    if (isRecord(defs)) {
+    if (isPlainObject(defs)) {
       weight.nameChars += Object.keys(defs).reduce((sum, name) => sum + name.length, 0);
     }
   }
@@ -188,7 +189,7 @@ function weighNames(node: Record<string, unknown>, weight: SchemaWeight): void {
 
 /** A JSON Schema's weight as a structured-output grammar counts it. `depth` is object nesting, the root object 1. */
 function weighSchema(schema: unknown): SchemaWeight {
-  const weight: SchemaWeight = { optionalProps: 0, unionProps: 0, objectProps: 0, depth: 0, enumValues: 0, nameChars: 0, longEnumChars: 0 };
+  const weight = emptyWeight();
   const visit = (node: unknown, depth: number): void => {
     if (Array.isArray(node)) {
       for (const item of node) {
@@ -196,11 +197,11 @@ function weighSchema(schema: unknown): SchemaWeight {
       }
       return;
     }
-    if (!isRecord(node)) {
+    if (!isPlainObject(node)) {
       return;
     }
     weighNode(node, weight);
-    const here = isRecord(node["properties"]) ? depth + 1 : depth;
+    const here = isPlainObject(node["properties"]) ? depth + 1 : depth;
     weight.depth = Math.max(weight.depth, here);
     for (const child of childSchemas(node)) {
       visit(child, here);
@@ -212,7 +213,7 @@ function weighSchema(schema: unknown): SchemaWeight {
 
 // A node's children to walk. A name map's keys are field names: its members are schemas, the map itself is not one.
 function childSchemas(node: Record<string, unknown>): unknown[] {
-  return Object.entries(node).flatMap(([key, value]) => (NAME_MAP_KEYWORDS.has(key) && isRecord(value) ? Object.values(value) : [value]));
+  return Object.entries(node).flatMap(([key, value]) => (NAME_MAP_KEYWORDS.has(key) && isPlainObject(value) ? Object.values(value) : [value]));
 }
 
 /** Each ceiling's count over a request's summed weight, keyed by the ceiling kind. */
@@ -238,7 +239,7 @@ export function countWireSchemas(
   if (args.limits === undefined) {
     return [];
   }
-  const total: SchemaWeight = { optionalProps: 0, unionProps: 0, objectProps: 0, depth: 0, enumValues: 0, nameChars: 0, longEnumChars: 0 };
+  const total = emptyWeight();
   for (const schema of scrubbed) {
     const weight = weighSchema(schema);
     total.optionalProps += weight.optionalProps;
@@ -267,7 +268,7 @@ export function scrubViolations(scrub: ReturnType<typeof scrubWireSchema>, mode:
   return [
     ...scrub.refused.map((refusal): WireSchemaViolation => ({ kind: "refused-keyword", mode, keyword: refusal.keyword, path: refusal.path })),
     ...scrub.ambiguousPaths.map((path): WireSchemaViolation => ({ kind: "ambiguous-null", mode, path })),
-    ...(needsObjectRoot && scrub.schema["type"] !== "object" ? [{ kind: "root-not-object", mode, path: "" } as const] : []),
+    ...(needsObjectRoot && scrub.schema["type"] !== OBJECT_TYPE ? [{ kind: "root-not-object", mode, path: "" } as const] : []),
   ];
 }
 

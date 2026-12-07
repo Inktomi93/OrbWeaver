@@ -9,6 +9,7 @@ import type {
   RerankCapability,
   ResolvedWarning,
   RouteKey,
+  ToolChoiceForm,
 } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import type { RouteScope } from "./identity.ts";
@@ -20,10 +21,7 @@ export interface ServedWindow {
 }
 
 /** What the server does with each tool-choice form and the parallel switch, as its catalog reader states it. */
-export interface ServerToolChoice {
-  readonly required: boolean;
-  readonly named: boolean;
-  readonly none: boolean;
+export interface ServerToolChoice extends Readonly<Record<ToolChoiceForm, boolean>> {
   readonly parallel: boolean;
   /** The forms hold for the model's engine, so a route that converts its request onto that engine forces no more of
    *  them than the chat route does. Only `required` is read: no engine fact states `named` or `none` as not carried. Absent:
@@ -36,6 +34,13 @@ export interface LeafPick {
   readonly keys: LeafKeys<"generation"> | LeafKeys<"embedding"> | LeafKeys<"rerank">;
   readonly member?: string;
 }
+
+/** The leaves more than one source states a guess about, named once. */
+export const LEAF_PICKS = {
+  window: { keys: ["context", "window"] },
+  embeddingWindow: { keys: ["maxInputTokens"] },
+  inputText: { keys: ["input"], member: "text" },
+} as const satisfies Readonly<Record<string, LeafPick>>;
 
 /** One source's statement: what it states, and the leaves among them it states only as a guess. One source can state
  *  a leaf as a fact or as a guess (a server's stated window and its floor for an unstated one), so the guess is the

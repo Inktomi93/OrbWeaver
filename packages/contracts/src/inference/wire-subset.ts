@@ -32,10 +32,14 @@ const BOUND_KEYWORDS = [
   "pattern",
 ] as const;
 
-const BOUND_KEYWORD_SET: ReadonlySet<string> = new Set<string>(BOUND_KEYWORDS);
+type BoundKeyword = (typeof BOUND_KEYWORDS)[number];
+
+const BOUND_KEYWORD_SET: ReadonlySet<string> = new Set<BoundKeyword>(BOUND_KEYWORDS);
 
 /** The range keywords llama.cpp's converter honours on `integer` only; on a `number` node it skips them silently. */
-const NUMBER_RANGE_KEYWORDS: ReadonlySet<string> = new Set<string>(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]);
+const NUMBER_RANGE_KEYWORDS: ReadonlySet<string> = new Set<BoundKeyword>(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]);
+
+const LENGTH_BOUNDS = ["minLength", "maxLength"] as const satisfies readonly BoundKeyword[];
 
 /** `z.number().int()` stamps ±MAX_SAFE_INTEGER on every integer node: stripped like any bound, never noted. */
 const ARTIFACT_BOUNDS: Readonly<Record<string, number>> = { minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER };
@@ -57,7 +61,7 @@ const CLAMPED_MIN_ITEMS = [0, 1] as const;
 // Keep the strongest floor the endpoint can express ("at least one") and relay the author's number as prose.
 function clampMinItems(node: Record<string, unknown>, stripped: Map<string, unknown>): void {
   const value = node["minItems"];
-  if (typeof value !== "number" || (CLAMPED_MIN_ITEMS as readonly number[]).includes(value)) {
+  if (typeof value !== "number" || CLAMPED_MIN_ITEMS.some((kept) => kept === value)) {
     return;
   }
   stripped.set("minItems", value);
@@ -87,7 +91,43 @@ export const DEF_MAP_KEYWORDS: ReadonlySet<string> = new Set<string>(["$defs", "
 const ITEM_KEYWORDS: ReadonlySet<string> = new Set<string>(["items", "prefixItems", "contains"]);
 const UNION_KEYWORDS = ["anyOf", "oneOf"] as const;
 
-const OBJECT_TYPE = "object";
+// Keywords a wire may refuse beyond the bound, meta and annotation ones above.
+const STRUCTURAL_KEYWORDS = [
+  "oneOf",
+  "not",
+  "allOf",
+  "if",
+  "then",
+  "else",
+  "dependentRequired",
+  "dependentSchemas",
+  "uniqueItems",
+  "contains",
+  "minContains",
+  "maxContains",
+  "patternProperties",
+  "prefixItems",
+  "propertyNames",
+  "unevaluatedProperties",
+  "unevaluatedItems",
+  "$anchor",
+] as const;
+
+const JSON_SCHEMA_KEYWORDS = [...BOUND_KEYWORDS, ...META_KEYWORDS, ...ANNOTATION_KEYWORDS, ...STRUCTURAL_KEYWORDS] as const;
+
+/** A JSON Schema keyword a wire mode strips or refuses. A mode's keyword sets are typed with it, so a misspelt member
+ *  fails `tsc` and the refusal it was meant to state never goes silent. */
+export type JsonSchemaKeyword = (typeof JSON_SCHEMA_KEYWORDS)[number];
+
+const JSON_SCHEMA_KEYWORD_SET: ReadonlySet<string> = new Set<JsonSchemaKeyword>(JSON_SCHEMA_KEYWORDS);
+
+// A node's keys are authored data: only one this vocabulary names can be in a mode's sets.
+function isJsonSchemaKeyword(key: string): key is JsonSchemaKeyword {
+  return JSON_SCHEMA_KEYWORD_SET.has(key);
+}
+
+/** The `type` of an object node. */
+export const OBJECT_TYPE = "object";
 const NUMBER_TYPE = "number";
 const NULL_TYPE = "null";
 const REF_KEYWORD = "$ref";
@@ -179,7 +219,7 @@ const REF_WITH_SIBLINGS: NodeRefusal = {
 /** xgrammar refuses a string that mixes `pattern` or `format` with a length bound. */
 const PATTERN_WITH_LENGTH: NodeRefusal = {
   label: "pattern or format with a length bound",
-  test: (node) => (PATTERN_KEYWORD in node || "format" in node) && ("minLength" in node || "maxLength" in node),
+  test: (node) => (PATTERN_KEYWORD in node || "format" in node) && LENGTH_BOUNDS.some((keyword) => keyword in node),
 };
 
 /** xgrammar refuses `propertyNames` beside any other property constraint. */
@@ -192,9 +232,9 @@ const PROPERTY_NAMES_CONFLICT: NodeRefusal = {
 
 interface WireSubsetFields {
   /** Keywords dropped from the wire copy; a dropped bound is relayed into the node's description. */
-  readonly strip: ReadonlySet<string>;
+  readonly strip: ReadonlySet<JsonSchemaKeyword>;
   /** Keywords this wire cannot express at all: reported, never removed, because removing them changes meaning. */
-  readonly refuse: ReadonlySet<string>;
+  readonly refuse: ReadonlySet<JsonSchemaKeyword>;
   /** Node shapes this wire cannot express, beyond a single keyword. */
   readonly refuseNodes: readonly NodeRefusal[];
   /** Strip the range keywords from `type: number` nodes only (llama.cpp enforces them on integers). */
@@ -240,24 +280,17 @@ export const LONG_ENUM_VALUES = 250;
 
 const ANTHROPIC_STRIPPED_BOUNDS = BOUND_KEYWORDS.filter((keyword) => keyword !== "minItems" && keyword !== PATTERN_KEYWORD);
 const HOSTED_STRIPPED_BOUNDS = BOUND_KEYWORDS.filter((keyword) => keyword !== PATTERN_KEYWORD);
-const GEMINI_STRIPPED = [
-  "minLength",
-  "maxLength",
-  PATTERN_KEYWORD,
-  "exclusiveMinimum",
-  "exclusiveMaximum",
-  "multipleOf",
-  "minProperties",
-  "maxProperties",
-] as const;
+// Gemini's schema keeps the array-size and inclusive-range bounds and ignores every other one.
+const GEMINI_KEPT_BOUNDS = ["minItems", "maxItems", "minimum", "maximum"] as const satisfies readonly BoundKeyword[];
+const GEMINI_STRIPPED = BOUND_KEYWORDS.filter((keyword) => !GEMINI_KEPT_BOUNDS.some((kept) => kept === keyword));
 
 /** The per-mode vocabulary, a mapped Record so a new mode without a row fails `tsc`. Exported so the
  *  strip-versus-clamp coupling is asserted over the table. */
 export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   // A proxy whose upstream is not knowable at build time: the strictest common subset, refusing nothing.
   "hosted-common": {
-    strip: new Set<string>([...HOSTED_STRIPPED_BOUNDS, ...META_KEYWORDS]),
-    refuse: new Set<string>(),
+    strip: new Set<JsonSchemaKeyword>([...HOSTED_STRIPPED_BOUNDS, ...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>(),
     refuseNodes: [],
     stripNumberRanges: false,
     pinClosed: false,
@@ -268,8 +301,8 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   // the node's own keys, `allOf` with `$ref` and external `$ref` unsupported; one complexity table for every request with `output_config.format`
   // or `strict: true` tools.
   "anthropic-format": {
-    strip: new Set<string>([...ANTHROPIC_STRIPPED_BOUNDS, ...META_KEYWORDS]),
-    refuse: new Set<string>(["oneOf", "not"]),
+    strip: new Set<JsonSchemaKeyword>([...ANTHROPIC_STRIPPED_BOUNDS, ...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>(["oneOf", "not"]),
     refuseNodes: [ALL_OF_WITH_REF, ANY_OF_BESIDE_OBJECT_KEYS, EXTERNAL_REF, ENUM_OF_COMPLEX, UNSUPPORTED_FORMAT, UNSUPPORTED_PATTERN, OPEN_OBJECT],
     stripNumberRanges: false,
     pinClosed: true,
@@ -282,8 +315,8 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   // `allOf`, `not`, `if`/`then`/`else`, `dependentRequired`, `dependentSchemas` unsupported. The bound strip is
   // the hosted intersection, because OpenRouter forwards this shape to every family.
   "strict-compatible": {
-    strip: new Set<string>([...HOSTED_STRIPPED_BOUNDS, ...META_KEYWORDS]),
-    refuse: new Set<string>(["allOf", "not", "if", "then", "else", "dependentRequired", "dependentSchemas"]),
+    strip: new Set<JsonSchemaKeyword>([...HOSTED_STRIPPED_BOUNDS, ...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>(["allOf", "not", "if", "then", "else", "dependentRequired", "dependentSchemas"]),
     refuseNodes: [],
     stripNumberRanges: false,
     pinClosed: true,
@@ -293,8 +326,8 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   },
   // vLLM xgrammar compiles the bounds, so they survive; it refuses the array and number features below.
   "guided-decoding": {
-    strip: new Set<string>([...ANNOTATION_KEYWORDS, ...META_KEYWORDS]),
-    refuse: new Set<string>(["multipleOf", "uniqueItems", "contains", "minContains", "maxContains", "patternProperties"]),
+    strip: new Set<JsonSchemaKeyword>([...ANNOTATION_KEYWORDS, ...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>(["multipleOf", "uniqueItems", "contains", "minContains", "maxContains", "patternProperties"]),
     refuseNodes: [PATTERN_WITH_LENGTH, PROPERTY_NAMES_CONFLICT],
     stripNumberRanges: false,
     pinClosed: true,
@@ -304,8 +337,8 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   // llama.cpp's JSON-schema-to-grammar converter, which Ollama and KoboldCpp run too. It skips what it cannot
   // express silently (KoboldCpp then generates unconstrained), so everything it cannot carry is refused here.
   gbnf: {
-    strip: new Set<string>([...META_KEYWORDS]),
-    refuse: new Set<string>([
+    strip: new Set<JsonSchemaKeyword>([...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>([
       "uniqueItems",
       "contains",
       "minContains",
@@ -328,8 +361,8 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
   },
   // Google ignores unsupported constraints and reads oneOf as anyOf; neither preserves validation semantics.
   "gemini-schema": {
-    strip: new Set<string>([...GEMINI_STRIPPED, ...META_KEYWORDS]),
-    refuse: new Set<string>([
+    strip: new Set<JsonSchemaKeyword>([...GEMINI_STRIPPED, ...META_KEYWORDS]),
+    refuse: new Set<JsonSchemaKeyword>([
       "allOf",
       "oneOf",
       "not",
@@ -474,7 +507,7 @@ function childPosition(position: WalkPosition, key: string): WalkPosition {
 }
 
 function strips(subset: WireSubset, key: string, node: Record<string, unknown>): boolean {
-  return subset.strip.has(key) || (subset.stripNumberRanges && node["type"] === NUMBER_TYPE && NUMBER_RANGE_KEYWORDS.has(key));
+  return isJsonSchemaKeyword(key) && (subset.strip.has(key) || (subset.stripNumberRanges && node["type"] === NUMBER_TYPE && NUMBER_RANGE_KEYWORDS.has(key)));
 }
 
 // What a node says as a whole: a construct the wire refuses, and a local `$ref` use its defs' paths are placed at.
@@ -561,7 +594,7 @@ function scrubKeywords(node: Record<string, unknown>, walk: Walk, position: Walk
       }
       continue;
     }
-    if (walk.subset.refuse.has(key)) {
+    if (isJsonSchemaKeyword(key) && walk.subset.refuse.has(key)) {
       refuse(walk, key, position.path);
     }
     out[key] = NAME_MAP_KEYWORDS.has(key)
@@ -575,6 +608,12 @@ function scrubKeywords(node: Record<string, unknown>, walk: Walk, position: Walk
   return out;
 }
 
+/** The property names a node lists under `required`; anything else in that array is not a name. */
+export function requiredNamesOf(node: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+  const listed = node["required"];
+  return new Set(Array.isArray(listed) ? listed.filter((name): name is string => typeof name === "string") : []);
+}
+
 // The optional-as-nullable reshape for one object node, after its children are scrubbed. `description` is hoisted
 // out of the wrapped arm: it is the model's instruction for the field.
 function requireAllProperties(node: Record<string, unknown>, walk: Walk, path: string): void {
@@ -583,7 +622,7 @@ function requireAllProperties(node: Record<string, unknown>, walk: Walk, path: s
     return;
   }
   const names = Object.keys(properties);
-  const required = new Set<string>(Array.isArray(node["required"]) ? node["required"].filter((name): name is string => typeof name === "string") : []);
+  const required = requiredNamesOf(node);
   for (const name of names) {
     const child = properties[name];
     if (!isPlainObject(child)) {
@@ -694,6 +733,7 @@ export function scrubWireSchema<S extends Record<string, unknown>>(schema: S, mo
   if (!isPlainObject(walked)) {
     throw new Error("wire schema scrub: the root stopped being an object");
   }
+  // The walk returns a fresh tree of the input's own shape; `S` is generic so a projected `WireReady` keeps its brand.
   const scrubbed = walked as S;
   if (walk.subset.refuseRecursion === true) {
     for (const ref of recursiveRefs(walk.refLocations)) {

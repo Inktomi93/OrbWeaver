@@ -11,23 +11,16 @@ import type {
   WordTokens,
 } from "@orb/contracts/inference";
 import type { ReasoningTagPair, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type {
-  AddSpanEvent,
-  ConnectionTransport,
-  ProviderBackend,
-  ProviderScrubSet,
-  Reachability,
-  Resolved,
-  WireCaptureScope,
-  WireCaptureSink,
-} from "#contract";
+import type { ProviderBackend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
 import type { PlannedChatBody } from "./compose.ts";
+import type { ProviderScrubSet } from "./errors.ts";
 import type { WitnessLog } from "./http.ts";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { ConnectionTransport, Resolved } from "./resolved.ts";
+import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
@@ -189,7 +182,7 @@ export interface RerankDeps {
 /** Where one connection's words are tokenized. */
 export interface TokenTarget {
   readonly baseUrl: string;
-  readonly model: string;
+  readonly model: ModelId;
   readonly api: TokenizeApi;
   readonly secret: string | null;
   readonly headers?: Readonly<Record<string, string>> | undefined;

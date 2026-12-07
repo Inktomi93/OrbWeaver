@@ -2,11 +2,12 @@ import type { BuddyStepRef, CachePolicy, ModelListing, ProviderId, ResolvedWarni
 import type { ChatId, IdSource } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
+import type { WireCaptureScope, WireCaptureSink } from "./backend.ts";
 import type { RowQuery } from "./capability.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { WitnessLog } from "./http.ts";
-import type { EndpointModel, InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { Resolved } from "./resolved.ts";
+import type { AddSpanEvent, EndpointModel, InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 import type { WrapFetchArgs } from "./v4.ts";
 

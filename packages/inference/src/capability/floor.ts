@@ -3,8 +3,8 @@
 // stage: it answers with the capability it leaves and, where it says a guess, the leaves it states as one
 // ({@link Restatement}).
 //   • `silencesProse` (§6.4, D112): on any `auth: endpoint` connection, `tools` stated without a
-//     `silencesProse` value ⇒ `silencesProse: true`. The 36/36 local-Qwen measurement is why the floor is closed;
-//     hosted catalogs carry it absent (co-emits, 6/6 measured). Fails closed on an unmeasured wire.
+//     `silencesProse` value ⇒ `silencesProse: true`. A local server measured silencing prose beside tools, so the floor
+//     is closed; hosted catalogs carry it absent (they co-emit). Fails closed on an unmeasured wire.
 //   • D143(c) as amended by D292: PERMISSIVE modalities for an endpoint row that nobody described. A row whose
 //     `declared` block or whose server (the advertised tier) states an input list is taken at its word; a row
 //     that states none gets image + video, each a guess of that member and `text` left to the kind floor, never a
@@ -23,11 +23,12 @@ import type {
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, ESTIMABLE_TURNS, TOOL_CHOICE_CELLS, TOOL_CHOICE_FORMS } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
+import { LEAF_PICKS } from "../contract/capability.ts";
 import type { Restatement } from "./record.ts";
 
-const WINDOW: LeafPick = { keys: ["context", "window"] };
+const WINDOW = LEAF_PICKS.window;
 
 // The permissive widen is image + video (D292). Audio and file stay out: a server that takes neither answers an
 // attachment with a 400, and no local server family is known to take them unasked.
@@ -102,12 +103,16 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
   if (capability.kind !== "generation" || tools === undefined || toolChoice === undefined) {
     return { capability };
   }
-  const stated = {
-    ...(toolChoice.required || "requiredChoice" in tools ? {} : { requiredChoice: false }),
-    ...(toolChoice.named || "namedChoice" in tools ? {} : { namedChoice: false }),
-    ...(toolChoice.none || "noneChoice" in tools ? {} : { noneChoice: false }),
-    ...(toolChoice.parallel || "parallelControl" in tools ? {} : { parallelControl: false }),
-  };
+  const stated: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm] | "parallelControl", false>> = {};
+  for (const form of TOOL_CHOICE_FORMS) {
+    const cell = TOOL_CHOICE_CELLS[form];
+    if (!(toolChoice[form] || cell in tools)) {
+      stated[cell] = false;
+    }
+  }
+  if (!(toolChoice.parallel || "parallelControl" in tools)) {
+    stated.parallelControl = false;
+  }
   return Object.keys(stated).length === 0
     ? { capability }
     : { capability: { kind: "generation", generation: { ...capability.generation, tools: { ...tools, ...stated } } } };
@@ -123,12 +128,9 @@ export function routeToolChoice(forms: readonly ToolChoiceForm[] | undefined, se
   if (forms === undefined) {
     return server;
   }
-  return {
-    required: forms.includes("required") && (server?.engine === true ? server.required : true),
-    named: forms.includes("named"),
-    none: forms.includes("none"),
-    parallel: server?.parallel ?? true,
-  };
+  // Only `required` has an engine fact to bound it; `named` and `none` read the route's list alone.
+  const carried = (form: ToolChoiceForm): boolean => forms.includes(form) && (form !== "required" || server?.engine !== true || server.required);
+  return { required: carried("required"), named: carried("named"), none: carried("none"), parallel: server?.parallel ?? true };
 }
 
 /** The reasoning a route can steer, where it states which Messages reasoning fields reach its model. With neither a
@@ -174,7 +176,7 @@ export interface RouteFacts {
  *  turn takes rather than from the model:
  *  • `contextCompression`: a route whose `features.contextCompression` sends the middle-out plugin.
  *  • `reasoning.seedable`: only a `prefix-flag` continue row carries the authored chain of thought
- *    (`backends/openai-compat/body.ts` rule 5a), and only where the model takes a prefill.
+ *    (`backends/openai-compat/body.ts`), and only where the model takes a prefill.
  *  • `sampling.slopList` and `sampling.slopStrength`: only a route with a sampler body whose connection declares the
  *    antislop proxy sends them (`plan/sampling.ts`).
  *  • `tools.parallelControl: false` on a route whose `features.parallelToolControl` is `none`: it carries no switch.

@@ -4,8 +4,7 @@
 // wire (the runtime exposes no sampler knob): every preset knob drops with `sampling_knob_dropped`.
 
 import type { AgentSdkModel, GenerationCapability, ReasoningCapability } from "@orb/contracts/inference";
-
-const CLAUDE_DISPLAY_MODES = ["summarized", "omitted"] as const;
+import { CLAUDE_DISPLAY_MODES } from "@orb/contracts/inference";
 
 function reasoningFromDaemon(row: AgentSdkModel): ReasoningCapability {
   if (row.supportsAdaptiveThinking) {

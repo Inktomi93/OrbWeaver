@@ -1,4 +1,5 @@
 import type { CapabilityOverride, ModelCatalogEntry, SamplingCapability } from "@orb/contracts/inference";
+import { MIN_OUTPUT_TOKENS } from "./shared.ts";
 
 /** Native discovery refines shared model facts, without inventing a second model table. A listed sampler default bounds
  *  only a knob the curated set states: the list names `maxTemperature` for models that ignore temperature. */
@@ -20,7 +21,7 @@ export function advertisedFromGoogle(
     ...(entry.contextLength === null ? {} : { context: { window: entry.contextLength } }),
     ...(entry.maxCompletionTokens === null || entry.maxCompletionTokens === undefined
       ? {}
-      : { output: { maxTokens: { min: 1, max: entry.maxCompletionTokens } } }),
+      : { output: { maxTokens: { min: MIN_OUTPUT_TOKENS, max: entry.maxCompletionTokens } } }),
     ...(entry.google === undefined ? {} : { sampling }),
     ...(entry.google?.thinking === undefined
       ? {}

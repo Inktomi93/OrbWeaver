@@ -120,8 +120,6 @@ export type OutboundMedia =
   | { readonly kind: Exclude<HistoryMediaKind, "file">; readonly url: string; readonly mediaType?: string | undefined }
   | { readonly kind: "file"; readonly url: string; readonly mediaType: string };
 
-/** The `providerOptions` keys the provenance rides under, in each converter's own spelling. */
-
 function googleSignature(thoughtSignature: string | undefined): { readonly providerOptions?: SharedV4ProviderOptions } {
   return thoughtSignature === undefined
     ? {}
@@ -174,8 +172,9 @@ export function mediaKindOf(part: LanguageModelV4FilePart): HistoryMediaKind | n
 export function mediaKindOfType(mediaType: string): HistoryMediaKind | null {
   const base = mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   const top = base.split("/", 1)[0];
-  if (top === "image" || top === "video" || top === "audio") {
-    return top;
+  const picture = HISTORY_MEDIA_KINDS.find((kind): kind is Exclude<HistoryMediaKind, "file"> => kind !== "file" && kind === top);
+  if (picture !== undefined) {
+    return picture;
   }
   return base === PDF_MEDIA_TYPE || top === TEXT_TOP_LEVEL ? "file" : null;
 }
@@ -208,8 +207,8 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
  *  Responses item id and its encrypted content. A converter reads only its own key and ignores the rest. */
 function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | undefined {
   const anthropic: JSONObject = {
-    ...(meta.anthropic?.signature === undefined ? {} : { signature: meta.anthropic.signature }),
-    ...(meta.anthropic?.redactedData === undefined ? {} : { redactedData: meta.anthropic.redactedData }),
+    ...(meta.anthropic?.signature === undefined ? {} : { [PART_PROVENANCE_KEY.signature]: meta.anthropic.signature }),
+    ...(meta.anthropic?.redactedData === undefined ? {} : { [PART_PROVENANCE_KEY.redactedData]: meta.anthropic.redactedData }),
   };
   const options: SharedV4ProviderOptions = {
     ...(meta.google === undefined ? {} : { [PROVIDER_OPTIONS_KEY.google]: { [PART_PROVENANCE_KEY.thoughtSignature]: meta.google.thoughtSignature } }),
@@ -365,8 +364,8 @@ export function toolCallPart(
 
 /** A stored result as the row both domains' copies carry. `materialized` marks a row produced AFTER the cache depth was
  *  computed (chat's within-turn exchange), so the depth treats it as transparent; a stored exchange (the buddy's
- *  record) leaves it unset and the row counts. A null result — a call with no stored answer — reads as the empty text
- *  the wire has always sent. An error rides as the SDK's `error-text` output. `toolName` is the answered call's own
+ *  record) leaves it unset and the row counts. A null result — a call with no stored answer — reads as the empty text.
+ *  An error rides as the SDK's `error-text` output. `toolName` is the answered call's own
  *  name: the openrouter converter sends it as the message's `name`, and Google refuses an empty one. */
 export function toolResultRow(
   result: { readonly toolCallId: ToolCallId; readonly name: string; readonly result: string | null; readonly isError: boolean },

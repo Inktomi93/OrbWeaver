@@ -1,5 +1,5 @@
 // `capabilityOverrideSchema` — THE ONE shape for every capability statement that is not synthesized: a
-// curated JSON row (`capability/sources/curated/*.json`), a connection's `declared` block, a plugin's
+// curated row (`capability/sources/curated/*.ts`), a connection's `declared` block, a plugin's
 // `capabilities: [...]` manifest entry. Three scopes, one parser, one panel. Every field is PARTIAL: a
 // higher evidence tier overrides only what it states (§6.2).
 //

@@ -1,8 +1,7 @@
 // The sealed-backend contract: ONE backend per WIRE (`BACKEND_DEFS: Record<Wire, …>`), each implementing
-// only the tasks + diagnostics its wire serves (`WIRE_DEFS[wire].serves` is pinned against the implemented
-// methods by a table test). Dispatch is `BACKEND_DEFS[connection.provider.wire]` — no `(api, source)`
-// matrix, no firewall, no consent belt. A wire's backend fail-closes with a typed `ProviderError` when asked
-// for a method it lacks.
+// only the tasks + diagnostics its wire serves (`WIRE_DEFS[wire].serves`). Dispatch is
+// `BACKEND_DEFS[connection.provider.wire]` — no `(api, source)` matrix. A wire's backend fail-closes with a typed
+// `ProviderError` when asked for a method it lacks.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { CaptureTarget, WireCapture } from "@orb/contracts/debug";

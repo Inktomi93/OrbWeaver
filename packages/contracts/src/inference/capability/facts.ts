@@ -14,22 +14,19 @@
 
 import type { ValueAt } from "@orb/kit/objects";
 import { z } from "zod";
+import { EVIDENCE_TIERS } from "../evidence.ts";
 import type { Capability } from "./capability.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { generationCapabilitySchema } from "./generation.ts";
 import type { CapabilityBlockName, CapabilityBlocks, GranularityOf } from "./granularity.ts";
-import { granularityOf } from "./granularity.ts";
+import { granularityOf, sameKeys } from "./granularity.ts";
 import { rerankCapabilitySchema } from "./rerank.ts";
 
 /** Every source that can decide a leaf, in the order the resolver applies them: the kind floor every model starts
- *  from, the evidence tiers in fold order, the post-fold stages and derivations, and the per-turn preset window. */
+ *  from, the evidence tiers in fold order (the ladder reversed), the post-fold stages and derivations, and the per-turn
+ *  preset window. */
 const FACT_SOURCES = [
-  "kind-floor",
-  "sibling-route",
-  "curated",
-  "advertised",
-  "measured",
-  "declared",
+  ...EVIDENCE_TIERS.toReversed(),
   "endpoint-posture",
   "server-tool-choice",
   "trained-window",
@@ -110,11 +107,6 @@ type LeafTableAt<Name extends CapabilityBlockName, Prefix extends readonly strin
 /** A catalogue total over a block's facts, nested by the facts' own keys: a fact the block gains is a missing key here
  *  and fails `tsc`, and no fact is ever named by a joined string. */
 export type LeafTable<Name extends CapabilityBlockName, Value> = LeafTableAt<Name, readonly [], CapabilityBlocks[Name], Value>;
-
-/** Two key tuples name the same leaf. */
-export function sameKeys(left: readonly (string | number)[], right: readonly (string | number)[]): boolean {
-  return left.length === right.length && left.every((key, index) => key === right[index]);
-}
 
 /** Two walked leaves are the same fact: the same keys, and the same member under a closed set. */
 export function sameLeaf(

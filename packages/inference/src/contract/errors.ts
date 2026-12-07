@@ -216,5 +216,5 @@ export class ProviderError extends Error {
 /** Compile-time exhaustiveness guard for the closed axes — a member a switch does not handle makes this
  *  argument non-`never`, a `tsc` error. */
 export function assertNever(value: never, where: string): never {
-  throw new ProviderError({ kind: "invalid", retryable: false, message: `${where}: unhandled axis member ${String(value)}` });
+  throw new ProviderError({ kind: "invalid", retryable: false, message: `${where}: unhandled member ${String(value)}` });
 }

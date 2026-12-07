@@ -4,6 +4,7 @@ import type { Principal } from "@orb/contracts/identity";
 import type {
   BindingActor,
   BindingActorKey,
+  BuiltinProviderId,
   ConnectionBinding,
   DeclaredPath,
   DocumentUpload,
@@ -12,6 +13,7 @@ import type {
   ProviderDef,
   ProviderId,
   RoutableTask,
+  Task,
   UserConnection,
 } from "@orb/contracts/inference";
 import {
@@ -71,7 +73,7 @@ export type SpawnIdentity = Pick<Resolved, "ownerId" | "credential" | "provider"
  *  because the runtime writes the key's organization caches there (D372). */
 export type ClaudeRuntimeScope = { readonly tool: "claude" } | { readonly tool: "claude-api"; readonly credentialId: UserCredentialId };
 
-export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const;
+export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const satisfies readonly Task[];
 export type LocalLightModelSlot = (typeof LOCAL_LIGHT_MODEL_SLOTS)[number];
 
 const REACHABILITY_STATES = ["up", "down", "asleep"] as const;
@@ -184,7 +186,7 @@ const endpointModelSchema = z
 export type EndpointModel = z.infer<typeof endpointModelSchema>;
 
 /** The local servers a detecting row can identify, each named by the id of the built-in row that reads it. */
-const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "lm-studio", "ollama", VLLM_PROVIDER_ID] as const;
+const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "lm-studio", "ollama", VLLM_PROVIDER_ID] as const satisfies readonly BuiltinProviderId[];
 
 /** The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
  *  per-model fact, read at the proxy's own path for that model. */
@@ -307,6 +309,9 @@ export interface DocumentUploadStore {
   readonly forget: (stored: DocumentUploadKey & { readonly fileId: string }) => Promise<void>;
 }
 
+/** The security events the runtime records: a connection id that is not the funder's own. */
+export type InferenceSecurityEvent = "connection_owner_mismatch";
+
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleTimeoutUnref: ScheduleOp;
@@ -316,7 +321,7 @@ export interface InferenceDeps {
   readonly span: SpanFn;
   readonly superviseDetached: SuperviseDetached;
   readonly addSpanEvent?: ((name: string, attrs?: SpanAttrs) => void) | undefined;
-  readonly securityEvent?: ((kind: string, fields: Readonly<Record<string, unknown>>) => void) | undefined;
+  readonly securityEvent?: ((kind: InferenceSecurityEvent, fields: Readonly<Record<string, unknown>>) => void) | undefined;
   readonly env: {
     readonly claudeExecutable?: string | undefined;
     readonly hostEnvAllowlist: () => Readonly<Record<string, string>>;

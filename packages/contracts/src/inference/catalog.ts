@@ -149,6 +149,6 @@ export type CatalogRefreshOutcome = z.infer<typeof catalogRefreshOutcomeSchema>;
  *  credential for a scheduled workload to spawn the runtime with. */
 export const catalogRefreshResultSchema = z.strictObject({
   catalog: catalogRefreshOutcomeSchema,
-  agentSdkModels: z.number().nullable(),
+  agentSdkModels: z.int().nonnegative().nullable(),
 });
 export type CatalogRefreshResult = z.infer<typeof catalogRefreshResultSchema>;

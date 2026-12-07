@@ -245,6 +245,19 @@ const { message, knob, key, route, field, leaf, appliedBudget, appliedWindow, as
   resolvedWarningSchema.shape;
 const features = z.array(z.enum(OWN_SERVER_FEATURES)).min(1).readonly();
 
+// One strict arm per droppable image field, total over {@link ImageDropField}: a field added to the tuple fails `tsc` here
+// until it has its arm. The union below lists the arms by name, and `tests/contracts/inference/image-drop-arms.test-d.ts` fails
+// when it leaves one out.
+const IMAGE_FEATURE_DROPPED_ARMS = {
+  aspectRatio: z.strictObject({
+    code: z.literal(WARNING_CODE.imageFeatureDropped),
+    message,
+    field: z.literal("aspectRatio"),
+    value: z.templateLiteral([z.number(), ":", z.number()]),
+  }),
+  seed: z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.literal("seed"), value: z.int() }),
+} satisfies { readonly [Field in ImageDropField]: z.ZodType<Extract<ImageFeatureDroppedWarning, { readonly field: Field }>> };
+
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(plainCodes), message }),
@@ -252,15 +265,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
   z.strictObject({ code: z.enum(LEAF_CODES), message, leaf }),
-  z.discriminatedUnion("field", [
-    z.strictObject({
-      code: z.literal(WARNING_CODE.imageFeatureDropped),
-      message,
-      field: z.literal("aspectRatio"),
-      value: z.templateLiteral([z.number(), ":", z.number()]),
-    }),
-    z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.literal("seed"), value: z.int() }),
-  ]),
+  z.discriminatedUnion("field", [IMAGE_FEATURE_DROPPED_ARMS.aspectRatio, IMAGE_FEATURE_DROPPED_ARMS.seed]),
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.serviceTierPricedStandard), message, value: z.string().min(1), route: routeKeySchema }),

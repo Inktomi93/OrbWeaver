@@ -682,16 +682,9 @@ export function attemptsAt<Name extends CapabilityBlockName>(
     .toSorted((left, right) => left.attempt.step - right.attempt.step)
     .map(
       ({ attempt, won }): AnyAttempt =>
-        hasValue(attempt)
-          ? {
-              source: attempt.source,
-              step: attempt.step,
-              outcome: attempt.outcome === "estimated" ? "estimated" : "stated",
-              value: attempt.value,
-              won,
-              ...citeField(attempt),
-            }
-          : { source: attempt.source, step: attempt.step, outcome: attempt.outcome === "absent" ? "absent" : "catalog-miss", won, ...citeField(attempt) },
+        attempt.outcome === "stated" || attempt.outcome === "estimated"
+          ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, won, ...citeField(attempt) }
+          : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, won, ...citeField(attempt) },
     );
 }
 

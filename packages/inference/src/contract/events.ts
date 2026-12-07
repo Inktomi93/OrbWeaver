@@ -3,6 +3,7 @@
 // `@anthropic-ai/claude-agent-sdk` or `@ai-sdk/*` type — each backend maps its events at its boundary.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 
 const COMPACTION_TRIGGERS = ["manual", "auto"] as const;
@@ -53,15 +54,7 @@ export type ChatEvent =
       readonly retryDelayMs: number;
       readonly errorStatus: number | null;
     }
-  | {
-      readonly kind: "rate_limit";
-      readonly at: number;
-      readonly status: RateLimitStatus;
-      readonly rateLimitType: string | undefined;
-      readonly resetsAt: number | undefined;
-      readonly utilization: number | undefined;
-      readonly isUsingOverage: boolean | undefined;
-    }
+  | ({ readonly kind: "rate_limit"; readonly at: number } & Pick<RateLimitSnapshot, "status" | "rateLimitType" | "resetsAt" | "utilization" | "isUsingOverage">)
   | {
       readonly kind: "status";
       readonly at: number;
@@ -78,7 +71,7 @@ export type ChatEvent =
       // Silent-downgrade detection: the backend billed a different model than requested.
       readonly kind: "model_downgrade";
       readonly at: number;
-      readonly requested: string;
+      readonly requested: ModelId;
       readonly billed: readonly string[];
     }
   | ({ readonly kind: "warning"; readonly at: number } & ResolvedWarning)

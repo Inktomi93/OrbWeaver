@@ -3,7 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import { CLAUDE_DISPLAY_MODES, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
  *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
@@ -267,7 +267,7 @@ export const anthropicRows = [
         window: 200_000,
       },
       reasoning: {
-        displayModes: ["summarized", "omitted"],
+        displayModes: [...CLAUDE_DISPLAY_MODES],
         // SIGNED replay on BOTH routes, stated once on the family base so every Claude id inherits it: the
         // direct wire round-trips a `thinking` block with its opaque `signature`, and OpenRouter carries the
         // same material as `reasoning_details` with `format: "anthropic-claude-v1"` (it strips unsigned

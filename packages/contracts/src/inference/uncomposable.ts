@@ -7,7 +7,7 @@ import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
 
-/** The planner's conflict rows, in id order: each one illegal combination of a turn's axes on a route. */
+/** The planner's conflict rows: each one illegal combination of a turn's axes on a route. */
 export const CONFLICT_ROW_IDS = [
   "prefill-stamp-with-tools",
   "prefill-suppresses-thinking",

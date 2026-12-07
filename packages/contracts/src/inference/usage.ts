@@ -30,6 +30,7 @@ import { z } from "zod";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
+import type { Modality } from "./modalities.ts";
 import { modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
 import { PRICE_WEEKDAYS, tokenPricingSchema } from "./pricing.ts";
@@ -200,6 +201,9 @@ const UNPRICED_REASONS = [
 export type UnpricedReason = (typeof UNPRICED_REASONS)[number];
 export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 
+/** The reason of a cost stored before an unrecorded cost carried its own. */
+const UNSTATED_REASON = "unstated" satisfies UnpricedReason;
+
 /** What an estimate prices: the counts, the provider's modality splits for a price that bills a modality apart, and the
  *  retention the call's cache writes were sent with (`null`: none sent, so the vendor's default five-minute write). */
 export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens" | "reasoningTokens"> & {
@@ -215,7 +219,7 @@ export interface BilledAs {
 
 type PartPrice = { readonly usd: number } | { readonly unpriced: UnpricedReason };
 
-function modalityTokens(entries: readonly { readonly modality: string; readonly tokens: number }[], modality: string): number {
+function modalityTokens(entries: readonly { readonly modality: Modality; readonly tokens: number }[], modality: Modality): number {
   return entries.filter((entry) => entry.modality === modality).reduce((sum, entry) => sum + entry.tokens, 0);
 }
 
@@ -229,7 +233,7 @@ type CachedPromptUsage = PricedUsage & Readonly<Record<"cacheReadTokens" | "cach
 
 // One rated modality's share of the prompt. A provider's input split counts the modality's cached tokens with the rest, so
 // its cache split says how many of them pay the modality's cache rate.
-function modalityShareOf(usage: CachedPromptUsage, tokens: number, modality: string, rate: ModalityRate): RatedShare | UnpricedReason {
+function modalityShareOf(usage: CachedPromptUsage, tokens: number, modality: Modality, rate: ModalityRate): RatedShare | UnpricedReason {
   const cachedSplit = usage.tokenDetails?.cacheRead;
   // No provider splits a cache write by modality, and a cached turn needs the read split to price the modality.
   if (usage.cacheWriteTokens > 0 || (usage.cacheReadTokens > 0 && cachedSplit === undefined)) {
@@ -252,7 +256,11 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
     return "modality-split-missing";
   }
   let total: RatedShare = { uncached: 0, cached: 0, dollars: 0 };
-  for (const [modality, rate] of Object.entries(rates.inputByModality ?? {})) {
+  for (const modality of modalitySchema.options) {
+    const rate = rates.inputByModality?.[modality];
+    if (rate === undefined) {
+      continue;
+    }
     const tokens = modalityTokens(reported, modality);
     if (tokens === 0) {
       continue;
@@ -313,7 +321,7 @@ export function unpricedCost(unpricedReason: UnpricedReason): UnpricedCostUsage 
  *  for the reason its sidecar gives or, written before reasons were kept, `unstated`. */
 export function costUsageOf(costUsd: number | null, costProvenance: TokenProvenance, costDetails: CostDetails | null): CostUsage {
   if (costUsd === null || costProvenance === UNRECORDED_COST_PROVENANCE) {
-    return unpricedCost(unpricedReasonOf(costDetails) ?? "unstated");
+    return unpricedCost(unpricedReasonOf(costDetails) ?? UNSTATED_REASON);
   }
   return { costUsd, costProvenance, costDetails: costDetails !== null && "unpricedReason" in costDetails ? null : costDetails };
 }
@@ -431,7 +439,7 @@ function withStatedReason(value: unknown): unknown {
   }
   const details = "costDetails" in value ? value.costDetails : null;
   const stated = typeof details === "object" && details !== null && "unpricedReason" in details;
-  return { ...value, costUsd: null, costProvenance: UNRECORDED_COST_PROVENANCE, costDetails: stated ? details : { unpricedReason: "unstated" } };
+  return { ...value, costUsd: null, costProvenance: UNRECORDED_COST_PROVENANCE, costDetails: stated ? details : { unpricedReason: UNSTATED_REASON } };
 }
 
 type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
