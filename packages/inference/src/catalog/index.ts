@@ -1,3 +1,4 @@
+export { probesListedModels } from "./endpoint.ts";
 export {
   fetchAnthropicModels,
   fetchGoogleModels,

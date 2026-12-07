@@ -57,6 +57,12 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
   return await reader.beside(args, { raw, rows });
 }
 
+/** Whether a listed model's own probe can state facts its list row lacks: only a reader with a `probe` has one, so a
+ *  row its list left unprobed under any other reader already holds every fact it will get. */
+export function probesListedModels(args: Pick<EndpointFetchArgs, "modelInfoApi">): boolean {
+  return readerOf(args)?.probe !== undefined;
+}
+
 /** One listed model's own probes, for a model the cached list has not probed yet (another model on the server
  *  warmed it): the row with its probed facts merged. */
 export async function probeListedModel(args: EndpointFetchArgs, row: EndpointModel): Promise<EndpointModel> {

@@ -5,6 +5,7 @@
 import type { AgentSdkModel, ModelInfoApi, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogReaderOf, routeKeysOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
+import { probesListedModels } from "#catalog";
 import { findModel } from "#identity";
 import { curatedKind } from "../capability/sources/curated/loader.ts";
 import type { Mirror } from "../contract/catalog.ts";
@@ -150,6 +151,6 @@ export function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, beh
     return false;
   }
   const { entry } = endpointEntryFor(ctx, { provider: behaved, connection, model: connection.model });
-  // Only a native reader's probe can state a kind, and only where the list did not.
-  return entry === undefined || reader === undefined || entry.probed === true || entry.kind !== undefined;
+  // Only a reader's per-model probe can state a kind, and only where the list did not.
+  return entry === undefined || !probesListedModels({ modelInfoApi: reader }) || entry.probed === true || entry.kind !== undefined;
 }

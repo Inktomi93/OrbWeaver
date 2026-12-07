@@ -52,14 +52,14 @@ export interface CatalogWarms {
   readonly upstreamReadiness: UpstreamReadiness;
 }
 
-/** What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
- *  caller reads it as not loaded, so the connection keeps working on what it already holds. */
 /** One catalog source's endpoint warm: its list read, and whether a listed model is probed on its own server. */
 interface WarmSource {
   readonly fetch: (warmSignal: AbortSignal) => Promise<EndpointModel[]>;
   readonly probesModels: boolean;
 }
 
+/** What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
+ *  caller reads it as not loaded, so the connection keeps working on what it already holds. */
 type UpstreamReadiness = (
   target: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
   baseUrl: string,
@@ -275,7 +275,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
           ),
         probesModels: false,
       },
-      // The resolver warms no endpoint list for these sources (`ENDPOINT_LIST_READERS`); a call reads the generic list,
+      // The resolver warms no endpoint list for these sources (`listsEndpointMirror` in `READER_FACTS`); a call reads the generic list,
       // over the wire each one's list is read on.
       openrouter: { ...endpointRows, probesModels: true },
       "agent-sdk": endpointRows,
