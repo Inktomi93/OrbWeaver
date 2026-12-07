@@ -6,8 +6,8 @@
 // @subject packages/inference/src/plan/compose.ts
 // @subject packages/inference/src/backends/openai-compat/chat.ts
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { Capability, EstimableTurn, GenerationCapability } from "@orb/contracts/inference";
+import { generationLeavesOf, turnSuggestionOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -73,6 +73,12 @@ function googleHost(compatReply: readonly string[] = ["Hi!"]): { readonly fetch:
 
 async function factsOn(root: Root, providerId: Route, model: string): Promise<GenerationCapability> {
   return generation((await wireConnection(root, { task: "chat", providerId, model })).capability);
+}
+
+/** What a shipped row states for a turn cell on this route, which a user's own server only takes as a suggestion. */
+async function shippedTurn(root: Root, providerId: Route, model: string, cell: EstimableTurn): Promise<unknown> {
+  const { facts } = await wireConnection(root, { task: "chat", providerId, model });
+  return turnSuggestionOf(generationLeavesOf(facts), cell)?.value;
 }
 
 async function turnOn(
@@ -292,8 +298,8 @@ test("the compatibility layer states audio input, a later system row, json-objec
   const compat = await factsOn(root, "custom-openai", "gemini-3.1-flash-lite");
   expect({
     input: compat.input,
-    midConversationSystem: compat.turns?.midConversationSystem,
-    historySystemRows: compat.turns?.historySystemRows,
+    midConversationSystem: await shippedTurn(root, "custom-openai", "gemini-3.1-flash-lite", "midConversationSystem"),
+    historySystemRows: await shippedTurn(root, "custom-openai", "gemini-3.1-flash-lite", "historySystemRows"),
     structured: compat.output.structured,
     implicit: compat.turns?.providerImplicitPromptCache,
     parallelControl: compat.tools?.parallelControl,
@@ -357,7 +363,9 @@ test("Gemini states its message-handling floor: native folds every system row, t
   await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
   for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
     expect((await factsOn(root, "google", model)).turns?.roleHandlingFloor, model).toBe("semi-strict");
-    expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("none");
+    // Behind a user's own server the compat row is a suggestion, so the cell holds the floor's guess until it is declared.
+    expect(await shippedTurn(root, "custom-openai", model, "roleHandlingFloor"), model).toBe("none");
+    expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("strict");
   }
 });
 

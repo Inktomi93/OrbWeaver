@@ -53,6 +53,14 @@ export function providerOriginOf(id: LookupText<ProviderId>): ProviderOrigin {
   return builtinProvider(id) === undefined ? "authored" : "builtin";
 }
 
+/** Whether a connection's turn cells come from its own declaration on this row: an endpoint row that names no server of
+ *  its own (an authored row, or one that states `declaredTurns`). A shipped row for such a model describes a vendor's
+ *  API, so it only suggests; a shipped endpoint row for a named server (vLLM, Ollama) keeps its measured and curated
+ *  cells as stated. `server` is the row's server-level block as the connection folds it. */
+export function declaresTurns(provider: Pick<ProviderDef, "id" | "auth">, server: ServerFeatures): boolean {
+  return provider.auth === "endpoint" && (server.declaredTurns ?? providerOriginOf(provider.id) === "authored");
+}
+
 /** The separator inside a minted connection label, between the provider's name and the model or the qualifier. The server
  *  mints labels with it, the client splits them on it to tell whether a label already names the connection's model, and the
  *  admin label refusal guards it. */

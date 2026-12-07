@@ -197,6 +197,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     },
   ],
   detectServer: [{ keys: ["detectServer"], name: "detect the server", edit: { kind: "boolean" }, unset: NOT_SET }],
+  declaredTurns: [{ keys: ["declaredTurns"], name: "turn rules come from your statement", edit: { kind: "boolean" }, unset: NOT_SET }],
   sleep: [
     { keys: ["sleep", "isSleepingPath"], name: "sleep check path", edit: { kind: "text" } },
     { keys: ["sleep", "wakePath"], name: "wake path", edit: { kind: "text" } },

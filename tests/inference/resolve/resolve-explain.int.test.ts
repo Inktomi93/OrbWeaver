@@ -439,12 +439,12 @@ test("a model list with no row for the model names the miss instead of showing a
   expect(windowFact.attempts[1]?.won).toBe(false);
 });
 
-test("a wrong system-row placement is explained by the curated row that folds it", async () => {
+test("an own server holds the floor for a turn cell a shipped row states, and the row stays on the fact as a suggestion", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
   const principal = await root.principalFor(root.ownerId);
   // The endpoint route keeps the guessed turn cells as guesses (a hosted route states them), so they stay attributable.
   // A namespaced Gemini id, as a user's own proxy lists it, reads the family row that folds a system row on every route;
-  // Google's own OpenAI-compatible layer, which lifts a later system row into the instruction, names the bare id.
+  // that row describes Google's API, so here it is a suggestion and the cells hold the floor.
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -461,16 +461,78 @@ test("a wrong system-row placement is explained by the curated row that folds it
 
   const resolved = explanation.capability.kind === "generation" ? explanation.capability.generation.turns : undefined;
   expect(resolved).toMatchObject({ midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict" });
-  // A system row inside the delivered history folds: the floor's strict placement, and the two cells the floor guessed.
+  // A system row inside the delivered history folds: the floor's strict placement, every cell a guess.
   expect(SYSTEM_ROW_PLACEMENT[present(resolved).roleHandlingFloor]).toBe("fold");
   const guessed = ESTIMABLE_TURNS.filter((cell) => leafOf(explanation, ["turns", cell]).attempts.find((attempt) => attempt.won)?.outcome === "estimated");
-  expect(guessed).toEqual(["assistantPrefill", "roleHandlingFloor"]);
+  expect(guessed).toEqual([...ESTIMABLE_TURNS]);
   for (const cell of ["midConversationSystem", "historySystemRows"] as const) {
     const leaf = leafOf(explanation, ["turns", cell]);
     expect(
       leaf.attempts.find((attempt) => attempt.won),
       cell,
-    ).toMatchObject({ source: "curated", outcome: "stated", value: false });
+    ).toMatchObject({ source: "endpoint-posture", outcome: "estimated", value: false });
+    // The shipped row's statement stays on the fact, beaten, so the editor can offer it.
+    expect(
+      leaf.attempts.find((attempt) => attempt.source === "curated"),
+      cell,
+    ).toMatchObject({ outcome: "stated", value: false, won: false });
     expectOneWinner(leaf);
+  }
+});
+
+test("a turn cell a connection declares reaches the funnel as stated, over the shipped row and the floor", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
+  const principal = await root.principalFor(root.ownerId);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "google/gemini-3.1-pro-preview",
+    declared: { generation: { turns: { roleHandlingFloor: "none", midConversationSystem: true, historySystemRows: true } } },
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  const resolved = explanation.capability.kind === "generation" ? explanation.capability.generation.turns : undefined;
+  expect(resolved).toMatchObject({ midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none" });
+  for (const cell of ESTIMABLE_TURNS.filter((turn) => turn !== "assistantPrefill")) {
+    const leaf = leafOf(explanation, ["turns", cell]);
+    // `turnsLevelFor` reads a stated floor as the model's own and an estimated one as a guess the preset may run under.
+    expect(
+      leaf.attempts.find((attempt) => attempt.won),
+      cell,
+    ).toMatchObject({ source: "declared", outcome: "stated" });
+    expectOneWinner(leaf);
+  }
+  // The cell the connection left alone still holds the floor's guess.
+  expect(leafOf(explanation, ["turns", "assistantPrefill"]).attempts.find((attempt) => attempt.won)).toMatchObject({ outcome: "estimated" });
+});
+
+test("a shipped row for a named server keeps the curated turn cells of the model it serves as stated", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
+  const principal = await root.principalFor(root.ownerId);
+  // The same id and the same family row as the Custom case above: only the registered row differs.
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "vllm",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "google/gemini-3.1-pro-preview",
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  for (const cell of ["midConversationSystem", "historySystemRows"] as const) {
+    expect(
+      leafOf(explanation, ["turns", cell]).attempts.find((attempt) => attempt.won),
+      cell,
+    ).toMatchObject({ source: "curated", outcome: "stated", value: false });
   }
 });

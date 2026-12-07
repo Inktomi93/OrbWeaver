@@ -43,6 +43,7 @@ import {
   capabilityFactRows,
   imageInputSwitch,
   purposeWarningNote,
+  turnsFactRows,
   VECTOR_WIDTH_FACT_KEYS,
   withImageInput,
 } from "../lib/connection-capability-fact-model.ts";
@@ -97,6 +98,7 @@ import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
 import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
+import { ConnectionTurnsSection } from "./connection-turns-section.tsx";
 
 export interface ConnectionEditorProps {
   readonly connectionId: UserConnectionId;
@@ -556,6 +558,14 @@ function AvailableConnectionEditorBody({
                 rows={capabilityRows}
               />
             </FactBlock>
+            <ConnectionTurnsSection
+              busy={busy}
+              note={factNote}
+              onOverride={overrideCapabilityFact}
+              onReset={resetCapabilityFact}
+              rowRef={registerFact}
+              rows={turnsFactRows(capabilityView, factDeclared, explanation)}
+            />
             <QuirksBlock
               busy={busy}
               declared={declared}
