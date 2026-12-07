@@ -60,6 +60,7 @@ import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
+import { VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";
@@ -206,10 +207,12 @@ interface StreamOnceArgs {
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
 }
 
-/** What one attempt produced: the drained stream, and the unmodelled events its reply screen withheld. */
+/** What one attempt produced: the drained stream, the unmodelled events its reply screen withheld, and the reasoning
+ *  metadata fields the SDK filed that no verdict names. */
 interface Attempt {
   readonly drain: StreamDrain;
   readonly report: ReturnType<WitnessBook["report"]>;
+  readonly fields: ReturnType<WitnessBook["report"]>;
 }
 
 /** The route a witness names: provider and api. */
@@ -228,6 +231,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   // A pre-commit retry redials, so each attempt screens into its own book.
   const book = witnessBook();
   const lost = witnessBook();
+  const fields = witnessBook();
   try {
     const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) }).doStream({
       ...args.options,
@@ -245,8 +249,11 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
         commit();
         onDelta?.({ kind: "reasoning", text });
       },
+      onReasoningMetadata: (metadata): void => {
+        witnessUnnamedFields(fields, VENDOR_METADATA_WITNESS.anthropicReasoning, metadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
+      },
     });
-    return { drain, report: book.report() };
+    return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
     throw refuseWitnessedCut(error, lost, { label: call.label, route: req.connection.route });
   } finally {
@@ -373,7 +380,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
   const live = createLiveEvents(req.onEvent, deps.now);
-  const { drain, report } = await runWithPreCommitRetry(
+  const { drain, report, fields } = await runWithPreCommitRetry(
     (markCommitted) =>
       streamOnce({
         scheduleTimeout: deps.scheduleTimeout,
@@ -426,6 +433,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     log,
     logged: deps.loggedWitnesses,
   });
+  // A reasoning part's metadata field never carries the answer, so it is warned and never refuses the turn.
+  foldWitnesses({ report: fields, answered: true, label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,

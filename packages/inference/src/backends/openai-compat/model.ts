@@ -35,6 +35,8 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
 import { withResponsesLogprobs } from "../wire/logprobs.ts";
 import { upstreamEchoOf } from "../wire/upstream-echo.ts";
+import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
+import { VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";
@@ -116,9 +118,9 @@ export function sdkKeyOf(connection: Pick<Resolved, "providerId" | "dialect">): 
 
 /** What the route's transport package decides beyond its models: which option builder writes a chat turn, and where
  *  the vendor fingerprint is read. */
-export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Transport, "chatOptions" | "fingerprint" | "deltaHandling"> {
-  const { chatOptions, fingerprint, deltaHandling } = TRANSPORTS[connection.dialect];
-  return { chatOptions, fingerprint, deltaHandling };
+export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Transport, "chatOptions" | "fingerprint" | "deltaHandling" | "metadataFields"> {
+  const { chatOptions, fingerprint, deltaHandling, metadataFields } = TRANSPORTS[connection.dialect];
+  return { chatOptions, fingerprint, deltaHandling, metadataFields };
 }
 
 /** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
@@ -148,6 +150,8 @@ interface Transport {
   readonly fingerprint: "raw-chunk" | "extractor";
   /** What the package's chat chunk schema does with each delta key, for the raw tap's witness. */
   readonly deltaHandling: ChatDeltaHandling;
+  /** The verdict table of the bag the package files for a chat completion, for the fold's witness. */
+  readonly metadataFields: MetadataTable;
 }
 
 function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
@@ -348,6 +352,7 @@ const COMPATIBLE_TRANSPORT: Transport = {
   chatOptions: "compatible",
   fingerprint: "extractor",
   deltaHandling: COMPATIBLE_DELTA_HANDLING,
+  metadataFields: VENDOR_METADATA_WITNESS.openaiCompatibleChat,
 };
 
 const TRANSPORTS: Record<Dialect, Transport> = {
@@ -360,11 +365,14 @@ const TRANSPORTS: Record<Dialect, Transport> = {
     chatOptions: "openai",
     fingerprint: "raw-chunk",
     deltaHandling: OPENAI_DELTA_HANDLING,
+    metadataFields: VENDOR_METADATA_WITNESS.openaiChat,
   },
   "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
     ...COMPATIBLE_TRANSPORT,
     deltaHandling: ROUTER_DELTA_HANDLING,
+    // The router frames file their fields under the same key the compatible package files its own.
+    metadataFields: { ...VENDOR_METADATA_WITNESS.openaiCompatibleChat, ...VENDOR_METADATA_WITNESS.openrouter },
     language: (call) =>
       wrapLanguageModel({
         model: routerProvider(call, true).chatModel(call.connection.model),

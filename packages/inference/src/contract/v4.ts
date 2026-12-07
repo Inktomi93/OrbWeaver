@@ -201,6 +201,8 @@ export interface DrainCallbacks {
   readonly claimsText?: ((text: string) => boolean) | undefined;
   readonly onText?: ((text: string) => void) | undefined;
   readonly onReasoning?: ((text: string) => void) | undefined;
+  /** Each reasoning part's provider metadata, for a wire that witnesses the fields its SDK files there. */
+  readonly onReasoningMetadata?: ((metadata: SharedV4ProviderMetadata | undefined) => void) | undefined;
   readonly onImage?: ((image: GeneratedImage) => void) | undefined;
   /** The service's own words from a stream error part's payload, scrubbed and sanitized by the wire that knows its
    *  shape; absent or `undefined` ⇒ the failure names the error part only. */

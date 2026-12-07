@@ -39,6 +39,8 @@ import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
+import { witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
@@ -443,6 +445,8 @@ interface FoldTapArgs {
   readonly route: RouteKey;
   /** The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under. */
   readonly providerMetadataKey: string;
+  /** The verdict table of the bag the transport's SDK files under that key. */
+  readonly metadataFields: MetadataTable;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
   /** The backend's record of what it has already logged. */
@@ -459,6 +463,18 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
   foldWitnesses({
     report: tap?.witnessed() ?? { things: [], truncated: false },
     answered: refusal !== null || hasAnswer(drained),
+    label: args.label,
+    route: args.route,
+    warnings: args.warnings,
+    log: args.log,
+    logged: args.logged,
+  });
+  // A bag field arrives with the finish and never carries the answer, so it is warned and never refuses the turn.
+  const fields = witnessBook();
+  witnessUnnamedFields(fields, args.metadataFields, drained.providerMetadata?.[args.providerMetadataKey]);
+  foldWitnesses({
+    report: fields.report(),
+    answered: true,
     label: args.label,
     route: args.route,
     warnings: args.warnings,

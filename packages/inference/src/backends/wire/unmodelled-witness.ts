@@ -37,6 +37,7 @@ const WITNESS_KINDS = [
   "annotation type",
   "image item",
   "reasoning detail",
+  "provider metadata field",
 ] as const;
 export type WitnessKind = (typeof WITNESS_KINDS)[number];
 

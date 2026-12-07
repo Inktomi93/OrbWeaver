@@ -621,6 +621,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     label,
     route: connection.route,
     providerMetadataKey,
+    metadataFields: transport.metadataFields,
     warnings,
     log,
     logged: deps.loggedWitnesses,
