@@ -35,6 +35,7 @@ import { z } from "zod";
 import { classifyHttpStatus } from "#backends/http";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
+import { assertNever } from "#src/contract/errors.ts";
 import type { CutToolCall, DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -132,7 +133,21 @@ const PART_ROLE = {
   custom: "ignored",
   // A keep-alive carries no content; the idle window already resets on every part.
   ping: "ignored",
-} satisfies Record<LanguageModelV4StreamPart["type"], "content" | "control" | "recorded" | "raw" | "ignored">;
+} as const satisfies Record<LanguageModelV4StreamPart["type"], "content" | "control" | "recorded" | "raw" | "ignored">;
+
+type PartRole = (typeof PART_ROLE)[keyof typeof PART_ROLE];
+
+/** The members of the SDK's stream union the table gives `Role`. Each role's handler takes these, so a part type
+ *  mapped to a role without an arm in that handler stops compiling there. */
+type PartOfRole<Role extends PartRole> = Extract<
+  LanguageModelV4StreamPart,
+  { type: { [Type in keyof typeof PART_ROLE]: (typeof PART_ROLE)[Type] extends Role ? Type : never }[keyof typeof PART_ROLE] }
+>;
+
+/** Narrows a part to the members of `role`, by the same table the narrowed type is derived from. */
+function hasRole<Role extends PartRole>(part: LanguageModelV4StreamPart, role: Role): part is PartOfRole<Role> {
+  return PART_ROLE[part.type] === role;
+}
 
 interface Accumulator {
   nextPartOrdinal: number;
@@ -373,10 +388,9 @@ function openRouterToolMeta(metadata: SharedV4ProviderMetadata | undefined): Pic
 }
 
 /** Records a tool-input triple's opening id in `acc.toolInputsStarted`; the call itself is the terminal
- *  `tool-call` part, and the drain refuses a triple that never reaches it. Every part is offered here and
- *  every other type is ignored, so the content cascade carries no extra arm. */
-function recordToolInput(acc: Accumulator, part: LanguageModelV4StreamPart): void {
-  if (part.type !== "tool-input-start" && part.type !== "tool-input-delta") {
+ *  `tool-call` part, and the drain refuses a triple that never reaches it. */
+function recordToolInput(acc: Accumulator, part: PartOfRole<"recorded">): void {
+  if (part.type === "tool-input-end") {
     return;
   }
   // The triple carries ARGUMENT BYTES only, and the terminal `tool-call` part is the contract's mandatory
@@ -415,90 +429,118 @@ function stored(value: unknown): JsonValue | undefined {
   return value === undefined ? undefined : parseJsonText(JSON.stringify(value));
 }
 
-/** Keeps a provider-executed call or its final result verbatim; a preliminary result is a progress frame the final
- *  one replaces. Returns whether the part was one. */
-function applyProviderItem(acc: Accumulator, part: LanguageModelV4StreamPart): boolean {
-  if (part.type === "tool-call" && part.providerExecuted === true) {
-    acc.providerItems.push(
-      providerExecutedItemSchema.parse({
-        type: "tool-call",
-        toolCallId: part.toolCallId,
-        toolName: part.toolName,
-        input: part.input,
-        providerMetadata: stored(part.providerMetadata),
-      }),
-    );
-    return true;
-  }
-  if (part.type !== "tool-result") {
-    return false;
-  }
-  if (part.preliminary !== true) {
-    acc.providerItems.push(
-      providerExecutedItemSchema.parse({
-        type: "tool-result",
-        toolCallId: part.toolCallId,
-        toolName: part.toolName,
-        result: stored(part.result),
-        isError: part.isError === true,
-        providerMetadata: stored(part.providerMetadata),
-      }),
-    );
-  }
-  return true;
+type PartOfType<Type extends LanguageModelV4StreamPart["type"]> = Extract<LanguageModelV4StreamPart, { type: Type }>;
+
+/** Keeps a provider-executed call verbatim, for a later turn's replay. */
+function recordProviderCall(acc: Accumulator, part: PartOfType<"tool-call">): void {
+  acc.providerItems.push(
+    providerExecutedItemSchema.parse({
+      type: "tool-call",
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      input: part.input,
+      providerMetadata: stored(part.providerMetadata),
+    }),
+  );
 }
 
-function applyUnclaimedContent(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
+/** Keeps a provider-executed call's final result verbatim; a preliminary result is a progress frame the final one
+ *  replaces. */
+function recordProviderResult(acc: Accumulator, part: PartOfType<"tool-result">): void {
+  if (part.preliminary === true) {
+    return;
+  }
+  acc.providerItems.push(
+    providerExecutedItemSchema.parse({
+      type: "tool-result",
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      result: stored(part.result),
+      isError: part.isError === true,
+      providerMetadata: stored(part.providerMetadata),
+    }),
+  );
+}
+
+function applyUnclaimedContent(acc: Accumulator, part: PartOfRole<"content">, callbacks: DrainCallbacks): void {
   if (part.type === "text-delta" && callbacks.claimsText?.(part.delta) === true) {
     return;
   }
   trackChannel(acc, part);
-  if (!applyProviderItem(acc, part)) {
-    applyContentPart(acc, part, callbacks);
-  }
+  applyContentPart(acc, part, callbacks);
 }
 
-function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
+function applyToolCall(acc: Accumulator, part: PartOfType<"tool-call">): void {
+  // The compatible SDK keys metadata by the endpoint's provider name; the signature field stays stable.
+  const thoughtSignature = Object.values(part.providerMetadata ?? {})
+    .map((metadata) => metadata[PART_PROVENANCE_KEY.thoughtSignature])
+    .find((value): value is string => typeof value === "string");
+  if (part.providerMetadata !== undefined) {
+    acc.toolMetadata.set(acc.toolCalls.length, part.providerMetadata);
+  }
+  acc.toolCalls.push({
+    toolCallId: toolCallIdSchema.parse(part.toolCallId),
+    name: part.toolName,
+    arguments: part.input,
+    atChars: acc.reply.length,
+    partOrdinal: acc.nextPartOrdinal++,
+    ...(thoughtSignature === undefined ? {} : { thoughtSignature }),
+  });
+}
+
+function applyFile(acc: Accumulator, part: PartOfType<"file">, callbacks: DrainCallbacks): void {
+  const image = generatedImageOf(part);
+  if (image === null) {
+    return;
+  }
+  // STAMP THE ARRIVAL POINT: the reply text accumulated SO FAR is where this picture sat in the
+  // model's own output, and it is the only moment that offset is knowable — the drain is the one place
+  // text and file parts are still interleaved in stream order. The chat reducer splices the span there
+  // and mints the alt from the prose in front of it.
+  const signature = stringAt(part.providerMetadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature);
+  const placed: GeneratedImage = {
+    ...image,
+    atChars: acc.reply.length,
+    partOrdinal: acc.nextPartOrdinal++,
+    ...(signature === undefined ? {} : { thoughtSignature: signature }),
+  };
+  acc.images.push(placed);
+  callbacks.onImage?.(placed);
+}
+
+function applyContentPart(acc: Accumulator, part: PartOfRole<"content">, callbacks: DrainCallbacks): void {
   applyTextSignature(acc, part);
   applySourcePart(acc, part);
-  if (part.type === "text-delta") {
-    acc.reply += part.delta;
-    callbacks.onText?.(part.delta);
-  } else if (part.type === "reasoning-start" || part.type === "reasoning-delta" || part.type === "reasoning-end") {
-    applyReasoningPart(acc, part, callbacks);
-  } else if (part.type === "tool-call") {
-    // The compatible SDK keys metadata by the endpoint's provider name; the signature field stays stable.
-    const thoughtSignature = Object.values(part.providerMetadata ?? {})
-      .map((metadata) => metadata[PART_PROVENANCE_KEY.thoughtSignature])
-      .find((value): value is string => typeof value === "string");
-    if (part.providerMetadata !== undefined) {
-      acc.toolMetadata.set(acc.toolCalls.length, part.providerMetadata);
-    }
-    acc.toolCalls.push({
-      toolCallId: toolCallIdSchema.parse(part.toolCallId),
-      name: part.toolName,
-      arguments: part.input,
-      atChars: acc.reply.length,
-      partOrdinal: acc.nextPartOrdinal++,
-      ...(thoughtSignature === undefined ? {} : { thoughtSignature }),
-    });
-  } else if (part.type === "file") {
-    const image = generatedImageOf(part);
-    if (image !== null) {
-      // STAMP THE ARRIVAL POINT: the reply text accumulated SO FAR is where this picture sat in the
-      // model's own output, and it is the only moment that offset is knowable — the drain is the one place
-      // text and file parts are still interleaved in stream order. The chat reducer splices the span there
-      // and mints the alt from the prose in front of it.
-      const signature = stringAt(part.providerMetadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature);
-      const placed: GeneratedImage = {
-        ...image,
-        atChars: acc.reply.length,
-        partOrdinal: acc.nextPartOrdinal++,
-        ...(signature === undefined ? {} : { thoughtSignature: signature }),
-      };
-      acc.images.push(placed);
-      callbacks.onImage?.(placed);
-    }
+  switch (part.type) {
+    // Their effect is the signature, citation and channel bookkeeping above.
+    case "text-start":
+    case "text-end":
+    case "source":
+      return;
+    case "text-delta":
+      acc.reply += part.delta;
+      callbacks.onText?.(part.delta);
+      return;
+    case "reasoning-start":
+    case "reasoning-delta":
+    case "reasoning-end":
+      applyReasoningPart(acc, part, callbacks);
+      return;
+    case "tool-result":
+      recordProviderResult(acc, part);
+      return;
+    case "tool-call":
+      if (part.providerExecuted === true) {
+        recordProviderCall(acc, part);
+      } else {
+        applyToolCall(acc, part);
+      }
+      return;
+    case "file":
+      applyFile(acc, part, callbacks);
+      return;
+    default:
+      assertNever(part, "applyContentPart");
   }
 }
 
@@ -534,22 +576,29 @@ function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError 
   });
 }
 
-function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
-  if (part.type === "stream-start") {
-    acc.warnings.push(...part.warnings);
-  } else if (part.type === "response-metadata") {
-    const id = providerGenerationIdSchema.safeParse(part.id);
-    acc.responseId = id.success ? id.data : acc.responseId;
-    acc.servedModel = part.modelId ?? acc.servedModel;
-  } else if (part.type === "finish") {
-    acc.finish = part.finishReason;
-    acc.usage = part.usage;
-    acc.providerMetadata = part.providerMetadata;
-  } else if (part.type === "error") {
-    if (part.error instanceof Error) {
-      throwErrorPart(part.error, callbacks.label);
+function applyControlPart(acc: Accumulator, part: PartOfRole<"control">, callbacks: DrainCallbacks): void {
+  switch (part.type) {
+    case "stream-start":
+      acc.warnings.push(...part.warnings);
+      return;
+    case "response-metadata": {
+      const id = providerGenerationIdSchema.safeParse(part.id);
+      acc.responseId = id.success ? id.data : acc.responseId;
+      acc.servedModel = part.modelId ?? acc.servedModel;
+      return;
     }
-    throw frameFailure(part.error, callbacks);
+    case "finish":
+      acc.finish = part.finishReason;
+      acc.usage = part.usage;
+      acc.providerMetadata = part.providerMetadata;
+      return;
+    case "error":
+      if (part.error instanceof Error) {
+        throwErrorPart(part.error, callbacks.label);
+      }
+      throw frameFailure(part.error, callbacks);
+    default:
+      assertNever(part, "applyControlPart");
   }
 }
 
@@ -669,6 +718,22 @@ export function cutCallLabel(call: CutToolCall): string {
   return call.name === undefined ? `tool-call id "${call.id}"` : `"${call.name}" (tool-call id "${call.id}")`;
 }
 
+/** Hands one part to the stage its role names. Each branch narrows `part` to that role's members, so the closing
+ *  check leaves `never` only while every role is dispatched. */
+function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
+  if (hasRole(part, "raw")) {
+    callbacks.onRaw?.(part.rawValue);
+  } else if (hasRole(part, "content")) {
+    applyUnclaimedContent(acc, part, callbacks);
+  } else if (hasRole(part, "recorded")) {
+    recordToolInput(acc, part);
+  } else if (hasRole(part, "control")) {
+    applyControlPart(acc, part, callbacks);
+  } else if (!hasRole(part, "ignored")) {
+    assertNever(part, "foldPart");
+  }
+}
+
 export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks): Promise<StreamDrain> {
   const acc: Accumulator = {
     nextPartOrdinal: 0,
@@ -699,25 +764,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
         break;
       }
       callbacks.onPart?.();
-      switch (PART_ROLE[value.type]) {
-        case "raw":
-          // The role comes off the table; the check narrows the union to the member that role names.
-          if (value.type === "raw") {
-            callbacks.onRaw?.(value.rawValue);
-          }
-          break;
-        case "content":
-          applyUnclaimedContent(acc, value, callbacks);
-          break;
-        case "recorded":
-          recordToolInput(acc, value);
-          break;
-        case "control":
-          applyControlPart(acc, value, callbacks);
-          break;
-        case "ignored":
-          break;
-      }
+      foldPart(acc, value, callbacks);
     }
   } finally {
     reader.releaseLock();

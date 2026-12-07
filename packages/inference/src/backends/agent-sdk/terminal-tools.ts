@@ -44,8 +44,11 @@ function liftShapes(
     try {
       lifted.push({ wire, shape: liftJsonSchema(wire.inputSchema).shape });
     } catch (err) {
-      const lift = err instanceof JsonSchemaLiftError ? { construct: err.construct, path: err.path } : { construct: String(err), path: "#" };
-      return { unliftable: { tool: wire.name, ...lift } };
+      // Only the lifter's own refusal names an unmountable construct; any other error is a fault that must fail the turn.
+      if (!(err instanceof JsonSchemaLiftError)) {
+        throw err;
+      }
+      return { unliftable: { tool: wire.name, construct: err.construct, path: err.path } };
     }
   }
   return { lifted };

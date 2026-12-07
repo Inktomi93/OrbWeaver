@@ -5,6 +5,7 @@
 import type { EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatPosture, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationReadOf } from "#contract";
@@ -117,7 +118,7 @@ function compactionWindowOf(asked: number | undefined, window: number, warnings:
     return asked ?? window;
   }
   warnings.push({
-    code: "context_window_clamped",
+    code: WARNING_CODE.contextWindowClamped,
     message: `Max context ${String(asked)} exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
     askedWindow: asked,
     appliedWindow: window,

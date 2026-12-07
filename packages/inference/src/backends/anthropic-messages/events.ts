@@ -8,12 +8,12 @@
 // content. An unknown block is withheld whole: its deltas and its stop carry its index, so they are dropped with it.
 // What is withheld may also be content the stream then loses: a block, a delta, or an event carrying more than its type
 // is recorded in a second book, `lost`, so a stream cut after one is refused rather than retried into the same frame.
-// The tuples are pinned to the installed SDK's union; a new type becomes a row once a witness shows it.
+// The tuples name the types the installed SDK's union models; a new type becomes a row once a witness shows it.
 
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { CONTENT_TYPE, EVENT_STREAM, sseDataPayload, sseFrameTransform } from "#backends/http";
-import type { WitnessBook } from "#backends/wire";
+import type { WitnessBook, WitnessKind } from "#backends/wire";
 
 const EVENT_TYPES = [
   "message_start",
@@ -47,9 +47,12 @@ const CONTENT_BLOCK_TYPES = [
 
 const DELTA_TYPES = ["input_json_delta", "text_delta", "thinking_delta", "signature_delta", "compaction_delta", "citations_delta"] as const;
 
-const BLOCK_START = "content_block_start";
-const BLOCK_DELTA = "content_block_delta";
-const BLOCK_STOP = "content_block_stop";
+const BLOCK_START = "content_block_start" satisfies (typeof EVENT_TYPES)[number];
+const BLOCK_DELTA = "content_block_delta" satisfies (typeof EVENT_TYPES)[number];
+const BLOCK_STOP = "content_block_stop" satisfies (typeof EVENT_TYPES)[number];
+const BLOCK_KIND = "content block type" satisfies WitnessKind;
+const DELTA_KIND = "delta type" satisfies WitnessKind;
+const EVENT_KIND = "event type" satisfies WitnessKind;
 /** The replacement of a withheld frame: nothing, not even its separator. */
 const WITHHELD = "";
 
@@ -75,8 +78,8 @@ function screenBlockStart(screen: Screen, event: Record<string, unknown>): strin
   if (block === undefined || isKnown(CONTENT_BLOCK_TYPES, block)) {
     return undefined;
   }
-  screen.book.add("content block type", block);
-  screen.lost.add("content block type", block);
+  screen.book.add(BLOCK_KIND, block);
+  screen.lost.add(BLOCK_KIND, block);
   if (typeof event["index"] === "number") {
     screen.withheldBlocks.add(event["index"]);
   }
@@ -94,8 +97,8 @@ function screenBlockBody(screen: Screen, type: string, event: Record<string, unk
   }
   const delta = typeOf(event["delta"]);
   if (type === BLOCK_DELTA && delta !== undefined && !isKnown(DELTA_TYPES, delta)) {
-    screen.book.add("delta type", delta);
-    screen.lost.add("delta type", delta);
+    screen.book.add(DELTA_KIND, delta);
+    screen.lost.add(DELTA_KIND, delta);
     return WITHHELD;
   }
   return undefined;
@@ -108,10 +111,10 @@ function screenEvent(screen: Screen, event: Record<string, unknown>): string | u
     return undefined;
   }
   if (!isKnown(EVENT_TYPES, type)) {
-    screen.book.add("event type", type);
+    screen.book.add(EVENT_KIND, type);
     // An event that states more than its type may have carried the answer; a bare one (a keep-alive) carried nothing.
     if (Object.keys(event).length > 1) {
-      screen.lost.add("event type", type);
+      screen.lost.add(EVENT_KIND, type);
     }
     return WITHHELD;
   }

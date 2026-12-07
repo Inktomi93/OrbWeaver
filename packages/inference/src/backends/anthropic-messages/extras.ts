@@ -12,6 +12,7 @@ import type { JSONObject } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
+import { customParameterIgnored } from "#backends/wire";
 import type { Resolved } from "#contract";
 
 /** The keys a connection's `extras` may carry on this wire. Each schema's output is bound to the SDK's own option type,
@@ -83,12 +84,12 @@ export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[
     }
     const parsed = schema.safeParse(value);
     if (!parsed.success) {
-      warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: the value is not a valid ${key} block` });
+      warnings.push(customParameterIgnored(key, `the value is not a valid ${key} block`));
       continue;
     }
     const refusal = refusalOf(key, connection);
     if (refusal !== undefined) {
-      warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: ${connection.model} ${refusal}` });
+      warnings.push(customParameterIgnored(key, `${connection.model} ${refusal}`));
       continue;
     }
     out[key] = parsed.data;

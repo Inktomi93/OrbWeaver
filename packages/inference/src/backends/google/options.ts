@@ -1,6 +1,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { GoogleChatRequest, Resolved } from "#contract";
 import { historyCarriesImage, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
@@ -8,10 +9,31 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../language-model/options.ts";
 
+/** The wire id this backend serves; the chat api it speaks is the same string. */
+export const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
+
+/** The SDK option names this wire reads from the connection's `extras` or back off the options it built. */
+export const GOOGLE_OPTION_KEY = {
+  cachedContent: "cachedContent",
+  serviceTier: "serviceTier",
+  thinkingConfig: "thinkingConfig",
+} as const satisfies Record<string, keyof GoogleLanguageModelOptions>;
+
+/** The members of the SDK's `thinkingConfig` the applied-effort read takes. */
+export const GOOGLE_THINKING_KEY = { budget: "thinkingBudget", level: "thinkingLevel" } as const satisfies Record<
+  string,
+  keyof NonNullable<GoogleLanguageModelOptions["thinkingConfig"]>
+>;
+
+type GoogleModalities = NonNullable<GoogleLanguageModelOptions["responseModalities"]>;
+/** The reply modalities a turn asks for: prose only, or prose beside pictures. */
+export const GOOGLE_TEXT_MODALITIES: Readonly<GoogleModalities> = ["TEXT"];
+export const GOOGLE_TEXT_AND_IMAGE_MODALITIES: Readonly<GoogleModalities> = ["TEXT", "IMAGE"];
+
 /** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other
  *  key is the user's own body and rides verbatim (`wire/user-body.ts`). */
 export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
-  "cachedContent",
+  GOOGLE_OPTION_KEY.cachedContent,
   "safetySettings",
   "threshold",
   "audioTimestamp",
@@ -21,7 +43,7 @@ export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
 const CACHED_CONTENT_REFERENCE = /^cachedContents\/[^/\s]+$/u;
 
 function validateCachedContent(req: GoogleChatRequest): void {
-  const reference = req.connection.extras?.["cachedContent"];
+  const reference = req.connection.extras?.[GOOGLE_OPTION_KEY.cachedContent];
   if (reference === undefined) {
     return;
   }
@@ -67,7 +89,7 @@ function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModel
  *  allowlisted extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
   req: GoogleChatRequest,
-  turn: ComposedTurn<"google-generative-ai">,
+  turn: ComposedTurn<typeof GOOGLE_WIRE>,
   generation: GenerationCapability,
   warnings: ResolvedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
@@ -75,7 +97,7 @@ export function googleOptions(
   const { knobs } = turn;
   const { thinkingConfig } = turn.reasoning.spelling;
   if (knobs.verbosity !== undefined) {
-    warnings.push({ code: "verbosity_dropped", message: "Google has no verbosity option" });
+    warnings.push({ code: WARNING_CODE.verbosityDropped, message: "Google has no verbosity option" });
   }
   return {
     ...standardSampling(
@@ -88,9 +110,11 @@ export function googleOptions(
         ...googleMediaResolution(req),
         ...googleExtras(req.connection),
         ...({
-          ...(thinkingConfig === undefined ? {} : ({ thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
+          ...(thinkingConfig === undefined ? {} : ({ [GOOGLE_OPTION_KEY.thinkingConfig]: thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           ...(generation.output.modalities.includes("image")
-            ? ({ responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } satisfies Partial<GoogleLanguageModelOptions>)
+            ? ({
+                responseModalities: [...(knobs.replyImages ? GOOGLE_TEXT_AND_IMAGE_MODALITIES : GOOGLE_TEXT_MODALITIES)],
+              } satisfies Partial<GoogleLanguageModelOptions>)
             : {}),
         } satisfies GoogleLanguageModelOptions),
       },

@@ -22,11 +22,12 @@ import type { AgentSdkSessionId, AgentSdkSessionTotals, ChatEvent, ChatResult, P
 import { agentSdkSessionIdSchema, ProviderError } from "#contract";
 import type { AgentSdkApiKeySource, AgentSdkLog, AgentSdkTerminalReason, TurnStreamContext } from "#src/contract/agent-sdk-backend.ts";
 import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema, UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-backend.ts";
+import { assertNever } from "#src/contract/errors.ts";
 import { normalizeStructuredValue } from "#src/plan/reply.ts";
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
 import { futileRetryMessage, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
-import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";
+import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame } from "./wire-read.ts";
 
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 
@@ -418,20 +419,33 @@ function reportedMember<Member extends string>(acc: TurnAccumulator, field: "api
 }
 
 function handleSystem(acc: TurnAccumulator, message: Narrow<"system">): void {
-  if (message.subtype === "compact_boundary") {
-    handleCompactBoundary(acc, message);
-  } else if (message.subtype === "api_retry") {
-    handleApiRetry(acc, message);
-  } else if (message.subtype === "status") {
-    handleStatus(acc, message);
-  } else if (message.subtype === "thinking_tokens") {
-    acc.reasoningTokens = message.estimated_tokens;
-  } else if (message.subtype === "model_refusal_fallback" || message.subtype === "model_refusal_no_fallback") {
-    handleRefusal(acc, message);
-  } else if (message.subtype === "init") {
-    acc.meta.apiKeySource = reportedMember(acc, "apiKeySource", message.apiKeySource, agentSdkApiKeySourceSchema);
-    acc.meta.servedModel = message.model;
-    acc.runtimeModel = message.model;
+  if (!isReadSystemFrame(message)) {
+    return;
+  }
+  switch (message.subtype) {
+    case "compact_boundary":
+      handleCompactBoundary(acc, message);
+      return;
+    case "api_retry":
+      handleApiRetry(acc, message);
+      return;
+    case "status":
+      handleStatus(acc, message);
+      return;
+    case "thinking_tokens":
+      acc.reasoningTokens = message.estimated_tokens;
+      return;
+    case "model_refusal_fallback":
+    case "model_refusal_no_fallback":
+      handleRefusal(acc, message);
+      return;
+    case "init":
+      acc.meta.apiKeySource = reportedMember(acc, "apiKeySource", message.apiKeySource, agentSdkApiKeySourceSchema);
+      acc.meta.servedModel = message.model;
+      acc.runtimeModel = message.model;
+      return;
+    default:
+      assertNever(message, "handleSystem");
   }
 }
 

@@ -8,6 +8,11 @@ import { isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
 import type { JsonObject } from "@orb/kit/json";
 
+/** The warning for an `extras` key the wire did not send, with the reason in the message. */
+export function customParameterIgnored(key: string, why: string): ResolvedWarning {
+  return { code: WARNING_CODE.customParametersIgnored, key, message: `extras key "${key}" ignored: ${why}` };
+}
+
 /** `body` with the user's `extras` merged over it. A belt-owned key drops loudly; a key in `placed` already rode. */
 export function mergeUserBody(
   body: Record<string, unknown>,
@@ -21,7 +26,7 @@ export function mergeUserBody(
   const admitted: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(extras)) {
     if (isBeltOwnedBodyKey(key)) {
-      warnings.push({ code: WARNING_CODE.customParametersIgnored, key, message: `extras key "${key}" ignored: the wire owns it` });
+      warnings.push(customParameterIgnored(key, "the wire owns it"));
     } else if (!placed.includes(key)) {
       admitted[key] = value;
     }

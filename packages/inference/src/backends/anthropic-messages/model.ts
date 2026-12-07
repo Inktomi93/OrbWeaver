@@ -30,15 +30,16 @@ const V1_PATH = "/v1";
 export const ANTHROPIC_KEY_HEADER = "x-api-key";
 
 const OUTPUT_CONFIG_KEY = "output_config";
+const FORMAT_KEY = "format";
 
 /** The request body with the planned schema in `output_config.format`, where the SDK wrote one. */
 function withPlannedSchema(body: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
   const config = body[OUTPUT_CONFIG_KEY];
-  const format = isPlainObject(config) ? config["format"] : undefined;
+  const format = isPlainObject(config) ? config[FORMAT_KEY] : undefined;
   if (!(isPlainObject(config) && isPlainObject(format))) {
     return body;
   }
-  return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, format: { ...format, schema } } };
+  return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, [FORMAT_KEY]: { ...format, schema } } };
 }
 
 /** Whether the route's tool schema takes input examples: the route states it (`features.toolInputExamples`), so a

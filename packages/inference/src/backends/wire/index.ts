@@ -41,6 +41,6 @@ export type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
 export { createWitnessLog, foldWitnesses, hasOutcome, refuseWitnessedCut, unmodelledWarnings, witnessBook } from "./unmodelled-witness.ts";
 export { asksEcho, echoedBodyOf, upstreamEchoOf } from "./upstream-echo.ts";
 export { upstreamRoutingBody } from "./upstream-routing.ts";
-export { mergeUserBody } from "./user-body.ts";
+export { customParameterIgnored, mergeUserBody } from "./user-body.ts";
 export type { MetadataTable } from "./vendor-metadata-witness.ts";
-export { fieldsReadBy, foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "./vendor-metadata-witness.ts";
+export { fieldsReadBy, foldUnnamedFields, METADATA_READER, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "./vendor-metadata-witness.ts";

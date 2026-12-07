@@ -3,6 +3,7 @@
 // never dropped in silence (D359).
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { OwnServerRefusalCause, Resolved } from "#contract";
 
 /** Why each cause drops the features, after the provider id. */
@@ -18,7 +19,7 @@ export function ownServerRefusals(connection: Pick<Resolved, "refusedOwnServerFe
     ? []
     : [
         {
-          code: "own_server_features_ignored",
+          code: WARNING_CODE.ownServerFeaturesIgnored,
           message: `${refused.features.join(", ")} ignored: ${CAUSE_WORDS[refused.cause](connection)}`,
           features: refused.features,
         },

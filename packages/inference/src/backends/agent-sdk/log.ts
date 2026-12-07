@@ -2,7 +2,19 @@
 // never prompt/RP/system-prompt content. Bound ONCE per backend (`createAgentSdkLog`) — no global logger.
 
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerLogger } from "#backends/http";
+import {
+  PROVIDER_COMPACTION_EVENT,
+  PROVIDER_DRIFT_EVENT,
+  PROVIDER_ERROR_EVENT,
+  PROVIDER_LEAK_EVENT,
+  PROVIDER_RATE_LIMIT_EVENT,
+  PROVIDER_REFUSAL_EVENT,
+  PROVIDER_RETRY_EVENT,
+  PROVIDER_SESSION_EVENT,
+  PROVIDER_TERMINAL_TOOLS_EVENT,
+  PROVIDER_TURN_EVENT,
+  providerLogger,
+} from "#backends/http";
 import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 
@@ -12,21 +24,21 @@ export function createAgentSdkLog(log: InferenceLog, providerId: ProviderId): Ag
   const base = providerLogger(log, WIRE, providerId);
   return {
     base,
-    turn: (entry) => base.emit("info", "provider.turn", { ...entry }),
-    session: (entry) => base.emit("debug", "provider.session", { ...entry }),
+    turn: (entry) => base.emit("info", PROVIDER_TURN_EVENT, { ...entry }),
+    session: (entry) => base.emit("debug", PROVIDER_SESSION_EVENT, { ...entry }),
     error: (err, extra) =>
-      base.emit("error", "provider.error", {
+      base.emit("error", PROVIDER_ERROR_EVENT, {
         ...err.toLog(),
         ...(extra?.stderrTail !== undefined ? { stderrTail: extra.stderrTail } : {}),
         ...(extra?.label !== undefined ? { label: extra.label } : {}),
       }),
-    rateLimit: (banRisk, fields) => base.emit(banRisk ? "warn" : "debug", "provider.rate_limit", fields),
-    retry: (fields) => base.emit("warn", "provider.retry", fields),
-    drift: (entry) => base.emit("warn", "provider.drift", { ...entry }),
-    refusal: (entry) => base.emit("warn", "provider.refusal", { ...entry }),
-    leak: (entry) => base.emit("error", "provider.leak", { ...entry }),
-    terminalTools: (entry) => base.emit(entry.mounted ? "debug" : "warn", "provider.terminal_tools", { ...entry }),
-    compaction: (fields) => base.emit("warn", "provider.compaction", fields),
+    rateLimit: (banRisk, fields) => base.emit(banRisk ? "warn" : "debug", PROVIDER_RATE_LIMIT_EVENT, fields),
+    retry: (fields) => base.emit("warn", PROVIDER_RETRY_EVENT, fields),
+    drift: (entry) => base.emit("warn", PROVIDER_DRIFT_EVENT, { ...entry }),
+    refusal: (entry) => base.emit("warn", PROVIDER_REFUSAL_EVENT, { ...entry }),
+    leak: (entry) => base.emit("error", PROVIDER_LEAK_EVENT, { ...entry }),
+    terminalTools: (entry) => base.emit(entry.mounted ? "debug" : "warn", PROVIDER_TERMINAL_TOOLS_EVENT, { ...entry }),
+    compaction: (fields) => base.emit("warn", PROVIDER_COMPACTION_EVENT, fields),
     info: (fields, message) => log.info({ wire: WIRE, providerId, ...fields }, message),
     warn: (fields, message) => log.warn({ wire: WIRE, providerId, ...fields }, message),
     debug: (fields, message) => log.debug({ wire: WIRE, providerId, ...fields }, message),

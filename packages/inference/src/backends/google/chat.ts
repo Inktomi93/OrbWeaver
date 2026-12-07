@@ -43,7 +43,7 @@ import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatR
 import { drainStream, filteredFinish } from "../language-model/stream.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
-import { googleOptions } from "./options.ts";
+import { GOOGLE_OPTION_KEY, GOOGLE_THINKING_KEY, GOOGLE_WIRE, googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleServiceTierOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -54,7 +54,7 @@ const STANDARD_TIER = "standard";
 /** The note a turn carries when a tier other than Standard served it: the tier the reply names, else the one the
  *  connection's `extras` asked for when the reply names none. `null` on a Standard turn. */
 function servedTierNote(raw: unknown, connection: GoogleChatRequest["connection"]): ResolvedWarning | null {
-  const asked = connection.extras?.["serviceTier"];
+  const asked = connection.extras?.[GOOGLE_OPTION_KEY.serviceTier];
   const tier = googleServiceTierOf(raw) ?? (typeof asked === "string" ? asked : null);
   if (tier === null || tier.toLowerCase() === STANDARD_TIER) {
     return null;
@@ -70,7 +70,7 @@ function servedTierNote(raw: unknown, connection: GoogleChatRequest["connection"
 /** One Gemini turn as compose plans it, beside the prompt layout its ask read. */
 interface GoogleTurnPlan {
   readonly plan: WirePlan;
-  readonly composed: ComposedTurn<"google-generative-ai"> | ComposeRefusal;
+  readonly composed: ComposedTurn<typeof GOOGLE_WIRE> | ComposeRefusal;
 }
 
 /** Compose a Gemini turn without sending it. The runner sends this plan, and the route selector composes the same
@@ -79,7 +79,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  const composed = composeTurn("google-generative-ai", connection, generation, {
+  const composed = composeTurn(GOOGLE_WIRE, connection, generation, {
     routeOffer: req.routeOffer,
     params: req.params,
     posture: req.posture,
@@ -115,7 +115,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[GOOGLE_WIRE][GOOGLE_WIRE]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
@@ -123,7 +123,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const nativeIdentity: { servedModel: string | null } = { servedModel: null };
   const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null } = { rateLimit: null, requestIds: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
-  const attempt = { book: witnessBook(), logprobs: logprobTap("google-generative-ai", knobs.logprobs) };
+  const attempt = { book: witnessBook(), logprobs: logprobTap(GOOGLE_WIRE, knobs.logprobs) };
   const options = googleOptions(req, composed, generation, warnings);
   const secrets = resolvedScrubSet(connection);
   const classify = (err: unknown): ProviderError =>
@@ -145,7 +145,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       };
       const onDelta = req.onDelta;
       attempt.book = witnessBook();
-      attempt.logprobs = logprobTap("google-generative-ai", knobs.logprobs);
+      attempt.logprobs = logprobTap(GOOGLE_WIRE, knobs.logprobs);
       const { book, logprobs } = attempt;
       try {
         const model = googleProviderFor({
@@ -202,10 +202,10 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   if (tierNote !== null) {
     warnings.push(tierNote);
   }
-  const thinking = options.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.["thinkingConfig"];
+  const thinking = options.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.[GOOGLE_OPTION_KEY.thinkingConfig];
   let appliedEffort: ChatResult["appliedEffort"] = null;
   if (isJsonObject(thinking)) {
-    appliedEffort = thinking["thinkingBudget"] === 0 ? "none" : effortWordOf(thinking["thinkingLevel"]);
+    appliedEffort = thinking[GOOGLE_THINKING_KEY.budget] === 0 ? "none" : effortWordOf(thinking[GOOGLE_THINKING_KEY.level]);
   }
   const refusal = googleRefusalOf(drain, connection.model, deps.now());
   foldWitnesses({

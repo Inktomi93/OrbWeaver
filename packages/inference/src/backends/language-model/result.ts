@@ -31,6 +31,7 @@ import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
+import { assertNever } from "#src/contract/errors.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
@@ -141,22 +142,25 @@ function detailSuffix(details: string | undefined): string {
  *  splits by whether the feature is a tool, and `compatibility`/`deprecated`/`other` are all "it ran, but
  *  not as spelled" — the class an operator fixes in OUR configuration. */
 function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
-  if (warning.type === "unsupported") {
-    const message = `the provider does not support "${warning.feature}" on this model: it was not sent${detailSuffix(warning.details)}`;
-    if (isToolFeature(warning.feature)) {
-      return { code: "sdk_unsupported_tool", message };
+  switch (warning.type) {
+    case "unsupported": {
+      const message = `the provider does not support "${warning.feature}" on this model: it was not sent${detailSuffix(warning.details)}`;
+      if (isToolFeature(warning.feature)) {
+        return { code: WARNING_CODE.sdkUnsupportedTool, message };
+      }
+      // A feature with no knob of ours rides as prose only; the receipt still names it in the message.
+      const knob = adjustedKnobOf(warning.feature);
+      return { code: WARNING_CODE.sdkUnsupportedSetting, ...(knob !== undefined ? { knob } : {}), message };
     }
-    // A feature with no knob of ours rides as prose only; the receipt still names it in the message.
-    const knob = adjustedKnobOf(warning.feature);
-    return { code: "sdk_unsupported_setting", ...(knob !== undefined ? { knob } : {}), message };
+    case "compatibility":
+      return { code: WARNING_CODE.sdkCompatibility, message: `the provider ran "${warning.feature}" in a compatibility mode${detailSuffix(warning.details)}` };
+    case "deprecated":
+      return { code: WARNING_CODE.sdkCompatibility, message: `the provider reports "${warning.setting}" as deprecated: ${warning.message}` };
+    case "other":
+      return { code: WARNING_CODE.sdkCompatibility, message: warning.message };
+    default:
+      return assertNever(warning, "resolvedWarningOf");
   }
-  if (warning.type === "compatibility") {
-    return { code: "sdk_compatibility", message: `the provider ran "${warning.feature}" in a compatibility mode${detailSuffix(warning.details)}` };
-  }
-  if (warning.type === "deprecated") {
-    return { code: "sdk_compatibility", message: `the provider reports "${warning.setting}" as deprecated: ${warning.message}` };
-  }
-  return { code: "sdk_compatibility", message: warning.message };
 }
 
 /** Every SDK warning the drain collected → our `ResolvedWarning`s. The caller folds these into the turn's
@@ -200,9 +204,9 @@ export function cutCallWarnings(drain: StreamDrain, chosen: ChosenAxes, label: s
 /** Which warning codes a `provider.sampling` receipt lists under `dropped` — the funnel's own drops PLUS the
  *  SDK's second gate. One home, both hosted wires. */
 const DROPPED_SAMPLING_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set<ResolvedWarning["code"]>([
-  "sampling_knob_dropped",
-  "verbosity_dropped",
-  "sdk_unsupported_setting",
+  WARNING_CODE.samplingKnobDropped,
+  WARNING_CODE.verbosityDropped,
+  WARNING_CODE.sdkUnsupportedSetting,
 ]);
 
 /** `log.sampling.applied` is a CLAIM about the wire, so it must survive the post-funnel strippers: a
@@ -213,7 +217,7 @@ const DROPPED_SAMPLING_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set<Res
 function appliedSampling(sampling: ResolvedSampling, warnings: readonly ResolvedWarning[]): Record<string, unknown> {
   const dropped = new Set<string>();
   for (const warning of warnings) {
-    if ((warning.code === "sdk_unsupported_setting" || warning.code === "sampling_knob_dropped") && warning.knob !== undefined) {
+    if ((warning.code === WARNING_CODE.sdkUnsupportedSetting || warning.code === WARNING_CODE.samplingKnobDropped) && warning.knob !== undefined) {
       dropped.add(warning.knob);
     }
   }

@@ -21,6 +21,7 @@ import type { ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent } from "#contract";
 import { ProviderError } from "#contract";
 import type { RetryOptions } from "#src/contract/http.ts";
+import { PROVIDER_RETRY_ABANDONED_EVENT, PROVIDER_RETRY_EVENT } from "./provider-log.ts";
 
 const NO_SPAN_EVENT: AddSpanEvent = () => undefined;
 
@@ -114,13 +115,13 @@ export async function runWithPreCommitRetry<T>(
       if (stream.committed || !mapped.retryable || exhausted) {
         // WHY the loop stopped is not recoverable from the thrown error: "a delta already streamed" and
         // "three attempts burned" surface as the same provider failure at the caller. The span carries it.
-        addSpanEvent("provider.retry.abandoned", { attempt, kind: mapped.kind, reason: abandonReason(stream.committed, mapped.retryable) });
+        addSpanEvent(PROVIDER_RETRY_ABANDONED_EVENT, { attempt, kind: mapped.kind, reason: abandonReason(stream.committed, mapped.retryable) });
         throw raw;
       }
       const delayMs = computeBackoffMs(attempt, mapped, opts);
       // The retries are INVISIBLE otherwise: a run that succeeds on attempt 3 reports a clean span that is
       // simply (backoff + 3 round-trips) slow, with nothing on the timeline naming the two 429s underneath.
-      addSpanEvent("provider.retry", { attempt, kind: mapped.kind, delayMs });
+      addSpanEvent(PROVIDER_RETRY_EVENT, { attempt, kind: mapped.kind, delayMs });
       opts.onRetry?.({ attempt, maxAttempts, delayMs, error: mapped });
       await abortableSleep(delayMs, opts.signal, opts.scheduleTimeout);
     }
