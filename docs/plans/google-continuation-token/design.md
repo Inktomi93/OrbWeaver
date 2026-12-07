@@ -229,7 +229,7 @@ the existing past-cap fact plus the existing call counter.
 | Inference, backend | `packages/inference/src/backends/google/chat.ts` | the leg loop, one attempt, one fold (`:68-134`) |
 | Inference, backend | `packages/inference/src/backends/google/options.ts` | the token and the per-leg cumulative budget (`:99-108`) |
 | Inference, backend | `packages/inference/src/backends/google/usage.ts` | `initialPromptTokenCount` beside the summed counts (`:28-49`) |
-| Inference, fold | `packages/inference/src/backends/v4/result.ts` | the drain fold; `toChatResult` still runs once (`:321-365`) |
+| Inference, fold | `packages/inference/src/backends/language-model/result.ts` | the drain fold; `toChatResult` still runs once (`:321-365`) |
 | Inference, provenance | `packages/inference/src/backends/wire/provider-metadata.ts` | the Google member's producer (`:131-143`) |
 | Server, persistence | `packages/server/src/domain/chat/persistence/queries.ts` | the one past-cap predicate, read side (`:222`, and the projection note at `:205-206`) |
 | Server, persistence | `packages/server/src/domain/chat/persistence/canon-write.ts` | the same predicate, commit side (`:936`) |
@@ -243,11 +243,11 @@ provider's budget counts up across requests and a same-cap retry would buy nothi
 count is a contracts constant rather than a settings knob, for the same reason the auto-continue rounds are
 bounded (`packages/contracts/src/settings/index.ts:395-397`): an unbounded leg loop is an unbounded bill.
 
-The fold is one helper in `backends/v4` over a list of drains: text, reasoning parts, text signatures,
+The fold is one helper in `backends/language-model` over a list of drains: text, reasoning parts, text signatures,
 images, tool calls and usage summed; `ttftMs` from the first leg; `durationApiMs` summed; `numTurns` = the
 leg count; `finish` and `providerMetadata` from the last leg. Running `toChatResult` once after it means
 there is exactly one finish part, so the synthesized-finish guard
-(`packages/inference/src/backends/v4/stream.ts:277-307`) sees one finish. Folding at the drain, never at
+(`packages/inference/src/backends/language-model/stream.ts:277-307`) sees one finish. Folding at the drain, never at
 `ChatResult`, is what keeps this from becoming a second copy of `toChatResult`'s economics fold.
 
 ### Usage, cost, and what the record says across legs
@@ -257,7 +257,7 @@ far as input (`addGoogleUsageMetadata`, `@ai-sdk/google` 4.0.102 `dist/index.js:
 billing truth and a lie about context occupancy, so the record carries both:
 
 - `tokensIn` stays the billing sum. `costOf` prices it once, with the summed `tokensOut`
-  (`packages/inference/src/backends/v4/result.ts:277-315`).
+  (`packages/inference/src/backends/language-model/result.ts:277-315`).
 - `initialPromptTokenCount` lands beside it as its own member of the Google usage slice — never a
   redefinition of `tokensIn`, and absent when the reply spanned one request.
 - `numTurns` = the leg count, which reaches the observation as `modelCalls`
@@ -323,7 +323,7 @@ is the defect to remove before adding the second provider.
 - `packages/inference/src/backends/google/chat.ts` — the leg loop, one attempt, one fold.
 - `packages/inference/src/backends/google/options.ts` — the token and the per-leg cumulative budget.
 - `packages/inference/src/backends/google/usage.ts` — `initialPromptTokenCount` beside the summed counts.
-- `packages/inference/src/backends/v4/result.ts` — the drain fold.
+- `packages/inference/src/backends/language-model/result.ts` — the drain fold.
 - `packages/inference/src/backends/wire/provider-metadata.ts` — the Google member's producer.
 - `packages/contracts/src/chat/messages.ts` — the Google sidecar member.
 - `packages/server/src/domain/chat/persistence/queries.ts` — the one past-cap predicate, read side.
@@ -382,7 +382,7 @@ so an SDK bump that moves `:2324` fails here rather than in production.
   member-visible fact; a member no member-facing read uses does not belong in it.
 - `packages/inference/src/backends/http/retry.ts:1-5` — the leg loop lives inside one attempt; a retry after
   a committed delta would replay text.
-- `packages/inference/src/backends/v4/stream.ts:277-307` — the synthesized-finish guard needs exactly one
+- `packages/inference/src/backends/language-model/stream.ts:277-307` — the synthesized-finish guard needs exactly one
   finish part, so the fold presents the last leg's and nothing else.
 - `packages/contracts/src/inference/finish-reasons.ts:1-10` — `length` stays the only cap word; no new
   normalized member for a continuation.
