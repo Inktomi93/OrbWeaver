@@ -103,7 +103,7 @@ test.for(CASES)(
 /** Google's live answer to a request naming a `cachedContents` id that does not exist: a 403 with no `ErrorInfo`. */
 const MISSING_CACHE_BODY = { error: { code: HTTP_STATUS.forbidden, message: "CachedContent not found (or permission denied)", status: "PERMISSION_DENIED" } };
 
-test("a Google 403 about a resource fails as a refusal and leaves the key alone, while the bad-key 400 still strikes it", async () => {
+test("a Google 403 about a resource fails as invalid and leaves the key alone, while the bad-key 400 still strikes it", async () => {
   const embedAnswered = async (body: unknown, status: number): Promise<{ readonly kind: string; readonly status: unknown; readonly struck: boolean }> => {
     await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(body, { status })) });
     const connection = await wireConnection(root, { task: "embed", providerId: GOOGLE, model: GOOGLE_MODEL, capability: EMBEDDING, key: RUNTIME_KEY });

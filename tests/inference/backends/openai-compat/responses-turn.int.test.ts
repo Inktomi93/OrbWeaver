@@ -19,7 +19,7 @@ import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers"
 import { z } from "zod";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
 import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
-import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task">;
 
@@ -80,6 +80,7 @@ interface Sent {
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: RecordedRequest["body"];
+  readonly connectionId: Resolved["connectionId"];
   readonly turn: ChatResult;
   readonly events: readonly ChatEvent[];
   /** The root ring's log lines at turn end — the `provider.*` receipts ride them at debug level. */
@@ -137,7 +138,15 @@ async function send(
   if (first === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  return { url: first.url, headers: first.headers, body: first.body, turn, events: turn.events, receipts: root.observability.logLines(1000) };
+  return {
+    url: first.url,
+    headers: first.headers,
+    body: first.body,
+    connectionId: connection.connectionId,
+    turn,
+    events: turn.events,
+    receipts: root.observability.logLines(1000),
+  };
 }
 
 test("system rows ride in place on this protocol — leading AND mid-conversation, as `system` role items", async () => {
@@ -157,7 +166,7 @@ test("a plain turn POSTs a stateless body to <base>/v1/responses and folds the t
   // The deepseek row's own base URL is fixed (an apiKey row may not name one), so this also pins that
   // `responsesModelFor` hangs `/responses` off the row's versioned root, not a re-derived path.
   expect(sent.url).toBe("https://api.deepseek.com/v1/responses");
-  expect(sent.headers["authorization"]).toBe("Bearer synthetic-runtime-fixture-key");
+  expect(sent.headers["authorization"]).toBe(`Bearer ${RUNTIME_KEY}`);
   expect(sent.body["model"]).toBe("deepseek-v4-pro");
   expect(sent.body["store"]).toBe(false);
   expect(sent.body["stream"]).toBe(true);
@@ -508,10 +517,9 @@ function lastReceipt(lines: readonly string[], event: string): JsonObject {
 }
 
 // The `emitTurnReceipts` lines are the operator's only view of what the funnel resolved and what the
-// wire actually sent — and they had no assertions from the day the pair was written. Pinned through the
-// root's own log ring (the `scheduler-log-level` precedent), the shared receipts can no longer drift a
-// field in silence. One hosted wire pins the canon; the cache line's two placer wires ride the same
-// function with caller-supplied counts.
+// wire actually sent. Pinned through the root's own log ring, so the shared receipts cannot drift a field in
+// silence. One hosted wire pins the canon; the cache line's two placer wires ride the same function with
+// caller-supplied counts.
 test("the turn's capability and sampling receipts reach the root log with the funnel's answers", async () => {
   const spoken = await send(
     { capability: generationCapability({ verbosity: ["low", "medium", "high"] }) },
@@ -645,7 +653,7 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
         openai: {
           itemId: "rs-1",
           encryptedContent: ENCRYPTED,
-          origin: { provider: OPENAI, wire: expect.any(String), api: "responses", connection: expect.any(String) },
+          origin: { provider: OPENAI, wire: "openai-compat", api: "responses", connection: asked.connectionId },
         },
       },
     },

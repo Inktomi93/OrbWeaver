@@ -53,7 +53,9 @@ test("a turn the reply says Flex served notes the Standard-rate cost with the ti
 });
 
 test("a turn whose extras ask for Flex notes it when the reply names no tier, and the reply's own tier wins when it does", async () => {
-  expect(await tierNotes(null, { serviceTier: "flex" })).toEqual([{ value: "flex", route: expect.anything() }]);
+  expect(await tierNotes(null, { serviceTier: "flex" })).toEqual([
+    { value: "flex", route: expect.objectContaining({ provider: "google", wire: "google-generative-ai" }) },
+  ]);
   // Priority asked but Standard served: the cost recorded is the cost charged, so nothing to note.
   expect(await tierNotes("standard", { serviceTier: "priority" })).toEqual([]);
   expect(await tierNotes(null)).toEqual([]);

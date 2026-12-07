@@ -1,8 +1,10 @@
+// @subject tests/support/node/sdk-physical-scenario.ts
+// The scenario joins a live child its own test left running and refuses with the leak error, so a suite that forgets to close its Query fails.
 import { once } from "node:events";
 import process from "node:process";
-import { expect, test } from "@orb/testkit/node";
-import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
+import { expect, test } from "./fixtures.ts";
+import { physicalSdkScenario } from "./sdk-physical-scenario.ts";
 
 test("a failed SDK fixture scope closes its owned live child but retains the leak refusal", async () => {
   await using edge = physicalSdkScenario({ hang: true });

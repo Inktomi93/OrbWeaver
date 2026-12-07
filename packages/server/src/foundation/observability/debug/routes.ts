@@ -26,7 +26,7 @@ import { timingSafeEqual } from "node:crypto";
 import process from "node:process";
 import type { DeploymentRenderPolicy } from "@orb/contracts/chat";
 import type { DebugErrorsResponse, RpgTracesResponse, WireCaptureScopeResponse, WireCapturesResponse } from "@orb/contracts/debug";
-import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, wireCaptureArmInputSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureArmInputSchema } from "@orb/contracts/debug";
 import { userIdSchema } from "@orb/contracts/identity";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
@@ -411,7 +411,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   // off" (apparatus absent — a run that is not a verdict) from "the recorder is on and nothing was sent"
   // (an honest zero), and `wire-tap captures` could only print a caveat and exit clean either way. It is the
   // REQUEST-SINK decision (compose, from the record), not a re-derivation — see `wireCaptureEnabled`.
-  app.get("/api/_debug/wire/captures", (c) => {
+  app.get(WIRE_CAPTURES_ROUTE, (c) => {
     // THE FILTER IS BUILT AS AN ANNOTATED LITERAL, NOT A CONDITIONAL SPREAD, AND THAT IS THE ENFORCER.
     // `?backend=` is the QUERY vocabulary (the axis a reader and `wire-tap --backend` both say); the ring's
     // field is `providerId`. A route that spreads `{ backend }` into `recentWireCaptures` gets no check, because

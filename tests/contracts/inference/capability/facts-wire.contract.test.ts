@@ -4,7 +4,7 @@
 // attempt. It refuses a leaf the block does not have, a missing or repeated leaf, an empty or twice-won leaf, a value
 // the leaf refuses, a member outside its closed set and a source no stage is.
 import type { Capability } from "@orb/contracts/inference";
-import { capabilityFactsSchema, EMBEDDING_FLOOR, FACT_SPECS, leavesUnder, RERANK_FLOOR } from "@orb/contracts/inference";
+import { capabilityFactsSchema, EMBEDDING_FLOOR, RERANK_FLOOR } from "@orb/contracts/inference";
 import { makeCapability, makeCapabilityFacts } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -28,18 +28,114 @@ function plusLeaf(leaf: WireLeaf): unknown {
   return { kind: facts.kind, leaves: [...facts.leaves, leaf] };
 }
 
+/** The leaves each block's walk is stated to carry, one label per leaf: its keys joined by a dot, and `#member` for a closed set's member. A leaf added to or dropped from a block edits this table. */
+const WALKED_LEAVES = {
+  generation: [
+    "reasoning.mode",
+    "reasoning.enabled",
+    "reasoning.effortLevels",
+    "reasoning.budgetRange",
+    "reasoning.displayModes",
+    "reasoning.mandatory",
+    "reasoning.offMode",
+    "reasoning.offOnlySamplers",
+    "reasoning.defaultEnabled",
+    "reasoning.defaultEffort",
+    "reasoning.replay",
+    "reasoning.prefixBound",
+    "reasoning.prefixEditSafe",
+    "reasoning.supportsMaxTokens",
+    "reasoning.inlineTags",
+    "reasoning.seedable",
+    "sampling",
+    "samplingDefaults",
+    "routeSamplingDefaults",
+    "maxStopSequences",
+    "maxToolDefinitions",
+    "verbosity",
+    "logprobs",
+    "fastMode",
+    "input#text",
+    "input#image",
+    "input#video",
+    "input#audio",
+    "input#file",
+    "tools",
+    "output.maxTokens",
+    "output.structured",
+    "output.structuredLimitsFrom",
+    "output.structuredLimits",
+    "output.modalities#text",
+    "output.modalities#image",
+    "output.modalities#video",
+    "output.modalities#audio",
+    "output.modalities#file",
+    "output.modalities#vector",
+    "image",
+    "context.window",
+    "context.maxInputTokens",
+    "context.sendsWindow",
+    "context.trained",
+    "contextCompression",
+    "turns.assistantPrefill",
+    "turns.midConversationSystem",
+    "turns.historySystemRows",
+    "turns.roleHandlingFloor",
+    "turns.explicitPromptCache",
+    "turns.promptCacheFormat",
+    "turns.providerImplicitPromptCache",
+    "turns.promptCacheRetentions",
+    "turns.promptCacheKey",
+    "turns.requestAutomaticPromptCache",
+    "turns.disablesImplicitPromptCache",
+    "turns.cacheRetentionRefresh",
+    "turns.cacheRetentionSeconds",
+    "turns.longCacheRetentionSeconds",
+    "turns.cacheMinTokens",
+    "turns.fixedCacheTtl",
+    "turns.cacheUpstream",
+    "turns.marksUnderCacheMinimum",
+    "turns.promptCacheDefaultEnabled",
+    "turns.cacheMarkersBillPayAsYouGo",
+    "turns.clearAt",
+  ],
+  embedding: [
+    "dims",
+    "mrl",
+    "maxInputTokens",
+    "maxBatchInputs",
+    "input",
+    "output",
+    "instructionAware",
+    "dtype",
+    "localTextEncoding",
+    "promptScaffold",
+    "retrievalTaskType",
+    "takesInputType",
+    "inputTypes",
+    "imageItem",
+  ],
+  rerank: ["maxInputTokens", "input", "instructionAware", "onnx"],
+} as const satisfies Record<Capability["kind"], readonly string[]>;
+
+function labelOf(leaf: { readonly keys: readonly string[]; readonly member?: string }): string {
+  return `${leaf.keys.join(".")}${leaf.member === undefined ? "" : `#${leaf.member}`}`;
+}
+
 const STATED = { source: "advertised", role: "tier", step: 0, outcome: "stated", won: true } as const;
 const WINDOW = { keys: ["context", "window"], outcome: "stated", value: 8192, attempts: [{ ...STATED, value: 8192 }] } as const;
 
-test.each(BLOCKS.map((capability) => ({ kind: capability.kind, capability })))("the $kind wire carries the walk's leaves one for one", ({ capability }) => {
-  const facts = makeCapabilityFacts(capability);
-  const walk = leavesUnder(FACT_SPECS[capability.kind]).map((leaf) => ({ keys: leaf.spec.keys, member: "member" in leaf ? leaf.member : undefined }));
-  expect(facts.leaves.map((leaf) => ({ keys: leaf.keys, member: "member" in leaf ? leaf.member : undefined }))).toEqual(walk);
-  expect(capabilityFactsSchema.safeParse(facts).success).toBe(true);
-  // A wire missing a leaf, or carrying none, is no record's facts.
-  expect(capabilityFactsSchema.safeParse({ kind: facts.kind, leaves: facts.leaves.slice(1) }).success).toBe(false);
-  expect(capabilityFactsSchema.safeParse({ kind: facts.kind, leaves: [] }).success).toBe(false);
-});
+test.each(BLOCKS.map((capability) => ({ kind: capability.kind, capability })))(
+  "the $kind wire carries the stated leaves one for one",
+  ({ kind, capability }) => {
+    const facts = makeCapabilityFacts(capability);
+    expect(facts.leaves.map(labelOf)).toEqual(WALKED_LEAVES[kind]);
+    expect(capabilityFactsSchema.safeParse(facts).success).toBe(true);
+    // A wire missing a leaf, or carrying none, is no record's facts.
+    expect(capabilityFactsSchema.safeParse({ kind: facts.kind, leaves: facts.leaves.slice(1) }).success).toBe(false);
+    expect(capabilityFactsSchema.safeParse({ kind: facts.kind, leaves: [] }).success).toBe(false);
+  },
+);
 
 test("a repeated leaf, a leaf with no attempt and a leaf won twice are refused", () => {
   // The control: the same fact in its own place is taken.

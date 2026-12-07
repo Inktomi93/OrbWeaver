@@ -52,6 +52,9 @@ export const wireCapturesResponseSchema = z.strictObject({
 });
 export type WireCapturesResponse = z.infer<typeof wireCapturesResponseSchema>;
 
+/** The route the wire-capture ring is read from. */
+export const WIRE_CAPTURES_ROUTE = "/api/_debug/wire/captures";
+
 /** The scoped capture's three routes: its armed state, and the two writes that arm and disarm it. */
 export const WIRE_CAPTURE_SCOPE_ROUTES = {
   state: "/api/_debug/wire/capture",

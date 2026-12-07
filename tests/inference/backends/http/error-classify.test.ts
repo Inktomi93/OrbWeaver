@@ -115,7 +115,7 @@ test("a malformed provider body is non-retryable whatever its text says", () => 
   expect({ kind: validation.kind, retryable: validation.retryable }).toEqual({ kind: "invalid", retryable: false });
 });
 
-test("the agent-sdk malformed-fields refusal is non-retryable, and its words quote no schema path", () => {
+test("the agent-sdk malformed-fields refusal is non-retryable and names the malformed message fields", () => {
   let held: unknown;
   try {
     assertSdkMessageRead({ type: "assistant", message: { content: "upstream timeout" } });
