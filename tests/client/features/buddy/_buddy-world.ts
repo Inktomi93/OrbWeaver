@@ -248,11 +248,14 @@ export async function denViewport(page: Page, width: number): Promise<void> {
 }
 
 /** Bring the familiar's pane into view: docked beside the content on a desktop, behind the detail toggle on a phone.
- *  The toggle offers to show the pane only while it is hidden, so a docked pane is left as it is. */
+ *  The toggle offers to show the pane only while it is hidden, so a docked pane is left as it is. The toggle draws a
+ *  beat after `mount()` resolves and a phone's open sheet hides it, so the case waits for it to exist and reads its name
+ *  rather than whether it is visible yet. */
 export async function showFamiliarPane(page: Page): Promise<void> {
-  const show = page.getByRole("button", { name: contextToggleLabel(true), exact: true });
-  if (await show.isVisible()) {
-    await show.click();
+  const toggle = (collapsed: boolean): Locator => page.getByRole("button", { name: contextToggleLabel(collapsed), exact: true, includeHidden: true });
+  await expect(toggle(true).or(toggle(false))).toBeAttached();
+  if ((await toggle(true).count()) > 0) {
+    await toggle(true).click();
   }
 }
 

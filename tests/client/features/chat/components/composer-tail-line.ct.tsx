@@ -75,12 +75,18 @@ async function ownedRoom(root: Root, owner: Caller, wait: boolean): Promise<Chat
   return chatId;
 }
 
+type RoomSocket = Awaited<ReturnType<typeof routeOrbSocket>> & {
+  /** Resolves once the socket listens on the room's bus. The socket opens only after the page attaches the room, so an
+   *  event emitted before this resolves is never carried. */
+  readonly listening: Promise<void>;
+};
+
 /** The room's reads under `viewer`. With `carries`, the room's socket carries the room's next event it accepts. */
 async function serveRoom(
   page: Page,
   root: Root,
   room: { readonly viewer: Caller; readonly chatId: ChatId; readonly carries?: (event: ChatBusEvent) => boolean },
-): Promise<Awaited<ReturnType<typeof routeOrbSocket>> | undefined> {
+): Promise<RoomSocket | undefined> {
   const { viewer, chatId, carries } = room;
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedShellState(page, { activeSection: "chats" });
@@ -92,7 +98,8 @@ async function serveRoom(
   if (carries === undefined) {
     return;
   }
-  return await routeOrbSocket(page, {
+  const listening = Promise.withResolvers<void>();
+  const socket = await routeOrbSocket(page, {
     awaitRooms: [{ channel: "chat", chatId }],
     frames: (signal) =>
       new Promise((resolve) => {
@@ -103,8 +110,10 @@ async function serveRoom(
           }
         });
         signal.addEventListener("abort", stop, { once: true });
+        listening.resolve();
       }),
   });
+  return { ...socket, listening: listening.promise };
 }
 
 test("a waiting room names who it waits on, says 'you' to that person, and moves to the reply door when they write", async ({ corpus, mount, page }) => {
@@ -153,6 +162,7 @@ test("a waiting room names who it waits on, says 'you' to that person, and moves
   await expect(line.getByRole("button", { name: REPLY_NOW_NAME, exact: true })).toBeVisible();
 
   // The member's line posts without a reply, so nobody is left to wait on and the line offers the reply instead.
+  await socket?.listening;
   await member.chat.commitMessage({ chatId, content: "I follow you in.", timeZone: UTC_TIME_ZONE });
   await socket?.served();
   await expect(line).toHaveAttribute("data-state", "unanswered");
@@ -190,6 +200,7 @@ test("the waiting line stops naming a member the host removes, and stands down o
   await expect(line).toContainText(waitingForLabel([WAITING_VIEWER_WORD, memberName]));
 
   // Nobody has written, so the kick starts no reply: the line moves only because the roster it reads changed.
+  await socket?.listening;
   await owner.invites.kick({ chatId, userId: memberId });
   await socket?.served();
   await expect(line).toHaveCount(0);
