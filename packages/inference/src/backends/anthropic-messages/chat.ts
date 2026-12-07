@@ -215,7 +215,7 @@ interface Attempt {
   readonly fields: ReturnType<WitnessBook["report"]>;
 }
 
-/** The route a witness names: provider and api. */
+// One attempt: the stream drained through the reply screen, each attempt with its own witness books.
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
   const onDelta = req.onDelta;

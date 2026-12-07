@@ -133,9 +133,12 @@ export function thoughtSignatureOf(part: { readonly providerOptions?: SharedV4Pr
   return typeof signature === "string" ? signature : undefined;
 }
 
+/** A file part as {@link mediaPart} builds it: bytes or a URL, never a provider reference or inline text. */
+type OutboundFilePart = LanguageModelV4FilePart & { readonly data: Extract<LanguageModelV4FilePart["data"], { type: "data" | "url" }> };
+
 /** A resolved URL or data URI as a file part. A data URL is split so the converter labels it with ITS mime (the SDK
  *  re-encodes `data` parts with the resolved media type); an http(s) URL rides as a `url` part labelled by kind. */
-export function mediaPart(media: OutboundMedia, thoughtSignature?: string | undefined): LanguageModelV4FilePart {
+export function mediaPart(media: OutboundMedia, thoughtSignature?: string | undefined): OutboundFilePart {
   const match = DATA_URL_RE.exec(media.url);
   if (match?.groups !== undefined) {
     return {

@@ -51,12 +51,9 @@ async function imageParts(image: ImageInput, deps: GoogleBackendDeps): Promise<E
     }
     return [{ fileData: { fileUri: file.data.url.toString(), mimeType } }];
   }
-  if (file.data.type === "data") {
-    return [
-      { inlineData: { mimeType: file.mediaType, data: typeof file.data.data === "string" ? file.data.data : Buffer.from(file.data.data).toString(BASE64) } },
-    ];
-  }
-  throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires image bytes or a URL" });
+  return [
+    { inlineData: { mimeType: file.mediaType, data: typeof file.data.data === "string" ? file.data.data : Buffer.from(file.data.data).toString(BASE64) } },
+  ];
 }
 
 interface KeptInput {
