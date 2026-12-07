@@ -40,7 +40,7 @@ import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
-import { witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
+import { foldUnnamedFields, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
@@ -469,18 +469,9 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
     log: args.log,
     logged: args.logged,
   });
-  // A bag field arrives with the finish and never carries the answer, so it is warned and never refuses the turn.
   const fields = witnessBook();
   witnessUnnamedFields(fields, args.metadataFields, drained.providerMetadata?.[args.providerMetadataKey]);
-  foldWitnesses({
-    report: fields.report(),
-    answered: true,
-    label: args.label,
-    route: args.route,
-    warnings: args.warnings,
-    log: args.log,
-    logged: args.logged,
-  });
+  foldUnnamedFields(fields.report(), { label: args.label, route: args.route, warnings: args.warnings, log: args.log, logged: args.logged });
   const fingerprinted = withFingerprint(drained, tap?.fingerprint?.(), args.providerMetadataKey);
   return refusal === null ? { drain: fingerprinted, events: [] } : { drain: filteredFinish(fingerprinted), events: [refusal] };
 }

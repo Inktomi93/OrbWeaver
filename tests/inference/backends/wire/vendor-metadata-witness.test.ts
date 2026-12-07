@@ -1,21 +1,25 @@
 // @subject packages/inference/src/backends/wire/vendor-metadata-witness.ts
 // @subject packages/inference/src/backends/openai-compat/raw-tap.ts
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/anthropic-messages/chat.ts
 // A field a vendor SDK files in its provider-metadata bag that the verdict table names nothing for is said on the turn as
 // an unmodelled-field warning, and it never refuses the turn. Entry: each openai-compat transport's fold (`foldTap` over
-// the table `transportFactsOf` gives the transport) on a drained stream, and the reasoning-part metadata the drain hands
-// the Messages wire. The bag is scripted at the SDK's stream-part level: a vendor's bytes cannot spell a field the
-// installed SDK does not file, so an SDK upgrade is the only real source. Red: the fold or the drain ignoring the table.
+// the table `transportFactsOf` gives the transport) on a drained stream, the Messages wire's own reasoning-part callback
+// (`reasoningFieldsWitness`) on the drain, and the shared fold both wires end in (`foldUnnamedFields`). The bag is
+// scripted at the SDK's stream-part level: `@ai-sdk/anthropic@4.0.115` builds each reasoning part's bag as a literal of
+// `signature` or `redactedData` alone (dist `index.js`, every `providerMetadata: { anthropic: { ... } }` on a reasoning
+// part), so no vendor byte can add a field there and `runAnthropicChatTurn` cannot be driven to one; an SDK upgrade is the
+// only source. Red: the fold or the drain ignoring the table, or the fold refusing an unanswered turn.
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
 import { DIALECTS, WARNING_CODE } from "@orb/contracts/inference";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { reasoningFieldsWitness } from "#inference/backends/anthropic-messages/chat.ts";
 import { providerLogger } from "#inference/backends/http/provider-log.ts";
 import { sdkKeyOf, transportFactsOf } from "#inference/backends/openai-compat/model.ts";
 import { foldTap } from "#inference/backends/openai-compat/raw-tap.ts";
 import { drainStream } from "#inference/backends/v4/stream.ts";
 import { createWitnessLog, witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
-import { VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "#inference/backends/wire/vendor-metadata-witness.ts";
+import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "#inference/backends/wire/vendor-metadata-witness.ts";
 import type { InferenceLog } from "#inference/contract/runtime.ts";
 import { PROVIDER_OPTIONS_KEY } from "#inference/contract/wire-vocabulary.ts";
 
@@ -96,12 +100,23 @@ test("a reasoning part's Messages metadata field the reasoning table names nothi
       { type: "reasoning-end", id: "r1" },
       FINISH,
     ]),
-    {
-      label: "fixture",
-      onReasoningMetadata: (metadata) => {
-        witnessUnnamedFields(book, VENDOR_METADATA_WITNESS.anthropicReasoning, metadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
-      },
-    },
+    { label: "fixture", onReasoningMetadata: reasoningFieldsWitness(book) },
   );
   expect(book.report().things).toEqual([{ kind: "provider metadata field", name: FUTURE_FIELD }]);
+});
+
+test("a witnessed bag field on a turn that gave the user nothing is warned, and never refuses the turn", () => {
+  const book = witnessBook();
+  witnessUnnamedFields(book, VENDOR_METADATA_WITNESS.anthropicReasoning, { signature: "sig", [FUTURE_FIELD]: "x" });
+  const warnings: ResolvedWarning[] = [];
+  const fold = (): void =>
+    foldUnnamedFields(book.report(), {
+      label: "fixture",
+      route: ROUTE,
+      warnings,
+      log: providerLogger(SILENT_LOG, "anthropic-messages", PROVIDER),
+      logged: createWitnessLog(),
+    });
+  expect(fold).not.toThrow();
+  expect(warnings).toMatchObject([{ code: WARNING_CODE.unmodelledWireField, key: FUTURE_FIELD, route: ROUTE }]);
 });

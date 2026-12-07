@@ -13,6 +13,7 @@ import { ALERTS_REGION_NAME, createShellAmbientReads, routeTrpc, serveCorpusProc
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import { connectionRolePickerName } from "#client/components/shared-control-names.ts";
+import { BUDDY_DISABLED_REFUSAL, BUDDY_NOT_HATCHED_REFUSAL, BUDDY_OFF_REFUSAL } from "#client/lib/connection-refusal-words.ts";
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory";
@@ -27,6 +28,12 @@ const REFUSALS = [
   CONNECTION_OP_CODES.buddyOff,
 ] as const;
 const UNCODED = "uncoded";
+// The familiar's refusals name no role or connection, so each is its own sentence: stated per code, a swap of two fails.
+const FAMILIAR_SAYS: ReadonlyMap<string, string> = new Map([
+  [CONNECTION_OP_CODES.buddyNotHatched, BUDDY_NOT_HATCHED_REFUSAL],
+  [CONNECTION_OP_CODES.buddyDisabled, BUDDY_DISABLED_REFUSAL],
+  [CONNECTION_OP_CODES.buddyOff, BUDDY_OFF_REFUSAL],
+]);
 
 for (const reason of [...REFUSALS, UNCODED] as const) {
   test(`a ${reason} failure of a role pick is said on the role's row`, async ({ corpus, mount, page }) => {
@@ -77,7 +84,7 @@ for (const reason of [...REFUSALS, UNCODED] as const) {
     const said =
       reason === UNCODED
         ? `Couldn't change ${role.label}. Try again.`
-        : connectionBindingRefusalOf({ data: { code: "BAD_REQUEST", reason } }, role.label, added.label);
+        : (FAMILIAR_SAYS.get(reason) ?? connectionBindingRefusalOf({ data: { code: "BAD_REQUEST", reason } }, role.label, added.label));
     if (said === null) {
       throw new Error(`${reason} is a binding refusal, so the role slot reads it`);
     }

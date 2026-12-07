@@ -15,6 +15,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME, MODEL_FIELD_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import { DECLARED_ROUTE_REFUSAL_REASON, DECLARED_ROUTE_REFUSAL_STEP } from "#client/lib/connection-refusal-words.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -47,6 +48,11 @@ const WRITE_REFUSALS = [
   CONNECTION_OP_CODES.declaredRouteIncoherent,
   CONNECTION_OP_CODES.notFound,
 ] as const;
+
+// The line a code is said in when its words live in the zero-import module, by code.
+const STATED_LINES: ReadonlyMap<string, readonly string[]> = new Map([
+  [CONNECTION_OP_CODES.declaredRouteIncoherent, [`${DECLARED_ROUTE_REFUSAL_REASON}. ${DECLARED_ROUTE_REFUSAL_STEP}`]],
+]);
 
 // The editor's three refusal-bearing fields, by the label each wears.
 const EDITOR_FIELDS = { label: CONNECTION_NAME_FIELD_NAME, baseUrl: CONNECTION_SERVER_URL_FIELD_NAME, model: MODEL_FIELD_NAME } as const;
@@ -106,6 +112,11 @@ for (const reason of WRITE_REFUSALS) {
       route: aboveTiers,
     }[refusal.target];
     await expect(holder.getByText(line, { exact: true })).toBeVisible();
+    // A line that names no draft is stated from its zero-import words, so a reader that says another code's line, or its
+    // reason and step swapped, fails here and not only in the reader's own output.
+    for (const stated of STATED_LINES.get(reason) ?? []) {
+      await expect(aboveTiers.getByText(stated, { exact: true })).toBeVisible();
+    }
     // On its own field and no other: the three fields each say it, or none does.
     for (const [target, name] of Object.entries(EDITOR_FIELDS)) {
       await expect(fieldRoot(page, name).getByText(line, { exact: true })).toHaveCount(target === refusal.target ? 1 : 0);

@@ -510,6 +510,17 @@ const KEY_ONLY_TREE = {
     'export const HANDLING: Handling = { role: "forwarded", content: "read" };',
     'const WHOLE = ["first", "second"] as const;',
     "export type Whole = typeof WHOLE;",
+    // A mapped type that hands its keys on as values keeps its tuple a vocabulary: `keyof` its alias, its key parameter
+    // in its value slot, and `keyof` the mapped type inline.
+    'const ASKED = ["near", "far"] as const;',
+    "type Asked = (typeof ASKED)[number];",
+    "export type Reach = { readonly [K in Asked]: number };",
+    "export const reachOf = (reach: Reach, key: keyof Reach): number => reach[key];",
+    'const EVENTS = ["open", "close"] as const;',
+    "type EventName = (typeof EVENTS)[number];",
+    "export type Handlers = { readonly [K in EventName]: (name: K) => string };",
+    'const SIDES = ["left", "right"] as const;',
+    "export type Side = keyof { readonly [K in (typeof SIDES)[number]]: true };",
   ].join("\n"),
 };
 
@@ -519,10 +530,16 @@ test("the unions scan lists a tuple only a product mapped type's key set names a
   const report = await scanUnions(plantedTree, KEY_ONLY_TREE);
   expect(report.keyLists).toEqual(["packages/a/src/features.ts:FEATURES", "packages/a/src/features.ts:LIMITS"]);
   expect(report.unwired.map(({ kind, home, member }) => `${kind} ${home}.${member}`).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    "unbuilt ASKED.far",
+    "unbuilt ASKED.near",
     "unbuilt DELTAS.content",
     "unbuilt DELTAS.role",
+    "unbuilt EVENTS.close",
+    "unbuilt EVENTS.open",
     "unbuilt MODES.fast",
     "unbuilt MODES.slow",
+    "unbuilt SIDES.left",
+    "unbuilt SIDES.right",
     "unbuilt WHOLE.first",
     "unbuilt WHOLE.second",
   ]);

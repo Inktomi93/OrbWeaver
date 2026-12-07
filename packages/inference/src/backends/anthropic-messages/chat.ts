@@ -26,7 +26,7 @@ import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-b
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
+import type { DrainCallbacks, StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -60,7 +60,7 @@ import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
-import { VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
+import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";
@@ -215,6 +215,14 @@ interface Attempt {
   readonly fields: ReturnType<WitnessBook["report"]>;
 }
 
+/** The drain callback that witnesses each reasoning part's Messages metadata field the reasoning table names no verdict
+ *  for into `book`. */
+export function reasoningFieldsWitness(book: WitnessBook): NonNullable<DrainCallbacks["onReasoningMetadata"]> {
+  return (metadata) => {
+    witnessUnnamedFields(book, VENDOR_METADATA_WITNESS.anthropicReasoning, metadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
+  };
+}
+
 // One attempt: the stream drained through the reply screen, each attempt with its own witness books.
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
@@ -249,9 +257,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
         commit();
         onDelta?.({ kind: "reasoning", text });
       },
-      onReasoningMetadata: (metadata): void => {
-        witnessUnnamedFields(fields, VENDOR_METADATA_WITNESS.anthropicReasoning, metadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
-      },
+      onReasoningMetadata: reasoningFieldsWitness(fields),
     });
     return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
@@ -433,8 +439,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     log,
     logged: deps.loggedWitnesses,
   });
-  // A reasoning part's metadata field never carries the answer, so it is warned and never refuses the turn.
-  foldWitnesses({ report: fields, answered: true, label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
+  foldUnnamedFields(fields, { label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,

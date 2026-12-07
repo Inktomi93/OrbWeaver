@@ -10,6 +10,7 @@ import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { OpenaiResponsesProviderMetadata, OpenaiResponsesReasoningProviderMetadata } from "@ai-sdk/openai";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
 import type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
+import { foldWitnesses } from "./unmodelled-witness.ts";
 
 const METADATA_FIELD: WitnessKind = "provider metadata field";
 
@@ -114,6 +115,14 @@ export type MetadataTable = Readonly<Record<string, MetadataVerdict>>;
 /** The fields of one vendor table the named reader takes, in table order. */
 export function fieldsReadBy(table: MetadataTable, reader: string): readonly string[] {
   return Object.entries(table).flatMap(([field, verdict]) => (verdict.startsWith(`${READ_PREFIX}${reader}`) ? [field] : []));
+}
+
+type FoldArgs = Parameters<typeof foldWitnesses>[0];
+
+/** Each unnamed bag field as its warning, logged once per route and name. A bag field never carries the answer, so it
+ *  never refuses the turn, whatever else the turn held. */
+export function foldUnnamedFields(report: FoldArgs["report"], args: Omit<FoldArgs, "report" | "answered">): void {
+  foldWitnesses({ ...args, report, answered: true });
 }
 
 /** Witness each field of a vendor's bag that its table gives no verdict: an SDK upgrade or a server that files a new
