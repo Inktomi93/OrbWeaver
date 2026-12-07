@@ -169,6 +169,131 @@ export const declaredRouteSchema = z
   .strip();
 export type DeclaredRoute = z.infer<typeof declaredRouteSchema>;
 
+/** A body key as one top-level request field: a name, never a path. The preset stores a value under it, and the form
+ *  addresses the value by it, so a dot or a bracket would read as a path. */
+const DECLARED_PARAM_KEY_PATTERN = /^[A-Za-z_][\w-]*$/;
+const MAX_DECLARED_PARAMS = 32;
+const MAX_PARAM_KEY_LENGTH = 64;
+const MAX_PARAM_LABEL_LENGTH = 80;
+
+const declaredParamBase = {
+  key: z.string().trim().min(1).max(MAX_PARAM_KEY_LENGTH).regex(DECLARED_PARAM_KEY_PATTERN, { error: "a body key is one name: letters, digits, `_` and `-`" }),
+  label: z.string().trim().min(1).max(MAX_PARAM_LABEL_LENGTH),
+};
+
+const selectOptionSchema = z.object({ value: z.union([z.string().min(1), z.number()]), label: z.string().trim().min(1).optional() }).strip();
+
+/** A bound pair is ordered, and a default sits inside whichever bounds it states. */
+function boundsIssue(param: { readonly min?: number | undefined; readonly max?: number | undefined; readonly default: number }): string | undefined {
+  const { min, max, default: value } = param;
+  if (min !== undefined && max !== undefined && min >= max) {
+    return "the minimum is not below the maximum";
+  }
+  if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
+    return "the default is outside the range";
+  }
+  return undefined;
+}
+
+function refineBounds(param: { readonly min?: number | undefined; readonly max?: number | undefined; readonly default: number }, ctx: z.RefinementCtx): void {
+  const message = boundsIssue(param);
+  if (message !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["default"], message });
+  }
+}
+
+/** A parameter a server takes that this app's vocabulary does not model: the label the preset shows, the body key it is
+ *  sent under, the control its value type draws and the default a preset that states nothing sends. The connection
+ *  describes the server; the preset keeps the value. */
+export const declaredParamSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      ...declaredParamBase,
+      type: z.literal("number"),
+      min: z.number().optional(),
+      max: z.number().optional(),
+      step: z.number().positive().optional(),
+      default: z.number(),
+    })
+    .strip()
+    .superRefine(refineBounds),
+  z
+    .object({
+      ...declaredParamBase,
+      type: z.literal("slider"),
+      min: z.number(),
+      max: z.number(),
+      step: z.number().positive().optional(),
+      default: z.number(),
+    })
+    .strip()
+    .superRefine(refineBounds),
+  z.object({ ...declaredParamBase, type: z.literal("toggle"), default: z.boolean() }).strip(),
+  z
+    .object({ ...declaredParamBase, type: z.literal("select"), options: z.array(selectOptionSchema).min(1), default: z.union([z.string().min(1), z.number()]) })
+    .strip()
+    .superRefine((param, ctx) => {
+      if (!param.options.some((option) => option.value === param.default)) {
+        ctx.addIssue({ code: "custom", path: ["default"], message: "the default is not one of the options" });
+      }
+    }),
+  z.object({ ...declaredParamBase, type: z.literal("text"), default: z.string() }).strip(),
+]);
+export type DeclaredParam = z.infer<typeof declaredParamSchema>;
+
+/** The controls a declared parameter draws, one per value type. */
+export type DeclaredParamType = DeclaredParam["type"];
+
+/** Every control type, in the order the schema lists them, so a new variant is a new member here. */
+export const DECLARED_PARAM_TYPES: readonly DeclaredParamType[] = declaredParamSchema.options.map((option) => option.shape.type.value);
+
+/** The key two parameters are the same field under: the request reads a server's fields as written, but a user reads
+ *  `min-p`, `min_p` and `MinP` as one name, so the list holds only one of them. */
+export function declaredParamKeyName(key: string): string {
+  return key.toLowerCase().replaceAll(/[-_]/g, "");
+}
+
+/** A connection's declared parameters, each under a body key no other of them reads as its own. */
+export const declaredParamsSchema = z
+  .array(declaredParamSchema)
+  .max(MAX_DECLARED_PARAMS)
+  .superRefine((params, ctx) => {
+    const seen = new Set<string>();
+    params.forEach((param, index) => {
+      const name = declaredParamKeyName(param.key);
+      if (seen.has(name)) {
+        ctx.addIssue({ code: "custom", path: [index, "key"], message: `"${param.key}" is declared twice` });
+      }
+      seen.add(name);
+    });
+  });
+
+/** What a preset stores for a declared parameter: the value its control holds. */
+export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string()]);
+export type DeclaredParamValue = z.infer<typeof declaredParamValueSchema>;
+
+/** A preset's stored values, by body key. Keys no declared parameter of the Chat connection names are never sent. */
+export const declaredParamValuesSchema = z.record(z.string().min(1), declaredParamValueSchema);
+
+/** The value a turn sends for `param`: the stored one when it fits the control (a number clamped into the range, a select
+ *  value that is still an option), else the default. A value stored under another connection's parameter of the same key
+ *  and a different type never reaches the wire. */
+export function declaredParamValueOf(param: DeclaredParam, stored: DeclaredParamValue | undefined): DeclaredParamValue {
+  switch (param.type) {
+    case "number":
+    case "slider":
+      return typeof stored === "number" ? Math.min(param.max ?? stored, Math.max(param.min ?? stored, stored)) : param.default;
+    case "toggle":
+      return typeof stored === "boolean" ? stored : param.default;
+    case "select":
+      return stored !== undefined && param.options.some((option) => option.value === stored) ? stored : param.default;
+    case "text":
+      return typeof stored === "string" ? stored : param.default;
+    default:
+      return param satisfies never;
+  }
+}
+
 /** A protocol a connection may state its own server answers: the wire that speaks it, the transport package on that wire,
  *  and the model list and diagnostics of a server that answers it first. `null`: the api is no protocol a user's server is declared
  *  to answer (a vendor SDK, a vendor's own API), so a connection's own route on it is refused. */
@@ -267,6 +392,9 @@ export const declaredCapabilitySchema = declaredCapabilityPatchSchema
     /** The built-in endpoint row the user says runs behind the URL: its features and routes are borrowed, and the
      *  choice outranks what detection names. */
     serverType: providerIdSchema.optional(),
+    /** The parameters this server takes beyond the vocabulary the app models: the preset draws one control for each and
+     *  stores its value, and a turn on the connection sends it as a body field. A JSON column key, so no DDL. */
+    params: declaredParamsSchema.optional(),
   })
   .strip();
 export type DeclaredCapability = z.infer<typeof declaredCapabilitySchema>;

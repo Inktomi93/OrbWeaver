@@ -25,6 +25,8 @@ import {
   samplerOrderSchema,
   VERBOSITY_LEVELS,
 } from "../inference/capability/generation.ts";
+import type { DeclaredParam } from "../inference/capability/override.ts";
+import { declaredParamSchema } from "../inference/capability/override.ts";
 import type { AxesCarriage } from "../inference/compose-axes.ts";
 import { axesCarriageSchema } from "../inference/compose-axes.ts";
 import type { ResolvedWarning } from "../inference/warnings.ts";
@@ -60,6 +62,9 @@ export interface PresetCarriage {
   /** What a turn on the addressed route would warn about, such as a dropped sampler or an effort whose thinking can fill
    *  the reply cap. The cache policy's warnings ride `EffectivePreset.cacheWarnings` instead. */
   readonly warnings: readonly ResolvedWarning[];
+  /** The parameters the connection declares: its own controls beside the modelled ones, drawn for the preset only while
+   *  that connection is the one read. Absent ⇒ none. */
+  readonly serverParams?: readonly DeclaredParam[] | undefined;
 }
 
 const PLAIN: ControlOffer = { kind: "plain" };
@@ -207,4 +212,5 @@ export const presetCarriageSchema: z.ZodType<PresetCarriage> = z.strictObject({
   axes: axesCarriageSchema,
   controls: z.strictObject(byCapabilityKnob(() => controlCarriageSchema)),
   warnings: z.array(emittedWarningSchema).readonly(),
+  serverParams: z.array(declaredParamSchema).readonly().optional(),
 });

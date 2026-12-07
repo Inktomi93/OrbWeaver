@@ -445,3 +445,11 @@ export function presetDeleteScriptsLead(count: number): string {
 export function resolvedForLabel(model: string): string {
   return `resolved for ${modelDisplayName(model)}`;
 }
+
+/** The deck cluster of the Chat connection's own parameters. */
+export const PRESET_SERVER_PARAMS_LABEL = "This server";
+
+/** The line under a server parameter: the body field it is sent as, and whether the connection's default is what goes out. */
+export function presetServerParamGloss(bodyKey: string, usesDefault: boolean): string {
+  return usesDefault ? `Sent as ${bodyKey}: the connection's default.` : `Sent as ${bodyKey}.`;
+}

@@ -17,6 +17,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
+import { withServerParamsOf } from "../plan/server-params.ts";
 import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import type { DocumentUploads } from "./document-upload.ts";
@@ -170,8 +171,8 @@ export function createProviderExecutor(args: {
       // callers that build a `ChatRequest`, and a caller that assembles its own would otherwise skip the route
       // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function. The
       // history's attachments are fitted to the route chosen, which can take less than the leading route the caller
-      // admitted them for.
-      const req = fitAttachmentsToRoute(routedChatRequest(asked));
+      // admitted them for. The connection's declared parameters join its extras first, so whichever route is chosen carries them.
+      const req = fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked)));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;

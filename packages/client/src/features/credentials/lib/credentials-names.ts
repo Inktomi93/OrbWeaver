@@ -497,3 +497,35 @@ export function protocolPathLabel(api: DeclarableApi): string {
 export function protocolSwitchLabel(api: DeclarableApi): string {
   return CHAT_API_LABELS[api];
 }
+
+/** The editor section for the parameters a connection's server takes beyond the knobs the preset models. */
+export const SERVER_PARAMS_SECTION_NAME = "Server parameters";
+
+/** What the section says about itself. */
+export const SERVER_PARAMS_SECTION_GLOSS =
+  "Fields this server takes that the preset has no control for. Each one gets a control in the preset while this connection is the Chat connection, and goes out in the request body under its key.";
+
+/** The button that opens the preset's Params view, where a refused key's control already is. */
+export const SERVER_PARAMS_OPEN_PARAMS_NAME = "Open Params";
+
+/** What the editor says for a body key that is a spelling of a knob the preset already draws. */
+export function serverParamKnobRefusal(key: string, knobLabel: string): string {
+  return `"${key}" is the ${knobLabel} control the preset already has. Set it in the preset's Params, not as a server parameter.`;
+}
+
+/** The labels of the server-parameter form's fields. */
+export const SERVER_PARAM_FIELD_NAMES = {
+  label: "Label",
+  key: "Body key",
+  type: "Control",
+  min: "Minimum",
+  max: "Maximum",
+  step: "Step",
+  options: "Choices",
+  default: "Default",
+} as const;
+
+/** What the editor says for a body key the app owns. */
+export function serverParamOwnedRefusal(key: string): string {
+  return `"${key}" is a request field the app owns, so a parameter cannot set it.`;
+}

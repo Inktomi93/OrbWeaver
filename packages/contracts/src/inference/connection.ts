@@ -136,6 +136,8 @@ export const CONNECTION_OP_CODES = {
   apiIncoherent: "connection_api_incoherent",
   /** A declared route entry names a route the provider row lacks, or states a route a second time. */
   declaredRouteIncoherent: "connection_declared_route_incoherent",
+  /** A declared server parameter is a spelling of a knob the preset already draws, or a field the wire owns. */
+  declaredParamRefused: "connection_declared_param_refused",
   /** An `auth: endpoint` provider needs a `baseUrl`; a hosted provider must not carry one. */
   baseUrlShape: "connection_base_url_shape",
   /** The `baseUrl` did not parse as an http(s) URL. */

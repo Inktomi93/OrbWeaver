@@ -12,6 +12,7 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   ChatApi,
   ConnectionTransportDoc,
+  DeclaredParam,
   Dialect,
   GenerationCapability,
   GenerationRead,
@@ -78,6 +79,9 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  belt-owned one merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
+  /** The parameters the connection declares for its server, the same on every route. A turn sends each as a body field
+   *  under its preset's value (`plan/server-params.ts`). Absent ⇒ none. */
+  readonly serverParams?: readonly DeclaredParam[] | undefined;
   readonly allowBackground: boolean;
   /** The connection's prompt-cache settings, folded once at resolve: the row's own, or `SHIPPED_PROMPT_CACHE`
    *  when it stored none. Read only by a runner that places explicit cache markers (`backends/wire/cache-control.ts`). */
