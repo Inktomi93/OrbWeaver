@@ -12,6 +12,7 @@
 // alone cannot see a replaced secret: a replace rotates the key before it invalidates, so a warm that read the old
 // secret can start after the invalidate.
 
+import { parseJsonText } from "@orb/kit/json";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { z } from "zod";
 import { scrubbedReason } from "../backends/wire/model-listing.ts";
@@ -53,14 +54,14 @@ export function createMirror<T, Missing = unknown>(args: {
     }
   };
 
-  /** The persisted snapshot as the next warm would accept it: parseable, readable through the schema and inside the
+  /** The persisted snapshot as the next warm would accept it: parseable (text that is not JSON is no snapshot), readable through the schema and inside the
    *  ceiling. `bytes` is the value as stored, so a fetch compares against what is on disk and not against a re-parse. */
   const storedSnapshot = async (): Promise<{ readonly fetchedAt: number; readonly bytes: string; readonly value: T } | null> => {
     const raw = await deps.snapshotStore.read(key);
     if (raw === null) {
       return null;
     }
-    const parsed = snapshotSchema.safeParse(JSON.parse(raw));
+    const parsed = snapshotSchema.safeParse(parseJsonText(raw));
     if (!parsed.success) {
       return null;
     }

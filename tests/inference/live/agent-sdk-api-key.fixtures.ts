@@ -2,22 +2,18 @@
 // and one chat turn on the runtime's cheapest Claude model. The shipped and the rebuilt package each run it under their own
 // root and request builder. It skips naming the key it looked for when none is set, and skips as "key unusable" when the
 // runtime rejects the key, so a dead key never reads as a product failure. It spends a fraction of a cent.
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import type { ProviderErrorKind, toChatRequest } from "@orb/inference";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
-import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
+import { ownedTempDir, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { keyFromNames, keyNamesOf, noKeyReason } from "./live-key.fixtures.ts";
 
-// The operator's Anthropic key, read through the one reader that never prints a value.
-const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.anthropic;
-const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
-const NO_KEY_REASON = `no Anthropic key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
+const KEY_NAMES = keyNamesOf("anthropic");
+const KEY = keyFromNames(KEY_NAMES);
+const NO_KEY_REASON = noKeyReason("Anthropic", KEY_NAMES);
 // The runtime's alias for its cheapest model.
 const MODEL = "haiku";
 const AUTH_FAILED: ProviderErrorKind = "auth_failed";
@@ -36,8 +32,9 @@ export async function liveApiKeyTurn(
     return skip(NO_KEY_REASON);
   }
   // The runtime needs a home; a fresh one keeps the operator's own Claude state out of the child.
-  const home = await mkdtemp(join(tmpdir(), "orb-live-agent-sdk-home-"));
-  try {
+  await using lifetime = new AsyncDisposableStack();
+  const home = await ownedTempDir(lifetime, "orb-live-agent-sdk-home-");
+  {
     // An empty native block runs the SDK's own query and spawn: the real bundled runtime, nothing scripted.
     await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkNative: {}, startJobs: false, hostEnv: { ["HOME"]: home } });
     const principal = await root.principalFor(root.ownerId);
@@ -82,7 +79,5 @@ export async function liveApiKeyTurn(
     );
     expect(turn.reply.trim().length).toBeGreaterThan(0);
     expect(turn.usage.tokensOut).toBeGreaterThan(0);
-  } finally {
-    await rm(home, { recursive: true, force: true });
   }
 }

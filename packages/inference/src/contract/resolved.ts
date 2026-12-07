@@ -87,7 +87,8 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly modelServerUrl?: string | undefined;
   /** Every route the connection offers this task, folded, in row order: the routes that serve the task and meet its
    *  requirement, and on a pinned api only the routes of that api. As resolved, the fields above describe the first; the
-   *  selector (`route/select.ts`) composes each turn on them in order and sends the first that yields a plan. Absent:
+   *  selector (`route/select.ts`) sends each turn on the first route on the model's native api that carries it whole,
+   *  else the first in row order that does, else the first that yields a plan. Absent:
    *  the connection offers one route, so there is nothing to choose. */
   readonly routes?: OfferedRoutes | undefined;
   /** On a PINNED api, the row's routes of other apis that serve the task and meet its requirement, folded, in row

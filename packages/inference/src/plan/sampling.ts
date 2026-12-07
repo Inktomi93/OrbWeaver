@@ -3,7 +3,8 @@
 // samplers the turn sends and at what value; this file decides only where each one goes and under which name. The
 // carriage is a total table over the route's `features.samplerCarriage`, so two servers on one api that carry samplers
 // differently each get their own plan. A sampler envelope the route states rides on every carriage. A sampler a route
-// carries nowhere is named in a drop warning, never sent and never silently lost (D41).
+// carries nowhere is named in a drop warning, never sent and never silently lost (D41). An option set holds only the
+// samplers its runner's AI SDK provider sends, so the route selector never ranks a route as carrying one it drops.
 //
 // The writer runs after the backend's tokenizer has turned a word-keyed bias into ids, so it reads the turn's values
 // at send time while the plan, fixed at compose time, holds every decision.
@@ -40,21 +41,27 @@ const STANDARD_OPTION_KNOBS: readonly SamplerKnob[] = SAMPLER_KNOBS.filter((knob
  *  the body. */
 const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty", "stop"] as const satisfies readonly SamplerKnob[];
 
-/** The samplers each option set carries. */
+/** The modelled samplers the `@ai-sdk/anthropic` Messages converter warns off and drops; the Messages API takes none of
+ *  them (docs/law/anthropic-api-surface.md, Request fields). */
+const MESSAGES_DROPPED_KNOBS = ["frequencyPenalty", "presencePenalty", "seed"] as const satisfies readonly SamplerKnob[];
+
+/** The samplers each option set carries: the ones its runner's AI SDK provider sends, never one it warns off. */
 const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] } = {
   none: [],
   standard: STANDARD_OPTION_KNOBS,
   "standard-with-top-k": [...STANDARD_OPTION_KNOBS, TOP_K],
-  "standard-without-responses-body": STANDARD_OPTION_KNOBS.filter((knob) => !RESPONSES_BODY_KNOBS.some((body) => body === knob)),
+  "temperature-top-p": ["temperature", "topP"],
+  "with-top-k-without-penalties": [...STANDARD_OPTION_KNOBS, TOP_K].filter((knob) => !MESSAGES_DROPPED_KNOBS.some((dropped) => dropped === knob)),
 };
 
-/** The sampling the V4 options builder reads for each option set. It reads only the modelled fields, so the keys a set
- *  withholds are `topK` and the penalties. */
+/** The sampling the V4 options builder reads for each option set: the set's own samplers, so the SDK is never handed one
+ *  it would warn off. */
 const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSampling) => ResolvedSampling } = {
   none: () => ({}),
   standard: ({ topK: _bodySpelled, ...standard }) => standard,
   "standard-with-top-k": (sampling) => sampling,
-  "standard-without-responses-body": ({ topK: _topK, frequencyPenalty: _frequency, presencePenalty: _presence, stop: _stop, ...rest }) => rest,
+  "temperature-top-p": ({ temperature, topP }) => ({ ...(temperature === undefined ? {} : { temperature }), ...(topP === undefined ? {} : { topP }) }),
+  "with-top-k-without-penalties": ({ frequencyPenalty: _frequency, presencePenalty: _presence, seed: _seed, ...rest }) => rest,
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
@@ -63,6 +70,7 @@ function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
 }
 
 const UNCARRIED = "this route carries no such sampler field";
+const UNSENT = "this route's SDK sends no such sampler for this model";
 
 /** An options-only carriage: the envelope the route states still rides the body, and every other sampler outside the
  *  options is dropped. */
@@ -75,7 +83,7 @@ function optionsOnly(options: SamplerOptionSet, connection: SampledRoute): Sampl
 }
 
 /** The route facts the carriage reads. */
-type SampledRoute = Pick<Resolved, "features">;
+type SampledRoute = Pick<Resolved, "features" | "capability">;
 
 /** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
  *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
@@ -85,11 +93,13 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
   body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
   options: (connection) => optionsOnly("standard", connection),
   "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
+  "options-temperature-top-p": (connection) => optionsOnly("temperature-top-p", connection),
+  "options-with-top-k-without-penalties": (connection) => optionsOnly("with-top-k-without-penalties", connection),
   "options-with-body-penalties": (connection) => {
     const envelope = connection.features.samplerEnvelope;
     const enveloped = envelope === undefined ? [] : SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs;
     return {
-      options: "standard-without-responses-body",
+      options: "temperature-top-p",
       body: { knobs: [...RESPONSES_BODY_KNOBS, ...enveloped], features: samplerFeaturesOf(connection.features) },
       dropped: UNCARRIED,
     };
@@ -101,12 +111,18 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
  *  whether the turn states any sampler. */
 export function planSampling(connection: SampledRoute, sampling: ResolvedSampling): Candidates<SamplingPlan, SamplingTrait> {
   const stated = Object.values(sampling).some((value) => value !== undefined);
-  return [{ tag: "demanded", option: CARRIAGE[connection.features.samplerCarriage](connection), trait: stated ? "stated" : "stock", warnings: [] }];
+  const carried = CARRIAGE[connection.features.samplerCarriage](connection);
+  const unsent = connection.capability.kind === "generation" ? connection.capability.generation.unsentSamplers : undefined;
+  const option = unsent === undefined || unsent.length === 0 ? carried : { ...carried, unsent };
+  return [{ tag: "demanded", option, trait: stated ? "stated" : "stock", warnings: [] }];
 }
 
 /** Where `knob` rides under `plan`, mirroring the writer: an option the set carries, else the envelope the row states,
  *  else the body field, else the plan's drop reason. A repetition penalty enters the envelope only beside its window. */
 export function knobCarriageOf(plan: SamplingPlan, sampling: ResolvedSampling, knob: SamplerKnob): KnobCarriage {
+  if (plan.unsent?.includes(knob) === true) {
+    return { knob, dropped: UNSENT };
+  }
   if (OPTION_KNOBS[plan.options].includes(knob)) {
     return { knob, rides: "option" };
   }
@@ -297,30 +313,37 @@ export function adjustedKnobOf(name: string): AdjustedKnob | undefined {
   return ADJUSTED_KNOBS.find((knob) => knob === name);
 }
 
+function droppedWarning(name: string, dropped: string): ResolvedWarning {
+  const knob = adjustedKnobOf(name);
+  return { code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` };
+}
+
 /** One drop warning per stated sampler neither the plan's options nor its envelope carry. */
 function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ResolvedWarning[] {
   const carried = [...OPTION_KNOBS[plan.options], ...(plan.body?.knobs ?? [])];
-  return Object.entries(sampling).flatMap(([name, value]): ResolvedWarning[] => {
-    if (value === undefined || carried.some((carriedKnob) => carriedKnob === name)) {
-      return [];
-    }
-    const knob = adjustedKnobOf(name);
-    return [{ code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` }];
-  });
+  return Object.entries(sampling).flatMap(([name, value]) =>
+    value === undefined || carried.some((carriedKnob) => carriedKnob === name) ? [] : [droppedWarning(name, dropped)],
+  );
 }
 
 /** Spell `plan` over the turn's values: the samplers the V4 options carry, the body the row's spelling writes, and a
- *  warning in `warnings` for each sampler or stage that rides nowhere. */
+ *  warning in `warnings` for each sampler or stage that rides nowhere. A sampler the plan names unsent never reaches the
+ *  options or the body. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
-  const options = OPTION_VALUES[plan.options](values.sampling);
+  const unsent = plan.unsent ?? [];
+  const entries = Object.entries(values.sampling);
+  const sampling: ResolvedSampling = Object.fromEntries(entries.filter(([name]) => !unsent.some((knob) => knob === name)));
+  const withheld = entries.filter(([name, value]) => value !== undefined && unsent.some((knob) => knob === name));
+  warnings.push(...withheld.map(([name]) => droppedWarning(name, UNSENT)));
+  const options = OPTION_VALUES[plan.options](sampling);
   if (plan.dropped !== undefined) {
-    warnings.push(...droppedWarnings(plan, plan.dropped, values.sampling));
+    warnings.push(...droppedWarnings(plan, plan.dropped, sampling));
   }
   if (plan.body === undefined) {
     return { options, body: {} };
   }
   return {
     options,
-    body: spellBody({ sampling: values.sampling, features: plan.body.features, knobs: new Set<SamplerKnob>(plan.body.knobs), warnings, values }),
+    body: spellBody({ sampling, features: plan.body.features, knobs: new Set<SamplerKnob>(plan.body.knobs), warnings, values: { ...values, sampling } }),
   };
 }

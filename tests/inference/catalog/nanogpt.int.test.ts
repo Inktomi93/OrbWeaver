@@ -15,7 +15,11 @@ import {
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import type { OpenAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
+import { NANOGPT_DETAILED_PATH } from "#inference/catalog/endpoint.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const NANOGPT = BUILTIN_PROVIDERS.find((provider) => provider.id === "nanogpt");
@@ -28,7 +32,6 @@ const PROMPT_PER_MILLION = 2;
 const COMPLETION_PER_MILLION = 10;
 // The API reference states cache prices per thousand tokens: 0.0001 is 0.1 per million.
 const CACHE_READ_PER_THOUSAND = 0.0001;
-const CACHE_READ_PER_MILLION = 0.1;
 
 // The docs' detailed-mode row shape under an id no curated row names, so every figure comes from the list, and a
 // row whose limits the list leaves null.
@@ -60,6 +63,15 @@ const DETAILED_LIST = {
     },
   ],
 };
+
+/** The built-in row's API root, the base every request path hangs from. */
+function apiRoot(): string {
+  const { baseUrl } = nanoGpt();
+  if (baseUrl === undefined) {
+    throw new Error("the built-in NanoGPT row carries no baseUrl");
+  }
+  return baseUrl;
+}
 
 function nanoGpt(): NonNullable<typeof NANOGPT> {
   if (NANOGPT === undefined) {
@@ -124,7 +136,7 @@ test("the add dialog reads the detailed list under the typed key and lists each 
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost(seen) });
   const listing = await draftListing(root);
-  expect(seen[0]).toEqual({ url: "https://api.nano-gpt.com/api/v1/models?detailed=true", authorization: `Bearer ${RUNTIME_KEY}` });
+  expect(seen[0]).toEqual({ url: `${apiRoot()}${NANOGPT_DETAILED_PATH}`, authorization: `Bearer ${RUNTIME_KEY}` });
   expect(listedEntry(listing, STATED_MODEL)).toMatchObject({
     name: STATED_NAME,
     contextLength: STATED_WINDOW,
@@ -236,36 +248,22 @@ test("DeepSeek Flash shows thinking off by default and Claude Opus 5.5 shows it 
 const TOKENS_IN = 41;
 const TOKENS_OUT = 7;
 const TOKENS_CACHED = 20;
-const TOKENS_PER_MILLION = 1_000_000;
 
-// The chat list on its read (the side lists answer empty), a one-word stream with usage on the chat route.
-function nanoGptListAndChat(listBody: () => Response = () => Response.json(DETAILED_LIST)): typeof fetch {
+/** One word with usage on the chat route: 21 uncached and 20 cached prompt tokens in, 7 out. Each case declares
+ *  `using chat = openAiServer([], chatReply, turns)` above the root, with one reply per turn it sends. */
+const chatReply = (): { readonly content: string; readonly usage: { readonly prompt: number; readonly cached: number; readonly completion: number } } => ({
+  content: "Hi",
+  usage: { prompt: TOKENS_IN, cached: TOKENS_CACHED, completion: TOKENS_OUT },
+});
+
+// The chat list on its read (the side lists answer empty), and the chat route answered by `chat`.
+function nanoGptListAndChat(chat: OpenAiServer, listBody: () => Response = () => Response.json(DETAILED_LIST)): typeof fetch {
   return (input, init) => {
     const request = new Request(input, init);
     if (request.method === "GET") {
       return Promise.resolve(new URL(request.url).pathname.endsWith("/models") ? listBody() : Response.json({ object: "list", data: [] }));
     }
-    const usage = {
-      ["prompt_tokens"]: TOKENS_IN,
-      ["prompt_tokens_details"]: { ["cached_tokens"]: TOKENS_CACHED },
-      ["completion_tokens"]: TOKENS_OUT,
-      ["total_tokens"]: TOKENS_IN + TOKENS_OUT,
-    };
-    const frames = [
-      {
-        id: "c",
-        object: "chat.completion.chunk",
-        created: 1,
-        model: "m",
-        choices: [{ index: 0, delta: { role: "assistant", content: "Hi" }, ["finish_reason"]: null }],
-      },
-      { id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: {}, ["finish_reason"]: "stop" }], usage },
-    ];
-    return Promise.resolve(
-      new Response(`${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`, {
-        headers: { "content-type": "text/event-stream" },
-      }),
-    );
+    return chat.execute(request);
   };
 }
 
@@ -295,11 +293,12 @@ async function turnUsage(
 // NanoGPT's Models page: `pricing.prompt` and `pricing.completion` are USD per million tokens. Its implicit caching
 // (Prompt Caching page) reports `cached_tokens`, which an estimate prices at the list's cache-read price.
 test("a turn on a model the list prices reports an estimated cost, and one whose price is null reports none", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat() });
+  using chat = openAiServer([], chatReply, 2);
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat(chat) });
   const priced = await turnUsage(root, STATED_MODEL);
   expect(priced.costProvenance).toBe("estimated");
-  const promptUsd = (TOKENS_IN - TOKENS_CACHED) * PROMPT_PER_MILLION + TOKENS_CACHED * CACHE_READ_PER_MILLION;
-  expect(priced.costUsd).toBeCloseTo((promptUsd + TOKENS_OUT * COMPLETION_PER_MILLION) / TOKENS_PER_MILLION, 12);
+  // 21 uncached tokens at $2, 20 cached at $0.10 and 7 out at $10 per million: 42 + 2 + 70 millionths of a dollar.
+  expect(priced.costUsd).toBeCloseTo(0.000_114, 12);
   const unpriced = await turnUsage(root, UNSTATED_MODEL);
   expect(unpriced).toEqual({ costUsd: null, costProvenance: "unrecorded" });
 });
@@ -307,7 +306,8 @@ test("a turn on a model the list prices reports an estimated cost, and one whose
 const DECLARED_PRICING = { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 1 };
 
 test("a price the user declares on the connection wins over the list's price", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat() });
+  using chat = openAiServer([], chatReply, 2);
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat(chat) });
   const declared = await turnUsage(
     root,
     STATED_MODEL,
@@ -319,20 +319,20 @@ test("a price the user declares on the connection wins over the list's price", a
     }),
   );
   expect(declared.costProvenance).toBe("estimated");
-  const promptUsd = (TOKENS_IN - TOKENS_CACHED) * DECLARED_PRICING.inputPerMTok + TOKENS_CACHED * DECLARED_PRICING.cacheReadPerMTok;
-  expect(declared.costUsd).toBeCloseTo((promptUsd + TOKENS_OUT * DECLARED_PRICING.outputPerMTok) / TOKENS_PER_MILLION, 12);
-  // Positive control: the same model with nothing declared is priced from the list, so the figures differ.
+  // 21 uncached tokens at $4, 20 cached at $1 and 7 out at $20 per million: 84 + 20 + 140 millionths of a dollar.
+  expect(declared.costUsd).toBeCloseTo(0.000_244, 12);
+  // Positive control: the same model with nothing declared is priced from the list, at the list's own figure.
   const listed = await turnUsage(root, STATED_MODEL);
-  expect(listed.costUsd).not.toBeCloseTo(declared.costUsd ?? 0, 12);
+  expect(listed.costUsd).toBeCloseTo(0.000_114, 12);
 });
 
 // A listed price is the provider's data: one the reader cannot take as a plausible price states none, so the turn
 // carries no estimate rather than a nonsense one. JSON's `1e400` parses to Infinity.
 const UNRECORDED = { costUsd: null, costProvenance: "unrecorded" } as const;
-// A free prompt is still priced: the cached tokens at the cache price and the reply at the completion price.
-const FREE_PROMPT_USD = (TOKENS_CACHED * CACHE_READ_PER_MILLION + TOKENS_OUT * COMPLETION_PER_MILLION) / TOKENS_PER_MILLION;
+// A free prompt is still priced: the cached tokens at the cache price and the reply at the completion price, 20 at $0.10
+// and 7 at $10 per million, 2 + 70 millionths of a dollar.
 const LISTED_PRICES = [
-  { name: "zero", prompt: "0", usage: { costUsd: expect.closeTo(FREE_PROMPT_USD, 12), costProvenance: "estimated" } },
+  { name: "zero", prompt: "0", usage: { costUsd: expect.closeTo(0.000_072, 12), costProvenance: "estimated" } },
   { name: "negative", prompt: "-1", usage: UNRECORDED },
   { name: "null", prompt: "null", usage: UNRECORDED },
   { name: "huge", prompt: "1e300", usage: UNRECORDED },
@@ -348,13 +348,15 @@ function pricedList(prompt: string): () => Response {
 }
 
 test.for(LISTED_PRICES)("a $name listed prompt price gives an estimate only when it is a plausible price", async ({ prompt, usage }) => {
-  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat(pricedList(prompt)) });
+  using chat = openAiServer([], chatReply, 1);
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat(chat, pricedList(prompt)) });
   const recorded = await turnUsage(root, STATED_MODEL);
   expect(recorded).toEqual(usage);
 });
 
 test("a declared price whose arithmetic overflows records no cost rather than an infinite one", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat() });
+  using chat = openAiServer([], chatReply, 1);
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat(chat) });
   const pricing = { inputPerMTok: Number.MAX_VALUE, outputPerMTok: Number.MAX_VALUE, cacheReadPerMTok: Number.MAX_VALUE };
   const usage = await turnUsage(
     root,
@@ -376,7 +378,6 @@ const BATCHED_MODEL = "vendor/batched-embedder";
 const BATCHED_MAX_INPUTS = 2;
 const RERANK_MODEL = "vendor/stated-reranker";
 const RERANK_PAIR_TOKENS = 32_768;
-const API_ROOT = "https://api.nano-gpt.com/api/v1";
 
 // The Embedding Models and Rerank pages' row shapes, outside the models list.
 const EMBEDDING_LIST = {
@@ -462,11 +463,11 @@ test("a NanoGPT key lists its embedding and rerank models as those kinds beside 
   const listing = await draftListing(root);
   const auth = `Bearer ${RUNTIME_KEY}`;
   expect(seen).toEqual([
-    { url: `${API_ROOT}/models?detailed=true`, authorization: auth },
-    { url: `${API_ROOT}/embedding-models`, authorization: auth },
-    { url: `${API_ROOT}/rerank-models`, authorization: auth },
+    { url: `${apiRoot()}${NANOGPT_DETAILED_PATH}`, authorization: auth },
+    { url: `${apiRoot()}/embedding-models`, authorization: auth },
+    { url: `${apiRoot()}/rerank-models`, authorization: auth },
     // The public list judges no key, so the row's key check reads it under the draft key.
-    { url: new URL(BUILTIN_PROVIDERS.find((row) => row.id === "nanogpt")?.features?.keyCheckPath ?? "", API_ROOT).href, authorization: auth },
+    { url: new URL(nanoGpt().features?.keyCheckPath ?? "", apiRoot()).href, authorization: auth },
   ]);
   expect(listedEntry(listing, EMBED_MODEL)).toMatchObject({ kind: "embedding", name: "Stated Embedder" });
   expect(listedEntry(listing, RERANK_MODEL)).toMatchObject({ kind: "rerank", name: "Stated Reranker" });
@@ -516,7 +517,7 @@ test("an embed connection on a listed embedder embeds through the row's embeddin
   expect(leaves.length).toBeGreaterThan(0);
   const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: { ...resolved, task: "embed" }, input: "a memory" });
   expect(result.vectors[0]?.length).toBe(EMBED_DIMS);
-  expect(posted).toMatchObject([{ url: `${API_ROOT}/embeddings`, body: { model: EMBED_MODEL } }]);
+  expect(posted).toMatchObject([{ url: `${apiRoot()}/embeddings`, body: { model: EMBED_MODEL } }]);
 });
 
 const MEMORIES = ["one", "two", "three", "four", "five"];
@@ -560,7 +561,7 @@ test("a rerank connection on a listed reranker posts only the fields the rerank 
   expect(result.hits.map((hit) => hit.id)).toEqual(["settings", "office"]);
   // The Rerank page: other fields are rejected.
   expect(posted.map(({ url, body }) => ({ url, keys: Object.keys(body).sort() }))).toEqual([
-    { url: `${API_ROOT}/rerank`, keys: ["documents", "model", "query"] },
+    { url: `${apiRoot()}/rerank`, keys: ["documents", "model", "query"] },
   ]);
 });
 
@@ -634,4 +635,34 @@ test("a paused row is absent from the listed models, and an available row and on
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], PAUSED_LIST) });
   const listing = await draftListing(root);
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["vendor/available", "vendor/unstated-availability"]);
+});
+
+const LOG_SCAN_LIMIT = 200;
+
+test("an output cap above the row's own window lists the row without the cap and is named on the warn line, and the row beside it keeps its cap", async () => {
+  const over = { id: "nano/over-cap", object: "model", ["context_length"]: 100_000, ["max_output_tokens"]: 200_000, capabilities: {} };
+  const page = { object: "list", data: [DETAILED_LIST.data[0], over] };
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], page), logLevel: "warn" });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    [STATED_MODEL, STATED_WINDOW, STATED_OUTPUT],
+    ["nano/over-cap", 100_000, null],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(refusedLimitsLine("NanoGPT models", 1, "nano/over-cap: max_output_tokens"));
+});
+
+test("a zero or negative window and cap list the row without them, each named on the warn line, and a cap equal to its window is kept", async () => {
+  const zero = { id: "nano/zero", object: "model", ["context_length"]: 0, ["max_output_tokens"]: -5, capabilities: {} };
+  const atCap = { id: "nano/at-cap", object: "model", ["context_length"]: 100_000, ["max_output_tokens"]: 100_000, capabilities: {} };
+  const page = { object: "list", data: [DETAILED_LIST.data[0], zero, atCap] };
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], page), logLevel: "warn" });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    [STATED_MODEL, STATED_WINDOW, STATED_OUTPUT],
+    ["nano/zero", null, null],
+    ["nano/at-cap", 100_000, 100_000],
+  ]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toContain(
+    refusedLimitsLine("NanoGPT models", 2, namedItems(["nano/zero: context_length", "nano/zero: max_output_tokens"])),
+  );
 });

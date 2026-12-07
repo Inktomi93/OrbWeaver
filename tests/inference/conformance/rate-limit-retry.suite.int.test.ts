@@ -7,12 +7,15 @@ import type { ChatEvent } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
+import { ANTHROPIC_SPEND_CODES, OPENAI_SPEND_CODES } from "#inference/backends/http/error-classify.ts";
 import { observeRuntimeTimers } from "../roles/runtime.fixtures.ts";
 import type { ChatScript } from "./runtime.fixtures.ts";
 import { driveChat, driveRefusedChat } from "./runtime.fixtures.ts";
 
 const RETRY_AFTER_SECONDS = 2;
 const STATED_WAIT_MS = RETRY_AFTER_SECONDS * MS_PER_SECOND;
+/** The first backoff with no `Retry-After`: the vendor-neutral 500 ms base at the harness's midpoint jitter. */
+const FIRST_BACKOFF_MS = 500;
 const REQUEST_TIMEOUT_MS = 50;
 
 const ROWS: readonly { readonly providerId: string; readonly wire: Wire; readonly api: ChatApi; readonly stop: string }[] = [
@@ -68,7 +71,7 @@ test.for(ROWS)("a $providerId $api 429 with Retry-After retries after the stated
 
 test.for(ROWS)("a $providerId $api 429 without Retry-After retries after the backoff", async (row) => {
   const { waitMs, reply } = await retriedTurn(row, {});
-  expect(waitMs).toBeGreaterThan(0);
+  expect(waitMs).toBe(FIRST_BACKOFF_MS);
   expect(waitMs).not.toBe(STATED_WAIT_MS);
   expect(reply).toBe("Hi");
 });
@@ -171,19 +174,17 @@ function anthropicRefusal(status: number, errorCode: string | undefined, headers
     Response.json({ type: "error", error: { type: "rate_limit_error", message: "refused", ...details }, ["request_id"]: "req_fixture" }, { status, headers });
 }
 
-const OPENAI_BILLING_CASES = [
-  "credit_balance_exhausted",
-  "organization_spend_limit_exceeded",
-  "project_spend_limit_exceeded",
-  "api_key_spend_limit_exceeded",
-  "organization_usage_limit_exceeded",
-  "usage_limit_exceeded",
-].flatMap((code) => OPENAI_ROUTES.map((row) => ({ ...row, code, refusal: openAiRefusal(code, "insufficient_quota") })));
-// The long-standing quota body names the billing type, with the code of the same spelling or none.
-const OPENAI_QUOTA_TYPE_CASES = (["insufficient_quota", null] as const).flatMap((code) =>
-  OPENAI_ROUTES.map((row) => ({ ...row, code: `type insufficient_quota, code ${String(code)}`, refusal: openAiRefusal(code, "insufficient_quota") })),
+// Every code the classifier reads as a spend cap gets its own refusal, so a code added there is a case here.
+const OPENAI_BILLING_CASES = OPENAI_SPEND_CODES.flatMap((code) =>
+  OPENAI_ROUTES.map((row) => ({ ...row, code, refusal: openAiRefusal(code, "insufficient_quota") })),
 );
-const ANTHROPIC_BILLING_CASES = ["enforced_spend_limit_reached", "contract_spend_limit_reached"].map((code) => ({
+// The long-standing quota body names the billing type with no code at all.
+const OPENAI_QUOTA_TYPE_CASES = OPENAI_ROUTES.map((row) => ({
+  ...row,
+  code: "type insufficient_quota, no code",
+  refusal: openAiRefusal(null, "insufficient_quota"),
+}));
+const ANTHROPIC_BILLING_CASES = ANTHROPIC_SPEND_CODES.map((code) => ({
   ...ANTHROPIC_ROW,
   code,
   refusal: anthropicRefusal(STATUS_RATE_LIMITED, code),

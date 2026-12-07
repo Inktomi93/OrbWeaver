@@ -15,11 +15,13 @@ const NOT_JSON_LINE = "<html>bad gateway</html>\n";
 const MAX_SETTLE_TURNS = 20;
 const SETTLE_STEP_MS = 1000;
 
-async function nativeSummary(body: string): Promise<SummarizeResult> {
+/** The turn through Ollama's native route; `asked.chat` counts the requests that reached `/api/chat`, so a retry shows. */
+async function nativeSummary(body: string, asked: { chat: number }): Promise<SummarizeResult> {
   await using root = await createRuntimeRoot({
     providerFetch: (input): Promise<Response> => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       if (url.pathname === "/api/chat") {
+        asked.chat += 1;
         return Promise.resolve(new Response(body, { headers: { "content-type": "application/x-ndjson" } }));
       }
       if (url.pathname.endsWith("/models")) {
@@ -64,10 +66,14 @@ async function nativeSummary(body: string): Promise<SummarizeResult> {
 }
 
 test("a native line that is not JSON refuses as invalid and never retries, where a reply read whole is the control", async () => {
-  expect(await nativeSummary(VALID_LINE)).toMatchObject({ items: [{ text: REPLY }] });
-  await expect(nativeSummary(NOT_JSON_LINE)).rejects.toMatchObject({
+  const valid = { chat: 0 };
+  expect(await nativeSummary(VALID_LINE, valid)).toMatchObject({ items: [{ text: REPLY }] });
+  expect(valid.chat).toBe(1);
+  const refused = { chat: 0 };
+  await expect(nativeSummary(NOT_JSON_LINE, refused)).rejects.toMatchObject({
     kind: "invalid",
     retryable: false,
     message: expect.stringContaining("Ollama sent a line that is not JSON"),
   });
+  expect(refused.chat).toBe(1);
 });

@@ -51,6 +51,8 @@ const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_
  *  instead of silently re-flooring every cut. No other wire emits this name+sentence: provider words arrive as
  *  plain JSON payloads, and Anthropic's own `InvalidResponseDataError` is a message-sequence violation. */
 const STREAM_ENDED_WITHOUT_FINISH = "Response stream ended without a finish reason.";
+/** The cut's sentence when the fold itself finds no finish part, `label` and a closing note around it. */
+export const STREAM_CUT_WITHOUT_FINISH_PART = "the stream ended without a finish part";
 const INTERRUPTED_FINISH = "interrupted" satisfies LanguageModelV4FinishReason["unified"];
 const LENGTH_FINISH = "length" satisfies LanguageModelV4FinishReason["unified"];
 const STREAM_SENTINEL_NAME = "AI_InvalidResponseDataError";
@@ -720,7 +722,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   }
   // An `interrupted` finish is the SDK's own word for a stream that ended with no completion signal: the same cut.
   if (acc.finish === undefined || acc.finish.unified === INTERRUPTED_FINISH || isSynthesizedFinish(acc.finish, acc.usage)) {
-    throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
+    throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: ${STREAM_CUT_WITHOUT_FINISH_PART} (truncated turn)` });
   }
   refuseOnUnfinishedChannel(acc, callbacks.label);
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in

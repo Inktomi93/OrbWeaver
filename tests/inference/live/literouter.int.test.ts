@@ -3,21 +3,16 @@
 // chat turn that ends with usage, and a plain id's chat-memory notice refused. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked for
 // when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few hundredths of a cent on the cheapest listed model.
-import { lookup } from "node:dns/promises";
 import type { ErrorSpelling, ModelListing } from "@orb/contracts/inference";
-import { ProviderError } from "@orb/inference";
-import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
-import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
+import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
 const PROVIDER = "literouter";
-const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.literouter;
-// The operator's key, read through the one reader that never prints a value: the process env wins over the main
-// checkout's env file, so this suite runs from a worktree whose own env file does not exist.
-const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
-const NO_KEY_REASON = `no LiteRouter key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
+const KEY_NAMES = keyNamesOf(PROVIDER);
+const KEY = keyFromNames(KEY_NAMES);
+const NO_KEY_REASON = noKeyReason("LiteRouter", KEY_NAMES);
 // A context-variant id, which sends the whole chat whatever the dashboard's memory settings are. A plain or `:metered`
 // id answers the chat-memory setup notice at the default settings (docs/law/literouter-api-surface.md).
 const MODEL = "gpt-4o-mini:full-context";
@@ -26,16 +21,6 @@ const NOTICE_MODEL = "gpt-4o-mini";
 const NOTICE_SPELLING: ErrorSpelling = "literouter-memory-notice";
 const MAX_TOKENS = 16;
 const LIVE_TIMEOUT_MS = 60_000;
-
-async function resolveHost(hostname: string): Promise<string[]> {
-  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
-}
-
-/** Why the service's own answer makes this key unusable, or undefined when the failure is not a verdict on the key. */
-function keyUnusableReason(error: unknown): string | undefined {
-  const status = error instanceof ProviderError ? error.apiErrorStatus : undefined;
-  return status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden ? `LiteRouter key unusable: the service answered ${status}` : undefined;
-}
 
 /** The same verdict from the list read, which reports a refused key as data. */
 function listingKeyReason(listing: ModelListing): string | undefined {
@@ -52,7 +37,7 @@ async function withLiveKey(skip: Skip, body: (key: string, skip: Skip) => Promis
   try {
     await body(KEY, skip);
   } catch (error) {
-    const reason = keyUnusableReason(error);
+    const reason = keyUnusableReason(error, "LiteRouter");
     if (reason === undefined) {
       throw error;
     }
@@ -86,7 +71,6 @@ test(
         providerId: PROVIDER,
         model: MODEL,
         key,
-        capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
       });
       const turn = await root.app.runtime.executor.runChatTurn({
         api: "chat-completions",
@@ -121,7 +105,6 @@ test(
         providerId: PROVIDER,
         model: NOTICE_MODEL,
         key,
-        capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
       });
       const { error } = await settledProviderError(() =>
         root.app.runtime.executor.runChatTurn({
@@ -171,33 +154,3 @@ test(
       expect(result.images[0]?.base64?.length).toBeGreaterThan(0);
     }),
 );
-
-/** The error a chat turn against a LiteRouter host answering `status` ends with, through the production executor. */
-async function turnFailure(status: number): Promise<unknown> {
-  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ error: { message: "refused" } }, { status })) });
-  const connection = await wireConnection(root, {
-    task: "chat",
-    providerId: PROVIDER,
-    model: MODEL,
-    key: RUNTIME_KEY,
-    capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
-  });
-  return await root.app.runtime.executor
-    .runChatTurn({
-      api: "chat-completions",
-      connection,
-      signal: new AbortController().signal,
-      params: { maxOutputTokens: MAX_TOKENS },
-      systemPrompt: { static: "Answer in two words.", dynamic: "" },
-      history: [{ role: "user", content: [{ type: "text", text: "Say hi." }] }],
-    })
-    .then(
-      () => new Error("the turn was expected to fail"),
-      (error: unknown) => error,
-    );
-}
-
-test.for([401, 403])("a %i from the service reads as a dead key, and a plain bad request does not", async (status) => {
-  expect(keyUnusableReason(await turnFailure(status))).toBe(`LiteRouter key unusable: the service answered ${status}`);
-  expect(keyUnusableReason(await turnFailure(HTTP_STATUS.badRequest))).toBeUndefined();
-});

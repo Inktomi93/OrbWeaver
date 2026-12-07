@@ -16,7 +16,6 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const ROUTER: ProviderId = providerIdSchema.parse("openrouter");
@@ -64,6 +63,7 @@ async function turnOn(
     task: "chat",
     providerId,
     model: MODEL,
+    api: "chat-completions",
     capability: generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
@@ -85,8 +85,8 @@ test("a router turn sends the attribution headers and the router's routing field
   const router = await turnOn(ROUTER, chatSse([{ content: "Hi." }], PLAIN_USAGE));
   expect(router.sent.headers[APP_URL_HEADER]).toMatch(/^https?:\/\//u);
   expect(router.sent.headers[APP_TITLE_HEADER]).toMatch(/\S/u);
-  // An Anthropic model on the router is pinned to its first-party upstream so the prompt cache holds.
-  expect(router.sent.body["provider"]).toEqual(expect.objectContaining({ order: [OPENROUTER_ANTHROPIC_UPSTREAM] }));
+  // The router keeps a session on one upstream by its sticky routing, so no upstream is pinned.
+  expect(router.sent.body["provider"]).toBeUndefined();
   expect(router.sent.body["plugins"]).toEqual([expect.objectContaining({ enabled: false })]);
 
   const compatible = await turnOn(COMPATIBLE, chatSse([{ content: "Hi." }], PLAIN_USAGE));

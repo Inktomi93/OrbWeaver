@@ -2,15 +2,14 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
-
-import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { unpricedReasonOf, unpricedReasonSchema } from "@orb/contracts/inference";
+import type { ChatApi, UnpricedReason, Wire } from "@orb/contracts/inference";
+import { unpricedReasonOf } from "@orb/contracts/inference";
 
 import { expect, test } from "@orb/testkit/node";
 
 import type { ChatScript } from "./runtime.fixtures.ts";
 
-import { CONFORMANCE_CHAT_ROUTES, cellTest, driveChat, meteredFor } from "./runtime.fixtures.ts";
+import { CONFORMANCE_CHAT_ROUTES, CONTEXT_WINDOW, cellTest, driveChat, MAX_OUTPUT_TOKENS, meteredFor } from "./runtime.fixtures.ts";
 
 const COST_BEARING: ChatScript = { deltas: ["ok"], stop: "stop", tokensIn: 1000, tokensOut: 500, costUsd: 0.0042 };
 
@@ -26,10 +25,10 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     // U3 — the core.
     expect(usage.tokensIn, "tokensIn off the terminal frame").toBe(COST_BEARING.tokensIn);
     expect(usage.tokensOut, "tokensOut off the terminal frame").toBe(COST_BEARING.tokensOut);
-    expect(typeof usage.cacheReadTokens, "a wire reporting no cache has 0, never unknown").toBe("number");
-    expect(typeof usage.cacheWriteTokens, "a wire reporting no cache has 0, never unknown").toBe("number");
-    expect(usage.contextWindow, "the caller-filled context window").not.toBeNull();
-    expect(usage.maxOutputTokens, "the caller-filled output cap").not.toBeNull();
+    expect(usage.cacheReadTokens, "a wire reporting no cache has 0, never unknown").toBe(0);
+    expect(usage.cacheWriteTokens, "a wire reporting no cache has 0, never unknown").toBe(0);
+    expect(usage.contextWindow, "the caller-filled context window").toBe(CONTEXT_WINDOW);
+    expect(usage.maxOutputTokens, "the caller-filled output cap").toBe(MAX_OUTPUT_TOKENS);
     expect(TOKEN_PROVENANCES, "provenance is inside the closed vocabulary").toContain(usage.costProvenance);
 
     // U1 — spelled as the forbidden pair so it asserts on every wire rather than only on the ones that
@@ -39,17 +38,9 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
       "a NON-metered wire reported its cost as `measured` — a notional price can never be an invoice",
     ).toBe(false);
 
-    // U2 — the number and its provenance agree in both directions.
-    expect(usage.costUsd === null, "costUsd === null must mean `unrecorded`, and `unrecorded` must mean costUsd === null").toBe(
-      usage.costProvenance === "unrecorded",
-    );
-    // An unrecorded cost carries only the reason it is unpriced, never a priced breakdown; a priced one never carries a reason.
-    const reason = unpricedReasonOf(usage.costDetails);
-    expect(reason !== null, "an unpriced reason rides exactly the unrecorded cost").toBe(usage.costProvenance === "unrecorded");
-    expect(usage.costProvenance === "unrecorded" ? usage.costDetails : null, "an unrecorded cost carries only its unpriced reason").toStrictEqual(
-      reason === null ? null : { unpricedReason: reason },
-    );
-    expect([null, ...unpricedReasonSchema.options], "the unpriced reason, when present, is inside the closed vocabulary").toContain(reason);
+    // U2 — a cost-bearing turn on a priced row records a figure, and a priced cost carries no unpriced reason.
+    expect(usage.costUsd, "a cost-bearing turn records a cost").not.toBeNull();
+    expect(unpricedReasonOf(usage.costDetails), "a priced cost never carries an unpriced reason").toBeNull();
   });
 }
 
@@ -61,7 +52,6 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     const { turn } = await driveChat(route, { script });
     expect(turn.usage.tokensIn).toBe(CACHED.tokensIn);
     expect(turn.usage.cacheReadTokens).toBe(CACHED.cacheRead);
-    expect(CACHED.cacheRead / (turn.usage.tokensIn ?? 0)).toBeLessThanOrEqual(1);
   });
 }
 
@@ -88,5 +78,27 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
   test(`${route.wire}/${route.api} reaches the ${arm} cost-provenance arm on a cost-bearing turn — an observation, not a roster`, async () => {
     const { turn } = await driveChat(route, { script: scriptFor(route.wire), pricing: true });
     expect(turn.usage.costProvenance).toBe(arm);
+  });
+}
+
+// The other direction of U2: a turn that reports no cost on a row with no shipped price records none, and says why. The
+// direct Anthropic row ships a curated price and the subscription reports its own notional figure, so those two price.
+const UNPRICED_OUTCOME = {
+  "chat-completions": { costProvenance: "unrecorded", reason: "no-price" },
+  responses: { costProvenance: "unrecorded", reason: "no-price" },
+  "anthropic-messages": { costProvenance: "estimated", reason: null },
+  "google-generative-ai": { costProvenance: "unrecorded", reason: "no-price" },
+  "agent-sdk": { costProvenance: "estimated", reason: null },
+} as const satisfies Record<ChatApi, { readonly costProvenance: TokenProvenance; readonly reason: UnpricedReason | null }>;
+
+for (const route of CONFORMANCE_CHAT_ROUTES) {
+  const outcome = UNPRICED_OUTCOME[route.api];
+  cellTest(route, "chat", `a turn reporting no cost on ${outcome.reason === null ? "a priced" : "an unpriced"} row is ${outcome.costProvenance}`, async () => {
+    const { costUsd, costProvenance, costDetails } = (await driveChat(route, { script: { ...scriptFor(route.wire), costUsd: undefined } })).turn.usage;
+    expect({ costProvenance, reason: unpricedReasonOf(costDetails), recorded: costUsd !== null }).toEqual({
+      costProvenance: outcome.costProvenance,
+      reason: outcome.reason,
+      recorded: outcome.reason === null,
+    });
   });
 }

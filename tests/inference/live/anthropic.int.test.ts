@@ -2,27 +2,22 @@
 // The built-in Anthropic row against the live service. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the
 // key it looked for when none is set, and skips as "key unusable" when the service refuses the key, so a dead key never
 // reads as a product failure. Each case spends a few tokens at most.
-import { lookup } from "node:dns/promises";
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
+import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
 const PROVIDER = "anthropic";
 // The probe key first: it is the operator's key for vendor checks, and the product key only stands in for it.
-const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.anthropic.toReversed();
-const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
-const NO_KEY_REASON = `no Anthropic key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
+const KEY_NAMES = keyNamesOf(PROVIDER, true);
+const KEY = keyFromNames(KEY_NAMES);
+const NO_KEY_REASON = noKeyReason("Anthropic", KEY_NAMES);
 const LIVE_TIMEOUT_MS = 60_000;
 const MAX_TOKENS = 32;
-
-async function resolveHost(hostname: string): Promise<string[]> {
-  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
-}
 
 function liveRoot(): Promise<ServerTestHarness> {
   return conformanceRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost } });

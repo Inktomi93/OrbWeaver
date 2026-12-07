@@ -5,7 +5,15 @@ import type { ModelRetirement } from "@orb/contracts/inference";
 import { modelRetirementSchema } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
-import { rowName, SKIP_REASONS_SHOWN } from "../backends/wire/list-rows.ts";
+import {
+  namedItems,
+  noPriceMarkersLine,
+  refusedLimitsLine,
+  unknownModalitiesLine,
+  unreadPriceOverridesLine,
+  unservedRowsLine,
+} from "../backends/wire/list-copy.ts";
+import { rowName } from "../backends/wire/list-rows.ts";
 
 /** A stated limit: a positive safe integer, else nothing, so a bad list value leaves the limit assumed. */
 export const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);
@@ -46,11 +54,7 @@ export function reportUnknownModalities(warn: ((message: string) => void) | unde
   if (warn === undefined || unknown.length === 0) {
     return;
   }
-  const shown = unknown.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = unknown.length - shown.length;
-  warn(
-    `inference: ${label}: ${unknown.length} rows state a modality the app does not know and ignores — ${shown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(unknownModalitiesLine(label, unknown.length, namedItems(unknown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`))));
 }
 
 /** Report the rows that state a negative price. The router uses it to say "no price" (its auto-routing rows state `-1`),
@@ -59,11 +63,7 @@ export function reportNoPriceMarkers(warn: ((message: string) => void) | undefin
   if (warn === undefined || rows.length === 0) {
     return;
   }
-  const shown = rows.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = rows.length - shown.length;
-  warn(
-    `inference: ${label}: ${rows.length} rows state a negative price, the router's no-price marker, so they read as unpriced — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(noPriceMarkersLine(label, rows.length, namedItems(rows)));
 }
 
 /** A row that states price overrides this reader does not apply. */
@@ -78,11 +78,7 @@ export function reportUnreadPriceOverrides(warn: ((message: string) => void) | u
   if (warn === undefined || unread.length === 0) {
     return;
   }
-  const shown = unread.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = unread.length - shown.length;
-  warn(
-    `inference: ${label}: ${unread.length} rows state a price override that is neither a prompt-length step nor a time window, so the price reads without it — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(unreadPriceOverridesLine(label, unread.length, namedItems(unread.map((entry) => `${entry.row}: ${entry.count}`))));
 }
 
 /** Report the rows a list carries that no route of the row can dial: each names only request paths the row declares no
@@ -91,11 +87,7 @@ export function reportUnservedRows(warn: ((message: string) => void) | undefined
   if (warn === undefined || rows.length === 0) {
     return;
   }
-  const shown = rows.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = rows.length - shown.length;
-  warn(
-    `inference: ${label}: left out ${rows.length} rows served on no route this provider dials — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(unservedRowsLine(label, rows.length, namedItems(rows)));
 }
 
 /** The field a limit is stated under, as a key path into one raw row. */
@@ -123,15 +115,21 @@ export function refusedLimits(raw: readonly unknown[], fields: readonly LimitFie
   );
 }
 
+/** Each row whose output cap is a valid limit above its own valid window, as `row: <output field>`: the cap cannot be run,
+ *  so {@link statedLimits} drops it. A limit {@link refusedLimits} names is never named here. */
+export function overWindowCaps(raw: readonly unknown[], window: LimitField, output: LimitField): string[] {
+  return raw.flatMap((row, index) => {
+    const stated = STATED_LIMIT.safeParse(valueAtPath(row, window)).data;
+    const cap = STATED_LIMIT.safeParse(valueAtPath(row, output)).data;
+    return stated !== null && stated !== undefined && cap !== null && cap !== undefined && cap > stated ? [`${rowName(row, index)}: ${output.join(".")}`] : [];
+  });
+}
+
 /** Report the limits a list stated that read as assumed: a value that is not a positive whole number, or an output cap
  *  above its own window. The row still lists; only the named limit is dropped. */
 export function reportRefusedLimits(warn: ((message: string) => void) | undefined, label: string, refused: readonly string[]): void {
   if (warn === undefined || refused.length === 0) {
     return;
   }
-  const shown = refused.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = refused.length - shown.length;
-  warn(
-    `inference: ${label}: ${refused.length} stated limits are not a positive whole number within the window, so each reads as assumed — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
+  warn(refusedLimitsLine(label, refused.length, namedItems(refused)));
 }

@@ -3,7 +3,6 @@ import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
 import type { ProviderScrubSet } from "./errors.ts";
-import type { ProviderRegistry } from "./registry.ts";
 import type { InferenceDeps, InferenceLog, MirrorFetch, MirrorWarm, SnapshotStore, SpawnIdentity } from "./runtime.ts";
 
 export interface DetectArgs {
@@ -35,7 +34,6 @@ export interface EndpointFetchArgs {
 
 export interface CatalogListingDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
-  readonly registry: ProviderRegistry;
   readonly resolveCredential: InferenceDeps["resolveCredential"];
   readonly fetch: typeof fetch;
   /** Where a failed native model-info read is reported; it never fails the list. */

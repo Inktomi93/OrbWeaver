@@ -78,10 +78,6 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
     expect(spelled.body).toStrictEqual({});
     expect(dropped(spelled.warnings)).toEqual(["topK", "minP", "samplerOrder"]);
-    // The responses api defaults to the same carriage.
-    const openai = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: {} });
-    expect(openai.connection.api).toBe("responses");
-    expect(dropped(spell(openai, { sampling: MIXED }).warnings)).toEqual(["topK", "minP"]);
     // The envelope a route states rides on an options-only carriage too: min-p goes in it, topK still drops.
     const enveloped = await planRoute(root, {
       providerId: "vllm",
@@ -93,28 +89,48 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(dropped(carried.warnings)).toEqual(["topK"]);
   },
   "options-with-top-k": async (root) => {
-    const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
     const gemini = await planRoute(root, { providerId: "google", capability: {} });
-    for (const route of [claude, gemini]) {
-      expect(route.connection.features.samplerCarriage).toBe("options-with-top-k");
-      const spelled = spell(route, { sampling: MIXED });
-      expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40 });
-      expect(spelled.body).toStrictEqual({});
-      expect(dropped(spelled.warnings)).toEqual(["minP"]);
+    expect(gemini.connection.features.samplerCarriage).toBe("options-with-top-k");
+    const spelled = spell(gemini, { sampling: { ...MIXED, seed: 3 } });
+    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40, seed: 3 });
+    expect(spelled.body).toStrictEqual({});
+    expect(dropped(spelled.warnings)).toEqual(["minP"]);
+  },
+  "options-temperature-top-p": async (root) => {
+    // The responses api's default: `@ai-sdk/openai`'s Responses converter sends only these two, so every other stated
+    // sampler drops by name and the SDK is never handed one it would warn off.
+    const openai = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: {} });
+    expect(openai.connection.features.samplerCarriage).toBe("options-temperature-top-p");
+    const spelled = spell(openai, { sampling: { ...MIXED, frequencyPenalty: 0.1, seed: 3, stop: ["XYZ"] } });
+    expect(spelled.options).toStrictEqual({ temperature: 0.7, topP: 0.9 });
+    expect(spelled.body).toStrictEqual({});
+    expect(dropped(spelled.warnings)).toEqual(["topK", "minP", "frequencyPenalty", "seed", "stop"]);
+  },
+  "options-with-top-k-without-penalties": async (root) => {
+    // The Messages api's default: `@ai-sdk/anthropic` sends `topK` and `stop` and drops the penalties and the seed.
+    const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
+    expect(claude.connection.features.samplerCarriage).toBe("options-with-top-k-without-penalties");
+    const spelled = spell(claude, { sampling: { ...MIXED, stop: ["XYZ"], frequencyPenalty: 0.1, seed: 3 } });
+    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40, stop: ["XYZ"] });
+    for (const warnedOff of ["frequencyPenalty", "seed"] as const) {
+      expect(spelled.options).not.toHaveProperty(warnedOff);
     }
+    expect(spelled.body).toStrictEqual({});
+    expect(dropped(spelled.warnings)).toEqual(["minP", "frequencyPenalty", "seed"]);
   },
   "options-with-body-penalties": async (root) => {
     // OpenRouter's Responses route: the SDK's Responses converter drops `topK` and both penalties, and the route takes all
     // three in the body, so they ride there; a sampler the route takes nowhere still drops by name.
     const route = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", api: "responses", capability: {} });
     expect(route.connection.features.samplerCarriage).toBe("options-with-body-penalties");
-    const spelled = spell(route, { sampling: { ...MIXED, frequencyPenalty: 0.1, presencePenalty: 0.2 } });
-    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
+    const spelled = spell(route, { sampling: { ...MIXED, frequencyPenalty: 0.1, presencePenalty: 0.2, seed: 3 } });
+    expect(spelled.options).toStrictEqual({ temperature: 0.7, topP: 0.9 });
     for (const bodyKnob of ["topK", "frequencyPenalty", "presencePenalty"] as const satisfies readonly SamplingRangeKnob[]) {
       expect(spelled.options).not.toHaveProperty(bodyKnob);
     }
     expect(spelled.body).toStrictEqual({ ["top_k"]: 40, ["frequency_penalty"]: 0.1, ["presence_penalty"]: 0.2 });
-    expect(dropped(spelled.warnings)).toEqual(["minP"]);
+    // The route takes no seed (docs/law/openrouter-api-surface.md, Responses route), so it drops by name.
+    expect(dropped(spelled.warnings)).toEqual(["minP", "seed"]);
   },
   none: async (root) => {
     // The bundled runtime takes no sampler at all, so every stated one drops by name.

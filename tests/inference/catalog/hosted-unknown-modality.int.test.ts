@@ -5,6 +5,7 @@
 import type { ModelInfoApi } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
+import { unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchEndpointModels } from "#inference/catalog/endpoint.ts";
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
@@ -75,9 +76,7 @@ test.for(READERS)(
     });
 
     // The control: the row with only known words is not named, and the unknown word's row keeps every known word.
-    expect(warnings).toEqual([
-      expect.stringMatching(new RegExp(`^inference: ${label}: 1 rows state a modality the app does not know and ignores — vendor/holo: ${UNKNOWN_WORD}$`, "u")),
-    ]);
+    expect(warnings).toEqual([unknownModalitiesLine(label, 1, `vendor/holo: ${UNKNOWN_WORD}`)]);
     expect(models.find((model) => model.id === "vendor/holo")?.input).toEqual(["text", "image"]);
   },
 );

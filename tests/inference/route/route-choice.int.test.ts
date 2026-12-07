@@ -1,7 +1,7 @@
 // The route selector over the product of offered routes and request shapes: every turn on a shipped multi-route row
-// is either carried by the first route, in row order, on which it composes, with every earlier route refusing it, or
-// refused naming every route in that order. The routes are the resolver's own, so the row's order and each route's
-// folded facts are production's.
+// is carried by a route that keeps every axis where one does (the first on the model's native api, else the first in
+// row order), else by the first route on which it composes, or it is refused naming every route in row order. The
+// routes are the resolver's own, so the row's order and each route's folded facts are production's.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, DeclaredCapability } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -37,6 +37,7 @@ async function profiles(root: Root): Promise<readonly Resolved<"chat">[]> {
     await on("tools on responses", "openai", "gpt-6.2-sol", STATED_KIND_ONLY),
     await on("tools need reasoning off on chat", "openai", "gpt-6-sol", STATED_KIND_ONLY),
     await on("prefix-flag continue", "deepseek", "deepseek-v4-pro", STATED_KIND_ONLY),
+    await on("Claude behind a router whose native route is last", "openrouter", "anthropic/claude-sonnet-5.5", STATED_KIND_ONLY),
     await on("thinking off under prefill", VLLM_PROVIDER_ID, "qwen3-32b", declaring({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS })),
     await on(
       "tools need reasoning off everywhere",
@@ -105,8 +106,14 @@ function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boo
   return composed.ok && composed.fallbacks.length > 0;
 }
 
-/** The selector's invariant for one turn: it chose the first route that composes with every axis demanded, else the
- *  first that composes at all; a refusal lists every route in row order and its error names each one. */
+/** Does the route speak the api its model states as native? */
+function onNativeApi(route: Route): boolean {
+  return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
+}
+
+/** The selector's invariant for one turn: among the routes that compose with every axis demanded it chose the first on
+ *  the model's native api, else the first; with none, the first that composes at all; a refusal lists every route in
+ *  row order and its error names each one. */
 function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shape, choice: RouteChoice<Route>): Checked {
   const composed = routes.map((route) => composedOn(connection, route, shape));
   const outcomes = composed.map((turn) => turn.ok);
@@ -124,11 +131,14 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
     };
   }
   const index = routes.indexOf(choice.route);
+  const whole = composed.map((turn) => turn.ok && !givesSomethingUp(turn));
+  const nativeWhole = whole.findIndex((carries, at) => carries && routes[at] !== undefined && onNativeApi(routes[at]));
+  const preferred = nativeWhole === -1 ? whole.indexOf(true) : nativeWhole;
   return {
     outcome: index === 0 ? "first-route" : "later-route",
     broken: [
       ...(outcomes[index] === true ? [] : ["chose a route that refuses the turn"]),
-      ...(composed.slice(0, index).some((turn) => turn.ok && !givesSomethingUp(turn)) ? ["skipped an earlier route that carries the turn whole"] : []),
+      ...(preferred !== -1 && index !== preferred ? ["passed over the whole route the ranking prefers"] : []),
       ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
         ? ["took a fallback where a route keeps every axis"]
         : []),
@@ -167,7 +177,7 @@ test("every turn over the offered routes and request shapes rides the first rout
 
 test("the refusal carries every route's structured violations for the client", async () => {
   await using root = await createRuntimeRoot();
-  const [, , , , reasoningOff] = await profiles(root);
+  const [, , , , , reasoningOff] = await profiles(root);
   if (reasoningOff === undefined) {
     throw new Error("the reasoning-off profile is missing");
   }

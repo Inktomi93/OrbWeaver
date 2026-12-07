@@ -39,7 +39,7 @@ async function chatBody(
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { ...row, task: "chat", providerId, model: turn.model ?? MODEL });
+  const connection = await wireConnection(root, { api: "chat-completions", ...row, task: "chat", providerId, model: turn.model ?? MODEL });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",

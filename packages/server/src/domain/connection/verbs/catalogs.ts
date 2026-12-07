@@ -27,7 +27,7 @@ function createCatalogModels(ctx: ConnectionContext): ConnectionService["catalog
     // row only, the editor's own picker narrows it to the row's kind on the client.
     return ctx.runtime.catalogs.models({
       principal: params.principal,
-      providerId: provider.id,
+      provider,
       secret: { credentialId: row.credentialId },
       baseUrl: row.baseUrl,
       headers: row.transport?.headers,
@@ -46,7 +46,7 @@ function createDraftCatalogModels(ctx: ConnectionContext): ConnectionService["dr
     await requireCredential(ctx, params.principal.userId, credentialId, provider);
     return ctx.runtime.catalogs.models({
       principal: params.principal,
-      providerId: provider.id,
+      provider,
       secret: params.key !== undefined ? { key: params.key } : { credentialId },
       baseUrl,
       ...(params.headers !== undefined ? { headers: params.headers } : {}),

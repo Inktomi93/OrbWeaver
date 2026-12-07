@@ -9,11 +9,14 @@ import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, recordRequest } from "@orb/testkit/node/helpers";
+import { ADAPTIVE_DEFAULT_EFFORT } from "#inference/contract/resolve.ts";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OFFLINE = { providerFetch: (): Promise<Response> => Promise.reject(new Error("the capability read must not reach the network")) };
 const PDF = "application/pdf";
+/** The recorded Sonnet 5.5 row lists no `parallel_tool_calls`, so neither model states parallel calls. */
+const PARALLEL_STATED = false;
 
 function generation(capability: Capability): GenerationCapability {
   if (capability.kind !== "generation") {
@@ -42,7 +45,8 @@ test("Haiku 5.5 on OpenRouter takes a forced and a named choice over a list that
   const sonnetTools = await toolsOf(SONNET_5_5.row.id);
   expect(sonnetTools).toMatchObject({ requiredChoice: false, namedChoice: false });
   // The probe measured the choices only: the parallel fact stays the list's, as on the sibling.
-  expect(haikuTools?.parallel).toBe(sonnetTools?.parallel);
+  expect(haikuTools?.parallel).toBe(PARALLEL_STATED);
+  expect(sonnetTools?.parallel).toBe(PARALLEL_STATED);
 });
 
 test("a PDF rides the direct Messages wire, and Mythos Preview and the OpenRouter route state no file input", async () => {
@@ -103,7 +107,7 @@ test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no
   for (const model of ["claude-opus-4-7", "claude-opus-4-8"]) {
     const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
     expect(reasoning, model).toMatchObject({ mode: "adaptive", defaultEnabled: false });
-    // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at `high`.
-    expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: "high" });
+    // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at the house effort.
+    expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: ADAPTIVE_DEFAULT_EFFORT });
   }
 });

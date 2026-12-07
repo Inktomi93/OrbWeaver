@@ -4,7 +4,7 @@
 // backends' own list readers (the agent-sdk daemon catalog) decode rows the same way the catalog readers do.
 import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
-import { skippedRowsLine, unlistedModelsLine } from "./list-copy.ts";
+import { namedItems, skippedRowsLine, unlistedModelsLine } from "./list-copy.ts";
 
 /** A list's rows as the schema read them, and a line per row it could not. */
 interface DecodedRows<T> {
@@ -14,8 +14,6 @@ interface DecodedRows<T> {
 
 /** The keys a row is named by in its skip line: OpenRouter's `id`, Google's `name`, the agent-sdk daemon's `alias`. */
 const ROW_NAME_KEYS = ["id", "name", "alias"] as const;
-/** How many row reasons one warning names; a list broken whole still states its count. */
-export const SKIP_REASONS_SHOWN = 3;
 
 /** The name a row is called by in a skip line: its first named key, else its position. */
 export function rowName(raw: unknown, index: number): string {
@@ -61,5 +59,5 @@ export function reportSkipped(warn: ((message: string) => void) | undefined, lab
   if (warn === undefined || skipped.length === 0) {
     return;
   }
-  warn(skippedRowsLine(label, total, skipped, SKIP_REASONS_SHOWN));
+  warn(skippedRowsLine(label, skipped.length, total, namedItems(skipped)));
 }

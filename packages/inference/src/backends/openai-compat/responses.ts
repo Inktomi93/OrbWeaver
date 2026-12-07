@@ -56,6 +56,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { contextCompressionBody } from "../wire/context-compression.ts";
 import type { LogprobTap } from "../wire/logprobs.ts";
 import { logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
@@ -284,7 +285,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     replyImages: knobs.replyImages,
     warnings,
     // The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them.
-    extraBody: { ...spelled.body, ...upstreamRoutingBody(connection, policy.plan.prefix.upstreamPin) },
+    extraBody: { ...spelled.body, ...upstreamRoutingBody(connection, req.chatId), ...contextCompressionBody(connection, knobs) },
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),

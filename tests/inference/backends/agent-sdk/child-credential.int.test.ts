@@ -22,7 +22,7 @@ test.each(AGENT_SDK_AUTHS)("a %s row's child carries exactly its connection's cr
   await expect(childCarriesItsOwnCredential(createServerHarness, auth)).resolves.toBeUndefined();
 });
 
-test("two API-key connections on two keys run their children in two directories, neither the subscription's", async () => {
+test("two API-key connections on two keys run their children in two directories, neither the subscription's", { tags: "slow" }, async () => {
   await expect(apiKeyConnectionsKeepApartDirs(createServerHarness)).resolves.toBeUndefined();
 });
 

@@ -147,7 +147,8 @@ async function sentTurn(route: Route, params: UserIntent, sse: string): Promise<
     task: "chat",
     providerId: route.providerId,
     model: route.model,
-    ...(route.api === "responses" ? { api: "responses" as const, declaredFeatures: {} } : {}),
+    api: route.api,
+    ...(route.api === "responses" ? { declaredFeatures: {} } : {}),
     ...(route.capability === undefined ? {} : { capability: route.capability }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({

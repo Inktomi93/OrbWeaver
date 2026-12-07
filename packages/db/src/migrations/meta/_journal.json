@@ -400,6 +400,13 @@
       "when": 1796598979335,
       "tag": "0056_variant-logprobs",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1796628991267,
+      "tag": "0057_prompt-cache-short-lifetime",
+      "breakpoints": true
     }
   ]
 }

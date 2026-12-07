@@ -426,16 +426,16 @@ async function warmBeforeFacts(
   connection: UserConnection,
   { reach, signal }: FactsRead,
 ): Promise<{ readonly behaved: ProviderDef; readonly earlyCredential: ResolvedSecret | null; readonly reached: boolean }> {
-  const detecting = detectionUrl(provider, connection) !== null;
+  const detectUrl = detectionUrl(provider, connection);
   if (reach === "held") {
     return { behaved: await heldFacts(ctx, provider, connection), earlyCredential: null, reached: false };
   }
   const kindFromList = catalogReaderOf(provider) === "google";
-  if (!(kindFromList || detecting)) {
+  if (!(kindFromList || detectUrl !== null)) {
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
-  const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret, signal) : true;
+  const reached = detectUrl === null ? true : await ctx.warmDetect(connection, provider, { baseUrl: detectUrl, secret: earlyCredential.secret }, signal);
   const behaved = behaveAs(ctx, provider, connection);
   if (kindFromList) {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);

@@ -5229,15 +5229,7 @@
       "presetRestored": { "isUserDefault": false, "gmRooms": [] },
       "presetEffective": {
         "cache": {
-          "prefix": {
-            "action": "none",
-            "format": null,
-            "ttl": null,
-            "cacheSystem": false,
-            "historyDepth": null,
-            "preservesBlockEnds": false,
-            "upstreamPin": null
-          },
+          "prefix": { "action": "none", "format": null, "ttl": null, "cacheSystem": false, "historyDepth": null, "preservesBlockEnds": false },
           "implicit": { "supported": null, "disableApplied": false, "minimumRetentionSeconds": null, "refreshOnHit": null, "retention": null },
           "replay": { "supported": false, "enabled": false, "ttlSeconds": null, "refresh": false, "provenance": "default" }
         },
@@ -8015,8 +8007,18 @@
             "catalog": "url",
             "metered": true,
             "docsUrl": "https://aistudio.google.com/docs",
-            "features": { "diagnostics": "google" },
-            "routes": [{ "wire": "google-generative-ai", "apis": ["google-generative-ai"], "features": { "structuredMode": "gemini-schema" } }]
+            "features": { "catalogReader": "google", "diagnostics": "google" },
+            "routes": [
+              { "wire": "google-generative-ai", "apis": ["google-generative-ai"], "features": { "structuredMode": "gemini-schema" } },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["chat-completions"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "path": "/v1beta/openai",
+                "features": { "prefill": "native", "structuredMode": "hosted-common", "effort": "reasoning_effort", "thinkingOff": "reasoning_effort" }
+              }
+            ]
           },
           "available": true
         },
@@ -8062,14 +8064,20 @@
                 "dialect": "openrouter",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "effort": "reasoning_effort", "upstreamRouting": "openrouter-provider", "samplerCarriage": "options-with-body-penalties" }
+                "features": {
+                  "effort": "reasoning_effort",
+                  "responsesReasoningStream": "text",
+                  "upstreamRouting": "openrouter-provider",
+                  "samplerCarriage": "options-with-body-penalties",
+                  "contextCompression": true
+                }
               },
               {
                 "wire": "anthropic-messages",
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "path": "/api",
-                "features": { "upstreamRouting": "openrouter-provider" }
+                "features": { "upstreamRouting": "openrouter-provider", "contextCompression": true }
               }
             ]
           },
@@ -8198,17 +8206,38 @@
             "docsUrl": "https://docs.literouter.com",
             "features": {
               "modelInfoApi": "literouter",
+              "catalogReader": "openai-models",
               "diagnostics": "openai",
               "forbiddenIsNotCredentialVerdict": true,
               "errorSpellings": ["literouter-memory-notice"]
             },
             "routes": [
               {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "listGated": true }
+              },
+              {
                 "wire": "openai-compat",
                 "dialect": "openai-compatible",
                 "apis": ["chat-completions"],
                 "serves": ["chat", "summarize", "structured", "generateImage", "buddy"],
                 "features": { "effort": "reasoning_effort", "images": "images-api" }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "listGated": true }
+              },
+              {
+                "wire": "google-generative-ai",
+                "apis": ["google-generative-ai"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "path": "/v1beta",
+                "features": { "listGated": true }
               }
             ]
           },

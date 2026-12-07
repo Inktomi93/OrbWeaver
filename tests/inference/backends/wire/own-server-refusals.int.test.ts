@@ -7,7 +7,7 @@
 // completions route sends them. A route that cannot carry a feature, or a metered service, sends none of it and raises
 // `own_server_features_ignored` naming the feature. Each case reads the body the root's wire capture recorded.
 import type { ChatApi, OwnServerFeature, ProviderId, Wire } from "@orb/contracts/inference";
-import { ANTISLOP_FIELDS, CHAT_APIS, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, CHAT_APIS, OWN_SERVER_FEATURES, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
@@ -17,7 +17,11 @@ import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.
 const MIN_P = 0.05;
 const BANNED = "her spine";
 const VLLM = providerIdSchema.parse(VLLM_PROVIDER_ID);
+// Vendor spellings, stated as the server reads them: vLLM's `vllm_xargs` request field (vLLM `chat_completion/protocol.py`,
+// into `SamplingParams.extra_args`), and the `min_p` name its sampler processors read inside it (llama.cpp's sampler
+// vocabulary). A production rename of either must turn these cases red.
 const ENVELOPE_KEY = "vllm_xargs";
+const MIN_P_KEY = "min_p";
 
 interface Case {
   readonly wire: Wire;
@@ -54,7 +58,7 @@ const FEATURE_TURNS: Readonly<
     params: { minP: MIN_P },
     sent: (body) => {
       const envelope = body[ENVELOPE_KEY];
-      return isPlainObject(envelope) ? envelope["min_p"] : undefined;
+      return isPlainObject(envelope) ? envelope[MIN_P_KEY] : undefined;
     },
   },
   antislop: {
@@ -92,7 +96,7 @@ async function featureTurn(
 
 test.for(
   CHAT_APIS.flatMap((api) =>
-    (["samplerEnvelope", "antislop"] as const satisfies readonly OwnServerFeature[]).map((feature) => ({
+    OWN_SERVER_FEATURES.map((feature) => ({
       api,
       feature,
       ...CASES[api],

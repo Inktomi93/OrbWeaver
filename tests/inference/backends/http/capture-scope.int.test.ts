@@ -6,9 +6,10 @@
 // and `WIRE_CAPTURE=on` is the server-wide switch, which captures every turn and arms nothing. Each entry the ring holds
 // names the route that produced it, and the armed state lists only targets with turns left.
 import type { CaptureTarget, WireCaptureScopeResponse } from "@orb/contracts/debug";
-import { WIRE_CAPTURE_SCOPE_ROUTES, wireCaptureScopeResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureScopeResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { Resolved } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -64,7 +65,7 @@ async function scopeWrite(
 /** The armed state `GET /api/_debug/wire/capture` answers with. */
 async function armedState(root: ServerTestHarness): Promise<WireCaptureScopeResponse["armed"]> {
   const response = await root.http.request(WIRE_CAPTURE_SCOPE_ROUTES.state);
-  expect(response.status).toBe(200);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   return wireCaptureScopeResponseSchema.parse(await response.json()).armed;
 }
 
@@ -72,8 +73,8 @@ const arm = (root: ServerTestHarness, target: CaptureTarget, turns: number): Ret
 
 /** The route each ring entry for the chat names, oldest first. */
 async function capturedRoutes(root: ServerTestHarness, chatId: ChatId): Promise<readonly string[]> {
-  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
-  expect(response.status).toBe(200);
+  const response = await root.http.request(`${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   return wireCapturesResponseSchema
     .parse(await response.json())
     .captures.map((entry) => `${entry.wire}/${entry.api}/${entry.providerId}`)
@@ -96,7 +97,7 @@ test("a scoped server captures the armed route and connection for their turns an
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "nothing is armed").toEqual([]);
 
-  expect(await arm(root, { route: { wire: "anthropic-messages" } }, 1)).toEqual({ status: 200, scoped: true });
+  expect(await arm(root, { route: { wire: "anthropic-messages" } }, 1)).toEqual({ status: HTTP_STATUS.ok, scoped: true });
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "the armed route is not this turn's").toEqual([]);
   await sendTurn(root, anthropic, chatId);
@@ -104,7 +105,7 @@ test("a scoped server captures the armed route and connection for their turns an
   await sendTurn(root, anthropic, chatId);
   expect(await capturedRoutes(root, chatId), "the route's budget is one turn").toEqual([ANTHROPIC_ENTRY]);
 
-  expect(await arm(root, { connectionId: openai.connectionId }, 1)).toEqual({ status: 200, scoped: true });
+  expect(await arm(root, { connectionId: openai.connectionId }, 1)).toEqual({ status: HTTP_STATUS.ok, scoped: true });
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "the armed connection's turn").toEqual([ANTHROPIC_ENTRY, OPENAI_ENTRY]);
   await sendTurn(root, openai, chatId);
@@ -120,7 +121,7 @@ test("the server-wide switch captures every turn and refuses to arm a scope", as
   await sendTurn(root, await connectionOn(root, OPENAI_ROUTE, OPENAI_PROVIDER), chatId);
   await sendTurn(root, await connectionOn(root, ANTHROPIC_ROUTE, ANTHROPIC_PROVIDER), chatId);
   expect(await capturedRoutes(root, chatId)).toEqual([OPENAI_ENTRY, ANTHROPIC_ENTRY]);
-  expect((await arm(root, { route: { wire: "openai-compat" } }, 1)).status).toBe(409);
+  expect((await arm(root, { route: { wire: "openai-compat" } }, 1)).status).toBe(HTTP_STATUS.conflict);
 });
 
 test("an armed scope with no turns left, and a disarmed one, capture nothing more", async () => {
@@ -132,9 +133,9 @@ test("an armed scope with no turns left, and a disarmed one, capture nothing mor
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const openai = await connectionOn(root, OPENAI_ROUTE, OPENAI_PROVIDER);
   // A budget outside the bound is refused before anything is armed.
-  expect((await arm(root, { connectionId: openai.connectionId }, 0)).status).toBe(400);
-  expect(await arm(root, { connectionId: openai.connectionId }, 2)).toEqual({ status: 200, scoped: true });
-  expect(await scopeWrite(root, "disarm", {})).toEqual({ status: 200, scoped: true });
+  expect((await arm(root, { connectionId: openai.connectionId }, 0)).status).toBe(HTTP_STATUS.badRequest);
+  expect(await arm(root, { connectionId: openai.connectionId }, 2)).toEqual({ status: HTTP_STATUS.ok, scoped: true });
+  expect(await scopeWrite(root, "disarm", {})).toEqual({ status: HTTP_STATUS.ok, scoped: true });
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "the disarmed scope").toEqual([]);
   // The control: the same connection armed again is captured.

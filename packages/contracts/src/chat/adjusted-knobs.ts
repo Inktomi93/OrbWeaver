@@ -35,6 +35,7 @@ export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label
   mirostatTau: { label: "Mirostat tau", plural: false },
   parallelToolCalls: { label: "Parallel tool calls", plural: true },
   presencePenalty: { label: "Presence penalty", plural: false },
+  providerContextCompression: { label: "Provider chat shortening", plural: false },
   quality: { label: "Quality", plural: false },
   repetitionPenalty: { label: "Repetition penalty", plural: false },
   repetitionPenaltyRange: { label: "Repetition range", plural: false },
