@@ -33,7 +33,6 @@ export type {
   OpenAiCompatChatRequest,
   OutboundMedia,
   ResponsesChatRequest,
-  SessionChatRequest,
   ToolCallInput,
   TranscriptChatRequest,
   UserContentPart,
