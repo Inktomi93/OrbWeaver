@@ -12,11 +12,13 @@ import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids"
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { migrationsBefore, ownDb } from "@orb/testkit/node/composed";
 import { seedPriorUser } from "@orb/testkit/node/rows";
 import { eq, sql } from "drizzle-orm";
 
 /** The migration that rewrites the shapes; main names it when it generates the chain. */
+/** The chain stops here: the backfill that follows states values on a Custom connection this case's declarations must not gain. */
+const BACKFILL_MIGRATION = "0059_custom-bake-backfill";
 const MIGRATION = "0052_usage-leg-route";
 const STAMP = 1_796_000_000_000;
 const PLAIN = { keyCheckPath: "/v1/me", rerankPath: "/rerank", sleep: { isSleepingPath: "/is_sleeping", wakePath: "/wake_up" } } as const;
@@ -53,7 +55,8 @@ test("flat image leaves move into their own block, where a stated block wins and
   // The control: the parse strips the flat leaves, so before the migration the block is gone.
   expect((await declaredOf(chain.db, flat)).generation).toStrictEqual({ output: { modalities: ["image"] } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect((await declaredOf(chain.db, flat)).generation).toStrictEqual({
     output: { modalities: ["image"] },
@@ -72,7 +75,8 @@ test("a structured boolean becomes the carriers it meant", async () => {
   const no = await seedConnection(chain.db, ids, { kind: "generation", generation: { output: { ...output, structured: false } } });
   const carriers = await seedConnection(chain.db, ids, { kind: "generation", generation: { output: { ...output, structured: ["tool-forced"] } } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect((await declaredOf(chain.db, yes)).generation?.output?.structured).toStrictEqual(["schema"]);
   expect((await declaredOf(chain.db, no)).generation?.output?.structured).toStrictEqual([]);
@@ -87,7 +91,8 @@ test("the retired estimate marks leave the embedding and rerank blocks, and the 
   const embedding = await seedConnection(chain.db, ids, { kind: "embedding", embedding: { dims: 768, dimsEstimated: true, windowEstimated: true } });
   const rerank = await seedConnection(chain.db, ids, { kind: "rerank", rerank: { maxInputTokens: 512, windowEstimated: true } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect(await declaredOf(chain.db, embedding)).toStrictEqual({ kind: "embedding", embedding: { dims: 768 } });
   expect(await declaredOf(chain.db, rerank)).toStrictEqual({ kind: "rerank", rerank: { maxInputTokens: 512 } });
@@ -110,7 +115,8 @@ test("a declared path that is not a plain path goes, the sleep pair as one, and 
   const dotted = await seedConnection(chain.db, ids, { kind: "generation", features: { keyCheckPath: "/v1/../me", rerankPath: "/" } });
   const plain = await seedConnection(chain.db, ids, { kind: "generation", features: { ...PLAIN, detectServer: false } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   // The chain ends with the server features in `declared.server` (0053_route-scoped-declared), where a block left empty goes.
   expect((await declaredOf(chain.db, offOrigin)).server).toStrictEqual({ detectServer: false });
@@ -126,7 +132,8 @@ test("a summarize fan-out above the cap is clamped to it, and one within it stay
   const over = await seedConnection(chain.db, ids, { kind: "generation", features: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX + 1, embed: 3 } } });
   const within = await seedConnection(chain.db, ids, { kind: "generation", features: { concurrency: { summarize: 2 } } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect((await declaredOf(chain.db, over)).server).toStrictEqual({ concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } });
   expect((await declaredOf(chain.db, within)).server).toStrictEqual({ concurrency: { summarize: 2 } });

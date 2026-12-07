@@ -15,10 +15,12 @@ import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids"
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { migrationsBefore, ownDb } from "@orb/testkit/node/composed";
 import { seedPriorUser } from "@orb/testkit/node/rows";
 import { eq, sql } from "drizzle-orm";
 
+/** The chain stops here: the backfill that follows states values on a Custom connection this case's declarations must not gain. */
+const BACKFILL_MIGRATION = "0059_custom-bake-backfill";
 const MIGRATION = "0051_feature-key-moves";
 const STAMP = 1_796_000_000_000;
 const ADMIN_ROW = providerIdSchema.parse("acme-local");
@@ -83,7 +85,8 @@ test("a connection's declared sampler-order and phrase-ban spellings read back u
   // The control: the stored spelling is what the parse drops.
   expect(await chatFeaturesOf(chain.db, id)).toBeUndefined();
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect(await chatFeaturesOf(chain.db, id)).toStrictEqual({ samplerOrderSpelling: "llama-cpp", bannedStringsSpelling: "logit-bias-ban" });
   expect((await declaredOf(chain.db, id)).server).toStrictEqual({ detectServer: false });
@@ -101,7 +104,8 @@ test("a connection's declared beta chat path goes, and its base states the beta-
   const pathOnly = await seedConnection(chain.db, ids, { kind: "generation", features: { betaChatPath: "/beta", prefill: "continue-final-message" } });
   const untouched = await seedConnection(chain.db, ids, { kind: "generation", features: { prefill: "prefix-flag" } });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect(await chatFeaturesOf(chain.db, prefixed)).toStrictEqual({ prefill: "uncarried", strictJson: "never" });
   expect(await chatFeaturesOf(chain.db, pathOnly)).toStrictEqual({ prefill: "continue-final-message", strictJson: "never" });
@@ -124,7 +128,8 @@ test("an admin route's beta chat path becomes a second chat route on that path, 
     ],
   });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   const routes = (await adminRowOf(chain.db)).routes.map(({ apis, path, features }) => ({ apis, path, features }));
   expect(routes).toStrictEqual([
@@ -143,7 +148,8 @@ test("an admin route's sampler-order and phrase-ban spellings read back under th
   });
   expect((await adminRowOf(chain.db)).routes[0]?.features).toStrictEqual({ prefill: "continue-final-message" });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   expect((await adminRowOf(chain.db)).routes[0]?.features).toStrictEqual({
     samplerOrderSpelling: "koboldcpp",
@@ -163,7 +169,8 @@ test("an admin row's server-level keep-alive and batch size move onto each route
   // The control: the server level drops what it no longer holds.
   expect((await adminRowOf(chain.db)).features).toStrictEqual({ detectServer: false });
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   const row = await adminRowOf(chain.db);
   expect(row.features).toStrictEqual({ detectServer: false });
@@ -189,7 +196,8 @@ test("a catalog snapshot in the old price spelling is deleted so the next warm f
     await chain.db.run(sql`insert into settings (key, value, updated_at) values (${key}, ${JSON.stringify("{}")}, ${STAMP})`);
   }
 
-  await runMigrations(chain.db, SHIPPED_MIGRATIONS);
+  await using through = await migrationsBefore(BACKFILL_MIGRATION);
+  await runMigrations(chain.db, through.path);
 
   const held = (await chain.db.select({ key: settings.key }).from(settings)).map(({ key }) => key);
   expect(held.toSorted()).toStrictEqual([keys.agentSdk, keys.detect, keys.tokens].toSorted());
