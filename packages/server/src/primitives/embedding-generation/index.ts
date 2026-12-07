@@ -113,53 +113,78 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, 
   return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
 }
 
-/** A feature a user may declare on any row that a built-in row gained after the earlier identities were minted, so a stored
- *  fingerprint holds the user's value or none. `strippable` says when none is possible: the Gemini rows gained their price,
- *  which never joins the identity; the NanoGPT rows gained `embedding-items`, the body the old runtime sent an image encoder
- *  with no route, and a text embed never reads the route. Any other route for an image generation is another request body,
- *  another vector, so it must move. */
-const DECLARABLE_AFTER_MINTING: readonly {
-  readonly key: keyof EndpointFeatures;
-  readonly strippable: (value: unknown, via: EmbeddingTask) => boolean;
-}[] = [
-  { key: "imageEmbedApi", strippable: (value, via) => via === "embed" || value === "embedding-items" },
-  { key: "pricing", strippable: () => true },
-];
+const IMAGE_ROUTE = "imageEmbedApi";
+const PRICING = "pricing";
 
 interface LegacyScheme {
   /** The resolved features of each built-in provider, as the minting code folded them; see `legacy-features.ts`. */
   readonly features: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly capabilities: (capability: Capability) => readonly unknown[];
+  /** The body the build sent an image encoder whose features state no route; `undefined` when it sent none. */
+  readonly unstatedImageRoute: (capability: Capability) => EndpointFeatures["imageEmbedApi"];
 }
 
 // The build that hashed every resolved feature beside the space facts of its capability, and the release before it, which hashed
 // the whole capability, the window and batch limits and its estimate mark among them. The release marked a window it had
 // guessed on the capability itself; today's mark lives beside the capability, so the guess is tried both ways.
 const LEGACY_SCHEMES: readonly LegacyScheme[] = [
-  { features: NARROWING_BUILD_FEATURES, capabilities: (capability) => [spaceFactsOf(capability)] },
+  {
+    features: NARROWING_BUILD_FEATURES,
+    capabilities: (capability) => [spaceFactsOf(capability)],
+    unstatedImageRoute: (capability) => (capability.kind === "embedding" && capability.embedding.imageItem !== undefined ? "embedding-items" : undefined),
+  },
   {
     features: RELEASE_0_7_1_FEATURES,
     capabilities: (capability) =>
       capability.kind === "embedding" ? [capability, { ...capability, embedding: { ...capability.embedding, windowEstimated: true } }] : [],
+    unstatedImageRoute: () => "vllm-messages",
   },
 ];
 
+function without(features: Readonly<Record<string, unknown>>, key: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(features).filter(([name]) => name !== key));
+}
+
+// An image generation holds the vectors of the request body it was sent with, so a stored image route stands for today's only
+// where it is the same body. The routes a stored set may have held: the connection's own, which a user's declaration or a row
+// that states the same route hashed; none, where the build sent the body today's route names. A text embed never reads the
+// route, so every route a build could have hashed serves it.
+function storedImageRoutes(
+  scheme: LegacyScheme,
+  table: Readonly<Record<string, unknown>>,
+  connection: EmbeddingConnectionIdentity,
+  via: EmbeddingTask,
+): readonly unknown[] {
+  const today = connection.features[IMAGE_ROUTE];
+  const unstated = scheme.unstatedImageRoute(connection.capability) === today;
+  if (via === "embed") {
+    return [table[IMAGE_ROUTE], today, undefined];
+  }
+  return unstated ? [today, undefined] : [today];
+}
+
 // A scheme's features are a table of its own output, so a connection whose provider is not in it, or that states a feature the
-// table does not hold beyond `DECLARABLE_AFTER_MINTING`, or sits on a detected server, matches nothing here. A feature the
+// table does not hold beyond the price and the image route, or sits on a detected server, matches nothing here. A feature the
 // connection states that the table holds carries today's value (a server it does not probe, a spelling), and the table's own
 // value is tried too. Everything else a scheme hashed is today's connection: a changed endpoint, extras, transport or
 // space-defining leaf hashes to another value, so a real encoder change still moves. A key a row gains later is not in the
 // table, so a row edit never reaches this code.
-function legacyFeatureSets(table: Readonly<Record<string, unknown>>, connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly unknown[] {
-  const stated = Object.fromEntries(Object.entries(connection.features).filter(([key]) => key in table));
-  const bases: readonly Readonly<Record<string, unknown>>[] = [table, { ...table, ...stated }];
-  return DECLARABLE_AFTER_MINTING.reduce((sets, { key, strippable }) => {
-    if (key in table || !(key in connection.features)) {
-      return sets;
-    }
-    const value = connection.features[key];
-    return [...sets.map((set) => ({ ...set, [key]: value })), ...(strippable(value, via) ? sets : [])];
-  }, bases);
+function legacyFeatureSets(
+  scheme: LegacyScheme,
+  table: Readonly<Record<string, unknown>>,
+  connection: EmbeddingConnectionIdentity,
+  via: EmbeddingTask,
+): readonly unknown[] {
+  const fixed = without(table, IMAGE_ROUTE);
+  const stated = Object.fromEntries(Object.entries(connection.features).filter(([key]) => key in fixed));
+  const withRoutes = [fixed, { ...fixed, ...stated }].flatMap((set) =>
+    storedImageRoutes(scheme, table, connection, via).map((route) => (route === undefined ? set : { ...set, [IMAGE_ROUTE]: route })),
+  );
+  // The Gemini rows gained their price after the identities were minted; a user's own price was hashed, the row's never was.
+  if (PRICING in table || !(PRICING in connection.features)) {
+    return withRoutes;
+  }
+  return [...withRoutes.map((set) => ({ ...set, [PRICING]: connection.features[PRICING] })), ...withRoutes];
 }
 
 function legacyFingerprints(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly string[] {
@@ -168,7 +193,7 @@ function legacyFingerprints(connection: EmbeddingConnectionIdentity, via: Embedd
     if (table === undefined) {
       return [];
     }
-    const featureSets = legacyFeatureSets(table, connection, via);
+    const featureSets = legacyFeatureSets(scheme, table, connection, via);
     return scheme
       .capabilities(connection.capability)
       .flatMap((capability) => featureSets.map((features) => vectorSpaceFingerprintOver(connection, features, capability)));

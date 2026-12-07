@@ -708,6 +708,125 @@ test.for(RELEASE_ENCODERS)(
   },
 );
 
+// An image library holds the vectors of the request body it was sent with. The vLLM and custom-endpoint rows state
+// `vllm-messages`, which the build that hashed every feature folded into the fingerprint, and release v0.7.1 sent that body
+// without stating it. Each fingerprint is what the build wrote through its own resolve and generation write, for the row as it
+// stood and for a user who declared the other route. The library stays served while today's route is the body it was embedded
+// with, and a route declared since moves it.
+const IMAGE_ENDPOINTS = {
+  vllm: "http://127.0.0.1:8704/v1",
+  "custom-openai": "http://box.local:8080/v1",
+} as const;
+const IMAGE_EMBEDDING: Partial<EmbeddingCapability> = {
+  dims: 1024,
+  mrl: false,
+  maxInputTokens: 8192,
+  input: ["text", "image"],
+  output: ["vector"],
+  instructionAware: false,
+};
+const IMAGE_ITEM_EMBEDDING: Partial<EmbeddingCapability> = { ...IMAGE_EMBEDDING, imageItem: "content-object" };
+
+test.for([
+  {
+    stored: "the row's own route",
+    providerId: "vllm",
+    fingerprint: "76622ddbef321bfb60b773a24466ce7a125aae4375fd12b09231134d14bffbe3",
+    readUnder: undefined,
+    served: "legacy",
+  },
+  {
+    stored: "the row's own route",
+    providerId: "vllm",
+    fingerprint: "76622ddbef321bfb60b773a24466ce7a125aae4375fd12b09231134d14bffbe3",
+    readUnder: "embedding-items",
+    served: null,
+  },
+  {
+    stored: "a declared embedding-items",
+    providerId: "vllm",
+    fingerprint: "2bf3455d7338bb2cbdb487d68f20c72e235fe8196d60e6e992f494a8851a0b85",
+    readUnder: "embedding-items",
+    served: "legacy",
+  },
+  {
+    stored: "a declared embedding-items",
+    providerId: "vllm",
+    fingerprint: "2bf3455d7338bb2cbdb487d68f20c72e235fe8196d60e6e992f494a8851a0b85",
+    readUnder: undefined,
+    served: null,
+  },
+  {
+    stored: "the row's own route",
+    providerId: "custom-openai",
+    fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
+    readUnder: undefined,
+    served: "legacy",
+  },
+  {
+    stored: "the row's own route",
+    providerId: "custom-openai",
+    fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
+    readUnder: "embedding-items",
+    served: null,
+  },
+  {
+    stored: "a declared embedding-items",
+    providerId: "custom-openai",
+    fingerprint: "9bbd61f799344175cdef18881236ff83e09c497f03319d6e19580db3d984ef09",
+    readUnder: "embedding-items",
+    served: "legacy",
+  },
+  {
+    stored: "a declared embedding-items",
+    providerId: "custom-openai",
+    fingerprint: "9bbd61f799344175cdef18881236ff83e09c497f03319d6e19580db3d984ef09",
+    readUnder: undefined,
+    served: null,
+  },
+] as const)(
+  "a $providerId image generation the build that hashed every feature stored under $stored is $served when the route is $readUnder",
+  async ({ providerId, fingerprint, readUnder, served }) => {
+    const { resolved, space } = await productionGeneration(providerId, "vl-embedder", {
+      baseUrl: IMAGE_ENDPOINTS[providerId],
+      embedding: IMAGE_ITEM_EMBEDDING,
+      via: "imageEmbed",
+      ...(readUnder === undefined ? {} : { imageEmbedApi: readUnder }),
+    });
+    const stored = { connectionId: resolved.connectionId, via: "imageEmbed", space, fingerprint } as const;
+    expect(storedGenerationServes(stored, { connection: resolved, via: "imageEmbed", space })).toBe(served);
+    expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "imageEmbed", space })).toBe(served);
+  },
+);
+
+// Release v0.7.1 sent every openai-compatible image embed as vLLM's messages body and stated no route.
+test.for([
+  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: undefined, served: "legacy" },
+  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: "vllm-messages", served: "legacy" },
+  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: "embedding-items", served: null },
+  { providerId: "custom-openai", fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9", readUnder: undefined, served: "legacy" },
+  {
+    providerId: "custom-openai",
+    fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9",
+    readUnder: "vllm-messages",
+    served: "legacy",
+  },
+  { providerId: "custom-openai", fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9", readUnder: "embedding-items", served: null },
+] as const)(
+  "a $providerId image generation release v0.7.1 stored is $served when the route is $readUnder",
+  async ({ providerId, fingerprint, readUnder, served }) => {
+    const { resolved, space } = await productionGeneration(providerId, "vl-embedder", {
+      baseUrl: IMAGE_ENDPOINTS[providerId],
+      embedding: IMAGE_EMBEDDING,
+      via: "imageEmbed",
+      ...(readUnder === undefined ? {} : { imageEmbedApi: readUnder }),
+    });
+    const stored = { connectionId: resolved.connectionId, via: "imageEmbed", space, fingerprint } as const;
+    expect(storedGenerationServes(stored, { connection: resolved, via: "imageEmbed", space })).toBe(served);
+    expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "imageEmbed", space })).toBe(served);
+  },
+);
+
 test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {
   const identity = { ...CONNECTION, ...connection, capability: { kind: "embedding", embedding } satisfies Capability };
   expect({
