@@ -11,7 +11,7 @@
 // `declared` patch can move it without touching `model`, and an unrelated `declared` edit moves nothing.
 
 import type { ConnectionView, UserConnection } from "@orb/contracts/inference";
-import { mintConnectionLabel, providerDisplayLabel } from "@orb/contracts/inference";
+import { mintConnectionLabel, providerDisplayLabel, withOwnRoutes } from "@orb/contracts/inference";
 import { isConstraintViolation } from "@orb/db/query";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
@@ -30,7 +30,7 @@ import {
 } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";
 import { tasksShownTo } from "../substrate/buddy-role.ts";
-import { requireApi, requireCatalogModel, requireDeclaredRoutes, requireModelId, validatedPatch } from "../substrate/connection-patch.ts";
+import { requireApi, requireCatalogModel, requireDeclaredRoutes, requireModelId, validatedPatch, withPickedRoutes } from "../substrate/connection-patch.ts";
 import { SPACE_PATCH_FIELDS, settleEmbedSpace, VECTOR_TASKS, vectorSpacesOf } from "../substrate/embed-space.ts";
 import type { createOwnerWriteQueue } from "../substrate/owner-queue.ts";
 
@@ -104,8 +104,9 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
     const ownerId = params.principal.userId;
     const provider = requireProvider(ctx, ownerId, params.providerId);
     const api = params.api ?? "auto";
-    requireApi(provider, api);
-    requireDeclaredRoutes(provider, params.declared, null);
+    const declared = withPickedRoutes(params.declared);
+    requireApi(withOwnRoutes(provider, declared), api);
+    requireDeclaredRoutes(provider, declared, null);
     await requireBaseUrl(ctx, provider, params.baseUrl);
     await requireCredential(ctx, ownerId, params.credentialId, provider);
     const model = requireModelId(params.model);
@@ -123,7 +124,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
         baseUrl: params.baseUrl,
         model,
         api,
-        declared: params.declared ?? null,
+        declared: declared ?? null,
         transport: params.transport ?? null,
         modelCheck: params.modelCheck ?? "unchecked",
         allowBackground: params.allowBackground ?? false,

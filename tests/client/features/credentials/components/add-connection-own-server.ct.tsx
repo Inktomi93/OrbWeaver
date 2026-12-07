@@ -1,0 +1,155 @@
+// @subject packages/client/src/features/credentials/components/add-connection-own-server.tsx
+// A Custom connection says which protocols its server answers under the dialog's More section, and the saved connection
+// carries those routes. Picking what runs behind the URL fills the ticks from that server's row and saves the pick, so
+// a vLLM box answers Responses and Messages without a tick by hand.
+import type { DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
+import { providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
+import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
+import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
+import {
+  CONNECTION_SERVER_URL_FIELD_NAME,
+  LIST_MODELS_NAME,
+  OWN_SERVER_COPY,
+  protocolSwitchLabel,
+} from "#client/features/credentials/lib/credentials-names.ts";
+import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
+
+const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+const READS = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "connection.list",
+  "connection.listBindings",
+  "connection.setBinding",
+  "credentials.list",
+  "credentials.add",
+  "credentials.storageStatus",
+  "connection.providersAvailable",
+  "connection.draftCatalogModels",
+  "connection.catalogModels",
+  "connection.create",
+  "connection.capabilities",
+  "connection.resolveExplain",
+  "connection.update",
+  "connection.get",
+  "connection.embedSpaceChangePreview",
+  "search.spaceStatus",
+] as const;
+const BOX_HOST = "box.example.com";
+const BOX_URL = `https://${BOX_HOST}/v1`;
+const CUSTOM = "custom-openai";
+const MODEL = "box/served-model";
+const PUBLIC_ADDRESS = "93.184.215.14";
+
+/** The box: it lists {@link MODEL} and answers nothing else. */
+const boxServers: typeof fetch = (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  return Promise.resolve(
+    url.hostname === BOX_HOST && url.pathname === "/v1/models"
+      ? Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] })
+      : new Response("{}", { status: HTTP_STATUS.notFound }),
+  );
+};
+
+type Root = Awaited<ReturnType<typeof createServerHarness>>;
+
+async function boxRoot(): Promise<Root> {
+  return await createServerHarness({
+    startJobs: false,
+    providerFetch: boxServers,
+    networkExecution: {
+      fetch: boxServers,
+      resolver: (hostname: string): Promise<string[]> =>
+        hostname === BOX_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+    },
+    secretBoxKey: Buffer.alloc(32, 29),
+  });
+}
+
+/** Mounts the Connections section and opens Add connection on the Custom row, URL typed and the box's model picked. */
+async function openCustomDialog(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
+  const caller = await root.internalCallerFor(root.ownerId);
+  const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === CUSTOM)?.provider;
+  if (provider === undefined) {
+    throw new Error(`The root offers no ${CUSTOM} provider`);
+  }
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+  await page
+    .getByRole("option", { name: providerDisplayLabel(provider) })
+    .first()
+    .click();
+  await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(BOX_URL);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+  return dialog;
+}
+
+const protocolSwitch = (dialog: Locator, api: DeclarableApi): Locator => dialog.getByRole("switch", { name: protocolSwitchLabel(api), exact: true });
+
+async function savedDeclaration(root: Root): Promise<DeclaredCapability | null | undefined> {
+  const caller = await root.internalCallerFor(root.ownerId);
+  return (await caller.connection.list()).find((row) => row.providerId === CUSTOM)?.declared;
+}
+
+test("ticking Responses and Messages under More saves a connection with three routes", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDialog(root, page, mount);
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  // Chat completions starts ticked; the other two start off.
+  await expect(protocolSwitch(dialog, "chat-completions")).toBeChecked();
+  await expect(protocolSwitch(dialog, "responses")).not.toBeChecked();
+  await protocolSwitch(dialog, "responses").click();
+  await protocolSwitch(dialog, "anthropic-messages").click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await expect
+    .poll(() => savedDeclaration(root))
+    .toEqual({
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: "anthropic-messages", apis: ["anthropic-messages"] },
+      ],
+    });
+});
+
+test("picking vLLM fills its protocols and saves the pick", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const vllm = serverTypeRowOf(VLLM_PROVIDER_ID);
+  if (vllm === undefined) {
+    throw new Error("No vLLM server type");
+  }
+  const dialog = await openCustomDialog(root, page, mount);
+  await dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true }).click();
+  await page.getByRole("option", { name: providerDisplayLabel(vllm), exact: true }).click();
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  await expect(protocolSwitch(dialog, "responses")).toBeChecked();
+  await expect(protocolSwitch(dialog, "anthropic-messages")).toBeChecked();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await expect.poll(async () => (await savedDeclaration(root))?.serverType).toBe(VLLM_PROVIDER_ID);
+});
+
+test("a draft left as the row is saved with no protocol statement, and one with none ticked is refused", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDialog(root, page, mount);
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  const chat = protocolSwitch(dialog, "chat-completions");
+  await chat.click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await expect(dialog.getByText(OWN_SERVER_COPY.noProtocol)).toBeVisible();
+
+  // Positive control: chat completions alone is the row as it is, so the connection follows the row.
+  await chat.click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await expect.poll(async () => (await caller.connection.list()).filter((row) => row.providerId === CUSTOM).length).toBe(1);
+  expect(await savedDeclaration(root)).toBeNull();
+});

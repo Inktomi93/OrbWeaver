@@ -20,6 +20,7 @@ import { useAddCredentialOwned, useCreateConnection, useDraftCatalogModels } fro
 import { useSignInCheckAfterSave } from "../hooks/use-sign-in-check.ts";
 import type { AddConnectionFormValues } from "../lib/add-connection-form-model.ts";
 import {
+  ADD_CONNECTION_DEFAULTS,
   acceptsKey,
   CONNECTION_FORM_COPY,
   draftModelReason,
@@ -29,6 +30,8 @@ import {
   listsInDialog,
   listsOnPick,
   needsBaseUrl,
+  ownServerDeclaration,
+  protocolTicksOf,
   refusalClauseOf,
   SAVED_KEY_UNAVAILABLE,
   sameFormValues,
@@ -88,6 +91,7 @@ function connectionInput(args: {
   const { provider, values } = args;
   const label = values.label.trim();
   const headers = parseHeaders(values.headers);
+  const declared = ownServerDeclaration(provider, values);
   return {
     providerId: provider.id,
     credentialId: args.credentialId,
@@ -98,6 +102,7 @@ function connectionInput(args: {
     ...(values.api === "auto" ? {} : { api: values.api as ChatApi }),
     allowBackground: args.purpose === "utility" || values.allowBackground,
     modelCheck: args.modelCheck,
+    ...(declared === undefined ? {} : { declared }),
   };
 }
 
@@ -304,6 +309,8 @@ export function AddConnectionFormBody({
                 form.resetField("credentialId");
                 form.resetField("model");
                 form.resetField("api");
+                form.setFieldValue("serverType", "");
+                form.setFieldValue("protocols", provider === undefined ? ADD_CONNECTION_DEFAULTS.protocols : protocolTicksOf(provider));
                 setListing(null);
                 if (provider !== undefined && listsOnPick(provider)) {
                   listOnPick(provider);

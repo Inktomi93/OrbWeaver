@@ -10,6 +10,7 @@
 //   • `catalogModels` — a saved row, read through the same draft built from the row.
 
 import type { CatalogRefreshOutcome, ModelListing } from "@orb/contracts/inference";
+import { withOwnRoutes } from "@orb/contracts/inference";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
@@ -22,7 +23,8 @@ function createCatalogModels(ctx: ConnectionContext): ConnectionService["catalog
       throw new ConnectionNotFoundError(params.connectionId);
     }
     // A saved row is re-judged, not trusted: it may name a plugin provider the owner no longer holds enabled.
-    const provider = requireProvider(ctx, row.ownerId, row.providerId);
+    // Its own server's routes decide which list it reads: a server answering Messages first lists as Anthropic does.
+    const provider = withOwnRoutes(requireProvider(ctx, row.ownerId, row.providerId), row.declared);
     // The whole list, every kind: "Add another model on this key" lists it for a new row of any kind. On a built-in
     // row only, the editor's own picker narrows it to the row's kind on the client.
     return ctx.runtime.catalogs.models({

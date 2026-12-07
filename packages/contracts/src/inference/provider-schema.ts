@@ -88,7 +88,7 @@ function dialectIssues(route: RawRoute): RowIssue[] {
 
 /** Two routes of one row are one endpoint when they share a wire, an api and a path: a pin or a route-scoped fact could
  *  not tell them apart. Same-api routes on different paths are distinct endpoints (a server's `/beta` variant). */
-function routeIdentityIssues(routes: readonly RawRoute[]): RowIssue[] {
+export function routeIdentityIssues(routes: readonly RawRoute[]): RowIssue[] {
   const seen = new Set<string>();
   const issues: RowIssue[] = [];
   routes.forEach((route, index) => {
@@ -160,6 +160,22 @@ const providerRouteSchema = z
     }
   });
 export type ProviderRoute = z.infer<typeof providerRouteSchema>;
+
+/** A route a connection states for its own server: a row route without the api-level block, which the connection states
+ *  per route in `declared.routes`. The row's wire and dialect rules hold, and a stored route that names a task since
+ *  retired reads without it, as a stored row does. */
+export const connectionRouteSchema = z.preprocess(
+  withoutRetiredRouteServes,
+  z
+    .object({ wire: routeShape.wire, dialect: routeShape.dialect, apis: routeShape.apis, serves: routeShape.serves, path: routeShape.path })
+    .strip()
+    .superRefine((route, ctx) => {
+      for (const issue of [...wireIssues(route), ...dialectIssues(route)]) {
+        ctx.addIssue({ code: "custom", ...issue });
+      }
+    }),
+);
+export type ConnectionRoute = z.infer<typeof connectionRouteSchema>;
 
 /** The fields every spelling of a row carries. The authored document states them as a branded field's INPUT spelling (a
  *  plain string id, branded by the parse). */

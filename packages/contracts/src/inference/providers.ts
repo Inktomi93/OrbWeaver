@@ -207,9 +207,13 @@ export function taskSpeaksChatApi(task: Task): boolean {
 
 /** Every key a connection's declaration can hold an entry under, once each, in row order: each api of a route that carries a chat
  *  task, and the route as a whole (api `null`) where it carries a task no chat api reaches or speaks no api. These are
- *  the keys a resolve reads an entry by, so an entry under any other key is a statement nothing reads. */
-export function declaredRouteKeysOf(provider: Pick<ProviderDef, "routes">): readonly DeclaredRouteKey[] {
-  const keys = provider.routes.flatMap((route) => {
+ *  the keys a resolve reads an entry by, so an entry under any other key is a statement nothing reads. A connection that
+ *  states its server's own routes (`declared.ownRoutes`) is read on those in place of the row's. */
+export function declaredRouteKeysOf(
+  provider: Pick<ProviderDef, "routes">,
+  declared?: { readonly ownRoutes?: readonly ProviderRoute[] | undefined } | null,
+): readonly DeclaredRouteKey[] {
+  const keys = (declared?.ownRoutes ?? provider.routes).flatMap((route) => {
     const tasks = routeTasks(route);
     const apis = tasks.some(taskSpeaksChatApi) ? route.apis : [];
     const whole = route.apis.length === 0 || tasks.some((task) => !taskSpeaksChatApi(task)) ? [null] : [];

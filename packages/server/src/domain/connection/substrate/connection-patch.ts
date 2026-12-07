@@ -3,13 +3,17 @@
 
 import type { ConnectionApi, DeclaredCapability, ModelCheck, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import {
+  borrowedRoutes,
   CONNECTION_OP_CODES,
   connectionApiAllowed,
+  declaredCapabilitySchema,
   declaredRouteKeysOf,
   describeDeclaredRoute,
   isHubModelId,
   modelIdSchema,
   sameDeclaredRoute,
+  serverTypeRowOf,
+  withOwnRoutes,
 } from "@orb/contracts/inference";
 import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -57,14 +61,43 @@ export function requireApi(provider: ProviderDef, api: ConnectionApi): void {
   }
 }
 
+/** A server's own routes and its type are the user's statement about the server at their URL, so only a row whose server
+ *  is the connection's (`auth: endpoint`, Tier-3b-Providers §10) takes them; the route shape itself is the schema's. */
+function requireOwnServer(provider: ProviderDef, declared: DeclaredCapability | null | undefined): void {
+  const { ownRoutes, serverType } = declared ?? {};
+  if ((ownRoutes !== undefined || serverType !== undefined) && provider.auth !== "endpoint") {
+    throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, `${provider.label} is a hosted service; its routes are its own.`);
+  }
+  // A service caller hands the declaration over unparsed, so the route rules run here as well as at the wire's parse.
+  const routes = declaredCapabilitySchema.shape.ownRoutes.safeParse(ownRoutes);
+  if (!routes.success) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, routes.error.issues.map((issue) => issue.message).join("; "));
+  }
+  if (serverType !== undefined && serverTypeRowOf(serverType) === undefined) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, `"${serverType}" is not a server type a connection can pick.`);
+  }
+}
+
+/** The declaration as it is written: a picked server type lends its routes when the connection states none of its own,
+ *  so what the server answers is stored on the connection and detection never widens it. */
+export function withPickedRoutes(declared: DeclaredCapability | null | undefined): DeclaredCapability | null | undefined {
+  const row = declared?.serverType === undefined ? undefined : serverTypeRowOf(declared.serverType);
+  if (declared === null || declared === undefined || declared.ownRoutes !== undefined || row === undefined) {
+    return declared;
+  }
+  const ownRoutes = borrowedRoutes(row);
+  return ownRoutes.length === 0 ? declared : { ...declared, ownRoutes };
+}
+
 /** A declaration states each route of the row at most once, and a new statement only for a key the row's resolve reads
  *  ({@link declaredRouteKeysOf}): a second or a stray entry would be a statement nothing reads. An entry the row stored
  *  before its route went (an admin edit, a plugin update, a provider change) passes unchanged, so the connection's
  *  next edit still saves and the statement holds again if the route returns; the editor names it and offers its
  *  removal. */
 export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
+  requireOwnServer(provider, declared);
   const entries = declared?.routes ?? [];
-  const keys = declaredRouteKeysOf(provider);
+  const keys = declaredRouteKeysOf(provider, declared);
   const storedEntries = new Set((stored?.routes ?? []).map(stableStringify));
   entries.forEach((entry, index) => {
     const { route } = entry;
@@ -134,9 +167,10 @@ export async function validatedPatch(
   const providerId = patch.providerId ?? row.providerId;
   const provider = requireProvider(ctx, ownerId, providerId);
   const api = patch.api ?? row.api;
-  requireApi(provider, api);
-  if (patch.declared !== undefined) {
-    requireDeclaredRoutes(provider, patch.declared, row.declared);
+  const declared = patch.declared === undefined ? undefined : withPickedRoutes(patch.declared);
+  requireApi(withOwnRoutes(provider, declared === undefined ? row.declared : declared), api);
+  if (declared !== undefined) {
+    requireDeclaredRoutes(provider, declared, row.declared);
   }
   const baseUrl = patch.baseUrl ?? row.baseUrl;
   await requireBaseUrl(ctx, provider, baseUrl);
@@ -150,7 +184,7 @@ export async function validatedPatch(
   return {
     ...(patch.label !== undefined ? { label: requireLabel(patch.label) } : {}),
     ...namedIdentityColumns(patch, { providerId: provider.id, credentialId, baseUrl, model, api }),
-    ...declaredPatch(row, model, patch.declared),
+    ...declaredPatch(row, model, declared),
     ...(patch.transport !== undefined ? { transport: patch.transport } : {}),
     ...modelCheckPatch(row, model, patch.modelCheck),
     ...(patch.allowBackground !== undefined ? { allowBackground: patch.allowBackground } : {}),

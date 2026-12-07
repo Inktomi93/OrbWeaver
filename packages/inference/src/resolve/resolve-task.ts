@@ -39,7 +39,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { planTokenCount } from "../plan/tokens.ts";
-import { modelServerUrl } from "./behave-as.ts";
+import { connectionRow, modelServerUrl } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
 import { selectRoute } from "./coherence.ts";
 import { connectionCapability, routeRequirement } from "./fact-fold.ts";
@@ -142,7 +142,7 @@ function withLocalLightEmbedDtype(
  *  evidence states one; the row's provider not being registered for its owner reads the same. The warm is shared by
  *  every caller joined onto it: this caller stops waiting on its own abort, and the warm ends once no caller waits. */
 export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach, signal: AbortSignal): Promise<ModelKind | undefined> {
-  const provider = ctx.registry.get(connection.providerId, connection.ownerId);
+  const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     return;
   }
@@ -202,7 +202,7 @@ function promptCacheOf(connection: UserConnection, capability: Capability): Reso
 
 /** Model-supported tasks from the same capability fold as execution, without opening credentials on a cached read. */
 export async function modelTasks(ctx: ResolverContext, connection: UserConnection, read: ModelTasksRead): Promise<readonly Task[]> {
-  const provider = ctx.registry.get(connection.providerId, connection.ownerId);
+  const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     return [];
   }
@@ -242,7 +242,7 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
 /** The shutdown the held model list announces for this row's model, read from the same held mirrors as
  *  {@link modelTasks}: nothing is dialed and no credential opens, so a list of connections asks it once per row. */
 export async function modelRetirement(ctx: ResolverContext, connection: UserConnection): Promise<ModelRetirement | undefined> {
-  const provider = ctx.registry.get(connection.providerId, connection.ownerId);
+  const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     return;
   }
@@ -278,7 +278,7 @@ async function resolveTaskFold<T extends Task>(
   const connection = await connectionFor(ctx, args);
   // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that
   // owner's enabled installs contributes it (D147) — the same answer as an unregistered id.
-  const provider = ctx.registry.get(connection.providerId, connection.ownerId);
+  const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     throw new NoConnectionError(
       `provider "${connection.providerId}" is not registered (a plugin provider reads no-connection unless one of the owner's enabled plugins contributes it)`,

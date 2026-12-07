@@ -1,9 +1,9 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
-import type { AttemptOutcome, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { AttemptOutcome, DeclarableApi, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
-import { PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
+import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 import type { FactScope } from "./connection-route-scope.ts";
 
 /** The Connections config group's label: its rail entry and its heading. */
@@ -471,3 +471,25 @@ export function keyUncheckedNotice(listOwner: string): string {
 }
 /** A save refused because the provider refused the draft's key: a connection on it would fail its first turn. */
 export const KEY_REFUSED_SAVE_REASON = "the provider refused this key. Paste a new key, then add the connection";
+
+/** The own-server section's words. */
+export const OWN_SERVER_COPY = {
+  serverType: "What is it?",
+  serverTypeHint: "Picks the protocols, samplers and spellings this kind of server uses. You can change the protocols under More.",
+  basics: "OpenAI-compatible API (the basics)",
+  more: "More",
+  protocolsHint: "The protocols your server answers. Each one can hang off its own path, such as /v1.",
+  path: "path",
+  noProtocol: "Tick at least one protocol your server answers.",
+  pathInvalid: "A path starts with / and holds no spaces, query or fragment.",
+} as const;
+
+/** The label of a protocol's path field. */
+export function protocolPathLabel(api: DeclarableApi): string {
+  return `${CHAT_API_LABELS[api]} ${OWN_SERVER_COPY.path}`;
+}
+
+/** The label of the switch that says the server answers a protocol. */
+export function protocolSwitchLabel(api: DeclarableApi): string {
+  return CHAT_API_LABELS[api];
+}

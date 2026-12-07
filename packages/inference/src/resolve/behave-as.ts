@@ -14,7 +14,6 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import {
-  BUILTIN_PROVIDERS,
   carriesOwnServerFeature,
   catalogReaderOf,
   endpointFeaturesSchema,
@@ -23,17 +22,14 @@ import {
   OWN_SERVER_FEATURES,
   primaryRoute,
   serverFeaturesOf,
+  serverTypeRowOf,
+  withOwnRoutes,
 } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
+import type { ProviderRegistry } from "../contract/registry.ts";
 import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
-import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 import { READER_FACTS } from "./reader-facts.ts";
-
-/** The built-in endpoint row a detected server names. */
-function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef | undefined {
-  return BUILTIN_PROVIDERS.find((row) => row.auth === "endpoint" && row.id === server);
-}
 
 /** The URL a detecting row probes, or `null` when the row does not detect: the knob is off, the connection
  *  declares its own reader (declared beats detected), or the server publishes no OpenAI-shaped model list. */
@@ -94,13 +90,33 @@ export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: 
   return modelServerUrl(ctx, provider, connection) ?? provider.baseUrl ?? connection.baseUrl;
 }
 
-/** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
- *  row, and so does a model behind a proxy whose server is not known yet; the resolver warms the cache before its
- *  first provider-dependent step. */
+/** The registered row as this connection's resolve reads it: the row its owner sees, with the routes the connection
+ *  states its own server answers ({@link withOwnRoutes}). Identity stays the row's. `undefined` when the owner's
+ *  registry holds no such row. */
+export function connectionRow(registry: Pick<ProviderRegistry, "get">, connection: UserConnection): ProviderDef | undefined {
+  const provider = registry.get(connection.providerId, connection.ownerId);
+  return provider === undefined ? undefined : withOwnRoutes(provider, connection.declared);
+}
+
+/** The row whose features and model-info API this connection reads: the server the user picked, else the one detected.
+ *  A cold detect cache reads the registered row, and so does a model behind a proxy whose server is not known yet; the
+ *  resolver warms the cache before its first provider-dependent step. A picked or detected row lends features only; a
+ *  pick lends its routes when the connection is written (`borrowedRoutes`), and keeps the model list the connection's
+ *  own routes publish. */
 export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+  const picked = connection.declared?.serverType;
+  if (picked !== undefined) {
+    const row = picked === provider.id ? provider : serverTypeRowOf(picked);
+    if (row === undefined || row === provider) {
+      return provider;
+    }
+    // The picked row keeps its routes, whose features the fold borrows by api; the list and diagnostics stay the ones the
+    // connection's own routes speak.
+    return { ...withOwnRoutes(row, connection.declared), routes: row.routes };
+  }
   const url = serverDetectUrl(ctx, provider, connection);
   const detected = url === null ? null : ctx.detectedServer(url).get()?.server;
-  return (detected === null || detected === undefined ? undefined : detectedRow(detected)) ?? provider;
+  return (detected === null || detected === undefined ? undefined : serverTypeRowOf(detected)) ?? provider;
 }
 
 /** The detected row's route that answers a registered route: the first speaking one of its apis, else the detected

@@ -2,7 +2,7 @@
 // one resolved route a task runs on. Everything else in the area is its own business.
 
 export { checkAvailability, loadVerdict } from "./availability.ts";
-export { behaveAs, catalogUrl, detectionUrl, hydrateDetect, modelServerUrl, ownServerFeaturesOffered, serverDetectUrl } from "./behave-as.ts";
+export { behaveAs, catalogUrl, connectionRow, detectionUrl, hydrateDetect, modelServerUrl, ownServerFeaturesOffered, serverDetectUrl } from "./behave-as.ts";
 export { effectiveKnobReadings } from "./effective-knobs.ts";
 export { resolveEmbed } from "./embed.ts";
 export { endpointMirrorTenant, modelInfoApiOf } from "./fact-readers.ts";
