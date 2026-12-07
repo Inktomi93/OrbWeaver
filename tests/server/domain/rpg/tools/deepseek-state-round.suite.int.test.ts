@@ -11,7 +11,6 @@
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 
 import { promises as dnsPromises } from "node:dns";
-import process from "node:process";
 import type { ConnectionApi } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_STATE_ROUND_FAILED_SUMMARY, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
@@ -29,12 +28,12 @@ import {
 } from "@orb/testkit/node/composed";
 import type { ResponsesReply } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiResponsesServer, terminalSseLine, toolUseBlock } from "@orb/testkit/node/helpers";
+import { operatorKey, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
 import type { CoreWireReply } from "../../chat/engine/core-physical.ts";
 import { CORE_ROOM_GROUP, coreFrame, coreProse, coreSse } from "../../chat/engine/core-physical.ts";
 
-// biome-ignore lint/style/noProcessEnv: a live provider key the person running the check exports, not application configuration.
-const PROBE_KEY = process.env["DEEPSEEK_PROBE_KEY"];
+const PROBE_KEY = operatorKey("DEEPSEEK_PROBE_KEY", readMainEnv());
 const DEEPSEEK_ORIGIN = "https://api.deepseek.com";
 const DEEPSEEK_ADDRESS = "93.184.215.14";
 const DEEPSEEK_PROVIDER = "deepseek";
@@ -112,12 +111,20 @@ function responsesReply(reply: ResponsesReply): CoreWireReply {
   };
 }
 
+/** A live round's vendor answer: the status and the streamed body, read off a clone so the round still consumes the original. */
+interface LiveExchange {
+  readonly status: number;
+  readonly bodyText: Promise<string>;
+}
+
 interface DeepseekRoom extends AsyncDisposable {
   readonly root: Awaited<ReturnType<typeof createChatRoot>>["root"];
   readonly owner: Awaited<ReturnType<typeof createChatRoot>>["owner"];
   readonly chatId: Awaited<ReturnType<typeof createChatRoot>>["chatId"];
   /** Every DeepSeek chat-completion POST, oldest first; read only bracketed by the act that sent it. */
   readonly calls: readonly Request[];
+  /** Every live round's vendor answer, oldest first; empty in a scripted room. */
+  readonly liveExchanges: readonly LiveExchange[];
 }
 
 /** The real graph with the real DeepSeek row dialed at the fetch seam: the listing answers from the banked
@@ -141,6 +148,7 @@ async function deepseekRoom(
     images: [],
   });
   const deepseekCalls: Request[] = [];
+  const liveExchanges: LiveExchange[] = [];
   const room = construction.use(
     await createChatRoot({
       memoryEnabled: false,
@@ -183,7 +191,9 @@ async function deepseekRoom(
           const toolCarrying = body !== null && typeof body === "object" && !Array.isArray(body) && "tools" in body;
           if (toolCarrying) {
             deepseekCalls.push(request.clone());
-            return await fetch(request.clone());
+            const answer = await fetch(request.clone());
+            liveExchanges.push({ status: answer.status, bodyText: answer.clone().text() });
+            return answer;
           }
         }
         if (request.method === "POST") {
@@ -197,7 +207,7 @@ async function deepseekRoom(
   const credential = await room.root.services.credentials.add({
     principal: room.owner,
     provider: DEEPSEEK_PROVIDER,
-    key: live && PROBE_KEY !== undefined ? PROBE_KEY : "sk-composed-probe-key",
+    key: live && PROBE_KEY !== null ? PROBE_KEY : "sk-composed-probe-key",
   });
   const connection = await room.root.services.connection.create({
     principal: room.owner,
@@ -216,6 +226,7 @@ async function deepseekRoom(
     owner: room.owner,
     chatId: room.chatId,
     calls: deepseekCalls,
+    liveExchanges,
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
   };
 }
@@ -815,7 +826,7 @@ test("a folded foreground that emits its own state calls folds them with NO seco
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
-test.skipIf(PROBE_KEY === undefined)(
+test.skipIf(PROBE_KEY === null)(
   "a live DeepSeek round lands parseable calls across the full lite surface and the next round replays the written state",
   // A full RPG round is a multi-thousand-token tool-schema prompt into a thinking model, twice, and the
   // transport treats DeepSeek's queue 503s as retryable — the clock buys all of that (a 240s budget died
@@ -859,5 +870,64 @@ test.skipIf(PROBE_KEY === undefined)(
     }
     const roundPrompt = JSON.stringify(secondRound);
     expect(written.some((value) => roundPrompt.includes(value))).toBe(true);
+  },
+);
+
+// The room preset's effort, thinking budget and output cap reach the vendor on a live state round, for both settings the
+// preset dials, and a round the cap cuts before any call fails where the turn's record shows it. Each case is its own room,
+// so the spend is exactly three rounds.
+const LIVE_PRESET_OUTPUT_CAP = 4000;
+const LIVE_PRESET_THINKING_BUDGET = 1500;
+const LIVE_CUT_OUTPUT_CAP = 8;
+const LIVE_DENSE_BEAT =
+  "Corvin draws the rusted sword from the rack and slashes his palm; it bleeds freely. A carved stone names this cellar the Flooded Undercroft.";
+
+/** One live state round on a preset that dials `effort` and `maxOutputTokens`; the round's wire body and the vendor's answer. */
+async function liveStateRound(
+  effort: "low" | "none",
+  maxOutputTokens: number,
+): Promise<{ readonly round: Record<string, unknown>; readonly answer: { readonly status: number; readonly text: string }; readonly failed: boolean }> {
+  await using h = await deepseekRoom([(): Response => coreProse(LIVE_DENSE_BEAT)], "tools", true, {
+    promptConfig: makePromptConfig({ params: { effort, maxOutputTokens, thinkingBudgetTokens: LIVE_PRESET_THINKING_BUDGET } }),
+  });
+  const turn = await runTurn(h, turnParams(h));
+  const round = (await bodiesOf(turn))[1];
+  const exchange = h.liveExchanges[0];
+  if (round === undefined || exchange === undefined) {
+    throw new Error("the live state round never dialed the vendor");
+  }
+  const flushed = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event).filter((event) => "outcome" in event);
+  return {
+    round,
+    answer: { status: exchange.status, text: await exchange.bodyText },
+    failed: flushed.some((event) => "outcome" in event && event.outcome === "failed"),
+  };
+}
+
+test.skipIf(PROBE_KEY === null)(
+  "a live DeepSeek state round carries the preset's effort and output cap for both dials, and a round cut by the cap fails visibly",
+  { tags: ["live"], timeout: 600_000 },
+  async () => {
+    const low = await liveStateRound("low", LIVE_PRESET_OUTPUT_CAP);
+    const none = await liveStateRound("none", LIVE_PRESET_OUTPUT_CAP);
+    const cut = await liveStateRound("low", LIVE_CUT_OUTPUT_CAP);
+    for (const [result, effort, cap] of [
+      [low, "low", LIVE_PRESET_OUTPUT_CAP],
+      [none, "none", LIVE_PRESET_OUTPUT_CAP],
+      [cut, "low", LIVE_CUT_OUTPUT_CAP],
+    ] as const) {
+      expect(result.answer.status).toBe(200);
+      expect(result.round["reasoning_effort"]).toBe(effort);
+      expect(result.round["max_tokens"]).toBe(cap);
+      // DeepSeek states no thinking-budget field, so the preset's budget has nowhere to ride and the wire never carries it.
+      expect(result.round["thinking"]).toBeUndefined();
+      expect(Object.values(result.round)).not.toContain(LIVE_PRESET_THINKING_BUDGET);
+    }
+    // Positive control for the cut: the same round at a workable cap finished on its calls and did not flush as failed.
+    expect(low.answer.text).toContain('"finish_reason":"tool_calls"');
+    expect(low.failed).toBe(false);
+    expect(none.failed).toBe(false);
+    expect(cut.answer.text).toContain('"finish_reason":"length"');
+    expect(cut.failed).toBe(true);
   },
 );

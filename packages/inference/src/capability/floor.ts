@@ -115,18 +115,18 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
 
 /** The tool-choice support a turn's route gives: the forms the route states it carries, over what the server's catalog
  *  reader states for its chat route, because a server that converts another protocol to its chat body can drop a form
- *  its chat route keeps (llama.cpp's Messages route drops `none`). A fact the server states for the model's engine
- *  ({@link ServerToolChoice.engine}) bounds the route's forms too. The parallel switch is the route's
- *  `parallelToolControl`, which {@link markRouteFacts} applies. */
+ *  its chat route keeps (llama.cpp's Messages route drops `none`). A required choice the server states for the model's
+ *  engine ({@link ServerToolChoice.engine}) bounds the route's too. An engine fact that states `named` or `none` carried
+ *  bounds nothing, so those forms read the route's list alone. The parallel switch is the route's `parallelToolControl`,
+ *  which {@link markRouteFacts} applies. */
 export function routeToolChoice(forms: readonly ToolChoiceForm[] | undefined, server: ServerToolChoice | undefined): ServerToolChoice | undefined {
   if (forms === undefined) {
     return server;
   }
-  const engine = server?.engine === true ? server : undefined;
   return {
-    required: forms.includes("required") && (engine?.required ?? true),
-    named: forms.includes("named") && (engine?.named ?? true),
-    none: forms.includes("none") && (engine?.none ?? true),
+    required: forms.includes("required") && (server?.engine === true ? server.required : true),
+    named: forms.includes("named"),
+    none: forms.includes("none"),
     parallel: server?.parallel ?? true,
   };
 }
