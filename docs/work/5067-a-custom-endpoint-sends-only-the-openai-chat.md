@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-07
 priority: P2
 challenge: B
 scores: 2,1,2,1,1
 area: inference
+lane: wt/agent-a2ec2ce0fd8ffc78e
 plan: custom-endpoints
 ---
 
