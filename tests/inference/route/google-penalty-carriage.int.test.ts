@@ -15,7 +15,8 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../role
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 type HistoryApi = Exclude<ChatApi, "agent-sdk">;
 const NATIVE: HistoryApi = "google-generative-ai";
-const PENALTIES: UserIntent = { frequencyPenalty: 0.5, presencePenalty: 0.2 };
+// A temperature beside the penalties: only the penalties are withheld, every other stated sampler still rides.
+const STATED: UserIntent = { temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 };
 const PENALTY_KNOBS = ["frequencyPenalty", "presencePenalty"];
 
 /** Ids the SDK's model table marks Vertex-only for penalties, or classifies as Gemini 2.5 by name. */
@@ -63,7 +64,7 @@ function chatCompletionsReply(model: string): Response {
   return new Response(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 }
 
-/** A chat turn stating `PENALTIES` on a Google `model` connection addressed by `api`, run by the real executor. The
+/** A chat turn stating `STATED` on a Google `model` connection addressed by `api`, run by the real executor. The
  *  connection declares both penalties, as a connection does for a model it knows takes them. */
 async function sentOn(model: string, api: HistoryApi | "auto"): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
@@ -88,7 +89,7 @@ async function sentOn(model: string, api: HistoryApi | "auto"): Promise<Sent> {
     api: api === "auto" ? NATIVE : api,
     connection,
     signal: new AbortController().signal,
-    params: PENALTIES,
+    params: STATED,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hi." }] }],
   });
@@ -111,17 +112,18 @@ function sdkDrops(sent: Sent): ResolvedWarning[] {
 test("a turn stating penalties on a model whose SDK drops them is carried by the compat chat route", async () => {
   const sent = await sentOn("gemini-3.6-flash", "auto");
   expect(sent.path).toMatch(/\/chat\/completions$/);
-  expect(sent.body).toMatchObject({ ["frequency_penalty"]: 0.5, ["presence_penalty"]: 0.2 });
+  expect(sent.body).toMatchObject({ temperature: 0.7, ["frequency_penalty"]: 0.5, ["presence_penalty"]: 0.2 });
   expect(droppedKnobs(sent)).toEqual([]);
   // Control: a model whose SDK sends them keeps the native route and sends both.
   const native = await sentOn("gemini-3.1-pro-preview-customtools", "auto");
   expect(native.path).toBe("/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent");
-  expect(native.body["generationConfig"]).toMatchObject({ frequencyPenalty: 0.5, presencePenalty: 0.2 });
+  expect(native.body["generationConfig"]).toMatchObject({ temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 });
 });
 
 test("a turn pinned to the native route names both penalties as dropped, never the SDK's own warning", async () => {
   const sent = await sentOn("gemini-3.6-flash", NATIVE);
   expect(sent.path).toBe("/v1beta/models/gemini-3.6-flash:streamGenerateContent");
+  expect(sent.body["generationConfig"]).toMatchObject({ temperature: 0.7 });
   expect(sent.body["generationConfig"]).not.toHaveProperty("frequencyPenalty");
   expect(sent.body["generationConfig"]).not.toHaveProperty("presencePenalty");
   expect(droppedKnobs(sent)).toEqual(PENALTY_KNOBS);
@@ -132,6 +134,7 @@ test("a turn pinned to the native route names both penalties as dropped, never t
 // penalty the plan withheld that the SDK sends.
 test.each(SDK_DROPS)("the SDK sends no penalty for %s, and the plan says so", async (model) => {
   const sent = await sentOn(model, NATIVE);
+  expect(sent.body["generationConfig"]).toMatchObject({ temperature: 0.7 });
   expect(sent.body["generationConfig"]).not.toHaveProperty("frequencyPenalty");
   expect(droppedKnobs(sent)).toEqual(PENALTY_KNOBS);
   expect(sdkDrops(sent)).toEqual([]);
@@ -139,7 +142,7 @@ test.each(SDK_DROPS)("the SDK sends no penalty for %s, and the plan says so", as
 
 test.each(SDK_SENDS)("the SDK sends both penalties for %s, and the plan claims them", async (model) => {
   const sent = await sentOn(model, NATIVE);
-  expect(sent.body["generationConfig"]).toMatchObject({ frequencyPenalty: 0.5, presencePenalty: 0.2 });
+  expect(sent.body["generationConfig"]).toMatchObject({ temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 });
   expect(droppedKnobs(sent)).toEqual([]);
   expect(sdkDrops(sent)).toEqual([]);
 });
