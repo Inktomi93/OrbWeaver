@@ -89,15 +89,12 @@ interface Scripted {
   readonly width: number;
 }
 
-async function scripted(
-  construction: AsyncDisposableStack,
-  host: Pick<ServerHarnessOptions, "localLightDevice" | "localLightCpuHost"> = {},
-): Promise<Scripted> {
+async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOptions["env"] = {}): Promise<Scripted> {
   const directory = await ownedTempDir(construction, "orb-model-cache-kernel-");
   const recordPath = join(directory, "record.log");
   const kernelPath = join(directory, "kernel.mjs");
   await writeFile(recordPath, "");
-  const root = construction.use(await createServerHarness({ logLevel: "error", modelKernelModule: pathToFileURL(kernelPath).href, ...host }));
+  const root = construction.use(await createServerHarness({ logLevel: "error", modelKernelModule: pathToFileURL(kernelPath).href, env }));
   await root.app.seedUserConnections(root.ownerId);
   const resolved = await (await root.roleClientsFor(root.ownerId)).resolved("embed", new AbortController().signal);
   if (resolved === null) {
@@ -252,14 +249,14 @@ test.for(HOST_CASES)("the model session's thread count reads the host: $name", a
     await mkdir(join(fsRoot, path, ".."), { recursive: true });
     await writeFile(join(fsRoot, path), content);
   }
-  const { embed, record } = await scripted(construction, { localLightCpuHost: { affinity, fsRoot } });
+  const { embed, record } = await scripted(construction, { ["LOCAL_LIGHT_CPU_COUNT"]: String(affinity), ["LOCAL_LIGHT_CGROUP_ROOT"]: fsRoot });
   await embed("ok/model-h", ["text"]);
   expect(optionsOf(await record(), "ok/model-h")).toEqual([`cpu:${String(threads)}`]);
 });
 
 test("a load that fails on the stated device is retried once on the CPU, and a model that fails there too is the call's error", async () => {
   await using construction = new AsyncDisposableStack();
-  const { embed, record } = await scripted(construction, { localLightDevice: "cuda" });
+  const { embed, record } = await scripted(construction, { ["LOCAL_LIGHT_DEVICE"]: "cuda" });
   await expect(embed("gpufail/model-i", ["text"])).resolves.toMatchObject({ vectors: [expect.anything()] });
   expect(optionsOf(await record(), "gpufail/model-i").map((line) => line.split(":")[0])).toEqual(["cuda", "cpu"]);
   // The control: a model that loads on the stated device loads once, there.

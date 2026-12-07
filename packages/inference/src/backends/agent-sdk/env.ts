@@ -17,6 +17,7 @@ import {
   ANTHROPIC_CONFIG_DIR_ENV,
   CLAUDE_CHILD_PINNED_ENV_KEYS,
   CLAUDE_CONFIG_DIR_ENV,
+  CLAUDE_MAX_CONTEXT_TOKENS_ENV,
   CLAUDE_OAUTH_TOKEN_ENV,
   isAllowedClaudeRuntimeEnvKey,
   RESERVED_CLAUDE_ENV_KEYS,
@@ -111,7 +112,7 @@ const RESERVED_KEYS: readonly string[] = RESERVED_CLAUDE_ENV_KEYS;
 const DISABLE_CLAUDE_MDS = "true";
 /** The two runtime knobs whose COMBINATION the bundled runtime refuses. */
 const ENV_DISABLE_AUTO_COMPACT = "DISABLE_AUTO_COMPACT";
-const ENV_MAX_CONTEXT_TOKENS = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
+const ENV_MAX_CONTEXT_TOKENS = CLAUDE_MAX_CONTEXT_TOKENS_ENV;
 
 // Every knob set EXPLICITLY (value or undefined), never inherited from the host shell.
 function claudeRuntimeEnv(overrides: ClaudeRuntimeOverrides): Record<string, string | undefined> {

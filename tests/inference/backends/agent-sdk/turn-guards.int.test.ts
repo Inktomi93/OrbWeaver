@@ -4,13 +4,13 @@
 // The refusals a turn meets before or while the runtime speaks: a preset hatch the child must not carry, a context cap the
 // runtime fails on, an execution scope already closed for shutdown, and a frame the wire reader cannot read. Each refusal
 // states its kind and what it leaves undone, and is paired with the turn that passes when the refused input is absent.
-import { CLAUDE_CONFIG_DIR_ENV } from "@orb/contracts/preset";
+import { CLAUDE_CONFIG_DIR_ENV, CLAUDE_MAX_CONTEXT_TOKENS_ENV } from "@orb/contracts/preset";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { MALFORMED_EXTERNAL_MESSAGE } from "#inference/backends/agent-sdk/wire-read-copy.ts";
 import { assistantFrame, failedTurn, INIT, REPLY, resultFrame, runTurn } from "./turn.fixtures.ts";
 
-const CAP_KNOB = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
+const CAP_KNOB = CLAUDE_MAX_CONTEXT_TOKENS_ENV;
 const CAP = "50000";
 
 test("a hatch key outside the runtime knobs refuses the turn before any child starts, and a reserved key is dropped silently", { tags: "slow" }, async () => {

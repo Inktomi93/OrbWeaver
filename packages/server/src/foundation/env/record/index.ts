@@ -336,6 +336,13 @@ const envObjectSchema = z
     LOCAL_LIGHT_CACHE_DIR: z.string().min(1).optional(),
     // This budgets native threads only; tokenization and other auxiliary work have no CPU-time quota.
     LOCAL_LIGHT_CPU_PERCENT: z.coerce.number().optional().pipe(localLightCpuPercentSchema),
+    // The CPUs the thread budget starts from and the directory its `/proc` and `/sys/fs/cgroup` reads resolve under. Unset,
+    // the worker reads the host it runs on: the CPUs the process may use and the real cgroup tree.
+    LOCAL_LIGHT_CPU_COUNT: z.coerce.number().int().positive().optional(),
+    LOCAL_LIGHT_CGROUP_ROOT: z.string().min(1).optional(),
+    // The device the models load on, in the library's own vocabulary; a load that fails there retries once on the CPU, and
+    // a name outside that vocabulary runs on the CPU. Unset, the CPU.
+    LOCAL_LIGHT_DEVICE: z.string().min(1).optional(),
     // `on` warms the local-light weights in the background just after the listener binds. Owner ruling: OFF by
     // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
     // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,

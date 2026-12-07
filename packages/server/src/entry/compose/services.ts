@@ -471,6 +471,13 @@ function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
 // The kernel's verdict for each global action, so a role-gated catalog row asks exactly what that action's doors ask.
 const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, typeof isAdmin>;
 
+/** The host the local-light thread budget reads, only when the record names one; unset, the worker reads its own host. */
+function localLightCpuHostOf(env: ServicesDeps["env"]): { readonly cpuHost?: { readonly affinity: number | undefined; readonly fsRoot: string | undefined } } {
+  return env.LOCAL_LIGHT_CPU_COUNT === undefined && env.LOCAL_LIGHT_CGROUP_ROOT === undefined
+    ? {}
+    : { cpuHost: { affinity: env.LOCAL_LIGHT_CPU_COUNT, fsRoot: env.LOCAL_LIGHT_CGROUP_ROOT } };
+}
+
 /** Construct the full service graph + the boot handles. Async: the runtime loads the provider registry's
  *  runtime rows (`provider_rows`) before any consumer that resolves against it is built. */
 export async function createServices(deps: ServicesDeps): Promise<ServicesResult> {
@@ -783,6 +790,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       // the process happens to have rather than the data root this knob names.
       cacheDir: resolve(deps.env.LOCAL_LIGHT_CACHE_DIR),
       cpuPercent: deps.env.LOCAL_LIGHT_CPU_PERCENT,
+      device: deps.env.LOCAL_LIGHT_DEVICE,
+      ...localLightCpuHostOf(deps.env),
       embedDtype: deps.env.LOCAL_LIGHT_EMBED_DTYPE,
       ...(deps.providerSeams?.localLight ?? {}),
     },
