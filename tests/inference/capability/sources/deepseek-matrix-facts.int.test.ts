@@ -154,3 +154,40 @@ test("a schema turn pinned to the Messages route, which carries no response form
   expect(new URL(recorded[0]?.url ?? "").pathname).toBe("/anthropic/v1/messages");
   expect(pinnedFallbacks(turn)).toEqual(["chat-completions"]);
 });
+
+test("the Responses route offers every tool form and a schema without optional fields, and refuses a prefill the Messages route continues", async () => {
+  const facts = await routeFacts();
+  const responses = facts.get("responses");
+  const messages = facts.get("anthropic-messages");
+  const forms = { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false };
+  expect(responses?.tools).toMatchObject(forms);
+  expect(messages?.tools).toMatchObject(forms);
+  expect({ structured: responses?.output.structured, limits: responses?.output.structuredLimits }).toEqual({
+    structured: ["schema"],
+    limits: { maxOptionalProps: 0 },
+  });
+  // The Responses route ignores `stop` silently, so it offers none; the Messages route sends it.
+  expect([responses?.sampling.temperature, responses?.sampling.stop, messages?.sampling.stop]).toEqual([{ min: 0, max: 2 }, false, true]);
+  expect([responses?.turns?.assistantPrefill, messages?.turns?.assistantPrefill]).toEqual([false, true]);
+  // Token logprobs ride the OpenAI-shaped routes only.
+  expect([facts.get("chat-completions")?.logprobs, responses?.logprobs, messages?.logprobs]).toEqual([{ maxDepth: 20 }, { maxDepth: 20 }, undefined]);
+});
+
+test("the direct aliases resolve as the Flash model, V4 Pro takes text only, and DeepSeek on another route states no reasoning", async () => {
+  await using root = await createRuntimeRoot();
+  const facts: Record<string, unknown> = {};
+  for (const model of ["deepseek-chat", "deepseek-reasoner", "deepseek-v4-pro"]) {
+    const cell = generation((await wireConnection(root, { task: "chat", providerId: "deepseek", model })).capability);
+    facts[model] = {
+      window: cell.context.window,
+      output: cell.output.maxTokens.max,
+      levels: cell.reasoning.effortLevels,
+      effort: cell.reasoning.defaultEffort,
+      input: cell.input,
+    };
+  }
+  const flash = { window: 1_048_576, output: 393_216, levels: ["low", "high", "max"], effort: "high", input: ["text", "image"] };
+  expect(facts).toEqual({ ["deepseek-chat"]: flash, ["deepseek-reasoner"]: flash, ["deepseek-v4-pro"]: { ...flash, input: ["text"] } });
+  const elsewhere = generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "deepseek/deepseek-v4-pro" })).capability);
+  expect({ mode: elsewhere.reasoning.mode, enabled: elsewhere.reasoning.enabled }).toEqual({ mode: "none", enabled: false });
+});

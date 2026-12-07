@@ -49,8 +49,10 @@ test("an authored OpenAI-compatible row takes the Custom endpoint's sampler set,
   const authored = await authoredConnection(root);
   const custom = await wireConnection(root, { task: "chat", providerId: CUSTOM_ID, model: PLAIN_MODEL });
 
-  expect(takenKnobs(authored)).toContain("temperature");
-  expect(takenKnobs(authored)).toEqual(takenKnobs(custom));
+  // vLLM's stock set: what an unknown OpenAI-compatible server is offered.
+  const stock = ["temperature", "topP", "topK", "frequencyPenalty", "presencePenalty", "repetitionPenalty", "minP", "seed", "logitBias", "stop"];
+  expect(takenKnobs(authored)).toEqual(stock);
+  expect(takenKnobs(custom)).toEqual(stock);
   // The set is named by the row written for authored servers, not by the Custom endpoint's own row.
   const authoredCite = present(curatedCite(AUTHORED_ID));
   expect(samplingSource(authored)).toBe(authoredCite);

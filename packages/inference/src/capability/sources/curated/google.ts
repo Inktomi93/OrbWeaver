@@ -919,15 +919,6 @@ export const googleRows = [
     },
   },
   {
-    match: { ids: ["google/gemini-3.8-flash", "google/gemini-3.1-pro-preview"], provider: OPENROUTER_PROVIDER_ID },
-    generation: { tools: { parallel: true, parallelControl: false } },
-    evidence: {
-      tier: "curated",
-      dated: "2026-10-05",
-      cite: "scripts/probes/gemini-capabilities/RESULTS.md: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
-    },
-  },
-  {
     match: { model: "^(models/)?gemini-(3[-.]1-pro-preview(-customtools)?|pro-latest)$", provider: "google", wire: "google-generative-ai" },
     features: {
       pricing: {

@@ -359,3 +359,118 @@ test("Gemini states its message-handling floor: native folds every system row, t
     expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("none");
   }
 });
+
+test("each Gemini image model states the aspect ratios and sizes it renders, and its own window and output cap", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const models = [
+    "gemini-2.5-flash-image",
+    "gemini-3-pro-image-preview",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-image-preview",
+    "gemini-nano-banana-2.1",
+  ] as const;
+  const cells: Record<string, unknown> = {};
+  for (const model of models) {
+    const facts = await factsOn(root, "google", model);
+    cells[model] = { ratios: facts.image?.aspectRatios?.length, sizes: facts.image?.sizes, window: facts.context.window, output: facts.output.maxTokens.max };
+  }
+  expect(cells).toEqual({
+    ["gemini-2.5-flash-image"]: { ratios: 10, sizes: undefined, window: 65_536, output: 32_768 },
+    ["gemini-3-pro-image-preview"]: { ratios: 10, sizes: ["1K", "2K", "4K"], window: 65_536, output: 32_768 },
+    ["gemini-3.1-flash-image-preview"]: { ratios: 14, sizes: ["512", "1K", "2K", "4K"], window: 131_072, output: 32_768 },
+    ["gemini-3.1-flash-lite-image-preview"]: { ratios: 14, sizes: ["1K"], window: 65_536, output: 4096 },
+    ["gemini-nano-banana-2.1"]: { ratios: 14, sizes: ["1K", "2K", "4K"], window: 131_072, output: 32_768 },
+  });
+  // The ten-ratio set is the 2.5 and 3 Pro set; the newer models add the extreme ratios.
+  expect((await factsOn(root, "google", "gemini-2.5-flash-image")).image?.aspectRatios).toEqual([
+    "1:1",
+    "2:3",
+    "3:2",
+    "3:4",
+    "4:3",
+    "4:5",
+    "5:4",
+    "9:16",
+    "16:9",
+    "21:9",
+  ]);
+  expect((await factsOn(root, "google", "gemini-nano-banana-2.1")).image?.aspectRatios).toEqual([
+    "1:1",
+    "1:4",
+    "1:8",
+    "2:3",
+    "3:2",
+    "3:4",
+    "4:1",
+    "4:3",
+    "4:5",
+    "5:4",
+    "8:1",
+    "9:16",
+    "16:9",
+    "21:9",
+  ]);
+});
+
+test("each Gemini model states its own thinking: levels on 3 Pro and the image models, a budget range on 2.5", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const levels: Record<string, unknown> = {};
+  for (const model of ["gemini-3-pro-preview", "gemini-3.1-flash-image-preview", "gemini-nano-banana-2.1"]) {
+    const { reasoning } = await factsOn(root, "google", model);
+    levels[model] = { mode: reasoning.mode, mandatory: reasoning.mandatory, levels: reasoning.effortLevels };
+  }
+  expect(levels).toEqual({
+    ["gemini-3-pro-preview"]: { mode: "effort", mandatory: true, levels: ["low", "high"] },
+    ["gemini-3.1-flash-image-preview"]: { mode: "effort", mandatory: true, levels: ["minimal", "high"] },
+    ["gemini-nano-banana-2.1"]: { mode: "effort", mandatory: true, levels: ["minimal", "medium", "high"] },
+  });
+  const budgets: Record<string, unknown> = {};
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]) {
+    budgets[model] = (await factsOn(root, "google", model)).reasoning.budgetRange;
+  }
+  expect(budgets).toEqual({
+    ["gemini-2.5-flash"]: { min: 1, max: 24_576 },
+    ["gemini-2.5-flash-lite"]: { min: 512, max: 24_576 },
+    ["gemini-2.5-pro"]: { min: 128, max: 32_768 },
+  });
+});
+
+test("the speech and music models take text and return audio, and Lyria returns text beside it", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const speech = await factsOn(root, "google", "gemini-2.5-flash-preview-tts");
+  const lyria = await factsOn(root, "google", "lyria-3");
+  expect([speech.input, speech.output.modalities, lyria.input, lyria.output.modalities]).toEqual([["text"], ["audio"], ["text"], ["audio", "text"]]);
+});
+
+test("the Gemini embedders state their width, input cap and task handling", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const embedder = async (model: string): Promise<Extract<Capability, { readonly kind: "embedding" }>["embedding"]> => {
+    const { capability } = await wireConnection(root, { task: "embed", providerId: "google", model });
+    if (capability.kind !== "embedding") {
+      throw new Error(`${model} resolved as ${capability.kind}`);
+    }
+    return capability.embedding;
+  };
+  const first = await embedder("gemini-embedding-001");
+  const second = await embedder("gemini-embedding-2-preview");
+  expect({ dims: first.dims, mrl: first.mrl, maxInput: first.maxInputTokens, input: first.input, taskType: first.retrievalTaskType }).toEqual({
+    dims: 3072,
+    mrl: true,
+    maxInput: 2048,
+    input: ["text"],
+    taskType: true,
+  });
+  expect({
+    dims: second.dims,
+    maxInput: second.maxInputTokens,
+    input: second.input,
+    scaffold: second.promptScaffold,
+    taskType: second.retrievalTaskType,
+  }).toEqual({
+    dims: 3072,
+    maxInput: 8192,
+    input: ["text", "image", "video", "audio", "file"],
+    scaffold: "gemini-retrieval",
+    taskType: undefined,
+  });
+});

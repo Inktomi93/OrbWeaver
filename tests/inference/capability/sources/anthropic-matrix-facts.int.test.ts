@@ -138,3 +138,61 @@ test("Opus 5, which the docs do not name, sends no progress-updates display", as
   expect(sent.body["thinking"]).not.toMatchObject({ display: "updates" });
   expect(sent.headers["anthropic-beta"] ?? "").not.toContain(UPDATES_BETA);
 });
+
+test("the 4.6 generation takes temperature or top-p but not both, beside top-k, and the later models take only stop", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const sonnet = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-sonnet-4-6" })).capability);
+  expect(sonnet.sampling).toMatchObject({
+    temperature: { min: 0, max: 1 },
+    topP: { min: 0, max: 1 },
+    topK: { min: 0, max: 100_000 },
+    stop: true,
+    exclusive: [["temperature", "topP"]],
+  });
+  expect(sonnet.reasoning.offOnlySamplers).toEqual(["temperature", "topK"]);
+  const opus = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5" })).capability);
+  expect(Object.keys(opus.sampling).filter((knob) => knob !== "exclusive")).toEqual(["stop"]);
+});
+
+test("the Claude runtime caps the window at 200k, takes no sampler, and keeps Opus 4.8's slotted system rows and Sonnet 5.5's thinking", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const onRuntime = async (model: string): Promise<GenerationCapability> =>
+    generation((await wireConnection(root, { task: "chat", providerId: "claude-sub", model })).capability);
+  const opus48 = await onRuntime("claude-opus-4-8");
+  expect({ window: opus48.context.window, sampling: opus48.sampling, prefixEditSafe: opus48.reasoning.prefixEditSafe }).toEqual({
+    window: 200_000,
+    sampling: {},
+    prefixEditSafe: true,
+  });
+  expect({ midConversationSystem: opus48.turns?.midConversationSystem, floor: opus48.turns?.roleHandlingFloor }).toEqual({
+    midConversationSystem: true,
+    floor: "slotted",
+  });
+  expect((await onRuntime("claude-sonnet-5-5")).reasoning.mandatory).toBe(true);
+});
+
+test("a system row clears at the next user turn on the direct wire for the models that take one, and not before 4.8", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const clearAt = async (providerId: string, model: string): Promise<boolean | undefined> =>
+    generation((await wireConnection(root, { task: "chat", providerId, model })).capability).turns?.clearAt;
+  expect([await clearAt("anthropic", "claude-opus-5"), await clearAt("anthropic", "claude-haiku-5-5")]).toEqual([true, true]);
+  // The controls: Haiku 4.5 refuses any system row, and the Claude runtime builds its own requests.
+  expect([await clearAt("anthropic", "claude-haiku-4-5"), await clearAt("claude-sub", "claude-opus-5")]).toEqual([undefined, undefined]);
+});
+
+test("OpenRouter's Claude route marks a block under the cache minimum, since the router drops nothing", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: routerHost([SONNET_5_5]).fetch });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
+  const created = await root.services.connection.create({
+    principal,
+    providerId: OPENROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: SONNET_5_5.row.id,
+  });
+  const read = requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
+  expect(read.generation.turns).toMatchObject({ promptCacheFormat: "cache-control", marksUnderCacheMinimum: true });
+});

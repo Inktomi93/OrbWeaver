@@ -100,7 +100,7 @@ function toEffortLevels(supported: readonly string[] | null | undefined): Effort
   if (supported === null || supported === undefined) {
     return [...EFFORT_LEVELS];
   }
-  const levels = supported.filter(isModelEffortLevel);
+  const levels = EFFORT_LEVELS.filter((level) => supported.includes(level));
   return levels.length > 0 ? levels : [...EFFORT_LEVELS];
 }
 

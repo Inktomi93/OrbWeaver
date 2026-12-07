@@ -173,6 +173,27 @@ export const measuredOpenRouterRows = [
       cite: "docs/law/model-matrix-open-families-2.md, Probe log or-qwen4-max-parallel, or-qwen3.8-flash-parallel, or-qwen3.7-plus-parallel (Alibaba), or-qwen3.8-27b-parallel (River), or-mistral-large-4-0-parallel (Mistral): two tool calls in one turn, finish tool_calls",
     },
   },
+  // The list names no `parallel_tool_calls` for these Gemini ids, but default routing emitted two calls in one turn. A
+  // curated row here would lose to the list's serial tools, so the probe stands as a measurement.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^google/gemini-(3\\.8-flash|3\\.1-pro-preview)$",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+        parallelControl: false,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-10-05",
+      cite: "scripts/probes/gemini-capabilities/RESULTS.md: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
+    },
+  },
   // The list names no `parallel_tool_calls` for Grok, but the xAI upstream called both tools in one turn, and with the
   // switch off it called one and the echoed upstream body carried `parallel_tool_calls: false`.
   {
@@ -196,10 +217,10 @@ export const measuredOpenRouterRows = [
   // Hermes 4 405B's one upstream strips the think tags: a reasoning turn returns its reasoning as plain reply text, with no
   // field and no delimiter to split it on. The route therefore offers no reasoning, and an unset turn answers directly.
   {
+    // Every api: the upstream strips the tags whichever route asks, and a row on chat completions alone would send a
+    // turn that asks for an effort to the Responses route, where the list still offers one.
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
-      api: "chat-completions",
       model: "^nousresearch/hermes-4-405b$",
     },
     generation: {

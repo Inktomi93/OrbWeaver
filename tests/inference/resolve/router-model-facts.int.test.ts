@@ -93,6 +93,7 @@ const HERMES = { mandatory: false, ["supported_efforts"]: ["xhigh", "high", "med
 /** The three Qwen ids Alibaba serves explicit caching for, and a snapshot OpenRouter's caching page excludes. */
 const QWEN_CACHED = ["qwen/qwen4-max", "qwen/qwen3.7-plus", "qwen/qwen3.8-flash"] as const;
 const QWEN_SNAPSHOT = "qwen/qwen3.5-plus-02-15";
+const GEMINI_ON_OPENROUTER = ["google/gemini-2.5-flash", "google/gemini-3.1-pro-preview", "google/gemini-3.8-flash"] as const;
 
 const ROUTER_MODELS = [
   MUSE_SPARK,
@@ -102,6 +103,8 @@ const ROUTER_MODELS = [
   routerModel("moonshotai/kimi-k2.7-code", MANDATORY_HIGH),
   routerModel("xiaomi/mimo-v2.6-flash", HYBRID),
   routerModel("nousresearch/hermes-4-405b", HERMES),
+  ...["z-ai/glm-5.4", "tencent/hy4", "deepseek/deepseek-v4-pro", ...GEMINI_ON_OPENROUTER].map((id) => routerModel(id, HYBRID)),
+  routerModel("minimax/minimax-m3", MANDATORY_HIGH),
   ...[...QWEN_CACHED, QWEN_SNAPSHOT, "qwen/qwen3.8-27b"].map((id) => routerModel(id, HYBRID)),
 ];
 
@@ -183,6 +186,9 @@ const NANO_LIST = {
   object: "list",
   data: [
     nanoRow("meta/muse-spark-1.3", { efforts: ["minimal", "low", "medium", "high", "xhigh"] }),
+    ...["z-ai/glm-5.4", "xiaomi/mimo-v2.6-flash", "tencent/hy4", "minimax/minimax-m3", "deepseek/deepseek-v4-flash"].map((id) =>
+      nanoRow(id, { efforts: ["low", "high"] }),
+    ),
     nanoRow("meta/muse-ember", { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"] }),
     nanoRow("moonshotai/kimi-k3"),
     nanoRow("moonshotai/kimi-k3.1-pro"),
@@ -352,6 +358,17 @@ const REPLAYED = [
   { route: "NanoGPT", provider: NANOGPT, model: "moonshotai/kimi-k2.7-code", lists: nanoLists, forwards: true },
   { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m4", lists: nanoLists, forwards: true },
   { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m4:full-context", lists: liteLists, forwards: false },
+  { route: "OpenRouter", provider: OPENROUTER, model: "z-ai/glm-5.4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "minimax/minimax-m3", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "xiaomi/mimo-v2.6-flash", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "tencent/hy4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "deepseek/deepseek-v4-pro", lists: routerLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "z-ai/glm-5.4", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "xiaomi/mimo-v2.6-flash", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "tencent/hy4", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m3", lists: nanoLists, forwards: true },
+  // NanoGPT dropped a replayed DeepSeek V4 reasoning (ng-deepseek-v4-flash-replay), so it states none there.
+  { route: "NanoGPT", provider: NANOGPT, model: "deepseek/deepseek-v4-flash", lists: nanoLists, forwards: false },
 ] as const;
 
 test.for(REPLAYED)("$model on $route replays its reasoning as text: $forwards", async ({ provider, model, lists, forwards }) => {
@@ -416,11 +433,41 @@ test("MiMo V2.6 Flash on OpenRouter sends temperature on a turn with thinking of
 });
 
 /** Hermes 4 405B's upstream returns a reasoning turn's thought as untagged reply text, so the route never turns it on. */
-test("Hermes 4 405B on OpenRouter sends no reasoning, so its reply holds none", async () => {
-  const { body, generation } = await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists, { params: { effort: "high" } });
+test("Hermes 4 405B on OpenRouter sends no reasoning, so its reply holds none, and a stated effort drops by name", async () => {
+  const { body, generation, warnings } = await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists, { params: { effort: "high" } });
   expect(generation.reasoning.enabled).toBe(false);
   expect(body).not.toHaveProperty("reasoning");
+  expect(warnings).toContain(WARNING_CODE.effortDropped);
+  // An unset effort is no ask, so it drops nothing and says nothing.
+  expect((await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists)).warnings).not.toContain(WARNING_CODE.effortDropped);
   // The control: a hybrid model on the same lists sends the effort the turn asked for.
   const mimo = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { effort: "high" } });
   expect(mimo.body).toMatchObject({ reasoning: { effort: "high" } });
+  expect(mimo.warnings).not.toContain(WARNING_CODE.effortDropped);
+});
+
+test("Gemini on OpenRouter takes cache-control markers for five minutes, with 2.5 Flash's lower minimum", async () => {
+  const cells: Record<string, unknown> = {};
+  for (const model of GEMINI_ON_OPENROUTER) {
+    const turns = (await turnOn(OPENROUTER, model, routerLists)).generation.turns;
+    cells[model] = { format: turns?.promptCacheFormat, ttl: turns?.fixedCacheTtl, minimum: turns?.cacheMinTokens };
+  }
+  expect(cells).toEqual({
+    ["google/gemini-2.5-flash"]: { format: "cache-control", ttl: "5m", minimum: 1024 },
+    ["google/gemini-3.1-pro-preview"]: { format: "cache-control", ttl: "5m", minimum: 4096 },
+    ["google/gemini-3.8-flash"]: { format: "cache-control", ttl: "5m", minimum: 4096 },
+  });
+});
+
+test("Gemini 2.5 Flash and 3.1 Pro Preview continue a trailing turn on OpenRouter, and 3.1 Pro and 3.8 Flash call tools in parallel", async () => {
+  const cells: Record<string, unknown> = {};
+  for (const model of GEMINI_ON_OPENROUTER) {
+    const { generation } = await turnOn(OPENROUTER, model, routerLists);
+    cells[model] = { prefill: generation.turns?.assistantPrefill, parallel: generation.tools?.parallel };
+  }
+  expect(cells).toEqual({
+    ["google/gemini-2.5-flash"]: { prefill: true, parallel: false },
+    ["google/gemini-3.1-pro-preview"]: { prefill: true, parallel: true },
+    ["google/gemini-3.8-flash"]: { prefill: false, parallel: true },
+  });
 });
