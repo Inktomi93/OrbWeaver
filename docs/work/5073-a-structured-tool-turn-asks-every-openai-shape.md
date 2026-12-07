@@ -29,7 +29,9 @@ Recon: `reports/inference-crunch/recon-5057.md`.
 
 ## Why
 
-`plan/reply.ts` `structuredChatResult` takes the first call named for the format. A second parallel call is silently demoted to a stray tool call nothing runs. Anthropic and OpenRouter already send the flag, and the three OpenAI-shaped bodies drop it.
+`plan/reply.ts` `structuredChatResult` takes the first call named for the format. A second parallel call is silently demoted to a stray tool call nothing runs. Anthropic and OpenRouter send the flag; the three OpenAI-shaped bodies drop it.
+
+vLLM, llama.cpp and OpenAI all read `parallel_tool_calls`. Some vLLM tool parsers refuse `parallel_tool_calls=false` (docs.vllm.ai `features/tool_calling`). The parser is a per-server launch flag we cannot read, so the vLLM row keeps sending the field by default. A server whose parser refuses it states `parallelControl: false` on its connection. Item 5072 offers that as the one-click fix when the refusal names the field.
 
 ## Done when
 
