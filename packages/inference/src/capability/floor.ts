@@ -12,9 +12,13 @@
 //   • A hosted route keeps the fail-closed text-only floor for a model nothing describes, each member a guess, so the
 //     editor and the add step can tell it from a model stated as text only.
 //   • A guessed turn cell stays a guess only on an endpoint row: every hosted route states the fail-closed turns floor.
+//   • On an endpoint row a curated or measured statement of a turn cell is a suggestion, never an applied fact: the row's
+//     server is the user's own, and a proxy may handle a vendor model's turns differently. The record keeps the statement
+//     as an attempt, so the editor can pre-fill it, and the cell holds the floor's guess until the user declares it.
 
 import type {
   Capability,
+  EstimableTurn,
   GenerationCapability,
   GenerationInputModality,
   GenerationLeaves,
@@ -23,10 +27,11 @@ import type {
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS, TOOL_CHOICE_CELLS, TOOL_CHOICE_FORMS } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, TOOL_CHOICE_CELLS, TOOL_CHOICE_FORMS, TURNS_FLOOR } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
-import type { Restatement } from "./record.ts";
+import type { CapabilityRecord, Restatement } from "./record.ts";
+import { winnerAt } from "./record.ts";
 
 const WINDOW = LEAF_PICKS.window;
 
@@ -208,13 +213,31 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
   };
 }
 
+/** The turn cells whose standing value a suggesting tier stated: a user's own declaration or the server's advertisement is
+ *  never among them. */
+export function suggestedTurns(record: CapabilityRecord): readonly EstimableTurn[] {
+  if (record.kind !== "generation") {
+    return [];
+  }
+  return ESTIMABLE_TURNS.filter((cell) => {
+    const winner = winnerAt(record, ["turns", cell]);
+    return winner !== undefined && isTurnSuggestion(winner.source);
+  });
+}
+
 /** `modalitiesStated` = the declaration or the server's list states the input; `rowsStateInput` = a hosted catalog's
  *  advertised entry, a curated row or a measured row does. Only a hosted route reads the second, since an endpoint
- *  row's posture follows its own server alone. */
-export function applyEndpointPosture(provider: ProviderDef, capability: Capability, modalitiesStated: boolean, rowsStateInput: boolean): Restatement {
+ *  row's posture follows its own server alone. `suggested` = the turn cells ({@link suggestedTurns}) an endpoint row
+ *  holds at the floor's guess because only a shipped row stated them. */
+export function applyEndpointPosture(
+  provider: ProviderDef,
+  capability: Capability,
+  statements: { readonly modalitiesStated: boolean; readonly rowsStateInput: boolean; readonly suggested: readonly EstimableTurn[] },
+): Restatement {
   if (capability.kind !== "generation") {
     return { capability };
   }
+  const { modalitiesStated, rowsStateInput, suggested } = statements;
   if (provider.auth !== "endpoint") {
     // The guessed-turns relaxation is for the user's own server: a hosted route nobody measured states the fail-closed
     // floor, because its SDK or API refuses what the floor folds (a mid-history system row on Gemini).
@@ -233,13 +256,17 @@ export function applyEndpointPosture(provider: ProviderDef, capability: Capabili
   if (tools !== undefined && !("silencesProse" in tools)) {
     generation = { ...generation, tools: { ...tools, silencesProse: true } };
   }
+  const held = suggested.map((cell): LeafPick => ({ keys: ["turns", cell] }));
+  if (suggested.length > 0 && generation.turns !== undefined) {
+    generation = { ...generation, turns: { ...generation.turns, ...Object.fromEntries(suggested.map((cell) => [cell, TURNS_FLOOR[cell]])) } };
+  }
   if (!modalitiesStated && generation.input.length <= 1) {
     // The posture owns the members it adds: `text` is the kind floor every row starts from, and image/video are the
     // permissive widen, so the guessed members are exactly those two.
     return {
       capability: { kind: "generation", generation: { ...generation, input: ["text", ...PERMISSIVE_WIDEN] } },
-      guesses: { estimated: PERMISSIVE_WIDEN.map((member): LeafPick => ({ keys: ["input"], member })) },
+      guesses: { estimated: [...held, ...PERMISSIVE_WIDEN.map((member): LeafPick => ({ keys: ["input"], member }))] },
     };
   }
-  return { capability: { kind: "generation", generation } };
+  return { capability: { kind: "generation", generation }, guesses: { estimated: held } };
 }

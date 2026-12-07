@@ -10,12 +10,14 @@
 
 import { windowReplyCeiling } from "@orb/kit/tokens";
 import { z } from "zod";
+import type { EvidenceTier } from "../evidence.ts";
+import { EVIDENCE_TIERS } from "../evidence.ts";
 import type { Modality } from "../modalities.ts";
 import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
-import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
+import type { AttemptCite, CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
 import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from "./facts.ts";
 import type {
   EstimableTurn,
@@ -244,6 +246,34 @@ export function honoursParallelControl(capability: GenerationCapability): boolea
 /** Whether a `turns` cell holds the floor's guess because no evidence tier stated it. */
 export function isTurnEstimated(leaves: GenerationLeaves, cell: EstimableTurn): boolean {
   return isGuessed(leafAt(leaves, ["turns", cell]));
+}
+
+/** Which tiers state a turn cell as a SUGGESTION on a server the user declares: a shipped row or a dated probe describes
+ *  a vendor's own API, and a proxy may handle that model's turns differently, so such a statement pre-fills the editor
+ *  and never applies. The server's own advertisement and the user's declaration apply. Total over the ladder. */
+const TIER_SUGGESTS_TURNS: Readonly<Record<EvidenceTier, boolean>> = {
+  declared: false,
+  measured: true,
+  advertised: false,
+  curated: true,
+  "sibling-route": true,
+  "kind-floor": false,
+};
+
+/** Whether `source` is a tier whose turn statements only suggest on a server the user declares. */
+export function isTurnSuggestion(source: FactSource): boolean {
+  return EVIDENCE_TIERS.some((tier) => tier === source && TIER_SUGGESTS_TURNS[tier]);
+}
+
+/** The value a suggesting tier states for a `turns` cell, whichever tier won the fact: the highest such tier's attempt. */
+export function turnSuggestionOf(leaves: GenerationLeaves, cell: EstimableTurn): { readonly value: unknown; readonly cite?: AttemptCite } | undefined {
+  const attempt = leafAt(leaves, ["turns", cell])?.attempts.findLast(
+    (candidate) => candidate.outcome === "stated" && isTurnSuggestion(candidate.source) && candidate.value !== undefined,
+  );
+  if (attempt === undefined) {
+    return undefined;
+  }
+  return attempt.cite === undefined ? { value: attempt.value } : { value: attempt.value, cite: attempt.cite };
 }
 
 /** MAY this wire carry `system` rows INSIDE the delivered history? Absent `turns` ⇒ floor ⇒ false. */

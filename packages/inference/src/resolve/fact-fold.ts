@@ -45,6 +45,7 @@ import {
   markRouteFacts,
   markSentWindow,
   routeToolChoice,
+  suggestedTurns,
 } from "../capability/floor.ts";
 import type { CapabilityRecord, Restatement } from "../capability/record.ts";
 import { restate, valuesOf, winnerAt } from "../capability/record.ts";
@@ -298,7 +299,9 @@ export function connectionCapability(
   const postured = (synthesizedRecord: CapabilityRecord, inputStated: boolean, windowIsDeclared: boolean): CapabilityRecord => {
     const stage = (before: CapabilityRecord, source: FactSource, apply: (capability: Capability, record: CapabilityRecord) => Restatement): CapabilityRecord =>
       restate(before, source, apply(valuesOf(before), before));
-    const posturedRecord = stage(synthesizedRecord, "endpoint-posture", (capability) => applyEndpointPosture(behaved, capability, inputStated, rowsStateInput));
+    const posturedRecord = stage(synthesizedRecord, "endpoint-posture", (capability) =>
+      applyEndpointPosture(behaved, capability, { modalitiesStated: inputStated, rowsStateInput, suggested: suggestedTurns(synthesizedRecord) }),
+    );
     const toolChoices = stage(posturedRecord, "server-tool-choice", (capability) =>
       applyServerToolChoice(capability, routeToolChoice(features.toolChoiceForms, entry?.toolChoice)),
     );

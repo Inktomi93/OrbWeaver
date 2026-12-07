@@ -22,15 +22,19 @@ import type {
 } from "@orb/contracts/inference";
 import {
   EMBEDDING_IMAGE_ITEMS,
+  ESTIMABLE_TURNS,
   embeddingCapabilitySchema,
   isGuessed,
+  isTurnSuggestion,
   leafAt,
   REASONING_MODES,
   RERANK_MIN_WINDOW_TOKENS,
+  ROLE_HANDLING,
   rerankCapabilitySchema,
   STRUCTURED_SHAPES,
   sameKeys,
   settableWindowMax,
+  turnSuggestionOf,
   WARNING_CODE,
   winnerOf,
 } from "@orb/contracts/inference";
@@ -73,6 +77,10 @@ const DERIVED_SOURCES: Readonly<Record<DerivationSource, string>> = {
  *  evidence rather than as a prior reading. */
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
+/** A turn rule only a shipped row stated: it describes the model on its vendor's own API, which a server the user declares
+ *  may not match, so it is offered and never applied. */
+export const turnSuggestedSource = (value: string): string =>
+  `A shipped row for this model says ${value}, for its vendor's own API, so it is not in effect here. Override opens with it, and saving states it for this server.`;
 const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: ${MAX_CONTEXT_NAME} (up to ${max})`;
 /** A sent window nobody stated: a chat preset still sets it, and everything that runs without one runs the guess. */
 const PRESET_GUESSED_WINDOW_SOURCE = (max: string): string =>
@@ -99,6 +107,9 @@ export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<Exclude<ConnectionEdit
 export const VECTOR_WIDTH_FACT_KEYS = ["embedding", "dims"] as const satisfies DeclaredKeys;
 
 const TOOLS_KEYS = ["generation", "tools"] as const satisfies DeclaredKeys;
+
+/** The `turns` rows' shared prefix: they render in their own section, so the list of model facts leaves them out. */
+const TURNS_KEYS = ["generation", "turns"] as const satisfies DeclaredKeys;
 
 function toolsWith(parallel: boolean): (value: unknown) => boolean {
   return (value): boolean => typeof value === "object" && value !== null && "parallel" in value && value.parallel === parallel;
@@ -195,11 +206,41 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   unsentSamplers: NONE,
   image: NONE,
   contextCompression: NONE,
+  // The four cells a turn's message handling reads are the connection's to state: a server the user declares may take what
+  // a vendor's own API refuses. The cache cells stay the model row's and the cache panel's.
   turns: {
-    assistantPrefill: NONE,
-    midConversationSystem: NONE,
-    historySystemRows: NONE,
-    roleHandlingFloor: NONE,
+    assistantPrefill: [
+      {
+        keys: ["generation", "turns", "assistantPrefill"],
+        name: "assistant prefill",
+        edit: { kind: "boolean" },
+        needs: "The server continues a reply you start. A wrong yes sends a row it would take as a finished turn.",
+      },
+    ],
+    midConversationSystem: [
+      {
+        keys: ["generation", "turns", "midConversationSystem"],
+        name: "system note after the last message",
+        edit: { kind: "boolean" },
+        needs: "The server takes a system message that comes after your latest message. A wrong yes is refused or read as a user turn.",
+      },
+    ],
+    historySystemRows: [
+      {
+        keys: ["generation", "turns", "historySystemRows"],
+        name: "system notes inside the history",
+        edit: { kind: "boolean" },
+        needs: "The server takes a system message between earlier turns. A wrong yes is refused or read as a user turn.",
+      },
+    ],
+    roleHandlingFloor: [
+      {
+        keys: ["generation", "turns", "roleHandlingFloor"],
+        name: "message handling",
+        edit: { kind: "enum", options: ROLE_HANDLING },
+        needs: "The loosest way this server takes your messages. A preset can ask for a stricter one, never a looser one.",
+      },
+    ],
     explicitPromptCache: NONE,
     promptCacheFormat: NONE,
     providerImplicitPromptCache: NONE,
@@ -529,10 +570,29 @@ export function capabilityFactRows(
   declared: RouteDeclared | null,
   explanation: CapabilityExplanation | undefined,
 ): readonly FactRow[] {
+  return factRowsOf(view, declared, explanation, (leaf) => !isTurnsLeaf(leaf));
+}
+
+/** The turn rules a connection states: the rows {@link capabilityFactRows} leaves out, which the turns section renders.
+ *  A rule only a shipped row stated for this model reads as the floor's guess and opens its editor with that statement. */
+export function turnsFactRows(view: CapabilityFactView, declared: RouteDeclared | null, explanation: CapabilityExplanation | undefined): readonly FactRow[] {
+  return factRowsOf(view, declared, explanation, isTurnsLeaf);
+}
+
+function isTurnsLeaf(leaf: CapabilityLeaf): boolean {
+  return sameKeys(leaf.keys.slice(0, TURNS_KEYS.length), TURNS_KEYS);
+}
+
+function factRowsOf(
+  view: CapabilityFactView,
+  declared: RouteDeclared | null,
+  explanation: CapabilityExplanation | undefined,
+  offers: (leaf: CapabilityLeaf) => boolean,
+): readonly FactRow[] {
   const read: CapabilityFactView = explanation?.facts.kind === view.facts.kind ? { ...view, facts: explanation.facts } : view;
   const folded = declaredShapeOf(view.capability);
   const rows: FactRow[] = [];
-  for (const leaf of rowsOf(view.capability)) {
+  for (const leaf of rowsOf(view.capability).filter(offers)) {
     // A declared `null` (tool calls: no) folds to an absent leaf; the row still states the override.
     const value = valueAt(declared, leaf.keys) === null ? null : valueAt(folded, leaf.keys);
     if (value === undefined) {
@@ -541,9 +601,24 @@ export function capabilityFactRows(
       }
       continue;
     }
-    rows.push(statedCapabilityRow(leaf, value, read, declared));
+    rows.push(suggestedTurnRow(statedCapabilityRow(leaf, value, read, declared), leaf, read));
   }
   return rows;
+}
+
+/** A turn rule on a server the user declares that only a shipped row stated: the row's own value is the floor's guess, so
+ *  the shipped statement is named and seeds the editor, and only the user's save makes it theirs. */
+function suggestedTurnRow(row: FactRow, leaf: CapabilityLeaf, view: CapabilityFactView): FactRow {
+  const cell = ESTIMABLE_TURNS.find((candidate) => candidate === leaf.keys.at(-1));
+  const winner = factsUnder(view.facts, leaf.keys)[0]?.winner;
+  if (row.overridden || cell === undefined || view.facts.kind !== "generation" || winner === undefined || isTurnSuggestion(winner.source)) {
+    return row;
+  }
+  const suggestion = turnSuggestionOf(view.facts.leaves, cell);
+  if (suggestion === undefined) {
+    return row;
+  }
+  return { ...row, draft: draftOf(leaf.edit, suggestion.value), source: `${row.source} ${turnSuggestedSource(formatLeaf(leaf, suggestion.value))}` };
 }
 
 /** Where an image answer comes from: the server or catalog stated it, the fold assumed it, or the user set it. */
