@@ -60,7 +60,8 @@ export const xaiRows = [
     },
   },
   // The window is xAI's `maxPromptLength`, from the model data its docs pages render; each id list is that entry's
-  // name plus its documented aliases.
+  // name plus its documented aliases. xAI sets no output ceiling below the window, so the window is the output cap too;
+  // a router list that states its own cap outranks it.
   {
     match: {
       model: "^(x-ai/)?grok-(4\\.7|4\\.6|4\\.5|4\\.5-latest|build-latest)$",
@@ -69,11 +70,14 @@ export const xaiRows = [
       context: {
         window: 500_000,
       },
+      output: {
+        maxTokens: { min: 1, max: 500_000 },
+      },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-25",
-      cite: "docs.x.ai/developers/models/grok-4.7: 'Context window 500,000'; the same page's model data: grok-4.7, grok-4.6 and grok-4.5 (aliases grok-4.5-latest, grok-build-latest) maxPromptLength 500000",
+      dated: "2026-12-06",
+      cite: "docs.x.ai/developers/models/grok-4.7: 'Context window 500,000'; the same page's model data: grok-4.7, grok-4.6 and grok-4.5 (aliases grok-4.5-latest, grok-build-latest) maxPromptLength 500000. docs.x.ai chat reference: max_completion_tokens 'Defaults to 128,000 when unset; set a larger value', no stated ceiling",
     },
   },
   {
@@ -84,11 +88,14 @@ export const xaiRows = [
       context: {
         window: 1_000_000,
       },
+      output: {
+        maxTokens: { min: 1, max: 1_000_000 },
+      },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-25",
-      cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-4.3 (alias grok-4.3-latest), grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 (every grok-4.20-* alias) maxPromptLength 1000000",
+      dated: "2026-12-06",
+      cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-4.3 (alias grok-4.3-latest), grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 (every grok-4.20-* alias) maxPromptLength 1000000. docs.x.ai chat reference: max_completion_tokens 'Defaults to 128,000 when unset; set a larger value', no stated ceiling",
     },
   },
   {
@@ -121,6 +128,20 @@ export const xaiRows = [
       tier: "curated",
       dated: "2026-12-06",
       cite: "docs.x.ai/developers/tools/function-calling: tool_choice auto, required, none and a named function; 'By default, parallel function calling is enabled', disabled with parallel_tool_calls: false. docs.x.ai/developers/models model data: grok-4.7, grok-4.6, grok-4.5, grok-4.3, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 functionCalling true. No probe key: the cite is the docs",
+    },
+  },
+  // xAI caps tools per request, whatever the model, so the row holds on every id and router spelling.
+  {
+    match: {
+      model: "(^|/)grok-",
+    },
+    generation: {
+      maxToolDefinitions: 1000,
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs.x.ai/developers/tools/function-calling: 'A request can include up to a maximum of 1,000 tools'",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

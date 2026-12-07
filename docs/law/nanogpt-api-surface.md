@@ -151,6 +151,8 @@ Docs \[/api-reference/endpoint/chat-completion] ("Sampling & Decoding Controls")
 - `reasoning.exclude: true` and the `:reasoning-exclude` suffix hide reasoning output only; compute and billing continue. Docs \[/api-reference/endpoint/chat-completion]
 - Reasoning token counts appear in `usage.completion_tokens_details.reasoning_tokens` and `usage.reasoning_tokens` when the provider reports them; an unknown count is left out, never `0`. Reasoning tokens are billed as output. Docs \[/api-reference/miscellaneous/extended-thinking]
 - Replay: the DeepSeek routes pass a replayed `reasoning_content` back to the model more often than a replayed `reasoning`. Docs \[/integrations/deepseek-harness]
+- Probe: a `reasoning_content` on an assistant tool-call row reaches Kimi K3, GLM 5.4, MiniMax M3.1 Flash, MiMo V2.6 Flash and Hy4 Flash. DeepSeek V4.1 Flash drops it. See the `ng-*-replay` lines in "Probe log".
+- Probe: Grok 4.7 ignores `parallel_tool_calls: false` here and still calls two tools in one turn.
 - GPT-6 Astra and Claude Fable 5.1 take mid-conversation `configuration_update` rows; adjacent updates are refused. Docs \[/api-reference/miscellaneous/inline-reasoning-effort]
 
 ## Model suffixes
@@ -298,3 +300,22 @@ rerank rows 1: nvidia/Nemotron-3.5-Rerank-8B-BF16, input text, max_tokens 32768,
 - NanoGPT does not serve Claude Sonnet 4 or Claude Opus 4.1. Docs \[/api-reference/miscellaneous/prompt-caching]
 - Probe: each detailed row carries `retirement_date` and `successor`.
 - Completions is legacy and best effort. `/api/v1/image-models` and `/v1/images/generations` are kept for compatibility beside the Image API. Docs \[/api-reference/endpoint/completion, /api-reference/image-generation]
+
+## Probe log
+
+Each line is one live call made with an operator key; values are the recorded answer, with ids and account data left out.
+
+```jsonl
+{"dated":"2026-12-06","base":"https://api.nano-gpt.com/api/v1","note":"tool-loop reasoning replay: prompt_tokens with and without padded thinking on the assistant tool-call row, about 1,500 tokens, field reasoning_content"}
+{"id":"ng-kimi-replay","request":"POST /chat/completions","model":"moonshotai/kimi-k3","status":200,"prompt_tokens":{"with":1758,"without":257}}
+{"id":"ng-glm-replay","request":"POST /chat/completions","model":"z-ai/glm-5.4","status":200,"prompt_tokens":{"with":1685,"without":184}}
+{"id":"ng-minimax-replay","request":"POST /chat/completions","model":"minimax/minimax-m3.1-flash","status":200,"prompt_tokens":{"with":1986,"without":484}}
+{"id":"ng-mimo-replay","request":"POST /chat/completions","model":"xiaomi/mimo-v2.6-flash","status":200,"prompt_tokens":{"with":1624,"without":123}}
+{"id":"ng-hy4-replay","request":"POST /chat/completions","model":"tencent/hy4-flash","status":200,"prompt_tokens":{"with":1723,"without":222}}
+{"id":"ng-deepseek-replay","request":"POST /chat/completions","model":"deepseek/deepseek-v4.1-flash","status":200,"prompt_tokens":{"with":328,"without":328}}
+{"id":"ng-muse-ember-required","request":"POST /chat/completions","model":"meta/muse-ember","tool_choice":"required","status":400,"message":"This model only supports tool_choice=\"auto\". Required, named, and none tool choices are not supported."}
+{"id":"ng-grok47-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.7","status":200,"tool_calls":2}
+{"id":"ng-grok47-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.7","parallel_tool_calls":false,"status":200,"tool_calls":2,"runs":3}
+{"id":"ng-grok43-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.3","status":503,"code":"all_fallbacks_failed","runs":4}
+{"id":"ng-model-providers","request":"GET /models/{id}/providers","models":["moonshotai/kimi-k3","moonshotai/kimi-k3.1-pro","meta/muse-spark-1.3","meta/muse-ember","x-ai/grok-4.7","x-ai/grok-4.3"],"status":404,"code":"route_not_available","note":"the detailed list states max_output_tokens null for all six"}
+```

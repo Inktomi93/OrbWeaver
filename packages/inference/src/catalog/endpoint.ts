@@ -7,7 +7,7 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
+import type { ChatApi, EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import {
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
@@ -490,8 +490,32 @@ const literouterRowSchema = z.looseObject({
     .looseObject({ reasoning: z.looseObject({ status: STATED_TEXT }).optional().catch(undefined) })
     .optional()
     .catch(undefined),
+  /** Each route's status for the model: `supported` is native; `converted` and `unknown` answer through a lossy
+   *  translation, as does a route the row leaves out (`docs/law/literouter-api-surface.md`, Probe log). */
+  endpoints: z
+    .record(z.string(), z.looseObject({ status: STATED_TEXT }).optional().catch(undefined))
+    .optional()
+    .catch(undefined),
 });
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
+
+/** The list's route keys, as the chat api each names. */
+const LITEROUTER_ENDPOINT_APIS: Readonly<Record<string, ChatApi>> = {
+  chat_completions: "chat-completions",
+  responses: "responses",
+  messages: "anthropic-messages",
+  generate_content: "google-generative-ai",
+};
+/** The route status that says the model is served natively. */
+const LITEROUTER_NATIVE = "supported";
+
+/** The apis the row marks native for the model. */
+function literouterServedApis(row: LiteRouterRow): ChatApi[] {
+  return Object.entries(row.endpoints ?? {}).flatMap(([key, endpoint]) => {
+    const api = LITEROUTER_ENDPOINT_APIS[key];
+    return api !== undefined && endpoint?.status === LITEROUTER_NATIVE ? [api] : [];
+  });
+}
 
 /** The reasoning status of a model whose thinking the reply shows. */
 const REASONING_SUPPORTED = "supported";
@@ -558,6 +582,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
       minimumPlan: row.minimum_tier,
+      servedApis: literouterServedApis(row),
       probed: true,
     },
   );
@@ -1285,12 +1310,13 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
  *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
  *  kind instead of failing the read. `capabilities` names `tool_use` on a model whose template LM Studio parses tool
- *  calls from; a build before 0.3.16 sends no such field. */
+ *  calls from; a build before 0.3.16 sends no such field. `compatibility_type` names the engine that runs the model. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
       id: z.string(),
       type: z.string().optional(),
+      compatibility_type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
       loaded_context_length: z.number().int().positive().nullable().optional(),
       capabilities: STATED_NAMES,
@@ -1301,6 +1327,13 @@ type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
 
 /** The `capabilities` member that says LM Studio parses this model's tool calls natively. */
 const LM_STUDIO_TOOL_USE = "tool_use";
+/** The `compatibility_type` of a model the MLX engine runs. */
+const LM_STUDIO_MLX = "mlx";
+/** LM Studio's API changelog (0.3.15): `tool_choice` takes `none`, `auto` and `required`, and `required` holds on the
+ *  llama.cpp engine only. So a model on the MLX engine states `required` as not carried. A `true` member states no fact,
+ *  because `applyServerToolChoice` writes only the `false` ones. The chat and Responses routes read these facts; the
+ *  Messages route states its own `toolChoiceForms`, which `routeToolChoice` reads in their place. */
+const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: true, none: true, parallel: true } as const;
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
@@ -1328,6 +1361,7 @@ function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   }
   const kind = lmStudioKind(info.type);
   return {
+    ...(info.compatibility_type === LM_STUDIO_MLX ? { toolChoice: LM_STUDIO_MLX_TOOL_CHOICE } : {}),
     contextLength: info.loaded_context_length ?? null,
     contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),

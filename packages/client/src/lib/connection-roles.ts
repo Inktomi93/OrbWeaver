@@ -342,6 +342,7 @@ const UNMET_CLAUSE_WORDS: Readonly<Record<RequirementClause, string>> = {
   structured: "can't return structured output",
   "kind:generation": "doesn't write replies",
   "features.rerankPath": "has no rerank path set on its connection",
+  "features.listGated": "is not served on this route by its server's model list",
 };
 
 // What the role needs that its bound model lacks, from the clauses the server's resolve named, with the way out.

@@ -368,7 +368,8 @@ export function embedDimsOf(capability: Capability): number | undefined {
 }
 
 /** Every clause a requirement verdict can name as unmet, in `axis:member` spelling: a modality the model does not take
- *  or make, a tool surface, a structured carrier, a model of the wrong kind, or the rerank path a plain-POST wire needs. */
+ *  or make, a tool surface, a structured carrier, a model of the wrong kind, the rerank path a plain-POST wire needs, or a
+ *  route the server's list does not serve the model on. */
 export const REQUIREMENT_CLAUSES = [
   "input:text",
   "input:image",
@@ -386,7 +387,8 @@ export const REQUIREMENT_CLAUSES = [
   "structured",
   "kind:generation",
   "features.rerankPath",
-] as const satisfies readonly (`${"input" | "output"}:${Modality}` | "tools" | "structured" | "kind:generation" | "features.rerankPath")[];
+  "features.listGated",
+] as const satisfies readonly (`${"input" | "output"}:${Modality}` | "tools" | "structured" | "kind:generation" | `features.${"rerankPath" | "listGated"}`)[];
 export type RequirementClause = (typeof REQUIREMENT_CLAUSES)[number];
 export const requirementClauseSchema = z.enum(REQUIREMENT_CLAUSES) satisfies z.ZodType<RequirementClause>;
 

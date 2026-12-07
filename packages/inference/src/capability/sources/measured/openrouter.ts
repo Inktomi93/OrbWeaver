@@ -111,4 +111,67 @@ export const measuredOpenRouterRows = [
       cite: 'docs/law/model-matrix-anthropic.md, Probe capture: OpenRouter chat completions pinned to the Anthropic upstream, fallbacks off, anthropic/claude-haiku-5.5 tool_choice "required" -> 200 with one tool call (gen-1796595535-04IhwT7eKDXuUF5MTWlT) and a named function -> 200 with one tool call (gen-1796595536-97s5BXfp5mYOh4HYE4AK); direct claude-haiku-5-5 any and tool -> 200 tool_use (req_011ChmFFpDPFwBng7jzfDAGY, req_011ChmFFsW5M9VcjZWNxM6Fb)',
     },
   },
+  // The list states `supported_efforts: ["high"]` and no mandatory thinking, but Mistral refuses effort none and takes
+  // low, medium and high, so an off turn clamps up to low instead of spending a request on the 400.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^mistralai/mistral-large-4",
+    },
+    generation: {
+      reasoning: {
+        mode: "effort",
+        enabled: true,
+        mandatory: true,
+        effortLevels: ["low", "medium", "high"],
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: 'docs/law/model-matrix-open-families-2.md, Probe log: or-ml4-none reasoning effort none -> 400 "reasoning_effort none is not supported for this model, supported values: [high, low, medium]" (upstream Mistral); or-ml4-low and or-ml4-medium -> 200 with reasoning tokens',
+    },
+  },
+  // A replayed `reasoning` on an assistant tool-call row reaches these upstreams as `reasoning_content`: the echoed
+  // upstream body carries it, and `prompt_tokens` grows by the padded thinking's length.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^(moonshotai/kimi-k3|z-ai/glm-5|minimax/minimax-m3|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
+    },
+    generation: {
+      reasoning: {
+        replay: "text",
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353",
+    },
+  },
+  // The list names no `parallel_tool_calls` for Grok, but the xAI upstream called both tools in one turn, and with the
+  // switch off it called one and the echoed upstream body carried `parallel_tool_calls: false`.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^x-ai/grok-4\\.[37](?![0-9])",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: "docs/law/openrouter-api-surface.md, Probe rows or-grok47-parallel, or-grok43-parallel (xAI pinned: two tool calls in one turn) and or-grok47-parallel-off, or-grok43-parallel-off (one call; echoed upstream parallel_tool_calls false)",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

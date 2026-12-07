@@ -1,0 +1,306 @@
+// What the three routers serve a model with, where their lists and the model's author disagree. Meta's hosted Muse
+// models take only an automatic tool choice on OpenRouter and NanoGPT, whatever OpenRouter's upstream list claims, and
+// Mistral Large 4 refuses effort none there, so its off turn runs at the lowest level it takes. Grok calls tools in
+// parallel on each router. A NanoGPT or LiteRouter list row whose structured_output is false offers no schema output
+// unless a probe measured the route serving one, and a NanoGPT row with no output cap takes the author's.
+// @subject packages/inference/src/capability/sources/measured/openrouter.ts
+// @subject packages/inference/src/capability/sources/measured/nanogpt.ts
+// @subject packages/inference/src/capability/sources/measured/literouter.ts
+// @subject packages/inference/src/capability/sources/advertised/openai-compat.ts
+// @subject packages/inference/src/catalog/endpoint.ts
+
+import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatHistoryMessage, ChatRequest, ChatTool } from "@orb/inference";
+import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
+import type { RecordedModel } from "../catalog/openrouter-upstreams.fixtures.ts";
+import { routerHost } from "../catalog/openrouter-upstreams.fixtures.ts";
+import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+
+type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
+
+const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
+const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
+const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
+
+const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
+const LOOKUP: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look up a fact",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+const REQUIRED: ToolChoice = { type: "required" };
+const THINKING_OFF = { effort: "none" } satisfies UserIntent;
+
+const CHOICE_FORMS = { none: true, auto: true, required: true, function: true };
+const TOOL_PARAMETERS = ["max_tokens", "temperature", "tools", "tool_choice", "reasoning", "include_reasoning", "response_format", "structured_outputs"];
+
+/** An OpenRouter catalog row in the live shape, trimmed, with one upstream that lists every choice form as tested. */
+function routerModel(id: string, reasoning: Readonly<Record<string, unknown>>): RecordedModel {
+  return {
+    row: {
+      id,
+      name: id,
+      ["context_length"]: 1_048_576,
+      architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
+      ["supported_parameters"]: TOOL_PARAMETERS,
+      ["top_provider"]: { ["context_length"]: 1_048_576, ["max_completion_tokens"]: 262_144, ["is_moderated"]: false },
+      reasoning,
+    },
+    endpoints: [
+      {
+        ["provider_name"]: "Upstream",
+        tag: "upstream",
+        status: 0,
+        ["context_length"]: 1_048_576,
+        ["supported_parameters"]: TOOL_PARAMETERS,
+        ["supports_tool_choice"]: CHOICE_FORMS,
+      },
+    ],
+  };
+}
+
+// The live rows' reasoning objects (GET /api/v1/models, docs/law/model-matrix-open-families-2.md, Thinking).
+const MUSE_SPARK = routerModel("meta/muse-spark-1.3", {
+  mandatory: true,
+  ["supported_efforts"]: ["max", "xhigh", "high", "medium", "low", "minimal"],
+  ["default_effort"]: "medium",
+});
+const MISTRAL_LARGE_4 = routerModel("mistralai/mistral-large-4-0", {
+  mandatory: false,
+  ["default_enabled"]: true,
+  ["supported_efforts"]: ["high", "none"],
+  ["default_effort"]: "high",
+});
+const GROK_4_7 = routerModel("x-ai/grok-4.7", {
+  mandatory: true,
+  ["default_enabled"]: true,
+  ["supported_efforts"]: ["xhigh", "high", "medium", "low"],
+  ["default_effort"]: "high",
+});
+
+const ROUTER_MODELS = [MUSE_SPARK, MISTRAL_LARGE_4, GROK_4_7];
+
+interface Turn {
+  readonly body: RecordedRequest["body"];
+  readonly generation: GenerationCapability;
+  readonly warnings: readonly string[];
+}
+
+interface Ask {
+  readonly toolChoice?: ToolChoice;
+  readonly params?: UserIntent;
+}
+
+/** One tool turn on a `provider` connection to `model`, the router's lists answered by `lists`, through the real resolver
+ *  and executor: the body the chat route received and the capability the turn resolved. */
+async function turnOn(provider: ProviderId, model: string, lists: typeof fetch, { toolChoice = { type: "auto" }, params = {} }: Ask = {}): Promise<Turn> {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "Found it." }));
+  await using root = await createRuntimeRoot({
+    providerFetch: (input, init) => {
+      const request = new Request(input, init);
+      return new URL(request.url).pathname.endsWith("/chat/completions") ? server.execute(request) : lists(request);
+    },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider, key: RUNTIME_KEY });
+  const row = await root.services.connection.create({ principal, providerId: provider, credentialId: credential.id, baseUrl: null, model });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
+  const warnings: string[] = [];
+  await root.app.runtime.executor.runChatTurn({
+    api: "chat-completions",
+    connection: { ...resolved, task: "chat" },
+    signal: new AbortController().signal,
+    params,
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+    tools: [LOOKUP],
+    toolChoice,
+    onEvent: (event) => {
+      if (event.kind === "warning") {
+        warnings.push(event.code);
+      }
+    },
+  });
+  const [sent] = recorded;
+  if (sent === undefined || resolved.capability.kind !== "generation") {
+    throw new Error("the turn reached no endpoint, or resolved no generation model");
+  }
+  return { body: sent.body, generation: resolved.capability.generation, warnings };
+}
+
+const routerLists: typeof fetch = (input, init) => routerHost(ROUTER_MODELS).fetch(input, init);
+
+/** A NanoGPT detailed-list row in the live shape (GET /api/v1/models?detailed=true), trimmed. */
+function nanoRow(
+  id: string,
+  fields: { readonly output?: number | null; readonly structured?: boolean; readonly efforts?: readonly string[] } = {},
+): Readonly<Record<string, unknown>> {
+  return {
+    id,
+    object: "model",
+    ["context_length"]: 1_048_576,
+    ["max_output_tokens"]: fields.output ?? null,
+    capabilities: { vision: false, reasoning: true, ["tool_calling"]: true, ["parallel_tool_calls"]: false, ["structured_output"]: fields.structured ?? true },
+    ["reasoning_efforts"]: fields.efforts ?? ["low", "high", "max"],
+  };
+}
+
+// The live list's rows for the models these cases read (docs/law/model-matrix-open-families.md, Limits and Structured
+// output): six with no output cap, and the two Qwen rows that state no structured output.
+const NANO_LIST = {
+  object: "list",
+  data: [
+    nanoRow("meta/muse-spark-1.3", { efforts: ["minimal", "low", "medium", "high", "xhigh"] }),
+    nanoRow("meta/muse-ember", { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"] }),
+    nanoRow("moonshotai/kimi-k3"),
+    nanoRow("moonshotai/kimi-k3.1-pro"),
+    nanoRow("x-ai/grok-4.7", { efforts: ["low", "medium", "high", "xhigh"] }),
+    nanoRow("x-ai/grok-4.3", { efforts: ["none", "low", "medium", "high", "xhigh"] }),
+    nanoRow("qwen/qwen4-35b-a3b", { output: 32_768, structured: false, efforts: ["none", "low", "medium", "high"] }),
+    nanoRow("qwen/qwen3.7-plus", { output: 65_536, structured: false, efforts: ["none", "high"] }),
+  ],
+};
+
+/** A LiteRouter list row in the live shape, trimmed: a `:full-context` chat row that states its structured output. */
+function liteRow(id: string, structured: boolean): Readonly<Record<string, unknown>> {
+  return {
+    id,
+    object: "model",
+    type: "chat",
+    variant: "full-context",
+    ["context_window"]: 1_048_576,
+    ["max_output_tokens"]: 131_072,
+    capabilities: { tools: true, reasoning: true, ["structured_output"]: structured },
+    ["capability_details"]: { reasoning: { status: "supported" } },
+    ["supported_parameters"]: ["max_tokens", "reasoning_effort", "tool_choice", "tools"],
+    endpoints: { ["chat_completions"]: { status: "supported", path: "/v1/chat/completions" } },
+  };
+}
+
+const LITE_LIST = {
+  object: "list",
+  data: [
+    liteRow("kimi-k3:full-context", false),
+    liteRow("qwen3.8-27b:full-context", false),
+    liteRow("qwen3.8-flash:full-context", true),
+    liteRow("grok-4.7:full-context", true),
+    liteRow("grok-4.3:full-context", true),
+  ],
+};
+
+function listAnswer(list: unknown): typeof fetch {
+  return (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    return Promise.resolve(Response.json(pathname.endsWith("/models") ? list : { object: "list", data: [] }));
+  };
+}
+
+const nanoLists = listAnswer(NANO_LIST);
+const liteLists = listAnswer(LITE_LIST);
+
+/** Each router's Muse id and the list that serves it: the forced choice reaches the model as `auto` on both. */
+const MUSE_ROUTES = [
+  { route: "OpenRouter", provider: OPENROUTER, model: "meta/muse-spark-1.3", lists: routerLists },
+  { route: "NanoGPT", provider: NANOGPT, model: "meta/muse-spark-1.3", lists: nanoLists },
+  { route: "NanoGPT", provider: NANOGPT, model: "meta/muse-ember", lists: nanoLists },
+] as const;
+
+test.for(MUSE_ROUTES)("$model on $route sends a required tool choice as auto", async ({ provider, model, lists }) => {
+  const { body, generation } = await turnOn(provider, model, lists, { toolChoice: REQUIRED });
+  expect(body["tool_choice"]).toBe("auto");
+  expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+  expect(generation.tools).toMatchObject({ requiredChoice: false, namedChoice: false, noneChoice: false });
+});
+
+test("Grok 4.7 on OpenRouter keeps a required choice, the control for the Muse rows", async () => {
+  const { body } = await turnOn(OPENROUTER, "x-ai/grok-4.7", routerLists, { toolChoice: REQUIRED });
+  expect(body["tool_choice"]).toBe("required");
+});
+
+test("Mistral Large 4 on OpenRouter runs an off turn at low, and offers low, medium and high", async () => {
+  const { body, generation, warnings } = await turnOn(OPENROUTER, "mistralai/mistral-large-4-0", routerLists, { params: THINKING_OFF });
+  expect(body["reasoning"]).toEqual({ effort: "low" });
+  expect(warnings).toContain(WARNING_CODE.reasoningMandatoryClamp);
+  expect(generation.reasoning).toMatchObject({ mandatory: true, effortLevels: ["low", "medium", "high"] });
+});
+
+/** Grok called both tools in one turn on every router. NanoGPT ignored `parallel_tool_calls: false`, and LiteRouter
+ *  ignored it for Grok 4.3 alone. */
+const GROK_ROUTES = [
+  { route: "OpenRouter", provider: OPENROUTER, model: "x-ai/grok-4.7", lists: routerLists, control: true },
+  { route: "LiteRouter", provider: LITEROUTER, model: "grok-4.7:full-context", lists: liteLists, control: true },
+  { route: "LiteRouter", provider: LITEROUTER, model: "grok-4.3:full-context", lists: liteLists, control: false },
+  { route: "NanoGPT", provider: NANOGPT, model: "x-ai/grok-4.7", lists: nanoLists, control: false },
+] as const;
+
+test.for(GROK_ROUTES)("$model on $route calls tools in parallel, at most 1000 per turn", async ({ provider, model, lists, control }) => {
+  const { body, generation } = await turnOn(provider, model, lists, { params: { advanced: { parallelToolCalls: false } } });
+  expect(generation.tools?.parallel).toBe(true);
+  expect(generation.maxToolDefinitions).toBe(1000);
+  // A switch that reaches the model rides; one the router drops is never sent.
+  expect(body["parallel_tool_calls"]).toEqual(control ? false : undefined);
+});
+
+/** The tool caps the authors state for the families the matrix marks missing. */
+const TOOL_CAPS = [
+  { route: "OpenRouter", provider: OPENROUTER, model: "mistralai/mistral-large-4-0", lists: routerLists, cap: 128 },
+  { route: "LiteRouter", provider: LITEROUTER, model: "qwen3.8-flash:full-context", lists: liteLists, cap: undefined },
+] as const;
+
+test.for(TOOL_CAPS)("$model on $route carries its author's tool cap", async ({ provider, model, lists, cap }) => {
+  const { generation } = await turnOn(provider, model, lists);
+  expect(generation.maxToolDefinitions).toBe(cap);
+});
+
+test("GLM on NanoGPT carries Z.ai's 128-tool cap", async () => {
+  const list = { object: "list", data: [nanoRow("z-ai/glm-5.4")] };
+  const { generation } = await turnOn(NANOGPT, "z-ai/glm-5.4", listAnswer(list));
+  expect(generation.maxToolDefinitions).toBe(128);
+});
+
+/** A list row that says no structured output, and the routes a probe measured serving a schema anyway. */
+const STRUCTURED = [
+  { route: "NanoGPT", provider: NANOGPT, model: "qwen/qwen4-35b-a3b", lists: nanoLists, structured: [] },
+  { route: "NanoGPT", provider: NANOGPT, model: "qwen/qwen3.7-plus", lists: nanoLists, structured: ["schema"] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "qwen3.8-27b:full-context", lists: liteLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "kimi-k3:full-context", lists: liteLists, structured: ["schema"] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "qwen3.8-flash:full-context", lists: liteLists, structured: ["schema"] },
+] as const;
+
+test.for(STRUCTURED)("$model on $route offers structured output $structured", async ({ provider, model, lists, structured }) => {
+  const { generation } = await turnOn(provider, model, lists);
+  expect(generation.output.structured).toEqual(structured);
+});
+
+/** The six NanoGPT rows with no output cap, and the cap each author states: Kimi's `max_completion_tokens` ceiling, and
+ *  the window for Muse Spark and Grok, whose APIs bound output only by it; Muse Ember's is the two other routers' lists. */
+const OUTPUT_CAPS = [
+  { model: "moonshotai/kimi-k3", cap: 1_048_576 },
+  { model: "moonshotai/kimi-k3.1-pro", cap: 1_048_576 },
+  { model: "meta/muse-spark-1.3", cap: 1_048_576 },
+  { model: "meta/muse-ember", cap: 524_288 },
+  { model: "x-ai/grok-4.7", cap: 500_000 },
+  { model: "x-ai/grok-4.3", cap: 1_000_000 },
+] as const;
+
+test.for(OUTPUT_CAPS)("$model on NanoGPT caps its output at $cap", async ({ model, cap }) => {
+  const { generation } = await turnOn(NANOGPT, model, nanoLists);
+  expect(generation.output.maxTokens).toEqual({ min: 1, max: cap });
+});
+
+test("a NanoGPT row that states its own output cap keeps it over the author's", async () => {
+  const { generation } = await turnOn(NANOGPT, "qwen/qwen4-35b-a3b", nanoLists);
+  expect(generation.output.maxTokens).toEqual({ min: 1, max: 32_768 });
+});

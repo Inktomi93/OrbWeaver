@@ -20,6 +20,7 @@ import type {
   Capability,
   CapabilityExplanation,
   CatalogReader,
+  ChatApi,
   DeclaredCapabilityPatch,
   DeclaredRoute,
   EndpointFeatures,
@@ -377,6 +378,21 @@ function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, f
   return { ok: false, missing: [...(base.ok ? [] : base.missing), "features.rerankPath"] };
 }
 
+/** A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
+ *  route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate. */
+function listServes(features: EndpointFeatures, api: ChatApi | null, entry: EndpointModel | undefined): boolean {
+  return features.listGated !== true || (api !== null && entry?.servedApis?.includes(api) === true);
+}
+
+/** Everything one route requires of a task beyond the capability: the wire's own requirement and the list gate. */
+function routeRequirement(
+  task: Task,
+  candidate: { readonly capability: Capability; readonly wire: Wire; readonly features: EndpointFeatures; readonly listServes: boolean },
+): RequirementVerdict {
+  const base = withWireRequirement(requirementMet(candidate.capability, taskDef(task).requires), task, candidate.wire, candidate.features);
+  return candidate.listServes ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), "features.listGated"] };
+}
+
 /** The local-light encoder's deployment dtype is execution truth. An omitted declaration inherits that
  * truth (including a non-default deployment override); an explicit declaration must match or resolution
  * refuses before a writer, reader, or purge can act on a vector-space tag the encoder does not produce. */
@@ -674,6 +690,8 @@ function connectionCapability(
   readonly declaredRoute: DeclaredRoute | undefined;
   /** The own-server features the fold dropped on this route, and why. */
   readonly refused: OwnServerRefusal | undefined;
+  /** The server's list admits the model on this route ({@link listServes}). */
+  readonly listServes: boolean;
 } {
   const { route: selectedRoute, api } = slot;
   const declaredRoute = declaredRouteOf(connection.declared, declaredRouteKeyOf(selectedRoute, api));
@@ -777,6 +795,7 @@ function connectionCapability(
     warnings: synthesized.warnings,
     declaredRoute,
     refused,
+    listServes: listServes(features, api, entry),
   };
 }
 
@@ -802,8 +821,21 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   if (tasks.length === 0) {
     return [];
   }
-  const { capability, features, wire } = connectionCapability(ctx, { provider, behaved, connection, kind, slot: selectRoute(provider, connection, kind) });
-  return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, wire, features).ok);
+  // A task the selected route cannot carry may still ride another route of the row, as a resolve would send it: any
+  // route on `auto`, and on a pin only the pinned api's routes, which is all a resolve offers.
+  const selected = selectRoute(provider, connection, kind);
+  const sendable = (slot: SelectedRoute): boolean => connection.api === "auto" || slot.api === selected.api;
+  // Each task lists its own alternatives as fresh slots, so a fold is kept by its route and api.
+  const folds = new Map<string, ReturnType<typeof connectionCapability>>();
+  const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> => {
+    const key = `${String(provider.routes.indexOf(slot.route))}:${slot.api ?? ""}`;
+    const folded = folds.get(key) ?? connectionCapability(ctx, { provider, behaved, connection, kind, slot });
+    folds.set(key, folded);
+    return folded;
+  };
+  return tasks.filter((task) =>
+    [selected, ...alternativeRoutes(provider, selected, task).filter(sendable)].some((slot) => routeRequirement(task, foldOf(slot)).ok),
+  );
 }
 
 /** The shutdown the held model list announces for this row's model, read from the same held mirrors as
@@ -866,8 +898,7 @@ async function resolveTaskFold<T extends Task>(
   }
   const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> =>
     connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind, slot });
-  const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
-    withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
+  const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict => routeRequirement(args.task, candidate);
   const selected = selectRoute(provider, connection, kind);
   const first = foldOf(selected);
   // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is

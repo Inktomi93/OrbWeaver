@@ -132,17 +132,19 @@ test.for(UNDOCUMENTED)("%s on vLLM still drops a tool turn's tools and says so",
 /** LM Studio's v0 rows as its 0.3.16 changelog adds `capabilities`: one model it parses tool calls for, one it does not. */
 const NATIVE_TOOLS = "acme/tool-tuned-7b";
 const NO_NATIVE_TOOLS = "acme/plain-7b";
+const MLX_TOOLS = "mlx-community/tool-tuned-7b-4bit";
 const LM_STUDIO_ROW = { object: "model", type: "llm", ["compatibility_type"]: "gguf", state: "loaded", ["max_context_length"]: 32_768 };
 const LM_STUDIO_MODELS = {
   object: "list",
   data: [
     { ...LM_STUDIO_ROW, id: NATIVE_TOOLS, capabilities: ["tool_use"] },
     { ...LM_STUDIO_ROW, id: NO_NATIVE_TOOLS, capabilities: [] },
+    { ...LM_STUDIO_ROW, id: MLX_TOOLS, ["compatibility_type"]: "mlx", capabilities: ["tool_use"] },
   ],
 };
-const LISTED = { object: "list", data: [NATIVE_TOOLS, NO_NATIVE_TOOLS].map((id) => ({ id, object: "model" })) };
+const LISTED = { object: "list", data: [NATIVE_TOOLS, NO_NATIVE_TOOLS, MLX_TOOLS].map((id) => ({ id, object: "model" })) };
 
-async function sendOnLmStudio(model: string): Promise<Sent> {
+async function sendOnLmStudio(model: string, ask?: TurnAsk): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Found it." }));
   const lists: Readonly<Record<string, unknown>> = { "/v1/models": LISTED, "/api/v0/models": LM_STUDIO_MODELS };
@@ -173,7 +175,7 @@ async function sendOnLmStudio(model: string): Promise<Sent> {
     task: "chat",
     connectionId: row.id,
   });
-  return await turnOn(root, { ...resolved, task: "chat" }, recorded);
+  return await turnOn(root, { ...resolved, task: "chat" }, recorded, ask);
 }
 
 test("LM Studio sends the tools of a model its v0 list marks tool_use, and drops them for one it does not", async () => {
@@ -197,6 +199,8 @@ const CHOICES = [
   { provider: CUSTOM, model: "kimi-k3.1-pro", choice: REQUIRED, sent: "required" },
   { provider: CUSTOM, model: "glm-5.1", choice: REQUIRED, sent: "auto" },
   { provider: CUSTOM, model: "glm-5.1", choice: NO_CALL, sent: undefined },
+  { provider: CUSTOM, model: "glm-4.6", choice: REQUIRED, sent: "auto" },
+  { provider: CUSTOM, model: "glm-4.7", choice: NO_CALL, sent: undefined },
   { provider: CUSTOM, model: "muse-spark-1.3", choice: NAMED, sent: "auto" },
   { provider: VLLM, model: "meta-models/muse-spark-open", choice: REQUIRED, sent: "required" },
   { provider: VLLM, model: "zai-org/GLM-4.6", choice: REQUIRED, sent: "required" },
@@ -214,4 +218,16 @@ test("Kimi K2.6 on a Custom endpoint gives a named choice up as auto even when t
   expect(body["tool_choice"]).toBe("auto");
   expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
   expect(turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.toolChoiceDowngraded)).toHaveLength(1);
+});
+
+/** LM Studio forces a tool call on its llama.cpp engine only, so a model its list runs on MLX sends `required` as `auto`. */
+const LM_STUDIO_ENGINES = [
+  { engine: "MLX", model: MLX_TOOLS, sent: "auto" },
+  { engine: "llama.cpp", model: NATIVE_TOOLS, sent: "required" },
+] as const;
+
+test.for(LM_STUDIO_ENGINES)("LM Studio sends a required choice on its $engine engine as $sent", async ({ model, sent }) => {
+  const { body } = await sendOnLmStudio(model, { toolChoice: REQUIRED });
+  expect(body["tool_choice"]).toBe(sent);
+  expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
 });

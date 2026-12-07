@@ -36,7 +36,10 @@ The docs are short: a field, shape or code they do not name is unconfirmed, not 
 | Images, file | `POST https://image.literouter.com/generate` | Image models | Docs \[/image-generation] |
 
 - A model that cannot take `/v1/responses` answers `400` saying it is not available there. Docs \[/endpoints]
+- Probe outranks both `400` rows above: every route answered every model probed with `200`. A model the list marks `converted` or leaves out answers through a translation. A Claude id translated onto Messages returns no thinking block and a house message id.
 - Each model's detail page states endpoint compatibility. An unknown result means it has not been confirmed. Docs \[/endpoints]
+- Probe: each list row's `endpoints` object states `chat_completions`, `messages`, `responses` and `generate_content` as `supported`, `converted` or `unknown`. Only `supported` serves the model natively, so the product sends a model on Messages, Responses or Gemini only where the list says `supported`.
+- Probe: Messages and Gemini take `x-api-key` or `x-goog-api-key` as well as a bearer key. All three routes stream: Messages as Anthropic events, Responses as `response.*` events, Gemini as `streamGenerateContent?alt=sse`.
 - The Messages route serves Claude Code with `ANTHROPIC_BASE_URL=https://api.literouter.com`. Docs \[/claude-code], model pages
 - `image.literouter.com` also answers as a Stable Diffusion WebUI for SillyTavern. Docs \[/image-generation]
 
@@ -66,6 +69,8 @@ The Making Requests page lists these fields. Docs \[/making-requests]
 - On thinking models the thinking counts toward `max_tokens`. A small value can end the reply inside the thinking with no answer text. Docs \[/errors]
 - Probe: replies carry only the OpenAI `usage` token counts. No reply field or header states credits spent.
 - Probe: Claude ids pass Anthropic's `finish_reason: "end_turn"` through on a non-streaming reply; a tool call reads `tool_calls` and a stream ends with `stop`.
+- Probe: a `reasoning_content` on an assistant tool-call row does not reach the model for any family probed, while the same text in a tool result does. See the `lr-*-replay` and `lr-control-*` lines in "Probe log".
+- Probe: `parallel_tool_calls: false` reaches Grok 4.7 but not Grok 4.3, which still calls two tools in one turn.
 - Probe: a Claude `-cheap` id ignored `max_tokens: 3` and wrote 43 tokens. A Claude id reports about 300 prompt tokens for a two-word user message, so text the caller did not send reaches the model.
 
 ## Model ids and variants
@@ -223,4 +228,29 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"request":"POST /chat/completions","model":"ministral-3b-2512:full-context","status":403,"body":{"error":"[LiteRouter] Model 'ministral-3b-2512:full-context' is not available or misspelled"}}
 {"request":"POST /chat/completions","model":"claude-haiku-5.5-cheap:payg","reasoning_effort":["omit","none","minimal","low","high","xhigh","max"],"status":200,"reasoning_text":{"omit":false,"none":false,"minimal":true,"low":true,"high":true,"xhigh":true,"max":true}}
 {"request":"POST /chat/completions","model":"deepseek-v4-flash:payg","reasoning_effort":["omit","none","low","medium","high"],"status":200,"reasoning_tokens":{"omit":22,"none":0,"low":164,"medium":44,"high":50}}
+{"dated":"2026-12-06","note":"tool-loop reasoning replay: prompt_tokens with and without padded thinking on the assistant tool-call row, about 1,500 tokens, field reasoning_content"}
+{"id":"lr-kimi-replay","request":"POST /chat/completions","model":"kimi-k3:full-context","status":200,"prompt_tokens":{"with":2353,"without":2353}}
+{"id":"lr-glm-replay","request":"POST /chat/completions","model":"glm-5.4:full-context","status":200,"prompt_tokens":{"with":183,"without":183}}
+{"id":"lr-minimax-replay","request":"POST /chat/completions","model":"minimax-m3.1-flash:full-context","status":200,"prompt_tokens":{"with":462,"without":462}}
+{"id":"lr-mimo-replay","request":"POST /chat/completions","model":"mimo-v2.6-flash:full-context","status":200,"prompt_tokens":{"with":414,"without":123}}
+{"id":"lr-hy4-replay","request":"POST /chat/completions","model":"hy4-flash:full-context","status":200,"prompt_tokens":{"with":241,"without":241}}
+{"id":"lr-deepseek-replay","request":"POST /chat/completions","model":"deepseek-v4.1-flash:full-context","status":200,"prompt_tokens":{"with":354,"without":353}}
+{"id":"lr-control-padded-tool-result","request":"POST /chat/completions","note":"the same pad in the tool result instead","prompt_tokens":{"kimi-k3:full-context":3854,"glm-5.4:full-context":1676,"mimo-v2.6-flash:full-context":1929}}
+{"id":"lr-grok47-parallel","request":"POST /chat/completions","model":"grok-4.7:full-context","status":200,"tool_calls":2}
+{"id":"lr-grok47-parallel-off","request":"POST /chat/completions","model":"grok-4.7:full-context","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3}
+{"id":"lr-grok43-parallel","request":"POST /chat/completions","model":"grok-4.3:full-context","status":200,"tool_calls":2}
+{"id":"lr-grok43-parallel-off","request":"POST /chat/completions","model":"grok-4.3:full-context","parallel_tool_calls":false,"status":200,"tool_calls":2,"runs":3}
+{"id":"lr-list-endpoints","request":"GET /models","note":"endpoints status per route over the chat rows","chat_completions":{"supported":1829},"messages":{"supported":312,"converted":33,"unknown":22},"responses":{"supported":136,"converted":135},"generate_content":{"supported":66,"converted":131,"unknown":15}}
+{"id":"lr-msg-haiku-xapikey","request":"POST /v1/messages","header":"x-api-key","model":"claude-haiku-4.5:payg","status":200,"native":true,"note":"thinking block with signature, Anthropic message id"}
+{"id":"lr-msg-haiku-bearer","request":"POST /v1/messages","header":"Authorization: Bearer","model":"claude-haiku-4.5:payg","status":200,"native":true}
+{"id":"lr-msg-haiku55-converted","request":"POST /v1/messages","model":"claude-haiku-5.5:payg","list_status":"converted","status":200,"native":false,"note":"no thinking block, short house message id"}
+{"id":"lr-msg-gpt4omini","request":"POST /v1/messages","model":"gpt-4o-mini:payg","list_status":"absent","status":200,"native":false}
+{"id":"lr-resp-gpt4omini","request":"POST /v1/responses","model":"gpt-4o-mini:payg","list_status":"supported","status":200,"native":true}
+{"id":"lr-resp-deepseek","request":"POST /v1/responses","model":"deepseek-v4-flash:payg","list_status":"converted","status":200,"native":false}
+{"id":"lr-gem-flashlite-googkey","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:generateContent","header":"x-goog-api-key","status":200,"native":true,"note":"thoughtSignature part"}
+{"id":"lr-gem-flashlite-bearer","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:generateContent","header":"Authorization: Bearer","status":200,"native":true}
+{"id":"lr-gem-gpt4omini","request":"POST /v1beta/models/gpt-4o-mini:payg:generateContent","list_status":"absent","status":200,"native":false}
+{"id":"lr-msg-haiku-stream","request":"POST /v1/messages","model":"claude-haiku-4.5:payg","stream":true,"status":200,"events":["message_start","content_block_start","ping","content_block_delta","content_block_stop","message_delta","message_stop"]}
+{"id":"lr-resp-gpt4omini-stream","request":"POST /v1/responses","model":"gpt-4o-mini:payg","stream":true,"status":200,"events":["response.created","response.output_text.delta","response.completed"]}
+{"id":"lr-gem-flashlite-stream","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:streamGenerateContent?alt=sse","header":"x-goog-api-key","status":200,"frames":"candidates"}
 ```

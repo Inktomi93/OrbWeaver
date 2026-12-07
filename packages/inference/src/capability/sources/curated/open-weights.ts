@@ -100,6 +100,22 @@ export const openWeightRows = [
       cite: "platform.moonshot.ai/docs/api/models-overview: K3 series tool_choice auto, none, required, thinking always on; platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400",
     },
   },
+  // A router list that states its own output cap outranks this row.
+  {
+    match: {
+      model: "(^|/)kimi-k3",
+    },
+    generation: {
+      output: {
+        maxTokens: { min: 1, max: 1_048_576 },
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "platform.kimi.ai/docs/api/chat: max_completion_tokens for the K3 series 'defaults to 131072 and can be set up to 1048576'",
+    },
+  },
   {
     // GLM 4.5 and later, without the vision checkpoints (`glm-4.5v`), which no tool parser lists.
     match: {
@@ -109,11 +125,12 @@ export const openWeightRows = [
       tools: {
         parallel: false,
       },
+      maxToolDefinitions: 128,
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "docs.z.ai/guides/capabilities/function-calling (function calling on GLM models); docs.vllm.ai/en/latest/features/tool_calling `glm45` parser (zai-org/GLM-4.5, GLM-4.5-Air, GLM-4.6) and `glm47` parser (zai-org/GLM-4.7, GLM-4.7-Flash)",
+      cite: "docs.z.ai/api-reference/llm/chat-completion: tools 'A max of 128 functions are supported'; docs.z.ai/guides/capabilities/function-calling (function calling on GLM models); docs.vllm.ai/en/latest/features/tool_calling `glm45` parser (zai-org/GLM-4.5, GLM-4.5-Air, GLM-4.6) and `glm47` parser (zai-org/GLM-4.7, GLM-4.7-Flash)",
     },
   },
   {
@@ -132,6 +149,26 @@ export const openWeightRows = [
       tier: "curated",
       dated: "2026-12-06",
       cite: "docs.z.ai/guides/capabilities/function-calling: 'tool_choice: Controls function calling strategy, default is auto (only supports auto)'",
+    },
+  },
+  // Z.ai's own API takes `auto` alone for GLM 4.x too. Its ids are bare; a vLLM server's `zai-org/GLM-4.x` checkpoint
+  // honours every form, so the row names only the bare spelling.
+  {
+    match: {
+      model: "^glm-4\\.[5-9](?![0-9.]*v)",
+    },
+    generation: {
+      tools: {
+        parallel: false,
+        requiredChoice: false,
+        namedChoice: false,
+        noneChoice: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs.z.ai/api-reference/llm/chat-completion: model enum names glm-4.7, glm-4.6 and glm-4.5; tool_choice enum [auto], 'only auto is supported'",
     },
   },
   {

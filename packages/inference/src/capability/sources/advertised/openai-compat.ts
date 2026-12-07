@@ -32,11 +32,12 @@ function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloo
 }
 
 /** A stated output cap is reported; an unstated one is left to the floor, which the fold marks assumed. A stated
- *  output kind (an image model's) replaces the floor's text. */
+ *  output kind (an image model's) replaces the floor's text. A list or server that states no schema output states
+ *  the empty set, so a family row's schema claim cannot outlive it; only a measured row outranks it. */
 function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "structured" | "output">): Pick<GenerationPatch, "output"> {
   const cap = entry.maxCompletionTokens;
   const stated = {
-    ...(entry.structured === true ? { structured: ["schema"] satisfies StructuredShape[] } : {}),
+    ...(entry.structured === undefined ? {} : { structured: (entry.structured ? ["schema"] : []) satisfies StructuredShape[] }),
     ...(entry.output === undefined ? {} : { modalities: [...entry.output] }),
   };
   if (cap === null || cap === undefined || cap < 1) {

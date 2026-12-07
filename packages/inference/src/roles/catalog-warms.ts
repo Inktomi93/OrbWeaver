@@ -3,7 +3,7 @@
 // readiness, the stated-lane fill) runs under its own signal, so no one caller's abort ends it.
 
 import type { AgentSdkModel, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerWire } from "@orb/contracts/inference";
+import { catalogWire, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
@@ -246,7 +246,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       warn,
     });
     // The Anthropic list needs its `anthropic-version` header, which only the provider's own lister sends.
-    const wire = providerWire(provider);
+    const wire = catalogWire(provider);
     const fetchRows = (warmSignal: AbortSignal): Promise<EndpointModel[]> => {
       if (wire === "google-generative-ai") {
         return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn }, fetchImpl, provider.id);
