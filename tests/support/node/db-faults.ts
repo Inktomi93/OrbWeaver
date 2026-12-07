@@ -2,7 +2,7 @@
 // withheld, until lifted. It injects a fault, never seeded state; tests outside the persistence tier never run DDL.
 
 import { createHash } from "node:crypto";
-import type { Db } from "@orb/db";
+import type { Db, DbClient, DbClientWrap, DbStatement } from "@orb/db";
 import { getTableName, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
@@ -87,6 +87,46 @@ export function refuseWrites(db: FaultDb, spec: WriteRefusalSpec): Promise<DbFau
     ...(spec.columns === undefined ? {} : { columns: spec.columns }),
     ...(spec.when === undefined ? {} : { when: spec.when }),
   });
+}
+
+/** A client fault that, once armed, fails the first read matching `read` issued after a batch holding a statement
+ *  that starts with `batchStart`: a failure after a write has already landed. Pass `wrap` to `freshDb`. */
+export interface ReadAfterBatchFault {
+  readonly wrap: DbClientWrap;
+  readonly arm: () => void;
+  readonly failed: () => boolean;
+}
+
+const sqlOf = (statement: DbStatement | string): string => (typeof statement === "string" ? statement : statement.sql);
+
+export function failReadAfterBatch(spec: { readonly batchStart: string; readonly read: RegExp; readonly message: string }): ReadAfterBatchFault {
+  let state: "idle" | "armed" | "landed" | "failed" = "idle";
+  const landed = (statements: readonly (DbStatement | string)[]): boolean =>
+    state === "armed" && statements.some((statement) => sqlOf(statement).startsWith(spec.batchStart));
+  const wrap: DbClientWrap = (client): DbClient => ({
+    get closed(): boolean {
+      return client.closed;
+    },
+    execute: async (statement) => {
+      const fails = state === "landed" && spec.read.test(sqlOf(statement));
+      state = fails ? "failed" : state;
+      return fails ? Promise.reject(new Error(spec.message)) : await client.execute(statement);
+    },
+    batch: async (statements) => {
+      const results = await client.batch(statements);
+      state = landed(statements) ? "landed" : state;
+      return results;
+    },
+    migrate: (statements) => client.migrate(statements),
+    close: () => client.close(),
+  });
+  return {
+    wrap,
+    arm: (): void => {
+      state = "armed";
+    },
+    failed: () => state === "failed",
+  };
 }
 
 /** Rename `table` away so every statement on it fails with `no such table`, until lifted. */
