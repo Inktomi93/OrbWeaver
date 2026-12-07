@@ -122,6 +122,15 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: calls });
     }
     const audited = await withInventoryAudit({ deps, round, prose, wireTools, turnId, baseState, transcript: turnConnection.transcript, calls });
-    return await foldRoundCalls(deps, { chatId, conn, baseState, refs, calls: audited, trackerDefs: input.trackerDefs, vehicle: "cheap tool round" });
+    const delta = await foldRoundCalls(deps, {
+      chatId,
+      conn,
+      baseState,
+      refs,
+      calls: audited.calls,
+      trackerDefs: input.trackerDefs,
+      vehicle: "cheap tool round",
+    });
+    return audited.failure === null ? delta : { ...delta, failure: roundFailure(audited.failure) };
   };
 }

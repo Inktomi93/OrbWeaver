@@ -38,7 +38,7 @@ const FOREIGN_SESSION_REFUSAL = "session entry write refused: the SDK session do
 
 /** The lineages per `(chat, connection)` an insert keeps, the primary among them: enough for a swipe back across the
  *  recent branches to re-adopt its cached prefix. */
-const SESSION_LINEAGES_KEPT = 8;
+export const SESSION_LINEAGES_KEPT = 8;
 
 // A second handle on the table for the subqueries, so their columns never resolve to the outer row.
 const lineage = alias(sessionEntries, "lineage");

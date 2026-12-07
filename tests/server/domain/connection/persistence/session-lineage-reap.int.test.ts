@@ -1,20 +1,28 @@
 // A room that keeps branching its agent-sdk session (an early line edited before each turn forks a new lineage) keeps
-// only its newest lineage rows: the writer reaps the demoted rows past its bound, and the recent forks a swipe back
-// re-adopts stay. Storage is the subject, so the rows are read raw.
+// only its newest lineage rows: the writer reaps the demoted rows past its bound, the runtime drops the reaped lineages'
+// frames with their rows, and the recent forks a swipe back re-adopts stay. The primary seat is never reaped, even on a
+// pair that holds more rows than the bound. Storage is the subject, so the rows are read raw.
 // @subject packages/server/src/domain/connection/persistence/session-entries.ts
 // @subject packages/inference/src/backends/agent-sdk/session/store.ts
 
-import { present } from "@orb/testkit/iso";
+import { sessionEntries } from "@orb/db";
+import { databaseHandle } from "@orb/db/wiring-driver";
+import { brandedId, ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readRoomCanon, sdkRoom } from "@orb/testkit/node/composed";
 import { captureSdkSessionRows } from "@orb/testkit/node/rows";
+import { createSessionEntryWriter, SESSION_LINEAGES_KEPT } from "#server/domain/connection/persistence/session-entries.ts";
+
+const sdkSessionIdOf = brandedId("AgentSdkSessionId");
 
 /** Lineages the room grows: the first seed plus one fork per edited turn, two past the writer's bound. */
-const LINEAGES = 10;
-const KEPT = 8;
+const LINEAGES = SESSION_LINEAGES_KEPT + 2;
+/** Canon lines the room is born with. */
+const HISTORY = 4;
 
-test("a branching agent-sdk room keeps its newest lineages and reaps the demoted rows past the bound", { tags: ["slow"] }, async () => {
-  await using room = await sdkRoom({ history: 4 });
+test("a branching agent-sdk room keeps its newest lineages, reaps the demoted rows past the bound and drops their frames", { tags: ["slow"] }, async () => {
+  await using room = await sdkRoom({ history: HISTORY });
   const { h } = room;
   const edited = present((await readRoomCanon(h.root, h.owner, h.chatId))[1]);
   const rows = (): ReturnType<typeof captureSdkSessionRows> => captureSdkSessionRows(h.root.db, h.chatId, room.connection.id);
@@ -31,11 +39,50 @@ test("a branching agent-sdk room keeps its newest lineages and reaps the demoted
   }
   expect(grown).toHaveLength(LINEAGES);
   // Every lineage stays stored up to the bound (the positive control); past it the count holds.
-  expect(stored).toEqual([2, 3, 4, 5, 6, 7, KEPT, KEPT, KEPT]);
+  expect(stored).toEqual(Array.from({ length: LINEAGES - 1 }, (_, index) => Math.min(index + 2, SESSION_LINEAGES_KEPT)));
 
   const kept = await rows();
-  expect(kept).toHaveLength(KEPT);
+  expect(kept).toHaveLength(SESSION_LINEAGES_KEPT);
   expect(kept.filter((row) => row.isPrimary).map((row) => row.sdkSessionId)).toEqual([grown.at(-1)]);
   // The oldest lineages went; the newest ones, the recent forks a swipe back re-adopts, stayed.
-  expect(kept.map((row) => row.sdkSessionId)).toEqual(grown.slice(LINEAGES - KEPT));
+  expect(kept.map((row) => row.sdkSessionId)).toEqual(grown.slice(LINEAGES - SESSION_LINEAGES_KEPT));
+
+  // The reaped lineage lost its frames with its row, so returning the room to the canon it was first seeded from seeds it
+  // afresh and its row comes back as the primary. Frames the runtime kept would resume a lineage the writer has no row to
+  // promote, leaving the room without a row for it.
+  const grownCanon = await readRoomCanon(h.root, h.owner, h.chatId);
+  await h.root.services.chat.deleteMessages({ principal: h.owner, chatId: h.chatId, messageIds: grownCanon.slice(HISTORY).map((message) => message.id) });
+  await h.root.services.chat.editMessage({ principal: h.owner, chatId: h.chatId, messageId: edited.id, content: edited.content });
+  await room.turn();
+  const back = await rows();
+  expect(back.filter((row) => row.isPrimary).map((row) => row.sdkSessionId)).toEqual([grown[0]]);
+  expect(back).toHaveLength(SESSION_LINEAGES_KEPT);
+});
+
+test("a pair holding more lineages than the bound never reaps its primary seat, however old its row is", async () => {
+  await using room = await sdkRoom({ history: 2 });
+  const { h } = room;
+  const ids = createSeededIds();
+  const sessionIds = Array.from({ length: SESSION_LINEAGES_KEPT + 2 }, () => sdkSessionIdOf.parse(ids.uuid()));
+  // A database that grew before the writer reaped holds more rows than the bound, the live seat on its oldest.
+  await h.root.db.insert(sessionEntries).values(
+    sessionIds.map((sdkSessionId, seq) => ({
+      id: ids.typeId(ID_PREFIX.sessionEntry),
+      chatId: h.chatId,
+      connectionId: room.connection.id,
+      sdkSessionId,
+      seq,
+      isPrimary: seq === 0,
+    })),
+  );
+  const writer = createSessionEntryWriter(databaseHandle(h.root.db), () => ids.typeId(ID_PREFIX.sessionEntry));
+
+  // The runtime re-seeds the live lineage after a restart: the insert lands on its own row and reaps the demoted rows
+  // older than the newest `SESSION_LINEAGES_KEPT`, never the seat it just set.
+  const [live, ...demoted] = sessionIds;
+  const reaped = await writer.insert({ chatId: h.chatId, connectionId: room.connection.id, sdkSessionId: present(live) });
+  expect(reaped).toEqual(demoted.slice(0, 1));
+  const left = await captureSdkSessionRows(h.root.db, h.chatId, room.connection.id);
+  expect(left.filter((row) => row.isPrimary).map((row) => row.sdkSessionId)).toEqual([live]);
+  expect(left.map((row) => row.sdkSessionId)).toEqual([live, ...demoted.slice(1)]);
 });
