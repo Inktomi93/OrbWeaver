@@ -9,6 +9,7 @@ import process from "node:process";
 import { parseEnv as parseDotenv } from "node:util";
 import type { AuthModeSource } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
+import { availableClaudeExecutable } from "@orb/inference";
 import { ENV_FROM_FILE_KEY, ENV_NO_FILE_KEY, ENV_NO_OVERRIDE_KEY, envFromFileKeys, envNameKey } from "@orb/kit/env-file";
 import { errnoCode } from "@orb/kit/guards";
 import { isSupervised } from "@orb/kit/supervisor";
@@ -138,7 +139,11 @@ const OWNER_FALLBACK_EXPORTED = exportsOwnerFallback(process.env);
 export const env: Env = parseEnv({
   source: process.env,
   envFileKeys,
-  host: { containerMarker: CONTAINER_MARKER_FILES.some((path) => existsSync(path)), hostname: hostname() },
+  host: {
+    containerMarker: CONTAINER_MARKER_FILES.some((path) => existsSync(path)),
+    hostname: hostname(),
+    claudeExecutable: availableClaudeExecutable() ?? null,
+  },
   readFile: (path) => readFileSync(path, "utf8"),
 });
 

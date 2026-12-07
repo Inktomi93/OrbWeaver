@@ -55,8 +55,9 @@ interface EnvSeamValues extends Required<Pick<ServicesDeps, "casDir" | "importSt
 }
 
 /** The harness options that write record keys, beside `env`, which takes a key's raw value as written. The machine's
- *  facts are typed values the process reader reads, never env text: a root states `containerMarker` (default absent)
- *  and `hostname` (default a fixed test name) as options. */
+ *  facts are typed values the process reader reads, never env text: a root states `containerMarker` (default absent),
+ *  `hostname` (default a fixed test name) and `claudeExecutable` (default a bundled runtime; `null` boots a host
+ *  without it) as options. */
 export type EnvSeamOptions = Partial<EnvSeamValues & HostFacts>;
 
 type NamedSeamOption = keyof EnvSeamValues;
@@ -230,6 +231,7 @@ export const ENV_SEAMS = {
   // The machine's facts are typed parse inputs, not env text, so each has a named option and no raw door.
   ["containerMarker"]: hostFact("containerMarker"),
   ["hostname"]: hostFact("hostname"),
+  ["claudeExecutable"]: hostFact("claudeExecutable"),
 } as const satisfies Record<EnvKey, EnvSeam> & { readonly [Fact in keyof HostFacts]: HostFactSeam<Fact> };
 
 /** The keys `env` writes raw: a key a named option or the harness owns has one door, and a deploy-only key has none. */
@@ -280,8 +282,12 @@ function refuseNonRawKeys(env: RawEnvInput | undefined): void {
 }
 
 // The machine facts a root's options state; an unstated one keeps the test machine's.
-function statedHostFacts({ containerMarker, hostname }: EnvSeamOptions): Partial<HostFacts> {
-  return { ...(containerMarker === undefined ? {} : { containerMarker }), ...(hostname === undefined ? {} : { hostname }) };
+function statedHostFacts({ containerMarker, hostname, claudeExecutable }: EnvSeamOptions): Partial<HostFacts> {
+  return {
+    ...(containerMarker === undefined ? {} : { containerMarker }),
+    ...(hostname === undefined ? {} : { hostname }),
+    ...(claudeExecutable === undefined ? {} : { claudeExecutable }),
+  };
 }
 
 /** A root's record: each key and machine fact read through its table row, then the production parse over the test

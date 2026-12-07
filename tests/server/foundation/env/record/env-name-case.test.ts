@@ -19,7 +19,7 @@ function parseWith(source: Readonly<Record<string, string>>, envFileKeys: Readon
   return parseEnv({
     source: { ["NODE_ENV"]: "test", ...source },
     envFileKeys,
-    host: { containerMarker: false, hostname: "orb-test-machine" },
+    host: { containerMarker: false, hostname: "orb-test-machine", claudeExecutable: null },
     readFile: (path) => (path === SECRET_PATH ? `${OTHER_DATABASE}\n` : ""),
   });
 }

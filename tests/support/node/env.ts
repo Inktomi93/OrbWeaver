@@ -9,7 +9,7 @@ import { parseEnv } from "@orb/server/foundation/env/record";
 const TEST_ENV_POSTURE: Partial<Record<EnvKey, string>> = { ["NODE_ENV"]: "test", ["CORPUS_AUTOINDEX"]: "false", ["LOG_LEVEL"]: "silent" };
 
 // The machine a test record states unless the case names another.
-const TEST_HOST_FACTS: HostFacts = { containerMarker: false, hostname: "orb-test-machine" };
+const TEST_HOST_FACTS: HostFacts = { containerMarker: false, hostname: "orb-test-machine", claudeExecutable: "/orb-test-machine/claude" };
 
 /** The test posture with `input` laid over it, and `host` over the test machine, parsed as boot parses the process. */
 export function createTestEnv(input: Partial<Record<EnvKey, string>> = {}, host: Partial<HostFacts> = {}): Env {

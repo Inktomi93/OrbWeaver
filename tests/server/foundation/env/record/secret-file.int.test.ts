@@ -20,7 +20,7 @@ function parseWith(source: Readonly<Record<string, string>>): Env {
   return parseEnv({
     source: { ["NODE_ENV"]: "test", ...source },
     envFileKeys: new Set(),
-    host: { containerMarker: false, hostname: "orb-test-machine" },
+    host: { containerMarker: false, hostname: "orb-test-machine", claudeExecutable: null },
     readFile: (path) => readFileSync(path, "utf8"),
   });
 }
