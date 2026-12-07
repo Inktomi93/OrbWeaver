@@ -3,10 +3,13 @@
 // the Claude subscription row lists only under a saved credential and never takes a typed key, and a typed key to a
 // hosted wire is judged by what the service answers.
 import type { ModelListing } from "@orb/contracts/inference";
-import { providerDefSchema } from "@orb/contracts/inference";
+import { builtinProvider, providerDefSchema } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { needsServerUrlReason, savedCredentialOnlyReason } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
+const CLAUDE_SUB_LABEL = present(builtinProvider("claude-sub")).label;
 const NEVER_DIALED = (): Promise<Response> => Promise.reject(new Error("no request was expected"));
 
 async function draftListing(providerId: string, key?: string): Promise<ModelListing> {
@@ -28,7 +31,7 @@ test("the built-in row lists the models it bundles, each with its kind, and dial
 });
 
 test("the Claude subscription row refuses a typed key and lists only under a saved credential", async () => {
-  expect(await draftListing("claude-sub", RUNTIME_KEY)).toMatchObject({ listed: false, reason: expect.stringContaining("saved credential") });
+  expect(await draftListing("claude-sub", RUNTIME_KEY)).toMatchObject({ listed: false, reason: savedCredentialOnlyReason(CLAUDE_SUB_LABEL) });
 });
 
 test("an admin row that is keyless, speaks the OpenAI wire and names no server lists nothing and says it needs a server URL", async () => {
@@ -46,6 +49,6 @@ test("an admin row that is keyless, speaks the OpenAI wire and names no server l
 
   expect(await root.services.connection.draftCatalogModels({ principal, providerId: row.id, signal: new AbortController().signal })).toStrictEqual({
     listed: false,
-    reason: "Acme Nowhere needs a server URL to list its models",
+    reason: needsServerUrlReason(row.label),
   });
 });

@@ -54,10 +54,19 @@ test("a data line split across chunks is read whole, and a last line the server 
 });
 
 test("a data line that is not JSON is a protocol error naming its head, cut at 200 characters", async () => {
-  await expect(eventsOf('data: {"n":1}\n\ndata: {oops\n\n')).rejects.toThrow("OpenAI-compatible SSE data payload was not valid JSON: {oops");
+  // The protocol error carries the parser's own failure and the payload's head: the whole of a short one.
+  await expect(eventsOf('data: {"n":1}\n\ndata: {oops\n\n')).rejects.toMatchObject({
+    cause: expect.any(SyntaxError),
+    message: expect.stringContaining("{oops"),
+  });
 
   const long = `{${"x".repeat(300)}`;
-  await expect(eventsOf(`data: ${long}\n\n`)).rejects.toThrow(`OpenAI-compatible SSE data payload was not valid JSON: ${long.slice(0, 200)}…`);
+  const cut = await eventsOf(`data: ${long}\n\n`).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(cut).toMatchObject({ cause: expect.any(SyntaxError), message: expect.stringContaining(long.slice(0, 200)) });
+  expect(cut).not.toMatchObject({ message: expect.stringContaining(long.slice(0, 201)) });
 });
 
 test("a line past the buffer limit is refused with the limit named, and one at the limit is read", async () => {

@@ -272,14 +272,15 @@ function routerProvider(call: ModelCall, responseReplaySupported: boolean): Retu
  *  response-replay controls over the row's own headers. */
 export function routerHeadersOf(call: ModelCall, responseReplaySupported: boolean): Record<string, string> {
   const { connection, deps } = call;
-  const headers = new Headers(authHeaders(connection.credential.secret, connection.transport?.headers));
+  // The plan's header set replaces the row's own replay headers, so a lifetime the plan dropped is not sent as typed.
+  const headers = new Headers(
+    responseCacheHeaders({
+      configured: authHeaders(connection.credential.secret, connection.transport?.headers),
+      plan: responsePolicyFor(call, responseReplaySupported),
+    }),
+  );
   headers.set(ROUTER_REFERER_HEADER, deps.app.url);
   headers.set(ROUTER_TITLE_HEADER, deps.app.name);
-  for (const [key, value] of Object.entries(
-    responseCacheHeaders({ configured: connection.transport?.headers, plan: responsePolicyFor(call, responseReplaySupported) }),
-  )) {
-    headers.set(key, value);
-  }
   return Object.fromEntries(headers);
 }
 
@@ -325,14 +326,16 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffort
     const shaped = withResponsesLogprobs(applyRowExtras({ ...body, ...(call.extraBody ?? {}) }, args), logprobs);
     return reasoningEffort === undefined || shaped["reasoning"] !== undefined ? shaped : { ...shaped, reasoning: { effort: reasoningEffort } };
   };
+  const rowHeaders = authHeaders(call.connection.credential.secret, call.connection.transport?.headers);
   return createOpenAI({
     baseURL: openAiPath(baseUrlOf(call), ""),
     apiKey: call.connection.credential.secret ?? "",
-    headers: {
-      ...authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
-      // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching).
-      ...(speaksResponseReplay(call.connection) && call.cachePolicy !== undefined ? responseCacheHeaders({ plan: call.cachePolicy }) : {}),
-    },
+    // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching); its
+    // plan's header set replaces the row's own replay headers, so a lifetime the plan dropped is not sent as typed.
+    headers:
+      speaksResponseReplay(call.connection) && call.cachePolicy !== undefined
+        ? responseCacheHeaders({ configured: rowHeaders, plan: call.cachePolicy })
+        : rowHeaders,
     fetch: wrapFetch({
       ...fetchArgs(call, shapeBody),
       // Every `/responses` route installs the frame guard (decision 18): the SDK's chunk union has a catch-all

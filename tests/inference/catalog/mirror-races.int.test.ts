@@ -12,6 +12,8 @@ const KEY = "catalog:races";
 const START = 1_000_000;
 /** A failed live fetch is answered from memory for this long. */
 const FAILED_HOLD_MS = 10_000;
+/** The words the scripted server fails with: the mirror holds them as the failure's reason, whatever else it says. */
+const SERVER_DOWN = "the server is down";
 const OLD_ROWS = [{ id: "old" }];
 const LIVE_ROWS = [{ id: "live" }];
 
@@ -194,10 +196,10 @@ test("a failed fetch is answered from memory for ten seconds and asked again aft
   let dials = 0;
   const failing = (): Promise<never> => {
     dials += 1;
-    return Promise.reject(new Error("the server is down"));
+    return Promise.reject(new Error(SERVER_DOWN));
   };
   const first = await mirror.warm(failing, NO_PROVIDER_SECRETS);
-  expect(first).toMatchObject({ ok: false, reason: expect.stringContaining("the server is down") });
+  expect(first).toMatchObject({ ok: false, reason: expect.stringContaining(SERVER_DOWN) });
   expect(await mirror.warm(failing, NO_PROVIDER_SECRETS)).toEqual(first);
   expect([dials, events.at(-1)]).toEqual([1, "cache.warm.held-failure"]);
   advance(FAILED_HOLD_MS + 1);

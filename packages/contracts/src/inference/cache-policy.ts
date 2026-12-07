@@ -14,7 +14,9 @@ export const cachePolicyContextSchema = z.strictObject({
   route: routeKeySchema,
   promptSettings: promptCacheSettingsSchema,
   responseReplaySupported: z.boolean(),
-  configuredReplay: responseCacheControlSchema,
+  // `unusableTtl` is the connection's own lifetime header when it is not a number of seconds, so the policy can name
+  // what it dropped.
+  configuredReplay: responseCacheControlSchema.extend({ unusableTtl: z.string().optional() }),
   configuredRetention: z.strictObject({ owned: z.boolean(), value: z.enum(PROMPT_CACHE_RETENTIONS).nullable() }),
 });
 export type CachePolicyContext = z.infer<typeof cachePolicyContextSchema>;

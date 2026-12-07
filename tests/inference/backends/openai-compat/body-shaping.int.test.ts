@@ -19,6 +19,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
@@ -67,6 +68,8 @@ async function send(
     readonly prefillReasoning?: string;
     readonly cacheBreakpointDepth?: number;
     readonly speakerNames?: readonly string[];
+    /** The per-turn half of the system prompt; the static half is {@link SYSTEM_TEXT}. */
+    readonly dynamicSystem?: string;
     /** Collects every text the turn asked the server to tokenize. */
     readonly tokenized?: string[];
     /** The ids the server's tokenizer answers, where a case needs a split the toy tokenizer cannot make. */
@@ -88,7 +91,7 @@ async function send(
     api: "chat-completions",
     connection,
     params: options.params ?? {},
-    systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+    systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
@@ -1167,4 +1170,103 @@ test("a reasoning part whose encrypted item a chat-completions route cannot take
       (event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === REPLAY_DROP_FIELD.encryptedReasoning,
     ),
   ).toMatchObject([{ route: { api: "chat-completions" } }]);
+});
+
+const DYNAMIC_SYSTEM = "It is dusk.";
+
+test("a route that marks its cache sends the per-turn system half as its own row beside the marked static one, and one that does not joins the halves", async () => {
+  const marked = await send(ANTHROPIC_ON_OPENROUTER, { dynamicSystem: DYNAMIC_SYSTEM });
+  expect(wireRows(marked.body).slice(0, 2)).toEqual([
+    { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: expect.anything() }] },
+    { role: "system", content: DYNAMIC_SYSTEM },
+  ]);
+
+  const joined = await send({ capability: generationCapability() }, { dynamicSystem: DYNAMIC_SYSTEM });
+  const systemRows = wireRows(joined.body).filter((row) => row["role"] === "system");
+  expect(systemRows).toHaveLength(1);
+  expect(String(systemRows[0]?.["content"])).toContain(SYSTEM_TEXT);
+  expect(String(systemRows[0]?.["content"])).toContain(DYNAMIC_SYSTEM);
+});
+
+const CACHE_DEPTH_UNREACHABLE_EVENT = "provider.cache_depth_unreachable";
+const CONVERSATION: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: "One." }] },
+  { role: "assistant", content: [{ type: "text", text: "Two." }] },
+  { role: "user", content: [{ type: "text", text: "Three." }] },
+];
+const markedRows = (body: RecordedRequest["body"]): number[] =>
+  wireRows(body).flatMap((row, index) => (JSON.stringify(row).includes("cache_control") ? [index] : []));
+
+test("a breakpoint asked deeper than the conversation places nothing and logs the depth, where one the deeper pair only runs off the front of is silent", async () => {
+  const tooDeep = await send(ANTHROPIC_ON_OPENROUTER, { history: CONVERSATION, cacheBreakpointDepth: 5 });
+  // Only the system row's own marker stands: no history row was marked.
+  expect(markedRows(tooDeep.body)).toEqual([0]);
+  expect(lastReceipt(tooDeep.receipts, CACHE_DEPTH_UNREACHABLE_EVENT)).toMatchObject({ depth: 5, conversationalRows: 3, applied: null });
+
+  // Depth 1 is in reach: the row above the newest is marked. The pair's deeper leg (depth 3) is past the front, which is no refusal.
+  const reachable = await send(ANTHROPIC_ON_OPENROUTER, { history: CONVERSATION, cacheBreakpointDepth: 1 });
+  expect(markedRows(reachable.body)).toEqual([0, 2]);
+  expect(nonEmpty(reachable.receipts).some((line) => line.includes(CACHE_DEPTH_UNREACHABLE_EVENT))).toBe(false);
+});
+
+// Floors are token estimates over the prefix up to the marked row, so one big row moves the shallower marker above a floor
+// the deeper one stays under.
+const BIG_ROW = "x".repeat(4000);
+const FLOORED_CONVERSATION: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: "One." }] },
+  { role: "assistant", content: [{ type: "text", text: "Two." }] },
+  { role: "user", content: [{ type: "text", text: BIG_ROW }] },
+  { role: "assistant", content: [{ type: "text", text: "Four." }] },
+  { role: "user", content: [{ type: "text", text: "Five." }] },
+];
+
+function flooredOnOpenRouter(cacheMinTokens: number): Omit<typeof ANTHROPIC_ON_OPENROUTER, "model"> & { readonly model: string } {
+  // An uncurated model, so no curated row says the route marks a block under the minimum: the system block meets the floor too.
+  return {
+    ...ANTHROPIC_ON_OPENROUTER,
+    model: "acme/plain-model",
+    capability: generationCapability({
+      turns: {
+        promptCacheFormat: "cache-control",
+        assistantPrefill: false,
+        midConversationSystem: false,
+        historySystemRows: false,
+        roleHandlingFloor: "strict",
+        explicitPromptCache: true,
+        cacheMinTokens,
+      },
+    }),
+  };
+}
+
+test("a breakpoint whose prefix is under the model's cache minimum is not placed: the deeper of the pair drops alone, and both drop when the shallower is under it", async () => {
+  const floor = 300;
+  const kept = await send(flooredOnOpenRouter(floor), { history: FLOORED_CONVERSATION, cacheBreakpointDepth: 1 });
+  // Depth 1 is the assistant row at wire index 4; depth 3 holds only the two small first rows. The small static system block is under the floor too.
+  expect(markedRows(kept.body)).toEqual([4]);
+
+  // The control: a floor every prefix clears places the system block and both of the pair, the deeper one at wire index 2.
+  const both = await send(flooredOnOpenRouter(1), { history: FLOORED_CONVERSATION, cacheBreakpointDepth: 1 });
+  expect(markedRows(both.body)).toEqual([0, 2, 4]);
+
+  const unmet = await send(flooredOnOpenRouter(100_000), { history: FLOORED_CONVERSATION, cacheBreakpointDepth: 1 });
+  expect(markedRows(unmet.body)).toEqual([]);
+  // The conversation is deep enough, so this is the floor's refusal and not an unreachable depth.
+  expect(nonEmpty(unmet.receipts).some((line) => line.includes(CACHE_DEPTH_UNREACHABLE_EVENT))).toBe(false);
+});
+
+test("a history tool result that errored is sent as its text on a wire with no error field, with a warning, and a result that did not error raises none", async () => {
+  const call = toolCallIdSchema.parse("c1");
+  const history = (output: { readonly type: "text" | "error-text"; readonly value: string }): readonly ChatHistoryMessage[] => [
+    USER_LINE,
+    { role: "assistant", content: [toolCallPart({ toolCallId: call, name: "look", arguments: "{}" })] },
+    { role: "tool", content: [{ type: "tool-result", toolCallId: call, toolName: "look", output }] },
+  ];
+  const errored = await send({}, { history: history({ type: "error-text", value: "The lookup failed." }) });
+  expect(wireRows(errored.body).find((row) => row["role"] === "tool")).toMatchObject({ role: "tool", content: "The lookup failed." });
+  expect(warningCodes(errored.events)).toContain(WARNING_CODE.toolResultErrorDropped);
+
+  const fine = await send({}, { history: history({ type: "text", value: "Found." }) });
+  expect(wireRows(fine.body).find((row) => row["role"] === "tool")).toMatchObject({ role: "tool", content: "Found." });
+  expect(warningCodes(fine.events)).not.toContain(WARNING_CODE.toolResultErrorDropped);
 });

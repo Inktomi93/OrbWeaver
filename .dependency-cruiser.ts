@@ -958,7 +958,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/v4/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
-    "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, which the catalog list suites read back",
+    "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential or a server URL, which the catalog list suites read back",
   "packages/client/src/lib/connection-refusal-words.ts":
     "BUDDY_NOT_HATCHED_REFUSAL, BUDDY_DISABLED_REFUSAL, BUDDY_OFF_REFUSAL, DECLARED_ROUTE_REFUSAL_REASON and DECLARED_ROUTE_REFUSAL_STEP: the sentences a connection write's refusal is said in, in a zero-import module the refusal specs read by name",
   "packages/inference/src/backends/wire/vendor-metadata-witness.ts":
@@ -1039,7 +1039,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
   "packages/inference/src/plan/cache.ts":
-    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING, APP_MARKERS_UNSUPPORTED_WARNING, DISABLE_IMPLICIT_UNSUPPORTED_WARNING, REPLAY_UNSUPPORTED_WARNING, CUSTOM_RETENTION_UNDOCUMENTED_WARNING, CUSTOM_RETENTION_OWNS_WARNING, RETENTION_UNDOCUMENTED_WARNING and fixedRetentionWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
+    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING, APP_MARKERS_UNSUPPORTED_WARNING, DISABLE_IMPLICIT_UNSUPPORTED_WARNING, REPLAY_UNSUPPORTED_WARNING, CUSTOM_RETENTION_UNDOCUMENTED_WARNING, CUSTOM_RETENTION_OWNS_WARNING, RETENTION_UNDOCUMENTED_WARNING, fixedRetentionWarning and unusableReplayTtlWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
+  "packages/inference/src/backends/http/wire-literals.ts":
+    "ERROR_BODY_LIMIT: how much of a failed reply's body the wrapped fetch hands the SDK, which the error-body suite cuts a larger reply at and which no inference door forwards",
+  "packages/inference/src/backends/wire/embedding-input.ts":
+    "DOC_INSTRUCTION and QUERY_INSTRUCTION: the cookbook instructions the chatml scaffold writes around an embedded input, which the embed wire cases read to state the prompt a model receives and which no inference door forwards",
   "packages/inference/src/plan/reasoning.ts":
     "planReasoning, MANDATORY_REPLAY_WARNING, channelRefusal and effortDroppedMessage: the reasoning planner whose suite pins each chat api's spelling, and the warning and refusal words it writes, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference/src/plan/tools.ts":

@@ -23,6 +23,11 @@ export const CUSTOM_RETENTION_UNDOCUMENTED_WARNING =
 export const CUSTOM_RETENTION_OWNS_WARNING = "The connection's custom body owns prompt cache retention; the saved retention setting was not applied";
 export const RETENTION_UNDOCUMENTED_WARNING = "This route does not document the requested prompt cache retention; no retention control was applied";
 
+/** The warning for a configured replay lifetime header that is not a whole number of seconds. */
+export function unusableReplayTtlWarning(value: string): string {
+  return `The connection's replay lifetime header "${value}" is not a number of seconds; no replay lifetime was sent`;
+}
+
 /** The warning for a saved retention the route's fixed retention replaces. */
 export function fixedRetentionWarning(fixed: string, saved: string): string {
   return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
@@ -97,6 +102,9 @@ function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   const provenance = replayProvenance(args);
   const ttlSeconds = request?.ttlSeconds ?? preset?.ttlSeconds ?? configured.ttlSeconds ?? null;
   const refresh = args.fresh !== true && enabled && (request?.refresh ?? configured.refresh ?? false);
+  if (context.responseReplaySupported && ttlSeconds === null && configured.unusableTtl !== undefined) {
+    warn(warnings, unusableReplayTtlWarning(configured.unusableTtl));
+  }
   if (!context.responseReplaySupported && (enabled || request?.ttlSeconds !== undefined || request?.refresh === true || preset?.ttlSeconds !== undefined)) {
     warn(warnings, REPLAY_UNSUPPORTED_WARNING);
   }

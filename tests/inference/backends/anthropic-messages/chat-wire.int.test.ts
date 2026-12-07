@@ -34,6 +34,7 @@ import {
 import { vi } from "vitest";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
+import { unusableReplayTtlWarning } from "#inference/plan/cache.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
@@ -785,6 +786,36 @@ test("a replay the connection's own headers configure is read as typed: the life
   const declined = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { refresh: false } });
   expect(declined.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(declined.sent.headers["x-openrouter-cache-clear"]).toBeUndefined();
+});
+
+test("a configured replay lifetime that is not a number is dropped with a warning, never sent as typed, and a request's own lifetime still wins over it", async () => {
+  const rowHeaders = { ["x-openrouter-cache"]: "true", ["x-openrouter-cache-ttl"]: "soon" };
+  const dropped = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
+  expect(dropped.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(dropped.sent.headers["x-openrouter-cache-ttl"]).toBeUndefined();
+  expect(dropped.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.cacheControlAdjusted)).toEqual([
+    expect.objectContaining({ message: unusableReplayTtlWarning("soon") }),
+  ]);
+
+  // The request names a lifetime: it replaces the configured one, so nothing was dropped and nothing is warned.
+  const overridden = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { ttlSeconds: 90 } });
+  expect(overridden.sent.headers["x-openrouter-cache-ttl"]).toBe("90");
+  expect(warningCodes(overridden.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
+
+  // A row that configures no lifetime sends none and warns of none.
+  const unset = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders: { ["x-openrouter-cache"]: "true" } });
+  expect(unset.sent.headers["x-openrouter-cache-ttl"]).toBeUndefined();
+  expect(warningCodes(unset.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
+
+  // The control: a lifetime written as digits is the configured one and raises no warning.
+  const typed = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    server: OPENROUTER_MESSAGES,
+    rowHeaders: { ...rowHeaders, ["x-openrouter-cache-ttl"]: "120" },
+  });
+  expect(typed.sent.headers["x-openrouter-cache-ttl"]).toBe("120");
+  expect(warningCodes(typed.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
 });
 
 test("a request that asks for a refresh clears the replay, and one that does not sends no clear header", async () => {
