@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/fetch.ts
+// @subject packages/inference/src/backends/language-model/fetch.ts
 // A reply that declares itself JSON and does not parse is the endpoint's fault, never an empty success: on a connection that
 // reads replies through its own response map the turn refuses the first attempt as a retryable server error, waits the
 // pre-commit backoff on the root's own scheduler, and takes the next attempt's reply. The guard's own outcomes are read in

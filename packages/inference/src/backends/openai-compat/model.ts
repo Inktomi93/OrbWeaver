@@ -10,7 +10,7 @@
 // derives `provider` as `${name}.${modelType}` (`getCommonModelConfig`) and reads `providerOptionsName` off
 // `provider.split(".")[0].trim()` (`@ai-sdk/openai-compatible@3.0.100`), and files `providerMetadata` under
 // whichever key that resolves to. A shared literal or a pretty name silently orphans the bag our result
-// mapper reads (`drain.providerMetadata?.[ctx.providerMetadataKey]`, `v4/result.ts`, whose key each runner
+// mapper reads (`drain.providerMetadata?.[ctx.providerMetadataKey]`, `language-model/result.ts`, whose key each runner
 // derives from `providerOptionsKey`), and the same footgun exists on the anthropic wire (`getProviderOptionsName`,
 // `@ai-sdk/anthropic@4.0.115`).
 
@@ -41,7 +41,7 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";
@@ -188,7 +188,7 @@ function compatibleProvider(call: ModelCall, headers: Record<string, string>, in
     supportsStructuredOutputs: true,
     // Structured tool results ride as parts instead of being JSON-stringified into `content` (the
     // `supportsMultiPartToolContent` flag of `convertToOpenAICompatibleChatMessages`, default `false`,
-    // `@ai-sdk/openai-compatible@3.0.100`). Inert for our history today — `v4/prompt.ts`'s tool-result arm
+    // `@ai-sdk/openai-compatible@3.0.100`). Inert for our history today — `language-model/prompt.ts`'s tool-result arm
     // emits only `text`/`error-text` tool outputs, so the `content` arm this gates is unreachable — and correct
     // the moment a `content` output exists, since a stringified array is not what a multi-part-tolerant
     // endpoint should receive.

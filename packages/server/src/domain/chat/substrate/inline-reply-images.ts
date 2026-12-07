@@ -14,7 +14,7 @@
 // model's caption if it emitted one, else the PRECEDING PROSE SENTENCE, else `""` — and `""` is the CORRECT
 // HTML answer for a genuinely undescribed picture (a screen reader skips it), which the grammar already admits
 // (`contracts/chat/content-blocks.ts` `alt` is a bare `z.string()`). Note on the first arm: no chat wire we
-// speak carries a per-image caption FIELD (the V4 file part is mediaType + data — `backends/v4/stream.ts`
+// speak carries a per-image caption FIELD (the V4 file part is mediaType + data — `backends/language-model/stream.ts`
 // `generatedImageOf`), so the caption the `replyMedia` contract asks the model for arrives AS the prose in
 // front of the picture. The two arms are therefore the same extraction, and preferring the caption is
 // satisfied by construction rather than by a branch that could never be taken.

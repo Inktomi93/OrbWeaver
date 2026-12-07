@@ -680,7 +680,7 @@ const V4_FINISH_REASON = {
   "content-filter": "filter",
   "tool-calls": "tool",
   error: "other",
-  // A streamed turn never folds this: the drain refuses an interrupted stream as truncated (`v4/stream.ts`).
+  // A streamed turn never folds this: the drain refuses an interrupted stream as truncated (`language-model/stream.ts`).
   interrupted: "other",
   other: "other",
 } as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;

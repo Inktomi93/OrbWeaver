@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/fetch.ts
+// @subject packages/inference/src/backends/language-model/fetch.ts
 // What the connection's own reading rules do to a reply before the SDK parses it: a response map's dot paths pick the
 // text, the finish word and the token counts out of a vendor's own chunk shape, a row's reasoning keys rename the
 // reasoning field a server spells its own way.

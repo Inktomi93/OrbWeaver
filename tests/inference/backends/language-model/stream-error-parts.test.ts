@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
 // What the fold does with the parts that are not prose. A plain JSON `error` part is the provider's own words after the
 // stream began: its numeric status picks the kind the HTTP table would, a payload with none is a server fault, and a 401
 // or 403 frame is a relayed upstream's refusal of a key that is not ours, so it fails the turn as `invalid` and judges no
@@ -7,7 +7,7 @@
 // and a result that errored says so, and a drain the vendor refused keeps its raw finish word under the normalised one.
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { drainStream, filteredFinish } from "#inference/backends/v4/stream.ts";
+import { drainStream, filteredFinish } from "#inference/backends/language-model/stream.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type Callbacks = Parameters<typeof drainStream>[1];

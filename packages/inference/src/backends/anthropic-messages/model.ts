@@ -21,7 +21,7 @@ import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
-import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";

@@ -1,5 +1,5 @@
-// @subject packages/inference/src/backends/v4/stream.ts
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 // The fold keeps every source a wire cited, on ONE offset frame: the reply. The two arrival forms are the
 // `source` stream part (OpenRouter) and the `citations` list on a text block's `text-end` (Anthropic), and the
 // fixtures below follow the emit sites, not the design table:
@@ -15,8 +15,8 @@
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
-import { toChatResult } from "#inference/backends/v4/result.ts";
-import { drainStream } from "#inference/backends/v4/stream.ts";
+import { toChatResult } from "#inference/backends/language-model/result.ts";
+import { drainStream } from "#inference/backends/language-model/stream.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type ResultContext = Parameters<typeof toChatResult>[1];

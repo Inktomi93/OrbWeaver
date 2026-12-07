@@ -6,7 +6,7 @@ import { historyCarriesImage, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { plannedOptions, standardSampling } from "../v4/options.ts";
+import { plannedOptions, standardSampling } from "../language-model/options.ts";
 
 /** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other
  *  key is the user's own body and rides verbatim (`wire/user-body.ts`). */

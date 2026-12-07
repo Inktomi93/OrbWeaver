@@ -40,7 +40,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
   });
 
   cellTest(route, "chat", "a LEGITIMATE `other` finish is a real termination — the synthesized-finish guard must not eat it", async () => {
-    // The negative control for `backends/v4/stream.ts::isSynthesizedFinish`. A provider that genuinely ends a
+    // The negative control for `backends/language-model/stream.ts::isSynthesizedFinish`. A provider that genuinely ends a
     // turn on `error` carries its raw word AND its token counts; the guard fires only when BOTH are absent.
     // If this arm ever reds, the truncation guard has started rejecting real terminations, which is a worse
     // defect than the one it was added to close.

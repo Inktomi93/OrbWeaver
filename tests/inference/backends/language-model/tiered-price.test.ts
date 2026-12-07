@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 // A route that charges more once a prompt passes a threshold is billed at the tier the request fell in, for the whole
 // request. The threshold is strictly greater, the prompt counts every input token (cache reads and writes included), a
 // tier that states no cache rate keeps the base's, and a price with no tiers is billed flat as before. The shape is the
@@ -10,8 +10,8 @@ import type { TokenPricing } from "@orb/contracts/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
-import { toChatResult } from "#inference/backends/v4/result.ts";
-import { drainStream } from "#inference/backends/v4/stream.ts";
+import { toChatResult } from "#inference/backends/language-model/result.ts";
+import { drainStream } from "#inference/backends/language-model/stream.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type ResultContext = Parameters<typeof toChatResult>[1];

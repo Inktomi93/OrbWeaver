@@ -21,7 +21,7 @@ A live run of turns that sends one `session_id` and no `provider.order` stayed o
 - The user's extras, the `models` fallback among them, merge into the body on every route.
 - Every route sends the context-compression plugin the preset asks for (`packages/inference/src/backends/wire/context-compression.ts`), because every OpenRouter inference route takes `plugins`.
 - A route carries a turn whole only when its runner sends every stated value. The Responses and Messages runners drop some samplers from the call options (`packages/inference/src/plan/sampling.ts`), so a turn that states one stays on a route that sends it.
-- Every route reads the billed cost OpenRouter reports on its own usage frame (`reportedCostOf` in `packages/inference/src/backends/v4/result.ts`).
+- Every route reads the billed cost OpenRouter reports on its own usage frame (`reportedCostOf` in `packages/inference/src/backends/language-model/result.ts`).
 - Diagnostics read the server, not the route: the row states `diagnostics: "openai"`, so credits, the key check and the endpoint test go through the chat completions route whatever api the connection pins (`packages/inference/src/roles/diagnostics.ts`).
 
 ## Consequences

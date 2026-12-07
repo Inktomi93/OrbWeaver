@@ -519,7 +519,7 @@ const PASS_TARGETS: { readonly [P in RegexPass]: readonly RegexTarget[] } = {
 /** Whether any call runs this target on this pass. World info is read only as the prompt is built, so it has no save
  *  or display call. Reasoning has no prompt call: the only thinking a prompt carries back is provider-signed, which the
  *  provider checks against its text, so it is never rewritten, and unsigned thinking is never stored to replay
- *  (`reasoningPartsOf` in packages/inference/src/backends/v4/stream.ts). An editor greys out a pair this refuses. */
+ *  (`reasoningPartsOf` in packages/inference/src/backends/language-model/stream.ts). An editor greys out a pair this refuses. */
 export function regexPassReadsTarget(pass: RegexPass, target: RegexTarget): boolean {
   return PASS_TARGETS[pass].includes(target);
 }

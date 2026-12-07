@@ -40,7 +40,7 @@ import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { EmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { reportedCostOf } from "../v4/result.ts";
+import { reportedCostOf } from "../language-model/result.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
 
 const INPUT_TYPE_KEY = "input_type";

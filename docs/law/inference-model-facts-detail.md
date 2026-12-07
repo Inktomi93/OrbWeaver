@@ -205,7 +205,7 @@ src/
   │                        id-taking reads the root wires
   backends/                dispatch.ts + index.ts — the one dispatch point
     agent-sdk/             the SDK host: catalog, env, executable, execution, log, runner
-    anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/
+    anthropic-messages/  google/  http/  local-light/  language-model/  openai-compat/  wire/
 ```
 
 **The filing rule is three tiers, not a ladder.** The wire names are historical; renaming one is a data

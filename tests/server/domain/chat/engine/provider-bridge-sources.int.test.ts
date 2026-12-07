@@ -12,8 +12,8 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeResolvedSecret } from "@orb/testkit/node/composed";
 import { makeResolved, makeResolvedView } from "@orb/testkit/node/helpers";
-import { toChatResult } from "#inference/backends/v4/result.ts";
-import { drainStream } from "#inference/backends/v4/stream.ts";
+import { toChatResult } from "#inference/backends/language-model/result.ts";
+import { drainStream } from "#inference/backends/language-model/stream.ts";
 import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "#server/domain/chat/contract/results.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;

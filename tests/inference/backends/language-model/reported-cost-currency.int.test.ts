@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 // A charge the usage frame reports is recorded as dollars only when it is in dollars. NanoGPT names the currency beside
 // `usage.cost`, and reports `XNO` when a Nano balance paid (`docs/law/nanogpt-api-surface.md`, Chat Completions response).
 import type { ChatResult } from "@orb/inference";

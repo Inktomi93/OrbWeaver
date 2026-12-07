@@ -26,7 +26,7 @@ import type { ModelCall, RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { reportedCostOf } from "../v4/result.ts";
+import { reportedCostOf } from "../language-model/result.ts";
 import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;

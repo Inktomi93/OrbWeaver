@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/fetch.ts
+// @subject packages/inference/src/backends/language-model/fetch.ts
 // @subject packages/inference/src/backends/wire/upstream-echo.ts
 // A router asked to echo returns the body it actually forwarded on an early frame of the stream; the route's echo row
 // names the ask and the answer (OpenRouter's is `debug.echo_upstream_body`). The transport records it beside the
@@ -13,7 +13,7 @@ import type { InferenceDeps } from "@orb/inference";
 import { present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
-import { wrapFetch } from "#inference/backends/v4/fetch.ts";
+import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 
 const MODEL = testModelId("echo-model");
 const PROVIDER = testProviderId("echo-provider");

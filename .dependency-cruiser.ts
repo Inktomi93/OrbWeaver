@@ -959,11 +959,11 @@ const TEST_CONSTANT_HOMES = {
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference/src/backends/v4/fetch.ts":
+  "packages/inference/src/backends/language-model/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
-  "packages/inference/src/backends/v4/result.ts":
+  "packages/inference/src/backends/language-model/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
-  "packages/inference/src/backends/v4/stream.ts":
+  "packages/inference/src/backends/language-model/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
     "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential, a server URL or the bundled Claude runtime, which the catalog list suites read back",
@@ -2771,7 +2771,7 @@ const EXECUTOR_BOUNDARIES = [
     from: { path: `${INFERENCE}backends/([^/]+)/` },
     to: {
       path: `${INFERENCE}backends/([^/]+)/`,
-      pathNot: [`${INFERENCE}backends/$1/`, `${INFERENCE}backends/(http|wire|v4)/`],
+      pathNot: [`${INFERENCE}backends/$1/`, `${INFERENCE}backends/(http|wire|language-model)/`],
     },
   },
   {

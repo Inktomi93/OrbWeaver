@@ -23,8 +23,8 @@ import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
-import { generatedImageOf } from "../v4/stream.ts";
+import { generationUsageOf, reportedCostOf, sdkWarnings } from "../language-model/result.ts";
+import { generatedImageOf } from "../language-model/stream.ts";
 import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";
 
 const PNG_MEDIA = "image/png";

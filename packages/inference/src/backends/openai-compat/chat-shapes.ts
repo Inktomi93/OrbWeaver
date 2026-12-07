@@ -18,7 +18,7 @@ import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
-import { plannedOptions, standardSampling } from "../v4/options.ts";
+import { plannedOptions, standardSampling } from "../language-model/options.ts";
 import type { transportFactsOf } from "./model.ts";
 
 const OLLAMA_THINK_KEY = "think";
