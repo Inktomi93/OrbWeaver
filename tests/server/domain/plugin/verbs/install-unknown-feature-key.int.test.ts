@@ -7,7 +7,7 @@
 
 import { PLUGIN_PROVIDER_ID_PREFIX } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY } from "@orb/contracts/plugin";
 import { ManifestInvalidError } from "@orb/server/domain/plugin";
 import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -52,18 +52,23 @@ const LEVELS = {
 test.for(Object.entries(LEVELS))("a provider feature key this build does not know, at the %s level, refuses the install by key and path", async ([, level]) => {
   await using root = await createServerHarness({ startJobs: false });
   const caller = await root.principalFor(root.ownerId);
-  // Positive control: the same provider without the unknown key is a manifest the trust edge admits.
-  const known = pluginManifestSchema.safeParse(manifestWith(SERVER_FEATURES, ROUTE_FEATURES)).success;
-
   const refusal = await root.services.plugin.install({ caller, bundle: makePluginBundle(level.manifest, GUEST_SOURCE, root.clock.now()), grant: [] }).then(
     () => null,
     (err: unknown) => err,
   );
 
+  const afterRefusal = (await root.services.plugin.list({ caller })).map((plugin) => plugin.slug);
+  // Positive control: the same manifest without the unknown key installs through the same verb.
+  await root.services.plugin.install({
+    caller,
+    bundle: makePluginBundle(manifestWith(SERVER_FEATURES, ROUTE_FEATURES), GUEST_SOURCE, root.clock.now()),
+    grant: [],
+  });
+
   expect({
-    known,
     refused: refusal instanceof ManifestInvalidError,
     names: refusal instanceof Error && refusal.message.includes(`${level.path}:`) && refusal.message.includes(`"${UNKNOWN_KEY}"`),
-    installed: await root.services.plugin.list({ caller }),
-  }).toEqual({ known: true, refused: true, names: true, installed: [] });
+    afterRefusal,
+    afterControl: (await root.services.plugin.list({ caller })).map((plugin) => plugin.slug),
+  }).toEqual({ refused: true, names: true, afterRefusal: [], afterControl: [PLUGIN] });
 });

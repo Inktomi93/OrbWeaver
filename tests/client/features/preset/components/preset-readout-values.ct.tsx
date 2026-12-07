@@ -8,7 +8,7 @@ import { channelName, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUN
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { PRESET_CAPABILITY_CONNECTION_NAME, PRESET_READOUT_BUDGET_LABEL } from "#client/features/preset/lib/preset-names.ts";
-import { CONNECTION_ROLE_LABELS } from "#client/lib/connection-roles.ts";
+import { CONNECTION_ROLE_LABELS } from "#client/lib/index.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";

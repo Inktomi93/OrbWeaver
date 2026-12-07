@@ -1,7 +1,8 @@
 // @subject packages/client/src/features/credentials/components/connection-route-field.tsx
 // A connection keeps what it stated for a route its server stopped offering: the editor names that route and each fact
 // the entry states on its Advanced tier, Remove takes the statement away and hands focus to the next entry's Remove or,
-// after the last, to the tier's heading. The removal is written when its notice closes, so the notice's Undo keeps it. That an edit of another fact
+// after the last, to the tier's heading. The removal is written when its notice closes, so the notice's Undo keeps it, or at
+// once when the page is hidden first, so a closed tab does not bring it back. That an edit of another fact
 // still saves with the statement carried is `tests/server/domain/connection/verbs/declared-routes.int.test.ts`.
 
 import type { DeclaredRoute } from "@orb/contracts/inference";
@@ -21,7 +22,7 @@ import {
   staleRouteRemovedTitle,
   staleRouteRemoveName,
 } from "#client/features/credentials/lib/credentials-names.ts";
-import { declaredRouteLabel } from "#client/lib/provider-labels.ts";
+import { declaredRouteLabel } from "#client/lib/index.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -62,15 +63,14 @@ function advancedHeading(page: Page): ReturnType<Page["getByRole"]> {
   return page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
 }
 
-test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+interface StaleConnection extends AsyncDisposable {
+  readonly routesOf: () => Promise<readonly DeclaredRoute[] | undefined>;
+}
 
-test("a statement for a route the server stopped offering is named with its facts, Remove keeps focus, and its notice's Undo keeps it", async ({
-  mount,
-  page,
-}) => {
-  // Two removals wait out their notices before they are written.
-  test.slow();
-  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+/** A connection stating three routes, two of which its server no longer offers, served to `page`. */
+async function staleConnection(page: Page): Promise<StaleConnection> {
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) }));
   const principal = await root.principalFor(root.ownerId);
   // Two routes that both carry Responses, so dropping that api leaves two stale entries.
   const box = providerDefSchema.parse({
@@ -96,15 +96,30 @@ test("a statement for a route the server stopped offering is named with its fact
     patch: { routes: box.routes.map((route) => ({ match: adminRouteMatchOf(route), apis: ["chat-completions"] })) },
   });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  const owned = construction.move();
+  return {
+    routesOf: async () => (await caller.connection.get({ connectionId: connection.id })).declared?.routes,
+    [Symbol.asyncDispose]: () => owned.disposeAsync(),
+  };
+}
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+test("a statement for a route the server stopped offering is named with its facts, Remove keeps focus, and its notice's Undo keeps it", async ({
+  mount,
+  page,
+}) => {
+  // Two removals wait out their notices before they are written.
+  test.slow();
+  await using opened = await staleConnection(page);
+  const { routesOf } = opened;
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page);
-
   const stale = page.locator('[data-slot="connection-stale-routes"]');
   const remove = stale.getByRole("button", { name: staleRouteRemoveName(GONE), exact: true });
   const removeBeta = stale.getByRole("button", { name: staleRouteRemoveName(GONE_BETA), exact: true });
   await expect(stale.getByText(staleRouteNote(GONE, [FACT_NAMES.contextWindow, ROUTE_EXTRAS_FACT_NAME]), { exact: true })).toBeVisible();
   await expect(stale.getByText(staleRouteNote(GONE_BETA, [ROUTE_EXTRAS_FACT_NAME]), { exact: true })).toBeVisible();
-  const routesOf = async (): Promise<readonly DeclaredRoute[] | undefined> => (await caller.connection.get({ connectionId: connection.id })).declared?.routes;
 
   // Remove takes the entry off the list at once and hands focus to the next entry; the notice's Undo keeps it, so
   // nothing is written.
@@ -125,4 +140,20 @@ test("a statement for a route the server stopped offering is named with its fact
   await expect(stale).toHaveCount(0);
   await expect(advancedHeading(page)).toBeFocused();
   await expect.poll(routesOf, { timeout: NOTICE_WAIT_MS }).toEqual([CHAT_ENTRY]);
+});
+
+test("a removal whose notice still shows is written when the page is hidden", async ({ mount, page }) => {
+  await using opened = await staleConnection(page);
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+  const remove = page.locator('[data-slot="connection-stale-routes"]').getByRole("button", { name: staleRouteRemoveName(GONE), exact: true });
+  await remove.click();
+  const removed = noticeToast(page, { title: staleRouteRemovedTitle(GONE) });
+  await expect(removed).toBeVisible();
+
+  await page.evaluate(() => globalThis.dispatchEvent(new PageTransitionEvent("pagehide")));
+
+  // Written before its notice goes: the notice is still up when the stored block loses the entry.
+  await expect.poll(opened.routesOf).toEqual([CHAT_ENTRY, BETA_ENTRY]);
+  await expect(removed).toBeVisible();
 });

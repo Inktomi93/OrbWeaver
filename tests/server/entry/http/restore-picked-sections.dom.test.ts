@@ -13,7 +13,7 @@ import { assetIdSchema } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { ProfileZipRefusal } from "@orb/contracts/import";
-import { IMPORT_BACKUP_NEWER, importStartedSchema, profileZipRefusalSchema, TREE_FILE_FIELD } from "@orb/contracts/import";
+import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, importStartedSchema, profileZipRefusalSchema, TREE_FILE_FIELD } from "@orb/contracts/import";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableKind } from "@orb/contracts/portability";
@@ -304,16 +304,32 @@ test("a backup folder a newer build wrote is refused at the folder door, where t
   expect({ newer, refusedStarted, current }).toEqual({ newer: HTTP_STATUS.badRequest, refusedStarted: 0, current: HTTP_STATUS.accepted });
 });
 
-test("a backup a newer build wrote, posted straight to the bundle route, is refused before it imports anything", async () => {
-  await using box = await signedInBox();
-  const backup = await dialogExport(box, ["user-settings"]);
+// A format file this build cannot restore, by the verdict the zip and folder doors give: a newer version, or bytes that
+// are no format file at all.
+const REFUSED_FORMATS = {
+  newer: { format: NEWER_FORMAT, error: IMPORT_BACKUP_NEWER },
+  unreadable: { format: new TextEncoder().encode("not a format file"), error: IMPORT_BACKUP_UNREADABLE },
+} as const;
 
-  const newer = await restoreBundleRun(box, withFormatFile(backup, NEWER_FORMAT));
-  // The positive control: the same backup as this build wrote it restores through the same route.
-  const current = await restoreBundle(box, backup);
+test.for(Object.entries(REFUSED_FORMATS))(
+  "a backup whose format file is %s, posted straight to the bundle route, is refused before it imports anything",
+  async ([, { format, error }]) => {
+    await using box = await signedInBox();
+    const section = SECTIONS["user-settings"];
+    const mark = await section.seed(box);
+    const backup = await dialogExport(box, ["user-settings"]);
+    await using target = await signedInBox();
 
-  expect({ newer: { status: newer.status, error: newer.error, result: newer.result }, current }).toEqual({
-    newer: { status: "failed", error: IMPORT_BACKUP_NEWER, result: null },
-    current: { status: "succeeded", skipped: 0, failed: 0 },
-  });
-});
+    const refused = await restoreBundleRun(target, withFormatFile(backup, format));
+    const heldAfterRefusal = await section.holds(target, mark);
+    // The positive control: the same backup as this build wrote it restores its setting through the same route.
+    const current = await restoreBundle(target, backup);
+
+    expect({ refused, heldAfterRefusal, current, heldAfterRestore: await section.holds(target, mark) }).toEqual({
+      refused: { status: "failed", error, result: null },
+      heldAfterRefusal: false,
+      current: { status: "succeeded", skipped: 0, failed: 0 },
+      heldAfterRestore: true,
+    });
+  },
+);

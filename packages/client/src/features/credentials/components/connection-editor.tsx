@@ -17,7 +17,7 @@ import { Text } from "@orb/ui/text";
 import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { peekQueryData, QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
@@ -313,39 +313,67 @@ function AvailableConnectionEditorBody({
   // A removal waits while its notice offers Undo, because the door takes an entry for a route the row lacks only while the
   // stored block holds it, so an entry written away could not be written back. The entry leaves the list at once, which
   // hands focus on (StaleRouteEntries), and is written away when the notice closes without Undo, over the block the cache
-  // holds then, less every removal already written, so a later edit and a second removal both stay.
+  // holds then, less every removal already written, so a later edit and a second removal both stay. A removal still
+  // waiting is written at once when the page is hidden or the editor goes, so a closed tab does not bring it back.
   const advancedTrigger = useRef<HTMLButtonElement>(null);
   const queryClient = useQueryClient();
   const [heldStale, setHeldStale] = useState<readonly string[]>([]);
   const writtenAway = useRef<DeclaredRouteKey[]>([]);
+  const waiting = useRef<{ readonly route: DeclaredRouteKey; readonly label: string }[]>([]);
   const release = (label: string): void => setHeldStale((held) => held.filter((other) => other !== label));
+  // The waiting removals of `of`, or every one, taken off the waiting list so each is written or undone once.
+  const takeWaiting = (of?: DeclaredRouteKey): { readonly route: DeclaredRouteKey; readonly label: string }[] => {
+    const taken = waiting.current.filter((removal) => of === undefined || removal.route === of);
+    waiting.current = waiting.current.filter((removal) => !taken.includes(removal));
+    return taken;
+  };
+  const writeAway = (removals: readonly { readonly route: DeclaredRouteKey; readonly label: string }[]): void => {
+    if (removals.length === 0) {
+      return;
+    }
+    writtenAway.current.push(...removals.map((removal) => removal.route));
+    const current = peekQueryData(queryClient, trpc.connection.get.queryKey({ connectionId }))?.declared ?? stored;
+    const declaredNow = writtenAway.current.reduce<DeclaredCapability | null>((block, away) => withoutRouteEntry(block, away), current);
+    patch({ declared: declaredNow }, null, false, (): void => {
+      writtenAway.current = writtenAway.current.filter((away) => !removals.some((removal) => removal.route === away));
+      for (const removal of removals) {
+        release(removal.label);
+      }
+    });
+  };
   const removeStaleRoute = (entry: DeclaredRoute): void => {
     const gone = declaredRouteLabel(entry.route);
-    let undone = false;
+    waiting.current.push({ route: entry.route, label: gone });
     setHeldStale((held) => [...held, gone]);
     notify.info({
       title: staleRouteRemovedTitle(gone),
       action: {
         label: STALE_ROUTE_UNDO_LABEL,
         onClick: (): void => {
-          undone = true;
-          release(gone);
+          if (takeWaiting(entry.route).length > 0) {
+            release(gone);
+          }
         },
       },
-      onClose: (): void => {
-        if (undone) {
-          return;
-        }
-        writtenAway.current.push(entry.route);
-        const current = peekQueryData(queryClient, trpc.connection.get.queryKey({ connectionId }))?.declared ?? stored;
-        const declaredNow = writtenAway.current.reduce<DeclaredCapability | null>((block, away) => withoutRouteEntry(block, away), current);
-        patch({ declared: declaredNow }, null, false, (): void => {
-          writtenAway.current = writtenAway.current.filter((away) => away !== entry.route);
-          release(gone);
-        });
-      },
+      onClose: (): void => writeAway(takeWaiting(entry.route)),
     });
   };
+  const writeWaiting = useEffectEvent((): void => writeAway(takeWaiting()));
+  useEffect(() => {
+    const onHidden = (): void => {
+      if (document.visibilityState === "hidden") {
+        writeWaiting();
+      }
+    };
+    const onPageHide = (): void => writeWaiting();
+    document.addEventListener("visibilitychange", onHidden);
+    globalThis.addEventListener("pagehide", onPageHide);
+    return (): void => {
+      document.removeEventListener("visibilitychange", onHidden);
+      globalThis.removeEventListener("pagehide", onPageHide);
+      writeWaiting();
+    };
+  }, []);
   const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
 
   return (
