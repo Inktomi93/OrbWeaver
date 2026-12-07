@@ -1,6 +1,6 @@
 // The direct wire's CLASSIFIER-BLOCK fold. A Fable safety block is a 200 with the V4 finish
 // `content-filter` and, when the API attaches one, `providerMetadata.anthropic.stopDetails` (the category + a
-// human explanation; the SDK's `mapAnthropicStopDetails`, `@ai-sdk/anthropic@4.0.85`); when
+// human explanation; the SDK's `mapAnthropicStopDetails`, `@ai-sdk/anthropic@4.0.115`); when
 // the request body names `fallbacks` the API may have retried server-side, which `usage.iterations` records as a
 // `fallback_message` entry with the model that answered. No computed field sends `fallbacks`; only the user's own body
 // does, as a passed-through extra. All of it lands on the EXISTING `refusal` ChatEvent —

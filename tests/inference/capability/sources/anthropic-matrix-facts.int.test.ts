@@ -4,8 +4,11 @@
 // Mythos Preview's own limits.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
+import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, recordRequest } from "@orb/testkit/node/helpers";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -63,4 +66,41 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
     cacheMinTokens: 2048,
   });
   expect(preview.reasoning).toMatchObject({ mode: "adaptive", enabled: true, mandatory: true, effortLevels: ["max"] });
+});
+
+const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
+
+/** The `thinking` field of the request a direct Messages turn sends on `model` when the preset states no effort. */
+async function thinkingSentOn(model: string): Promise<unknown> {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      recorded.push(await recordRequest(input, init));
+      return anthropicSse(anthropicTextReply(model));
+    },
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model });
+  await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "anthropic-messages",
+    connection,
+    params: {},
+    systemPrompt: { static: "You are terse.", dynamic: "" },
+    history: [ASK],
+  });
+  const [sent] = recorded;
+  if (sent === undefined) {
+    throw new Error("the turn reached no endpoint");
+  }
+  return sent.body["thinking"];
+}
+
+test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no effort still runs the house adaptive default", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  for (const model of ["claude-opus-4-7", "claude-opus-4-8"]) {
+    const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
+    expect(reasoning, model).toMatchObject({ mode: "adaptive", defaultEnabled: false });
+    // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at `high`.
+    expect(await thinkingSentOn(model), model).toMatchObject({ type: "adaptive" });
+  }
 });

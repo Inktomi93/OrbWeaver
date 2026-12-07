@@ -127,7 +127,7 @@ export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   annotations: ROUTER_FRAMES_READ,
 };
 
-/** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.99`,
+/** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.130`,
  *  `openaiResponsesModeledOutputItemTypes`). An item type outside this list is witnessed. */
 const RESPONSES_ITEM_KINDS = [
   "apply_patch_call",

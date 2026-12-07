@@ -5,7 +5,7 @@
 // FORBIDDEN: `name:` on `createAnthropic` (neither factory in this package takes it, and no call site sets
 // it — ruled in `ai-sdk-surface.md`). The SDK derives the options/metadata key from the factory name,
 // `providerOptionsName = provider.split(".")[0]` — the chat path's `getProviderOptionsName` applies the same
-// rule, and the default name `"anthropic.messages"` splits to `"anthropic"` (`@ai-sdk/anthropic@4.0.85`) —
+// rule, and the default name `"anthropic.messages"` splits to `"anthropic"` (`@ai-sdk/anthropic@4.0.115`) —
 // and that key re-keys BOTH the `providerOptions` it reads (`customProviderOptions`) and the `providerMetadata`
 // it re-emits (`providerMetadata[providerOptionsName]`, gated on `usedCustomProviderKey`). Our readers key on
 // `anthropic` — the thinking-drop alarm (`prefixBindingDropsOf` in

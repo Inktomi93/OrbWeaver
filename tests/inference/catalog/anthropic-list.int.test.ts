@@ -126,3 +126,47 @@ test("the listed retirement reaches the model's list row and the add dialog's li
     retirement: { date: "2027-01-22" },
   });
 });
+
+/** A host whose list holds the recorded rows on a first page and the uncurated model on a second, reached by the first
+ *  page's `last_id`; the page a request names is recorded. */
+function pagedHost(requested: URL[]): typeof fetch {
+  const first = RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"];
+  return (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    requested.push(url);
+    if (url.pathname !== "/v1/models") {
+      return Promise.reject(new Error(`unscripted request: ${url.pathname}`));
+    }
+    if (url.searchParams.get("after_id") === first.id) {
+      const second = { ...first, id: UNCURATED_MODEL, ["display_name"]: "Claude Sable 6" };
+      return Promise.resolve(Response.json({ data: [second], ["has_more"]: false, ["first_id"]: UNCURATED_MODEL, ["last_id"]: UNCURATED_MODEL }));
+    }
+    return Promise.resolve(Response.json({ data: [first], ["has_more"]: true, ["first_id"]: first.id, ["last_id"]: first.id }));
+  };
+}
+
+test("a model list longer than one page is read through its `has_more` and `last_id`, so a later page's model resolves its listed facts", async () => {
+  const requested: URL[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: pagedHost(requested) });
+  const { capability } = await saved(root, UNCURATED_MODEL);
+  expect({ window: capability.context.window, output: capability.output.maxTokens.max }).toEqual({ window: 1_000_000, output: 128_000 });
+  // The reader asks for the widest page the API allows, and follows the cursor once.
+  expect(requested.map((url) => [url.searchParams.get("limit"), url.searchParams.get("after_id")])).toContainEqual(["1000", "claude-haiku-5-5"]);
+});
+
+test("a list that names the same next page twice is refused, not followed forever", async () => {
+  const stuck: typeof fetch = (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    return url.pathname === "/v1/models"
+      ? Promise.resolve(Response.json({ data: [RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"]], ["has_more"]: true, ["last_id"]: "claude-haiku-5-5" }))
+      : Promise.reject(new Error(`unscripted request: ${url.pathname}`));
+  };
+  await using root = await createRuntimeRoot({ providerFetch: stuck });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: ANTHROPIC,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+  expect(listing).toMatchObject({ listed: false, reason: expect.stringContaining("repeated") });
+});

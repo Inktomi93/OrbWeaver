@@ -2,13 +2,11 @@
 // `model.ts` to both `createOpenAICompatible` factories).
 //
 // `convertUsage` REPLACES the whole default mapping — the hook is used when present and
-// `convertOpenAICompatibleChatUsage` otherwise (`@ai-sdk/openai-compatible@3.0.75`'s `convertUsage`), so this
+// `convertOpenAICompatibleChatUsage` otherwise (`@ai-sdk/openai-compatible@3.0.100`'s `convertUsage`), so this
 // file emits everything the default emitted (`inputTokens`/`outputTokens`/`raw`). What it adds is the
-// reading the default does not do:
+// reading the default does not do. `prompt_tokens_details.cache_write_tokens` is read by the default too, so any
+// endpoint that reports the axis reports it, and the bytes and the meaning are the same on every row.
 //
-// - `cache_write_tokens` is read (`prompt_tokens_details.cache_write_tokens`), which the default never
-//   looks at (its `cacheWrite` is `void 0`). Any endpoint that reports the axis now reports it;
-//   the bytes and the meaning are the same on every row.
 // - The Anthropic-style top-level counts are read where the details object is silent:
 //   `cache_creation_input_tokens` for writes and `cache_read_input_tokens` for reads. NanoGPT reports a Claude
 //   write only there (`docs/law/nanogpt-api-surface.md`, Prompt caching). Both count inside `prompt_tokens`.
@@ -17,9 +15,9 @@
 //   rules to answer — `null` for the totals and reasoning (`contracts/inference/usage.ts`
 //   foldTokenUsage), `0` for the cache axes, whose documented rule is that a wire reporting no cache
 //   has no cache. That is the null-vs-zero discipline, applied everywhere.
-// - `noCache`/`text` keep the default's arithmetic over the facts that ARE reported (total minus read,
-//   total minus reasoning), and are `undefined` when the total itself is not, because a derivation with
-//   no total underneath it would be a fabricated number.
+// - `noCache`/`text` are derived over the facts that ARE reported (total minus read, total minus reasoning),
+//   and are `undefined` when the total itself is not, because a derivation with no total underneath it would
+//   be a fabricated number. The default's `noCache` also subtracts the write count; nothing here reads `noCache`.
 // - `raw` is the frame as it arrived (JSON-validated, never cast), so `reportedCostOf`'s raw-usage
 //   reader on OpenRouter-shaped accounting rows keeps the vendor's own frame as the source.
 
@@ -31,7 +29,7 @@ import { z } from "zod";
 const reportedCount = z.number().int().nonnegative().nullish().catch(null);
 
 /** The vendor's own usage vocabulary, read through validation: the SDK's chunk schema is a `z.looseObject`
- *  (`@ai-sdk/openai-compatible@3.0.75`'s `openaiCompatibleTokenUsageSchema`), which is why keys it never
+ *  (`@ai-sdk/openai-compatible@3.0.100`'s `openaiCompatibleTokenUsageSchema`), which is why keys it never
  *  names — `cache_write_tokens` among them — survive to this function at all; nothing here trusts a cast.
  *  The vendor spellings are computed keys because the house naming-convention check reads a literal as a member name. */
 const usageFrameSchema = z
@@ -53,7 +51,7 @@ const usageFrameSchema = z
   })
   .strip();
 
-/** `createNullLanguageModelUsage()`'s shape (`@ai-sdk/provider-utils@5.0.65`): every axis unknown, which the
+/** `createNullLanguageModelUsage()`'s shape (`@ai-sdk/provider-utils@5.0.88`): every axis unknown, which the
  *  fold turns into `null` totals and the no-cache zero. */
 const NULL_USAGE: LanguageModelV4Usage = {
   inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },

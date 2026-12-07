@@ -1,7 +1,7 @@
 // What the terminal usage frame REPORTS is what the usage record carries, on every openai-compat row.
-// The compatible SDK's default usage mapper never reads `cache_write_tokens`: it spells `cacheWrite: void 0` and
-// coerces absent axes to zero (`@ai-sdk/openai-compatible@3.0.75`). The factory's `convertUsage` setting is the
-// SDK's own conversion path (`@ai-sdk/openai-compatible@3.0.75`), and it runs for every row this factory serves.
+// The compatible SDK's default usage mapper coerces absent axes to zero and reads no Anthropic-style top-level count
+// (`@ai-sdk/openai-compatible@3.0.100`). The factory's `convertUsage` setting is the
+// SDK's own conversion path (`@ai-sdk/openai-compatible@3.0.100`), and it runs for every row this factory serves.
 // @subject packages/inference/src/backends/openai-compat/usage.ts
 // @subject packages/inference/src/backends/openai-compat/model.ts
 

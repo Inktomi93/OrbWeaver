@@ -96,7 +96,7 @@ Verdicts: **necessary** (the SDK cannot do it at our floor, or the package direc
 
 ## Adopted from the SDK
 
-1. `convertUsage` on both compatible factories (`packages/inference/src/backends/openai-compat/model.ts`). The default mapper drops `cache_write_tokens` and coerces absent axes to zero, so `packages/inference/src/backends/openai-compat/usage.ts` states the reading and the null-versus-zero rule.
+1. `convertUsage` on both compatible factories (`packages/inference/src/backends/openai-compat/model.ts`). The default mapper coerces absent axes to zero and reads no Anthropic-style top-level cache count, so `packages/inference/src/backends/openai-compat/usage.ts` states the reading and the null-versus-zero rule.
 2. `extractReasoningMiddleware` through `wrapLanguageModel` (`packages/inference/src/backends/openai-compat/think-tags.ts`), in both forms: the bare tag name for an XML pair and `{ opening, closing }` for a literal pair such as `[thinking]`/`[/thinking]`. A pair with an empty side or two identical delimiters gets no middleware and falls to the post-hoc split. The `reasoningKeys` guard stays.
 3. The V4 `reasoning` call option on the compatible chat, OpenAI chat and `/responses` routes (`packages/inference/src/backends/openai-compat/chat.ts`, `packages/inference/src/backends/openai-compat/responses.ts`), carrying the effort word the reasoning planner chose.
 4. `promptCacheKey`, `promptCacheOptions` and `promptCacheRetention` on the OpenAI chat and `/responses` routes, under the capability gates the plan resolved.
@@ -126,7 +126,7 @@ Verdicts: **necessary** (the SDK cannot do it at our floor, or the package direc
 
 ## How code cites the SDK dists: intent, not coordinates
 
-A code comment names the fact the trap rests on: the behaviour in present tense, the identifier a re-measurer searches for (the function, string literal or field name), and the provenance stamp `@pkg@version`. A code comment carries no line numbers into dist files: a shipped `index.js` reflows on every patch release, and a drifted line number is a worse citation than none. The line-number inventory lives here and in plan docs, where the re-mine at each bump refreshes it. Bad: a line range into the provider's shipped bundle, quoted as if it were a fact. Good: "the stream flush enqueues an `InvalidResponseDataError` when no chunk carried a `finish_reason` (`@ai-sdk/openai-compatible@3.0.75`)".
+A code comment names the fact the trap rests on: the behaviour in present tense, the identifier a re-measurer searches for (the function, string literal or field name), and the provenance stamp `@pkg@version`. A code comment carries no line numbers into dist files: a shipped `index.js` reflows on every patch release, and a drifted line number is a worse citation than none. The line-number inventory lives here and in plan docs, where the re-mine at each bump refreshes it. Bad: a line range into the provider's shipped bundle, quoted as if it were a fact. Good: "the stream flush enqueues an `InvalidResponseDataError` when no chunk carried a `finish_reason` (`@ai-sdk/openai-compatible@3.0.100`)".
 
 ## Rulings on the open questions
 

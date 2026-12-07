@@ -16,7 +16,7 @@
 // carries nothing the fold lacks. A frame type that is not in the table is WITNESSED, not refused: the SDK cannot map
 // it, but a vendor adding a frame type must not break a route that still has an answer. It rides on, the raw-chunk tap
 // (`responsesTap`) names it in an `unmodelled_wire_field` warning, and the turn is refused only when it ends with no
-// content. The table is pinned to the installed SDK: `@ai-sdk/openai@4.0.99`'s `openaiResponsesModeledChunkTypes` is the
+// content. The table is pinned to the installed SDK: `@ai-sdk/openai@4.0.130`'s `openaiResponsesModeledChunkTypes` is the
 // forwarded set.
 //
 // THE ITEM TYPES are the allowlist one level down, and a miss there is WITNESSED rather than refused: the SDK turns an
@@ -24,9 +24,9 @@
 // not break the route. The raw-chunk tap (`responsesTap`) holds that table and warns by name; the turn is refused
 // only when it ends with no content.
 //
-// THE REFUSAL FRAMES. `response.refusal.delta/done` are not in the SDK's chunk union, so its catch-all would drop them
-// and the turn would resolve as an empty reply. They ride through untouched and are `read` off the same tap, which
-// lands them on a `refusal` event.
+// THE REFUSAL FRAMES. `response.refusal.delta/done` are in the SDK's chunk union, which streams each delta as an
+// ordinary text delta and marks nothing, so the turn would resolve with the refusal as its reply. They ride through
+// untouched and are `read` off the same tap, which claims those text deltas and lands the words on a `refusal` event.
 //
 // THE GUARD IS NOT GATED ON THE SPELLING. Every `/responses` route installs this translator; only the table's
 // CONTENT differs. On a `text` row the raw spelling is `mapped` (the rewrite below). On every other row it is a
@@ -59,7 +59,7 @@ const RESPONSES_FRAME_KINDS = [
   // Folded onto the summary spelling this file rewrites below.
   DELTA,
   DONE,
-  // Modelled by the SDK's chunk union (`openaiResponsesModeledChunkTypes`, @ai-sdk/openai@4.0.99): forwarded
+  // Modelled by the SDK's chunk union (`openaiResponsesModeledChunkTypes`, @ai-sdk/openai@4.0.130): forwarded
   // untouched and folded into V4 stream parts by the SDK.
   "error",
   "response.apply_patch_call_operation_diff.delta",
@@ -82,7 +82,7 @@ const RESPONSES_FRAME_KINDS = [
   "response.reasoning_summary_part.added",
   "response.reasoning_summary_part.done",
   "response.reasoning_summary_text.delta",
-  // The SDK's catch-all drops these; the raw-chunk tap reads them (see the header).
+  // The SDK streams these as text deltas; the raw-chunk tap reads and claims them (see the header).
   RESPONSES_REFUSAL_DELTA,
   RESPONSES_REFUSAL_DONE,
   // Known vendor frames the SDK's catch-all drops: each repeats content the deltas/terminal already carried
@@ -125,8 +125,8 @@ const RESPONSES_FRAME_HANDLING = {
   "response.reasoning_summary_part.added": "forwarded",
   "response.reasoning_summary_part.done": "forwarded",
   "response.reasoning_summary_text.delta": "forwarded",
-  [RESPONSES_REFUSAL_DELTA]: "read: the raw-chunk tap accumulates the refusal text; the SDK ignores the frame",
-  [RESPONSES_REFUSAL_DONE]: "read: the raw-chunk tap takes the refusal text; the SDK ignores the frame",
+  [RESPONSES_REFUSAL_DELTA]: "read: the raw-chunk tap accumulates the refusal text and claims the SDK's text delta for it",
+  [RESPONSES_REFUSAL_DONE]: "read: the raw-chunk tap takes the refusal text; the SDK marks nothing",
   "response.content_part.added": "dropped: the content parts repeat text the delta frames already carried",
   "response.content_part.done": "dropped: the content parts repeat text the delta frames already carried",
   "response.output_text.done": "dropped: the text arrived on its delta frames",

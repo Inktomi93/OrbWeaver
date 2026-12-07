@@ -128,7 +128,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
       ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
       // SDK spells these three as `prompt_cache_key`/`prompt_cache_options`/`prompt_cache_retention`, written
-      // from `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention` (`@ai-sdk/openai@4.0.99`).
+      // from `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention` (`@ai-sdk/openai@4.0.130`).
       ...(promptCache.key === null ? {} : ({ promptCacheKey: promptCache.key } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
       ...(promptCache.breakpoint === null ? {} : ({ promptCacheOptions: promptCache.breakpoint } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
       ...(promptCache.retention === null ? {} : ({ promptCacheRetention: promptCache.retention } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
@@ -221,7 +221,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   };
   const secrets = resolvedScrubSet(connection);
   // The same detail gate as the chat body (`chat.ts`): a model the curated row says honours `detail` gets it on each
-  // image, through the SDK's part option (`@ai-sdk/openai@4.0.99` Responses converter, `input_image.detail`).
+  // image, through the SDK's part option (`@ai-sdk/openai@4.0.130` Responses converter, `input_image.detail`).
   const detailed =
     generation.image?.detail === true
       ? withImagePartOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openai, {
