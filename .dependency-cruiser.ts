@@ -959,6 +959,20 @@ const TEST_CONSTANT_HOMES = {
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
     "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, which the catalog list suites read back",
+  "packages/client/src/lib/connection-refusal-words.ts":
+    "BUDDY_NOT_HATCHED_REFUSAL, BUDDY_DISABLED_REFUSAL, BUDDY_OFF_REFUSAL, DECLARED_ROUTE_REFUSAL_REASON and DECLARED_ROUTE_REFUSAL_STEP: the sentences a connection write's refusal is said in, in a zero-import module the refusal specs read by name",
+  "packages/inference/src/backends/wire/vendor-metadata-witness.ts":
+    "foldUnnamedFields, VENDOR_METADATA_WITNESS and witnessUnnamedFields: the vendor-metadata witness its suite drives over recorded vendor bodies, which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/raw-tap.ts":
+    "foldTap: the raw-response tap fold the witness suite drives over a scripted stream, which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/model.ts":
+    "sdkKeyOf and transportFactsOf: the key and transport facts the witness suite reads off a built model, which no inference door forwards",
+  "packages/inference/src/backends/anthropic-messages/chat.ts":
+    "reasoningFieldsWitness: the Anthropic reasoning-field witness the witness suite drives over a scripted reply, which no inference door forwards",
+  "packages/inference/src/capability/sources/advertised/google.ts":
+    "advertisedFromGoogle: the Google model-list reader its suite drives over recorded entries, which no inference door forwards",
+  "packages/inference/src/capability/sources/advertised/openai-compat.ts":
+    "advertisedFromOpenAiCompat: the OpenAI-compatible model-list reader its suite drives over recorded entries, which no inference door forwards",
   "packages/inference/src/backends/agent-sdk/catalog.ts": "DAEMON_LIST_LABEL: the label the agent-sdk daemon list names itself by in its skip line",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",

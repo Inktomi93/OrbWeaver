@@ -55,6 +55,7 @@ const WALKED_LEAVES = {
     "verbosity",
     "logprobs",
     "fastMode",
+    "inferenceGeo",
     "nativeApi",
     "unsentSamplers",
     "input#text",

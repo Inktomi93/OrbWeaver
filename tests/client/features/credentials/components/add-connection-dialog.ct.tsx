@@ -195,6 +195,7 @@ const FIELDS_ON_DEVICE_FORM: Readonly<Record<ConnectionRefusalTarget, number>> =
   api: 0,
   baseUrl: 0,
   credential: 0,
+  route: 0,
   connection: 0,
 };
 
