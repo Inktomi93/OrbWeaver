@@ -29,6 +29,7 @@ import type { DebugErrorsResponse, RpgTracesResponse, WireCaptureScopeResponse, 
 import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureArmInputSchema } from "@orb/contracts/debug";
 import { userIdSchema } from "@orb/contracts/identity";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { ChatRunnerEvent } from "@orb/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import type { BugReportRecord } from "@orb/kit/bug-report";
 import { resolveEvidenceWindow } from "@orb/kit/evidence-window";
@@ -211,6 +212,66 @@ function collectErrors(ring: BoundedRing<string>, limit: number): Record<string,
   return errors;
 }
 
+/** One runner event, each field of each kind named, so a kind or field added to the event union must be added here to
+ *  reach the route. TOTAL by `assertNever`: a new event kind fails `tsc` here until it is projected. */
+function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
+  switch (event.kind) {
+    case "compaction":
+      return {
+        kind: event.kind,
+        at: event.at,
+        trigger: event.trigger,
+        preTokens: event.preTokens,
+        postTokens: event.postTokens,
+        durationMs: event.durationMs,
+        preserved: event.preserved,
+      };
+    case "api_retry":
+      return {
+        kind: event.kind,
+        at: event.at,
+        attempt: event.attempt,
+        maxRetries: event.maxRetries,
+        retryDelayMs: event.retryDelayMs,
+        errorStatus: event.errorStatus,
+      };
+    case "rate_limit":
+      return {
+        kind: event.kind,
+        at: event.at,
+        status: event.status,
+        rateLimitType: event.rateLimitType,
+        resetsAt: event.resetsAt,
+        utilization: event.utilization,
+        isUsingOverage: event.isUsingOverage,
+      };
+    case "status":
+      return { kind: event.kind, at: event.at, status: event.status, compactResult: event.compactResult };
+    case "auth_status":
+      return { kind: event.kind, at: event.at, isAuthenticating: event.isAuthenticating, error: event.error };
+    case "model_downgrade":
+      return { kind: event.kind, at: event.at, requested: event.requested, billed: event.billed };
+    case "refusal":
+      return {
+        kind: event.kind,
+        at: event.at,
+        model: event.model,
+        category: event.category,
+        explanation: event.explanation,
+        retried: event.retried,
+        fallbackModel: event.fallbackModel,
+      };
+    case "permission_leak":
+      return { kind: event.kind, at: event.at, toolNames: event.toolNames };
+    default:
+      return assertNeverRunnerEvent(event);
+  }
+}
+
+function assertNeverRunnerEvent(event: never): never {
+  throw new Error(`runnerEventRow: unhandled runner event ${JSON.stringify(event)}`);
+}
+
 /** One outcome row, each field named, so a field added to the ring must be added here to reach the route. */
 function outcomeRow(outcome: WireOutcome): WireOutcome {
   return {
@@ -230,7 +291,7 @@ function outcomeRow(outcome: WireOutcome): WireOutcome {
     reasoningEffort: outcome.reasoningEffort,
     toolCalls: outcome.toolCalls.map((call) => ({ name: call.name, args: call.args })),
     warnings: outcome.warnings.map((warning) => ({ code: warning.code, message: warning.message })),
-    events: outcome.events,
+    events: outcome.events.map(runnerEventRow),
   };
 }
 

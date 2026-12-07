@@ -30,6 +30,8 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "service_tier_priced_standard":
     // A plan limit downgrades every turn until it resets, so the room hears it when it starts or changes.
     case "model_downgraded":
+    // The same plan limit holds every turn until it resets.
+    case "rate_limit_rejected":
       return "turn-grouped";
     case "background_task_degraded":
     case "smart_arbitration_degraded":
