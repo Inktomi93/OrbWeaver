@@ -9,7 +9,7 @@ import process from "node:process";
 import { parseEnv as parseDotenv } from "node:util";
 import type { AuthModeSource } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
-import { availableClaudeExecutable } from "@orb/inference";
+import { availableClaudeExecutable } from "@orb/inference/claude-runtime";
 import { ENV_FROM_FILE_KEY, ENV_NO_FILE_KEY, ENV_NO_OVERRIDE_KEY, envFromFileKeys, envNameKey } from "@orb/kit/env-file";
 import { errnoCode } from "@orb/kit/guards";
 import { isSupervised } from "@orb/kit/supervisor";
