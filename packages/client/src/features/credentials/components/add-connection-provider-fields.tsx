@@ -19,13 +19,14 @@ import type { Invalidation, Trpc } from "#data";
 import { touchedFieldError } from "#forms/editor";
 import { CHAT_API_LABELS, connectionHost, DIALOG_VERBS } from "#lib";
 import type { useAddConnectionForm } from "../hooks/use-add-connection-form.ts";
-import type { ProtocolTicks } from "../lib/add-connection-form-model.ts";
+import type { AddConnectionFormValues, ProtocolTicks } from "../lib/add-connection-form-model.ts";
 import {
   acceptsKey,
   CONNECTION_FORM_COPY,
   isClaudeSubscription,
   KEY_STORAGE_OFF_COPY,
   keyStorageBlocks,
+  listedOwnServer,
   listsUnderDraft,
   modelIdExample,
   namesLoopback,
@@ -178,13 +179,13 @@ export function ProviderFields({
       />
       {listsUnderDraft(provider) ? (
         <form.Subscribe
-          selector={(
-            state,
-          ): { readonly baseUrl: string; readonly headers: string; readonly key: string; readonly credentialId: CredentialView["id"] | null } => ({
+          selector={(state): Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId" | "serverType" | "protocols"> => ({
             baseUrl: state.values.baseUrl,
             headers: state.values.headers,
             key: state.values.key,
             credentialId: state.values.credentialId,
+            serverType: state.values.serverType,
+            protocols: state.values.protocols,
           })}
         >
           {(draft): ReactElement => (
@@ -208,6 +209,7 @@ export function ProviderFields({
               listsOnInput={held === null}
               onListing={onListing}
               onUrlRefusal={onUrlRefusal}
+              ownServer={listedOwnServer(provider, draft)}
               trpc={trpc}
             />
           )}

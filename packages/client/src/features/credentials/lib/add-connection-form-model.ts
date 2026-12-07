@@ -152,6 +152,15 @@ export function ownServerDeclaration(
   return { ...(values.serverType === "" ? {} : { serverType: values.serverType }), ownRoutes: ticksAsRoutes(base, values.protocols) };
 }
 
+/** What the own-server section states for the draft's model list: {@link ownServerDeclaration} once the ticks are
+ *  well-formed, else nothing, since a half-ticked draft is refused at the save and not at a list. */
+export function listedOwnServer(
+  provider: ProviderDef,
+  values: Pick<AddConnectionFormValues, "serverType" | "protocols">,
+): Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined {
+  return Object.keys(protocolIssues(values.protocols, "auto")).length > 0 ? undefined : ownServerDeclaration(provider, values);
+}
+
 /** A path a protocol tick names that no route can hang off, or `null` for an empty or well-formed one. */
 function protocolPathIssue(path: string): string | null {
   const trimmed = path.trim();
@@ -349,9 +358,21 @@ export const ADD_DIALOG_COPY: Record<(typeof ADD_DIALOG_STEPS)[number], { readon
  *  edited provider, URL or key retires it in the same commit). The provider is part of it because the list is
  *  read under that provider, and a saved key opens only under the provider it was saved for. */
 export function draftKeyOf(
-  draft: Pick<AddConnectionFormValues, "providerId" | "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null; readonly headers?: string },
+  draft: Pick<AddConnectionFormValues, "providerId" | "baseUrl" | "key"> & {
+    readonly credentialId?: UserCredentialId | null;
+    readonly headers?: string;
+    /** The protocols and server type the draft states: the list is read through the reader the leading protocol names. */
+    readonly ownServer?: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
+  },
 ): string {
-  return JSON.stringify([draft.providerId, draft.baseUrl.trim(), draft.key.trim(), draft.credentialId ?? null, headerLinesOf(draft.headers ?? "")]);
+  return JSON.stringify([
+    draft.providerId,
+    draft.baseUrl.trim(),
+    draft.key.trim(),
+    draft.credentialId ?? null,
+    headerLinesOf(draft.headers ?? ""),
+    draft.ownServer ?? null,
+  ]);
 }
 
 /** The headers a draft names, as the request carries them: the draft is the same draft however its lines are spaced. */
@@ -422,14 +443,17 @@ export function listsInDialog(provider: ProviderDef): boolean {
  *  list is read under it. A list read on pick depends on the provider alone. */
 export function listingKeyFor(
   provider: ProviderDef,
-  values: Pick<AddConnectionFormValues, "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null; readonly headers?: string },
+  values: Pick<AddConnectionFormValues, "baseUrl" | "key"> &
+    Partial<Pick<AddConnectionFormValues, "serverType" | "protocols">> & { readonly credentialId?: UserCredentialId | null; readonly headers?: string },
 ): string {
   const onPick = listsOnPick(provider);
+  const { serverType, protocols } = values;
   return draftKeyOf({
     providerId: provider.id,
     baseUrl: needsBaseUrl(provider) ? values.baseUrl : "",
     headers: needsBaseUrl(provider) ? (values.headers ?? "") : "",
     key: onPick ? "" : values.key,
     credentialId: onPick ? null : (values.credentialId ?? null),
+    ownServer: serverType === undefined || protocols === undefined ? undefined : listedOwnServer(provider, { serverType, protocols }),
   });
 }

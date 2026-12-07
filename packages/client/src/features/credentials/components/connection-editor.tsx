@@ -98,6 +98,7 @@ import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
 import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionSamplerGrid } from "./connection-sampler-grid.tsx";
+import { ConnectionServerType } from "./connection-server-type.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
 import { ConnectionTurnsSection } from "./connection-turns-section.tsx";
 
@@ -406,6 +407,15 @@ function AvailableConnectionEditorBody({
                 </Text>
               )}
             </Field>
+            <ConnectionServerType
+              api={connection.api}
+              busy={busy}
+              declared={stored}
+              detectedId={detected?.id}
+              onPatch={patch}
+              provider={provider}
+              register={registerFact}
+            />
             {connection.baseUrl === null ? (
               <Field description="Stored once and never shown again. Replace or revoke it under Saved keys." label={API_KEY_FIELD_NAME}>
                 <Text voice="datum">{credentialReadout(provider.auth, connection.credentialId)}</Text>

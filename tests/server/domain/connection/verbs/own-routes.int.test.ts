@@ -8,7 +8,7 @@
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
 import type { ConnectionRoute, DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, declaredPathSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { borrowedRoutes, CONNECTION_OP_CODES, declaredPathSchema, providerIdSchema, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -260,4 +260,71 @@ test("a fact stated for an own Responses route is admitted and stays on that rou
       declared: owning({ ownRoutes: [CHAT], routes: [onResponses] }),
     }),
   ).rejects.toMatchObject(refusal);
+});
+
+test("a draft that states Messages first lists through the Anthropic list, and a hosted draft that states routes is refused as create refuses it", async () => {
+  const dials: Dial[] = [];
+  await using root = await newRoot(dials);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const draft = { providerId: CUSTOM, baseUrl: BOX_BASE };
+
+  // The control: with no statement the draft lists as the row does, through the OpenAI list.
+  const plain = await caller.connection.draftCatalogModels(draft);
+  expect(plain.listed ? plain.models.map((entry) => entry.id) : plain).toEqual([MODEL]);
+  expect(dials.filter((dial) => dial.anthropicVersion !== null)).toEqual([]);
+
+  const own = await caller.connection.draftCatalogModels({ ...draft, declared: { ownRoutes: [MESSAGES] } });
+  expect(own.listed ? own.models.map((entry) => entry.id) : own).toEqual([MODEL]);
+  expect(dials.some((dial) => dial.anthropicVersion !== null)).toBe(true);
+
+  // A picked server type lends its routes to the draft as it does at the write.
+  const picked = await caller.connection.draftCatalogModels({ ...draft, declared: { serverType: VLLM_PROVIDER_ID } });
+  expect(picked.listed).toBe(true);
+
+  // A draft that lists is a draft that saves: the refusals of `create` hold here.
+  await expect(caller.connection.draftCatalogModels({ providerId: "openai", declared: { ownRoutes: [CHAT] } })).rejects.toMatchObject(refusal);
+  await expect(caller.connection.draftCatalogModels({ ...draft, declared: { serverType: providerIdSchema.parse("openai") } })).rejects.toMatchObject(refusal);
+});
+
+test("changing the server type on a saved connection lends the new type's routes and keeps the connection's own statements", async () => {
+  await using root = await newRoot([]);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const sampling = { temperature: { min: 0, max: 1.5 } };
+  const onResponses = { route: { wire: "openai-compat", api: "responses", path: null }, extras: { seed: 2 } } as const;
+  const saved = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_BASE,
+    model: MODEL,
+    declared: { kind: "generation", server: { detectServer: false }, serverType: VLLM_PROVIDER_ID, generation: { sampling }, routes: [onResponses] },
+  });
+  expect(saved.declared?.ownRoutes?.map((route) => route.apis[0])).toEqual(["chat-completions", "responses", "anthropic-messages"]);
+
+  // The editor sends the block without the stored routes and names the new type; the write lends the new type's routes.
+  const { ownRoutes: _lent, serverType: _picked, ...kept } = saved.declared ?? {};
+  const ollama = providerIdSchema.parse("ollama");
+  const ollamaRow = serverTypeRowOf(ollama);
+  if (ollamaRow === undefined) {
+    throw new Error("No Ollama server type");
+  }
+  const changed = await caller.connection.update({ connectionId: saved.id, patch: { declared: { ...kept, serverType: ollama } } });
+  expect(changed.declared?.serverType).toBe(ollama);
+  expect(changed.declared?.ownRoutes).toEqual(borrowedRoutes(ollamaRow));
+  // The user's facts, and their statement for a route that is gone, stay as stored; the editor names that entry stale.
+  expect(changed.declared?.generation?.sampling).toEqual(sampling);
+  expect(changed.declared?.routes).toEqual([onResponses]);
+
+  // The control: routes the block states itself are the user's own and win over the type's, so a pick never overwrites them.
+  const own = await caller.connection.update({ connectionId: saved.id, patch: { declared: { ...kept, serverType: ollama, ownRoutes: [CHAT] } } });
+  expect(own.declared?.ownRoutes).toEqual([CHAT]);
+  const { ownRoutes: _stated, ...withType } = own.declared ?? {};
+  const lent = await caller.connection.update({ connectionId: saved.id, patch: { declared: withType } });
+  expect(lent.declared?.ownRoutes).toEqual(borrowedRoutes(ollamaRow));
+
+  // Back to the row as it is: the write states no routes, and the connection follows the row.
+  const { ownRoutes: _own, serverType: _type, ...bare } = changed.declared ?? {};
+  const reset = await caller.connection.update({ connectionId: saved.id, patch: { declared: bare } });
+  expect(reset.declared?.serverType).toBeUndefined();
+  expect(reset.declared?.ownRoutes).toBeUndefined();
+  expect(reset.declared?.generation?.sampling).toEqual(sampling);
 });
