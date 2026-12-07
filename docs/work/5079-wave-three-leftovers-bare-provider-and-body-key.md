@@ -16,6 +16,7 @@ plan: model-facts
 - Add the provider-id constants that `structured-tool-one-call` spells bare (`custom-openai`, `openai`) in `packages/contracts/src/inference/provider-id.ts`, and make the test import them.
 - Give `parallel_tool_calls` a home that `backends/ollama-native.ts` and `openai-compat/chat-shapes.ts` can both import without a cycle, such as `CHAT_BODY_KEY`.
 - Give the client's `LITEROUTER_PROVIDER_ID` in `packages/client/src/features/credentials/lib/credentials-names.ts` a light shared home.
+- The openai-compat backend's own `INSPECT_API` constant restates `WIRE_INSPECT_API["openai-compat"]` (`packages/contracts/src/inference/wires.ts`). Make the backend read the table.
 
 ## Why
 
