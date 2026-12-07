@@ -272,19 +272,23 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
       abortSignal: idle.signal,
     });
     args.onResponse(response?.headers);
-    const drain = await drainStream(stream, {
-      label: call.label,
-      onPart: idle.reset,
-      onText: (text): void => {
-        commit();
-        onDelta?.({ kind: "text", text });
+    const drain = await drainStream(
+      stream,
+      {
+        label: call.label,
+        onPart: idle.reset,
+        onText: (text): void => {
+          commit();
+          onDelta?.({ kind: "text", text });
+        },
+        onReasoning: (text): void => {
+          commit();
+          onDelta?.({ kind: "reasoning", text });
+        },
+        onReasoningMetadata: reasoningFieldsWitness(fields),
       },
-      onReasoning: (text): void => {
-        commit();
-        onDelta?.({ kind: "reasoning", text });
-      },
-      onReasoningMetadata: reasoningFieldsWitness(fields),
-    });
+      book,
+    );
     return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
     throw refuseWitnessedCut(error, lost, { label: call.label, route: req.connection.route });

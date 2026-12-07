@@ -9,11 +9,11 @@ import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
-import { CHAT_REQUEST_WITNESS, ownServerRefusals, requestFieldWarnings, toAnthImageBlock } from "#backends/wire";
+import { CHAT_REQUEST_WITNESS, foldUnnamedFields, ownServerRefusals, requestFieldWarnings, toAnthImageBlock, witnessBook } from "#backends/wire";
 import type { AgentSdkChatRequest, AgentSdkSessionId, AgentSdkSessionTotals, AnthImageBlock, ChatEvent, ChatResult, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision } from "#src/contract/agent-sdk-backend.ts";
-import type { IdleAbort } from "#src/contract/http.ts";
+import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
@@ -138,8 +138,15 @@ async function queryPromptOf(req: AgentSdkChatRequest, normalize: NormalizeImage
   })();
 }
 
-export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, sessions: SessionCache, log: AgentSdkLog): Promise<ChatResult> {
+/** What one backend keeps across its turns: the session cache, and the record of what it has already logged as unmodelled. */
+export interface AgentSdkTurnState {
+  readonly sessions: SessionCache;
+  readonly logged: WitnessLog;
+}
+
+export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, state: AgentSdkTurnState, log: AgentSdkLog): Promise<ChatResult> {
   const { connection } = req;
+  const { sessions, logged } = state;
   if (connection.capability.kind !== "generation") {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk chat: the connection's model is a ${connection.capability.kind} model` });
   }
@@ -190,6 +197,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   );
   const stream = lease.query;
 
+  const witnessed = witnessBook();
   const result = await consumeTurnStream(
     abort.bound(stream),
     {
@@ -218,11 +226,13 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       secrets: resolvedScrubSet(connection),
     },
     log,
+    witnessed,
   );
+  // A runtime frame no table names rides as a warning; the answer comes by other frames, so it never fails the turn.
+  foldUnnamedFields(witnessed.report(), { label: `agent-sdk chat (${connection.model})`, route: connection.route, warnings, log: log.base, logged });
   // The pair rides the shared canon like the four hosted wires. The warnings array is final HERE (the
-  // funnel's drops, the translator's second gate, the tool and prefill drops are all computed above the
-  // spawn, and `consumeTurnStream` adds none), so the emit waits only for `result.usage` — and like the
-  // hosted wires, a turn that throws before its result emits nothing.
+  // funnel's drops, the translator's second gate, the tool and prefill drops, the witnessed frames), so the emit waits
+  // only for `result.usage` — and like the hosted wires, a turn that throws before its result emits nothing.
   emitTurnReceipts({
     log: log.base,
     knobs: gen.knobs,

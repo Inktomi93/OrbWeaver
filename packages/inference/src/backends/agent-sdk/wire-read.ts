@@ -152,6 +152,8 @@ function readAssistant(message: unknown): void {
   }
 }
 
+const MISSING_SUBTYPE = "(none)";
+
 type SystemFrame = Extract<SDKMessage, { type: "system" }>;
 type SystemSubtype = SystemFrame["subtype"];
 type SystemRead = (message: unknown) => void;
@@ -208,17 +210,28 @@ type ReadSystemSubtype = { [Subtype in SystemSubtype]: (typeof SYSTEM_FRAME_READ
 /** The system frames the wire read validates, so the ones the turn reducer handles. */
 export type ReadSystemFrame = Extract<SystemFrame, { subtype: ReadSystemSubtype }>;
 
-export function isReadSystemFrame(message: SystemFrame): message is ReadSystemFrame {
-  return SYSTEM_FRAME_READERS[message.subtype] !== null;
+function isSystemSubtype(subtype: unknown): subtype is SystemSubtype {
+  return typeof subtype === "string" && Object.hasOwn(SYSTEM_FRAME_READERS, subtype);
 }
 
-function isSystemSubtype(subtype: string): subtype is SystemSubtype {
-  return Object.hasOwn(SYSTEM_FRAME_READERS, subtype);
+export function isReadSystemFrame(message: SystemFrame): message is ReadSystemFrame {
+  const { subtype } = message;
+  return isSystemSubtype(subtype) && SYSTEM_FRAME_READERS[subtype] !== null;
+}
+
+/** The subtype of a system frame the table does not name, which a newer runtime sends or a frame omits; `undefined` for
+ *  a named one, ignored or read. */
+export function unmodelledSystemSubtype(message: SystemFrame): string | undefined {
+  const subtype: unknown = message.subtype;
+  if (isSystemSubtype(subtype)) {
+    return undefined;
+  }
+  return typeof subtype === "string" ? subtype : MISSING_SUBTYPE;
 }
 
 // A frame with no subtype, or one a newer runtime adds, carries nothing this application reads.
 function readSystem(message: unknown, subtype: string | undefined): void {
-  if (subtype === undefined || !isSystemSubtype(subtype)) {
+  if (!isSystemSubtype(subtype)) {
     return;
   }
   const read = SYSTEM_FRAME_READERS[subtype];

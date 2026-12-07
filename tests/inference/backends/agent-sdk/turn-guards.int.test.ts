@@ -4,6 +4,7 @@
 // The refusals a turn meets before or while the runtime speaks: a preset hatch the child must not carry, a context cap the
 // runtime fails on, an execution scope already closed for shutdown, and a frame the wire reader cannot read. Each refusal
 // states its kind and what it leaves undone, and is paired with the turn that passes when the refused input is absent.
+import { WARNING_CODE } from "@orb/contracts/inference";
 import { CLAUDE_CONFIG_DIR_ENV, CLAUDE_MAX_CONTEXT_TOKENS_ENV } from "@orb/contracts/preset";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -38,6 +39,20 @@ test("a turn started after the execution scope closed is refused as cancelled, a
   const { error, edge } = await failedTurn({ beforeTurn: (root) => root.app.runtime.agentSdk.cancel() });
   expect(error).toMatchObject({ kind: "aborted", retryable: false });
   expect(edge.children).toHaveLength(0);
+});
+
+test("a system frame with a subtype this build does not name, or none, is witnessed as a warning and the turn goes on", { tags: "slow" }, async () => {
+  const future = { type: "system", subtype: "a_future_notice", ["session_id"]: INIT["session_id"] };
+  const nameless = { type: "system", ["session_id"]: INIT["session_id"] };
+  const run = await runTurn({ frames: [INIT, future, nameless, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
+  expect(run.turn.reply).toBe(REPLY);
+  const witnessed = run.turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField ? [event.key] : []));
+  expect(witnessed).toHaveLength(2);
+  expect(witnessed[0]).toBe("system.a_future_notice");
+  // The control: a subtype the table names as ignored passes without a word.
+  const ignored = { type: "system", subtype: "hook_started", ["session_id"]: INIT["session_id"] };
+  const quiet = await runTurn({ frames: [INIT, ignored, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
+  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
 });
 
 test("an assistant tool block the wire reader cannot read refuses the turn whole, and the block with its fields runs", { tags: "slow" }, async () => {

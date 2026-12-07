@@ -17,6 +17,7 @@ import { unpricedCost } from "@orb/contracts/inference";
 import { secondsToMs } from "@orb/kit/time";
 import type { z } from "zod";
 import { classifyHttpStatus, sanitizeApiError } from "#backends/http";
+import type { WitnessBook, WitnessKind } from "#backends/wire";
 import { agentSdkVariantMetadata, redactSecretsFromText } from "#backends/wire";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, ChatEvent, ChatResult, ProviderScrubSet, RateLimitSnapshot, ToolCallInput } from "#contract";
 import { agentSdkSessionIdSchema, ProviderError } from "#contract";
@@ -27,7 +28,7 @@ import { normalizeStructuredValue } from "#src/plan/reply.ts";
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
 import { futileRetryMessage, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
-import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame } from "./wire-read.ts";
+import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledSystemSubtype } from "./wire-read.ts";
 
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 
@@ -42,8 +43,13 @@ function messageOf(error: unknown): string {
 
 /** Reduce an SDK message stream into a `ChatResult`; throws `ProviderError` on any failure result. A stream
  *  that ends without a `result` frame is a TRUNCATED turn and a retryable provider fault. */
-export async function consumeTurnStream(stream: AsyncIterable<SDKMessage>, ctx: TurnStreamContext, log: AgentSdkLog): Promise<ChatResult> {
-  const acc = new TurnAccumulator(ctx, log);
+export async function consumeTurnStream(
+  stream: AsyncIterable<SDKMessage>,
+  ctx: TurnStreamContext,
+  log: AgentSdkLog,
+  witness: WitnessBook,
+): Promise<ChatResult> {
+  const acc = new TurnAccumulator(ctx, log, witness);
   let streamFailure: unknown;
   try {
     for await (const message of stream) {
@@ -209,10 +215,13 @@ class TurnAccumulator {
   readonly startedAt: number;
   readonly ctx: TurnStreamContext;
   readonly log: AgentSdkLog;
+  /** What the runtime sent that no table names; the runner folds it into the turn's warnings. */
+  readonly witness: WitnessBook;
 
-  constructor(ctx: TurnStreamContext, log: AgentSdkLog) {
+  constructor(ctx: TurnStreamContext, log: AgentSdkLog, witness: WitnessBook) {
     this.ctx = ctx;
     this.log = log;
+    this.witness = witness;
     this.startedAt = ctx.now();
   }
 
@@ -418,8 +427,15 @@ function reportedMember<Member extends string>(acc: TurnAccumulator, field: "api
   return member;
 }
 
+const SYSTEM_FRAME_KIND = "frame type" satisfies WitnessKind;
+
 function handleSystem(acc: TurnAccumulator, message: Narrow<"system">): void {
   if (!isReadSystemFrame(message)) {
+    // A subtype the table names as ignored passes in silence; one it does not name is a newer runtime's, and is witnessed.
+    const unmodelled = unmodelledSystemSubtype(message);
+    if (unmodelled !== undefined) {
+      acc.witness.add(SYSTEM_FRAME_KIND, `system.${unmodelled}`);
+    }
     return;
   }
   switch (message.subtype) {
