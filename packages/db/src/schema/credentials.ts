@@ -64,11 +64,11 @@ export const userCredentials = sqliteTable(
   ],
 );
 
-// document_uploads — one document a server parsed at upload, under the key that uploaded it (producer: domain/connection,
+// document_uploads — one document a server parsed at upload, under the key that uploaded it (producer: domain/credentials,
 // injected into the inference runtime). The server bills the parse once per upload and serves the parsed text to any
 // request that names the returned file id, so a turn that sends the same bytes on the same key reads the stored id
-// instead of paying again, after a restart too. CASCADE with the credential: the file belongs to the key's account, and
-// a deleted key leaves no id anything can send.
+// instead of paying again, after a restart too. The file belongs to the key's account: CASCADE drops the rows with a
+// deleted key, and replacing a key's secret drops them too, because the new secret may sign in to another account.
 export const documentUploads = sqliteTable(
   "document_uploads",
   {

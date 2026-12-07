@@ -2,8 +2,8 @@
 // runtime never touches `@orb/db` (the `SessionEntryWriter` shape). A record keeps the file id and lands the upload's
 // charge on the owner's spend ledger in one batch, so neither outlives the other.
 //
-// Two turns that upload the same document at once both pay, so both charges land; the later id is dropped by the
-// primary key, and both ids name the same parsed document.
+// The runtime joins two turns that send the same document on the same key while its upload runs. Two runtimes over one
+// db can still both pay, so both charges land; the later id is dropped by the primary key, and both name the same parse.
 
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import { documentUploads } from "@orb/db";
@@ -39,6 +39,19 @@ export function createDocumentUploadStore(
       ];
       recordLedgerSpend(batchHandle(stmts), handle, { kind: DOCUMENT_PARSE_SPEND_KIND, ownerId, costUsd, estimated, now: at });
       await db.batch(batchMany(stmts));
+    },
+    forget: async ({ credentialId, contentHash, purpose, fileId }): Promise<void> => {
+      // Keyed on the id too, so a turn that already stored a fresh upload keeps it.
+      await db
+        .delete(documentUploads)
+        .where(
+          and(
+            eq(documentUploads.credentialId, credentialId),
+            eq(documentUploads.contentHash, contentHash),
+            eq(documentUploads.purpose, purpose),
+            eq(documentUploads.fileId, fileId),
+          ),
+        );
     },
   };
 }

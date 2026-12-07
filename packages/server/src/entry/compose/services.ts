@@ -91,8 +91,14 @@ import {
   loadPresentJoinedAt,
 } from "#domain/chat";
 import type { ConnectionAssemblyContext } from "#domain/connection";
-import { createConnectionPorts, createConnectionService, createDocumentUploadStore, createSessionEntryWriter } from "#domain/connection";
-import { createCredentialHealthThrottle, createCredentialsService, createOwnedCredentialProvider, createProviderKeysHeld } from "#domain/credentials";
+import { createConnectionPorts, createConnectionService, createSessionEntryWriter } from "#domain/connection";
+import {
+  createCredentialHealthThrottle,
+  createCredentialsService,
+  createDocumentUploadStore,
+  createOwnedCredentialProvider,
+  createProviderKeysHeld,
+} from "#domain/credentials";
 import type { DatabankIngest } from "#domain/databank";
 import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";

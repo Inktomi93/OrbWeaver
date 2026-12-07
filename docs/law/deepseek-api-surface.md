@@ -284,6 +284,14 @@ A document reaches the model only as the `file_id` of a parsed upload. File cont
 - Referencing parts, `deepseek-flash` only: Chat `{"type":"file","file_id":"…"}`, flat rather than nested under `file`; Responses `{"type":"input_file","file_id":"…"}`; Messages `{"type":"document","source":{"type":"file","file_id":"…"}}` under `anthropic-beta: files-api-2025-04-14`. Messages also takes a `document` block with a `text` source inline.
 - A request names at most `20` documents and 8 MiB of their text; a repeat of one `file_id` counts again. Past either limit, or past the context window, the request answers `400`; a document is never truncated.
 - A parsed document cannot ride as an image: a `file_id` from either parsing purpose in an image block answers `400`.
+- Lookup: `GET /files/{file_id}` answers the file object. The docs state no answer for an unknown id, and none for a chat request naming one. Docs \[/api/retrieve-file]
+
+How orbweaver uses it (`packages/inference/src/roles/document-upload.ts`):
+
+- A PDF uploads once per key, document and purpose; the id and the estimated charge land together in `document_uploads` and the spend ledger.
+- A stopped turn ends at once, but its upload runs on to its own deadline and is recorded, because the vendor bills it anyway.
+- Replacing a key's secret drops its stored ids, because the new secret may belong to another account.
+- A refused request that reused a stored id looks the id up. A `404` forgets the id, and the turn is sent once more with a fresh upload. The `404` follows the OpenAI Files convention, since the docs state none.
 
 ## Pricing
 
@@ -466,7 +474,7 @@ These endpoints share the key and the base. No route or capability row reads the
 | Endpoint | Path |
 | - | - |
 | FIM | `POST /beta/completions` |
-| Files list, read and delete | `GET /files`, `GET /files/{id}`, `DELETE /files/{id}` |
+| Files list and delete | `GET /files`, `DELETE /files/{id}` |
 | OCR | `POST /v1/tools/ocr` |
 | ASR | `POST /v1/tools/asr` |
 | TTS | `POST /v1/tools/tts` |

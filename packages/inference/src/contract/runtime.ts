@@ -304,6 +304,8 @@ export interface DocumentUploadStore {
   readonly record: (
     upload: DocumentUploadKey & { readonly ownerId: UserId; readonly fileId: string; readonly costUsd: number; readonly estimated: boolean },
   ) => Promise<void>;
+  /** Drop the stored id when it is still this one; the charge it paid stays on the ledger. */
+  readonly forget: (stored: DocumentUploadKey & { readonly fileId: string }) => Promise<void>;
 }
 
 export interface InferenceDeps {

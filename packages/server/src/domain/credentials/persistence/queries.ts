@@ -5,8 +5,8 @@
 import type { CredentialView, CredRevokedReason } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import { userCredentials } from "@orb/db";
-import { fetchOwned } from "@orb/db/query";
+import { documentUploads, userCredentials } from "@orb/db";
+import { batchMany, fetchOwned } from "@orb/db/query";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -60,16 +60,19 @@ export function rotateSealed(
     readonly now: number;
   },
 ): Promise<unknown> {
-  return db
-    .update(userCredentials)
-    .set({
-      ciphertext: args.sealed.ciphertext,
-      iv: args.sealed.iv,
-      tag: args.sealed.tag,
-      ...CLEARED_REVOCATION,
-      updatedAt: args.now,
-    })
-    .where(and(eq(userCredentials.id, args.credentialId), eq(userCredentials.ownerId, args.ownerId)));
+  const owned = and(eq(userCredentials.id, args.credentialId), eq(userCredentials.ownerId, args.ownerId));
+  // A new secret may belong to another account, which cannot read the old account's uploaded documents, so the stored
+  // file ids go in the same write; a turn after the rotation uploads under the new key.
+  return db.batch(
+    batchMany([
+      db
+        .update(userCredentials)
+        .set({ ciphertext: args.sealed.ciphertext, iv: args.sealed.iv, tag: args.sealed.tag, ...CLEARED_REVOCATION, updatedAt: args.now })
+        .where(owned),
+      // The verb read the row as the owner's before the rotation, and a credential id names one row.
+      db.delete(documentUploads).where(eq(documentUploads.credentialId, args.credentialId)),
+    ]),
+  );
 }
 
 /** Insert a fresh sealed credential row. Throws the driver's constraint error when the label's slot is taken
