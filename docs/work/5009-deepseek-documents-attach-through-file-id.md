@@ -31,4 +31,4 @@ On a scripted DeepSeek edge, a document uploads once, is reused on the next turn
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The vendor facts are in the "5009 findings" section of `reports/lanes/2026-12-07-cb-attach.md`, read from DeepSeek's document parsing guide. They cover the upload endpoint and purposes, the parse wait and its limits, the per-api part spellings, and billing per page at upload. Record them in `docs/law/deepseek-api-surface.md` as part of the build.
