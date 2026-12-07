@@ -4,6 +4,7 @@
 // bytes writes (the control), and a stored copy past the ceiling is written again. Only an answer whose bytes differ
 // from the held one reports a change to the owners who read the mirror.
 import { modelCatalogEntrySchema } from "@orb/contracts/inference";
+import { MS_PER_DAY, MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
@@ -12,8 +13,6 @@ import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 
 const KEY = "catalog:openrouter";
 const BASE_URL = "https://catalog.test/api/v1";
-const MS_PER_WEEK = 604_800_000;
-const MS_PER_DAY = 86_400_000;
 const START = 1_000_000;
 
 function body(rows: readonly Record<string, unknown>[]): typeof fetch {

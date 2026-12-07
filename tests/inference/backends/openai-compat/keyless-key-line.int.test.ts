@@ -95,6 +95,16 @@ test("a keyless openai-dialect row sends no empty Bearer line on chat or on Resp
   await using root = await createRuntimeRoot({ providerFetch: responses.execute });
   const connection = await wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: MODEL, api: "responses", baseUrl: USER_BASE });
   expect((await turnRequest(root, connection, "responses", recorded)).headers[BEARER_HEADER]).toBeUndefined();
+  // The control: a keyed Responses connection on the same server and route sends its key.
+  const keyed = await wireConnection(root, {
+    task: "chat",
+    providerId: VLLM_PROVIDER_ID,
+    model: MODEL,
+    api: "responses",
+    baseUrl: USER_BASE,
+    key: RUNTIME_KEY,
+  });
+  expect((await turnRequest(root, keyed, "responses", recorded)).headers[BEARER_HEADER]).toBe(`Bearer ${RUNTIME_KEY}`);
 });
 
 test("an auth header the keyless connection configures goes out as configured", async () => {

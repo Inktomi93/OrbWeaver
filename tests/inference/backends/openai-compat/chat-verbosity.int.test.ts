@@ -1,0 +1,67 @@
+// @subject packages/inference/src/backends/openai-compat/chat.ts
+// A chat-completions turn sends the preset's verbosity as the body's `verbosity` field on all three routes that build a
+// chat body (the vendor's own route, the permissive compatible route and the router's), but only for a model whose
+// capability lists that level; a level it does not list is dropped from the body with a warning on the turn.
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
+import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
+import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+
+const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
+
+/** Each route that builds a chat-completions body, with a model its row can serve. */
+const ROUTES = [
+  { why: "the vendor's own route", providerId: "openai", model: "gpt-5.4" },
+  { why: "the permissive compatible route", providerId: "custom-openai", model: "local-model" },
+  { why: "the router's route", providerId: "openrouter", model: "openai/gpt-5.4" },
+] as const;
+
+async function verbosityTurn(
+  route: (typeof ROUTES)[number],
+  levels: ("low" | "medium" | "high")[],
+  params: UserIntent,
+): Promise<{ readonly body: RecordedRequest["body"]; readonly events: readonly ChatEvent[] }> {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({}));
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: route.providerId,
+    model: route.model,
+    capability: generationCapability({ verbosity: levels }),
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    params,
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  const [first] = recorded;
+  if (first === undefined) {
+    throw new Error("the chat turn reached no endpoint");
+  }
+  return { body: first.body, events: turn.events };
+}
+
+const warningCodes = (events: readonly ChatEvent[]): string[] => events.flatMap((event) => (event.kind === "warning" ? [event.code] : []));
+
+for (const route of ROUTES) {
+  test(`on ${route.why} a verbosity the model lists rides the body, and one it does not is dropped with a warning`, async () => {
+    const listed = await verbosityTurn(route, ["low", "high"], { verbosity: "low" });
+    expect(listed.body["verbosity"]).toBe("low");
+    expect(warningCodes(listed.events)).not.toContain(WARNING_CODE.verbosityDropped);
+
+    const unlisted = await verbosityTurn(route, ["low", "high"], { verbosity: "medium" });
+    expect(unlisted.body["verbosity"]).toBeUndefined();
+    expect(warningCodes(unlisted.events)).toContain(WARNING_CODE.verbosityDropped);
+
+    const none = await verbosityTurn(route, [], { verbosity: "low" });
+    expect(none.body["verbosity"]).toBeUndefined();
+    expect(warningCodes(none.events)).toContain(WARNING_CODE.verbosityDropped);
+  });
+}

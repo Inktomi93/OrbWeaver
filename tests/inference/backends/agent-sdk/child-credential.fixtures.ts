@@ -1,6 +1,6 @@
 // The agent-sdk child's credential per row `auth` (D372), read where the physical spawn receives it: a saved key, a real
-// catalog read or sign-in check through the native Query, and the env the scripted executable was handed. The shipped and
-// the rebuilt package run the same cases; each suite passes its own root builder.
+// catalog read, sign-in check or chat turn through the native Query, and the env the scripted executable was handed.
+// Each suite passes its own root builder.
 import { join } from "node:path";
 import type { AgentSdkAuth, ProviderAuth, ProviderDef } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema } from "@orb/contracts/inference";
@@ -12,7 +12,7 @@ import {
   CLAUDE_CONFIG_DIR_ENV,
   CLAUDE_OAUTH_TOKEN_ENV,
 } from "@orb/contracts/preset";
-import type { AgentSdkQuery, toChatRequest } from "@orb/inference";
+import type { toChatRequest } from "@orb/inference";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
@@ -38,7 +38,26 @@ const HOST_ENV: Readonly<Record<string, string>> = {
   ["HOME"]: HOST_HOME,
 };
 const MODEL = "sonnet";
-const SDK_REFUSAL = "scripted SDK refusal";
+const SESSION_ID = "0b1a6f0e-6b0a-4c55-9d27-3c1f2b8e4a10";
+// One finished agent-sdk turn: the child starts, answers and closes, and the env its spawn received is what a case reads.
+const FINISHED_TURN_FRAMES = [
+  { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: ANTHROPIC_API_KEY_ENV, model: MODEL },
+  { type: "assistant", ["session_id"]: SESSION_ID, message: { content: [{ type: "text", text: "hi" }], ["stop_reason"]: "end_turn" } },
+  {
+    type: "result",
+    subtype: "success",
+    ["session_id"]: SESSION_ID,
+    ["is_error"]: false,
+    ["num_turns"]: 1,
+    ["duration_api_ms"]: 5,
+    ["terminal_reason"]: "completed",
+    errors: [],
+    ["permission_denials"]: [],
+    ["total_cost_usd"]: 0,
+    usage: { ["input_tokens"]: 1, ["output_tokens"]: 1 },
+    modelUsage: {},
+  },
+];
 const MODELS = [{ value: MODEL, resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "the default", supportsEffort: false }];
 // The runtime's per-owner directories under `USER_RUNTIME_DIR`, spelled as the outcome: the subscription keeps one, and
 // every API key keeps its own under the second.
@@ -114,15 +133,10 @@ export async function childCarriesItsOwnCredential(rootFor: RootFor, auth: Agent
   expect(env?.[CLAUDE_CONFIG_DIR_ENV]).toBe(spec.runtimeDir(root, key.id));
 }
 
-/** Two API-key connections on two keys: each sign-in check spawns in its own key's directory, never the subscription's.
- *  The SDK is refused at its boundary after it is handed the spawn options, so each check's env is read without a child. */
+/** Two API-key connections on two keys: each sign-in check spawns in its own key's directory, never the subscription's. */
 export async function apiKeyConnectionsKeepApartDirs(rootFor: RootFor): Promise<void> {
-  const environments: (Readonly<Record<string, string | undefined>> | undefined)[] = [];
-  const recordingQuery: AgentSdkQuery = (input): never => {
-    environments.push(input.options?.env);
-    throw new Error(SDK_REFUSAL);
-  };
-  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkQuery: recordingQuery, startJobs: false });
+  await using edge = physicalSdkScenario({ models: MODELS, frames: FINISHED_TURN_FRAMES });
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: edge.spawn, startJobs: false });
   const principal = await root.principalFor(root.ownerId);
   const row = builtinAgentSdkRow("apiKey");
   const dirOfKey = new Map<string, string>();
@@ -130,11 +144,11 @@ export async function apiKeyConnectionsKeepApartDirs(rootFor: RootFor): Promise<
     const key = await root.services.credentials.add({ principal, provider: row.id, key: secret });
     dirOfKey.set(secret, CREDENTIAL_CASES.apiKey.runtimeDir(root, key.id));
     const connectionId = await savedConnection(root, row.id, key.id);
-    await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toThrow(SDK_REFUSAL);
+    await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).resolves.toMatchObject({ ok: true });
   }
   // A resolve may warm the catalog under a key too, so every spawn is read: each one ran in the directory of the key it
   // carried, both keys spawned, and the two keys' directories are two.
-  const spawned = environments.map((env) => ({ key: env?.[ANTHROPIC_API_KEY_ENV], dir: env?.[CLAUDE_CONFIG_DIR_ENV] }));
+  const spawned = edge.environments.map((env) => ({ key: env[ANTHROPIC_API_KEY_ENV], dir: env[CLAUDE_CONFIG_DIR_ENV] }));
   expect(new Set(spawned.map(({ key }) => key))).toEqual(new Set(dirOfKey.keys()));
   expect(spawned.filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
   expect(new Set(dirOfKey.values()).size).toBe(dirOfKey.size);
@@ -203,7 +217,7 @@ export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth):
   const connectionId = await savedConnection(root, providerId, null, REFUSED_AUTH_URLS[auth]);
   await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toMatchObject({
     kind: "invalid",
-    message: expect.stringContaining(auth),
+    message: expect.stringContaining(`signing in with "${auth}"`),
   });
   expect(edge.children).toHaveLength(0);
 }
@@ -236,14 +250,10 @@ export const HATCH_CONTROLS: Readonly<Record<string, string>> = { ...PLANTED_KNO
 export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChatRequest): () => Promise<ChildEnv> {
   let captured: Promise<ChildEnv> | undefined;
   const capture = async (): Promise<ChildEnv> => {
-    const environments: (ChildEnv | undefined)[] = [];
-    const recordingQuery: AgentSdkQuery = (input): never => {
-      environments.push(input.options?.env);
-      throw new Error(SDK_REFUSAL);
-    };
+    await using edge = physicalSdkScenario({ models: MODELS, frames: FINISHED_TURN_FRAMES });
     await using root = await rootFor({
       secretBoxKey: SECRET_BOX_TEST_KEY,
-      sdkQuery: recordingQuery,
+      sdkSpawn: edge.spawn,
       startJobs: false,
       hostEnv: { ...PLANTED_ENV, ["HOME"]: HOST_HOME },
     });
@@ -253,7 +263,7 @@ export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChat
     const connectionId = await savedConnection(root, row.id, key.id);
     const signal = new AbortController().signal;
     const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId, reach: "held" });
-    const turn = root.app.runtime.executor.runChatTurn(
+    const turn = await root.app.runtime.executor.runChatTurn(
       chatRequest({
         signal,
         connection: { ...resolved, task: "chat" },
@@ -262,9 +272,9 @@ export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChat
         history: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
       }),
     );
-    await expect(turn).rejects.toThrow(SDK_REFUSAL);
+    expect(turn.reply).toBe("hi");
     // A resolve may warm the catalog first; the turn's spawn is the one that carries the hatch's knobs.
-    const turnEnvs = environments.filter((env) => env?.["MAX_THINKING_TOKENS"] === PLANTED_KNOBS["MAX_THINKING_TOKENS"]);
+    const turnEnvs = edge.environments.filter((env) => env["MAX_THINKING_TOKENS"] === PLANTED_KNOBS["MAX_THINKING_TOKENS"]);
     expect(turnEnvs).toHaveLength(1);
     return turnEnvs[0] ?? {};
   };

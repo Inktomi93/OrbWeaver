@@ -43,8 +43,7 @@ test("long inputs on the OpenAI row split into requests under the vendor's reque
   const { vectors } = await root.app.runtime.executor.embed({ connection, input: texts, signal: new AbortController().signal });
 
   expect(vectors).toHaveLength(INPUTS);
-  // The control: the inputs together pass the cap, so one request would have been refused.
-  expect(INPUTS * WORDS_PER_INPUT).toBeGreaterThan(VENDOR_REQUEST_TOKENS);
+  // The control: the inputs split into several requests, so the cap was in play and the vendor's 400 path stayed unused.
   expect(sent.length).toBeGreaterThan(1);
   expect(Math.max(...sent)).toBeLessThanOrEqual(VENDOR_REQUEST_TOKENS);
 });

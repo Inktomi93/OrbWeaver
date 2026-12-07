@@ -40,16 +40,14 @@ test("an Ollama row's test request takes the native route its chat turn takes, w
     capability: generationCapability({ reasoning: { mode: "none", enabled: false }, context: { window: OLLAMA_WINDOW } }),
   });
 
-  await root.app.runtime.executor
-    .runChatTurn({
-      signal: new AbortController().signal,
-      api: "chat-completions",
-      connection,
-      params: { temperature: 0.8 },
-      systemPrompt: { static: "", dynamic: "" },
-      history: HELLO,
-    })
-    .catch(() => undefined);
+  await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    params: { temperature: 0.8 },
+    systemPrompt: { static: "", dynamic: "" },
+    history: HELLO,
+  });
   const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
 
   const [chat, inspected] = recorded;
@@ -145,7 +143,7 @@ test("a 2xx reply the chat path cannot read is not ok, shows the reply and says 
 
   expect(inspection.ok).toBe(false);
   expect(inspection.response).toMatchObject({ status: 200, bodyPreview: "not json at all" });
-  expect(inspection.error).toBeDefined();
+  expect(inspection.error).toMatch(/invalid json/iu);
 });
 
 test("a hung endpoint fails the test request at the row's request timeout, as it would fail a chat turn", async () => {

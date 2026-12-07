@@ -28,5 +28,5 @@ test("Haiku 5.5 caches from 512 tokens and the 4.x ids from their own figures, n
   // The controls: Haiku 4.5 keeps its 4096, and Sonnet 4.5 is not read as Sonnet 4.
   expect(await minimumOf("anthropic", "claude-haiku-4-5")).toBe(4096);
   expect(await minimumOf("anthropic", "claude-sonnet-4-5")).toBe(1024);
-  expect(await minimumOf("anthropic", "claude-opus-4-5")).not.toBe(1024);
+  expect(await minimumOf("anthropic", "claude-opus-4-5")).toBe(4096);
 });

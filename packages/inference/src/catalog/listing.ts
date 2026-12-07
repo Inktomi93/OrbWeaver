@@ -216,10 +216,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   };
 
   return async (draft): Promise<ModelListing> => {
-    const provider = deps.registry.get(draft.providerId, draft.principal.userId);
-    if (provider === undefined) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${draft.providerId}" is not registered` });
-    }
+    const { provider } = draft;
     if (provider.catalog === "builtin") {
       return builtinListing(provider, doorOf(provider));
     }

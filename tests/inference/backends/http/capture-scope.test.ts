@@ -38,7 +38,11 @@ function send(route: RouteKey, turnId: string | undefined, connectionId = CONNEC
 }
 
 test("a scope with nothing armed admits no send", () => {
-  expect(createWireCaptureScope().admits(send(ANTHROPIC, "t1"))).toBe(false);
+  const scope = createWireCaptureScope();
+  expect(scope.admits(send(ANTHROPIC, "t1"))).toBe(false);
+  // The control: the same scope, armed for that route, admits the same send.
+  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  expect(scope.admits(send(ANTHROPIC, "t2"))).toBe(true);
 });
 
 test("a route target admits its route for the armed number of turns and no other route", () => {

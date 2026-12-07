@@ -21,8 +21,7 @@ const DOCUMENTS = [
 /** The row a case reranks on: a built-in server by its id, or the user's own server stating the body it takes. */
 type RerankRow = "vllm" | "openrouter" | { readonly states: RerankRequestShape };
 
-/** Reranks once against a server that records each rerank body; a vLLM row's sleep probe answers awake. The refusal is
- *  the error's kind, `null` when the call answered. */
+/** Where the rerank connection points: a built-in row by its id, or the user's own server stating the body it takes. */
 function targetOf(row: RerankRow): Pick<Parameters<typeof wireConnection>[1], "providerId" | "baseUrl" | "key" | "declaredFeatures"> {
   if (row === "openrouter") {
     return { providerId: row, key: "router-key" };
@@ -33,6 +32,8 @@ function targetOf(row: RerankRow): Pick<Parameters<typeof wireConnection>[1], "p
   return { providerId: "custom-openai", baseUrl: LOCAL_URL, declaredFeatures: { rerankPath: "/rerank", rerankRequest: row.states } };
 }
 
+/** Reranks once against a server that records each rerank body; a vLLM row's sleep probe answers awake. The refusal is
+ *  the error's kind, `null` when the call answered. */
 async function rerankBody(row: RerankRow, query: RerankQuery): Promise<{ readonly bodies: unknown[]; readonly refusal: ProviderErrorKind | null }> {
   const bodies: unknown[] = [];
   const providerFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {

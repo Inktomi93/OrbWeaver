@@ -4,20 +4,19 @@
 // calls, each a fraction of a cent: a model whose list declares its samplers is sent only those, a Claude turn on a
 // connection that turns caching on reads its cache on the second turn, and NanoGPT's Cohere Embed 5 and Nemotron 3.5
 // Embed each embed an image. Tagged `live`, so only `E2E_LIVE=1` runs it; it skips when no NanoGPT key is set.
-import { lookup } from "node:dns/promises";
 import type { Capability, PromptCacheSettings, Task } from "@orb/contracts/inference";
-import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
+import { NANOGPT_DETAILED_PATH } from "#inference/catalog/endpoint.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
+import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
 const PROVIDER = "nanogpt";
-const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.nanogpt;
-// The operator's key, read through the one reader that never prints a value, so the suite runs from a worktree too.
-const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
-const NO_KEY_REASON = `no NanoGPT key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
+const KEY_NAMES = keyNamesOf(PROVIDER);
+const KEY = keyFromNames(KEY_NAMES);
+const NO_KEY_REASON = noKeyReason("NanoGPT", KEY_NAMES);
 // A chat model the live list carries with a stated window and output cap.
 const MODEL = "meta-llama/llama-3.1-8b-instruct";
 // A thinker whose effort list names `none`, so it starts with thinking off, and one whose list does not, so it always thinks.
@@ -29,15 +28,12 @@ const CLAUDE = "anthropic/claude-haiku-5.5";
 const IMAGE_EMBEDDERS = ["cohere/embed-5-fast", "nvidia/Nemotron-3.5-Embed-1B-BF16"] as const;
 // A 16x16 red PNG.
 const RED_SQUARE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEmIY1TCqYfhqAACQ+f8B8u7oVwAAAABJRU5ErkJggg==";
-const DETAILED_LIST = "https://api.nano-gpt.com/api/v1/models?detailed=true";
+/** The detailed chat list's URL: the built-in row's API root and the path its reader asks. */
+const DETAILED_LIST = `${BUILTIN_PROVIDERS.find((row) => row.id === PROVIDER)?.baseUrl ?? ""}${NANOGPT_DETAILED_PATH}`;
 // Long enough to pass Claude Haiku's cache minimum.
 const CACHED_PREFIX = Array.from({ length: 600 }, (_, line) => `Rule ${line}: the lighthouse keeper logs every passing ship by name and hour.`).join("\n");
 const MAX_TOKENS = 8;
 const LIVE_TIMEOUT_MS = 120_000;
-
-async function resolveHost(hostname: string): Promise<string[]> {
-  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
-}
 
 type LiveRoot = Awaited<ReturnType<typeof createRuntimeRoot>>;
 

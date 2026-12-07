@@ -1,7 +1,8 @@
 // @subject packages/inference/src/catalog/mirror.ts
 // A stored endpoint snapshot is read through the schema the capability and the wire both trust, so a stored row that
 // schema refuses (a window of zero, a blank id) refuses the whole snapshot and the mirror re-fetches live instead of
-// serving it. A snapshot of readable rows is served without a dial: the control for each case.
+// serving it. Text that is not a snapshot at all (cut off by a crash, or not JSON) is refused the same way and never
+// fails the warm or the hydrate. A snapshot of readable rows is served without a dial: the control for each case.
 import { expect, test } from "@orb/testkit/node";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
@@ -12,8 +13,10 @@ const KEY = "catalog:endpoint:stored-rows";
 const FETCHED_AT = 1000;
 const LIVE_ROWS: EndpointModel[] = [{ id: "served/model", contextLength: 8192 }];
 
-function mirrorOver(stored: unknown): { readonly mirror: ReturnType<typeof createMirror<EndpointModel[]>>; readonly written: () => unknown } {
-  const store = new Map<string, string>([[KEY, JSON.stringify({ fetchedAt: FETCHED_AT, value: stored })]]);
+const snapshotText = (rows: unknown): string => JSON.stringify({ fetchedAt: FETCHED_AT, value: rows });
+
+function mirrorOver(storedText: string): { readonly mirror: ReturnType<typeof createMirror<EndpointModel[]>>; readonly written: () => string } {
+  const store = new Map<string, string>([[KEY, storedText]]);
   const mirror = createMirror<EndpointModel[]>({
     key: KEY,
     schema: endpointModelsSchema,
@@ -31,11 +34,11 @@ function mirrorOver(stored: unknown): { readonly mirror: ReturnType<typeof creat
       onRevised: () => Promise.resolve(),
     },
   });
-  return { mirror, written: () => JSON.parse(store.get(KEY) ?? "null") };
+  return { mirror, written: () => store.get(KEY) ?? "" };
 }
 
-async function warmedFrom(stored: unknown): Promise<{ readonly dials: number; readonly rows: unknown; readonly stored: unknown }> {
-  const { mirror, written } = mirrorOver(stored);
+async function warmedFrom(storedText: string): Promise<{ readonly dials: number; readonly rows: unknown; readonly stored: string }> {
+  const { mirror, written } = mirrorOver(storedText);
   let dials = 0;
   const warm = await mirror.warm(() => {
     dials += 1;
@@ -46,15 +49,31 @@ async function warmedFrom(stored: unknown): Promise<{ readonly dials: number; re
 
 test("a stored snapshot of readable rows is served without a dial", async () => {
   const stored = [{ id: "stored/model", contextLength: 4096 }];
-  expect(await warmedFrom(stored)).toMatchObject({ dials: 0, rows: stored });
+  expect(await warmedFrom(snapshotText(stored))).toMatchObject({ dials: 0, rows: stored });
 });
 
 test.each([
   { why: "a stored window of zero", row: { id: "stored/zero", contextLength: 0 } },
   { why: "a stored blank id", row: { id: "  ", contextLength: 4096 } },
 ])("$why refuses the snapshot, so the mirror re-fetches and stores the live rows", async ({ row }) => {
-  const warmed = await warmedFrom([{ id: "stored/model", contextLength: 4096 }, row]);
+  const warmed = await warmedFrom(snapshotText([{ id: "stored/model", contextLength: 4096 }, row]));
   expect(warmed.dials).toBe(1);
   expect(warmed.rows).toEqual(LIVE_ROWS);
-  expect(warmed.stored).toMatchObject({ value: LIVE_ROWS });
+  expect(JSON.parse(warmed.stored)).toMatchObject({ value: LIVE_ROWS });
+});
+
+test.each([
+  { why: "text cut off mid-write", text: '{"fetchedAt":1000,"value":[{"id":"stored/mo' },
+  { why: "text that is not JSON", text: "not a snapshot" },
+])("$why refuses the snapshot, so the mirror re-fetches and replaces it with the live rows", async ({ text }) => {
+  const warmed = await warmedFrom(text);
+  expect(warmed.dials).toBe(1);
+  expect(warmed.rows).toEqual(LIVE_ROWS);
+  expect(JSON.parse(warmed.stored)).toMatchObject({ value: LIVE_ROWS });
+});
+
+test("hydrating over unreadable stored text holds nothing and does not throw, and over a readable snapshot holds its rows", async () => {
+  const stored = [{ id: "stored/model", contextLength: 4096 }];
+  expect(await mirrorOver(snapshotText(stored)).mirror.hydrate()).toEqual(stored);
+  expect(await mirrorOver("not a snapshot").mirror.hydrate()).toBeNull();
 });

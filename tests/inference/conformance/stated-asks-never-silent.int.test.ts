@@ -55,13 +55,24 @@ test.each(COMPATIBLE_ROUTES)("the $api route carries a tool's input examples or 
 const UNCARRIED_SAMPLER = { minP: 0.05 } as const;
 const SAMPLER_WIRES = ["anthropic-messages", "google-generative-ai"] as const;
 
+/** Every number a captured body holds, at any depth, and the values it states under `key`. */
+function numbersIn(body: unknown, key?: string): number[] {
+  if (typeof body === "number") {
+    return key === undefined ? [body] : [];
+  }
+  if (typeof body !== "object" || body === null) {
+    return [];
+  }
+  return Object.entries(body).flatMap(([name, value]) => (key === undefined || name === key ? numbersIn(value) : numbersIn(value, key)));
+}
+
 test.each(SAMPLER_WIRES)("a stated min-p on the %s wire is named in a drop warning", async (wire) => {
   const capability = chatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
   const turn = await driveChat(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
   expect(turn.captured.length).toBeGreaterThan(0);
-  // The control: the stated temperature reaches the body, so the sampling did resolve.
-  expect(JSON.stringify(turn.captured[0])).toContain("0.5");
-  expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
+  // The control: the stated temperature reaches the body, so the sampling did resolve, and the min-p value rides nowhere.
+  expect(numbersIn(turn.captured[0], "temperature")).toEqual([0.5]);
+  expect(numbersIn(turn.captured[0])).not.toContain(UNCARRIED_SAMPLER.minP);
   expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "minP" }));
 });
 

@@ -4,6 +4,7 @@
 import type { ModelListing } from "@orb/contracts/inference";
 import { TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { refusedLimitsLine, skippedRowsLine, unpinnedWindowLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
 
 const SERVER_ROOT = new URL(RUNTIME_ENDPOINT).origin;
@@ -44,6 +45,8 @@ function chipFacts(
 }
 
 const MODELS_PATH = "/v1/models";
+/** The label every OpenAI-compatible list reads its rows under. */
+const ENDPOINT_LIST_LABEL = "endpoint models";
 
 test("a llama.cpp server whose template takes tools and whose projector sees images lists both", async () => {
   const props = {
@@ -132,7 +135,7 @@ test("a listed window that is not a positive whole number lists its row with the
     ["served/unsafe", null],
     ["served/model", 8192],
   ]);
-  expect(log).toMatch(/3 stated limits .* — served\/zero: max_model_len; served\/fraction: context_length; served\/unsafe: max_model_len/u);
+  expect(log).toContain(refusedLimitsLine(ENDPOINT_LIST_LABEL, 3, "served/zero: max_model_len; served/fraction: context_length; served/unsafe: max_model_len"));
 });
 
 test("a list that names one id twice lists it once, with its first row", async () => {
@@ -179,7 +182,9 @@ test("an Ollama model pinning num_ctx 0 is read as unpinned and named on the war
     ["zero:latest", null],
     ["pinned:latest", 4096],
   ]);
-  expect(log).toMatch(/zero:latest: Modelfile num_ctx 0 is not a window/u);
+  expect(log).toContain(unpinnedWindowLine("zero:latest"));
+  // The control: the real pin is not named.
+  expect(log).not.toContain(unpinnedWindowLine("pinned:latest"));
 });
 
 test("a listed row with a blank id is skipped by position, and the models beside it still list", async () => {
@@ -195,5 +200,5 @@ test("a listed row with a blank id is skipped by position, and the models beside
     }),
   );
   expect(windowsOf(listing)).toEqual([["served/model", 8192]]);
-  expect(log).toMatch(/skipped 1 of 2 rows the schema cannot read — row 1: id: the id is blank/u);
+  expect(log).toContain(skippedRowsLine(ENDPOINT_LIST_LABEL, 1, 2, "row 1: id: the id is blank"));
 });

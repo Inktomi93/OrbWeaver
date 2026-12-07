@@ -65,7 +65,7 @@ test("a 400 refusal that names the missing query states a reranker", async () =>
   expect(failure).toMatchObject({ kind: "forbidden", message: expect.stringMatching(/\(llama-cpp, rerank\) cannot serve "chat"/u) });
 });
 
-test("a 501 on both routes states a generation model, which a chat turn resolves on", async () => {
+test("a 501 on both probe routes resolves a chat turn, and both probes ran", async () => {
   const requested: string[] = [];
   await resolveChat({ [RERANK_PATH]: { status: 501 }, [EMBEDDINGS_PATH]: { status: 501 } }, requested);
   expect(requested.map((url) => new URL(url).pathname)).toEqual(expect.arrayContaining([RERANK_PATH, EMBEDDINGS_PATH]));

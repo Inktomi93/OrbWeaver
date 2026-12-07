@@ -25,6 +25,7 @@ import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import { MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { unpinnedWindowLine } from "../backends/wire/list-copy.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import { NANOGPT_SAMPLER_SPANS } from "../capability/sources/curated/hosted-routers.ts";
@@ -36,7 +37,7 @@ import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
 import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
 import type { LimitField, UnknownModalities } from "./rows.ts";
-import { refusedLimits, reportRefusedLimits, reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { overWindowCaps, refusedLimits, reportRefusedLimits, reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
 
 // A window that is not a positive whole number states nothing: the row still lists, with its window assumed and the
 // refused value named on the warn line.
@@ -211,11 +212,19 @@ function hostedInput(
 
 /** A hosted list's rows the schema reads. A row it cannot read costs that row alone, and the skip is named on the warn
  *  line, as every list reader names one. */
-async function hostedRows<T>(args: EndpointFetchArgs, read: { readonly path: string; readonly label: string }, schema: z.ZodType<T>): Promise<T[]> {
+async function hostedRows<T>(
+  args: EndpointFetchArgs,
+  read: { readonly path: string; readonly label: string; readonly limits?: { readonly window: LimitField; readonly output: LimitField } },
+  schema: z.ZodType<T>,
+): Promise<T[]> {
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, read.path), headers: authHeaders(args.secret, args.headers), label: read.label });
   const raw = listEnvelopeOf(listSchema, listed, read.label).data;
   const { rows, skipped } = decodeRows(raw, schema);
   reportSkipped(args.warn, read.label, raw.length, skipped);
+  if (read.limits !== undefined) {
+    const { window, output } = read.limits;
+    reportRefusedLimits(args.warn, read.label, [...refusedLimits(raw, [window, output]), ...overWindowCaps(raw, window, output)]);
+  }
   return rows;
 }
 
@@ -285,7 +294,7 @@ const nanoGptRowSchema = z.looseObject({
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
-const NANOGPT_DETAILED_PATH = "/models?detailed=true";
+export const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
 
 /** The embedding list's fields this reader keeps (docs.nano-gpt.com Embedding Models): `dimensions` is the default
@@ -318,7 +327,11 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
  *  output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
  *  and never the chat list. */
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models" }, nanoGptRowSchema);
+  const rows = await hostedRows(
+    args,
+    { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models", limits: { window: ["context_length"], output: ["max_output_tokens"] } },
+    nanoGptRowSchema,
+  );
   reportUnknownModalities(
     args.warn,
     "NanoGPT models",
@@ -527,7 +540,11 @@ const EFFORT_PARAMETER = "reasoning_effort";
 const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly EffortLevel[];
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: MODELS_PATH, label: "LiteRouter models" }, literouterRowSchema);
+  const rows = await hostedRows(
+    args,
+    { path: MODELS_PATH, label: "LiteRouter models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
+    literouterRowSchema,
+  );
   reportUnknownModalities(
     args.warn,
     "LiteRouter models",
@@ -619,7 +636,11 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
 }
 
 async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: MODELS_PATH, label: "DeepSeek models" }, deepseekRowSchema);
+  const rows = await hostedRows(
+    args,
+    { path: MODELS_PATH, label: "DeepSeek models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
+    deepseekRowSchema,
+  );
   reportUnknownModalities(
     args.warn,
     "DeepSeek models",
@@ -953,7 +974,7 @@ function ollamaWindow(
   const pinText = show?.parameters === undefined ? undefined : NUM_CTX_RE.exec(show.parameters)?.[1];
   const pinned = pinText === undefined ? undefined : Number.parseInt(pinText, 10);
   if (pinned === 0) {
-    args.warn?.(`${model}: Modelfile num_ctx 0 is not a window; read as unpinned`);
+    args.warn?.(unpinnedWindowLine(model));
   }
   const window =
     pinned === undefined || pinned === 0

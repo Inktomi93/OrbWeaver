@@ -542,10 +542,8 @@ function lastReceipt(lines: readonly string[], event: string): JsonObject {
   return jsonObjectSchema.parse(JSON.parse(last));
 }
 
-// The `provider.cache` receipt used to be gated on `dialect === "openrouter"` while the PLACER is gated on
-// the resolved plan — so exactly the rows the curator spells `prompt_cache_breakpoint` themselves (the
-// curated openai rows) placed real breakpoints, had the span count them, and emitted no log line. The
-// gate is now the placement; this is the pin that keeps it there.
+// The `provider.cache` receipt follows the placement, which is gated on the resolved plan, not on the dialect: a row
+// whose curated spelling is `prompt_cache_breakpoint` places real breakpoints and so emits the line.
 test("the provider.cache receipt fires on placement, not dialect: a plain openai-compatible row that spells the breakpoint format gets the line", async () => {
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },

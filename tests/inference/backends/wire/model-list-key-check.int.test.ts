@@ -29,6 +29,9 @@ const CASES: readonly {
   readonly body: unknown;
   readonly health: CredentialHealth["status"];
 }[] = [
+  // The controls: a list that answers 200 leaves the key standing, so a probe that fails every keyed row cannot pass.
+  { providerId: "anthropic", answer: "its model list", status: HTTP_STATUS.ok, body: { data: [], ["has_more"]: false }, health: "ok" },
+  { providerId: "google", answer: "its model list", status: HTTP_STATUS.ok, body: { models: [] }, health: "ok" },
   {
     providerId: "anthropic",
     answer: "a 401",

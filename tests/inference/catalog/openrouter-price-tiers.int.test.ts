@@ -6,6 +6,7 @@ import type { TokenPricing } from "@orb/contracts/inference";
 import { ratesFor } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { namedItems, unreadPriceOverridesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -230,4 +231,48 @@ test("a row's one-hour cache-write and reasoning rates are read, base and step, 
     inputPerMTok: expect.closeTo(1, 9),
     outputPerMTok: expect.closeTo(2, 9),
   });
+});
+
+const PRICED = { prompt: "0.000002", completion: "0.000004" };
+
+function pricedRow(id: string, overrides: readonly Record<string, unknown>[]): Record<string, unknown> {
+  return { id, architecture: CHAT_ROW.architecture, pricing: { ...PRICED, overrides } };
+}
+
+test("an override that is neither a prompt-length step nor a time window reads without it, and the warn line names its row and how many", async () => {
+  const warnings: string[] = [];
+  const rows = [
+    // Names both a threshold and a clock: neither reading owns it.
+    pricedRow("vendor/both", [{ ["min_prompt_tokens"]: 1000, ["utc_start"]: 100, prompt: "0.000003" }]),
+    // A threshold that is no positive whole number, and a clock that is no time of day: one unread each.
+    pricedRow("vendor/bad-bounds", [
+      { ["min_prompt_tokens"]: 0, prompt: "0.000003" },
+      { ["min_prompt_tokens"]: 1.5, prompt: "0.000003" },
+      { ["utc_start"]: 2500, ["utc_end"]: 100, prompt: "0.000003" },
+    ]),
+    // An override that states half a price, on a row whose own prompt rate is unstated too: no whole price to step to.
+    {
+      id: "vendor/half-price",
+      architecture: CHAT_ROW.architecture,
+      pricing: { completion: "0.000004", overrides: [{ ["min_prompt_tokens"]: 1000, completion: "0.000008" }] },
+    },
+    // The control: one readable step and one readable window leave nothing to report.
+    pricedRow("vendor/readable", [
+      { ["min_prompt_tokens"]: 1000, prompt: "0.000003" },
+      { ["utc_start"]: 100, ["utc_end"]: 200, prompt: "0.000003" },
+    ]),
+  ];
+  const catalog = await fetchOpenRouterCatalog({
+    fetch: host(rows),
+    baseUrl: BASE_URL,
+    signal: new AbortController().signal,
+    warn: (message) => warnings.push(message),
+  });
+  if (!("complete" in catalog)) {
+    throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
+  }
+  expect(warnings).toEqual([unreadPriceOverridesLine("OpenRouter models", 3, namedItems(["vendor/both: 1", "vendor/bad-bounds: 3", "vendor/half-price: 1"]))]);
+  expect(present(catalog.complete.find((entry) => entry.id === "vendor/readable")?.pricing).tiers).toHaveLength(1);
+  // The unread overrides leave the base price as the row's price.
+  expect(present(catalog.complete.find((entry) => entry.id === "vendor/both")?.pricing)).toMatchObject({ inputPerMTok: expect.closeTo(2, 9) });
 });

@@ -60,8 +60,13 @@ export interface ResolverContext {
   readonly warmAgentSdk: (identity: SpawnIdentity, signal: AbortSignal) => Promise<void>;
   /** The per-URL answer of a detecting row's server probe, stored under `endpointDetectKey` in `catalog/keys.ts`. */
   readonly detectedServer: (baseUrl: string) => Mirror<DetectedServer>;
-  /** Warm the detect answer; `false` when the server could not be reached to ask. */
-  readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null, signal: AbortSignal) => Promise<boolean>;
+  /** Warm the detect answer of the row's detection URL (`detectionUrl`); `false` when the server could not be reached to ask. */
+  readonly warmDetect: (
+    connection: UserConnection,
+    provider: ProviderDef,
+    detect: { readonly baseUrl: string; readonly secret: string | null },
+    signal: AbortSignal,
+  ) => Promise<boolean>;
   /** Record that this row reads these mirrors and no others now, so a new answer in any of them tells the row's owner,
    *  whichever read brought it. */
   readonly readsFacts: (connection: Pick<UserConnection, "id" | "ownerId">, mirrors: readonly Pick<Mirror<unknown>, "key">[]) => void;
