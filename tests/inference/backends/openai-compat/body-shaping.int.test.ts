@@ -24,6 +24,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
+import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -125,7 +126,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
   expect(openRouter.body).toEqual({
     model: "anthropic/claude-opus-4-5",
     messages: [
-      { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: { type: "ephemeral", ttl: "1h" } }] },
+      { role: "system", content: [{ type: "text", text: SYSTEM_TEXT, ["cache_control"]: { type: "ephemeral", ttl: "5m" } }] },
       { role: "user", content: USER_TEXT },
     ],
     reasoning: { effort: "high" },
@@ -179,6 +180,17 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
   expect(sent.body["provider"]).toEqual({ order: ["Anthropic"], zdr: true });
   // A stored preset's deprecated `web` plugin and a plugin id the app has never seen both ride as written.
   expect(sent.body["plugins"]).toEqual(ROUTER_PLUGINS);
+});
+
+test("on a route that pins its cache upstream, the user's own provider block replaces the pin whole", async () => {
+  const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5" };
+  // The control: with no provider block of the user's, the route sends its pin.
+  const control = await send(pinned);
+  expect(control.body["provider"]).toEqual({ order: [OPENROUTER_ANTHROPIC_UPSTREAM], ["allow_fallbacks"]: false });
+
+  const own = { order: ["Google"], zdr: true };
+  const sent = await send({ ...pinned, extras: { provider: own } });
+  expect(sent.body["provider"]).toEqual(own);
 });
 
 test("a prototype-pollution key in the connection's body never lands on the wire, at any depth", async () => {

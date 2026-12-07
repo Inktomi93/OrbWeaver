@@ -8,7 +8,7 @@
 // our own TypeScript property name, which no server's documentation contains, so it is written in plain words and the
 // wire's string stays in the VALUE (`reasoning fields` → `reasoning, reasoning_content`).
 
-import type { EndpointFeatures, SamplerEnvelope } from "@orb/contracts/inference";
+import type { EndpointFeatures, ProviderItemReplay, ReasoningItemReplay, SamplerEnvelope } from "@orb/contracts/inference";
 import {
   BANNED_STRINGS_SPELLINGS,
   CATALOG_READERS,
@@ -81,6 +81,26 @@ export const BANNED_PHRASES_FORM_NAME = "banned phrases form";
 // The features a paid row never sends, which is what the own-server heading promises of the rows under it.
 const OWN_SERVER_FIELDS: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
 
+/** How each answer of the two replay rows reads: what goes back to the vendor with the next request. */
+export const REASONING_ITEM_REPLAY_LABELS: Readonly<Record<ReasoningItemReplay, string>> = {
+  none: "none sent back",
+  "encrypted-content": "sent back encrypted",
+};
+export const PROVIDER_ITEM_REPLAY_LABELS: Readonly<Record<ProviderItemReplay, string>> = {
+  none: "none sent back",
+  verbatim: "sent back as the vendor returned them",
+};
+/** What an unset replay row means: the route's protocol decides what goes back. */
+export const REPLAY_UNSET = "not set: the protocol's default";
+
+/** An enum leaf's value in its plain words, or as stored when it is not a member. */
+function labelOf<const O extends string>(options: readonly O[], labels: Readonly<Record<O, string>>): (value: unknown) => string {
+  return (value): string => {
+    const member = options.find((option) => option === value);
+    return member === undefined ? String(value) : labels[member];
+  };
+}
+
 /** The heading a quirk's row reads under: the own-server group holds exactly the features a metered row drops. */
 export function quirkGroupOf(keys: KeyChain<EndpointFeatures>): FactGroup | undefined {
   return OWN_SERVER_FIELDS.has(keys[0]) ? "own-server" : undefined;
@@ -126,6 +146,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   strictJson: [{ keys: ["strictJson"], name: "strict JSON", edit: { kind: "enum", options: STRICT_JSON_MODES }, unset: NOT_SET }],
   effort: [{ keys: ["effort"], name: "effort field", edit: { kind: "enum", options: EFFORT_SPELLINGS }, unset: NOT_SET }],
   effortMaxLiteral: [{ keys: ["effortMaxLiteral"], name: "effort max rides the wire as-is", edit: { kind: "boolean" }, unset: NOT_SET }],
+  serviceTierStandard: [{ keys: ["serviceTierStandard"], name: "standard service tier", edit: { kind: "text" }, unset: "not set: no tier is priced apart" }],
   outputCapField: [{ keys: ["outputCapField"], name: "output cap field", edit: { kind: "enum", options: OUTPUT_CAP_FIELDS }, unset: NOT_SET }],
   reasoningKeys: [{ keys: ["reasoningKeys"], name: "reasoning fields", edit: { kind: "list" }, unset: NOT_SET }],
   images: [{ keys: ["images"], name: "image generation arm", edit: { kind: "enum", options: IMAGE_ARMS }, unset: "not set: no image generation" }],
@@ -219,6 +240,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       name: "embedding slow-server floor",
       edit: numberEdit(EMBED_BATCH_FIELDS.floorTokensPerSec),
       format: (value): string => `${String(value)} tokens/second`,
+      unset: NOT_SET,
     },
   ],
   requestTimeoutMs: [
@@ -322,10 +344,22 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   structuredCarrier: [{ keys: ["structuredCarrier"], name: "native schema carrier", edit: { kind: "enum", options: STRUCTURED_CARRIERS }, unset: NOT_SET }],
   toolCarriage: [{ keys: ["toolCarriage"], name: "how tools ride", edit: { kind: "enum", options: TOOL_CARRIAGES }, unset: NOT_SET }],
   reasoningItemReplay: [
-    { keys: ["reasoningItemReplay"], name: "reasoning items sent back", edit: { kind: "enum", options: REASONING_ITEM_REPLAYS }, unset: NOT_SET },
+    {
+      keys: ["reasoningItemReplay"],
+      name: "reasoning items sent back",
+      edit: labelledEnum(REASONING_ITEM_REPLAYS, REASONING_ITEM_REPLAY_LABELS),
+      format: labelOf(REASONING_ITEM_REPLAYS, REASONING_ITEM_REPLAY_LABELS),
+      unset: REPLAY_UNSET,
+    },
   ],
   providerItemReplay: [
-    { keys: ["providerItemReplay"], name: "provider tool results sent back", edit: { kind: "enum", options: PROVIDER_ITEM_REPLAYS }, unset: NOT_SET },
+    {
+      keys: ["providerItemReplay"],
+      name: "provider tool results sent back",
+      edit: labelledEnum(PROVIDER_ITEM_REPLAYS, PROVIDER_ITEM_REPLAY_LABELS),
+      format: labelOf(PROVIDER_ITEM_REPLAYS, PROVIDER_ITEM_REPLAY_LABELS),
+      unset: REPLAY_UNSET,
+    },
   ],
   thinkingBudgetAddsToCap: [{ keys: ["thinkingBudgetAddsToCap"], name: "thinking budget adds to the output cap", edit: { kind: "boolean" }, unset: NOT_SET }],
   outputCapRequired: [{ keys: ["outputCapRequired"], name: "output cap required", edit: { kind: "boolean" }, unset: NOT_SET }],

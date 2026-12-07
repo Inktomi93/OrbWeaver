@@ -340,6 +340,7 @@ export {
 } from "./prompt-macros.ts";
 export {
   CHAT_API_LABELS,
+  declaredRouteLabel,
   PROVIDER_AUTH_LABELS,
   PROVIDER_CATALOG_LABELS,
   PROVIDER_DIALECT_LABELS,

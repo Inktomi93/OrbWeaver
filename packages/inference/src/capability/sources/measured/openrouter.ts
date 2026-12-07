@@ -1,14 +1,13 @@
 // DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: OPENROUTER_PROVIDER_ID` on the
 // `openai-compat` wire and the `chat-completions` api, any model family). Every row names that route, so another
-// OpenRouter route never inherits a measurement taken on this one. WHY a tier
-// above the advertisement exists at all: OpenRouter's `GET /models` `supported_parameters`
-// is per-model but its upstream normalisation is per-provider, and the two disagree — the list ADVERTISES
-// `temperature` for `anthropic/claude-opus-5` and `claude-opus-4.8` while the body OR
-// builds upstream carries no `temperature`/`top_p` and nothing warns. A measured `sampling: {}` is the stated set
-// (the fold REPLACES `sampling`, `capability/synthesize.ts`), so the knobs stop rendering and the funnel drops a
-// preset value with `sampling_knob_dropped` instead of the record claiming it applied. The other SDK-table ids
-// (fable-5 / fable-5.1 / sonnet-5 / opus-4.7) are advertised WITHOUT temperature already, so they need no row.
-// Script: `rec-probe.mjs` (session scratch, `debug.echo_upstream_body` under `includeRawChunks`), maxOutputTokens 60.
+// OpenRouter route never inherits a measurement taken on this one. WHY a tier above the advertisement exists at all:
+// OpenRouter's `GET /models` `supported_parameters` is per-model but its upstream normalisation is per-provider, and
+// the two have disagreed: the list once advertised `temperature` for `anthropic/claude-opus-5` and `claude-opus-4.8`
+// while the body OR builds upstream carried no `temperature`/`top_p` and nothing warned. The live list (2026-12-06)
+// states no sampler for any Claude id from 4.7 on; the measured `sampling: {}` rows keep the stated set if a list row
+// advertises one again (the fold REPLACES `sampling`, `capability/synthesize.ts`), so a preset value drops with
+// `sampling_knob_dropped` instead of the record claiming it applied.
+// Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
@@ -55,7 +54,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^anthropic/claude-(opus-5|fable-5|sonnet-5|opus-4[-.][78])",
+      model: "^anthropic/claude-(opus-5|fable-5|sonnet-5|opus-4[-.][78]|haiku-5[-.]5)",
     },
     generation: {
       reasoning: {
@@ -64,8 +63,8 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       tier: "measured",
-      dated: "2026-09-23",
-      cite: 'wire-fixes-or-echo.mjs, reasoning.effort "high" + debug.echo_upstream_body, upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" on every id: opus-5 gen-1790141847-svcaPqDtmlhF34sxweVp, opus-5.5 gen-1790141848-AAT0DrIn490dia4WrPeZ, fable-5 gen-1790141850-miDQ7EvBTSfb094Vfizh, fable-5.1 gen-1790141854-B8vCTCWKmFmNVeTy79fm, sonnet-5 gen-1790141857-ck66LEE8k2VXqYoS3f6i, opus-4.8 gen-1790141839-NIM1Oo4iEXg70CSFDnfh, opus-4.7 gen-1790141840-K2jBVGtiQQxYNsqWgpf7',
+      dated: "2026-12-06",
+      cite: 'wire-fixes-or-echo.mjs, reasoning.effort "high" + debug.echo_upstream_body, upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" on every id: opus-5 gen-1790141847-svcaPqDtmlhF34sxweVp, opus-5.5 gen-1790141848-AAT0DrIn490dia4WrPeZ, fable-5 gen-1790141850-miDQ7EvBTSfb094Vfizh, fable-5.1 gen-1790141854-B8vCTCWKmFmNVeTy79fm, sonnet-5 gen-1790141857-ck66LEE8k2VXqYoS3f6i, opus-4.8 gen-1790141839-NIM1Oo4iEXg70CSFDnfh, opus-4.7 gen-1790141840-K2jBVGtiQQxYNsqWgpf7; haiku-5.5 gen-1796596309-354wD6G9GvZKoXGbeYSf (2026-12-06). Mythos 5, 5.1 and 5.2 answered 404 on 2026-12-06 (every endpoint BYOK-only or tier-gated for the probe key), so they stay at the advertised spelling',
     },
   },
   // OpenRouter's chat body has no spelling for Sonnet 5.5's `between_tools`, and it refuses every off it does have,
@@ -86,6 +85,30 @@ export const measuredOpenRouterRows = [
       tier: "measured",
       dated: "2026-10-03",
       cite: 'OR-14 (scripts/probes/openrouter/or14-sonnet-5-5-thinking-off.ts, RESULTS.md), Anthropic pinned: reasoning {effort:"none"} and {enabled:false} both -> 400 "Reasoning is mandatory for this endpoint and cannot be disabled"; control reasoning.effort "high" -> 200 with upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" (gen-1790992425-FFU2VVqASPD1EKOpi6RQ); tool_choice "required" -> upstream 400 "tool_choice: type tool and any are not supported for this model" (req_011CfeUBBXSm15nSnRHEqM1Y); the catalog agrees (GET /api/v1/models 2026-10-03: reasoning.mandatory true). OpenRouter\'s Messages endpoint (/api/v1/messages) does take thinking between_tools (gen-1790993688-wJirlq1BbjQ0C7PB0zwh), but this route is chat completions',
+    },
+  },
+  // The list states `required: false` and `function: false` for Haiku 5.5 on every upstream, but the Anthropic upstream
+  // this route pins serves both forced choices.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^anthropic/claude-haiku-5[-.]5(?![0-9])",
+    },
+    generation: {
+      // A tools cell must state `parallel`; this one restates the list's `false` (no `parallel_tool_calls` listed), the
+      // value every sibling Claude id on this route reads, because the probe measured only the two choices.
+      tools: {
+        parallel: false,
+        requiredChoice: true,
+        namedChoice: true,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: 'docs/law/model-matrix-anthropic.md, Probe capture: OpenRouter chat completions pinned to the Anthropic upstream, fallbacks off, anthropic/claude-haiku-5.5 tool_choice "required" -> 200 with one tool call (gen-1796595535-04IhwT7eKDXuUF5MTWlT) and a named function -> 200 with one tool call (gen-1796595536-97s5BXfp5mYOh4HYE4AK); direct claude-haiku-5-5 any and tool -> 200 tool_use (req_011ChmFFpDPFwBng7jzfDAGY, req_011ChmFFsW5M9VcjZWNxM6Fb)',
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

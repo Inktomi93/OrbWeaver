@@ -10,6 +10,9 @@ import type { ServerDiagnostics } from "./wires.ts";
 // A shipped row states the protocol its server is probed by, never leaving it to the wires its routes speak.
 type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diagnostics: ServerDiagnostics } };
 
+/** The service tier an OpenAI reply reports when the standard price applies. */
+const OPENAI_STANDARD_TIER = "default";
+
 export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "google",
@@ -83,7 +86,13 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openrouter",
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { effort: "reasoning_effort", upstreamRouting: "openrouter-provider" },
+        features: {
+          effort: "reasoning_effort",
+          upstreamRouting: "openrouter-provider",
+          // The OpenAPI `responses` request takes `top_k` and both penalties beside `temperature` and `top_p`, and a live
+          // call answered 200 and echoed both penalties (docs/law/openrouter-api-surface.md).
+          samplerCarriage: "options-with-body-penalties",
+        },
       },
       {
         // https://openrouter.ai/docs/api-reference/messages: `POST /api/v1/messages`, so the wire's `/v1/messages` dials
@@ -106,11 +115,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
-    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use: a tool's `input_examples` slot.
-    features: { diagnostics: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
+    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools: a tool's `input_examples` slot.
+    features: { diagnostics: "anthropic", catalogReader: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
     catalog: "url",
     metered: true,
-    docsUrl: "https://docs.anthropic.com",
+    docsUrl: "https://platform.claude.com/docs/en/home",
   },
   {
     id: "claude-sub",
@@ -122,7 +131,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: false,
-    docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
+    docsUrl: "https://code.claude.com/docs/en/overview",
   },
   {
     // The same bundled runtime, authorized by an Anthropic API key instead of the subscription token, and billed per
@@ -135,17 +144,22 @@ export const BUILTIN_PROVIDER_ROWS = [
     features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: true,
-    docsUrl: "https://docs.anthropic.com/en/docs/claude-code/sdk",
+    docsUrl: "https://code.claude.com/docs/en/agent-sdk/overview",
   },
   {
     id: "openai",
     label: "OpenAI",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
-    features: { diagnostics: "openai" },
+    // All inputs of one embeddings request together are at most 300,000 tokens; past that the whole request answers
+    // 400 `max_tokens_per_request` (docs/law/openai-api-surface.md, Embeddings).
+    features: { diagnostics: "openai", embedBatch: { maxTokens: 300_000 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
+    // Each route states `serviceTierStandard`: the curated prices are the standard tier's, which a reply reports as
+    // `default` (docs/law/openai-api-surface.md, Service tiers), so a turn on flex or priority warns that its cost is
+    // recorded at that rate.
     // Two routes on one server and one key. Chat is what most frontends use; `/responses` is where the 6.x models
     // put tool calling (the chat cells strike it for them), so a task that needs tools has a route to reach instead
     // of reading as "this model cannot call tools".
@@ -162,6 +176,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           images: "images-api",
           strictJson: "declared-only",
           structuredMode: "strict-compatible",
+          serviceTierStandard: OPENAI_STANDARD_TIER,
         },
       },
       {
@@ -174,7 +189,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         // reasoning item comes back encrypted on request and rides a later stateless input
         // (https://developers.openai.com/api/docs/guides/reasoning: reasoning items "include an encrypted_content property
         // … that you can pass to future calls").
-        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content" },
+        // `reasoning.effort` takes `max` here on the models that list it; Chat lists `xhigh` as its top and refuses
+        // `max` (docs/law/model-matrix-openai-2.md probes resp-effort-max-gpt-6-luna and chat-effort-max-gpt-6-luna).
+        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content", effortMaxLiteral: true, serviceTierStandard: OPENAI_STANDARD_TIER },
       },
     ],
   },
@@ -189,15 +206,16 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.nano-gpt.com/api/v1",
     apis: ["chat-completions"],
     // Embedding and rerank models sit in their own lists beside the models list, which the reader reads as their kinds.
-    // The embeddings route takes text only for us: its image items are a per-model input shape the docs do not
-    // give as a wire form, so `imageEmbed` stays off.
-    serves: ["chat", "summarize", "structured", "embed", "rerank", "buddy"],
+    serves: ["chat", "summarize", "structured", "embed", "imageEmbed", "rerank", "buddy"],
     features: {
       diagnostics: "openai",
       effort: "reasoning_effort",
       modelInfoApi: "nanogpt",
       // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
       rerankPath: "/rerank",
+      // The embeddings route takes image items in `input`, in a form that differs by model; the docs give none, so
+      // only a model whose curated row states its `imageItem` embeds an image (`docs/law/nanogpt-api-surface.md`).
+      imageEmbedApi: "embedding-items",
       // The chat-completion page spells the Mirostat switch `mirostat_mode`.
       samplerKeys: { mirostatMode: "mirostat_mode" },
       // The models list answers without a key, so the key check reads the personalized list, which answers 200 to

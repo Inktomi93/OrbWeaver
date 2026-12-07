@@ -26,6 +26,7 @@ import { PromptCacheAutosaveForm } from "../hooks/use-prompt-cache-form.ts";
 import {
   PROMPT_CACHE_DEPTH_NAME,
   PROMPT_CACHE_IMPLICIT_GLOSS,
+  PROMPT_CACHE_PAY_AS_YOU_GO_NOTE,
   PROMPT_CACHE_PREFIX_REQUEST_LEAD,
   PROMPT_CACHE_REPLAY_LEAD,
   PROMPT_CACHE_RETENTION_FIELD_LABEL,
@@ -40,6 +41,8 @@ import {
   promptCacheDepthOf,
   promptCacheRetentionOf,
   promptCacheTtlOf,
+  retentionLabel,
+  routeRetentionOptions,
 } from "../lib/prompt-cache-model.ts";
 
 export interface ConnectionPromptCacheProps {
@@ -142,6 +145,11 @@ function PrefixControls(props: ControlProps): ReactElement {
                 )}
               </form.Field>
             </SettingLine>
+            {generation?.turns?.cacheMarkersBillPayAsYouGo === true ? (
+              <Text cap="prose" data-slot="prompt-cache-billing-note" prose={true} role="note" tone="warning" voice="gloss">
+                {PROMPT_CACHE_PAY_AS_YOU_GO_NOTE}
+              </Text>
+            ) : null}
             {generation?.turns?.requestAutomaticPromptCache === true ? (
               <SettingLine
                 label={PROMPT_CACHE_AUTOMATIC_SETTING}
@@ -236,6 +244,17 @@ const RETAINS_BY_MARKER: Readonly<Record<PromptCacheFormat, boolean>> = {
   "openai-breakpoint": false,
 };
 
+// The gloss under the lifetime choice. A route that states its own lifetimes takes the choice whether or not markers are
+// on: its retention is request-wide, so it applies to the provider's implicit cache too.
+function retentionGloss(off: boolean, routeLifetimes: boolean): string {
+  if (routeLifetimes) {
+    return "Choose how long this route keeps the prompt prefix. The longer one costs more per cache write.";
+  }
+  return off
+    ? "Turn the prefix request on to choose this."
+    : "Choose the requested marker retention. Cache-write charges and retention refresh depend on the provider and model.";
+}
+
 function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy, off }: ControlProps & { readonly off: boolean }): ReactElement {
   const ttlLabelId = useId();
   if (fixedTtl !== undefined) {
@@ -250,13 +269,14 @@ function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy
     );
   }
   const format = generation?.turns?.promptCacheFormat;
-  if (format !== undefined && !RETAINS_BY_MARKER[format]) {
+  const routeOptions = routeRetentionOptions(generation?.turns);
+  if (format !== undefined && !RETAINS_BY_MARKER[format] && routeOptions === undefined) {
     const minimum = policy.implicit.minimumRetentionSeconds;
     return (
       <Text cap="prose" prose={true} voice="gloss">
         {minimum === null
           ? "This route uses request-wide prefix retention options; marker TTL choices do not apply."
-          : `This model requests at least ${minimum / 60} minutes of prefix retention after the latest write or reuse; the provider may retain it longer. Marker TTL choices do not apply.`}
+          : `This model requests at least ${retentionLabel(minimum)} of prefix retention after the latest write or reuse; the provider may retain it longer. Marker TTL choices do not apply.`}
       </Text>
     );
   }
@@ -266,15 +286,13 @@ function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy
         Keep the cache for
       </Text>
       <Text cap="prose" prose={true} voice="gloss">
-        {off
-          ? "Turn the prefix request on to choose this."
-          : "Choose the requested marker retention. Cache-write charges and retention refresh depend on the provider and model."}
+        {retentionGloss(off, routeOptions !== undefined)}
       </Text>
       <form.Field name="ttl">
         {(field): ReactElement => (
           <RadioGroup
             aria-labelledby={ttlLabelId}
-            disabled={busy || off}
+            disabled={busy || (off && routeOptions === undefined)}
             value={field.state.value}
             onValueChange={(value): void => {
               const ttl = promptCacheTtlOf(value);
@@ -283,7 +301,7 @@ function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy
               }
             }}
           >
-            {PROMPT_CACHE_TTL_OPTIONS.map((option) => (
+            {(routeOptions ?? PROMPT_CACHE_TTL_OPTIONS).map((option) => (
               <RadioGroupItem key={option.value} value={option.value}>
                 {option.label}
               </RadioGroupItem>

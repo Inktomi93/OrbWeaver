@@ -3,13 +3,15 @@
 import type { EmbeddingTask, GenerationReceipt, VectorScope } from "@orb/contracts/embeddings";
 import type { UserConnection } from "@orb/contracts/inference";
 import { embedDimsOf, embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import type { Db } from "@orb/db";
 import { embedGenerations, embedGenerationTargets } from "@orb/db";
 import type { VectorWidthMismatch } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq } from "drizzle-orm";
-import { connectionFingerprint, generationIdOf, vectorSpaceFingerprint } from "#primitives/embedding-generation";
+import type { StoredGeneration } from "#primitives/embedding-generation";
+import { connectionFingerprint, generationIdOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { EmbeddingConnectionSnapshot, EmbeddingsContext, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
 import { embedFailure } from "../substrate/embed-failure.ts";
@@ -115,17 +117,57 @@ function candidateOf(ownerId: UserId, task: EmbeddingTask, via: EmbeddingTask, c
   return { id: generationIdOf({ ownerId, task, via, connection, space }), space, dims };
 }
 
-async function readTarget(
-  ctx: Pick<TargetResolveCtx, "db">,
-  ownerId: UserId,
-  task: EmbeddingTask,
-): Promise<{ readonly generationId: EmbedGenerationId; readonly epoch: number } | undefined> {
+interface StoredTarget {
+  readonly generationId: EmbedGenerationId;
+  readonly epoch: number;
+  readonly generation: StoredGeneration;
+}
+
+async function readTarget(ctx: Pick<TargetResolveCtx, "db">, ownerId: UserId, task: EmbeddingTask): Promise<StoredTarget | undefined> {
   const rows = await ctx.db
-    .select({ generationId: embedGenerationTargets.generationId, epoch: embedGenerationTargets.epoch })
+    .select({
+      generationId: embedGenerationTargets.generationId,
+      epoch: embedGenerationTargets.epoch,
+      connectionId: embedGenerations.connectionId,
+      via: embedGenerations.via,
+      space: embedGenerations.space,
+      fingerprint: embedGenerations.fingerprint,
+    })
     .from(embedGenerationTargets)
+    .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
     .where(and(eq(embedGenerationTargets.ownerId, ownerId), eq(embedGenerationTargets.task, task)))
     .limit(1);
-  return rows[0];
+  const row = rows[0];
+  return row === undefined ? undefined : { generationId: row.generationId, epoch: row.epoch, generation: row };
+}
+
+/** Rewrite a generation stored before the identity narrowed to the narrowed fingerprint of the same configuration,
+ *  so a later feature change that defines no space cannot strand it (`storedGenerationServes`). */
+export async function adoptNarrowedFingerprint(db: Db, id: EmbedGenerationId, fingerprint: string): Promise<void> {
+  await db.update(embedGenerations).set({ fingerprint }).where(eq(embedGenerations.id, id));
+}
+
+/** The generation `connection` writes into: the stored target's own when it is the same encoder, a new one otherwise.
+ *  A target stored before the identity narrowed keeps its id and has its fingerprint rewritten when `adopt` holds. */
+async function generationFor(
+  ctx: Pick<TargetResolveCtx, "db">,
+  args: {
+    readonly prior: StoredTarget | undefined;
+    readonly candidate: Candidate;
+    readonly connection: EmbeddingConnectionSnapshot;
+    readonly via: EmbeddingTask;
+    readonly adopt: boolean;
+  },
+): Promise<EmbedGenerationId> {
+  const { prior, candidate, connection, via } = args;
+  const served = prior === undefined ? null : storedGenerationServes(prior.generation, { connection, via, space: candidate.space });
+  if (prior === undefined || served === null) {
+    return candidate.id;
+  }
+  if (served === "whole-features" && args.adopt) {
+    await adoptNarrowedFingerprint(ctx.db, prior.generationId, vectorSpaceFingerprint(connection, via));
+  }
+  return prior.generationId;
 }
 
 /** THE move rule: a stored target that names another generation moves. No target yet is a creation, which purges
@@ -162,7 +204,9 @@ export async function pendingTargetMove(
       ? await ctx.resolveEmbeddingConnection(ownerId, via, { signal })
       : await ctx.resolveEmbeddingConnection(ownerId, via, { signal, connectionId: previewConnection.id, previewConnection });
   const candidate = candidateOf(ownerId, task, via, connection);
-  return { id: candidate.id, moves: movesTarget(await readTarget(ctx, ownerId, task), candidate.id), connection, dims: candidate.dims };
+  const prior = await readTarget(ctx, ownerId, task);
+  const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: false });
+  return { id, moves: movesTarget(prior, id), connection, dims: candidate.dims };
 }
 
 interface ResolveAttempt {
@@ -182,15 +226,17 @@ async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: UserId, 
   const signal = new AbortController().signal;
   const first = await ctx.resolveEmbeddingConnection(ownerId, via, { signal });
   const current = await ctx.resolveEmbeddingConnection(ownerId, via, { signal });
-  return first.connectionId === current.connectionId && connectionFingerprint(first) === connectionFingerprint(current) ? first : current;
+  return first.connectionId === current.connectionId && connectionFingerprint(first, via) === connectionFingerprint(current, via) ? first : current;
 }
 
 async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven, attempt }: ResolveAttempt): Promise<PinnedGeneration> {
   const prior = await readTarget(ctx, ownerId, task);
   const connection = await resolveCurrentConnection(ctx, ownerId, via);
-  const { id, space, dims } = candidateOf(ownerId, task, via, connection);
+  const candidate = candidateOf(ownerId, task, via, connection);
+  const { space, dims } = candidate;
+  const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: true });
   const moves = movesTarget(prior, id);
-  const fingerprint = vectorSpaceFingerprint(connection);
+  const fingerprint = vectorSpaceFingerprint(connection, via);
   await ctx.db
     .insert(embedGenerations)
     .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space })

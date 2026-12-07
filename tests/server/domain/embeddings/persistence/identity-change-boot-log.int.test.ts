@@ -1,7 +1,7 @@
 // Boot's stale-space catch-up names the one-time re-index a changed generation identity causes, with the number of
-// spaces it re-derived, and a boot after the rebuild finished says nothing. A stored id minted under the previous hash
-// is a stored id the current identity no longer mints for the same binding; the case plants one by pointing an owner's
-// stored target at a copy of its generation row under another id.
+// spaces it re-derived, and a boot after the rebuild finished says nothing. A generation the current identity no longer
+// accepts for the same binding carries a fingerprint neither the current nor the pre-narrowing identity mints; the case
+// plants one by pointing an owner's stored target at a copy of its generation row under another id and fingerprint.
 // @subject packages/server/src/domain/embeddings/verbs/embedding-reindex-triggers.ts
 // @subject packages/server/src/domain/embeddings/verbs/stale-generation-owners.ts
 
@@ -54,7 +54,7 @@ async function indexOwner(root: ServerTestHarness, ownerId: UserId): Promise<voi
   await root.settleBackground();
 }
 
-/** Store the owner's embed target under an id the current identity does not mint, as an id from the previous hash is. */
+/** Store the owner's embed target under a generation the current identity does not accept. */
 async function mintUnderPreviousHash(root: ServerTestHarness, ownerId: UserId): Promise<void> {
   const target = await root.db
     .select()
@@ -69,7 +69,7 @@ async function mintUnderPreviousHash(root: ServerTestHarness, ownerId: UserId): 
     throw new Error("the stored target names no generation row");
   }
   const previous: EmbedGenerationId = brandedId("EmbedGenerationId").parse(`previous-hash-${ownerId}`);
-  await root.db.insert(embedGenerations).values({ ...current, id: previous });
+  await root.db.insert(embedGenerations).values({ ...current, id: previous, fingerprint: `previous-hash-${ownerId}` });
   await root.db.update(embedGenerationTargets).set({ generationId: previous }).where(eq(embedGenerationTargets.ownerId, ownerId));
   await root.db.update(embedSpaceState).set({ activeGenerationId: previous }).where(eq(embedSpaceState.activeGenerationId, current.id));
 }

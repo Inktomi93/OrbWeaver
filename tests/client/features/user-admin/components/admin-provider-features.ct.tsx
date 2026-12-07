@@ -1,9 +1,11 @@
 // The admin provider dialog edits a row's server quirks and its route's protocol quirks through the schema's own fields: a quirk set in the dialog is
 // stored by the admin update verb and seeds the dialog again, and a declared path that names a host is refused on its own
-// field before the row changes. The model-info API is offered by the plain name of the server that answers it.
+// field before the row changes. The model-info API is offered by the plain name of the server that answers it. In a row
+// with several routes each route sits inside its own visible boundary under a plain-words legend, and every control in it
+// names its route.
 // @subject packages/client/src/features/user-admin/components/admin-provider-dialog.tsx
 
-import type { ModelInfoApi } from "@orb/contracts/inference";
+import type { ModelInfoApi, ProviderDefInput } from "@orb/contracts/inference";
 import { PREFILL_MODES } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -13,12 +15,17 @@ import type { Locator, Page } from "@playwright/test";
 import { FEATURE_LEAVES } from "#client/features/user-admin/lib/admin-provider-features.ts";
 import {
   ADMIN_EDIT_PROVIDER_NAME,
+  ADMIN_PROVIDER_APIS_NAME,
+  ADMIN_PROVIDER_DOCS_URL_NAME,
   ADMIN_PROVIDER_QUIRKS_NAME,
   ADMIN_PROVIDER_ROUTE_QUIRKS_NAME,
+  ADMIN_PROVIDER_WIRE_NAME,
   adminProviderActionsName,
+  adminProviderRouteControlName,
+  adminProviderRouteLegend,
   adminProviderSubmitLabel,
 } from "#client/features/user-admin/lib/user-admin-names.ts";
-import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
+import { MODEL_INFO_API_LABELS, PROVIDER_WIRE_LABELS } from "#client/lib/provider-labels.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
 import { ADMIN_PROVIDER_DIALOG_READS } from "./admin-provider-dialog-driver.ts";
 
@@ -136,4 +143,51 @@ test("the model info API is picked by its plain name and stored as the schema's 
   await save(dialog).click();
   await expect(dialog).toBeHidden();
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual({ modelInfoApi: api });
+});
+
+test("a row with two routes draws each inside its own boundary under a plain-words legend, and names each control with its route", async ({ page, mount }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const anthropicPath = "/anthropic";
+  const twoRoutes: ProviderDefInput = {
+    id: "acme-twin",
+    label: SEEDED.label,
+    auth: SEEDED.auth,
+    catalog: SEEDED.catalog,
+    metered: SEEDED.metered,
+    routes: [
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+      { wire: "anthropic-messages", apis: ["anthropic-messages"], path: anthropicPath },
+    ],
+  };
+  await caller.connection.createAdminProvider({ provider: twoRoutes });
+  await serveAsOwner(page, root);
+  await mount<typeof AdminProvidersStory>(STORY, {});
+  await page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true }).click();
+  await page.getByRole("menuitem", { name: ADMIN_EDIT_PROVIDER_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+
+  const legends = [
+    adminProviderRouteLegend(0, PROVIDER_WIRE_LABELS["openai-compat"], ""),
+    adminProviderRouteLegend(1, PROVIDER_WIRE_LABELS["anthropic-messages"], anthropicPath),
+  ];
+  for (const [at, legend] of legends.entries()) {
+    const route = dialog.getByRole("group", { name: legend, exact: true });
+    await expect(route.getByRole("combobox", { name: adminProviderRouteControlName(ADMIN_PROVIDER_WIRE_NAME, at), exact: true })).toBeVisible();
+    await expect(route.getByRole("group", { name: adminProviderRouteControlName(ADMIN_PROVIDER_APIS_NAME, at), exact: true })).toBeVisible();
+    await expect(route.getByRole("button", { name: adminProviderRouteControlName(ADMIN_PROVIDER_ROUTE_QUIRKS_NAME, at), exact: true })).toBeVisible();
+  }
+  // No control keeps the bare name two routes would share.
+  await expect(dialog.getByRole("button", { name: ADMIN_PROVIDER_ROUTE_QUIRKS_NAME, exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: ADMIN_PROVIDER_WIRE_NAME, exact: true })).toHaveCount(0);
+
+  // Each route's box draws an edge, and the row's own fields after the last route sit outside it.
+  const boxes = dialog.locator('[data-slot="admin-provider-route"]');
+  await expect(boxes).toHaveCount(legends.length);
+  const edge = async (box: Locator): Promise<number> => box.evaluate((node) => Number.parseFloat(getComputedStyle(node).borderInlineStartWidth));
+  for (const box of await boxes.all()) {
+    expect(await edge(box)).toBeGreaterThan(0);
+  }
+  await expect(dialog.getByRole("textbox", { name: ADMIN_PROVIDER_DOCS_URL_NAME, exact: true })).toBeVisible();
+  await expect(boxes.last().getByRole("textbox", { name: ADMIN_PROVIDER_DOCS_URL_NAME, exact: true })).toHaveCount(0);
 });

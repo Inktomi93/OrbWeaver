@@ -194,12 +194,43 @@ const THINKER_LIST = {
 test("a thinker offers only the efforts its row lists, and one whose list has no none is mandatory", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], THINKER_LIST) });
   const switchable = generationOf(await connectionCapability(root, "vendor/switchable")).reasoning;
-  expect(switchable).toMatchObject({ mode: "effort", effortLevels: ["low", "high"], defaultEnabled: true });
+  expect(switchable).toMatchObject({ mode: "effort", effortLevels: ["low", "high"] });
   expect(switchable.mandatory).toBeUndefined();
   expect(generationOf(await connectionCapability(root, "vendor/always-thinks")).reasoning).toMatchObject({
     effortLevels: ["low", "medium", "high", "xhigh", "max"],
     mandatory: true,
   });
+});
+
+// The probed detailed list's rows for the two models the Extended Thinking page names (2026-12-06, trimmed to the
+// fields the reader keeps): DeepSeek Flash lists `none` and answered with no reasoning when no effort was named; Claude
+// Opus 5.5 lists no `none` and answers `reasoning_required` to one.
+const RECORDED_THINKERS = {
+  object: "list",
+  data: [
+    {
+      id: "deepseek/deepseek-v4-flash-latest",
+      name: "DeepSeek Flash Latest",
+      ["context_length"]: 1_048_576,
+      ["max_output_tokens"]: 393_216,
+      capabilities: { vision: true, reasoning: true, ["tool_calling"]: true, ["parallel_tool_calls"]: true, ["structured_output"]: true },
+      ["reasoning_efforts"]: ["none", "low", "high", "max"],
+    },
+    {
+      id: "anthropic/claude-opus-5.5",
+      name: "Claude Opus 5.5",
+      capabilities: { vision: true, reasoning: true, ["tool_calling"]: true, ["parallel_tool_calls"]: false, ["structured_output"]: true },
+      ["reasoning_efforts"]: ["low", "medium", "high", "xhigh", "max"],
+    },
+  ],
+};
+
+test("DeepSeek Flash shows thinking off by default and Claude Opus 5.5 shows it locked on", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], RECORDED_THINKERS) });
+  const flash = generationOf(await connectionCapability(root, "deepseek/deepseek-v4-flash-latest")).reasoning;
+  expect(flash).toMatchObject({ enabled: true, defaultEnabled: false });
+  expect(flash.mandatory).toBeUndefined();
+  expect(generationOf(await connectionCapability(root, "anthropic/claude-opus-5.5")).reasoning).toMatchObject({ mandatory: true, defaultEnabled: true });
 });
 
 const TOKENS_IN = 41;
@@ -555,4 +586,52 @@ test("a row whose stated output kind is not a list lists as no chat model", asyn
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], KIND_LIST) });
   const listing = await draftListing(root);
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["kind/text", "kind/unstated"]);
+});
+
+// The probed `sampling_parameters` shapes: a declared list without `top_k` whose temperature span is narrower than the
+// chat page's, and a model whose routes state nothing.
+const SAMPLER_LIST = {
+  object: "list",
+  data: [
+    {
+      id: "vendor/declared",
+      ["sampling_parameters"]: {
+        status: "declared",
+        ["supported_parameters"]: ["temperature", "top_p", "max_tokens", "min_p", "stop", "seed", "ignore_eos"],
+        constraints: { temperature: { minimum: 0, maximum: 1 }, ["max_tokens"]: { maximum: 32_768 } },
+      },
+    },
+    { id: "vendor/unknown", ["sampling_parameters"]: { status: "unknown", scope: "automatic_routes" } },
+  ],
+};
+
+test("a model whose list declares its samplers offers those at the list's spans, and an undeclared one keeps the page's set", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], SAMPLER_LIST) });
+  expect(generationOf(await connectionCapability(root, "vendor/declared")).sampling).toEqual({
+    temperature: { min: 0, max: 1 },
+    topP: { min: 0, max: 1 },
+    minP: { min: 0, max: 1 },
+    stop: true,
+    seed: true,
+    banEos: true,
+  });
+  const undeclared = generationOf(await connectionCapability(root, "vendor/unknown")).sampling;
+  expect(undeclared).toMatchObject({ topK: { min: 1, max: 200 }, mirostatMode: { min: 0, max: 2 }, temperature: { min: 0, max: 2 } });
+});
+
+// The live list's paused TEE entry (`available: false`, `status: "paused"`), which answers every request 503
+// `tee_verification_unavailable`, beside an active row that states the field and one that omits it.
+const PAUSED_LIST = {
+  object: "list",
+  data: [
+    { id: "TEE/paused", available: false, status: "paused", ["unavailable_reason"]: "tee_verification" },
+    { id: "vendor/available", available: true },
+    { id: "vendor/unstated-availability" },
+  ],
+};
+
+test("a paused row is absent from the listed models, and an available row and one that omits the field stay", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], PAUSED_LIST) });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["vendor/available", "vendor/unstated-availability"]);
 });

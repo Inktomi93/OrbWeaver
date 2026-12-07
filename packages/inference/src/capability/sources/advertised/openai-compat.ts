@@ -17,6 +17,14 @@ function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "context
   return window === undefined ? {} : { context: { window } };
 }
 
+/** A list that states the model takes no tools states `null`, so no lower tier can claim them for this route. */
+function advertisedTools(tools: EndpointModel["tools"]): Pick<GenerationPatch, "tools"> {
+  if (tools === undefined) {
+    return {};
+  }
+  return { tools: tools === false ? null : { parallel: tools.parallel } };
+}
+
 /** A server's floor for a window it does not state stays assumed, so the editor marks it and the user is told to
  *  correct it. */
 function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): boolean {
@@ -71,7 +79,8 @@ function advertisedEmbedding(
 
 /** A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
  *  descriptor, where the server states one, names the levels `think` takes (none: on or off only), whether `false`
- *  is among them, and what an omitted `think` runs. A name outside our levels is not one a preset can choose. */
+ *  is among them, and what an omitted `think` runs where it says. A name outside our levels is not one a preset can
+ *  choose. */
 function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">): Pick<GenerationPatch, "reasoning"> {
   const descriptor = entry.thinking;
   if (descriptor === undefined) {
@@ -86,8 +95,8 @@ function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">):
       enabled: true,
       effortLevels: EFFORT_LEVELS.filter((level) => descriptor.values.includes(level)),
       ...(descriptor.values.includes(false) ? {} : { mandatory: true }),
-      defaultEnabled: descriptor.default !== false,
-      ...(isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
+      ...(descriptor.default === undefined ? {} : { defaultEnabled: descriptor.default !== false }),
+      ...(descriptor.default !== undefined && isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
     },
   };
 }
@@ -110,6 +119,7 @@ export function advertisedFromOpenAiCompat(
     | "prefill"
     | "serverDefaults"
     | "supportedParameters"
+    | "sampling"
     | "thinks"
     | "thinking"
   >,
@@ -130,15 +140,22 @@ function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompa
   return {
     ...advertisedContext(entry),
     ...(entry.input === undefined ? {} : { input: [...entry.input] }),
-    ...(entry.tools === undefined ? {} : { tools: { parallel: entry.tools.parallel } }),
+    ...advertisedTools(entry.tools),
     ...advertisedOutput(entry),
     ...advertisedReasoning(entry),
     // The server rendered a trailing assistant row and left it open: a delivered prefill is continued.
     ...(entry.prefill === undefined ? {} : { turns: { assistantPrefill: entry.prefill === "deliver" } }),
     ...(samplingDefaults === undefined ? {} : { samplingDefaults }),
-    // A stated parameter list is the set of samplers the model honours; it replaces the tiers beneath.
-    ...(entry.supportedParameters === undefined ? {} : { sampling: samplingFromOr(new Set(entry.supportedParameters)) }),
+    // A stated parameter list or sampler set is the set of samplers the model honours; it replaces the tiers beneath.
+    ...advertisedSampling(entry),
   };
+}
+
+function advertisedSampling(entry: Pick<EndpointModel, "supportedParameters" | "sampling">): Pick<GenerationPatch, "sampling"> {
+  if (entry.supportedParameters !== undefined) {
+    return { sampling: samplingFromOr(new Set(entry.supportedParameters)) };
+  }
+  return entry.sampling === undefined ? {} : { sampling: { ...entry.sampling } };
 }
 
 /** Whether the advertised tier states what a turn may carry — the D292 bit the endpoint posture reads. */

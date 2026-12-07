@@ -7,12 +7,12 @@ import { OPENROUTER_PROVIDER_ID, providerWire } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
-import { fetchAnthropicModels } from "../backends/anthropic-messages/index.ts";
 import { abortableWait } from "../backends/http/abort-wait.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../backends/http/sanitize.ts";
 import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
 import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
 import { scrubbedReason } from "../backends/wire/model-listing.ts";
+import { fetchAnthropicModels } from "../catalog/anthropic.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, whileLoaded } from "../catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "../catalog/endpoint.ts";
 import { fetchGoogleModels } from "../catalog/google.ts";
@@ -252,7 +252,10 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
         return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn }, fetchImpl, provider.id);
       }
       if (wire === "anthropic-messages") {
-        return fetchAnthropicModels({ baseUrl, secret, secrets, label: "Anthropic models", signal: warmSignal }, fetchImpl);
+        return fetchAnthropicModels(
+          { baseUrl, secret, secrets, label: "Anthropic models", signal: warmSignal, warn, headers: connection.transport?.headers },
+          fetchImpl,
+        );
       }
       return fetchEndpointModels(argsUnder(warmSignal));
     };

@@ -109,14 +109,11 @@ export function EffectiveProfile({
   effective,
   contextWindow,
   contextSetByPreset = false,
-  subject,
   skipped,
 }: {
   readonly effective: EffectiveProfileRow;
   /** The knobs the server will not run this turn (`mirostatSkipped`): their rows say so in place of a rung. */
   readonly skipped?: ReadonlySet<string> | undefined;
-  /** What the profile was resolved against, as the signature line names it (`chat role`, a connection's name). */
-  readonly subject: string;
   /** The model's context window — the ONE row the funnel deliberately does not resolve (`maxContextTokens`
    *  is our history soft-cap, not a wire knob), and which the mock nonetheless prints because it IS part of
    *  what the next turn will do. It came from the capability read, exactly as the deck's own ghost does
@@ -142,8 +139,8 @@ export function EffectiveProfile({
           )}
         </Stack>
       )}
-      <Text voice="gloss">
-        {resolvedForLabel(effective.model)} {previewRouteLabel(effective.route)} · {subject}
+      <Text data-slot="effective-profile-signature" voice="gloss">
+        {resolvedForLabel(effective.model)} {previewRouteLabel(effective.route)}
       </Text>
     </Section>
   );

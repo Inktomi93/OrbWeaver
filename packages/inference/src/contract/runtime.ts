@@ -18,6 +18,7 @@ import {
   modalitySchema,
   modelCatalogEntrySchema,
   PREFILL_MODES,
+  samplingCapabilitySchema,
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
@@ -102,6 +103,7 @@ const endpointModelSchema = z
     kind: modelCatalogEntrySchema.shape.kind,
     google: modelCatalogEntrySchema.shape.google,
     retirement: modelCatalogEntrySchema.shape.retirement,
+    minimumPlan: modelCatalogEntrySchema.shape.minimumPlan,
     maxCompletionTokens: modelCatalogEntrySchema.shape.maxCompletionTokens,
     /** An embedder's vector width, where the server's native model info states it. */
     embeddingDims: z.number().int().positive().optional(),
@@ -124,8 +126,12 @@ const endpointModelSchema = z
     /** The request fields a hosted list says the model takes (`supported_parameters`), in OpenRouter's vocabulary.
      *  Absent ⇒ not stated. */
     supportedParameters: z.array(z.string()).optional(),
-    /** The server states the model takes `tools[]`; `parallel` only where it states that too. Absent ⇒ not stated. */
-    tools: z.object({ parallel: z.boolean() }).strip().optional(),
+    /** The samplers a hosted list declares the model takes, in our knob vocabulary with their spans (NanoGPT's
+     *  `sampling_parameters`). Absent ⇒ not stated. */
+    sampling: samplingCapabilitySchema.optional(),
+    /** The server states the model takes `tools[]`; `parallel` only where it states that too. `false`: the list carries the
+     *  model and states it takes none. Absent ⇒ not stated. */
+    tools: z.union([z.object({ parallel: z.boolean() }).strip(), z.literal(false)]).optional(),
     /** The server states the model thinks before it answers, so its thinking can be switched (Ollama's `thinking`
      *  capability, which `think` turns off). Absent ⇒ not stated. */
     thinks: z.literal(true).optional(),
@@ -135,9 +141,16 @@ const endpointModelSchema = z
      *  one-to-one onto the capability's per-mode tool-choice facts. Absent ⇒ not stated. */
     toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean() }).strip().optional(),
     /** The model's thinking controls as its server describes them (Ollama `/api/show` `thinking`): the boolean and named
-     *  values `think` takes, and the one an omitted `think` runs. Absent ⇒ not stated; `thinks` alone names no level. */
+     *  values `think` takes, and the one an omitted `think` runs, absent where the server does not say. Absent ⇒ not
+     *  stated; `thinks` alone names no level. */
     thinking: z
-      .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]) })
+      .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]).optional() })
+      .strip()
+      .optional(),
+    /** The thinking types and effort levels the Anthropic Models API marks supported, in its own words
+     *  (`capabilities.thinking.types`, `capabilities.effort`); an empty list says none. Absent ⇒ not stated. */
+    anthropic: z
+      .object({ thinkingTypes: z.array(z.string()).optional(), efforts: z.array(z.string()).optional() })
       .strip()
       .optional(),
     /** Whether the server continues a delivered trailing assistant row as sent today: `deliver` = it continues,

@@ -12,14 +12,17 @@ import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/prese
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
+import { projectJsonSchema } from "@orb/kit/json-schema";
 import { appendedBy } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
+import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
-type ChatHistory = Extract<ChatRequest, { readonly history: unknown }>["history"];
+type HistoryTurn = Extract<ChatRequest, { readonly history: unknown }>;
+type ChatHistory = HistoryTurn["history"];
 type Route = "google" | "custom-openai";
 
 const NATIVE_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "Hi!" }] }, finishReason: "STOP" }] };
@@ -27,7 +30,7 @@ const ASKED: ChatHistory = [{ role: "user", content: [textPart("Say hi.")] }];
 const LOOKUP: ChatTool = { type: "function", name: "lookup", description: "Look up a fact.", inputSchema: { type: "object", properties: {} } };
 const ANSWER: ResponseFormat = {
   name: "answer",
-  schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false },
+  schema: projectJsonSchema(z.object({ answer: z.string() })),
 };
 const SAMPLER_ASK = { seed: 7, frequencyPenalty: 0.5, presencePenalty: 0.5, topK: 20 } satisfies UserIntent;
 const REFUSED_COMPAT_FIELDS = ["seed", "frequency_penalty", "presence_penalty", "top_k"] as const;
@@ -75,7 +78,7 @@ async function turnOn(
   root: Root,
   providerId: Route,
   model: string,
-  ask: Partial<Pick<ChatRequest, "tools" | "toolChoice" | "responseFormat" | "reasoningTags">> & { readonly params?: UserIntent } = {},
+  ask: Partial<Pick<HistoryTurn, "tools" | "toolChoice" | "responseFormat" | "reasoningTags">> & { readonly params?: UserIntent } = {},
 ): Promise<ChatResult> {
   const { params = {}, ...rest } = ask;
   return await root.app.runtime.executor.runChatTurn({

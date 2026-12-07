@@ -39,12 +39,12 @@ const ROUTES: readonly PricedRoute[] = [
     long: { inputPerMTok: 10, outputPerMTok: 45, cacheReadPerMTok: 1 },
   },
   {
-    name: "OpenAI gpt-6-sol, with the 30m cache write",
+    name: "OpenAI gpt-6-sol, with the 30m and 12h cache writes",
     providerId: "openai",
     model: "gpt-6-sol",
     threshold: 272_000,
-    short: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5 },
-    long: { inputPerMTok: 4, outputPerMTok: 15, cacheReadPerMTok: 0.4, cacheWritePerMTok: 5 },
+    short: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 5 },
+    long: { inputPerMTok: 4, outputPerMTok: 15, cacheReadPerMTok: 0.4, cacheWritePerMTok: 5, cacheWrite1hPerMTok: 10 },
   },
   {
     name: "Gemini 3.1 Pro",
@@ -128,6 +128,17 @@ const CLAUDE_FLAT: readonly ClaudeRow[] = [
   ["claude-haiku-4-5", 1, 5, 0.1, 1.25, 2],
 ];
 
+// Fast mode per 1M tokens (#fast-mode-pricing), with each model's cache multipliers on top.
+const CLAUDE_FAST: Readonly<Record<string, Record<string, number>>> = {
+  ["claude-fable-5-2"]: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+  ["claude-mythos-5-2"]: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+  ["claude-opus-5-5"]: { inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.4, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
+  ["claude-opus-5"]: { inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+};
+// `inference_geo: "us"` is 1.1x on Claude 4.6 and later (#inference-geography); the 4.5 models answer it with a 400.
+const US_INFERENCE = { us: 1.1 };
+const BEFORE_GEO_PRICING: ReadonlySet<string> = new Set(["claude-opus-4-5", "claude-haiku-4-5"]);
+
 const GEMINI_FLAT: readonly GeminiRow[] = [
   ["gemini-4-carbon", 4, 20, 0.2],
   ["gemini-4-neon", 3, 15, 0.15],
@@ -157,6 +168,8 @@ test("every flat Claude route carries the base, 5m write, 1h write and cache-hit
       cacheReadPerMTok: cacheRead,
       cacheWritePerMTok: cacheWrite,
       cacheWrite1hPerMTok: cacheWrite1h,
+      ...(CLAUDE_FAST[model] === undefined ? {} : { fast: CLAUDE_FAST[model] }),
+      ...(BEFORE_GEO_PRICING.has(model) ? {} : { regionMultipliers: US_INFERENCE }),
     });
   }
 });
@@ -353,4 +366,60 @@ test("a Gemini turn on a stepped price pays the price in force on its own date",
   });
   expect(after.turn.usage.costUsd).toBeCloseTo(0.005_25, 9);
   expect(after.turn.usage.costProvenance).toBe("estimated");
+});
+
+// DeepSeek bills half price off-peak; peak is 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday
+// (api-docs.deepseek.com/quick_start/pricing, read 2026-12-05). 2026-12-07 is a Monday and 2026-12-12 a Saturday.
+const DEEPSEEK_RATES = {
+  "deepseek-flash": {
+    offPeak: { inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.003 },
+    peak: { inputPerMTok: 0.3, outputPerMTok: 1.2, cacheReadPerMTok: 0.006 },
+  },
+  "deepseek-v4-pro": {
+    offPeak: { inputPerMTok: 0.66, outputPerMTok: 1.98, cacheReadPerMTok: 0.022 },
+    peak: { inputPerMTok: 1.32, outputPerMTok: 3.96, cacheReadPerMTok: 0.044 },
+  },
+};
+const WINDOW_EDGES: readonly { readonly at: string; readonly band: "offPeak" | "peak" }[] = [
+  { at: "2026-12-07T00:59:59Z", band: "offPeak" },
+  { at: "2026-12-07T01:00:00Z", band: "peak" },
+  { at: "2026-12-07T03:59:59Z", band: "peak" },
+  { at: "2026-12-07T04:00:00Z", band: "offPeak" },
+  { at: "2026-12-07T05:59:59Z", band: "offPeak" },
+  { at: "2026-12-07T06:00:00Z", band: "peak" },
+  { at: "2026-12-07T09:59:59Z", band: "peak" },
+  { at: "2026-12-07T10:00:00Z", band: "offPeak" },
+  { at: "2026-12-12T02:00:00Z", band: "offPeak" },
+];
+
+test("each DeepSeek model pays its peak rates inside each weekday window and its off-peak rates at every edge outside", async () => {
+  await using root = await createRuntimeRoot();
+  for (const [model, rates] of Object.entries(DEEPSEEK_RATES)) {
+    const pricing = present((await wireConnection(root, { task: "chat", providerId: "deepseek", model })).features.pricing);
+    for (const { at, band } of WINDOW_EDGES) {
+      expect(ratesFor(pricing, 1000, Date.parse(at)), `${model} at ${at}`).toEqual(rates[band]);
+    }
+  }
+});
+
+test("a DeepSeek turn's estimated cost follows the clock: peak inside a window, half of it outside", async () => {
+  const route = { wire: "openai-compat", api: "chat-completions" } as const;
+  // deepseek-flash, 1,000 input and 500 output: 1,000 x 0.3 + 500 x 1.2 = 900 micro-dollars at peak, 450 off-peak.
+  const peak = await driveChat(route, {
+    providerId: "deepseek",
+    model: "deepseek-flash",
+    script: UNCACHED_TURN,
+    clock: createFrozenClock(Date.parse("2026-12-07T02:00:00Z")),
+  });
+  const offPeak = await driveChat(route, {
+    providerId: "deepseek",
+    model: "deepseek-flash",
+    script: UNCACHED_TURN,
+    clock: createFrozenClock(Date.parse("2026-12-07T12:00:00Z")),
+  });
+  expect({ peak: peak.turn.usage.costUsd, offPeak: offPeak.turn.usage.costUsd }).toEqual({
+    peak: expect.closeTo(0.0009, 9),
+    offPeak: expect.closeTo(0.000_45, 9),
+  });
+  expect(peak.turn.usage.costProvenance).toBe("estimated");
 });

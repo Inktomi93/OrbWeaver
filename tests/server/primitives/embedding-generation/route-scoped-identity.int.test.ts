@@ -47,7 +47,7 @@ test("an embedder whose body fields sit on its route's entry names the vector sp
     extras: resolved.extras,
     transport: resolved.transport,
   };
-  expect(vectorSpaceFingerprint(identity)).toBe(vectorSpaceFingerprint({ ...identity, extras: { ...EXTRAS }, transport: COLUMN_TRANSPORT }));
+  expect(vectorSpaceFingerprint(identity, "embed")).toBe(vectorSpaceFingerprint({ ...identity, extras: { ...EXTRAS }, transport: COLUMN_TRANSPORT }, "embed"));
   // The control: the hash does read the body pair, so a route without it names another space.
-  expect(vectorSpaceFingerprint(identity)).not.toBe(vectorSpaceFingerprint({ ...identity, transport: { headers: HEADERS } }));
+  expect(vectorSpaceFingerprint(identity, "embed")).not.toBe(vectorSpaceFingerprint({ ...identity, transport: { headers: HEADERS } }, "embed"));
 });

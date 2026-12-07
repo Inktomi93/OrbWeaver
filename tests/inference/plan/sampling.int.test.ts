@@ -103,6 +103,19 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
       expect(dropped(spelled.warnings)).toEqual(["minP"]);
     }
   },
+  "options-with-body-penalties": async (root) => {
+    // OpenRouter's Responses route: the SDK's Responses converter drops `topK` and both penalties, and the route takes all
+    // three in the body, so they ride there; a sampler the route takes nowhere still drops by name.
+    const route = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", api: "responses", capability: {} });
+    expect(route.connection.features.samplerCarriage).toBe("options-with-body-penalties");
+    const spelled = spell(route, { sampling: { ...MIXED, frequencyPenalty: 0.1, presencePenalty: 0.2 } });
+    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
+    for (const bodyKnob of ["topK", "frequencyPenalty", "presencePenalty"] as const satisfies readonly SamplingRangeKnob[]) {
+      expect(spelled.options).not.toHaveProperty(bodyKnob);
+    }
+    expect(spelled.body).toStrictEqual({ ["top_k"]: 40, ["frequency_penalty"]: 0.1, ["presence_penalty"]: 0.2 });
+    expect(dropped(spelled.warnings)).toEqual(["minP"]);
+  },
   none: async (root) => {
     // The bundled runtime takes no sampler at all, so every stated one drops by name.
     const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });

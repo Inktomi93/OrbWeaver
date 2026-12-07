@@ -6,7 +6,7 @@
 // matches the model alone, and a ROUTE row (tool choice, structured vehicles, turns, sampling ranges) matches the route
 // members of the endpoint it was measured on, for every model. DeepSeek's four routes differ (docs/law/deepseek-api-surface.md).
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import type { CapabilityOverrideInput, PriceWeekday } from "@orb/contracts/inference";
 
 /** Every id the direct API serves. `deepseek-chat` and `deepseek-reasoner` are retired in the docs but still answer,
  *  served by the Flash model (live 2026-12-05), so they take the Flash rows. */
@@ -24,6 +24,28 @@ const TURNS = {
   roleHandlingFloor: "merge",
   providerImplicitPromptCache: true,
 } as const;
+
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const satisfies readonly PriceWeekday[];
+
+/** The weekday hours DeepSeek bills at the peak price, in minutes after UTC midnight: 01:00-04:00 and 06:00-10:00. */
+const PEAK_WINDOWS = [
+  { startMinute: 60, endMinute: 240, days: [...WEEKDAYS] },
+  { startMinute: 360, endMinute: 600, days: [...WEEKDAYS] },
+];
+
+/** Each model's off-peak and peak rates per 1M tokens: the cache hit is the cache read, the cache miss the input. */
+const DIRECT_PRICES = [
+  {
+    match: { ids: FLASH_IDS },
+    offPeak: { inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.003 },
+    peak: { inputPerMTok: 0.3, outputPerMTok: 1.2, cacheReadPerMTok: 0.006 },
+  },
+  {
+    match: { model: "^deepseek-v4-pro$" },
+    offPeak: { inputPerMTok: 0.66, outputPerMTok: 1.98, cacheReadPerMTok: 0.022 },
+    peak: { inputPerMTok: 1.32, outputPerMTok: 3.96, cacheReadPerMTok: 0.044 },
+  },
+] as const;
 
 export const deepseekRows = [
   {
@@ -231,4 +253,15 @@ export const deepseekRows = [
       cite: "/api/create-chat-completion and /api/create-response: logprobs and top_logprobs 0 to 20; live 2026-12-06: deepseek-flash and deepseek-v4-pro chat 200 with alternatives streamed and not, thinking on and off; deepseek-flash /v1/responses 200 with output_text logprobs; top_logprobs 21 answers 400 'the valid range of top_logprobs is [0, 20]'",
     },
   },
+  ...DIRECT_PRICES.map(
+    ({ match, offPeak, peak }): CapabilityOverrideInput => ({
+      match: { provider: "deepseek", ...match },
+      features: { pricing: { ...offPeak, windows: PEAK_WINDOWS.map((window) => ({ ...window, ...peak })) } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-05",
+        cite: "https://api-docs.deepseek.com/quick_start/pricing per 1M tokens: off-peak is half the peak price, peak 01:00-04:00 and 06:00-10:00 UTC Monday to Friday except Chinese public holidays. The holidays are not computed, so a holiday turn in those hours is estimated at the peak price.",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];

@@ -1,5 +1,5 @@
 // The drained V4 stream → the ONE `ChatResult` record every wire speaks: the normalized usage core
-// (`foldNestedUsage`), the finish-reason fold through the shared `FINISH_REASON_MAP`, the cost with its
+// (`foldNestedUsage`), the finish-reason fold through `finishReasonOfV4`, the cost with its
 // PROVENANCE (`measured` when the wire reported a figure, `estimated` from the row's pricing × tokens,
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
@@ -52,8 +52,13 @@ const reportedUsageSchema = z
       .nullish()
       .catch(null),
     is_byok: z.boolean().nullish().catch(null),
+    // NanoGPT states the charge's currency: `XNO` when a Nano balance paid (`docs/law/nanogpt-api-surface.md`).
+    currency: z.string().nullish().catch(null),
   })
   .strip();
+
+/** The one currency a reported charge is recorded in. A frame that names no currency reports dollars. */
+const RECORDED_CURRENCY = "USD";
 
 function measuredCostWithDetails(args: {
   readonly cost: number;
@@ -78,11 +83,15 @@ function measuredCostWithDetails(args: {
 /** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its
  *  per-phase split (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
  *  GATEWAY FEE and `cost_details.upstream_inference_cost` the provider's charge, so the spend is their sum and both
- *  ride the record, and a BYOK frame without the upstream figure states no spend. `null` when the frame reports no
- *  cost (the `estimated`/`unrecorded` arms follow). */
+ *  ride the record, and a BYOK frame without the upstream figure states no spend. A charge in another currency states
+ *  no dollar spend. `null` when the frame reports no dollar cost (the `estimated`/`unrecorded` arms follow). */
 export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
   const raw = reportedUsageSchema.safeParse(rawUsage);
   if (!raw.success || raw.data.cost === null || raw.data.cost === undefined) {
+    return null;
+  }
+  const currency = raw.data.currency ?? RECORDED_CURRENCY;
+  if (currency.toUpperCase() !== RECORDED_CURRENCY) {
     return null;
   }
   const details = raw.data.cost_details;
@@ -259,7 +268,7 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
   if (ctx.responseCache?.status === "hit") {
     return { costUsd: 0, costDetails: { totalUsd: 0 }, costProvenance: "measured" };
   }
-  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl }, ctx.now);
+  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl, ...ctx.billedAs }, ctx.now);
 }
 
 function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
@@ -320,7 +329,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     stopReason: raw,
     terminalReason: null,
     // Surfaced calls ARE the finish signal on every wire (a tool-calling turn may terminate `stop`).
-    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish.unified),
+    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish),
     ttftMs: ctx.firstDeltaAt !== undefined ? ctx.firstDeltaAt - ctx.startedAt : null,
     durationApiMs: ctx.now - ctx.startedAt,
     apiErrorStatus: null,

@@ -101,7 +101,7 @@ export const CHAT_REQUEST_WITNESS = {
       prefillReasoning:
         "dropped: a Responses input models no continuation of a trailing assistant item (https://developers.openai.com/api/reference/resources/responses)",
       speakerNames:
-        "dropped: the Responses body carries `temperature` and `top_p` and no slop list for the names to be exempted from (`@ai-sdk/openai@4.0.99` responses `prepareRequest`)",
+        "dropped: the Responses body carries `temperature` and `top_p` and no slop list for the names to be exempted from (`@ai-sdk/openai@4.0.130` responses `prepareRequest`)",
     },
   },
   "anthropic-messages": {
@@ -196,7 +196,7 @@ type HistoryWitness = Readonly<Record<HistoryMessageField, FieldWitness>> & Read
 const NAME_IN_TEXT =
   "a row states `name` only where the names mode left its text unprefixed (`completion` on a non-merging role floor); `content` mode and a merging floor write `Name: ` into the text instead";
 const CLEAR_AT_BETA =
-  "`clearAt` is the Anthropic Messages beta `clear_at` on a system message (`@ai-sdk/anthropic@4.0.85` dist, the system message `clear_at`), and this route has no per-message clear";
+  "`clearAt` is the Anthropic Messages beta `clear_at` on a system message (`@ai-sdk/anthropic@4.0.115` dist, the system message `clear_at`), and this route has no per-message clear";
 
 export const HISTORY_MESSAGE_WITNESS = {
   "openai-compat": {

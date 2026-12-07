@@ -228,10 +228,12 @@ export const REASONING_CHANNELS = ["effort-word", "openrouter-block", "anthropic
 export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
 
 /** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
- *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`; `none` = no sampler rides.
+ *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`;
+ *  `options-with-body-penalties` = the call options without the two penalties, and `top_k` and both penalties in the
+ *  body, for a Responses route whose server takes them where the SDK drops them; `none` = no sampler rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
-export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "none"] as const;
+export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "options-with-body-penalties", "none"] as const;
 export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
 
 /** What a route does with a request for one tool call at a time. `field` = it always carries the switch;
@@ -354,8 +356,9 @@ export const RERANK_REQUESTS = ["score-params", "text-query-image-documents"] as
 export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
 
 /** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
- *  input. */
-export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
+ *  input; `embedding-items` = the OpenAI embeddings `input` array, one item per request, in the item form the model's
+ *  embedding capability states (`imageItem`). */
+export const IMAGE_EMBED_APIS = ["vllm-messages", "embedding-items"] as const;
 
 /** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
  *  (`order`, `allow_fallbacks`). */
@@ -447,8 +450,9 @@ export const serverFeaturesSchema = z
       .strip()
       .optional(),
     /** The per-POST token ceiling + derived deadline on embed: item-count batching alone let a 128-item
-     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. */
-    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive() }).strip().optional(),
+     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. A vendor that
+     *  states a per-request token cap and no throughput states the ceiling alone; the POST then keeps its base deadline. */
+    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive().optional() }).strip().optional(),
     /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
      *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
     requestTimeoutMs: z.int().positive().optional(),
@@ -502,6 +506,10 @@ export const apiFeaturesSchema = z
      *  `effort.supported_levels` names `max` and the field accepts it). Absent ⇒ the V4 mapping holds and our
      *  `max` rides as the wire's `xhigh`. */
     effortMaxLiteral: z.boolean().optional(),
+    /** The service tier word this server reports when its standard price applies (OpenAI's `default`). A curated price
+     *  is that tier's, so a turn served on another tier warns that its cost is recorded at the standard rate. Absent ⇒
+     *  the server bills the tier it was asked for at a price it reports or prices itself, and no tier warns. */
+    serviceTierStandard: z.string().min(1).optional(),
     /** The key a sampler rides under on this server, where it differs from `DEFAULT_SAMPLER_KEYS` (llama.cpp
      *  reads `repeat_penalty`; KoboldCpp reads `typical`, `nsigma`, `rep_pen_range`, and on its OpenAI route
      *  only `mirostat_mode`). Folds key by key. */

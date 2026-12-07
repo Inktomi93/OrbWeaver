@@ -1,5 +1,12 @@
-import { factRowId, itemSwitchName, PROMPT_CACHE_AUTOMATIC_SETTING, PROMPT_CACHE_DISABLE_IMPLICIT_SETTING, PROMPT_CACHE_SYSTEM_SETTING } from "@orb/client/lib";
-import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
+import {
+  factRowId,
+  itemSwitchName,
+  PROMPT_CACHE_AUTOMATIC_SETTING,
+  PROMPT_CACHE_DISABLE_IMPLICIT_SETTING,
+  PROMPT_CACHE_REQUEST_SETTING,
+  PROMPT_CACHE_SYSTEM_SETTING,
+} from "@orb/client/lib";
+import type { ConnectionApi, DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
 import type { TrpcInput, TrpcRecorder } from "@orb/testkit/ct";
@@ -64,9 +71,14 @@ const CACHE_READS = [
 async function captureCacheRoute(
   providerId: ProviderId,
   model: string,
-  options: { readonly replay?: "true" | "false"; readonly change?: Partial<PromptCacheSettings>; readonly declared?: DeclaredCapability } = {},
+  options: {
+    readonly replay?: "true" | "false";
+    readonly change?: Partial<PromptCacheSettings>;
+    readonly declared?: DeclaredCapability;
+    readonly api?: ConnectionApi;
+  } = {},
 ): Promise<CacheCapture> {
-  const { replay, change, declared } = options;
+  const { replay, change, declared, api } = options;
   const provider = builtinProvider(providerId);
   if (provider?.baseUrl === undefined) {
     throw new Error("The cache witness requires a canonical hosted provider");
@@ -122,6 +134,7 @@ async function captureCacheRoute(
     model,
     ...(replay === undefined ? {} : { transport: { headers: { "X-OpenRouter-Cache": replay } } }),
     ...(declared === undefined ? {} : { declared }),
+    ...(api === undefined ? {} : { api }),
   });
   const connectionId = connection.id;
   const catalog = await caller.connection.catalogModels({ connectionId });
@@ -236,6 +249,25 @@ test("automatic placement disables manual markers but leaves applicable retentio
   await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
 });
 
+// GPT-6 on Responses keeps a prefix 30 minutes, or 12 hours on the long choice (the curated OpenAI cache rows). The
+// choice lists the short lifetime first.
+test("a route with its own lifetimes offers both, starts on the short one and saves the long pick", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-luna", { api: "responses", change: { ttl: "1h" } });
+  const calls = await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  const short = tier.getByRole("radio").first();
+  const long = tier.getByRole("radio").last();
+  await expect(tier.getByRole("radio")).toHaveCount(2);
+  await expect(short).toBeChecked();
+  await expect(long).not.toBeChecked();
+  await long.click();
+  await expect(long).toBeChecked();
+  await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
+});
+
 test("earlier OpenAI retention offers only its supported provider choices", async ({ page, mount }) => {
   await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-5.5", { change: { retention: "24h" } });
   const calls = await installCacheRoute(page, captured);
@@ -313,6 +345,35 @@ for (const { who, header, setByConnection } of REPLAY_OFF_CASES) {
     await expect(tier.getByText(replayLine(false, !setByConnection), { exact: false })).toHaveCount(0);
   });
 }
+
+// NanoGPT bills a request that carries cache markers pay-as-you-go, outside a subscription, so the tier warns beside the
+// switch that turns them on. A route whose markers bill as any other request carries no such warning.
+const BILLING_NOTE = '[data-slot="prompt-cache-billing-note"]';
+
+test("a NanoGPT Claude connection warns beside the caching switch that cached requests bill pay-as-you-go", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("nanogpt"), "anthropic/claude-haiku-5.5");
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  const request = tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true });
+  // Nothing stored turns the markers on: the connection has not said it pays as it goes.
+  await expect(request).toHaveAttribute("aria-checked", "false");
+  await expect(tier.locator(BILLING_NOTE)).toBeVisible();
+  await expect(tier.locator(BILLING_NOTE)).toHaveAttribute("role", "note");
+});
+
+test("a Claude connection on Anthropic shows its caching switch with no pay-as-you-go warning", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5");
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true })).toBeVisible();
+  await expect(tier.locator(BILLING_NOTE)).toHaveCount(0);
+});
 
 for (const width of [870, 486]) {
   test(`cache explanations retain their own prose typography and reading cap at ${width}`, async ({ page, mount }, testInfo) => {

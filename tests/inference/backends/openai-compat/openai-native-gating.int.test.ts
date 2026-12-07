@@ -105,7 +105,8 @@ interface SamplerCell {
 }
 
 const SAMPLER_CELLS: readonly SamplerCell[] = [
-  { why: "a reasoning model with thinking on takes none of the four", model: "gpt-5.4", effort: "medium", kept: [] },
+  // A model with no off-only row, so the SDK's own strip is what drops the four.
+  { why: "a reasoning model with thinking on takes none of the four", model: "gpt-5-mini", effort: "medium", kept: [] },
   {
     why: "gpt-5.1 and later take temperature and top-p back with thinking off, and never the penalties",
     model: "gpt-5.4",
@@ -125,6 +126,21 @@ test.for(SAMPLER_CELLS)("the native route's samplers: $why ($model, effort $effo
   expect(Object.fromEntries(sent)).toEqual(Object.fromEntries(kept.map((knob) => [knob, ASKED[knob]])));
   const dropped = warnings.filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting).map((warning) => String(warning.knob));
   expect(dropped.toSorted((a, b) => a.localeCompare(b))).toEqual(SAMPLER_KNOBS.filter((knob) => !kept.includes(knob)).toSorted((a, b) => a.localeCompare(b)));
+});
+
+test("on its curated row gpt-5.1 withholds temperature and top-p by name when the effort is unset, and sends them at effort none", async () => {
+  const ours = (turn: Turn): readonly string[] =>
+    turn.warnings
+      .filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped)
+      .map((warning) => String(warning.knob))
+      .toSorted((a, b) => a.localeCompare(b));
+  // The model reasons unless told not to, so an unset effort is a reasoning turn: the funnel drops both, before the SDK.
+  const unset = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, topP: 0.9 } });
+  expect(["temperature", "top_p"].filter((field) => field in unset.body)).toEqual([]);
+  expect(ours(unset)).toEqual(["temperature", "topP"]);
+  // Control: effort none is the turn that takes them.
+  const off = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, effort: "none" } });
+  expect([off.body["temperature"], ours(off)]).toEqual([0.7, []]);
 });
 
 test("the compatible route sends all four samplers to the same reasoning model, so the stripping is the native factory's", async () => {
@@ -166,7 +182,8 @@ function toolParameters(body: RecordedRequest["body"]): JsonValue {
 }
 
 test("the native route rewrites a tool's schema for OpenAI's grammar and names what it removed", async () => {
-  const { body, warnings } = await chatTurn(OPENAI, "gpt-5.4", { tools: [TOOL] });
+  // Effort none: gpt-5.4's Chat route carries tools only with reasoning off; at any other effort the turn goes to Responses.
+  const { body, warnings } = await chatTurn(OPENAI, "gpt-5.4", { tools: [TOOL], params: { effort: "none" } });
   expect(toolParameters(body)).toEqual(NORMALIZED_SCHEMA);
   const compatibility = warnings.filter((warning) => warning.code === WARNING_CODE.sdkCompatibility).map((warning) => warning.message);
   expect(compatibility).toHaveLength(2);

@@ -76,8 +76,8 @@ export {
   SHIPPED_MIGRATIONS,
   schemaStatementsSince,
 } from "./db.ts";
-export type { DbFault } from "./db-faults.ts";
-export { plantTrigger, refuseWrites, withheldTable } from "./db-faults.ts";
+export type { DbFault, ReadAfterBatchFault } from "./db-faults.ts";
+export { failReadAfterBatch, plantTrigger, refuseWrites, withheldTable } from "./db-faults.ts";
 export { createTestEnv } from "./env.ts";
 export { makeAssetBytes, makeSizedImageBytes, seedAsset } from "./factories/asset.ts";
 export { seedAutomationRule, seedAutomationTestFires, seedUndecodableAutomationRule } from "./factories/automation.ts";
@@ -136,6 +136,7 @@ export { servePhysicalPeer } from "./physical-peer.ts";
 export type { LibraryExport } from "./portability-box.ts";
 export {
   exportLibrary,
+  generateOwnerPicture,
   imageProvider,
   readLibraryExport,
   restoreBundle,

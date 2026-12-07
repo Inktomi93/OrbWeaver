@@ -1,0 +1,133 @@
+// The Anthropic Models API (`GET /v1/models`): each row's window, output ceiling, thinking types, efforts, image input,
+// structured output and retirement, read for the advertised tier. Each row decodes alone; a field of the wrong shape
+// states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
+import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
+import { z } from "zod";
+import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "../backends/anthropic-messages/model.ts";
+import { fetchJson } from "../backends/http/fetch-json.ts";
+import { MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
+import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
+import type { ModelsDial } from "../contract/diagnostics.ts";
+import type { EndpointModel } from "../contract/runtime.ts";
+import { listedIdSchema } from "../contract/runtime.ts";
+import type { LimitField } from "./rows.ts";
+import { refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
+
+const ANTHROPIC_WIRE: Wire = "anthropic-messages";
+const VERSION_HEADER = "anthropic-version";
+const API_VERSION = "2023-06-01";
+const LIST_LABEL = "Anthropic models";
+const LISTED_LIMIT_FIELDS: readonly LimitField[] = [["max_input_tokens"], ["max_tokens"]];
+
+/** A `{ supported }` flag; any other shape states nothing. */
+const FLAG = z.object({ supported: z.boolean() }).strip().optional().catch(undefined);
+/** A flag group whose other keys name members, each a flag of its own (`thinking.types`, `effort`). */
+const MEMBERS = z.record(z.string(), z.unknown()).optional().catch(undefined);
+
+const rowSchema = z.looseObject({
+  id: listedIdSchema,
+  ["display_name"]: z.string().min(1).optional().catch(undefined),
+  ["max_input_tokens"]: STATED_LIMIT,
+  ["max_tokens"]: STATED_LIMIT,
+  capabilities: z
+    .looseObject({
+      thinking: z
+        .looseObject({ supported: z.boolean().optional().catch(undefined), types: MEMBERS })
+        .optional()
+        .catch(undefined),
+      effort: MEMBERS,
+      ["image_input"]: FLAG,
+      ["pdf_input"]: FLAG,
+      ["structured_outputs"]: FLAG,
+    })
+    .optional()
+    .catch(undefined),
+  ["retires_at"]: STATED_DATE,
+});
+type RawRow = z.infer<typeof rowSchema>;
+
+const listSchema = z.looseObject({ data: z.array(z.unknown()) });
+
+/** The members of a flag group the list marks supported. */
+function supportedMembers(group: Readonly<Record<string, unknown>> | undefined): string[] {
+  return Object.entries(group ?? {}).flatMap(([name, flag]) => (FLAG.parse(flag)?.supported === true ? [name] : []));
+}
+
+// The row's own headers go last, as the chat model's do, so a header the row states wins.
+function headersOf(dial: ModelsDial): Record<string, string> {
+  const { secret } = dial;
+  return { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [ANTHROPIC_KEY_HEADER]: secret } : {}), ...dial.headers };
+}
+
+/** What a row's `capabilities` block states: input, structured output, and the thinking types and efforts. */
+function capabilityFactsOf(capabilities: RawRow["capabilities"]): Pick<EndpointModel, "input" | "structured" | "anthropic"> {
+  if (capabilities === undefined) {
+    return {};
+  }
+  const image = capabilities["image_input"];
+  const pdf = capabilities["pdf_input"];
+  const structured = capabilities["structured_outputs"];
+  const { thinking, effort } = capabilities;
+  const reasoning = {
+    ...(thinking === undefined ? {} : { thinkingTypes: thinking.supported === false ? [] : supportedMembers(thinking.types) }),
+    ...(effort === undefined ? {} : { efforts: FLAG.parse(effort)?.supported === false ? [] : supportedMembers(effort) }),
+  };
+  return {
+    ...(image === undefined && pdf === undefined
+      ? {}
+      : { input: ["text", ...(image?.supported === true ? (["image"] as const) : []), ...(pdf?.supported === true ? (["file"] as const) : [])] }),
+    ...(structured === undefined ? {} : { structured: structured.supported }),
+    ...(Object.keys(reasoning).length === 0 ? {} : { anthropic: reasoning }),
+  };
+}
+
+function endpointModelOf(row: RawRow): EndpointModel {
+  const limits = statedLimits(row["max_input_tokens"], row["max_tokens"]);
+  const retirement = retirementOf(row["retires_at"]);
+  return {
+    id: row.id,
+    ...(row["display_name"] === undefined ? {} : { name: row["display_name"] }),
+    contextLength: limits.window,
+    ...(limits.output === undefined ? {} : { maxCompletionTokens: limits.output }),
+    ...capabilityFactsOf(row.capabilities),
+    ...(retirement === undefined ? {} : { retirement }),
+  };
+}
+
+/** Every model the key lists, with the facts each row states. */
+export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<EndpointModel[]> {
+  const result = await fetchJson({
+    fetch: fetchImpl,
+    url: `${anthropicBaseUrl(dial, dial.label)}${MODELS_PATH}`,
+    headers: headersOf(dial),
+    secrets: dial.secrets,
+    label: dial.label,
+    wire: ANTHROPIC_WIRE,
+    signal: dial.signal,
+  });
+  const listed = listEnvelopeOf(listSchema, result.json, dial.label).data;
+  const { rows, skipped } = decodeRows(listed, rowSchema);
+  reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
+  reportRefusedLimits(dial.warn, LIST_LABEL, refusedLimits(listed, LISTED_LIMIT_FIELDS));
+  return rows.map(endpointModelOf);
+}
+
+/** The model list for one dial, a saved row's or a draft's (`catalog/listing.ts`): each row's id, name, window, output
+ *  ceiling, input and retirement as the picker reads them. */
+export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
+  try {
+    const rows = await fetchAnthropicModels(dial, fetchImpl);
+    const models = rows.map((row) => ({
+      ...bareCatalogEntry({ id: row.id, name: row.name, contextLength: row.contextLength }),
+      maxCompletionTokens: row.maxCompletionTokens ?? null,
+      ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
+      ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
+    }));
+    return listingOf(models, { route: { provider, wire: ANTHROPIC_WIRE }, label: dial.label, warn: dial.warn });
+  } catch (err) {
+    // A catalog read failure is not a generation failure: the model pane reads `{ listed: false, reason }`, and an
+    // explicit model still runs.
+    return failedListing(err, dial.secrets);
+  }
+}

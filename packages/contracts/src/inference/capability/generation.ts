@@ -266,9 +266,10 @@ const reasoningCapabilitySchema = z
     /** How an off turn is spelled on this model ({@link REASONING_OFF_MODES}). Absent ⇒ `disabled`. A `mandatory`
      *  route never reaches it: its off clamps up first. */
     offMode: reasoningOffModeSchema.optional(),
-    /** The samplers the model takes only on a turn that sends reasoning off (OpenAI's GPT-5.1 and later refuse
-     *  `temperature` and `top_p` at any other effort). A turn that reasons, or leaves the effort unset, drops them
-     *  with `sampling_knob_dropped`. Kept here rather than in `sampling` so a tier that restates the sampler set
+    /** The samplers the model takes only on a turn that does not reason (OpenAI's GPT-5.1 and later refuse
+     *  `temperature` and `top_p` at any other effort; Claude 4.6 and earlier refuse `temperature` and `top_k` beside
+     *  thinking). A turn that reasons, or leaves the effort unset on a model not off by default (`defaultEnabled`),
+     *  drops them with `sampling_knob_dropped`. Kept here rather than in `sampling` so a tier that restates the sampler set
      *  cannot erase the refusal. */
     offOnlySamplers: z.array(z.enum(SAMPLER_KNOBS)).optional(),
     /** The catalog's own default (OpenRouter `default_enabled` / `default_effort`). It fills an unset effort only
@@ -330,6 +331,9 @@ const turnsCapabilitySchema = z
     cacheRetentionRefresh: z.boolean().optional(),
     /** Fixed request-wide retention for a protocol that does not use block TTLs. */
     cacheRetentionSeconds: z.int().positive().optional(),
+    /** The retention the long lifetime choice (`1h`) asks for in place of `cacheRetentionSeconds`, on a route whose
+     *  markers carry no TTL of their own. Absent ⇒ the route offers one retention. */
+    longCacheRetentionSeconds: z.int().positive().optional(),
     /** Per-model minimum cacheable prefix; `CACHE_MIN_FLOOR` when absent. */
     cacheMinTokens: z.int().positive().optional(),
     /** The route fixes cache retention; a different requested TTL is reported and clamped. */
@@ -342,6 +346,9 @@ const turnsCapabilitySchema = z
     marksUnderCacheMinimum: z.boolean().optional(),
     /** Whether explicit markers default on when the connection stores no preference. Automatic caching is independent. */
     promptCacheDefaultEnabled: z.boolean().optional(),
+    /** A request that carries explicit cache markers is billed pay-as-you-go, outside any subscription the account
+     *  holds (NanoGPT's Prompt Caching page), so turning markers on is a billing choice the user is told about. */
+    cacheMarkersBillPayAsYouGo: z.boolean().optional(),
     /** The wire honours a per-row `clearAt: "next_user_message"` on a mid-conversation system row
      *  (`@ai-sdk/anthropic`'s beta) — advertised by the curated row, forwarded by the wire converter. */
     clearAt: z.boolean().optional(),
@@ -387,6 +394,10 @@ const toolsCapabilitySchema = z
     /** `false` = a forced tool choice beside a native response format is refused on this route (Google's
      *  OpenAI-compatible layer answers 400), so the planner lets the choice fall to `auto`. Absent ⇒ accepted. */
     forcedChoiceWithNativeFormat: z.boolean().optional(),
+    /** A forced tool choice (`required` or a named tool) holds only on a turn that does not reason: the model's own API
+     *  refuses one under thinking. The per-model twin of the route feature `forcedToolNeedsReasoningOff`; either one
+     *  makes a reasoning turn give its forced choice up as `auto`, loudly. */
+    forcedNeedsReasoningOff: z.boolean().optional(),
   })
   .strip();
 
@@ -463,6 +474,9 @@ export const generationCapabilitySchema = z
     verbosity: z.array(verbositySchema).optional(),
     /** The token logprobs the route returns ({@link logprobsCapabilitySchema}). Absent ⇒ the route returns none. */
     logprobs: logprobsCapabilitySchema.optional(),
+    /** Whether the model runs a fast mode a turn can ask for (Anthropic's `speed: "fast"`). Absent ⇒ not stated, and a
+     *  connection's fast-mode extra is dropped with a warning: the vendor answers a 400 for a model without one. */
+    fastMode: z.boolean().optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

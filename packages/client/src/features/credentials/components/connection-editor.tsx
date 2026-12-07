@@ -4,7 +4,7 @@
 // The Purpose tier's background switch is the one control for `allowBackground`; the list row and the Model-roles
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
-import type { DeclaredRouteKey, Task } from "@orb/contracts/inference";
+import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
 import { carriesOwnServerFeature, EMBED_SPACE_FIELDS, foldRouteFeatures, providerDisplayLabel } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
@@ -14,21 +14,24 @@ import { Field } from "@orb/ui/field";
 import { Container, Row, Stack } from "@orb/ui/layout";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
+import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
+import { peekQueryData, QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
 import type { FactGroup, FactRow } from "#lib";
 import {
   ALLOW_BACKGROUND_SETTING,
   allowBackgroundSwitchName,
   clearedFieldLine,
+  declaredRouteLabel,
   embedRefusalText,
   FACT_GROUPS,
   factGroupId,
   factRowId,
+  notify,
   useFocusOnSwap,
 } from "#lib";
 import type { ConnectionEditorFact } from "#state";
@@ -72,6 +75,8 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
+  STALE_ROUTE_UNDO_LABEL,
+  staleRouteRemovedTitle,
 } from "../lib/credentials-names.ts";
 import { promptCacheChangedCount, showsPromptCache } from "../lib/prompt-cache-model.ts";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
@@ -262,7 +267,7 @@ function AvailableConnectionEditorBody({
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus returns
   // to the row, unless the control survives it (a switch), and a write the server checks the embedder for says so where its
   // refusal would land.
-  const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true): void => {
+  const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true, onFailed?: () => void): void => {
     const write = (checksEmbedder: boolean): void => {
       if (checksEmbedder) {
         setChecking({ path: factPath });
@@ -271,7 +276,10 @@ function AvailableConnectionEditorBody({
       toastRefusalIfClosed(saved, (refusal) => embedRefusalText(refusal, connection.label));
       // an embedder refusal becomes `embedRefusal` alert state (TopEmbedderNote and the fact note); any other failure is said under its field or on EditorFailureLine, and the hook declares that line, so its errorToast stays silent while the editor is open. Ends if either surface goes.
       void saved
-        .then(failure.landed, (error: unknown): void => failure.failed(error, part, factPath))
+        .then(failure.landed, (error: unknown): void => {
+          failure.failed(error, part, factPath);
+          onFailed?.();
+        })
         .finally((): void => {
           setChecking(null);
           if (returnsFocus) {
@@ -302,6 +310,71 @@ function AvailableConnectionEditorBody({
   const resetCapabilityFact = (row: FactRow): void =>
     patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
   const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
+  // A removal waits while its notice offers Undo, because the door takes an entry for a route the row lacks only while the
+  // stored block holds it, so an entry written away could not be written back. The entry leaves the list at once, which
+  // hands focus on (StaleRouteEntries), and is written away when the notice closes without Undo, over the block the cache
+  // holds then, less every removal already written, so a later edit and a second removal both stay. A removal still
+  // waiting is written at once when the page is hidden or the editor goes, so a closed tab does not bring it back.
+  const advancedTrigger = useRef<HTMLButtonElement>(null);
+  const queryClient = useQueryClient();
+  const [heldStale, setHeldStale] = useState<readonly string[]>([]);
+  const writtenAway = useRef<DeclaredRouteKey[]>([]);
+  const waiting = useRef<{ readonly route: DeclaredRouteKey; readonly label: string }[]>([]);
+  const release = (label: string): void => setHeldStale((held) => held.filter((other) => other !== label));
+  // The waiting removals of `of`, or every one, taken off the waiting list so each is written or undone once.
+  const takeWaiting = (of?: DeclaredRouteKey): { readonly route: DeclaredRouteKey; readonly label: string }[] => {
+    const taken = waiting.current.filter((removal) => of === undefined || removal.route === of);
+    waiting.current = waiting.current.filter((removal) => !taken.includes(removal));
+    return taken;
+  };
+  const writeAway = (removals: readonly { readonly route: DeclaredRouteKey; readonly label: string }[]): void => {
+    if (removals.length === 0) {
+      return;
+    }
+    writtenAway.current.push(...removals.map((removal) => removal.route));
+    const current = peekQueryData(queryClient, trpc.connection.get.queryKey({ connectionId }))?.declared ?? stored;
+    const declaredNow = writtenAway.current.reduce<DeclaredCapability | null>((block, away) => withoutRouteEntry(block, away), current);
+    patch({ declared: declaredNow }, null, false, (): void => {
+      writtenAway.current = writtenAway.current.filter((away) => !removals.some((removal) => removal.route === away));
+      for (const removal of removals) {
+        release(removal.label);
+      }
+    });
+  };
+  const removeStaleRoute = (entry: DeclaredRoute): void => {
+    const gone = declaredRouteLabel(entry.route);
+    waiting.current.push({ route: entry.route, label: gone });
+    setHeldStale((held) => [...held, gone]);
+    notify.info({
+      title: staleRouteRemovedTitle(gone),
+      action: {
+        label: STALE_ROUTE_UNDO_LABEL,
+        onClick: (): void => {
+          if (takeWaiting(entry.route).length > 0) {
+            release(gone);
+          }
+        },
+      },
+      onClose: (): void => writeAway(takeWaiting(entry.route)),
+    });
+  };
+  const writeWaiting = useEffectEvent((): void => writeAway(takeWaiting()));
+  useEffect(() => {
+    const onHidden = (): void => {
+      if (document.visibilityState === "hidden") {
+        writeWaiting();
+      }
+    };
+    const onPageHide = (): void => writeWaiting();
+    document.addEventListener("visibilitychange", onHidden);
+    globalThis.addEventListener("pagehide", onPageHide);
+    return (): void => {
+      document.removeEventListener("visibilitychange", onHidden);
+      globalThis.removeEventListener("pagehide", onPageHide);
+      writeWaiting();
+    };
+  }, []);
+  const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
 
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
@@ -462,10 +535,11 @@ function AvailableConnectionEditorBody({
           defaultOpen={advancedOpen === true}
           kicker={`${DECLARED_FACTS_LABEL} · ${ENDPOINT_QUIRKS_LABEL}`}
           title={CONNECTION_EDITOR_TIER_TITLES.advanced}
+          triggerRef={advancedTrigger}
         >
           <Stack gap="block">
             {routeField}
-            <StaleRouteEntries busy={busy} onRemove={(gone): void => patch({ declared: withoutRouteEntry(stored, gone) })} stale={staleRoutes} />
+            <StaleRouteEntries busy={busy} fallbackFocus={advancedTrigger} onRemove={removeStaleRoute} stale={shownStale} />
             <FactBlock
               gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
               label={DECLARED_FACTS_LABEL}
@@ -572,17 +646,20 @@ function EditorTier({
   badge,
   kicker,
   defaultOpen,
+  triggerRef,
   children,
 }: {
   readonly title: string;
   readonly badge?: string | undefined;
   readonly kicker?: string | undefined;
   readonly defaultOpen: boolean;
+  /** The tier's heading, for a control inside that goes away and hands focus back to it. */
+  readonly triggerRef?: RefObject<HTMLButtonElement | null> | undefined;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <Collapsible data-slot="connection-editor-tier" data-tier={title} defaultOpen={defaultOpen}>
-      <CollapsibleTrigger chevron={false} width="full">
+      <CollapsibleTrigger chevron={false} ref={triggerRef} width="full">
         <Row align="center" wrap={true} width="full" gap="field">
           <Text voice="label">{title}</Text>
           {badge === undefined ? null : (

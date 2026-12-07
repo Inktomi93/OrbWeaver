@@ -6,11 +6,12 @@
 // vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server heading is a named group
 // holding exactly the features a paid row never sends, set apart from the row above it, its switches described by what
 // they need; the antislop row's pointer moves focus to the phrase form row; an unset choice opens with nothing chosen;
-// an enum fact's editor offers each option by its plain name, and every fact row's value starts at one left edge
-// across all the pane's fact lists at both width ends.
+// an enum fact's editor offers each option by its plain name, the two replay rows say what unset means and offer their
+// answers in plain words, and every fact row's value starts at one left edge across all the pane's fact lists at both
+// width ends.
 
 import { factRowId } from "@orb/client/lib";
-import { declaredRouteOf, describeDeclaredRoute, MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { declaredRouteOf, MODEL_INFO_APIS, OWN_SERVER_FEATURES, PROVIDER_ITEM_REPLAYS, REASONING_ITEM_REPLAYS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -35,9 +36,12 @@ import {
   BANNED_PHRASES_FORM_NAME,
   BANNED_PHRASES_FORM_NEEDS,
   FACT_GROUP_LABELS,
+  PROVIDER_ITEM_REPLAY_LABELS,
+  REASONING_ITEM_REPLAY_LABELS,
+  REPLAY_UNSET,
   SAMPLER_ENVELOPE_NEEDS,
 } from "#client/lib/endpoint-feature-leaves.ts";
-import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
+import { declaredRouteLabel, MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 /** The route a vLLM connection resolves on, where the editor states a route fact. */
@@ -161,9 +165,9 @@ test("a route fact is written to the route the editor names, the other route kee
   await openAdvanced(page, VLLM_LABEL);
 
   const picker = page.getByRole("combobox", { name: CONNECTION_ROUTE_FIELD_NAME, exact: true }).first();
-  await expect(picker).toHaveText(describeDeclaredRoute(VLLM_CHAT_ROUTE));
+  await expect(picker).toHaveText(declaredRouteLabel(VLLM_CHAT_ROUTE));
   await picker.click();
-  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_RESPONSES_ROUTE), exact: true }).click();
+  await page.getByRole("option", { name: declaredRouteLabel(VLLM_RESPONSES_ROUTE), exact: true }).click();
   const envelope = rowAt(page, ENVELOPE_ROW).getByRole("switch");
   await envelope.click();
   await expect(envelope).toBeChecked();
@@ -176,7 +180,7 @@ test("a route fact is written to the route the editor names, the other route kee
 
   // Back on the chat route the switch reads that route's own statement, which the write left alone, and the proxy is offered.
   await picker.click();
-  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_CHAT_ROUTE), exact: true }).click();
+  await page.getByRole("option", { name: declaredRouteLabel(VLLM_CHAT_ROUTE), exact: true }).click();
   await expect(envelope).not.toBeChecked();
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
 });
@@ -464,6 +468,28 @@ test("the model info API row reads its server by name, and its editor offers eve
   const options = page.getByRole("option");
   await expect(options).toHaveText(MODEL_INFO_APIS.map((api) => MODEL_INFO_API_LABELS[api]));
 });
+
+const REPLAY_ROWS = [
+  { row: factRowId(["features", "reasoningItemReplay"]), options: REASONING_ITEM_REPLAYS.map((answer) => REASONING_ITEM_REPLAY_LABELS[answer]) },
+  { row: factRowId(["features", "providerItemReplay"]), options: PROVIDER_ITEM_REPLAYS.map((answer) => PROVIDER_ITEM_REPLAY_LABELS[answer]) },
+] as const;
+
+for (const { row: path, options } of REPLAY_ROWS) {
+  test(`the ${path} row says what unset means, and its editor offers each answer in plain words`, async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    await seed(caller);
+    await routeTrpc(page, serveCorpusProcedures(caller, READS));
+    await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+    await openAdvanced(page, VLLM_LABEL);
+
+    const row = rowAt(page, path);
+    await expect(row.getByText(REPLAY_UNSET, { exact: true })).toBeVisible();
+    await overrideOf(row).click();
+    await row.getByRole("combobox").click();
+    await expect(page.getByRole("option")).toHaveText(options);
+  });
+}
 
 /** The pane at both width ends: folded to one column, where a value starts at its row's own edge, and on the tracks. */
 const EDITOR_WIDTHS = [

@@ -120,9 +120,9 @@ export const WARNING_CODE = {
   videoWithheld: "video_withheld",
   audioWithheld: "audio_withheld",
   fileWithheld: "file_withheld",
-  // The turn asked for or was served under a vendor service tier other than standard, and the recorded cost is the
-  // standard rate: service tiers are out of the pricing model (`docs/plans/model-facts/design.md`). `value` names the
-  // tier and `route` the provider and api.
+  // The turn ran on a service tier other than the standard one: the reply reported it, or with no report the
+  // connection's `extras` asked for it. Prices are stated for the standard tier only, so the recorded cost is the
+  // standard rate. `value` names the tier and `route` the provider and api.
   serviceTierPricedStandard: "service_tier_priced_standard",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
@@ -201,11 +201,11 @@ type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
 type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 type ServiceTierPricedStandard = typeof WARNING_CODE.serviceTierPricedStandard;
-// The six codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
+// The codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
-// `route`), the standard-priced service tier (`value` and `route`) and the clamped window (`askedWindow` and
-// `appliedWindow`). Every other code carries one, and gets one
-// shape per detail field; `field` is carried only by two of those five, so it has no single-detail shape.
+// `route`), the standard-priced tier (`value` and `route`) and the clamped window (`askedWindow` and `appliedWindow`).
+// Every other code carries one, and gets one shape per detail field; `field` is carried only by two of those, so it has
+// no single-detail shape.
 type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "field" | "askedWindow" | "appliedWindow" | "features">;
 // The dropped features are required: a turn that dropped none raised no warning.
 type OwnServerFeaturesIgnoredWarning = {
@@ -260,7 +260,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   ]),
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
-  z.strictObject({ code: z.literal(WARNING_CODE.serviceTierPricedStandard), message, value: z.string(), route }),
+  z.strictObject({ code: z.literal(WARNING_CODE.serviceTierPricedStandard), message, value: z.string().min(1), route: routeKeySchema }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),

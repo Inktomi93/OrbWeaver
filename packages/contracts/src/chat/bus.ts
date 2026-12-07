@@ -142,6 +142,9 @@ const PLAIN_CHAT_WARNING_CODES = [
   // The provider billed a model other than the one the connection names: a silent downgrade. The billed names
   // are raw upstream strings and stay on the outcome record.
   "model_downgraded",
+  // A service tier other than the standard one served the turn, so its recorded cost is the standard rate. Spelled
+  // like the infra `WARNING_CODE` member, so the map is a match; the tier name stays on the outcome record.
+  "service_tier_priced_standard",
   // The runtime denied a tool call on a turn that offered the model no such tool, so a tool reached the model past
   // the tool-less discipline. Never silent; the tool names stay on the outcome record.
   "tool_permission_denied",

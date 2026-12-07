@@ -4,7 +4,7 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
-import { generationIdOf, isUnresolvableBinding, vectorSpaceFingerprint } from "#primitives/embedding-generation";
+import { isUnresolvableBinding, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SEARCH_NO_SPACE, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 import type { ActiveQuerySpace, QueryEmbedConnection, SearchContext } from "../contract/service.ts";
 import { readActiveGeneration, readGeneration } from "./active-space.ts";
@@ -68,7 +68,7 @@ async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: Emb
       throw new SearchError(SEARCH_NO_SPACE, `no ${task} connection is bound for this user — bind one in Connections`);
     }
     return {
-      fingerprint: vectorSpaceFingerprint(connection),
+      fingerprint: vectorSpaceFingerprint(connection, task),
       model: embedSpaceOf(connection.model, embedDtypeOf(connection.capability)),
       via: task,
       connection,
@@ -79,7 +79,8 @@ async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: Emb
     throw new SearchError(SEARCH_SPACE_REINDEXING, "the connection for your indexed library no longer exists — re-indexing is required");
   }
   const connection = await resolveConnection(ctx, scope, active.via, active.connectionId);
-  if (connection === null || generationIdOf({ ownerId, task, via: active.via, connection, space: active.space }) !== active.id) {
+  // A generation stored before the identity narrowed still serves; the next resolve or boot scan rewrites its fingerprint.
+  if (connection === null || storedGenerationServes(active, { connection, via: active.via, space: active.space }) === null) {
     throw new SearchError(SEARCH_SPACE_REINDEXING, "the connection for your indexed library changed — re-indexing is required");
   }
   return { generationId: active.id, fingerprint: active.fingerprint, model: active.space, via: active.via, connection };
@@ -102,7 +103,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
   const image = await resolveConnection(ctx, scope, "imageEmbed");
   if (image !== null && servesImageVectors(image.capability)) {
     return {
-      fingerprint: vectorSpaceFingerprint(image),
+      fingerprint: vectorSpaceFingerprint(image, "imageEmbed"),
       model: embedSpaceOf(image.model, embedDtypeOf(image.capability)),
       via: "imageEmbed",
       connection: image,
@@ -113,7 +114,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
     throw new SearchError(SEARCH_NO_SPACE, "no imageEmbed or embed connection is bound for this user — bind one in Connections");
   }
   return {
-    fingerprint: vectorSpaceFingerprint(embed),
+    fingerprint: vectorSpaceFingerprint(embed, "embed"),
     model: embedSpaceOf(embed.model, embedDtypeOf(embed.capability)),
     via: "embed",
     connection: embed,

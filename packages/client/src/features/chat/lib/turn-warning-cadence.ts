@@ -26,6 +26,8 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "guided_placed_as_injection":
     case "custom_parameters_ignored":
     case "own_server_features_ignored":
+    // The tier comes from the connection, so it is said once per pair like the connection's other drops.
+    case "service_tier_priced_standard":
     // A plan limit downgrades every turn until it resets, so the room hears it when it starts or changes.
     case "model_downgraded":
       return "turn-grouped";

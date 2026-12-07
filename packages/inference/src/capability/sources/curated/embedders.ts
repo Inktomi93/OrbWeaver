@@ -27,13 +27,15 @@ export const embeddersRows = [
     },
     kind: "embedding",
     embedding: {
+      input: ["text", "image"],
       takesInputType: true,
-      inputTypes: { query: "search_query", document: "search_document" },
+      inputTypes: { query: "search_query", document: "search_document", image: "image" },
+      imageItem: "content-object",
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Cohere Embed 5 call with no input_type answers 400; search_document answers 200; the list row's input_types are search_query, search_document, classification, clustering, image",
+      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Cohere Embed 5 call with no input_type answers 400; search_document answers 200; an image item is { content: [image_url part] } under input_type image; the list row's input_types are search_query, search_document, classification, clustering, image",
     },
   },
   {
@@ -43,13 +45,15 @@ export const embeddersRows = [
     },
     kind: "embedding",
     embedding: {
+      input: ["text", "image"],
       takesInputType: true,
       inputTypes: { query: "query", document: "document" },
+      imageItem: "part-array",
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Nemotron 3.5 Embed call with no input_type answers 400; document answers 200; the list row's input_types are query, document, passage",
+      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Nemotron 3.5 Embed call with no input_type answers 400; document answers 200; an image item is a bare part array with one image under input_type document, and the { content } object is refused; the list row's input_types are query, document, passage",
     },
   },
   {
@@ -88,6 +92,25 @@ export const embeddersRows = [
       tier: "curated",
       dated: "2026-09-19",
       cite: "OpenAI embeddings reference: text-embedding-3-small, 1536 native dims, `dimensions` truncation honoured",
+    },
+  },
+  {
+    match: {
+      model: "^(openai/)?text-embedding-ada-002$",
+    },
+    kind: "embedding",
+    embedding: {
+      dims: 1536,
+      mrl: false,
+      maxInputTokens: 8191,
+      input: ["text"],
+      output: ["vector"],
+      instructionAware: false,
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/openai-api-surface.md, Embeddings: `dimensions` shortens the vector on text-embedding-3 and later; on text-embedding-ada-002 it answers 400 'This model does not support specifying dimensions.', and the width is 1536 (Probe); developers.openai.com/api/docs/models/text-embedding-ada-002: input modalities text",
     },
   },
   {

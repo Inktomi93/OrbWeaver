@@ -33,6 +33,10 @@ export const CARD_EMBED_WINDOW_TOKENS = 8192;
  */
 export const SMALL_EMBED_WINDOW_TOKENS = CARD_EMBED_WINDOW_TOKENS / 2;
 
+/** The forms an image item takes in an embeddings `input` array ({@link EmbeddingCapability.imageItem}). */
+export const EMBEDDING_IMAGE_ITEMS = ["content-object", "part-array"] as const;
+export type EmbeddingImageItem = (typeof EMBEDDING_IMAGE_ITEMS)[number];
+
 export const embeddingCapabilitySchema = z
   .object({
     dims: z.int().positive(),
@@ -60,8 +64,12 @@ export const embeddingCapabilitySchema = z
      *  model that requires it refuses a request without one. */
     takesInputType: z.boolean().optional(),
     /** The word this model's `input_type` takes for each side of a retrieval, where it is not `query` and `document`
-     *  (Cohere Embed 5 says `search_query` and `search_document`). Read only when `takesInputType` is set. */
-    inputTypes: z.strictObject({ query: z.string().min(1), document: z.string().min(1) }).optional(),
+     *  (Cohere Embed 5 says `search_query` and `search_document`), and for an item that carries an image, where that is
+     *  not the document word (Cohere Embed 5 says `image`). Read only when `takesInputType` is set. */
+    inputTypes: z.strictObject({ query: z.string().min(1), document: z.string().min(1), image: z.string().min(1).optional() }).optional(),
+    /** The form one image item takes in an embeddings `input` array, on a server whose image route is
+     *  `embedding-items`: `content-object` = `{ content: [parts] }`, `part-array` = a bare array of parts. */
+    imageItem: z.enum(EMBEDDING_IMAGE_ITEMS).optional(),
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
@@ -83,6 +91,7 @@ const EMBED_LEAF_DEFINES_SPACE = {
   retrievalTaskType: true,
   takesInputType: true,
   inputTypes: true,
+  imageItem: false,
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
 
 const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));

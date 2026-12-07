@@ -9,7 +9,7 @@ import { MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { observeRuntimeTimers } from "../roles/runtime.fixtures.ts";
 import type { ChatScript } from "./runtime.fixtures.ts";
-import { driveChat } from "./runtime.fixtures.ts";
+import { driveChat, driveRefusedChat } from "./runtime.fixtures.ts";
 
 const RETRY_AFTER_SECONDS = 2;
 const STATED_WAIT_MS = RETRY_AFTER_SECONDS * MS_PER_SECOND;
@@ -149,4 +149,76 @@ test.for(ROWS)("a $providerId $api 503 announces the retry while it waits and ra
   expect(atWait[0]).toMatchObject({ attempt: 1, errorStatus: HTTP_STATUS.serviceUnavailable });
   expect(all.map(describeWait)).toEqual(["api_retry"]);
   expect(recorded).toEqual(all);
+});
+
+// A billing or spend-cap 429 shares the status with a rate limit and differs only in its body's code. No retry can
+// succeed until the user acts or the vendor resets the cap, so the turn fails once with the billing kind.
+const OPENAI_ROUTES = [
+  { providerId: "openai", wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: "openai", wire: "openai-compat", api: "responses", stop: "stop" },
+] as const satisfies readonly (typeof ROWS)[number][];
+const ANTHROPIC_ROW = { providerId: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", stop: "end_turn" } as const;
+
+/** OpenAI's error body (`docs/law/openai-api-surface.md`, Errors and rate limits). */
+function openAiRefusal(code: string | null, type: string): () => Response {
+  return () => Response.json({ error: { message: "refused", type, param: null, code } }, { status: STATUS_RATE_LIMITED });
+}
+
+/** Anthropic's error body (`docs/law/anthropic-api-surface-replies.md`): the code rides `error.details.error_code`. */
+function anthropicRefusal(status: number, errorCode: string | undefined, headers: Record<string, string> = {}): () => Response {
+  const details = errorCode === undefined ? {} : { details: { ["error_code"]: errorCode } };
+  return () =>
+    Response.json({ type: "error", error: { type: "rate_limit_error", message: "refused", ...details }, ["request_id"]: "req_fixture" }, { status, headers });
+}
+
+const OPENAI_BILLING_CASES = [
+  "credit_balance_exhausted",
+  "organization_spend_limit_exceeded",
+  "project_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+  "usage_limit_exceeded",
+].flatMap((code) => OPENAI_ROUTES.map((row) => ({ ...row, code, refusal: openAiRefusal(code, "insufficient_quota") })));
+// The long-standing quota body names the billing type, with the code of the same spelling or none.
+const OPENAI_QUOTA_TYPE_CASES = (["insufficient_quota", null] as const).flatMap((code) =>
+  OPENAI_ROUTES.map((row) => ({ ...row, code: `type insufficient_quota, code ${String(code)}`, refusal: openAiRefusal(code, "insufficient_quota") })),
+);
+const ANTHROPIC_BILLING_CASES = ["enforced_spend_limit_reached", "contract_spend_limit_reached"].map((code) => ({
+  ...ANTHROPIC_ROW,
+  code,
+  refusal: anthropicRefusal(STATUS_RATE_LIMITED, code),
+}));
+
+test.for([...OPENAI_BILLING_CASES, ...OPENAI_QUOTA_TYPE_CASES, ...ANTHROPIC_BILLING_CASES])(
+  "a $providerId $api 429 naming $code fails the turn once as billing",
+  async (row) => {
+    const { error, sent } = await driveRefusedChat(row, { providerId: row.providerId, refusal: row.refusal });
+    expect({ kind: error?.kind, retryable: error?.retryable, sent: sent.length }).toEqual({ kind: "billing", retryable: false, sent: 1 });
+  },
+);
+
+// The temporary 429 codes keep retrying: the positive control for the billing cases above.
+test.for(
+  OPENAI_ROUTES.flatMap((row) => [
+    { ...row, code: "rate_limit_exceeded", type: "requests" },
+    { ...row, code: "slow_down", type: "rate_limit_error" },
+  ]),
+)("a $providerId $api 429 naming $code still retries", async (row) => {
+  const { all } = await liveWaitTurn(row, openAiRefusal(row.code, row.type));
+  expect(all.map(describeWait)).toEqual(["api_retry", "rate_limit:rejected", "rate_limit:allowed"]);
+});
+
+test("an anthropic ramp-limit 429 still retries", async () => {
+  const { all } = await liveWaitTurn(ANTHROPIC_ROW, anthropicRefusal(STATUS_RATE_LIMITED, "ramp_limit_exceeded"));
+  expect(all.map(describeWait)).toEqual(["api_retry", "rate_limit:rejected", "rate_limit:allowed"]);
+});
+
+test("an anthropic 500 with x-should-retry false fails the turn once, and the same 500 without it retries", async () => {
+  const refused = await driveRefusedChat(ANTHROPIC_ROW, {
+    providerId: ANTHROPIC_ROW.providerId,
+    refusal: anthropicRefusal(HTTP_STATUS.internalServerError, undefined, { ["x-should-retry"]: "false" }),
+  });
+  expect({ kind: refused.error?.kind, retryable: refused.error?.retryable, sent: refused.sent.length }).toEqual({ kind: "server", retryable: false, sent: 1 });
+  const { all } = await liveWaitTurn(ANTHROPIC_ROW, anthropicRefusal(HTTP_STATUS.internalServerError, undefined));
+  expect(all.map(describeWait)).toEqual(["api_retry"]);
 });

@@ -6,6 +6,8 @@
 // A task the principal has no binding for resolves to `null` — "no space": gaining a space from it asks the stored
 // target whether anything moved, falling back to it moves nothing.
 
+import type { EmbeddingTask } from "@orb/contracts/embeddings";
+import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { EmbedTargetRefusal, FactsReach, RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
@@ -23,7 +25,7 @@ interface SpaceResolveCtx {
 export const SPACE_PATCH_FIELDS = [...EMBED_SPACE_FIELDS, "credentialId"] as const satisfies readonly (keyof UserConnection)[];
 
 /** The routable tasks whose binding defines a vector space. Both are `scope: "owner"` in `TASK_DEFS`. */
-export const VECTOR_TASKS: readonly RoutableTask[] = ["embed", "imageEmbed"];
+export const VECTOR_TASKS: readonly RoutableTask[] = EMBEDDING_TASKS;
 
 /** Resolve every vector task's space tag for `principal` RIGHT NOW — the snapshot the write verbs take
  *  before and after their write. The shape is {@link EmbedSpaces} (contract/results.ts). */
@@ -32,7 +34,7 @@ export const VECTOR_TASKS: readonly RoutableTask[] = ["embed", "imageEmbed"];
 export async function vectorSpacesOf(ctx: SpaceResolveCtx, principal: Principal): Promise<EmbedSpaces> {
   const signal = new AbortController().signal;
   const entries = await Promise.all(
-    VECTOR_TASKS.map(async (task): Promise<readonly [RoutableTask, EmbedSpace | null]> => [task, await vectorSpaceOf(ctx, principal, task, signal)]),
+    EMBEDDING_TASKS.map(async (task): Promise<readonly [RoutableTask, EmbedSpace | null]> => [task, await vectorSpaceOf(ctx, principal, task, signal)]),
   );
   return Object.fromEntries(entries);
 }
@@ -44,7 +46,7 @@ export async function vectorSpacesOf(ctx: SpaceResolveCtx, principal: Principal)
 export async function vectorResolutionOf(
   ctx: SpaceResolveCtx,
   principal: Principal,
-  task: RoutableTask,
+  task: EmbeddingTask,
   through: {
     readonly connectionId?: UserConnectionId | undefined;
     readonly reach: FactsReach;
@@ -68,7 +70,7 @@ export async function vectorResolutionOf(
     }
     return {
       space: {
-        fingerprint: connectionFingerprint(resolved),
+        fingerprint: connectionFingerprint(resolved, task),
         dim: resolved.capability.embedding.dims,
       },
       servesImages: servesImageVectors(resolved.capability),
@@ -82,7 +84,7 @@ export async function vectorResolutionOf(
 }
 
 /** One vector task's space — {@link vectorResolutionOf} without the pixel question. */
-async function vectorSpaceOf(ctx: SpaceResolveCtx, principal: Principal, task: RoutableTask, signal: AbortSignal): Promise<EmbedSpace | null> {
+async function vectorSpaceOf(ctx: SpaceResolveCtx, principal: Principal, task: EmbeddingTask, signal: AbortSignal): Promise<EmbedSpace | null> {
   return (await vectorResolutionOf(ctx, principal, task, { signal, reach: "full" }))?.space ?? null;
 }
 

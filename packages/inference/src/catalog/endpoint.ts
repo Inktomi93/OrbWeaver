@@ -7,8 +7,17 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
+import type { EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  DEFAULT_SAMPLER_KEYS,
+  EFFORT_LEVELS,
+  generationInputOf,
+  parseModalities,
+  primaryRoute,
+  SAMPLER_KNOBS,
+  samplingCapabilitySchema,
+} from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { z } from "zod";
@@ -18,6 +27,7 @@ import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootO
 import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
+import { NANOGPT_SAMPLER_SPANS } from "../capability/sources/curated/hosted-routers.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
@@ -108,6 +118,19 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
 // the field that says whether a row is a chat model: a malformed one drops its row, so it never lists as chat.
 
 const STATED_FLAG = z.boolean().optional().catch(undefined);
+/** A flag whose absence is a statement: a capabilities block that leaves it out says the model lacks it. `null` marks a
+ *  value of the wrong shape, which states nothing. */
+const OMITTABLE_FLAG = z.boolean().nullable().optional().catch(null);
+
+/** The tools a hosted list's row states through its tool flag: the model takes them where the flag is set, and takes
+ *  none where the row's capabilities block leaves it unset, so a family row cannot claim tools the service will not
+ *  carry. A row with no block, or a malformed flag, states nothing. */
+function listedTools(block: object | undefined, flag: boolean | null | undefined, parallel: boolean): EndpointModel["tools"] {
+  if (block === undefined || flag === null) {
+    return;
+  }
+  return flag === true ? { parallel } : false;
+}
 const STATED_PRICE = z.number().nonnegative().nullable().optional().catch(undefined);
 const STATED_TEXT = z.string().min(1).optional().catch(undefined);
 /** A list of names; a member that is not a string is dropped, the rest kept. */
@@ -219,7 +242,7 @@ const nanoGptRowSchema = z.looseObject({
     .looseObject({
       vision: STATED_FLAG,
       video_input: STATED_FLAG,
-      tool_calling: STATED_FLAG,
+      tool_calling: OMITTABLE_FLAG,
       parallel_tool_calls: STATED_FLAG,
       structured_output: STATED_FLAG,
       reasoning: STATED_FLAG,
@@ -235,9 +258,30 @@ const nanoGptRowSchema = z.looseObject({
     .catch(undefined),
   /** The effort words the model takes; the service refuses any other with a 400 before the turn runs. */
   reasoning_efforts: STATED_NAMES,
+  /** The samplers the model's automatic routes take. Only a `declared` status carries the list; `partial` and `unknown`
+   *  do not mean unsupported. `constraints` holds a stated span per parameter. */
+  sampling_parameters: z
+    .looseObject({
+      status: STATED_TEXT,
+      supported_parameters: STATED_NAMES,
+      constraints: z
+        .record(
+          z.string(),
+          z
+            .looseObject({ minimum: z.number().optional().catch(undefined), maximum: z.number().optional().catch(undefined) })
+            .optional()
+            .catch(undefined),
+        )
+        .optional()
+        .catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
   /** The day the model retires and the model the service names to move to; both `null` on a model with none announced. */
   retirement_date: STATED_DATE,
   successor: STATED_TEXT,
+  /** `false` on a paused entry, which answers every request 503; an active row may omit it (docs.nano-gpt.com Models). */
+  available: STATED_FLAG,
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
@@ -271,7 +315,8 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
 
 /** The detailed list read in place of the bare one, which carries ids only, then the embedding and rerank lists, which
  *  sit outside it. A `null` limit states nothing, so the capability keeps that limit marked assumed. A row whose stated
- *  output has no text is not a chat model. A side list that fails drops its own models and never the chat list. */
+ *  output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
+ *  and never the chat list. */
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models" }, nanoGptRowSchema);
   reportUnknownModalities(
@@ -282,7 +327,7 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
   const embedders = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_EMBEDDING_PATH, label: "NanoGPT embedding models" }, nanoGptEmbedderSchema));
   const rerankers = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_RERANK_PATH, label: "NanoGPT rerank models" }, nanoGptRerankerSchema));
   return [
-    ...rows.filter((row) => row.architecture?.output_modalities?.includes(TEXT_OUTPUT) ?? true).map(nanoGptModel),
+    ...rows.filter((row) => row.available !== false && (row.architecture?.output_modalities?.includes(TEXT_OUTPUT) ?? true)).map(nanoGptModel),
     ...(embedders ?? []).map((row) =>
       withStated(
         { id: row.id, contextLength: null },
@@ -314,9 +359,10 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
 }
 
 // The levels a thinker's list names, and whether `none` turns its thinking off (NanoGPT's DeepSeek Harness page: "its
-// `reasoning_efforts` list for the reasoning levels. NanoGPT's `none` effort maps to the Off level"). The docs say a
-// plain id may start with reasoning off but the list states no per-model default, so `default: true` is this
-// reader's assumption, not a stated fact.
+// `reasoning_efforts` list for the reasoning levels. NanoGPT's `none` effort maps to the Off level"). A model whose list
+// names `none` starts with thinking off when the request names no effort (Extended Thinking page; probed on
+// `deepseek/deepseek-v4-flash-latest` and `minimax/minimax-m3`, `docs/law/nanogpt-api-surface.md`). A list without it
+// names a model that always thinks, so its default is on.
 function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   const efforts = row.reasoning_efforts;
   if (efforts === undefined) {
@@ -326,7 +372,44 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   if (levels.length === 0) {
     return;
   }
-  return { values: [...levels, ...(efforts.includes(EFFORT_OFF) ? [false] : [])], default: true };
+  const switchable = efforts.includes(EFFORT_OFF);
+  return { values: [...levels, ...(switchable ? [false] : [])], default: !switchable };
+}
+
+const NANOGPT_DECLARED = "declared";
+const NANOGPT_PROVIDER = builtinProvider("nanogpt");
+/** Each sampler knob under the name NanoGPT's list and request spell it: the row's own spellings over the shared ones. */
+const NANOGPT_SAMPLER_NAMES: Readonly<Record<SamplerKnob, string>> = {
+  ...DEFAULT_SAMPLER_KEYS,
+  ...(NANOGPT_PROVIDER === undefined ? {} : primaryRoute(NANOGPT_PROVIDER).features?.samplerKeys),
+};
+
+/** The span a sampler runs at: the list's stated bound where it states one, else the curated span. */
+function statedSpan(span: Range, stated: { readonly minimum?: number | undefined; readonly maximum?: number | undefined } | undefined): Range {
+  return { min: stated?.minimum ?? span.min, max: stated?.maximum ?? span.max };
+}
+
+const NANOGPT_SPANS: SamplingCapability = NANOGPT_SAMPLER_SPANS;
+
+/** The samplers a `declared` row names, each at its stated or curated span. A row with any other status, or no list,
+ *  states none, and the curated row offers every sampler the chat page names. A stated span the capability cannot hold
+ *  (a minimum above its maximum) states nothing, so the curated row stands. */
+function nanoGptSampling(row: NanoGptRow): EndpointModel["sampling"] {
+  const declared = row.sampling_parameters;
+  const names = declared?.supported_parameters;
+  if (declared?.status !== NANOGPT_DECLARED || names === undefined) {
+    return;
+  }
+  const knobs = SAMPLER_KNOBS.flatMap((knob) => {
+    const span = NANOGPT_SPANS[knob];
+    const name = NANOGPT_SAMPLER_NAMES[knob];
+    if (span === undefined || !names.includes(name)) {
+      return [];
+    }
+    return [[knob, typeof span === "boolean" ? span : statedSpan(span, declared.constraints?.[name])] as const];
+  });
+  const sampling = samplingCapabilitySchema.safeParse(Object.fromEntries(knobs));
+  return sampling.success ? sampling.data : undefined;
 }
 
 function nanoGptModel(row: NanoGptRow): EndpointModel {
@@ -339,10 +422,11 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
       name: row.name,
       maxCompletionTokens: limits.output,
       input: hostedInput(row.architecture?.input_modalities, { vision: flags?.vision, video: flags?.video_input }),
-      tools: flags?.tool_calling === true ? { parallel: flags.parallel_tool_calls === true } : undefined,
+      tools: listedTools(flags, flags?.tool_calling, flags?.parallel_tool_calls === true),
       structured: flags?.structured_output,
       thinks: flags?.reasoning === true ? true : undefined,
       thinking: flags?.reasoning === true ? nanoGptThinking(row) : undefined,
+      sampling: nanoGptSampling(row),
       pricing: listedPriceOf(row.pricing?.prompt, row.pricing?.completion, {
         read: perMillionOfThousand(row.pricing?.cacheReadInputPer1kTokens),
         write: perMillionOfThousand(row.pricing?.cacheWriteInputPer1kTokens),
@@ -392,32 +476,31 @@ const literouterRowSchema = z.looseObject({
    *  samplers it honours. */
   supported_parameters: STATED_NAMES,
   capabilities: z
-    .looseObject({ tools: STATED_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
+    .looseObject({ tools: OMITTABLE_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
     .optional()
     .catch(undefined),
-  /** USD per million tokens. */
-  price_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE }).optional().catch(undefined),
-  /** The service's measured reasoning controls: each effort word's status, and `mode` `none` for a model that shows
-   *  no reasoning on any route. */
-  reasoning_hint: z
-    .looseObject({
-      mode: STATED_TEXT,
-      efforts: z
-        .record(z.string(), z.looseObject({ status: STATED_TEXT }).optional().catch(undefined))
-        .optional()
-        .catch(undefined),
-    })
+  /** What a `:payg` id bills, in USD per million tokens; absent on every other variant, which bills credits per request
+   *  step (`model_cost`) and not per token. `price_usd_per_1m` beside it is the upstream's list price, not this bill. */
+  payg_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE, cache_read: STATED_PRICE }).optional().catch(undefined),
+  /** The lowest plan that serves the model (`basic` up to `ultimate`); the list carries every model whatever the plan. */
+  minimum_tier: STATED_TEXT,
+  /** Each capability's status: `supported`, `unsupported`, `unknown`, or for reasoning `reasoning_hidden`, a model that
+   *  thinks and returns none of it. */
+  capability_details: z
+    .looseObject({ reasoning: z.looseObject({ status: STATED_TEXT }).optional().catch(undefined) })
     .optional()
     .catch(undefined),
 });
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
 
-/** An effort word the service runs as asked; `turns_off` on `none` makes thinking switchable. */
-const EFFORT_SUPPORTED = "supported";
-const EFFORT_TURNS_OFF = "turns_off";
-const EFFORT_DEFAULT_ON = "on";
-const EFFORT_DEFAULT_OFF = "off";
-const REASONING_HIDDEN = "none";
+/** The reasoning status of a model whose thinking the reply shows. */
+const REASONING_SUPPORTED = "supported";
+/** The request field that carries an effort word, as `supported_parameters` names it. */
+const EFFORT_PARAMETER = "reasoning_effort";
+/** The effort words a `supported` row takes. Live, every word from `minimal` to `max` answered with visible thinking and
+ *  `none` turned it off on a Claude and a DeepSeek id, but no reply showed a deeper level for a higher word, so only the
+ *  words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`). */
+const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly EffortLevel[];
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: MODELS_PATH, label: "LiteRouter models" }, literouterRowSchema);
@@ -445,25 +528,18 @@ function literouterWindow(row: LiteRouterRow, native: number | null): number | n
   return native === null ? served : Math.min(served, native);
 }
 
-/** The effort words the service measured as working, and whether `none` turns thinking off. */
+/** The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. Whether an omitted
+ *  word thinks is the upstream's: live, a Claude id did not think and a DeepSeek id did, and the list says neither, so no
+ *  default is stated. */
 function literouterThinking(row: LiteRouterRow): EndpointModel["thinking"] {
-  const efforts = row.reasoning_hint?.efforts;
-  if (efforts === undefined) {
-    return;
-  }
-  const levels = EFFORT_LEVELS.filter((level) => efforts[level]?.status === EFFORT_SUPPORTED);
-  const values = [...levels, ...(efforts[EFFORT_OFF]?.status === EFFORT_TURNS_OFF ? [false] : [])];
-  const defaulted = efforts["default"]?.status;
-  if (levels.length === 0 || (defaulted !== EFFORT_DEFAULT_ON && defaulted !== EFFORT_DEFAULT_OFF)) {
-    return;
-  }
-  return { values, default: defaulted === EFFORT_DEFAULT_ON };
+  return row.supported_parameters?.includes(EFFORT_PARAMETER) === true ? { values: [...LITEROUTER_EFFORTS, false] } : undefined;
 }
 
 function literouterModel(row: LiteRouterRow): EndpointModel {
   const flags = row.capabilities;
   const limits = statedLimits(row.context_window, row.max_output_tokens);
-  const thinks = flags?.reasoning === true && row.reasoning_hint?.mode !== REASONING_HIDDEN;
+  // `capabilities.reasoning` is also true on a `reasoning_hidden` row, whose thinking no reply carries.
+  const thinks = row.capability_details?.reasoning?.status === REASONING_SUPPORTED;
   return withStated(
     { id: row.id, contextLength: literouterWindow(row, limits.window) },
     {
@@ -473,12 +549,15 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       contextTrained: limits.window ?? undefined,
       maxCompletionTokens: limits.output,
       input: hostedInput(row.input_modalities, { vision: flags?.vision, video: flags?.video }),
-      tools: flags?.tools === true ? { parallel: false } : undefined,
+      tools: listedTools(flags, flags?.tools, false),
       structured: flags?.structured_output,
       thinks: thinks ? true : undefined,
       thinking: thinks ? literouterThinking(row) : undefined,
-      pricing: listedPriceOf(row.price_usd_per_1m?.input, row.price_usd_per_1m?.output),
+      // A credit step has no fixed dollar value (plan credits are prepaid by the day), so only a `:payg` id is priced, and a
+      // user who wants an estimate for another id declares the price on the connection.
+      pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
+      minimumPlan: row.minimum_tier,
       probed: true,
     },
   );
@@ -1205,7 +1284,8 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
 /** The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
  *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
- *  kind instead of failing the read. */
+ *  kind instead of failing the read. `capabilities` names `tool_use` on a model whose template LM Studio parses tool
+ *  calls from; a build before 0.3.16 sends no such field. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
@@ -1213,10 +1293,14 @@ const lmStudioRowsSchema = z.looseObject({
       type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
       loaded_context_length: z.number().int().positive().nullable().optional(),
+      capabilities: STATED_NAMES,
     }),
   ),
 });
 type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
+
+/** The `capabilities` member that says LM Studio parses this model's tool calls natively. */
+const LM_STUDIO_TOOL_USE = "tool_use";
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
@@ -1236,7 +1320,8 @@ async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly Endpoint
 /** What one v0 row states, as the fold's facts. The RUNNING window is `loaded_context_length`; the trained maximum rides
  *  `contextTrained`, which only clamps it down (an unloaded row states no running window and falls to the floor with
  *  the estimate mark). A `decision` model answers neither chat route we send and no kind covers it, so its kind stays
- *  unstated rather than claimed as a chat model. */
+ *  unstated rather than claimed as a chat model. Tools are stated for a `tool_use` row only: LM Studio's fallback
+ *  prompt for any other model is its own format, not the model's. The list says nothing of parallel calls. */
 function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   if (info === undefined) {
     return {};
@@ -1247,6 +1332,7 @@ function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
     contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),
     ...(info.type === "vlm" ? { input: modalitiesOf({ vision: true }) } : {}),
+    ...(info.capabilities?.includes(LM_STUDIO_TOOL_USE) === true ? { tools: { parallel: false } } : {}),
   };
 }
 

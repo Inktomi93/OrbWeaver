@@ -278,6 +278,53 @@ test("a stored row written before an unrecorded cost carried its reason reads as
   });
 });
 
+// A night window that runs past midnight on weekdays, and a long-prompt step over it. 2026-12-07 is a Monday.
+const NIGHTLY: TokenPricing = {
+  ...FLAT,
+  windows: [{ startMinute: 22 * 60, endMinute: 2 * 60, days: ["monday", "tuesday"], inputPerMTok: 0.5, outputPerMTok: 2 }],
+  tiers: [{ minPromptTokens: 100_000, inputPerMTok: 2, outputPerMTok: 8 }],
+};
+
+test("a stored price with a window round-trips, and a window the schema cannot read is refused", () => {
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: NIGHTLY })).toEqual({ totalUsd: 0.01, pricing: NIGHTLY });
+  const window = { startMinute: 0, endMinute: 60, inputPerMTok: 1, outputPerMTok: 2 };
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [{ ...window, startMinute: 24 * 60 }] }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [{ ...window, days: ["someday"] }] }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [] }).success).toBe(false);
+});
+
+test("a window that runs past midnight holds on its own days from its start to its end, and a step applies over it", () => {
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-07T21:59:59Z"))).toEqual(FLAT);
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-07T22:00:00Z"))).toEqual({ ...FLAT, inputPerMTok: 0.5, outputPerMTok: 2 });
+  // Tuesday 01:59 is inside, by Tuesday's own day; Tuesday 02:00 is past the end.
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-08T01:59:59Z"))).toEqual({ ...FLAT, inputPerMTok: 0.5, outputPerMTok: 2 });
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-08T02:00:00Z"))).toEqual(FLAT);
+  // Sunday night is not one of its days.
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-06T23:00:00Z"))).toEqual(FLAT);
+  // A prompt past the step pays the step's rates inside the window too, keeping the window's cache rate beneath it.
+  expect(ratesFor(NIGHTLY, 100_001, Date.parse("2026-12-07T23:00:00Z"))).toEqual({ ...FLAT, inputPerMTok: 2, outputPerMTok: 8 });
+});
+
+test("a window's bounds count minutes as well as hours, and a window whose ends are equal covers the whole day", () => {
+  const halfPast: TokenPricing = { ...FLAT, windows: [{ startMinute: 90, endMinute: 150, inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 01:30 to 02:30 UTC: open from its start minute, shut from its end minute.
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:29:59Z"))).toEqual(FLAT);
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:30:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:29:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:30:00Z"))).toEqual(FLAT);
+  const allDay: TokenPricing = { ...FLAT, windows: [{ startMinute: 0, endMinute: 0, days: ["saturday"], inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 2026-12-12 is a Saturday: open at its first minute and its last; the control is the Friday before.
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T00:00:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T23:59:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-11T12:00:00Z"))).toEqual(FLAT);
+});
+
+test("an estimate on a windowed price uses the rates in force when the turn ran", () => {
+  // 1,000 x 1 + 500 x 4 = 3,000 micro-dollars outside; 1,000 x 0.5 + 500 x 2 = 1,500 inside.
+  expect(estimatedCostOf(NIGHTLY, { ...UNCACHED, tokenDetails: null }, Date.parse("2026-12-07T12:00:00Z")).costUsd).toBeCloseTo(0.003, 12);
+  expect(estimatedCostOf(NIGHTLY, { ...UNCACHED, tokenDetails: null }, Date.parse("2026-12-07T23:00:00Z")).costUsd).toBeCloseTo(0.0015, 12);
+});
+
 test("an estimate on a dated price uses the price in force when the turn ran", () => {
   expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT - 1).costUsd).toBeCloseTo(0.003, 12);
   expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT).costUsd).toBeCloseTo(0.006, 12);
@@ -367,6 +414,49 @@ test("the reasoning share of the output pays the reasoning rate where the price 
   expect(estimatedCostOf(same, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.006, 12);
 });
 
+test.each([
+  // 1,000 cache reads x 0.1 + 500 x 4 = 2,100 micro-dollars.
+  { why: "a prompt read wholly from the cache", pricing: FLAT, usage: { ...UNCACHED, cacheReadTokens: 1000, tokenDetails: null }, usd: 0.0021 },
+  // 1,000 audio x 3 + 500 x 4 = 5,000 micro-dollars.
+  {
+    why: "a prompt whose every uncached token is a modality billed apart",
+    pricing: AUDIO_SPLIT,
+    usage: { ...UNCACHED, tokenDetails: { input: [{ modality: "audio", tokens: 1000 }] } },
+    usd: 0.005,
+  },
+  // 1,000 x 2 + 500 reasoning x 3 = 3,500 micro-dollars.
+  { why: "an output that is all reasoning", pricing: REASONING_RATED, usage: { ...UNCACHED, reasoningTokens: 500, tokenDetails: null }, usd: 0.0035 },
+] satisfies readonly { why: string; pricing: TokenPricing; usage: Parameters<typeof estimatedCostOf>[1]; usd: number }[])(
+  "a count that exactly fills its share is priced, never refused as overlapping: $why",
+  ({ pricing, usage, usd }) => {
+    const priced = estimatedCostOf(pricing, usage, FROZEN_AT_MS);
+    expect(priced.costProvenance).toBe("estimated");
+    expect(priced.costUsd).toBeCloseTo(usd, 12);
+  },
+);
+
+test.each([
+  {
+    why: "cache reads and writes past the prompt",
+    pricing: { ...FLAT, cacheWritePerMTok: 1.25 },
+    usage: { ...UNCACHED, cacheReadTokens: 800, cacheWriteTokens: 300, tokenDetails: null },
+  },
+  {
+    why: "a modality billed apart counted past the prompt's uncached tokens",
+    pricing: AUDIO_SPLIT,
+    usage: { ...UNCACHED, tokenDetails: { input: [{ modality: "audio", tokens: 1100 }] } },
+  },
+] satisfies readonly { why: string; pricing: TokenPricing; usage: Parameters<typeof estimatedCostOf>[1] }[])(
+  "counts that claim more than the prompt holds are refused as overlapping: $why",
+  ({ pricing, usage }) => {
+    expect(estimatedCostOf(pricing, usage, FROZEN_AT_MS)).toEqual({
+      costUsd: null,
+      costDetails: { unpricedReason: "counts-overlap" },
+      costProvenance: "unrecorded",
+    });
+  },
+);
+
 test("a stored price with a fee, a one-hour write rate and a reasoning rate round-trips, and a step keeps the base's", () => {
   const full: TokenPricing = {
     ...FLAT,
@@ -388,4 +478,13 @@ test("a stored price with a fee, a one-hour write rate and a reasoning rate roun
   });
   // A fee is a price, never a negative one.
   expect(tokenPricingSchema.safeParse({ ...FLAT, perRequestUsd: -1 }).success).toBe(false);
+});
+
+test("a fast turn on a price with no fast rates is unpriced with its reason, never charged the standard rate", () => {
+  const fastTurn = { ...UNCACHED, tokenDetails: null, fast: true };
+  expect(estimatedCostOf(FLAT, fastTurn, FROZEN_AT_MS)).toEqual(unpricedCost("fast-rate-missing"));
+  // Control: the same price prices a standard turn, and a price with fast rates prices the fast one at them.
+  // 1,000 x 1 + 500 x 4, then 1,000 x 2 + 500 x 8.
+  expect(estimatedCostOf(FLAT, { ...fastTurn, fast: false }, FROZEN_AT_MS).costUsd).toBeCloseTo(3000 / 1e6, 12);
+  expect(estimatedCostOf({ ...FLAT, fast: { inputPerMTok: 2, outputPerMTok: 8 } }, fastTurn, FROZEN_AT_MS).costUsd).toBeCloseTo(6000 / 1e6, 12);
 });

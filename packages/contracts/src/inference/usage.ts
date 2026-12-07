@@ -25,14 +25,16 @@ import { everyMember } from "@orb/kit/guards";
 import type { Branded, ModelId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
+import { MS_PER_HOUR, MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
-import { tokenPricingSchema } from "./pricing.ts";
+import { PRICE_WEEKDAYS, tokenPricingSchema } from "./pricing.ts";
 import type { PromptCacheTtl } from "./prompt-cache.ts";
+import { PROMPT_CACHE_LONG_TTL } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { RouteKey } from "./route-key.ts";
 import { routeKeySchema } from "./route-key.ts";
@@ -61,6 +63,9 @@ type ModalityRates = NonNullable<TokenPricing["inputByModality"]>;
 type ModalityRate = NonNullable<ModalityRates[keyof ModalityRates]>;
 type PricingTier = NonNullable<TokenPricing["tiers"]>[number];
 type PriceStep = NonNullable<TokenPricing["datedSteps"]>[number];
+type PriceWindow = NonNullable<TokenPricing["windows"]>[number];
+
+const MINUTES_PER_HOUR = MS_PER_HOUR / MS_PER_MINUTE;
 
 /** The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
  *  the base price before every step. */
@@ -80,11 +85,38 @@ function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "da
   return price;
 }
 
-/** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, and within it the
- *  base rates or the tier with the highest threshold the prompt is strictly longer than (a later tier wins a tie). A
- *  tier that states no rate of a kind keeps the base's. */
+/** Whether `window` is open at `at` (epoch ms): on one of its days, if it names any, and between its clock bounds, an end
+ *  at or before the start running past midnight. */
+function windowOpen(window: PriceWindow, at: number): boolean {
+  const instant = new Date(at);
+  const day = PRICE_WEEKDAYS[instant.getUTCDay()];
+  if (window.days !== undefined && (day === undefined || !window.days.includes(day))) {
+    return false;
+  }
+  const minute = instant.getUTCHours() * MINUTES_PER_HOUR + instant.getUTCMinutes();
+  return window.startMinute < window.endMinute
+    ? minute >= window.startMinute && minute < window.endMinute
+    : minute >= window.startMinute || minute < window.endMinute;
+}
+
+/** The base rates in force at `at`: a window's where one is open (a later window wins an overlap), the price's own
+ *  otherwise. A window that states no rate of a kind keeps the base's. */
+function windowedRates(price: Omit<TokenPricing, "datedSteps">, at: number): Omit<TokenPricing, "datedSteps" | "windows"> {
+  const { windows, ...base } = price;
+  const open = windows?.findLast((window) => windowOpen(window, at));
+  if (open === undefined) {
+    return base;
+  }
+  const { startMinute: _start, endMinute: _end, days: _days, ...rates } = open;
+  return { ...base, ...rates };
+}
+
+/** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, its window's rates
+ *  where one is open, and over them the tier with the highest threshold the prompt is strictly longer than (a later tier
+ *  wins a tie). A tier that states no rate of a kind keeps the rates beneath it. */
 export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number): PriceRates {
-  const { tiers, ...base } = priceInForce(pricing, at);
+  // Fast mode and a region are the call's own account, applied over these rates by `billedRatesOf`.
+  const { tiers, fast: _fast, regionMultipliers: _region, ...base } = windowedRates(priceInForce(pricing, at), at);
   let applied: PricingTier | undefined;
   for (const tier of tiers ?? []) {
     if (promptTokens > tier.minPromptTokens && (applied === undefined || tier.minPromptTokens >= applied.minPromptTokens)) {
@@ -99,6 +131,39 @@ export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number
   return { ...base, ...stepped };
 }
 
+function scaledModality(rate: ModalityRate, factor: number): ModalityRate {
+  return { inputPerMTok: rate.inputPerMTok * factor, ...(rate.cacheReadPerMTok === undefined ? {} : { cacheReadPerMTok: rate.cacheReadPerMTok * factor }) };
+}
+
+// Every token rate times `factor`; the request fee is no token rate and stays.
+function scaledRates(rates: PriceRates, factor: number): PriceRates {
+  const { cacheReadPerMTok, cacheWritePerMTok, cacheWrite1hPerMTok, reasoningPerMTok, inputByModality } = rates;
+  return {
+    ...rates,
+    inputPerMTok: rates.inputPerMTok * factor,
+    outputPerMTok: rates.outputPerMTok * factor,
+    ...(cacheReadPerMTok === undefined ? {} : { cacheReadPerMTok: cacheReadPerMTok * factor }),
+    ...(cacheWritePerMTok === undefined ? {} : { cacheWritePerMTok: cacheWritePerMTok * factor }),
+    ...(cacheWrite1hPerMTok === undefined ? {} : { cacheWrite1hPerMTok: cacheWrite1hPerMTok * factor }),
+    ...(reasoningPerMTok === undefined ? {} : { reasoningPerMTok: reasoningPerMTok * factor }),
+    ...(inputByModality === undefined
+      ? {}
+      : { inputByModality: Object.fromEntries(Object.entries(inputByModality).map(([modality, rate]) => [modality, scaledModality(rate, factor)])) }),
+  };
+}
+
+/** The rates the call pays once the provider's own account of it applies to the rates its prompt length picked: fast
+ *  mode's rates replace them, then the region's factor scales them. Undefined when the call ran fast and the price
+ *  states no fast rates. */
+function billedRatesOf(pricing: TokenPricing, applied: PriceRates, billed: BilledAs): PriceRates | undefined {
+  if (billed.fast === true && pricing.fast === undefined) {
+    return undefined;
+  }
+  const fast = billed.fast === true ? { ...applied, ...pricing.fast } : applied;
+  const factor = billed.region === undefined ? undefined : pricing.regionMultipliers?.[billed.region];
+  return factor === undefined ? fast : scaledRates(fast, factor);
+}
+
 /** Why a call's cost went unrecorded. */
 const UNPRICED_REASONS = [
   // The route has no price, and no provider reported a charge.
@@ -107,6 +172,8 @@ const UNPRICED_REASONS = [
   "count-unknown",
   // The provider's counts contradict each other: cache counts past the prompt, or a modality split past its side.
   "counts-overlap",
+  // The provider ran the call in fast mode and the price states no fast rates.
+  "fast-rate-missing",
   "cache-read-rate-missing",
   "cache-write-rate-missing",
   // The call's cache writes were sent with one-hour retention and the price states no one-hour write rate.
@@ -138,7 +205,13 @@ export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens" | "reasoningTokens"> & {
   readonly tokenDetails: TokenDetails | null;
   readonly cacheWriteTtl: PromptCacheTtl | null;
-};
+} & BilledAs;
+
+/** How the provider says it ran the call, where that changes the rate: fast mode, and the region it pinned the call to. */
+export interface BilledAs {
+  readonly fast?: boolean | undefined;
+  readonly region?: string | undefined;
+}
 
 type PartPrice = { readonly usd: number } | { readonly unpriced: UnpricedReason };
 
@@ -193,12 +266,10 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
   return total;
 }
 
-const ONE_HOUR_RETENTION = "1h" satisfies PromptCacheTtl;
-
 // The rate the call's cache writes pay, or why the price cannot say. A one-hour write needs the one-hour rate: billing
 // it at the default rate would under-report a vendor that charges more for the longer retention.
 function cacheWriteRateOf(usage: PricedUsage, rates: PriceRates): number | UnpricedReason {
-  if (usage.cacheWriteTtl === ONE_HOUR_RETENTION) {
+  if (usage.cacheWriteTtl === PROMPT_CACHE_LONG_TTL) {
     return rates.cacheWrite1hPerMTok ?? "cache-write-1h-rate-missing";
   }
   return rates.cacheWritePerMTok ?? "cache-write-rate-missing";
@@ -263,7 +334,10 @@ export function estimatedCostOf(pricing: TokenPricing | undefined, usage: Priced
   }
   // The whole request is charged at the tier its prompt fell in; the prompt counts every input token, cache reads
   // and writes included.
-  const rates = ratesFor(pricing, tokensIn, at);
+  const rates = billedRatesOf(pricing, ratesFor(pricing, tokensIn, at), usage);
+  if (rates === undefined) {
+    return unpricedCost("fast-rate-missing");
+  }
   const prompt = promptPriceOf({ ...usage, tokensIn, cacheReadTokens, cacheWriteTokens }, rates);
   if ("unpriced" in prompt) {
     return unpricedCost(prompt.unpriced);

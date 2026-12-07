@@ -13,7 +13,15 @@
 // both and the server disambiguates, as it does for a folder uploaded whole.
 
 import type { StProfileHandledEntry, TreeLayoutDeclaration } from "@orb/contracts/import";
-import { admitTreeBatch, chatDirCardCandidates, isStSecretsFile, ST_SECRETS_FILE, ST_SETTINGS_FILE, stProfileEntryDisposition } from "@orb/contracts/import";
+import {
+  admitTreeBatch,
+  chatDirCardCandidates,
+  commonWrapper,
+  isStSecretsFile,
+  ST_SECRETS_FILE,
+  ST_SETTINGS_FILE,
+  stProfileEntryDisposition,
+} from "@orb/contracts/import";
 import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import { parseJsonText } from "@orb/kit/json";
 import { slugifyHandle } from "@orb/kit/slug";
@@ -112,20 +120,6 @@ async function readGroupShape(file: File): Promise<GroupShape> {
   // the import report prints.
   const record = GROUP_DEFINITION.safeParse(parseJsonText(await file.text()));
   return record.success ? { members: stringList(record.data.members), chats: stringList(record.data.chats) } : { members: [], chats: [] };
-}
-
-/** The single leading path segment every path shares (the browser's picked-folder wrapper), else null. */
-function commonWrapper(paths: readonly string[]): string | null {
-  const first = paths[0];
-  if (first === undefined) {
-    return null;
-  }
-  const slash = first.indexOf("/");
-  if (slash === -1) {
-    return null;
-  }
-  const prefix = first.slice(0, slash + 1);
-  return paths.every((p) => p.startsWith(prefix)) ? prefix.slice(0, -1) : null;
 }
 
 /** The server's chat-dir pairing: the slug, else the slug minus an ST folder-name decoration

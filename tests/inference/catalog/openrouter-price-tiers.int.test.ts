@@ -1,7 +1,9 @@
 // @subject packages/inference/src/catalog/openrouter.ts
 // OpenRouter states a price that changes with the request: `pricing.overrides` entries that carry a prompt-length
-// threshold are the route's price steps, and an override on a time-of-day window is named as unread. The steps reach the
+// threshold are the route's price steps, and an override on a time-of-day window is a price window. Both reach the
 // route price a resolve folds, which is where the cost estimate reads them.
+import type { TokenPricing } from "@orb/contracts/inference";
+import { ratesFor } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
@@ -34,7 +36,7 @@ function host(rows: readonly Record<string, unknown>[]): typeof fetch {
   };
 }
 
-test("an override with a prompt threshold becomes a priced step and a time-window override is named as unread", async () => {
+test("an override with a prompt threshold becomes a priced step and a time-window override becomes a priced window", async () => {
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
     fetch: host([CHAT_ROW, FLAT_ROW]),
@@ -50,13 +52,94 @@ test("an override with a prompt threshold becomes a priced step and a time-windo
   expect(stepped?.pricing?.tiers).toEqual([
     { minPromptTokens: LONG_PROMPT, inputPerMTok: expect.closeTo(5, 9), outputPerMTok: expect.closeTo(20, 9), cacheReadPerMTok: expect.closeTo(0.25, 9) },
   ]);
-  // The control: a row with no overrides carries no steps, and only the windowed override is reported.
-  expect(catalog.complete.find((entry) => entry.id === "vendor/flat")).not.toHaveProperty(["pricing", "tiers"]);
-  expect(warnings).toEqual([
-    expect.stringMatching(
-      /^inference: OpenRouter models: 1 rows state a price override that is not a prompt-length step, so the price reads flat — vendor\/long-context: 1$/u,
-    ),
+  // The window runs from 16:30 past midnight to 00:30 UTC, and keeps the base rates it does not state.
+  expect(stepped?.pricing?.windows).toEqual([
+    { startMinute: 990, endMinute: 30, inputPerMTok: expect.closeTo(9, 9), outputPerMTok: expect.closeTo(10, 9), cacheReadPerMTok: expect.closeTo(0.25, 9) },
   ]);
+  // The control: a row with no overrides carries no steps, and every override read leaves nothing to report.
+  expect(catalog.complete.find((entry) => entry.id === "vendor/flat")).not.toHaveProperty(["pricing", "tiers"]);
+  expect(warnings).toEqual([]);
+});
+
+// Two rows of the live list (`GET /models`), cut to their price: a day window with the off-peak rates as the base, and
+// an audio model whose audio input bills above its prompt rate.
+const WINDOWED_ROW = {
+  id: "minimax/minimax-m3.1-flash",
+  architecture: CHAT_ROW.architecture,
+  pricing: {
+    prompt: "0.000000075",
+    completion: "0.0000003",
+    ["input_cache_read"]: "0.0000000075",
+    overrides: [
+      { ["utc_start"]: 1500, ["utc_end"]: 100, prompt: "0.000000075", completion: "0.0000003", ["input_cache_read"]: "0.0000000075" },
+      { ["utc_start"]: 100, ["utc_end"]: 1500, prompt: "0.00000015", completion: "0.0000006", ["input_cache_read"]: "0.000000015" },
+    ],
+  },
+};
+const AUDIO_ROW = {
+  id: "google/gemini-3.5-flash",
+  architecture: { ["input_modalities"]: ["text", "image", "audio"], ["output_modalities"]: ["text"] },
+  pricing: {
+    prompt: "0.0000015",
+    completion: "0.0000075",
+    image: "0.0000015",
+    audio: "0.000003",
+    ["input_audio_cache"]: "0.0000003",
+    ["input_cache_read"]: "0.00000015",
+    ["web_search"]: "0.014",
+    ["image_output"]: "0.00003",
+    ["audio_output"]: "0.00006",
+  },
+};
+
+test("each price part prices as the docs define: windows by the clock, audio input apart, a discount off every part", async () => {
+  // A weekday window and a fee, at half off, beside the live rows.
+  const discounted = {
+    id: "vendor/discounted",
+    architecture: CHAT_ROW.architecture,
+    pricing: {
+      prompt: "0.000002",
+      completion: "0.000004",
+      request: "0.01",
+      discount: 0.5,
+      overrides: [{ ["utc_days"]: ["saturday", "sunday"], prompt: "0.000001" }],
+    },
+  };
+  const catalog = await fetchOpenRouterCatalog({
+    fetch: host([WINDOWED_ROW, AUDIO_ROW, discounted]),
+    baseUrl: BASE_URL,
+    signal: new AbortController().signal,
+    warn: () => undefined,
+  });
+  if (!("complete" in catalog)) {
+    throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
+  }
+  const priceOf = (id: string): TokenPricing => present(present(catalog.complete.find((entry) => entry.id === id)).pricing);
+
+  // 2026-12-07T02:00Z sits in the 01:00-15:00 window, and 16:00Z in the one that runs past midnight.
+  const windowed = priceOf(WINDOWED_ROW.id);
+  expect(ratesFor(windowed, 1000, Date.parse("2026-12-07T02:00:00Z"))).toEqual({
+    inputPerMTok: expect.closeTo(0.15, 9),
+    outputPerMTok: expect.closeTo(0.6, 9),
+    cacheReadPerMTok: expect.closeTo(0.015, 9),
+  });
+  expect(ratesFor(windowed, 1000, Date.parse("2026-12-07T16:00:00Z"))).toMatchObject({ inputPerMTok: expect.closeTo(0.075, 9) });
+
+  // Audio input bills at its own rate and cache rate; an image rate equal to the prompt rate bills nothing apart, and the
+  // per-search, image-output and audio-output parts have no per-token rate in the price.
+  expect(priceOf(AUDIO_ROW.id)).toEqual({
+    inputPerMTok: expect.closeTo(1.5, 9),
+    outputPerMTok: expect.closeTo(7.5, 9),
+    cacheReadPerMTok: expect.closeTo(0.15, 9),
+    inputByModality: { audio: { inputPerMTok: expect.closeTo(3, 9), cacheReadPerMTok: expect.closeTo(0.3, 9) } },
+  });
+
+  // Half off: every rate and the fee halve, on the base price and inside the weekend window.
+  const half = priceOf("vendor/discounted");
+  expect(half).toMatchObject({ inputPerMTok: expect.closeTo(1, 9), outputPerMTok: expect.closeTo(2, 9), perRequestUsd: expect.closeTo(0.005, 9) });
+  expect(ratesFor(half, 1000, Date.parse("2026-12-12T12:00:00Z"))).toMatchObject({ inputPerMTok: expect.closeTo(0.5, 9), outputPerMTok: expect.closeTo(2, 9) });
+  // Control: a weekday is outside the weekend window.
+  expect(ratesFor(half, 1000, Date.parse("2026-12-07T12:00:00Z"))).toMatchObject({ inputPerMTok: expect.closeTo(1, 9) });
 });
 
 test("the route price a resolve folds on OpenRouter carries the router's steps, and a flat row carries none", async () => {

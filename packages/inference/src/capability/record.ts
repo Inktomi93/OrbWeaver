@@ -158,18 +158,29 @@ type TurnsValues = LevelValues<
   | "disablesImplicitPromptCache"
   | "cacheRetentionRefresh"
   | "cacheRetentionSeconds"
+  | "longCacheRetentionSeconds"
   | "cacheMinTokens"
   | "fixedCacheTtl"
   | "cacheUpstream"
   | "marksUnderCacheMinimum"
   | "promptCacheDefaultEnabled"
+  | "cacheMarkersBillPayAsYouGo"
   | "clearAt"
 >;
 
 /** The generation block a record projects to. */
 export type GenerationValues = LevelValues<
   Omit<GenerationFacts, "reasoning" | "output" | "context" | "turns">,
-  "samplingDefaults" | "routeSamplingDefaults" | "maxStopSequences" | "maxToolDefinitions" | "verbosity" | "logprobs" | "tools" | "image" | "contextCompression"
+  | "samplingDefaults"
+  | "routeSamplingDefaults"
+  | "maxStopSequences"
+  | "maxToolDefinitions"
+  | "verbosity"
+  | "logprobs"
+  | "fastMode"
+  | "tools"
+  | "image"
+  | "contextCompression"
 > & {
   reasoning: ReasoningValues;
   output: OutputValues;
@@ -180,7 +191,7 @@ export type GenerationValues = LevelValues<
 /** The embedding block a record projects to. */
 export type EmbeddingValues = LevelValues<
   EmbeddingFacts,
-  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType" | "inputTypes"
+  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType" | "inputTypes" | "imageItem"
 >;
 
 /** The rerank block a record projects to. */

@@ -29,7 +29,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
-import { spellSampling } from "#src/plan/sampling.ts";
+import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -37,7 +37,7 @@ import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
+import type { ChatPromptCacheFields } from "../http/response-cache.ts";
 import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
@@ -59,6 +59,7 @@ import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
 import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts";
+import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
@@ -172,7 +173,7 @@ function withPrefixBody<S extends TurnShape>(shape: S, body: Record<string, unkn
  *  body. `systemMessageMode: "system"` keeps the system row's role the compatible body sends: the SDK would otherwise
  *  send `developer` to the models its catalog calls reasoning models, and an id the catalog does not know resolves to
  *  nothing, which throws. */
-function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ImplicitPromptCacheFields): TurnShape {
+function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPromptCacheFields): TurnShape {
   const { knobs, sampling } = turn;
   const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
   const strict = plannedStrict(turn.plan);
@@ -383,8 +384,8 @@ function prefixOptions(
   policy: CachePolicy,
   generation: GenerationCapability,
   chatId: OpenAiCompatChatRequest["chatId"],
-): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ImplicitPromptCacheFields } {
-  const implicit = implicitPromptCacheFields(policy, generation, chatId);
+): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ChatPromptCacheFields } {
+  const implicit = implicitPromptCacheFields(policy, generation, chatId, "chat-completions");
   const common = {
     ...(implicit.retention === null ? {} : { prompt_cache_retention: implicit.retention }),
     ...(implicit.key === null ? {} : { prompt_cache_key: implicit.key }),
@@ -576,6 +577,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           handling: transport.deltaHandling,
           fingerprint: transport.fingerprint,
           reasoningKeys: connection.features.reasoningKeys,
+          samplerKnobOfKey: (key) => samplerKnobOfKey(connection.features, key),
         });
         attempt.tap = tap;
         const logprobs = logprobTap("chat-completions", knobs.logprobs);
@@ -641,6 +643,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   }
   // The SDK's OWN drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings));
+  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,

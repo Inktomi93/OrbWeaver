@@ -38,15 +38,30 @@ export function declaredOverridesMeasuredNote(fact: string): string {
   return `Your stated ${fact} overrides a dated measurement on this model.`;
 }
 
-/** The line naming statements a connection holds for a route its server no longer offers. */
-export function staleRouteNote(route: string): string {
-  return `Facts stated for ${route}, a route this server no longer offers. No request reads them.`;
+/** How a route entry's extra body fields are named among the facts it states. */
+export const ROUTE_EXTRAS_FACT_NAME = "extra request fields";
+
+/** How a route entry's request-body pair is named among the facts it states. */
+export const ROUTE_BODY_SHAPING_FACT_NAME = "body fields";
+
+/** The line naming statements a connection holds for a route its server no longer offers, and each fact it states. */
+export function staleRouteNote(route: string, facts: readonly string[]): string {
+  const stated = facts.length === 0 ? "" : `: ${facts.join(", ")}`;
+  return `Facts stated for ${route}, a route this server no longer offers${stated}. No request reads them.`;
 }
 
 /** The action that removes those statements. */
 export function staleRouteRemoveName(route: string): string {
   return `Remove the facts for ${route}`;
 }
+
+/** The notice after the removal, which offers it back. */
+export function staleRouteRemovedTitle(route: string): string {
+  return `Removed the facts for ${route}`;
+}
+
+/** The notice's action that puts the removed facts back. */
+export const STALE_ROUTE_UNDO_LABEL = "Undo";
 
 /** The key field, in the add dialog and in the connection editor's Essential tier. */
 export const API_KEY_FIELD_NAME = "API key";
@@ -93,6 +108,8 @@ export const MODEL_RETIRES_LABEL = "Retires";
 export const MODEL_RETIRED_LABEL = "Retired";
 /** A picker row's line naming the model a retiring model's list points to; the model follows it. */
 export const MODEL_SUCCESSOR_LABEL = "Use instead:";
+/** A picker row's badge naming the lowest plan of the provider's own that serves the model; the plan word follows it. */
+export const MODEL_MINIMUM_PLAN_LABEL = "Plan:";
 
 /** A picker row's badge for a model the key already has a connection for. */
 export const MODEL_ALREADY_ADDED_LABEL = "Already added";
@@ -162,6 +179,10 @@ export const PROMPT_CACHE_IMPLICIT_GLOSS = {
   unsupported: "Provider-managed implicit prefix caching is not documented as automatic on this route.",
   unknown: "Provider-managed implicit prefix cache support is unknown for this route.",
 } as const;
+
+/** The Prompt caching tier's warning on a route that bills a cached request pay-as-you-go. */
+export const PROMPT_CACHE_PAY_AS_YOU_GO_NOTE =
+  "On this provider, a request that asks for prompt caching is billed pay-as-you-go, even on a subscription. Turn caching on only if you pay as you go.";
 
 /** The lead of the Prompt caching tier's line naming the app's own prefix request. */
 export const PROMPT_CACHE_PREFIX_REQUEST_LEAD = "App prefix request:";

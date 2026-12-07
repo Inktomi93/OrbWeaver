@@ -78,13 +78,20 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
 }
 
 /**
- * Map a service's answer, its status and its parsed body, → the typed error kind. A 400 whose body names the key by a
- * structured code the `wire` speaks ({@link credentialCodeOf}) is a key refusal: Google answers a bad key that way,
- * never with a 401. On Google's own wire a 403 judges the key only when its body names the key the same way; a 403
- * that names nothing is about a resource, such as an expired `cachedContents` id or a missing file, so it is a refusal
- * that never strikes the key. Every other answer reads as its status.
+ * Map a service's answer, its status, its parsed body and its headers, → the typed error kind. A 400 whose body names
+ * the key by a structured code the `wire` speaks ({@link credentialCodeOf}) is a key refusal: Google answers a bad key
+ * that way, never with a 401. On Google's own wire a 403 judges the key only when its body names the key the same way;
+ * a 403 that names nothing is about a resource, such as an expired `cachedContents` id or a missing file, so it is a
+ * refusal that never strikes the key. A 429 whose body names a billing or spend-cap code ({@link namesSpendCap}) is a
+ * billing refusal: no retry succeeds until the user acts or the vendor resets the cap. An `x-should-retry: false`
+ * header clears `retryable` on any kind. Every other answer reads as its status.
  */
-export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire): ErrorClassification {
+export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire, headers?: Readonly<Record<string, string>>): ErrorClassification {
+  const classified = classifyAnswerBody(status, body, wire);
+  return classified.retryable && vendorRefusesRetry(headers) ? { ...classified, retryable: false } : classified;
+}
+
+function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wire): ErrorClassification {
   const namesTheKey = credentialCodeOf(body, wire) !== undefined;
   if (status === HTTP_STATUS.badRequest && namesTheKey) {
     return { kind: "auth_failed", retryable: false };
@@ -92,7 +99,49 @@ export function classifyHttpAnswer(status: number | undefined, body: unknown, wi
   if (status === HTTP_STATUS.forbidden && wire === GOOGLE_WIRE && !namesTheKey) {
     return { kind: "invalid", retryable: false };
   }
+  if (status === HTTP_STATUS.tooManyRequests && namesSpendCap(body)) {
+    return { kind: "billing", retryable: false };
+  }
   return classifyHttpStatus(status);
+}
+
+/** Anthropic's retry verdict on an error answer. Only `false` is read: a `true` never makes a 4xx worth re-billing. */
+const SHOULD_RETRY_HEADER = "x-should-retry";
+const SHOULD_RETRY_REFUSED = "false";
+
+function vendorRefusesRetry(headers: Readonly<Record<string, string>> | undefined): boolean {
+  const value = Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === SHOULD_RETRY_HEADER)?.[1];
+  return value?.trim().toLowerCase() === SHOULD_RETRY_REFUSED;
+}
+
+/** OpenAI's billing `error.type` (`docs/law/openai-api-surface.md`, Errors and rate limits). A quota body names it with
+ *  the code of the same spelling or with no code at all, so the type alone marks the refusal. */
+const OPENAI_QUOTA_TYPE = "insufficient_quota";
+/** OpenAI's 429 `error.code`s for credit, spend and usage limits (`docs/law/openai-api-surface.md`, Errors and rate
+ *  limits). They share the status with `rate_limit_exceeded` and `slow_down`, which stay retryable. */
+const OPENAI_SPEND_CODES = [
+  OPENAI_QUOTA_TYPE,
+  "credit_balance_exhausted",
+  "organization_spend_limit_exceeded",
+  "project_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+  "usage_limit_exceeded",
+] as const;
+/** Anthropic's 429 `error.details.error_code`s for a spend cap (`docs/law/anthropic-api-surface-replies.md`). Its ramp
+ *  limit shares the status and honors `retry-after`, so it stays retryable. */
+const ANTHROPIC_SPEND_CODES = ["enforced_spend_limit_reached", "contract_spend_limit_reached"] as const;
+const openAiSpendBodySchema = z.looseObject({
+  error: z.union([z.looseObject({ code: z.enum(OPENAI_SPEND_CODES) }), z.looseObject({ type: z.literal(OPENAI_QUOTA_TYPE) })]),
+});
+const anthropicSpendBodySchema = z.looseObject({
+  error: z.looseObject({ details: z.looseObject({ ["error_code"]: z.enum(ANTHROPIC_SPEND_CODES) }) }),
+});
+
+/** Whether a parsed 429 body names a billing or spend-cap code, or OpenAI's billing type, in OpenAI's or Anthropic's
+ *  shape. */
+function namesSpendCap(body: unknown): boolean {
+  return openAiSpendBodySchema.safeParse(body).success || anthropicSpendBodySchema.safeParse(body).success;
 }
 
 /** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
@@ -354,7 +403,8 @@ function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { 
     return { kind: "moderation", retryable: false, status };
   }
   if (status !== undefined) {
-    const table = classifyHttpAnswer(status, upstreamBody(error), wire);
+    const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
+    const table = classifyHttpAnswer(status, upstreamBody(error), wire, headers);
     if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
       return { kind: "context_overflow", retryable: false, status };
     }

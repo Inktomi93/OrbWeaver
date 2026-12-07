@@ -2,7 +2,7 @@
 // serves. One home for the Connections pane and the Admin provider dialog, so a word names one thing in both. Pure and
 // barrel-free, because node-side CT specs import it.
 
-import type { CatalogStrategy, ChatApi, Dialect, ModelInfoApi, ProviderAuth, SamplerKnob, Task, Wire } from "@orb/contracts/inference";
+import type { CatalogStrategy, ChatApi, DeclaredRouteKey, Dialect, ModelInfoApi, ProviderAuth, SamplerKnob, Task, Wire } from "@orb/contracts/inference";
 import { CONNECTION_ROLE_LABELS } from "./connection-roles.ts";
 
 /** What each sign-in is called: the Connections picker's group names, and the Admin dialog's Sign-in options. */
@@ -31,6 +31,13 @@ export const PROVIDER_WIRE_LABELS: Record<Wire, string> = {
   "agent-sdk": CHAT_API_LABELS["agent-sdk"],
   "local-light": "Built-in runtime",
 };
+
+/** A connection's route named for a person: its chat API, or for the route that carries the tasks with no chat API its
+ *  wire, then its path. Every surface that names a declared route reads this. */
+export function declaredRouteLabel(route: DeclaredRouteKey): string {
+  const name = route.api === null ? `${PROVIDER_WIRE_LABELS[route.wire]} (non-chat tasks)` : CHAT_API_LABELS[route.api];
+  return route.path === null ? name : `${name} at ${route.path}`;
+}
 
 /** The transport package an OpenAI-compatible row speaks through. */
 export const PROVIDER_DIALECT_LABELS: Record<Dialect, string> = {

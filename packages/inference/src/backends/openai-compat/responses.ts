@@ -7,17 +7,16 @@
 // flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
-// Deliberately absent vs `chat.ts`: the openrouter transports (no OR row serves `/responses` today), the
-// explicit cache-marker placement and beta route (implicit prompt caching needs no markers —
-// `cached_tokens` rides the terminal usage), assistant prefill and the template kwargs (no local server
-// serves this route), and the unmodelled sampler knobs — the Responses body models no `top_k`/`min_p`/
-// `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
+// Deliberately absent vs `chat.ts`: the explicit cache-marker placement and beta route (implicit prompt caching needs
+// no markers — `cached_tokens` rides the terminal usage), assistant prefill and the template kwargs (no local server
+// serves this route), and every sampler the route's carriage (`plan/sampling.ts`) does not put in the body — the SDK's
+// Responses body models no `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
+import { DEFAULT_ATTACHMENT_QUALITY, PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
@@ -39,7 +38,14 @@ import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
+import {
+  breakpointKeepsLong,
+  cachePolicyContextOf,
+  implicitPromptCacheFields,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  speaksResponseReplay,
+} from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
@@ -58,6 +64,7 @@ import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
 import { spelledServerRefusal } from "./server-refusals.ts";
+import { servicePricedStandard } from "./service-tier.ts";
 import { resolveWordBias } from "./tokens.ts";
 
 /** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
@@ -189,7 +196,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   }
   const { policy, plan } = planned;
   const composed = planned.composed;
-  const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId);
+  const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId, "responses");
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
@@ -373,6 +380,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     logged: deps.loggedWitnesses,
   });
   warnings.push(...sdkWarnings(drain.warnings));
+  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
@@ -388,7 +396,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
-    cacheWriteTtl: composed.cache.prefix.ttl,
+    // A `12h` breakpoint's writes bill at the price's long-write rate.
+    cacheWriteTtl: breakpointKeepsLong(promptCache) ? PROMPT_CACHE_LONG_TTL : composed.cache.prefix.ttl,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,
     // What the built options carried — what was asked, read off the body that went out, never recomputed.

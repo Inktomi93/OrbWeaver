@@ -1,13 +1,16 @@
 // verb: staleGenerationOwners — the owners whose stored target generation is no longer the one their binding
 // resolves to now, or was never promoted. A user's own embedder change raises the re-index trigger at the write;
 // this read catches a change no user made and a rebuild a crash stopped, so boot can re-index those owners. It also
-// counts the targets whose stored id the current identity no longer mints, so boot can say what it re-indexes for.
+// counts the targets the current identity no longer accepts, so boot can say what it re-indexes for. A target stored
+// before the identity narrowed is accepted and has its fingerprint rewritten here, so the first boot after the switch
+// re-indexes nothing for it.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import { generationIdOf, isUnresolvableBinding } from "#primitives/embedding-generation";
+import { isUnresolvableBinding, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import type { EmbeddingConnectionSnapshot, EmbeddingsContext, EmbeddingsService, StaleGenerations } from "../contract/service.ts";
+import { adoptNarrowedFingerprint } from "../persistence/generation.ts";
 import { readGenerationTargets } from "../persistence/space-state.ts";
 
 async function currentConnection(ctx: EmbeddingsContext, ownerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot | null> {
@@ -33,7 +36,11 @@ export function createStaleGenerationOwners(ctx: EmbeddingsContext): EmbeddingsS
         continue;
       }
       const space = embedSpaceOf(connection.model, embedDtypeOf(connection.capability));
-      const idMoved = generationIdOf({ ownerId: target.ownerId, task: target.task, via: target.via, connection, space }) !== target.generationId;
+      const served = storedGenerationServes(target, { connection, via: target.via, space });
+      if (served === "whole-features") {
+        await adoptNarrowedFingerprint(ctx.db, target.generationId, vectorSpaceFingerprint(connection, target.via));
+      }
+      const idMoved = served === null;
       if (idMoved) {
         rederived += 1;
       }

@@ -11,7 +11,9 @@ import type {
   CapabilityExplanation,
   CapabilityFacts,
   CapabilityWithFacts,
+  DeclaredRoute,
   DerivationSource,
+  EndpointFeatures,
   FactSource,
   LeafAttempt,
   LeafTable,
@@ -31,9 +33,10 @@ import {
   WARNING_CODE,
   winnerOf,
 } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { valueAt } from "@orb/kit/objects";
 import type { DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, RouteDeclared } from "#lib";
-import { factRowId, grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, factRowId, grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import type { PurposeNote } from "./connection-editor-model.ts";
 import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
@@ -48,6 +51,8 @@ import {
   FACT_NAMES,
   factAssumedSource,
   factRaisedToMinimumSource,
+  ROUTE_BODY_SHAPING_FACT_NAME,
+  ROUTE_EXTRAS_FACT_NAME,
   STRUCTURED_SHAPE_LABELS,
   structuredShapesInOrder,
   structuredShapesLabel,
@@ -182,6 +187,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   maxToolDefinitions: NONE,
   verbosity: NONE,
   logprobs: NONE,
+  fastMode: NONE,
   image: NONE,
   contextCompression: NONE,
   turns: {
@@ -198,11 +204,13 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     disablesImplicitPromptCache: NONE,
     cacheRetentionRefresh: NONE,
     cacheRetentionSeconds: NONE,
+    longCacheRetentionSeconds: NONE,
     cacheMinTokens: NONE,
     fixedCacheTtl: NONE,
     cacheUpstream: NONE,
     marksUnderCacheMinimum: NONE,
     promptCacheDefaultEnabled: NONE,
+    cacheMarkersBillPayAsYouGo: NONE,
     clearAt: NONE,
   },
 };
@@ -231,6 +239,7 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
   retrievalTaskType: NONE,
   takesInputType: NONE,
   inputTypes: NONE,
+  imageItem: NONE,
 };
 
 const RERANK_ROWS: CapabilityRowTable<"rerank"> = {
@@ -271,6 +280,30 @@ export function capabilityFactName(block: CapabilityBlockName, leaf: readonly st
     (candidate) => candidate.keys.length <= keys.length && candidate.keys.every((key, index) => key === keys[index]),
   );
   return row?.name ?? factRowId(leaf);
+}
+
+function isCapabilityBlock(name: string): name is CapabilityBlockName {
+  return Object.hasOwn(CAPABILITY_ROWS, name);
+}
+
+// Each leaf path under a stored value: an object opens, anything else (a list included) is one leaf.
+function leafPaths(value: unknown, at: readonly string[] = []): readonly (readonly string[])[] {
+  return isPlainObject(value) ? Object.entries(value).flatMap(([key, child]) => leafPaths(child, [...at, key])) : [at];
+}
+
+/** What one stored route entry states, each part named as the editor's rows name it: its model facts, its quirks and
+ *  price, its extra request fields and its body fields. */
+export function routeEntryFactNames(entry: DeclaredRoute): readonly string[] {
+  const facts = Object.entries(entry.capability ?? {}).flatMap(([block, value]) =>
+    isCapabilityBlock(block) ? leafPaths(value).map((leaf) => capabilityFactName(block, leaf)) : [],
+  );
+  const features: EndpointFeatures | undefined = entry.features;
+  const quirks = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD)
+    .flat()
+    .filter((leaf) => valueAt(features, leaf.keys) !== undefined)
+    .map((leaf) => leaf.name);
+  const body = [...(entry.extras === undefined ? [] : [ROUTE_EXTRAS_FACT_NAME]), ...(entry.transport === undefined ? [] : [ROUTE_BODY_SHAPING_FACT_NAME])];
+  return [...new Set([...facts, ...quirks, ...body])];
 }
 
 /** A resolve warning as a Purpose line. A stated fact that a dated measurement also states is named as every surface of

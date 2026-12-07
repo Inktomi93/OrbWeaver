@@ -16,7 +16,7 @@ import type { ReactElement, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { DialogFailure, FormDialogPopup, FormDialogRoot } from "#components";
 import { useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { PROVIDER_WIRE_LABELS, rethrowUnlessTrpcFailure } from "#lib";
 import { useCreateAdminProvider, useUpdateAdminProvider } from "../hooks/use-admin-mutations.ts";
 import { useAdminProviderForm } from "../hooks/use-admin-provider-form.ts";
 import type { FeatureLeaf } from "../lib/admin-provider-features.ts";
@@ -63,6 +63,7 @@ import {
   ADMIN_PROVIDER_SERVES_NAME,
   ADMIN_PROVIDER_SERVES_NOTE,
   ADMIN_PROVIDER_WIRE_NAME,
+  adminProviderRouteControlName,
   adminProviderRouteLegend,
   adminProviderSubmitLabel,
 } from "../lib/user-admin-names.ts";
@@ -171,7 +172,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
     save,
   });
   const fixed = editing !== undefined;
-  const quirkField = (panel: "featureDrafts" | `routes[${number}].featureDrafts`, entry: FeatureLeaf): ReactElement => {
+  const quirkField = (panel: "featureDrafts" | `routes[${number}].featureDrafts`, entry: FeatureLeaf, named: (control: string) => string): ReactElement => {
     const name = `${panel}.${entry.id}` as const;
     const problem = quirkProblem(name);
     const lineId = `${quirkLineBase}-${name}`;
@@ -180,10 +181,10 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         <form.AppField name={name} listeners={{ onChange: (): void => clearQuirk(name) }}>
           {(field): ReactElement =>
             entry.control.kind === "enum" || entry.control.kind === "boolean" || entry.control.kind === "switch" ? (
-              <field.SelectField label={entry.label} items={featureChoiceItems(entry.control)} />
+              <field.SelectField label={named(entry.label)} items={featureChoiceItems(entry.control)} />
             ) : (
               <field.TextField
-                label={entry.label}
+                label={named(entry.label)}
                 autoComplete="off"
                 {...(entry.control.kind === "list" ? { placeholder: "Separate names with commas" } : {})}
                 {...(problem === undefined ? {} : { invalid: true, describedBy: lineId })}
@@ -196,47 +197,59 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
     );
   };
 
-  const quirkPanel = (panel: "featureDrafts" | `routes[${number}].featureDrafts`, name: string, note: string, leaves: readonly FeatureLeaf[]): ReactElement => (
+  const quirkPanel = (
+    panel: "featureDrafts" | `routes[${number}].featureDrafts`,
+    { name, note, leaves }: { readonly name: string; readonly note: string; readonly leaves: readonly FeatureLeaf[] },
+    named: (control: string) => string = (control): string => control,
+  ): ReactElement => (
     <Collapsible open={openPanels.includes(panel)} onOpenChange={(open): void => togglePanel(panel, open)}>
       <CollapsibleTrigger width="full">
-        <Text voice="label">{name}</Text>
+        <Text voice="label">{named(name)}</Text>
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <Stack gap="row" padding="field">
           <Text cap="prose" voice="gloss">
             {note}
           </Text>
-          {leaves.map((entry) => quirkField(panel, entry))}
+          {leaves.map((entry) => quirkField(panel, entry, named))}
         </Stack>
       </CollapsiblePanel>
     </Collapsible>
   );
   // One route's own fields: its endpoint (chosen at create, fixed after), the apis and tasks it carries, and its quirks.
-  const routeFields = (route: AdminRouteFormValues, at: number): ReactElement => (
-    <>
-      <form.AppField name={`routes[${at}].wire`}>
-        {(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_WIRE_NAME} items={WIRE_ITEMS} disabled={fixed} />}
-      </form.AppField>
-      {WIRE_DEFS[route.wire].takesDialect ? (
-        <form.AppField name={`routes[${at}].dialect`}>
-          {(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_DIALECT_NAME} items={DIALECT_ITEMS} disabled={fixed} />}
+  // In a row with several routes each control names its route, so assistive tech never hears two controls by one name.
+  const routeFields = (route: AdminRouteFormValues, at: number, several: boolean): ReactElement => {
+    const named = (control: string): string => (several ? adminProviderRouteControlName(control, at) : control);
+    return (
+      <>
+        <form.AppField name={`routes[${at}].wire`}>
+          {(field): ReactElement => <field.SelectField label={named(ADMIN_PROVIDER_WIRE_NAME)} items={WIRE_ITEMS} disabled={fixed} />}
         </form.AppField>
-      ) : null}
-      <form.AppField name={`routes[${at}].apis`}>
-        {(field): ReactElement => <field.MultiToggleField label={ADMIN_PROVIDER_APIS_NAME} items={wireApiItems(route.wire)} />}
-      </form.AppField>
-      <form.AppField name={`routes[${at}].serves`}>
-        {(field): ReactElement => (
-          <field.MultiToggleField
-            label={ADMIN_PROVIDER_SERVES_NAME}
-            description={ADMIN_PROVIDER_SERVES_NOTE}
-            items={wireTaskItems(route.wire, buddyEnabled, editing?.routes[at]?.serves ?? [])}
-          />
+        {WIRE_DEFS[route.wire].takesDialect ? (
+          <form.AppField name={`routes[${at}].dialect`}>
+            {(field): ReactElement => <field.SelectField label={named(ADMIN_PROVIDER_DIALECT_NAME)} items={DIALECT_ITEMS} disabled={fixed} />}
+          </form.AppField>
+        ) : null}
+        <form.AppField name={`routes[${at}].apis`}>
+          {(field): ReactElement => <field.MultiToggleField label={named(ADMIN_PROVIDER_APIS_NAME)} items={wireApiItems(route.wire)} />}
+        </form.AppField>
+        <form.AppField name={`routes[${at}].serves`}>
+          {(field): ReactElement => (
+            <field.MultiToggleField
+              label={named(ADMIN_PROVIDER_SERVES_NAME)}
+              description={ADMIN_PROVIDER_SERVES_NOTE}
+              items={wireTaskItems(route.wire, buddyEnabled, editing?.routes[at]?.serves ?? [])}
+            />
+          )}
+        </form.AppField>
+        {quirkPanel(
+          `routes[${at}].featureDrafts`,
+          { name: ADMIN_PROVIDER_ROUTE_QUIRKS_NAME, note: ADMIN_PROVIDER_ROUTE_QUIRKS_NOTE, leaves: ROUTE_FEATURE_LEAVES },
+          named,
         )}
-      </form.AppField>
-      {quirkPanel(`routes[${at}].featureDrafts`, ADMIN_PROVIDER_ROUTE_QUIRKS_NAME, ADMIN_PROVIDER_ROUTE_QUIRKS_NOTE, ROUTE_FEATURE_LEAVES)}
-    </>
-  );
+      </>
+    );
+  };
 
   return (
     <FormDialogPopup
@@ -314,12 +327,16 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
               }
             </form.Subscribe>
             {routes.length === 1
-              ? routeFields(routes[0], 0)
+              ? routeFields(routes[0], 0, false)
               : routes.map((route, at) => (
-                  <Fieldset key={`${route.wire}-${route.path}-${String(at)}`}>
-                    <FieldsetLegend>{adminProviderRouteLegend(at, route.path)}</FieldsetLegend>
-                    {routeFields(route, at)}
-                  </Fieldset>
+                  // The inset and its start hairline are the route's visible boundary: the row-level fields after the last
+                  // route sit outside it.
+                  <Stack data-slot="admin-provider-route" divider="start" gap="field" indent={true} key={`${route.wire}-${route.path}-${String(at)}`}>
+                    <Fieldset>
+                      <FieldsetLegend>{adminProviderRouteLegend(at, PROVIDER_WIRE_LABELS[route.wire], route.path)}</FieldsetLegend>
+                      {routeFields(route, at, true)}
+                    </Fieldset>
+                  </Stack>
                 ))}
           </>
         )}
@@ -340,7 +357,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         )}
       </form.AppField>
       {lineOn("docsUrl")}
-      {quirkPanel("featureDrafts", ADMIN_PROVIDER_QUIRKS_NAME, ADMIN_PROVIDER_QUIRKS_NOTE, SERVER_FEATURE_LEAVES)}
+      {quirkPanel("featureDrafts", { name: ADMIN_PROVIDER_QUIRKS_NAME, note: ADMIN_PROVIDER_QUIRKS_NOTE, leaves: SERVER_FEATURE_LEAVES })}
       {refusals.list
         .filter((problem) => problem.field === null && problem.leafId === undefined)
         .map((problem) => (

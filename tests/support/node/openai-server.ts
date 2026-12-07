@@ -27,6 +27,8 @@ export interface OpenAiReply {
   readonly finish?: string;
   /** The vendor's per-generation model-mix fingerprint; absent unless scripted, so a fixture cannot invent one. */
   readonly fingerprint?: string;
+  /** The `service_tier` every chunk reports, as OpenAI states the tier that served it; absent unless scripted. */
+  readonly serviceTier?: string;
   /** The terminal usage frame; the detail axes ride only when scripted, so a fixture cannot invent one. */
   readonly usage?: {
     readonly prompt: number;
@@ -34,6 +36,8 @@ export interface OpenAiReply {
     readonly cached?: number;
     readonly cacheWrite?: number;
     readonly reasoning?: number;
+    /** Vendor usage keys beyond the axes above, sent at the usage frame's top level exactly as written. */
+    readonly vendor?: Readonly<Record<string, JsonValue>>;
   };
 }
 
@@ -42,7 +46,8 @@ const DEFAULT_USAGE: NonNullable<OpenAiReply["usage"]> = { prompt: 10, completio
 /** The vLLM wake probe path; the server answers it awake without spending a scripted reply. */
 export const SLEEP_PROBE_SUFFIX = "/is_sleeping";
 
-function chunk(choice: Record<string, unknown>, usage?: Record<string, unknown>, fingerprint?: string): string {
+function chunk(choice: Record<string, unknown>, usage: Record<string, unknown> | undefined, answer: OpenAiReply): string {
+  const { fingerprint, serviceTier } = answer;
   const data = {
     id: "gen-openai",
     object: "chat.completion.chunk",
@@ -51,6 +56,7 @@ function chunk(choice: Record<string, unknown>, usage?: Record<string, unknown>,
     choices: [choice],
     ...(usage === undefined ? {} : { usage }),
     ...(fingerprint === undefined ? {} : { ["system_fingerprint"]: fingerprint }),
+    ...(serviceTier === undefined ? {} : { ["service_tier"]: serviceTier }),
   };
   return `data: ${JSON.stringify(data)}\n\n`;
 }
@@ -74,6 +80,7 @@ function usageFrame(tokens: NonNullable<OpenAiReply["usage"]>): Record<string, u
           },
         }),
     ...(tokens.reasoning === undefined ? {} : { ["completion_tokens_details"]: { ["reasoning_tokens"]: tokens.reasoning } }),
+    ...tokens.vendor,
   };
 }
 
@@ -105,8 +112,8 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
     const total = { ...usageFrame(tokens), ["total_tokens"]: tokens.prompt + tokens.completion };
     if (body["stream"] === true) {
       const text =
-        chunk({ index: 0, delta: { role: "assistant", content }, ["finish_reason"]: null }, undefined, answer.fingerprint) +
-        chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer.fingerprint);
+        chunk({ index: 0, delta: { role: "assistant", content }, ["finish_reason"]: null }, undefined, answer) +
+        chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer);
       return Promise.resolve(new Response(`${text}data: [DONE]\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } }));
     }
     const completion = {
@@ -117,6 +124,7 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
       choices: [{ index: 0, message: { role: "assistant", content }, ["finish_reason"]: finish }],
       usage: total,
       ...(answer.fingerprint === undefined ? {} : { ["system_fingerprint"]: answer.fingerprint }),
+      ...(answer.serviceTier === undefined ? {} : { ["service_tier"]: answer.serviceTier }),
     };
     return Promise.resolve(Response.json(completion));
   };
@@ -134,6 +142,10 @@ export type ResponsesReply =
       readonly reasoning?: string;
       readonly encryptedContent?: string;
       readonly cachedTokens?: number;
+      /** The prompt tokens the turn wrote to the cache, part of the 10 input tokens. */
+      readonly cacheWriteTokens?: number;
+      /** The tier the completed frame reports as the one that served the turn. */
+      readonly serviceTier?: string;
     }
   | { readonly kind: "tool-call"; readonly name: string; readonly arguments: string }
   /** `code` is the vendor's `error.code`, as OpenAI names a refusal it can act on. */
@@ -158,6 +170,27 @@ function reasoningFrames(frame: (type: string, payload: Record<string, JsonValue
     frame("response.reasoning_summary_part.done", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0 }),
     frame("response.output_item.done", { ["output_index"]: 0, item: done }),
   ];
+}
+
+// The terminal frame's response: usage, with the cache receipt and the serving tier only when the reply scripts them.
+function completedResponse(response: Record<string, JsonValue>, answer: Exclude<ResponsesReply, { readonly kind: "error" }>): Record<string, JsonValue> {
+  const text = answer.kind === "text" ? answer : undefined;
+  return {
+    ...response,
+    ...(text?.serviceTier === undefined ? {} : { ["service_tier"]: text.serviceTier }),
+    usage: {
+      ["input_tokens"]: 10,
+      ["output_tokens"]: 5,
+      ...(text?.cachedTokens === undefined && text?.cacheWriteTokens === undefined
+        ? {}
+        : {
+            ["input_tokens_details"]: {
+              ...(text.cachedTokens === undefined ? {} : { ["cached_tokens"]: text.cachedTokens }),
+              ...(text.cacheWriteTokens === undefined ? {} : { ["cache_write_tokens"]: text.cacheWriteTokens }),
+            },
+          }),
+    },
+  };
 }
 
 // The vendor's error envelope, with its `code` only when the reply names one.
@@ -220,18 +253,7 @@ export function openAiResponsesServer(
         }),
       );
     }
-    frames.push(
-      frame("response.completed", {
-        response: {
-          ...response,
-          usage: {
-            ["input_tokens"]: 10,
-            ["output_tokens"]: 5,
-            ...(answer.kind === "text" && answer.cachedTokens !== undefined ? { ["input_tokens_details"]: { ["cached_tokens"]: answer.cachedTokens } } : {}),
-          },
-        },
-      }),
-    );
+    frames.push(frame("response.completed", { response: completedResponse(response, answer) }));
     return Promise.resolve(new Response(frames.join(""), { status: 200, headers: { "content-type": "text/event-stream" } }));
   };
   return { execute, [Symbol.dispose]: (): void => undefined };

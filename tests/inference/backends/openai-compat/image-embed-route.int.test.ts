@@ -2,10 +2,14 @@
 // An image embed sends the body of the route its server states (`features.imageEmbedApi`): vLLM's chat-shaped
 // `messages` body, with `dimensions` only for a model that honours it (`mrl`). A server on the same wire that states no
 // image route (OpenRouter, whose multimodal embeddings take `input` parts) is refused before any dial, never sent the
-// vLLM shape. No error text decides a retry.
+// vLLM shape. The user's own server row states vLLM's route and is sent its body, so the route is the row's statement and
+// never its provider. NanoGPT's `embedding-items` route sends one `input` item in the form the model's curated row
+// states, and a model whose row states no form is refused before any dial. No error text decides a retry.
 import type { Capability } from "@orb/contracts/inference";
+import type { ImageEmbedInput } from "@orb/contracts/role-clients";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
@@ -39,26 +43,62 @@ function embeddingServer(): {
 }
 
 test.for([
-  { providerId: "vllm", mrl: false, sent: [{ dimensions: false, messages: true }], refused: false },
+  { row: "vllm", mrl: false, sent: [{ dimensions: false, messages: true }], refusal: null },
   // An MRL model is asked for its width; the 400 that names `dimensions` fails the call instead of a silent re-ask.
-  { providerId: "vllm", mrl: true, sent: [{ dimensions: true, messages: true }], refused: true },
-  { providerId: "openrouter", mrl: false, sent: [], refused: true },
-] as const)("a $providerId image embed with mrl $mrl sends the stated body and fails: $refused", async ({ providerId, mrl, sent, refused }) => {
+  { row: "vllm", mrl: true, sent: [{ dimensions: true, messages: true }], refusal: "invalid" },
+  { row: "openrouter", mrl: false, sent: [], refusal: "invalid" },
+  // The user's own server row states the same route as vLLM's, so it is sent the same body.
+  { row: "custom-openai", mrl: false, sent: [{ dimensions: false, messages: true }], refusal: null },
+] as const)("a $row image embed with mrl $mrl sends the stated body and is refused as $refusal", async ({ row, mrl, sent, refusal }) => {
   const server = embeddingServer();
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
-  const connection = await wireConnection(root, {
-    task: "imageEmbed",
-    providerId,
-    model: MODEL,
-    ...(providerId === "vllm" ? { baseUrl: LOCAL_URL } : { key: "router-key" }),
-    capability: jointCapability(mrl),
-  });
-  const settled = await root.app.runtime.executor
-    .imageEmbed({ signal: new AbortController().signal, connection, input: { kind: "text", input: "a lake at dusk" } })
-    .then(
-      (result) => ({ refused: false, vectors: result.vectors.length }),
-      () => ({ refused: true, vectors: 0 }),
-    );
-  expect(settled.refused).toBe(refused);
+  const target = row === "openrouter" ? { key: "router-key" } : { baseUrl: LOCAL_URL };
+  const connection = await wireConnection(root, { task: "imageEmbed", providerId: row, model: MODEL, ...target, capability: jointCapability(mrl) });
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input: { kind: "text", input: "a lake at dusk" } }),
+  );
+  expect(error?.kind ?? null).toBe(refusal);
   expect(server.bodies.map((body) => ({ dimensions: body["dimensions"] !== undefined, messages: Array.isArray(body["messages"]) }))).toEqual(sent);
 });
+
+const IMAGE_URL = "data:image/png;base64,iVBORw0KGgo=";
+const IMAGE_PART = { type: "image_url", ["image_url"]: { url: IMAGE_URL } };
+
+// The stored row declares only the width: the item form, the image input and the input-type words come from the curated rows.
+test.for([
+  {
+    model: "cohere/embed-5-fast",
+    input: { kind: "image", input: IMAGE_URL },
+    sent: [{ model: "cohere/embed-5-fast", input: [{ content: [IMAGE_PART] }], ["input_type"]: "image" }],
+  },
+  {
+    model: "cohere/embed-5-fast",
+    input: { kind: "text", input: "a lake at dusk" },
+    sent: [{ model: "cohere/embed-5-fast", input: ["a lake at dusk"], ["input_type"]: "search_query" }],
+  },
+  {
+    model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
+    input: { kind: "multimodal", input: { image: IMAGE_URL, text: "a red square" } },
+    sent: [{ model: "nvidia/Nemotron-3.5-Embed-1B-BF16", input: [[IMAGE_PART, { type: "text", text: "a red square" }]], ["input_type"]: "document" }],
+  },
+  // The list states image input for this model, but no row states its item form.
+  { model: "perplexity/pplx-embed-v2-context-9b", input: { kind: "image", input: IMAGE_URL }, sent: [] },
+] satisfies readonly { model: string; input: ImageEmbedInput; sent: readonly Record<string, unknown>[] }[])(
+  "a NanoGPT $model $input.kind embed sends the model's own item form",
+  async ({ model, input, sent }) => {
+    const server = embeddingServer();
+    await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
+    const connection = await wireConnection(root, {
+      task: "imageEmbed",
+      providerId: "nanogpt",
+      model,
+      declared: { kind: "embedding", embedding: { dims: 2, maxInputTokens: 2048, mrl: false, ...(sent.length === 0 ? { input: ["text", "image"] } : {}) } },
+    });
+    const vectors = await root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input }).then(
+      (result) => result.vectors.length,
+      () => 0,
+    );
+    expect(server.bodies).toEqual(sent);
+    expect(vectors).toBe(sent.length);
+  },
+);
