@@ -18,7 +18,6 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { queryFailedLabel } from "#client/data/query-state-copy.ts";
-import { resolvedForLabel } from "#client/features/preset/lib/effective-knobs.ts";
 import {
   PRESET_ACTIONS_PREVIEW_READ_LABEL,
   PRESET_BOUND_COSTS_READ_LABEL,
@@ -36,6 +35,7 @@ import {
   PRESET_USAGE_READ_LABEL,
   presetActionReadoutName,
   presetRoleOptionName,
+  resolvedForLabel,
 } from "#client/features/preset/lib/preset-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";

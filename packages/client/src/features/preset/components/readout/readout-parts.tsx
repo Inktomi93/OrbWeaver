@@ -21,14 +21,7 @@ import { MutedLine, Notice } from "#components";
 import { SkeletonRows } from "#data";
 import { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
-import {
-  honoredKnobLabels,
-  knobLabel,
-  MIROSTAT_SKIPPED_GLOSS,
-  previewRouteLabel,
-  provenanceSuffix,
-  resolvedForLabel,
-} from "#src/features/preset/lib/effective-knobs.ts";
+import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
   PRESET_DERIVED_INPUT_SUFFIX,
@@ -36,6 +29,7 @@ import {
   PRESET_OPEN_CONNECTIONS_NAME,
   PRESET_READOUT_MAX_INPUT_LABEL,
   PRESET_READOUT_OUTPUT_CAP_LABEL,
+  resolvedForLabel,
 } from "#src/features/preset/lib/preset-names.ts";
 import { failureCause, resolveFailureCopy, resolveFailureMessage } from "#src/features/preset/lib/resolve-failure.ts";
 import { openConfigTo } from "#state";

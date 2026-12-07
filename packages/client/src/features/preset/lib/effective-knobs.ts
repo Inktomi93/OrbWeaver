@@ -14,11 +14,10 @@
 import type { DeclaredRouteKey, GenerationCapability } from "@orb/contracts/inference";
 import type { EffectiveKnob, ResponseCacheSettings } from "@orb/contracts/preset";
 import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
-import { modelDisplayName } from "@orb/kit/model-name";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { declaredRouteLabel } from "#lib";
-import { PRESET_EFFORT_LABEL } from "./preset-names.ts";
+import { PRESET_EFFORT_LABEL, resolvedForLabel } from "./preset-names.ts";
 import type { SAMPLING_KNOB_CATALOG } from "./sampling-knob-catalog.ts";
 import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 
@@ -199,27 +198,6 @@ const PROVENANCE_SUFFIXES: Readonly<Record<GhostProvenance, string | null>> = {
 /** The readout's suffix for one resolved row's rung. */
 export function provenanceSuffix(provenance: GhostProvenance): string | null {
   return PROVENANCE_SUFFIXES[provenance];
-}
-
-/** WHICH MODEL the effective read resolved against, in the ONE grammar both surfaces state it in — the
- *  CONTEXT readout's own line (`EffectiveProfile`, which appends `· chat role`) and the editor header's
- *  provenance chip (G7), whose sanctioned echo exists because the LIST can be a closed sheet and the
- *  CONTEXT panel can be away, so the fact must survive where the preset is named.
- *
- *  It is a FUNCTION, not two literals, because the header's earlier spelling — the bare `for <model>` —
- *  read as a claim about the PRESET ("this preset is for anthropic/…") rather than a statement about the
- *  numbers beside it (crunch-list O-2). "resolved for" is the readout's verb, and a resolution is exactly
- *  what happened: `preset.resolveEffective` ran against the caller's current chat model. Two hand-typed
- *  spellings of one fact is how that misreading got in; one home is how it stays out.
- *
- *  IT NAMES THE MODEL, IT DOES NOT QUOTE ITS PATH (#115). A self-hosted engine reports a 106-character
- *  local weights path, and this line printed it verbatim — twice in one panel, ~100px apart, wrapping the
- *  chip and the gloss. The fix is NEW VOCABULARY, not a dedup: O-2 rules the GRAMMAR ("resolved for X" is a
- *  statement about the numbers, not a claim about the preset) and that grammar is untouched — only the
- *  rendering of X changed, to `@orb/kit/model-name`'s display derivation. Callers keep `effective.model`
- *  and gloss the full identifier where it belongs (a `title`), so nothing is lost. */
-export function resolvedForLabel(model: string): string {
-  return `resolved for ${modelDisplayName(model)}`;
 }
 
 /** The route the readout previews, read after {@link resolvedForLabel}: the one the route selector would send the next

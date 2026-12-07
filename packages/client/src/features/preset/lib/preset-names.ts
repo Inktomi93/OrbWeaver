@@ -4,6 +4,7 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { LimitSource, RoutableTask } from "@orb/contracts/inference";
 import type { TemplateKind } from "@orb/contracts/preset";
+import { modelDisplayName } from "@orb/kit/model-name";
 import { CONNECTION_ROLE_LABELS } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "#src/lib/context-names.ts";
 
@@ -437,4 +438,10 @@ export const PRESET_DELETE_SCRIPTS_REGION_NAME = "Scripts only this preset uses"
 export function presetDeleteScriptsLead(count: number): string {
   const scripts = count === 1 ? "1 regex script is" : `${String(count)} regex scripts are`;
   return `${scripts} attached only to this preset. Checked scripts are deleted with it; an unchecked one stays in your script library, attached nowhere.`;
+}
+
+/** The readout's resolution line: "resolved for X" states what the numbers were resolved for, with X the model's
+ *  display name; callers gloss the full identifier in a `title`. */
+export function resolvedForLabel(model: string): string {
+  return `resolved for ${modelDisplayName(model)}`;
 }
