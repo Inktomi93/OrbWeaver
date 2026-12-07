@@ -25,13 +25,14 @@ import { everyMember } from "@orb/kit/guards";
 import type { Branded, ModelId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
+import { MS_PER_HOUR, MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
-import { tokenPricingSchema } from "./pricing.ts";
+import { PRICE_WEEKDAYS, tokenPricingSchema } from "./pricing.ts";
 import type { PromptCacheTtl } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { RouteKey } from "./route-key.ts";
@@ -61,6 +62,9 @@ type ModalityRates = NonNullable<TokenPricing["inputByModality"]>;
 type ModalityRate = NonNullable<ModalityRates[keyof ModalityRates]>;
 type PricingTier = NonNullable<TokenPricing["tiers"]>[number];
 type PriceStep = NonNullable<TokenPricing["datedSteps"]>[number];
+type PriceWindow = NonNullable<TokenPricing["windows"]>[number];
+
+const MINUTES_PER_HOUR = MS_PER_HOUR / MS_PER_MINUTE;
 
 /** The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
  *  the base price before every step. */
@@ -80,12 +84,38 @@ function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "da
   return price;
 }
 
-/** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, and within it the
- *  base rates or the tier with the highest threshold the prompt is strictly longer than (a later tier wins a tie). A
- *  tier that states no rate of a kind keeps the base's. */
+/** Whether `window` is open at `at` (epoch ms): on one of its days, if it names any, and between its clock bounds, an end
+ *  at or before the start running past midnight. */
+function windowOpen(window: PriceWindow, at: number): boolean {
+  const instant = new Date(at);
+  const day = PRICE_WEEKDAYS[instant.getUTCDay()];
+  if (window.days !== undefined && (day === undefined || !window.days.includes(day))) {
+    return false;
+  }
+  const minute = instant.getUTCHours() * MINUTES_PER_HOUR + instant.getUTCMinutes();
+  return window.startMinute < window.endMinute
+    ? minute >= window.startMinute && minute < window.endMinute
+    : minute >= window.startMinute || minute < window.endMinute;
+}
+
+/** The base rates in force at `at`: a window's where one is open (a later window wins an overlap), the price's own
+ *  otherwise. A window that states no rate of a kind keeps the base's. */
+function windowedRates(price: Omit<TokenPricing, "datedSteps">, at: number): Omit<TokenPricing, "datedSteps" | "windows"> {
+  const { windows, ...base } = price;
+  const open = windows?.findLast((window) => windowOpen(window, at));
+  if (open === undefined) {
+    return base;
+  }
+  const { startMinute: _start, endMinute: _end, days: _days, ...rates } = open;
+  return { ...base, ...rates };
+}
+
+/** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, its window's rates
+ *  where one is open, and over them the tier with the highest threshold the prompt is strictly longer than (a later tier
+ *  wins a tie). A tier that states no rate of a kind keeps the rates beneath it. */
 export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number): PriceRates {
   // Fast mode and a region are the call's own account, applied over these rates by `billedRatesOf`.
-  const { tiers, fast: _fast, regionMultipliers: _region, ...base } = priceInForce(pricing, at);
+  const { tiers, fast: _fast, regionMultipliers: _region, ...base } = windowedRates(priceInForce(pricing, at), at);
   let applied: PricingTier | undefined;
   for (const tier of tiers ?? []) {
     if (promptTokens > tier.minPromptTokens && (applied === undefined || tier.minPromptTokens >= applied.minPromptTokens)) {

@@ -161,6 +161,7 @@ These dashboard settings change the request after it leaves the client. Docs \[/
 | `uncensored`, `tokenizer`, `release_date`, `knowledge_cutoff` | Descriptive |
 
 - Probe: no row carries `reasoning_hint`.
+- Probe: on a `supported` Claude id and a `supported` DeepSeek id, `reasoning_effort` `none` turned thinking off, and every word from `minimal` to `max` answered with visible thinking. No reply showed deeper thinking for a higher word. With no `reasoning_effort` the Claude id did not think and the DeepSeek id did.
 
 ## Streaming
 
@@ -220,4 +221,6 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
 {"request":"POST /chat/completions","model":"deepseek-v4-flash:free","stream":true,"include_usage":true,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":36,"completion_tokens":24}}
 {"request":"POST /chat/completions","model":"ministral-3b-2512:full-context","status":403,"body":{"error":"[LiteRouter] Model 'ministral-3b-2512:full-context' is not available or misspelled"}}
+{"request":"POST /chat/completions","model":"claude-haiku-5.5-cheap:payg","reasoning_effort":["omit","none","minimal","low","high","xhigh","max"],"status":200,"reasoning_text":{"omit":false,"none":false,"minimal":true,"low":true,"high":true,"xhigh":true,"max":true}}
+{"request":"POST /chat/completions","model":"deepseek-v4-flash:payg","reasoning_effort":["omit","none","low","medium","high"],"status":200,"reasoning_tokens":{"omit":22,"none":0,"low":164,"medium":44,"high":50}}
 ```

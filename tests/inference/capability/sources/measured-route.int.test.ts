@@ -38,3 +38,14 @@ test("Sonnet 5.5 resolved on OpenRouter reads the chat route's mandatory-reasoni
   const resolved = await wireConnection(root, { task: "chat", providerId: OPENROUTER, model: "anthropic/claude-sonnet-5.5" });
   expect(resolved.capability.kind === "generation" ? present(resolved.capability.generation.reasoning).mandatory : undefined).toBe(true);
 });
+
+test("Haiku 5.5 resolved on OpenRouter reads adaptive thinking, as OpenRouter sends it upstream", async () => {
+  await using root = await createRuntimeRoot();
+  const modes: (string | undefined)[] = [];
+  for (const model of ["anthropic/claude-haiku-5.5", "anthropic/claude-opus-5"]) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: OPENROUTER, model });
+    modes.push(resolved.capability.kind === "generation" ? resolved.capability.generation.reasoning.mode : undefined);
+  }
+  // The control is Opus 5, measured adaptive on the same route.
+  expect(modes).toEqual(["adaptive", "adaptive"]);
+});

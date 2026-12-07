@@ -7,7 +7,7 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
+import type { EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import {
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
@@ -479,29 +479,28 @@ const literouterRowSchema = z.looseObject({
     .looseObject({ tools: OMITTABLE_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
     .optional()
     .catch(undefined),
-  /** USD per million tokens. */
-  price_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE }).optional().catch(undefined),
-  /** The service's measured reasoning controls: each effort word's status, and `mode` `none` for a model that shows
-   *  no reasoning on any route. */
-  reasoning_hint: z
-    .looseObject({
-      mode: STATED_TEXT,
-      efforts: z
-        .record(z.string(), z.looseObject({ status: STATED_TEXT }).optional().catch(undefined))
-        .optional()
-        .catch(undefined),
-    })
+  /** What a `:payg` id bills, in USD per million tokens; absent on every other variant, which bills credits per request
+   *  step (`model_cost`) and not per token. `price_usd_per_1m` beside it is the upstream's list price, not this bill. */
+  payg_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE, cache_read: STATED_PRICE }).optional().catch(undefined),
+  /** The lowest plan that serves the model (`basic` up to `ultimate`); the list carries every model whatever the plan. */
+  minimum_tier: STATED_TEXT,
+  /** Each capability's status: `supported`, `unsupported`, `unknown`, or for reasoning `reasoning_hidden`, a model that
+   *  thinks and returns none of it. */
+  capability_details: z
+    .looseObject({ reasoning: z.looseObject({ status: STATED_TEXT }).optional().catch(undefined) })
     .optional()
     .catch(undefined),
 });
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
 
-/** An effort word the service runs as asked; `turns_off` on `none` makes thinking switchable. */
-const EFFORT_SUPPORTED = "supported";
-const EFFORT_TURNS_OFF = "turns_off";
-const EFFORT_DEFAULT_ON = "on";
-const EFFORT_DEFAULT_OFF = "off";
-const REASONING_HIDDEN = "none";
+/** The reasoning status of a model whose thinking the reply shows. */
+const REASONING_SUPPORTED = "supported";
+/** The request field that carries an effort word, as `supported_parameters` names it. */
+const EFFORT_PARAMETER = "reasoning_effort";
+/** The effort words a `supported` row takes. Live, every word from `minimal` to `max` answered with visible thinking and
+ *  `none` turned it off on a Claude and a DeepSeek id, but no reply showed a deeper level for a higher word, so only the
+ *  words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`). */
+const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly EffortLevel[];
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: MODELS_PATH, label: "LiteRouter models" }, literouterRowSchema);
@@ -529,25 +528,18 @@ function literouterWindow(row: LiteRouterRow, native: number | null): number | n
   return native === null ? served : Math.min(served, native);
 }
 
-/** The effort words the service measured as working, and whether `none` turns thinking off. */
+/** The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. Whether an omitted
+ *  word thinks is the upstream's: live, a Claude id did not think and a DeepSeek id did, and the list says neither, so no
+ *  default is stated. */
 function literouterThinking(row: LiteRouterRow): EndpointModel["thinking"] {
-  const efforts = row.reasoning_hint?.efforts;
-  if (efforts === undefined) {
-    return;
-  }
-  const levels = EFFORT_LEVELS.filter((level) => efforts[level]?.status === EFFORT_SUPPORTED);
-  const values = [...levels, ...(efforts[EFFORT_OFF]?.status === EFFORT_TURNS_OFF ? [false] : [])];
-  const defaulted = efforts["default"]?.status;
-  if (levels.length === 0 || (defaulted !== EFFORT_DEFAULT_ON && defaulted !== EFFORT_DEFAULT_OFF)) {
-    return;
-  }
-  return { values, default: defaulted === EFFORT_DEFAULT_ON };
+  return row.supported_parameters?.includes(EFFORT_PARAMETER) === true ? { values: [...LITEROUTER_EFFORTS, false] } : undefined;
 }
 
 function literouterModel(row: LiteRouterRow): EndpointModel {
   const flags = row.capabilities;
   const limits = statedLimits(row.context_window, row.max_output_tokens);
-  const thinks = flags?.reasoning === true && row.reasoning_hint?.mode !== REASONING_HIDDEN;
+  // `capabilities.reasoning` is also true on a `reasoning_hidden` row, whose thinking no reply carries.
+  const thinks = row.capability_details?.reasoning?.status === REASONING_SUPPORTED;
   return withStated(
     { id: row.id, contextLength: literouterWindow(row, limits.window) },
     {
@@ -561,8 +553,11 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       structured: flags?.structured_output,
       thinks: thinks ? true : undefined,
       thinking: thinks ? literouterThinking(row) : undefined,
-      pricing: listedPriceOf(row.price_usd_per_1m?.input, row.price_usd_per_1m?.output),
+      // A credit step has no fixed dollar value (plan credits are prepaid by the day), so only a `:payg` id is priced, and a
+      // user who wants an estimate for another id declares the price on the connection.
+      pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
+      minimumPlan: row.minimum_tier,
       probed: true,
     },
   );

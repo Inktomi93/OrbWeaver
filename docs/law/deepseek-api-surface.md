@@ -278,7 +278,7 @@ Per 1M tokens, in USD. Off-peak is half the peak price. Docs \[/quick_start/pric
 
 - Peak hours are 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday, except Chinese public holidays.
 - The legacy Flash ids bill at the Flash price.
-- No curated row states these prices: a price that changes by hour has no home in `TokenPricing` yet.
+- The curated rows in `packages/inference/src/capability/sources/curated/deepseek.ts` state both rates, the peak hours as `TokenPricing` windows. Chinese public holidays are not computed, so a holiday turn in peak hours is estimated at the peak price.
 
 ## Top-level `verbosity`
 

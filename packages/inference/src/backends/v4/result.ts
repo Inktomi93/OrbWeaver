@@ -1,5 +1,5 @@
 // The drained V4 stream → the ONE `ChatResult` record every wire speaks: the normalized usage core
-// (`foldNestedUsage`), the finish-reason fold through the shared `FINISH_REASON_MAP`, the cost with its
+// (`foldNestedUsage`), the finish-reason fold through `finishReasonOfV4`, the cost with its
 // PROVENANCE (`measured` when the wire reported a figure, `estimated` from the row's pricing × tokens,
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
@@ -329,7 +329,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     stopReason: raw,
     terminalReason: null,
     // Surfaced calls ARE the finish signal on every wire (a tool-calling turn may terminate `stop`).
-    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish.unified),
+    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish),
     ttftMs: ctx.firstDeltaAt !== undefined ? ctx.firstDeltaAt - ctx.startedAt : null,
     durationApiMs: ctx.now - ctx.startedAt,
     apiErrorStatus: null,

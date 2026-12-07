@@ -654,8 +654,19 @@ const V4_FINISH_REASON = {
   other: "other",
 } as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
-export function finishReasonOfV4(unified: LanguageModelV4FinishReason["unified"]): NormalizedFinishReason {
-  return V4_FINISH_REASON[unified];
+/** Anthropic's stop words, which a router may pass through on an OpenAI-compatible chat route (LiteRouter does for
+ *  Claude ids) where the SDK reads them as `other`. No wire uses these words for anything else. */
+const PASSED_THROUGH_STOP_WORDS: Readonly<Partial<Record<string, NormalizedFinishReason>>> = {
+  ["end_turn"]: "stop",
+  ["stop_sequence"]: "stop",
+  ["max_tokens"]: "length",
+  ["tool_use"]: "tool",
+  refusal: "filter",
+};
+
+export function finishReasonOfV4({ unified, raw }: LanguageModelV4FinishReason): NormalizedFinishReason {
+  const passedThrough = unified === "other" && raw !== undefined && Object.hasOwn(PASSED_THROUGH_STOP_WORDS, raw) ? PASSED_THROUGH_STOP_WORDS[raw] : undefined;
+  return passedThrough ?? V4_FINISH_REASON[unified];
 }
 
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the

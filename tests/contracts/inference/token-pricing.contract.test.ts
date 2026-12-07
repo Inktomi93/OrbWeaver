@@ -278,6 +278,53 @@ test("a stored row written before an unrecorded cost carried its reason reads as
   });
 });
 
+// A night window that runs past midnight on weekdays, and a long-prompt step over it. 2026-12-07 is a Monday.
+const NIGHTLY: TokenPricing = {
+  ...FLAT,
+  windows: [{ startMinute: 22 * 60, endMinute: 2 * 60, days: ["monday", "tuesday"], inputPerMTok: 0.5, outputPerMTok: 2 }],
+  tiers: [{ minPromptTokens: 100_000, inputPerMTok: 2, outputPerMTok: 8 }],
+};
+
+test("a stored price with a window round-trips, and a window the schema cannot read is refused", () => {
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: NIGHTLY })).toEqual({ totalUsd: 0.01, pricing: NIGHTLY });
+  const window = { startMinute: 0, endMinute: 60, inputPerMTok: 1, outputPerMTok: 2 };
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [{ ...window, startMinute: 24 * 60 }] }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [{ ...window, days: ["someday"] }] }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, windows: [] }).success).toBe(false);
+});
+
+test("a window that runs past midnight holds on its own days from its start to its end, and a step applies over it", () => {
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-07T21:59:59Z"))).toEqual(FLAT);
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-07T22:00:00Z"))).toEqual({ ...FLAT, inputPerMTok: 0.5, outputPerMTok: 2 });
+  // Tuesday 01:59 is inside, by Tuesday's own day; Tuesday 02:00 is past the end.
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-08T01:59:59Z"))).toEqual({ ...FLAT, inputPerMTok: 0.5, outputPerMTok: 2 });
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-08T02:00:00Z"))).toEqual(FLAT);
+  // Sunday night is not one of its days.
+  expect(ratesFor(NIGHTLY, 10, Date.parse("2026-12-06T23:00:00Z"))).toEqual(FLAT);
+  // A prompt past the step pays the step's rates inside the window too, keeping the window's cache rate beneath it.
+  expect(ratesFor(NIGHTLY, 100_001, Date.parse("2026-12-07T23:00:00Z"))).toEqual({ ...FLAT, inputPerMTok: 2, outputPerMTok: 8 });
+});
+
+test("a window's bounds count minutes as well as hours, and a window whose ends are equal covers the whole day", () => {
+  const halfPast: TokenPricing = { ...FLAT, windows: [{ startMinute: 90, endMinute: 150, inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 01:30 to 02:30 UTC: open from its start minute, shut from its end minute.
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:29:59Z"))).toEqual(FLAT);
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T01:30:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:29:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(halfPast, 10, Date.parse("2026-12-07T02:30:00Z"))).toEqual(FLAT);
+  const allDay: TokenPricing = { ...FLAT, windows: [{ startMinute: 0, endMinute: 0, days: ["saturday"], inputPerMTok: 0.5, outputPerMTok: 2 }] };
+  // 2026-12-12 is a Saturday: open at its first minute and its last; the control is the Friday before.
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T00:00:00Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-12T23:59:59Z"))).toMatchObject({ inputPerMTok: 0.5 });
+  expect(ratesFor(allDay, 10, Date.parse("2026-12-11T12:00:00Z"))).toEqual(FLAT);
+});
+
+test("an estimate on a windowed price uses the rates in force when the turn ran", () => {
+  // 1,000 x 1 + 500 x 4 = 3,000 micro-dollars outside; 1,000 x 0.5 + 500 x 2 = 1,500 inside.
+  expect(estimatedCostOf(NIGHTLY, { ...UNCACHED, tokenDetails: null }, Date.parse("2026-12-07T12:00:00Z")).costUsd).toBeCloseTo(0.003, 12);
+  expect(estimatedCostOf(NIGHTLY, { ...UNCACHED, tokenDetails: null }, Date.parse("2026-12-07T23:00:00Z")).costUsd).toBeCloseTo(0.0015, 12);
+});
+
 test("an estimate on a dated price uses the price in force when the turn ran", () => {
   expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT - 1).costUsd).toBeCloseTo(0.003, 12);
   expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT).costUsd).toBeCloseTo(0.006, 12);

@@ -36,19 +36,25 @@ function ridesBody(knob: SamplerKnob): boolean {
 /** The samplers the V4 call options model. */
 const STANDARD_OPTION_KNOBS: readonly SamplerKnob[] = SAMPLER_KNOBS.filter((knob) => !ridesBody(knob));
 
+/** The samplers the `@ai-sdk/openai` Responses converter warns off and drops, which a Responses server may still take in
+ *  the body. */
+const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty"] as const satisfies readonly SamplerKnob[];
+
 /** The samplers each option set carries. */
 const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] } = {
   none: [],
   standard: STANDARD_OPTION_KNOBS,
   "standard-with-top-k": [...STANDARD_OPTION_KNOBS, TOP_K],
+  "standard-without-penalties": STANDARD_OPTION_KNOBS.filter((knob) => !RESPONSES_BODY_KNOBS.some((body) => body === knob)),
 };
 
-/** The sampling the V4 options builder reads for each option set. It reads only the modelled fields, so the one key a
- *  set withholds is `topK`. */
+/** The sampling the V4 options builder reads for each option set. It reads only the modelled fields, so the keys a set
+ *  withholds are `topK` and the penalties. */
 const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSampling) => ResolvedSampling } = {
   none: () => ({}),
   standard: ({ topK: _bodySpelled, ...standard }) => standard,
   "standard-with-top-k": (sampling) => sampling,
+  "standard-without-penalties": ({ topK: _topK, frequencyPenalty: _frequency, presencePenalty: _presence, ...rest }) => rest,
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
@@ -73,12 +79,21 @@ type SampledRoute = Pick<Resolved, "features">;
 
 /** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
  *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
- *  carriage it rides the body. The Responses body carries
- *  `temperature` and `top_p`, and the SDK warns each other modelled option off the body itself. */
+ *  carriage it rides the body. The Responses body carries `temperature` and `top_p`, and the SDK warns each other
+ *  modelled option off the body itself, so a Responses server that takes `top_k` and the penalties gets them in the body. */
 const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) => SamplingPlan } = {
   body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
   options: (connection) => optionsOnly("standard", connection),
   "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
+  "options-with-body-penalties": (connection) => {
+    const envelope = connection.features.samplerEnvelope;
+    const enveloped = envelope === undefined ? [] : SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs;
+    return {
+      options: "standard-without-penalties",
+      body: { knobs: [...RESPONSES_BODY_KNOBS, ...enveloped], features: samplerFeaturesOf(connection.features) },
+      dropped: UNCARRIED,
+    };
+  },
   none: (connection) => optionsOnly("none", connection),
 };
 

@@ -108,6 +108,8 @@ export const MODEL_RETIRES_LABEL = "Retires";
 export const MODEL_RETIRED_LABEL = "Retired";
 /** A picker row's line naming the model a retiring model's list points to; the model follows it. */
 export const MODEL_SUCCESSOR_LABEL = "Use instead:";
+/** A picker row's badge naming the lowest plan of the provider's own that serves the model; the plan word follows it. */
+export const MODEL_MINIMUM_PLAN_LABEL = "Plan:";
 
 /** A picker row's badge for a model the key already has a connection for. */
 export const MODEL_ALREADY_ADDED_LABEL = "Already added";

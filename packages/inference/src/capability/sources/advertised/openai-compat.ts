@@ -79,7 +79,8 @@ function advertisedEmbedding(
 
 /** A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
  *  descriptor, where the server states one, names the levels `think` takes (none: on or off only), whether `false`
- *  is among them, and what an omitted `think` runs. A name outside our levels is not one a preset can choose. */
+ *  is among them, and what an omitted `think` runs where it says. A name outside our levels is not one a preset can
+ *  choose. */
 function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">): Pick<GenerationPatch, "reasoning"> {
   const descriptor = entry.thinking;
   if (descriptor === undefined) {
@@ -94,8 +95,8 @@ function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">):
       enabled: true,
       effortLevels: EFFORT_LEVELS.filter((level) => descriptor.values.includes(level)),
       ...(descriptor.values.includes(false) ? {} : { mandatory: true }),
-      defaultEnabled: descriptor.default !== false,
-      ...(isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
+      ...(descriptor.default === undefined ? {} : { defaultEnabled: descriptor.default !== false }),
+      ...(descriptor.default !== undefined && isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
     },
   };
 }

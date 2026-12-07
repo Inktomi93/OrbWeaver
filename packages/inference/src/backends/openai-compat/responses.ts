@@ -7,11 +7,10 @@
 // flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
-// Deliberately absent vs `chat.ts`: the openrouter transports (no OR row serves `/responses` today), the
-// explicit cache-marker placement and beta route (implicit prompt caching needs no markers —
-// `cached_tokens` rides the terminal usage), assistant prefill and the template kwargs (no local server
-// serves this route), and the unmodelled sampler knobs — the Responses body models no `top_k`/`min_p`/
-// `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
+// Deliberately absent vs `chat.ts`: the explicit cache-marker placement and beta route (implicit prompt caching needs
+// no markers — `cached_tokens` rides the terminal usage), assistant prefill and the template kwargs (no local server
+// serves this route), and every sampler the route's carriage (`plan/sampling.ts`) does not put in the body — the SDK's
+// Responses body models no `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";

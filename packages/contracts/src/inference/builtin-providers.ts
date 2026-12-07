@@ -81,7 +81,13 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openrouter",
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { effort: "reasoning_effort", upstreamRouting: "openrouter-provider" },
+        features: {
+          effort: "reasoning_effort",
+          upstreamRouting: "openrouter-provider",
+          // The OpenAPI `responses` request takes `top_k` and both penalties beside `temperature` and `top_p`, and a live
+          // call answered 200 and echoed both penalties (docs/law/openrouter-api-surface.md).
+          samplerCarriage: "options-with-body-penalties",
+        },
       },
       {
         // https://openrouter.ai/docs/api-reference/messages: `POST /api/v1/messages`, so the wire's `/v1/messages` dials

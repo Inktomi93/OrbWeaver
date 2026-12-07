@@ -60,6 +60,7 @@ function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
     ...(row.tools === undefined || row.tools === false ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
     ...(row.maxCompletionTokens === undefined ? {} : { maxCompletionTokens: row.maxCompletionTokens }),
     ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
+    ...(row.minimumPlan === undefined ? {} : { minimumPlan: row.minimumPlan }),
   };
 }
 

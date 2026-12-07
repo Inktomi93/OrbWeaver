@@ -6,7 +6,14 @@ import { Container, Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { timeLib } from "#lib";
-import { MODEL_ALREADY_ADDED_LABEL, MODEL_MARK_LABELS, MODEL_SELECTED_LABEL, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
+import {
+  MODEL_ALREADY_ADDED_LABEL,
+  MODEL_MARK_LABELS,
+  MODEL_MINIMUM_PLAN_LABEL,
+  MODEL_SELECTED_LABEL,
+  MODEL_TOOLS_LABEL,
+  MODEL_VISION_LABEL,
+} from "../lib/credentials-names.ts";
 import type { PickerEntry } from "../lib/model-picker-model.ts";
 import { formatCachePrice, formatContextLength, formatRowPrice, hasTools, hasVision, modelMarkOf, servesChat } from "../lib/model-picker-model.ts";
 import { retirementWords } from "../lib/model-retirement.ts";
@@ -62,7 +69,9 @@ function ModelMetadata({ entry, picked, current }: Parameters<typeof ModelPicker
   const vision = hasVision(entry);
   const tools = hasTools(entry);
   const mark = modelMarkOf(entry);
-  if (!(mark !== null || entry.retirement !== null || vision || tools || context !== null || price !== null || current || picked)) {
+  if (
+    !(mark !== null || entry.retirement !== null || entry.minimumPlan !== null || vision || tools || context !== null || price !== null || current || picked)
+  ) {
     return null;
   }
   return (
@@ -83,6 +92,7 @@ function ModelMetadata({ entry, picked, current }: Parameters<typeof ModelPicker
         </Badge>
       ) : null}
       {tools ? <Badge size="sm">{MODEL_TOOLS_LABEL}</Badge> : null}
+      {entry.minimumPlan === null ? null : <Badge size="sm">{`${MODEL_MINIMUM_PLAN_LABEL} ${entry.minimumPlan}`}</Badge>}
       {context === null ? null : (
         <Text as="span" voice="datumMono">
           {context}
