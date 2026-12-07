@@ -204,3 +204,15 @@ test("the built-in encoder and rerankers state what they serve: the encoder's wi
   });
   expect(await rerank("Xenova/ms-marco-MiniLM-L-6-v2")).toEqual({ maxInput: 512, onnx: undefined });
 });
+
+test("every model the seed names, current or earlier, has its own curated row in the built-in catalog", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const { provider } = await wireConnection(root, { task: "embed", providerId: "local-light", model: LOCAL_LIGHT_SEED_ROWS[0].model });
+  const listed = new Map((root.app.runtime.catalogs.builtin(provider.id, root.ownerId) ?? []).map((entry) => [entry.id, entry.kind]));
+
+  for (const { task, model, earlierModels } of LOCAL_LIGHT_SEED_ROWS) {
+    for (const id of [model, ...earlierModels]) {
+      expect(listed.get(id), `${task} seed model ${id}`).toBe(task === "embed" ? "embedding" : "rerank");
+    }
+  }
+});

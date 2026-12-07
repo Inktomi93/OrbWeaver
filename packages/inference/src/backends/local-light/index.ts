@@ -21,10 +21,6 @@ import { createScheduledCache } from "./scheduled-cache.ts";
 import { createLocalLightEmbed, createLocalLightImageEmbed, createLocalLightRerank } from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
 
-function isModelCache(value: unknown): value is LocalLightModelCache {
-  return value !== null && typeof value === "object" && "embedTexts" in value && "preload" in value;
-}
-
 const LOADED_MARKER_PREFIX = ".orb-loaded-";
 
 // Every model call waits for its model's load through the readiness door before it runs, so a load a background job
@@ -58,7 +54,7 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   let cache: LocalLightModelCache;
   let close = (): Promise<void> => Promise.resolve();
   let settle = (): Promise<void> => Promise.resolve();
-  if (isModelCache(config.cache)) {
+  if (config.cache !== undefined) {
     cache = config.cache;
   } else {
     const workerCache = createWorkerModelCache({

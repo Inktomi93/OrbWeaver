@@ -10,8 +10,10 @@ import type {
   DocumentUpload,
   LocalLightCpuHost,
   LocalLightCpuPercent,
+  LocalTextEncoding,
   ProviderDef,
   ProviderId,
+  RerankOnnx,
   RoutableTask,
   Task,
   UserConnection,
@@ -26,8 +28,9 @@ import {
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
+import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
-import type { IdSource, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { IdSource, ModelId, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -36,7 +39,7 @@ import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, ReplaceableSe
 import type { WireCaptureSink } from "./backend.ts";
 import type { ProviderErrorKind } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
-import type { RoleClientsWithSignal } from "./roles.ts";
+import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
 import type { ImageToPng } from "./wire.ts";
 
 // Package-internal runtime and composition shapes. `src/contract/` is @orb/inference's one type home;
@@ -75,6 +78,45 @@ export type ClaudeRuntimeScope = { readonly tool: "claude" } | { readonly tool: 
 
 export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const satisfies readonly Task[];
 export type LocalLightModelSlot = (typeof LOCAL_LIGHT_MODEL_SLOTS)[number];
+
+/** What the local-light model cache is configured with, and what its worker thread is started with: the one list
+ *  the dep, the in-thread cache config and the worker's `workerData` extend, so a member added here reaches all
+ *  three. */
+export interface LocalLightWorkerOptions {
+  readonly kernelModule?: string | undefined;
+  readonly cpuPercent?: LocalLightCpuPercent | undefined;
+  readonly cpuHost?: LocalLightCpuHost | undefined;
+  readonly device?: string | undefined;
+  readonly embedDtype?: string | undefined;
+  readonly cacheDir?: string | undefined;
+  readonly allowRemoteModels?: boolean | undefined;
+}
+
+/** How one rerank call is served, from the bound model's capability: the window every pair is cut to, and the
+ *  curated ONNX serving (head, file, dtype, revision), or none for the export convention. */
+export interface LocalLightRerankServing {
+  readonly maxInputTokens: number;
+  readonly onnx: RerankOnnx | undefined;
+}
+
+/** The inference seam the task files depend on — raw un-normalized vectors; task files own L2 + MRL. */
+export interface LocalLightModelCache {
+  readonly embedTexts: (
+    modelId: ModelId,
+    texts: readonly string[],
+    inputType?: EmbedRequest["inputType"],
+    encoding?: LocalTextEncoding,
+  ) => Promise<Float32Array[]>;
+  /** Every pair is cut to `serving.maxInputTokens` real tokens; `serving.onnx` picks the head, file and dtype. */
+  readonly scorePairs: (modelId: ModelId, query: string, documents: readonly string[], serving: LocalLightRerankServing) => Promise<number[]>;
+  readonly embedImages: (modelId: ModelId, images: readonly ImageInput[]) => Promise<Float32Array[]>;
+  readonly embedClipTexts: (modelId: ModelId, texts: readonly string[], encoding?: LocalTextEncoding) => Promise<Float32Array[]>;
+  /** Warm a slot's memos WITHOUT running inference — the prefetch's whole surface. `onnx` as in `scorePairs`. */
+  readonly preload: (slot: LocalLightModelSlot, modelId: ModelId, onnx?: RerankOnnx) => Promise<void>;
+  /** Whether the latest load of any part of this model (weights, tokenizer, processor) failed and no later
+   *  load of that part has succeeded — the availability verdict's input. */
+  readonly loadFailed: (modelId: ModelId) => boolean;
+}
 
 const REACHABILITY_STATES = ["up", "down", "asleep"] as const;
 export type Reachability = (typeof REACHABILITY_STATES)[number];
@@ -366,18 +408,7 @@ export interface InferenceDeps {
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;
-  readonly localLight?:
-    | {
-        readonly kernelModule?: string | undefined;
-        readonly cpuPercent?: LocalLightCpuPercent | undefined;
-        readonly cpuHost?: LocalLightCpuHost | undefined;
-        readonly cacheDir?: string | undefined;
-        readonly embedDtype?: string | undefined;
-        readonly device?: string | undefined;
-        readonly allowRemoteModels?: boolean | undefined;
-        readonly cache?: unknown;
-      }
-    | undefined;
+  readonly localLight?: (LocalLightWorkerOptions & { readonly cache?: LocalLightModelCache | undefined }) | undefined;
   readonly sdkFetch: typeof fetch;
   readonly random: RandomSource;
   /** The ids the SDK factories mint where a reply names none, such as a Gemini tool call. */

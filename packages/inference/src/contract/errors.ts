@@ -70,31 +70,31 @@ export interface ProviderErrorInit {
   /** Operator-facing, secret-free description. */
   readonly message: string;
   /** Epoch-ms at which a rate-limit window resets, when the provider reports it. */
-  readonly resetsAt?: number;
-  readonly apiErrorStatus?: number;
-  readonly model?: ModelId;
+  readonly resetsAt?: number | undefined;
+  readonly apiErrorStatus?: number | undefined;
+  readonly model?: ModelId | undefined;
   /** The RAW backend terminal/subtype string this failure was classified from — string-only provenance. */
-  readonly terminalReason?: string;
+  readonly terminalReason?: string | undefined;
   /** The specific SDK code the classification narrowed from (`oauth_org_not_allowed` under `auth_failed`). */
-  readonly detail?: string;
+  readonly detail?: string | undefined;
   /** The backend-internal session this failure occurred on (the agent-sdk resume-cache id) — provenance only. */
-  readonly sessionId?: AgentSdkSessionId;
+  readonly sessionId?: AgentSdkSessionId | undefined;
   /** The upstream request/generation id, when the response exposes one. */
-  readonly requestId?: string;
+  readonly requestId?: string | undefined;
   /** An `invalid` embed whose vector width is not the width the connection states: the caller can say both
    *  numbers instead of reading them out of the message. */
-  readonly width?: VectorWidthMismatch;
+  readonly width?: VectorWidthMismatch | undefined;
   /** A structured request the plan or the provider refused (`detail: "schema_rejected"`): every reason, as data. */
-  readonly violations?: readonly WireSchemaViolation[];
+  readonly violations?: readonly WireSchemaViolation[] | undefined;
   /** An image request the planner refused (`invalid`): every rule that refused it, so a caller reads which one
    *  instead of parsing the joined message. */
-  readonly imageRefusals?: readonly ImageRefusalReason[];
+  readonly imageRefusals?: readonly ImageRefusalReason[] | undefined;
   /** A failed summarize or structured batch: the items that finished before it stopped, by input index. A hole
    *  is an item that failed or never started, so a caller re-sends only those. */
-  readonly partialItems?: readonly (SummarizeResultItem | undefined)[];
+  readonly partialItems?: readonly (SummarizeResultItem | undefined)[] | undefined;
   /** An `uncomposable` turn: the pinned route, the route `auto` would carry it on and the rows that collided, so a
    *  caller words the refusal and offers the switch as data instead of reading the message. */
-  readonly uncomposable?: UncomposableTurn;
+  readonly uncomposable?: UncomposableTurn | undefined;
   readonly cause?: unknown;
 }
 
@@ -146,27 +146,12 @@ export class ProviderError extends Error {
     return this.#partialItems;
   }
 
-  /** Every carried field as its own log key. A field added to {@link ProviderErrorInit} MUST be mirrored
-   *  here AND in {@link rewrap}; `tests/inference/contract/provider-error-carriers.test.ts` fails when one is missed. */
+  /** Every carried field as its own log key, from the one {@link carried} list. */
   toLog(): Record<string, unknown> {
-    return {
-      kind: this.kind,
-      retryable: this.retryable,
-      message: this.message,
-      ...(this.model !== undefined ? { model: this.model } : {}),
-      ...(this.terminalReason !== undefined ? { terminalReason: this.terminalReason } : {}),
-      ...(this.detail !== undefined ? { detail: this.detail } : {}),
-      ...(this.resetsAt !== undefined ? { resetsAt: this.resetsAt } : {}),
-      ...(this.apiErrorStatus !== undefined ? { apiErrorStatus: this.apiErrorStatus } : {}),
-      ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
-      ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
-      ...(this.width !== undefined ? { width: this.width } : {}),
-      ...(this.violations !== undefined ? { violations: this.violations } : {}),
-      ...(this.imageRefusals !== undefined ? { imageRefusals: this.imageRefusals } : {}),
-      ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
-      // The count only: an item's text is model output, never a log field.
-      ...(this.partialItems !== undefined ? { partialItems: this.partialItems.filter((item) => item !== undefined).length } : {}),
-    };
+    const { partialItems, ...fields } = this.carried();
+    // The count only: an item's text is model output, never a log field.
+    const logged = { ...fields, message: this.message, partialItems: partialItems?.filter((item) => item !== undefined).length };
+    return Object.fromEntries(Object.entries(logged).filter(([, value]) => value !== undefined));
   }
 
   /** Re-frame under a NEW message carrying EVERY classification/provenance field forward — THE ONE re-mint
@@ -174,41 +159,41 @@ export class ProviderError extends Error {
    *  `resetsAt`, `apiErrorStatus`, `model`, `requestId`, and a dropped field looks like a provider that never
    *  sent one. */
   rewrap(message: string): ProviderError {
-    return new ProviderError({ ...this.#carried(), message, ...this.#partialOf(this.#partialItems), cause: this });
+    return new ProviderError({ ...this.carried(), message, cause: this });
   }
 
   /** The same failure, carrying the items its batch finished. Not a re-frame: the message and cause stay as they
    *  were, so a logged chain does not repeat the message. */
   withPartialItems(partialItems: readonly (SummarizeResultItem | undefined)[]): ProviderError {
     const failure = new ProviderError({
-      ...this.#carried(),
+      ...this.carried(),
       message: this.message,
-      ...this.#partialOf(partialItems),
+      partialItems,
       ...(this.cause !== undefined ? { cause: this.cause } : {}),
     });
     Object.defineProperty(failure, "stack", { value: this.stack, configurable: true, writable: true });
     return failure;
   }
 
-  #partialOf(partialItems: ProviderErrorInit["partialItems"]): Pick<ProviderErrorInit, "partialItems"> {
-    return partialItems !== undefined ? { partialItems } : {};
-  }
-
-  #carried(): Omit<ProviderErrorInit, "message" | "partialItems" | "cause"> {
+  /** Every field this error carries as constructor input, but its message and cause chain. The one list `toLog`, the
+   *  re-mint helpers and the local-light worker boundary read; its type is total over {@link ProviderErrorInit}, so
+   *  a field added there fails `tsc` here until it is read. */
+  carried(): { readonly [K in Exclude<keyof ProviderErrorInit, "message" | "cause">]-?: ProviderErrorInit[K] } {
     return {
       kind: this.kind,
       retryable: this.retryable,
-      ...(this.resetsAt !== undefined ? { resetsAt: this.resetsAt } : {}),
-      ...(this.apiErrorStatus !== undefined ? { apiErrorStatus: this.apiErrorStatus } : {}),
-      ...(this.model !== undefined ? { model: this.model } : {}),
-      ...(this.terminalReason !== undefined ? { terminalReason: this.terminalReason } : {}),
-      ...(this.detail !== undefined ? { detail: this.detail } : {}),
-      ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
-      ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
-      ...(this.width !== undefined ? { width: this.width } : {}),
-      ...(this.violations !== undefined ? { violations: this.violations } : {}),
-      ...(this.imageRefusals !== undefined ? { imageRefusals: this.imageRefusals } : {}),
-      ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
+      resetsAt: this.resetsAt,
+      apiErrorStatus: this.apiErrorStatus,
+      model: this.model,
+      terminalReason: this.terminalReason,
+      detail: this.detail,
+      sessionId: this.sessionId,
+      requestId: this.requestId,
+      width: this.width,
+      violations: this.violations,
+      imageRefusals: this.imageRefusals,
+      partialItems: this.#partialItems,
+      uncomposable: this.uncomposable,
     };
   }
 }

@@ -7,7 +7,6 @@ import { isHubModelId } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
-import type { ProviderErrorInit } from "#src/contract/errors.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightBackendDeps, WorkerModelCache } from "#src/contract/local-light.ts";
 import type {
@@ -15,10 +14,9 @@ import type {
   LocalLightWorkerCall,
   LocalLightWorkerFailure,
   LocalLightWorkerMessage,
-  LocalLightWorkerOptions,
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
-import type { InferenceLog } from "#src/contract/runtime.ts";
+import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
@@ -37,25 +35,9 @@ interface WorkerModelCacheConfig extends LocalLightWorkerOptions {
   readonly childEnv: LocalLightBackendDeps["childEnv"];
 }
 
-// Every provenance field a ProviderError may carry; `rewrap` in contract/errors.ts lists the same set.
-function providerFields(err: ProviderError): Omit<ProviderErrorInit, "kind" | "retryable" | "message" | "cause"> {
-  return {
-    ...(err.resetsAt !== undefined ? { resetsAt: err.resetsAt } : {}),
-    ...(err.apiErrorStatus !== undefined ? { apiErrorStatus: err.apiErrorStatus } : {}),
-    ...(err.model !== undefined ? { model: err.model } : {}),
-    ...(err.terminalReason !== undefined ? { terminalReason: err.terminalReason } : {}),
-    ...(err.detail !== undefined ? { detail: err.detail } : {}),
-    ...(err.sessionId !== undefined ? { sessionId: err.sessionId } : {}),
-    ...(err.requestId !== undefined ? { requestId: err.requestId } : {}),
-    ...(err.width !== undefined ? { width: err.width } : {}),
-    ...(err.violations !== undefined ? { violations: err.violations } : {}),
-    ...(err.partialItems !== undefined ? { partialItems: err.partialItems } : {}),
-  };
-}
-
 export function toWorkerFailure(err: unknown): LocalLightWorkerFailure {
   if (err instanceof ProviderError) {
-    return { kind: "provider", init: { kind: err.kind, retryable: err.retryable, message: err.message, ...providerFields(err) } };
+    return { kind: "provider", init: { ...err.carried(), message: err.message } };
   }
   return { kind: "error", message: err instanceof Error ? err.message : String(err) };
 }
@@ -107,7 +89,8 @@ interface Live {
 
 export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerModelCache {
   const { log } = config;
-  const options: LocalLightWorkerOptions = {
+  // Every member, so one added to the options and not read here fails `tsc`; a spread would copy the host's callbacks across the thread.
+  const options: Required<LocalLightWorkerOptions> = {
     kernelModule: config.kernelModule,
     cpuPercent: config.cpuPercent,
     cpuHost: config.cpuHost,

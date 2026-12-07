@@ -8,6 +8,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { modelIdSchema } from "@orb/contracts/inference";
+import type { LocalLightModelCache } from "@orb/inference";
+import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, runtimeConnection } from "../../roles/runtime.fixtures.ts";
@@ -18,9 +20,32 @@ const WINDOW = 512;
 // A pair adds `[CLS]`, `[SEP]` and `[SEP]` to its two texts.
 const SPECIALS = 3;
 
-function kernelSource(recordPath: string): string {
+/** How the scripted classifier misbehaves: it answers one row fewer than it was handed, or it raises a refusal inside
+ *  the worker thread carrying every field the worker boundary must keep. */
+const QUIRKS = ["none", "short-pass", "worker-refusal"] as const;
+type Quirk = (typeof QUIRKS)[number];
+
+// The worker thread loads the same module the host does, so a `ProviderError` the kernel raises there is the product's class.
+const ERRORS_MODULE = new URL("../../../../packages/inference/src/contract/errors.ts", import.meta.url).href;
+
+type ErrorInit = ConstructorParameters<typeof ProviderError>[0];
+
+// The fields the refusal raised in the worker carries, besides its kind, retryability and message.
+const WORKER_REFUSAL_FIELDS = {
+  resetsAt: 1_750_000_000_000,
+  apiErrorStatus: 429,
+  detail: "scripted_detail",
+  requestId: "req_worker_1",
+  width: { stated: 1024, measured: 768 },
+  violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
+  imageRefusals: [{ cause: "ratio-unlisted", message: "the scripted model takes no 7:3 aspect ratio" }],
+  uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
+} satisfies Partial<ErrorInit>;
+
+function kernelSource(recordPath: string, quirk: Quirk): string {
   return `import { appendFileSync } from "node:fs";
 const RECORD = ${JSON.stringify(recordPath)};
+const QUIRK = ${JSON.stringify(quirk)};
 const note = (line) => appendFileSync(RECORD, line + "\\n");
 export const loadTransformers = async (nativeLoad) => {
   const library = await nativeLoad();
@@ -65,6 +90,13 @@ export const loadTransformers = async (nativeLoad) => {
           logits[row * 2] = -length;
           logits[row * 2 + 1] = length;
         }
+        if (QUIRK === "short-pass") {
+          return { logits: new Tensor("float32", logits.slice(0, (rows - 1) * 2), [rows - 1, 2]) };
+        }
+        if (QUIRK === "worker-refusal") {
+          const { ProviderError } = await import(${JSON.stringify(ERRORS_MODULE)});
+          throw new ProviderError({ kind: "invalid", retryable: false, message: "the scripted worker refused", ...${JSON.stringify(WORKER_REFUSAL_FIELDS)} });
+        }
         return { logits: new Tensor("float32", logits, [rows, 2]) };
       };
       model.config = {};
@@ -82,6 +114,7 @@ export const fetch = () => Promise.reject(new Error("the scripted kernel never f
 async function reranked(
   documents: readonly string[],
   query: string,
+  quirk: Quirk = "none",
 ): Promise<{ readonly scores: readonly (number | undefined)[]; readonly record: readonly string[] }> {
   await using construction = new AsyncDisposableStack();
   const directory = await ownedTempDir(construction, "orb-rerank-kernel-");
@@ -89,7 +122,7 @@ async function reranked(
   const kernelPath = join(directory, "kernel.mjs");
   await mkdir(directory, { recursive: true });
   await writeFile(recordPath, "");
-  await writeFile(kernelPath, kernelSource(recordPath));
+  await writeFile(kernelPath, kernelSource(recordPath, quirk));
   const root = construction.use(await createRuntimeRoot({ logLevel: "error", modelKernelModule: pathToFileURL(kernelPath).href }));
   const connection = await runtimeConnection(root, "rerank", { providerId: "local-light", model: MINILM, baseUrl: null, allowBackground: true });
   const result = await root.app.runtime.executor.rerank({
@@ -128,4 +161,59 @@ test("a pair past the window is cut to it in the model's own tokens: the query t
   // The control: a pair inside the window reaches the tokenizer whole.
   const inside = await reranked(["d".repeat(20)], "q".repeat(10));
   expect(pairsOf(inside.record)).toEqual(["tokenizer:pair:10:20"]);
+});
+
+async function refusalOf(attempt: Promise<unknown>): Promise<unknown> {
+  return await attempt.then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+}
+
+test("a forward pass that scores fewer rows than it was handed is refused, not ranked with a zero", async () => {
+  const documents = ["d".repeat(20), "d".repeat(30), "d".repeat(40)];
+  // The control: the same documents through a faithful pass are all scored.
+  expect((await reranked(documents, "qqqq")).scores).toHaveLength(documents.length);
+
+  const failure = await refusalOf(reranked(documents, "qqqq", "short-pass"));
+
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "server", retryable: false, message: expect.stringContaining("scored 2 of 3 pairs") });
+});
+
+test("a refusal raised inside the worker keeps every field it carried when it reaches the caller", async () => {
+  const failure = await refusalOf(reranked(["d".repeat(20)], "qqqq", "worker-refusal"));
+
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: expect.stringContaining("the scripted worker refused"),
+    ...WORKER_REFUSAL_FIELDS,
+  });
+});
+
+test("a cache that returns fewer scores than documents is refused by the rerank task", async () => {
+  const localLightCache: LocalLightModelCache = {
+    embedTexts: () => Promise.resolve([]),
+    embedClipTexts: () => Promise.resolve([]),
+    embedImages: () => Promise.resolve([]),
+    scorePairs: (_modelId, _query, documents) => Promise.resolve(documents.slice(1).map((document) => document.length)),
+    preload: () => Promise.resolve(),
+    loadFailed: () => false,
+  };
+  await using root = await createRuntimeRoot({ logLevel: "error", localLightCache });
+  const connection = await runtimeConnection(root, "rerank", { providerId: "local-light", model: MINILM, baseUrl: null, allowBackground: true });
+
+  const failure = await refusalOf(
+    root.app.runtime.executor.rerank({
+      signal: new AbortController().signal,
+      connection,
+      query: "qqqq",
+      documents: ["one", "two", "three"].map((text, index) => ({ id: `doc-${String(index)}`, text })),
+    }),
+  );
+
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "invalid", message: expect.stringContaining("returned 2 scores for 3 documents") });
 });

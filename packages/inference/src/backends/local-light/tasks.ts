@@ -161,7 +161,25 @@ export function createLocalLightRerank(cache: LocalLightModelCache): (req: Reran
       req.signal,
     );
     throwIfAborted(req.signal);
-    const hits = kept.map((doc, i) => ({ id: doc.id, score: scores[i] ?? 0 })).sort((a, b) => b.score - a.score);
+    // A score batch that does not match its documents is refused: a document left unscored would rank last as if judged.
+    const scoreCountRefusal = (): ProviderError =>
+      new ProviderError({
+        kind: "invalid",
+        retryable: false,
+        message: `local-light rerank: the model "${modelId}" returned ${String(scores.length)} scores for ${String(kept.length)} documents`,
+      });
+    if (scores.length !== kept.length) {
+      throw scoreCountRefusal();
+    }
+    const hits = kept
+      .map((doc, i) => {
+        const score = scores[i];
+        if (score === undefined) {
+          throw scoreCountRefusal();
+        }
+        return { id: doc.id, score };
+      })
+      .sort((a, b) => b.score - a.score);
     return { hits: req.topN === undefined ? hits : hits.slice(0, Math.max(0, req.topN)) };
   };
 }
