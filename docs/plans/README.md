@@ -28,6 +28,7 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
 | 20 | [A companion each user keeps builds sandboxed plugins for them](buddy/design.md) | active |
 | 21 | [Model-keyed capability facts, routes, and the axes above them](model-facts/design.md) | active |
+| 22 | [A Custom endpoint is a server the user declares, in the same shape as a built-in row](custom-endpoints/design.md) | active |
 | 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | parked |
 | 14 | [Restoration register](restoration-register/design.md) | parked |
 | 16 | [Ideas the owner has not yet chosen](ideas/design.md) | parked |
