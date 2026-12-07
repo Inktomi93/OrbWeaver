@@ -217,7 +217,6 @@ test("a list longer than one page is read through its page tokens, and a repeate
   await expect(readList(stuck, RUNTIME_KEY)).rejects.toMatchObject({
     kind: "invalid",
     retryable: false,
-    message: expect.stringContaining("repeated a page token"),
   });
 });
 

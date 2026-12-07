@@ -18,6 +18,7 @@ import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { resolvedScrubSet } from "../backends/http/sanitize.ts";
+import { needsServerUrlReason, savedCredentialOnlyReason } from "../backends/wire/list-copy.ts";
 import type { ListingDoor } from "../backends/wire/model-listing.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
 import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
@@ -76,7 +77,7 @@ export function refreshOutcomeOf(warm: MirrorWarm<readonly ModelCatalogEntry[], 
 
 /** A wire whose list authenticates only through a branded `ResolvedSecret` cannot take a raw draft key. */
 function savedCredentialOnly(provider: ProviderDef): ModelListing {
-  return { listed: false, reason: `${provider.label} lists its models only under a saved credential` };
+  return { listed: false, reason: savedCredentialOnlyReason(provider.label) };
 }
 
 interface KeyVerdictTarget {
@@ -182,7 +183,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   const endpointListing = async (draft: CatalogDraft, provider: ProviderDef): Promise<ModelListing> => {
     const baseUrl = provider.baseUrl ?? draft.baseUrl;
     if (baseUrl === null) {
-      return { listed: false, reason: `${provider.label} needs a server URL to list its models` };
+      return { listed: false, reason: needsServerUrlReason(provider.label) };
     }
     const secret = "key" in draft.secret ? draft.secret.key : (await credentialFor(draft, provider, draft.secret.credentialId)).secret;
     const secrets = resolvedScrubSet({ credential: { secret }, transport: draft.headers === undefined ? null : { headers: draft.headers } });

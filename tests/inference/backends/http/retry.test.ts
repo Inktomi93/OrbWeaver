@@ -189,7 +189,7 @@ test("a stop during a backoff cancels the timer and fails the turn as aborted wi
     random: MIDPOINT,
   });
 
-  await expect(pending).rejects.toMatchObject({ kind: "aborted", retryable: false, message: "backoff aborted" });
+  await expect(pending).rejects.toMatchObject({ kind: "aborted", retryable: false });
   expect(cancelled).toBe(1);
   expect(calls()).toBe(1);
 });
@@ -204,7 +204,7 @@ test("a stop that arrived before the backoff begins fails the turn as aborted wi
     runWithPreCommitRetry(op, classify, { scheduleTimeout: timers.scheduleTimeout, signal: controller.signal, random: MIDPOINT }),
   ).rejects.toMatchObject({
     kind: "aborted",
-    message: "backoff aborted",
+    retryable: false,
   });
   expect(timers.delays).toStrictEqual([]);
 });

@@ -2,7 +2,6 @@
 
 import type { CachePolicy, CachePolicyContext, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
 import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
-import type { ResponseCacheControl } from "@orb/contracts/preset";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderScrubSet, Resolved } from "#contract";
@@ -29,7 +28,7 @@ function configuredRetention(connection: Pick<Resolved, "transport" | "extras" |
 }
 
 /** Normalize configured HTTP controls without exposing arbitrary headers in the policy context. */
-function configuredResponseCache(headers: Readonly<Record<string, string>> | undefined): ResponseCacheControl {
+function configuredResponseCache(headers: Readonly<Record<string, string>> | undefined): CachePolicyContext["configuredReplay"] {
   const configured = new Headers(headers);
   const enabled = configured.get(CACHE_ENABLED_HEADER);
   const ttl = configured.get(CACHE_TTL_HEADER);
@@ -38,6 +37,7 @@ function configuredResponseCache(headers: Readonly<Record<string, string>> | und
   return {
     ...(enabled === null ? {} : { enabled: enabled.toLowerCase() === "true" }),
     ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
+    ...(ttl === null || ttlSeconds !== undefined ? {} : { unusableTtl: ttl }),
     ...(refresh === null ? {} : { refresh: refresh.toLowerCase() === "true" }),
   };
 }
@@ -96,7 +96,10 @@ export function responseCacheHeaders(args: {
   const headers = new Headers(args.configured);
   headers.set(CACHE_ENABLED_HEADER, String(args.plan.replay.enabled));
   const ttl = args.plan.replay.ttlSeconds;
-  if (ttl !== null) {
+  if (ttl === null) {
+    // A configured lifetime the policy could not read has no plan value; it must not ride as typed.
+    headers.delete(CACHE_TTL_HEADER);
+  } else {
     headers.set(CACHE_TTL_HEADER, String(ttl));
   }
   if (args.plan.replay.refresh) {

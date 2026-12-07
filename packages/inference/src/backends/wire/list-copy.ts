@@ -1,5 +1,5 @@
-// The lines a model list writes to the operator's log about the rows it did not offer, read as written. Zero imports, so a
-// test reads the same line production writes.
+// The lines a model list writes to the operator's log about the rows it did not offer, and the reasons a draft list gives for
+// listing nothing, read as written. Zero imports, so a test reads the same sentence production writes.
 
 /** How many row reasons one warning names; a list broken whole still states its count. */
 export const SKIP_REASONS_SHOWN = 3;
@@ -49,4 +49,14 @@ export function refusedLimitsLine(label: string, limits: number, detail: string)
 /** An Ollama model whose Modelfile pins `num_ctx 0`, which is no window. */
 export function unpinnedWindowLine(model: string): string {
   return `${model}: Modelfile num_ctx 0 is not a window; read as unpinned`;
+}
+
+/** Why a provider whose list authenticates only through a saved credential lists nothing for a typed key. */
+export function savedCredentialOnlyReason(label: string): string {
+  return `${label} lists its models only under a saved credential`;
+}
+
+/** Why a keyless provider that names no server lists nothing. */
+export function needsServerUrlReason(label: string): string {
+  return `${label} needs a server URL to list its models`;
 }
