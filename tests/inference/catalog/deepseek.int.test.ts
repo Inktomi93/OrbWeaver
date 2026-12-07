@@ -196,8 +196,8 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
   });
   // Forced choice is the model's fact; thinking refusing it is the route's `forcedToolNeedsReasoningOff`, a conflict row.
   expect(flash.tools).toMatchObject({ requiredChoice: true, namedChoice: true, noneChoice: true, parallel: true, parallelControl: false });
-  // Measured: the chat route enforces a strict `json_schema` in both thinking modes, though the docs list only `json_object`.
-  expect(flash.output.structured).toEqual(["schema"]);
+  // Measured: the chat route enforces a strict `json_schema` in both thinking modes and takes `json_object`, whatever its docs list.
+  expect(flash.output.structured).toEqual(["schema", "json-object"]);
   expect(flash.sampling.temperature).toEqual({ min: 0, max: 2 });
 });
 

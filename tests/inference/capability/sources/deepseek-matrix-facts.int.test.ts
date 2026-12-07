@@ -1,0 +1,156 @@
+// DeepSeek facts the model matrix measured (`docs/law/model-matrix-deepseek.md`), resolved through the curated rows and
+// sent through the real executor: a stop list past 16 is clipped on the chat and Messages routes, the Messages route
+// carries the samplers it takes and no structured carrier, and a schema turn composes on the chat route. Each turn case
+// records the body the route sent.
+// @subject packages/inference/src/capability/sources/curated/deepseek.ts
+// @subject packages/inference/src/route/select.ts
+import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
+import { projectJsonSchema } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { z } from "zod";
+import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
+
+const MODEL = "deepseek-flash";
+const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };
+const ANSWER: ResponseFormat = { name: "answer", schema: projectJsonSchema(z.object({ answer: z.string() })) };
+const STOP_LIMIT = 16;
+const STOPS = Array.from({ length: STOP_LIMIT + 1 }, (_, index) => `stop-${index}`);
+
+function generation(capability: Capability | undefined): GenerationCapability {
+  if (capability?.kind !== "generation") {
+    throw new Error(`the route resolved as ${capability?.kind ?? "no capability"}`);
+  }
+  return capability.generation;
+}
+
+function dropsOf(turn: ChatResult, knob: string): readonly unknown[] {
+  return turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped && event.knob === knob);
+}
+
+/** The routes `auto` would have sent a pinned turn on, one per turn that gave something up. */
+function pinnedFallbacks(turn: ChatResult): readonly (ChatApi | undefined)[] {
+  return turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.pinnedRouteFellBack ? [event.autoApi] : []));
+}
+
+/** The facts each DeepSeek route resolves to, by its api, on an `auto` connection. */
+async function routeFacts(): Promise<ReadonlyMap<ChatApi, GenerationCapability>> {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "auto" });
+  const routes = connection.routes ?? [];
+  return new Map(routes.flatMap((route) => (route.api === null ? [] : [[route.api, generation(route.capability)] as const])));
+}
+
+test("the chat and Messages routes state the stop ceiling and the cache minimum, and the Messages route states the samplers it takes and no structured carrier", async () => {
+  const facts = await routeFacts();
+  const chat = facts.get("chat-completions");
+  const messages = facts.get("anthropic-messages");
+  expect(chat?.maxStopSequences).toBe(STOP_LIMIT);
+  expect(messages?.maxStopSequences).toBe(STOP_LIMIT);
+  // `json_object` is documented and a schema is enforced in practice, so the chat route offers both.
+  expect(chat?.output.structured).toEqual(["schema", "json-object"]);
+  // The route takes temperature, top_p and stop, accepts top_k and ignores it, and takes no response format.
+  expect(Object.keys(messages?.sampling ?? {}).toSorted()).toEqual(["stop", "temperature", "topP"]);
+  // The service takes 2, and the SDK this wire sends through clamps at 1.
+  expect(messages?.sampling.temperature).toEqual({ min: 0, max: 1 });
+  expect(messages?.output.structured).toEqual([]);
+  // A repeat of a 256-token prompt hit nothing and one of 258 hit 124, so the 4,096 floor is wrong on every route.
+  for (const [api, cell] of facts) {
+    expect(cell.turns?.cacheMinTokens, api).toBe(257);
+  }
+});
+
+test("a stop list of 17 goes out as 16 on the chat route with one warning, and a list of 16 rides whole", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "ok" }), 2);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
+  const turn = async (params: UserIntent): Promise<ChatResult> =>
+    await root.app.runtime.executor.runChatTurn({
+      signal: new AbortController().signal,
+      api: "chat-completions",
+      connection,
+      params,
+      systemPrompt: { static: "You are terse.", dynamic: "" },
+      history: [ASK],
+    });
+  const clipped = await turn({ stop: STOPS });
+  expect(recorded[0]?.body["stop"]).toEqual(STOPS.slice(0, STOP_LIMIT));
+  expect(dropsOf(clipped, "stop")).toHaveLength(1);
+  // Control: a list at the ceiling rides whole and names nothing.
+  const whole = await turn({ stop: STOPS.slice(0, STOP_LIMIT) });
+  expect(recorded[1]?.body["stop"]).toEqual(STOPS.slice(0, STOP_LIMIT));
+  expect(dropsOf(whole, "stop")).toEqual([]);
+});
+
+test("the Messages route sends temperature, top_p and a clipped stop list, and drops the top_k the service ignores", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      recorded.push(await recordRequest(input, init));
+      return anthropicSse(anthropicTextReply(MODEL));
+    },
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "anthropic-messages" });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "anthropic-messages",
+    connection,
+    params: { effort: "none", temperature: 0.8, topP: 0.9, topK: 5, stop: STOPS },
+    systemPrompt: { static: "You are terse.", dynamic: "" },
+    history: [ASK],
+  });
+  const sent = present(recorded[0]);
+  expect(sent.body).toMatchObject({ temperature: 0.8, ["top_p"]: 0.9, ["stop_sequences"]: STOPS.slice(0, STOP_LIMIT) });
+  expect(sent.body).not.toHaveProperty("top_k");
+  expect(dropsOf(turn, "topK")).toHaveLength(1);
+  expect(dropsOf(turn, "stop")).toHaveLength(1);
+});
+
+test("a schema turn on an auto DeepSeek connection is sent on the chat route as a json_schema response format", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: '{"answer":"hi"}' }));
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "auto" });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    params: { effort: "high" },
+    systemPrompt: { static: "You are terse.", dynamic: "" },
+    history: [ASK],
+    responseFormat: ANSWER,
+  });
+  expect(new URL(recorded[0]?.url ?? "").pathname).toBe("/v1/chat/completions");
+  expect(recorded[0]?.body).toMatchObject({ ["response_format"]: { type: "json_schema" } });
+  expect(pinnedFallbacks(turn)).toEqual([]);
+});
+
+test("a schema turn pinned to the Messages route, which carries no response format, names the chat route as the one that carries it whole", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      recorded.push(await recordRequest(input, init));
+      return anthropicSse(anthropicTextReply(MODEL, '{"answer":"hi"}'));
+    },
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "anthropic-messages" });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "anthropic-messages",
+    connection,
+    params: { effort: "high" },
+    systemPrompt: { static: "You are terse.", dynamic: "" },
+    history: [ASK],
+    responseFormat: ANSWER,
+  });
+  // The pin is never moved, so the turn went out on the Messages route, and the turn says where auto would have sent it.
+  expect(new URL(recorded[0]?.url ?? "").pathname).toBe("/anthropic/v1/messages");
+  expect(pinnedFallbacks(turn)).toEqual(["chat-completions"]);
+});
