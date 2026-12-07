@@ -1,7 +1,7 @@
 // Cache policy is pure; adapters spell controls and the shared placer owns conversational boundaries. The marker
 // spelling is the model's fact on this route (`turns.promptCacheFormat`), never read off the wire or a model name.
 import type { CachePolicy, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
-import { clampRoleHandling, PROMPT_CACHE_LONG_TTL, turnsLevelFor } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL, roleLevelFor } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
@@ -39,9 +39,7 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   const settings = context.promptSettings;
   const facts = generation?.turns;
   const format = generation?.turns?.promptCacheFormat ?? null;
-  const preservesBlockEnds =
-    args.generation !== undefined &&
-    clampRoleHandling(turnsLevelFor(args.generation, args.requestedRoleHandling).roleHandlingFloor, args.requestedRoleHandling) !== "none";
+  const preservesBlockEnds = args.generation !== undefined && roleLevelFor(args.generation, args.requestedRoleHandling) !== "none";
   const none: CachePolicy["prefix"] = { action: "none", format, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false };
   if (!settings.enabled) {
     return none;

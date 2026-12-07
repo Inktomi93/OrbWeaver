@@ -122,8 +122,9 @@ const AGENT_HISTORY: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: PROMPT_MARK }] },
 ];
 
-/** A model that takes every field: pictures with a detail level, a slop list, a continuation, and app-placed cache
- *  breakpoints in the given spelling (the wire's own when unstated). */
+/** A model that takes every field: pictures with a detail level, a slop list, a continuation, app-placed cache
+ *  breakpoints in the given spelling (the wire's own when unstated), and a clear-at system row in its legal slot, the
+ *  `slotted` floor the curated Claude rows that clear it state. */
 function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<typeof chatCapability> {
   return chatCapability({
     reasoning: { mode: "none", enabled: false },
@@ -134,7 +135,7 @@ function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<type
       assistantPrefill: true,
       midConversationSystem: true,
       historySystemRows: false,
-      roleHandlingFloor: "strict",
+      roleHandlingFloor: "slotted",
       explicitPromptCache: true,
       promptCacheDefaultEnabled: true,
       cacheMinTokens: 1,
@@ -404,10 +405,14 @@ const CLEAR_ROW: ChatHistoryMessage = { role: "system", wireMeta: { clearAt: "ne
 
 /** A clear-at system row, then a named prompt row whose text names no speaker (the names `completion` mode): the prompt,
  *  because it is the row the agent runtime's capture shows. Gemini takes system rows at the head only (the SDK refuses a
- *  later one), so its clear-at row leads. */
+ *  later one), so its clear-at row leads. The Messages API takes the row only in its legal slot, after a user row, where
+ *  the chat room's turn-scoped cue sits, so there it ends the history and the role floor keeps it. */
 function statedRows(wire: Wire): readonly ChatHistoryMessage[] {
   const named: ChatHistoryMessage = { role: "user", name: ROW_NAME, content: [{ type: "text", text: NAMED_TEXT }] };
-  return wire === "google-generative-ai" ? [CLEAR_ROW, ...EARLIER_ROWS, named] : [...EARLIER_ROWS, CLEAR_ROW, named];
+  if (wire === "google-generative-ai") {
+    return [CLEAR_ROW, ...EARLIER_ROWS, named];
+  }
+  return wire === "anthropic-messages" ? [...EARLIER_ROWS, named, CLEAR_ROW] : [...EARLIER_ROWS, CLEAR_ROW, named];
 }
 
 /** The same prompt as the names `content` mode leaves it: the speaker in the text, and no `name`. */

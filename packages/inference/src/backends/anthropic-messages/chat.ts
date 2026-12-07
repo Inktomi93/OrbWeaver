@@ -71,7 +71,7 @@ import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
@@ -310,18 +310,18 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
   const rowWarnings: ResolvedWarning[] = [];
-  const plan = buildWirePlan({
-    systemPrompt: req.systemPrompt,
-    history: req.history,
-    rowOptions: rowOptionsFor(generation, rowWarnings),
-    splitSystem: true,
-  });
   const cache = resolveCachePolicy({
     context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
+  });
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    history: floorHistoryOf(req, cache),
+    rowOptions: rowOptionsFor(generation, rowWarnings),
+    splitSystem: true,
   });
   const composed = composeTurn("anthropic-messages", connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), rowWarnings, composed };

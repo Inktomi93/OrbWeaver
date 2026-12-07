@@ -198,6 +198,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "cache_control_adjusted":
     case "pinned_route_fell_back":
     case "row_reattach_skipped":
+    case "history_reshaped_for_role_floor":
       return false;
     default:
       return assertNeverAdjustment(adjustment);

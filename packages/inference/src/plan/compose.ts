@@ -33,7 +33,7 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatHistoryMessage, ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
 import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
 import type {
@@ -66,6 +66,7 @@ import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "../contract/structured.
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
+import { roleFloorTurnOf } from "./role-floor.ts";
 import { knobRides, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
@@ -374,11 +375,14 @@ export interface ComposeAsk {
   /** The route `auto` would carry this pinned turn on with nothing given up, from the route selector: a turn the
    *  pinned route gives something up on ({@link givenUpOf}) names it. */
   readonly routeOffer?: ChatApi | undefined;
+  /** What the role-floor step changed in the history the backend lays out ({@link roleFloorTurnOf}). */
+  readonly roleFloor?: readonly ResolvedWarning[] | undefined;
 }
 
 /** The ask a transcript turn makes: every field read off the request, beside the end its prompt layout found and the
  *  cache policy its backend resolved. Every transcript backend's planner builds its ask here, so the route selector and
- *  the runner of each read the same one. */
+ *  the runner of each read the same one. The layout reads the history {@link floorHistoryOf} hands back, and the ask
+ *  carries what that step changed. */
 export function composeAskOf(req: TranscriptChatRequest, plan: { readonly endsOnAssistant: boolean }, cache: ResolvedCachePolicy): ComposeAsk {
   return {
     routeOffer: req.routeOffer,
@@ -393,7 +397,15 @@ export function composeAskOf(req: TranscriptChatRequest, plan: { readonly endsOn
     replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache,
+    roleFloor: roleFloorTurnOf(req, cache).warnings,
   };
+}
+
+/** The history a transcript backend lays out: the request's own, made legal for the route's role floor
+ *  ({@link roleFloorTurnOf}). Every backend that composes reads its history here and its ask from {@link composeAskOf},
+ *  so the body it sends and the warning the turn reports come from one step. */
+export function floorHistoryOf(req: TranscriptChatRequest, cache: ResolvedCachePolicy): readonly ChatHistoryMessage[] {
+  return roleFloorTurnOf(req, cache).history;
 }
 
 /** The carriers a structured candidate rules out. */
@@ -619,6 +631,7 @@ export function composeTurn<A extends ChatApi>(
     chosen,
     fallbacks,
     warnings: [
+      ...(ask.roleFloor ?? []),
       ...knobs.warnings,
       ...chosenCache.warnings,
       ...chosenTurn.warnings,
@@ -688,6 +701,8 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.serviceTierPricedStandard]: null,
   [WARNING_CODE.toolCallCutByOutputCap]: null,
   [WARNING_CODE.rowReattachSkipped]: null,
+  // A fold keeps the row's text in place and a merge keeps every row, so a route that reshapes gives nothing up.
+  [WARNING_CODE.historyReshapedForRoleFloor]: null,
 };
 
 /** What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and

@@ -499,6 +499,12 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
           "The connection's message converter changed how many messages it sent, so the speaker names and the pictures or files of earlier replies were left off this request rather than put on the wrong messages.",
         title: "Speaker names and earlier reply attachments weren't sent",
       };
+    case "history_reshaped_for_role_floor":
+      return {
+        description:
+          "This model needs the conversation to take turns, so messages in a row from one side were joined, and system notes it doesn't take were sent as user text.",
+        title: "The conversation was reshaped for this model",
+      };
     case "tool_call_cut_by_output_cap":
       return {
         description: `The model reached ${MAX_OUTPUT_NAME} while writing a tool call, so the call was dropped and the reply ends where it stopped. Raise ${MAX_OUTPUT_NAME}, or use ${CHAT_CONTINUE_REPLY_NAME} to let the model carry on.`,

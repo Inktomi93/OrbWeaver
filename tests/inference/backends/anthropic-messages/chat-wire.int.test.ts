@@ -650,23 +650,31 @@ test("a turn-scoped system cue after a user row reaches the wire with clear_at u
   expect(sent.headers["anthropic-beta"]).toContain("mid-conversation-system-clear-at");
 });
 
-test("a turn-scoped system cue reaches the wire with clear_at on the models whose direct row was measured to clear it", async () => {
-  for (const model of ["claude-haiku-5-5", "claude-fable-5-2"]) {
-    const { sent, turn } = await drive({
-      model,
-      reply: textReply,
-      history: [
-        { role: "user", content: [{ type: "text", text: "Where to?" }] },
-        { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
+const TURN_SCOPED_CUE: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: "Where to?" }] },
+  { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
+];
+
+test("a turn-scoped system cue keeps clear_at on a model that clears it and takes a row that ends the history, and folds on one that does not take the row", async () => {
+  const cleared = await drive({ model: "claude-fable-5-2", reply: textReply, history: TURN_SCOPED_CUE });
+  expect(cleared.sent.body["messages"]).toMatchObject([{ role: "user" }, { role: "system", ["clear_at"]: "next_user_message" }]);
+  expect(warningsOf(cleared.turn, WARNING_CODE.dynamicContextDemoted)).toEqual([]);
+  expect(warningsOf(cleared.turn, WARNING_CODE.historyReshapedForRoleFloor)).toEqual([]);
+  // claude-haiku-5-5 clears a row, but the curated Anthropic rows leave it off TAIL_SYSTEM_MODELS (it ignores a trailing
+  // system row more often than not), so the chat room never sends it one and the role floor folds this one. The cached
+  // prefix keeps block ends, so the fold stays its own row and the Messages converter groups the two as text blocks.
+  const folded = await drive({ model: "claude-haiku-5-5", reply: textReply, history: TURN_SCOPED_CUE });
+  expect(folded.sent.body["messages"]).toMatchObject([
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Where to?" },
+        { type: "text", text: "CUE" },
       ],
-    });
-    expect(sent.body["messages"], model).toMatchObject([{ role: "user" }, { role: "system", ["clear_at"]: "next_user_message" }]);
-    expect(sent.headers["anthropic-beta"], model).toContain("mid-conversation-system-clear-at");
-    expect(
-      turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.dynamicContextDemoted),
-      model,
-    ).toEqual([]);
-  }
+    },
+  ]);
+  expect(JSON.stringify(folded.sent.body["messages"])).not.toContain("clear_at");
+  expect(warningsOf(folded.turn, WARNING_CODE.historyReshapedForRoleFloor)).toHaveLength(1);
 });
 
 test("the per-turn system half stays in system[] beside the cached static block, on a model with mid-conversation system rows and one without", async () => {
@@ -1076,17 +1084,36 @@ test("request-wide automatic caching sends one top-level cache control in place 
   expect(marked.sent.body["system"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
 });
 
-test("a turn-scoped system cue on a model with no clear-at is sent without clear_at and warned as demoted", async () => {
+test("a turn-scoped system cue on a model that takes the row but states no clear-at is sent without clear_at and warned as demoted", async () => {
+  // A connection that states the row for a model whose curated rows state no clear-at.
   const { sent, turn } = await drive({
     model: "claude-haiku-4-5",
     reply: textReply,
-    history: [
-      { role: "user", content: [{ type: "text", text: "Where to?" }] },
-      { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
-    ],
+    capability: generationCapability({
+      turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "slotted", explicitPromptCache: true },
+    }),
+    history: TURN_SCOPED_CUE,
   });
+  expect(sent.body["messages"]).toMatchObject([{ role: "user" }, { role: "system" }]);
   expect(JSON.stringify(sent.body["messages"])).not.toContain("clear_at");
   expect(warningsOf(turn, WARNING_CODE.dynamicContextDemoted)).toHaveLength(1);
+});
+
+test("a turn-scoped system cue on claude-haiku-4-5 folds into the user text, because the model refuses any system row", async () => {
+  // The curated Anthropic family row states no system row for it: any system row answers 400. The cached prefix keeps
+  // block ends, so the fold stays its own row and the Messages converter groups the two as text blocks of one turn.
+  const { sent, turn } = await drive({ model: "claude-haiku-4-5", reply: textReply, history: TURN_SCOPED_CUE });
+  expect(sent.body["messages"]).toMatchObject([
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Where to?" },
+        { type: "text", text: "CUE" },
+      ],
+    },
+  ]);
+  expect(JSON.stringify(sent.body["messages"])).not.toContain("clear_at");
+  expect(warningsOf(turn, WARNING_CODE.historyReshapedForRoleFloor)).toHaveLength(1);
 });
 
 test("a verbosity the row states is dropped with a warning naming the wire, and a row stating none raises none", async () => {

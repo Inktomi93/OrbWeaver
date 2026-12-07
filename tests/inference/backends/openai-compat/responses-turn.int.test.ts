@@ -157,7 +157,7 @@ test("system rows ride in place on this protocol — leading AND mid-conversatio
   // The turns cells' claim (MEASURED 2026-11-17: a `system` row mid-`input` answers 200): the floor says
   // the model may take system rows anywhere, so the transport must actually place them there.
   const turnCap = generationCapability({
-    turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "strict", explicitPromptCache: false },
+    turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none", explicitPromptCache: false },
   });
   const sent = await send({ capability: turnCap }, { history: [USER_LINE, MID_SYSTEM, { role: "user", content: [{ type: "text", text: "And again." }] }] });
   const input = rolesArray.parse(sent.body["input"]);
