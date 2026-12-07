@@ -9,18 +9,39 @@ rank: 22
 
 ## Goal
 
-A user adds any OpenAI-compatible server, a hosted vendor or their own box, and gets exactly the routes, samplers and parameters that server takes, without code changes and without relying on detection.
+A user adds any OpenAI-compatible server, a hosted vendor or their own box, and gets exactly the routes, samplers and parameters that server takes. It needs no code changes and does not rely on detection.
 
 - The Custom row bakes nothing beyond the OpenAI chat completions standard (`docs/law/Tier-3b-Providers.md` section 10: "An `auth: endpoint` row is FULLY user-declared — nothing is baked").
 - Built-in rows, admin rows and a user's Custom connection share one shape. That shape covers the routes, the sampler facts and the typed parameters each server adds.
 - No code branches on a server, wire or vendor name. Route behaviour reads wire and transport facts, so a declared route behaves exactly like a built-in one.
-- The preset screen needs no new logic. It already renders only what the Chat connection's carriage lists (`packages/client/src/features/preset/components/params-deck.tsx`), so correct connection facts give correct sliders.
+- The preset screen needs no new rendering logic. It already renders only what the Chat connection's carriage lists (`packages/client/src/features/preset/components/params-deck.tsx`), so correct connection facts give correct sliders.
+
+**The split between connection and preset.** The connection states what the server can do. The preset states what the user wants from it. Every preset number is clamped to the matching connection limit.
+
+**Which side a new setting goes on.** It belongs to the connection if it is the same for every preset on this server. It belongs to the preset if the user would change it between presets on the same server.
+
+This extends the pattern the context and output limits already follow. The connection holds the ceiling, which is reported by the server, overridden by the user, or guessed. The preset slider spans up to that ceiling and names its source (`packages/client/src/features/preset/components/params-limits.tsx`).
+
+| Setting | Home | Reason |
+| - | - | - |
+| Context window, max output | Connection (ceiling) | The server's hard limit, the same for every preset |
+| Context used, reply length | Preset | The user's choice, carried across servers |
+| Which samplers the server takes | Connection | A server fact |
+| Hard min and max per sampler | Connection | A server fact; the planner clamps to it (`packages/inference/src/plan/request.ts` `clampRange`) |
+| Off value, special values, value format, wire name | Connection | How this server spells a knob |
+| Suggested slider range | Connection | Where useful values sit; the preset slider starts there and extends to the hard max |
+| Sampler values | Preset | The user's choice |
+| This-server parameter definitions | Connection | They describe the server |
+| This-server parameter values | Preset | The user's choice |
+
+**Editing a connection fact from the preset screen.** The user may edit a connection fact where they meet it: the context row's door, a slider's "sent as" name, or a slider's range. The edit is labelled with the connection's name and saved on the connection, never in the preset.
 
 Owner words that set this direction (deja:61275a0a-0c69-4e70-a7df-96caa953232b):
 
 - "lets brainstorm on design so its flexible and easy for users and easy to add stuff on so we arent hand maintaining stuff like sampler names vary between providers or their values might be different defaults"
 - "for custom we cant really rely on auto detection"
 - "the behave as thing and vllm specifics outside of vllm are just an artifact from bits designing for our box not everyone elses"
+- "how do we split it logically because we have some limits in connection and then some in presets"
 
 ## Shape
 

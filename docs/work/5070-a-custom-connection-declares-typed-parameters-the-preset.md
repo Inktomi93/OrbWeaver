@@ -27,7 +27,9 @@ Today a server-specific knob such as `mirostat_tau` on an unknown server or a ve
 
 ## Done when
 
-A component case shows a declared slider in the preset deck only while its connection is the Chat connection, a node case shows its stored value in the request body, and a shadowing body key is refused.
+A component case shows a declared slider in the preset deck only while its connection is the Chat connection. A node case shows the slider's stored value in the request body.
+
+A parameter whose body key matches a modelled knob's wire name is refused, and the editor offers that knob instead. The match ignores case and treats `-` and `_` as the same, so `min-p`, `min_p` and `MinP` all match Min P.
 
 ## Evidence
 

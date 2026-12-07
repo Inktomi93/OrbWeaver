@@ -42,14 +42,23 @@ Ranges alone cannot say that top-k off is `0` on one server and `-1` on another,
 
 ## Done when
 
-The off value follows one rule: the planner omits the field when the server's default is already off, and sends that server's off spelling only when its default is on.
+**Off values.** The planner omits the field when the server's default is already off. It sends that server's off spelling only when the server's default is on.
 
-Two cases are proved red with the translation removed:
+**Translation.** These cases go red when the translation is removed:
 
-- a preset with top-k off reaches each of two servers in that server's own spelling;
+- a preset's top-k off reaches each of two servers in that server's own spelling;
 - a whole-context penalty window reaches each of two servers in that server's own spelling.
 
-Adding a knob to `SAMPLER_KNOBS` adds its grid row with no UI change.
+**Clamping.**
+
+- A preset value outside the server's hard range is clamped.
+- The turn carries a warning that names the knob and the clamped value.
+
+**Range.** Each record keeps the server's hard range apart from a suggested slider range.
+
+**Editing from the preset slider.** The slider shows "sent as `<name>`" for the Chat connection. Editing that name or the range from the slider saves it on the connection, labelled with the connection's name, and leaves the preset unchanged.
+
+**New knobs.** Adding a knob to `SAMPLER_KNOBS` adds its grid row with no UI change.
 
 ## Evidence
 
