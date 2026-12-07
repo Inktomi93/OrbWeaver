@@ -9,6 +9,7 @@ import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
 import type { ModelsDial } from "../contract/diagnostics.ts";
+import { ProviderError } from "../contract/errors.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
 import type { LimitField } from "./rows.ts";
@@ -47,7 +48,14 @@ const rowSchema = z.looseObject({
 });
 type RawRow = z.infer<typeof rowSchema>;
 
-const listSchema = z.looseObject({ data: z.array(z.unknown()) });
+/** The widest page the Models API allows; its default is 20, which a key with more models would hide the rest behind. */
+const PAGE_LIMIT = 1000;
+
+const listSchema = z.looseObject({
+  data: z.array(z.unknown()),
+  ["has_more"]: z.boolean().optional().catch(undefined),
+  ["last_id"]: z.string().nullish().catch(undefined),
+});
 
 /** The members of a flag group the list marks supported. */
 function supportedMembers(group: Readonly<Record<string, unknown>> | undefined): string[] {
@@ -95,18 +103,36 @@ function endpointModelOf(row: RawRow): EndpointModel {
   };
 }
 
-/** Every model the key lists, with the facts each row states. */
+/** Every model the key lists, with the facts each row states, across every page the list names. */
 export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<EndpointModel[]> {
-  const result = await fetchJson({
-    fetch: fetchImpl,
-    url: `${anthropicBaseUrl(dial, dial.label)}${MODELS_PATH}`,
-    headers: headersOf(dial),
-    secrets: dial.secrets,
-    label: dial.label,
-    wire: ANTHROPIC_WIRE,
-    signal: dial.signal,
-  });
-  const listed = listEnvelopeOf(listSchema, result.json, dial.label).data;
+  const listed: unknown[] = [];
+  const cursors = new Set<string>();
+  let afterId: string | undefined;
+  do {
+    const url = new URL(`${anthropicBaseUrl(dial, dial.label)}${MODELS_PATH}`);
+    url.searchParams.set("limit", String(PAGE_LIMIT));
+    if (afterId !== undefined) {
+      url.searchParams.set("after_id", afterId);
+    }
+    const result = await fetchJson({
+      fetch: fetchImpl,
+      url: url.toString(),
+      headers: headersOf(dial),
+      secrets: dial.secrets,
+      label: dial.label,
+      wire: ANTHROPIC_WIRE,
+      signal: dial.signal,
+    });
+    const page = listEnvelopeOf(listSchema, result.json, dial.label);
+    listed.push(...page.data);
+    afterId = page["has_more"] === true ? (page["last_id"] ?? undefined) : undefined;
+    if (afterId !== undefined) {
+      if (cursors.has(afterId)) {
+        throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the list repeated a page cursor` });
+      }
+      cursors.add(afterId);
+    }
+  } while (afterId !== undefined);
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
   reportRefusedLimits(dial.warn, LIST_LABEL, refusedLimits(listed, LISTED_LIMIT_FIELDS));

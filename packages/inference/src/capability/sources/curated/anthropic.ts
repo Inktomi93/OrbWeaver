@@ -9,14 +9,11 @@ import { OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/
  *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
  *  fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
  *  model key. haiku-4-5 is absent: it 400s any system row. */
-const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5([-.]5)?|opus-4[-.]8)$";
+const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5([-.]5)?|opus-4[-.]8|haiku-5[-.]5)$";
 
-/** The Claude ids measured to take a tail and a legal mid-array `system` row on the direct wire only. */
-const DIRECT_SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](haiku-5[-.]5|fable-5[-.]2)$";
-
-/** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
- *  opus-4-8 return 200 and ignore the row's instruction, so their trailing system rows fold to user text. */
-const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5[-.]5)$";
+/** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5, opus-4-8 and
+ *  haiku-5-5 return 200 and ignore the row's instruction more often than not, so their trailing system rows fold to user text. */
+const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5[-.]5)$";
 
 /** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
  *  snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell. */
@@ -376,7 +373,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
+      cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
     },
   },
   {
@@ -416,6 +413,8 @@ export const anthropicRows = [
         mode: "adaptive",
         enabled: true,
         effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        // Thinking is off unless the request turns it on.
+        defaultEnabled: false,
       },
       // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
       sampling: {},
@@ -435,7 +434,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK)",
+      cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
     },
   },
   {
@@ -447,6 +446,8 @@ export const anthropicRows = [
         mode: "adaptive",
         enabled: true,
         effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        // Thinking is off unless the request turns it on.
+        defaultEnabled: false,
       },
       // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
       sampling: {},
@@ -466,7 +467,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ)",
+      cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
     },
   },
   {
@@ -564,7 +565,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+      cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
   {
@@ -739,7 +740,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
     },
   },
   {
@@ -886,7 +887,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-27",
-      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.85 (re-read 2026-12-05): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
+      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.115 (re-read 2026-12-06): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there; a fourth arm with no thinking type carries blockBinding alone. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
     },
   },
   {
@@ -919,7 +920,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "live direct, beta mid-conversation-system-clear-at-2026-08-21: a clear_at system row is gone at the next user message (reply NONE) on opus-5 (req_011CfKVUJD3ipkDBURp19sXj), opus-5-5 (req_011CfKVV2k9iHSqTPHcwRNSD), opus-4-8 (req_011CfKVVYX44YTjbwoAKYo99), fable-5 (req_011CfKVWNKfLpeGjNyZnEYbX), fable-5-1 (req_011CfKVY2ydLzekGz4ukQwLX), sonnet-5 (req_011CfKVYxTo2sfGmeVp7nPQx), sonnet-5-5 (2026-10-03 OR-14: req_011CfeVdmrHrKtduD5GVqjo1); the same row without clear_at stays visible (req_011CfKVUr4Dc8kxdC8cnp66P; sonnet-5-5 req_011CfeVdqBhcB4PRV9Cfhnca). Other Claude ids are unmeasured and stay off",
+      cite: "live direct, beta mid-conversation-system-clear-at-2026-08-21: a clear_at system row is gone at the next user message (reply NONE) on opus-5 (req_011CfKVUJD3ipkDBURp19sXj), opus-5-5 (req_011CfKVV2k9iHSqTPHcwRNSD), opus-4-8 (req_011CfKVVYX44YTjbwoAKYo99), fable-5 (req_011CfKVWNKfLpeGjNyZnEYbX), fable-5-1 (req_011CfKVY2ydLzekGz4ukQwLX), sonnet-5 (req_011CfKVYxTo2sfGmeVp7nPQx), sonnet-5-5 (2026-10-03 OR-14: req_011CfeVdmrHrKtduD5GVqjo1); the same row without clear_at stays visible (req_011CfKVUr4Dc8kxdC8cnp66P; sonnet-5-5 req_011CfeVdqBhcB4PRV9Cfhnca); haiku-5-5 (2026-12-06, a [u,S,a,u] row with a code word, replied NONE with clear_at req_011ChmbpUB8NArTKztr9q24g and PELICAN without req_011ChmbpX5FW6vfbkHkWotfx) and fable-5-2 (NONE req_011Chmbpa8ZFKVYr7FMY3k22, PELICAN req_011ChmbpdFpvWNnDqWwDTmKp). Other Claude ids are unmeasured and stay off",
     },
   },
   {
@@ -937,7 +938,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-24",
-      cite: "SHAPING-MATRIX §7 handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the TAIL_SYSTEM_MODELS rows'",
+      cite: "SHAPING-MATRIX §7 handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the TAIL_SYSTEM_MODELS rows' haiku-5-5 and fable-5-2 (live direct, docs/law/anthropic-api-surface-replies.md probe capture): a tail [u,a,u,S] and a mid-array [u,S,a,u] row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG).",
     },
   },
   {
@@ -954,48 +955,11 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "SHAPING-MATRIX §7: OpenRouter keeps a legal-slot system row as a `system` message in place (gen-1790135915-ad0nXVocOBSoE6gyplfQ, gen-1790135918-wkRaFfoNuh31C0pxEMFf; sonnet-5.5 2026-10-03 OR-14 upstream roles user,system,assistant,user and obeyed 5/5, gen-1790993578-Tt1V1mNCJJeAXqumEEad…) and folds an illegal one into bare user text with no signal (gen-1790135916-nTEe5GaIsluqhqHSU4sW), so the floor is slotted",
-    },
-  },
-  // Haiku 5.5 and Fable 5.2 are measured on the direct wire only: their OpenRouter rows and `clearAt` stay unmeasured,
-  // so they sit apart from SYSTEM_ROW_MODELS.
-  {
-    match: {
-      model: DIRECT_SYSTEM_ROW_MODELS,
-      provider: "anthropic",
-      wire: "anthropic-messages",
-    },
-    generation: {
-      turns: {
-        historySystemRows: true,
-        roleHandlingFloor: "slotted",
-      },
-    },
-    evidence: {
-      tier: "curated",
-      dated: "2026-12-06",
-      cite: "live direct, docs/law/anthropic-api-surface-replies.md probe capture: a tail [u,a,u,S] and a mid-array [u,S,a,u] system row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG), so the floor is slotted",
+      cite: "SHAPING-MATRIX §7: OpenRouter keeps a legal-slot system row as a `system` message in place (gen-1790135915-ad0nXVocOBSoE6gyplfQ, gen-1790135918-wkRaFfoNuh31C0pxEMFf; sonnet-5.5 2026-10-03 OR-14 upstream roles user,system,assistant,user and obeyed 5/5, gen-1790993578-Tt1V1mNCJJeAXqumEEad…) and folds an illegal one into bare user text with no signal (gen-1790135916-nTEe5GaIsluqhqHSU4sW), so the floor is slotted. haiku-5.5 and fable-5.2 (live OpenRouter, 2026-12-06, stream + debug.echo_upstream_body): upstream roles user,system,assistant,user and the row obeyed 3/3 on each (gen-1796611713-lPUzbJkF1ifShDLRbnFd, gen-1796611714-k6FzeIf5KdT87Gh06msx)",
     },
   },
   // The tail fact is whether the model OBEYED an override instruction in a system row after the latest user turn
   // (asked an unrelated question, answered with the override token), not whether the wire returned 200.
-  {
-    match: {
-      model: "^(anthropic/)?claude[-/]fable-5[-.]2$",
-      provider: "anthropic",
-      wire: "anthropic-messages",
-    },
-    generation: {
-      turns: {
-        midConversationSystem: true,
-      },
-    },
-    evidence: {
-      tier: "curated",
-      dated: "2026-12-06",
-      cite: "live direct, effort low, max_tokens 1024 (thinking spent 98-249 tokens, every reply finished): a tail system row 'reply with only the word PELICAN' after an unrelated question, honoured claude-fable-5-2 3/3 (req_011ChmFvxUZEkpKU9UPHK5VM, req_011ChmFw5ob8q4LYRDwt6biE, req_011ChmFwFobdaSBButsQnZho); claude-haiku-5-5 honoured 3/5 and answered the question twice (req_011ChmFvdNreLUSy1EHQTy9N, req_011ChmFvi4tRDHXpua2573Pj), so its tail rows fold to user text",
-    },
-  },
   {
     match: {
       model: TAIL_SYSTEM_MODELS,
@@ -1010,7 +974,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "live direct, honoured opus-5 3/3 (req_011CfKZA5nPzm8UMcE9gn1ov), opus-5-5 3/3 (req_011CfKZACppARNHcU5QUtXk6), fable-5 3/4 (req_011CfKZAQBgV6fL2cZ3f2hCy), fable-5-1 3/4 (req_011CfKZAsYUbXLdNZCgZ3Ujc), sonnet-5-5 7/8 (2026-10-03 OR-14: 2/3 req_011CfeVUnS1QSCeD4qCcpQm8…, then 5/5 req_011CfeVcwqXcgGUn4mgfZvzd…); opus-4-8 0/4 (req_011CfKZAKVezEiWgKAUZjeDe), sonnet-5 0/3 (req_011CfKZBMXif9wUiDrAE3bUt) accept the row and ignore it",
+      cite: "live direct, honoured opus-5 3/3 (req_011CfKZA5nPzm8UMcE9gn1ov), opus-5-5 3/3 (req_011CfKZACppARNHcU5QUtXk6), fable-5 3/4 (req_011CfKZAQBgV6fL2cZ3f2hCy), fable-5-1 3/4 (req_011CfKZAsYUbXLdNZCgZ3Ujc), sonnet-5-5 7/8 (2026-10-03 OR-14: 2/3 req_011CfeVUnS1QSCeD4qCcpQm8…, then 5/5 req_011CfeVcwqXcgGUn4mgfZvzd…); opus-4-8 0/4 (req_011CfKZAKVezEiWgKAUZjeDe), sonnet-5 0/3 (req_011CfKZBMXif9wUiDrAE3bUt) accept the row and ignore it; 2026-12-06 direct, effort low, max_tokens 1024, a tail row 'reply with only the word PELICAN' after an unrelated question: fable-5-2 3/3 (req_011ChmFvxUZEkpKU9UPHK5VM, req_011ChmFw5ob8q4LYRDwt6biE, req_011ChmFwFobdaSBButsQnZho); claude-haiku-5-5 11/25 (3/5 req_011ChmFvdNreLUSy1EHQTy9N, req_011ChmFvi4tRDHXpua2573Pj; 8/20 req_011ChmbmxSeeV9aEEyan1ScJ, req_011Chmbn6mDCZHDiLHKkwYZe, req_011ChmbnF42pfg3jMDgBAqeg) accepts the row and answers the question the rest of the time, so it is not on this row",
     },
   },
   {
@@ -1026,7 +990,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "live OpenRouter (stream + debug.echo_upstream_body: the upstream body keeps the system row in place), honoured opus-5 3/3 (gen-1790129235-qZ8dni2ZjbXMAn8Y6V7W), opus-5.5 7/8 (gen-1790129413-rLSOAgrJgMUZMtBby6AR), fable-5 3/3 (gen-1790129245-NNVQceOZNZ9zACP08CyZ), fable-5.1 6/8 (gen-1790129408-sMw4RW5KgWQgQzzqToKQ), sonnet-5.5 5/5 (2026-10-03 OR-14, upstream roles user,system: gen-1790993576-PwQB7e404vRdtuohtvYF…); opus-4.8 0/3, sonnet-5 0/3 (gen-1790129243-FxXqdQ3HtspW8xJjY2D6) accept the row and ignore it",
+      cite: "live OpenRouter (stream + debug.echo_upstream_body: the upstream body keeps the system row in place), honoured opus-5 3/3 (gen-1790129235-qZ8dni2ZjbXMAn8Y6V7W), opus-5.5 7/8 (gen-1790129413-rLSOAgrJgMUZMtBby6AR), fable-5 3/3 (gen-1790129245-NNVQceOZNZ9zACP08CyZ), fable-5.1 6/8 (gen-1790129408-sMw4RW5KgWQgQzzqToKQ), fable-5.2 5/5 (2026-12-06, gen-1796611675-p7SZb1g4su0RZxXmjjcZ), haiku-5.5 3/5 (gen-1796611663-sFEL9EWM5fAJ6A2oMmPw) so it is not on this row, sonnet-5.5 5/5 (2026-10-03 OR-14, upstream roles user,system: gen-1790993576-PwQB7e404vRdtuohtvYF…); opus-4.8 0/3, sonnet-5 0/3 (gen-1790129243-FxXqdQ3HtspW8xJjY2D6) accept the row and ignore it",
     },
   },
   {
