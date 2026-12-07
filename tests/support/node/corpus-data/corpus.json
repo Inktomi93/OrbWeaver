@@ -8253,7 +8253,11 @@
             "catalog": "url",
             "metered": true,
             "docsUrl": "https://api-docs.deepseek.com",
-            "features": { "modelInfoApi": "deepseek", "diagnostics": "openai" },
+            "features": {
+              "modelInfoApi": "deepseek",
+              "diagnostics": "openai",
+              "documentUpload": { "path": "/files", "purpose": "text_recognition", "usdPerPage": 0.000225 }
+            },
             "routes": [
               {
                 "wire": "openai-compat",

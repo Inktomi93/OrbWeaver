@@ -969,6 +969,8 @@ const TEST_CONSTANT_HOMES = {
     "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential, a server URL or the bundled Claude runtime, which the catalog list suites read back",
   "packages/client/src/lib/connection-refusal-words.ts":
     "BUDDY_NOT_HATCHED_REFUSAL, BUDDY_DISABLED_REFUSAL, BUDDY_OFF_REFUSAL, DECLARED_ROUTE_REFUSAL_REASON and DECLARED_ROUTE_REFUSAL_STEP: the sentences a connection write's refusal is said in, in a zero-import module the refusal specs read by name",
+  "packages/client/src/features/imagery/lib/image-refusal-copy.ts":
+    "the user's words for each image refusal cause, a type-only-import record the refusal toast spec reads by cause",
   "packages/inference/src/backends/wire/vendor-metadata-witness.ts":
     "foldUnnamedFields, VENDOR_METADATA_WITNESS and witnessUnnamedFields: the vendor-metadata witness its suite drives over recorded vendor bodies, which no inference door forwards",
   "packages/inference/src/backends/openai-compat/raw-tap.ts":
