@@ -3,6 +3,7 @@
 // row's verdict, the data-URL shape and the content-filter finish.
 
 import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
+import type { BeltOwnedBodyKey, PlannedBodyKey } from "@orb/contracts/inference";
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
@@ -28,14 +29,15 @@ export const INVALID_ENCRYPTED_CONTENT_CODE = "invalid_encrypted_content";
  *  request body. */
 export const REPLAY_ORIGIN_KEY = "orbReplayOrigin";
 
-/** The openai-compatible chat body keys the turns planner decides and the body writer spells. */
+/** The openai-compatible chat body keys the turns planner decides and the body writer spells; each is a key the owner
+ *  table names (`paramKeyOwner`), so a declared parameter can never claim one. */
 export const CHAT_BODY_KEY = {
   messages: "messages",
   continueFinalMessage: "continue_final_message",
   addGenerationPrompt: "add_generation_prompt",
   chatTemplateKwargs: "chat_template_kwargs",
   reasoningEffort: "reasoning_effort",
-} as const;
+} as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
 /** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */
 export const DROPPED_PREFIX = "dropped: ";

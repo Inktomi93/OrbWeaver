@@ -158,7 +158,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
           <>
             <KnobLabel hint={hint} label={label} />
             <KnobControls
-              bounds={bounds ?? { min, max }}
+              bounds={bounds}
               describedBy={describedBy}
               explicit={explicit}
               ghost={ghost}
@@ -220,9 +220,10 @@ export function KnobControls({
   readonly label: string;
   readonly min: number;
   readonly max: number;
-  readonly bounds: Range;
+  /** The bounds a typed value keeps to; absent, the rail's. */
+  readonly bounds?: Range | undefined;
   /** The stored value is this meaning: the thumb parks at the rail's end and both modalities name it. */
-  readonly special: KnobSpecial | undefined;
+  readonly special?: KnobSpecial | undefined;
   readonly step: number;
   readonly largeStep: number | undefined;
   readonly describedBy: string | undefined;
@@ -298,8 +299,8 @@ export function KnobControls({
           aria-label={`${label} value`}
           format={PRESET_NUMBER_FORMAT}
           inputRef={numberBox}
-          max={storesPastRail ? undefined : bounds.max}
-          min={bounds.min}
+          max={storesPastRail ? undefined : (bounds?.max ?? max)}
+          min={bounds?.min ?? min}
           onValueChange={(next): void => onChange(next ?? undefined)}
           placeholder={special?.label ?? (ghost === null ? UNKNOWN_DEFAULT_PLACEHOLDER : String(ghost.value))}
           layout="inline"

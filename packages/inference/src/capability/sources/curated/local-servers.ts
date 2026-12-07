@@ -42,19 +42,49 @@ const VLLM_TOP_P: Range = { min: 0.01, max: 1 };
 // llama.cpp's request schema refuses a token count past a 32-bit int; the span a slider shows is the window above.
 const LLAMA_TOKEN_COUNT: Range = { min: 0, max: 2_147_483_647 };
 
-/** llama.cpp's token windows and DRY length: the schema's hard limits are 0 to the int maximum, so `-1` is refused and
- *  "the whole context" has no spelling; the slider spans the useful window. */
+/** llama.cpp's off for each sampler it takes, since a launch flag can turn any of them on by default; its n-sigma is off
+ *  at -1. Its token windows' hard limits are 0 to the int maximum, so `-1` is refused and "the whole context" has no
+ *  spelling; the slider spans the useful window. */
 const LLAMA_SPELLINGS = {
-  repetitionPenaltyRange: { special: { wholeContext: null }, suggested: TOKEN_WINDOW },
-  dryPenaltyLastN: { special: { wholeContext: null }, suggested: TOKEN_WINDOW },
+  topK: { off: 0 },
+  topP: { off: 1 },
+  minP: { off: 0 },
+  typicalP: { off: 1 },
+  xtcProbability: { off: 0 },
+  dynatempRange: { off: 0 },
+  repetitionPenalty: { off: 1 },
+  frequencyPenalty: { off: 0 },
+  presencePenalty: { off: 0 },
+  dryMultiplier: { off: 0 },
+  mirostatMode: { off: 0 },
+  topNSigma: { off: -1 },
+  minKeep: { off: 0 },
+  repetitionPenaltyRange: { off: 0, suggested: TOKEN_WINDOW },
+  dryPenaltyLastN: { off: 0, suggested: TOKEN_WINDOW },
   dryAllowedLength: { suggested: DRY_ALLOWED_LENGTH },
 } as const satisfies SamplerSpellings;
 
-/** KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each knob below defaults off,
- *  so a preset's off is left out. Its DRY window reads 0 or less as the whole context and has no off; its repetition
- *  window is clamped to the context, so the largest count is the whole context. A server launched with `--gendefaults`
- *  runs other defaults; its connection states its own spellings, which outrank this row. */
+/** vLLM's off for each sampler in its stock set. Its request defaults come from the model's `generation_config`, so an
+ *  off is always sent. */
+const VLLM_SPELLINGS = {
+  topK: { off: 0 },
+  topP: { off: 1 },
+  minP: { off: 0 },
+  repetitionPenalty: { off: 1 },
+  frequencyPenalty: { off: 0 },
+  presencePenalty: { off: 0 },
+} as const satisfies SamplerSpellings;
+const VLLM_SPELLINGS_CITE =
+  "vllm 4ba787e vllm/sampling_params.py:296-324 (presence/frequency 0, repetition_penalty 1, top_p 1, top_k 0 and min_p 0 each disable)";
+
+/** KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each `defaultOff` knob runs
+ *  off unless sent, so a preset's off is left out; top-k, top-p and the repetition window default on and are sent off.
+ *  Its DRY window reads 0 or less as the whole context and has no off; its repetition window is clamped to the context,
+ *  so the largest count is the whole context. A server launched with `--gendefaults` runs other defaults; its connection
+ *  states its own spellings, which outrank this row. */
 const KOBOLD_SPELLINGS = {
+  topK: { off: 0 },
+  topP: { off: 1 },
   topA: { defaultOff: true },
   minP: { defaultOff: true },
   typicalP: { defaultOff: true },
@@ -66,8 +96,8 @@ const KOBOLD_SPELLINGS = {
   xtcProbability: { defaultOff: true },
   dynatempRange: { defaultOff: true },
   smoothingFactor: { defaultOff: true },
-  repetitionPenaltyRange: { special: { wholeContext: LLAMA_TOKEN_COUNT.max } },
-  dryPenaltyLastN: { off: null, special: { wholeContext: 0 } },
+  repetitionPenaltyRange: { off: 0, special: { wholeContext: LLAMA_TOKEN_COUNT.max } },
+  dryPenaltyLastN: { special: { wholeContext: 0 } },
 } as const satisfies SamplerSpellings;
 
 /** The DRY, XTC, Mirostat and dynamic-temperature samplers both llama.cpp and KoboldCpp take. */
@@ -201,7 +231,7 @@ export const localServerRows = [
     generation: { samplerSpellings: LLAMA_SPELLINGS },
     evidence: {
       dated: SPELLINGS_DATED,
-      cite: "llama.cpp 0e4e925 tools/server/server-schema.cpp:128-130,155-157 set_hard_limits(0, INT32_MAX) on repeat_last_n and dry_penalty_last_n (0 = disabled; -1 refused); its defaults are the launch flags' (common/common.h:236-257), read from /props rather than stated here",
+      cite: "llama.cpp 0e4e925 tools/server/server-schema.cpp:128-130,155-157 set_hard_limits(0, INT32_MAX) on repeat_last_n and dry_penalty_last_n (0 = disabled; -1 refused); common/common.h:236-257 each sampler's disabled value (top_n_sigma -1), which launch flags can move off",
     },
   },
   {
@@ -245,7 +275,7 @@ export const localServerRows = [
     generation: { samplerSpellings: KOBOLD_SPELLINGS },
     evidence: {
       dated: SPELLINGS_DATED,
-      cite: "koboldcpp 69dedbe koboldcpp.py:2470-2514 generate() defaults (top_a 0, min_p 0, typical 1, nsigma 0, rep_pen 1, presence_penalty 0, mirostat 0, dry_multiplier 0, xtc_probability 0, dynatemp_range 0, smoothing_factor 0); :2555 clamps rep_pen_range to max_context_length; kcpp_src/gpttype_adapter.cpp:1555 sample_dry reads dry_penalty_last_n <= 0 as n_ctx",
+      cite: "koboldcpp 69dedbe koboldcpp.py:2470-2514 generate() defaults (top_k 100, top_p 0.9, rep_pen_range 320; top_a 0, min_p 0, typical 1, nsigma 0, rep_pen 1, presence_penalty 0, mirostat 0, dry_multiplier 0, xtc_probability 0, dynatemp_range 0, smoothing_factor 0); kcpp_src/gpttype_adapter.cpp:1281 top_k <= 0, :1900 top_p >= 1 and :1814-1820 rep_pen_range 0 each skip; koboldcpp.py:2555 clamps rep_pen_range to max_context_length; kcpp_src/gpttype_adapter.cpp:1555 sample_dry reads dry_penalty_last_n <= 0 as n_ctx",
     },
   },
   {
@@ -316,19 +346,19 @@ export const localServerRows = [
   {
     match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: CHAT_BODY },
     // Beyond the vLLM chat set: `bad_words` and `ignore_eos` (chat_completion/protocol.py), spelled on its row.
-    generation: { sampling: { ...VLLM_SAMPLING, bannedStrings: true, banEos: true } },
+    generation: { sampling: { ...VLLM_SAMPLING, bannedStrings: true, banEos: true }, samplerSpellings: VLLM_SPELLINGS },
     evidence: {
       dated: DATED,
-      cite: "vllm main entrypoints/openai/chat_completion/protocol.py ChatCompletionRequest (temperature, top_p, top_k, min_p, repetition_penalty, penalties, seed, stop, logit_bias); sampling_params.py _verify_args bounds",
+      cite: `vllm main entrypoints/openai/chat_completion/protocol.py ChatCompletionRequest (temperature, top_p, top_k, min_p, repetition_penalty, penalties, seed, stop, logit_bias); sampling_params.py _verify_args bounds; ${VLLM_SPELLINGS_CITE}`,
     },
   },
   {
     // vLLM's `/responses` body takes the chat set and `ignore_eos`, but no `bad_words`; what rides is the route's carriage.
     match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: "responses" },
-    generation: { sampling: { ...VLLM_SAMPLING, banEos: true } },
+    generation: { sampling: { ...VLLM_SAMPLING, banEos: true }, samplerSpellings: VLLM_SPELLINGS },
     evidence: {
       dated: "2026-12-05",
-      cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest (temperature, top_p, top_k, min_p, repetition_penalty, presence/frequency_penalty, seed, stop, logit_bias, ignore_eos; no bad_words), read 2026-12-05",
+      cite: `vllm main entrypoints/openai/responses/protocol.py ResponsesRequest (temperature, top_p, top_k, min_p, repetition_penalty, presence/frequency_penalty, seed, stop, logit_bias, ignore_eos; no bad_words), read 2026-12-05; ${VLLM_SPELLINGS_CITE}`,
     },
   },
   {

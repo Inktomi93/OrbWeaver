@@ -1,10 +1,11 @@
-// A preset's one meaning per sampler reaches each server in that server's own spelling: an off the server already runs is
-// left out, an off or "whole context" takes the server's value, a value past the server's hard range rides at its end
-// with a warning that names the knob and the number, and a meaning a server cannot spell is dropped by name. Each case
-// runs a chat turn against the curated row of a real server kind, or a Custom connection that declares its own spelling.
+// A preset's one meaning per sampler reaches each server in that server's own spelling: an off the server states no
+// spelling for, or already runs, is left out with no warning; an off or "whole context" takes the server's value; a value
+// past the server's hard range rides at its end with a warning that names the knob and the number; and a "whole
+// context" a server states no spelling for is dropped by name. Each case runs a chat turn against the curated row of a
+// real server kind, or a Custom connection that declares its own spelling.
 // @subject packages/inference/src/plan/sampling.ts
 import type { DeclaredCapability, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, NANOGPT_PROVIDER_ID, providerIdSchema, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -15,6 +16,7 @@ import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts"
 const LLAMA_CPP = providerIdSchema.parse("llama-cpp");
 const KOBOLDCPP = providerIdSchema.parse("koboldcpp");
 const CUSTOM = providerIdSchema.parse("custom-openai");
+const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 
 interface Sent {
   readonly body: RecordedRequest["body"];
@@ -63,6 +65,11 @@ const OWN_SPELLING = declaredCapabilitySchema.parse({
   },
 });
 
+/** The turn's sampler warnings: a drop or a clamp, apart from what the route says of caching or the prompt. */
+function samplerWarnings(warnings: readonly ResolvedWarning[]): readonly ResolvedWarning[] {
+  return warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped || warning.code === WARNING_CODE.samplingKnobClamped);
+}
+
 function droppedKnobs(warnings: readonly ResolvedWarning[]): readonly (string | undefined)[] {
   return warnings.flatMap((warning) => (warning.code === WARNING_CODE.samplingKnobDropped ? [warning.knob] : []));
 }
@@ -89,8 +96,31 @@ test("an off the server already runs is left out, and an off it does not run is 
   expect(kobold.body["top_k"]).toBe(0);
   // Control: a value that is not off rides.
   expect((await send(KOBOLDCPP, { minP: 0.1 })).body["min_p"]).toBe(0.1);
-  // llama.cpp's defaults are its launch flags', which the row does not state, so the off rides there.
+  // llama.cpp's defaults are its launch flags', so its row states each off and the off rides there.
   expect((await send(LLAMA_CPP, { minP: 0 })).body["min_p"]).toBe(0);
+});
+
+test("an off the server states no spelling for is left out with no warning, so the server's own default runs", async () => {
+  // NanoGPT takes top-k from 1, and its row says nothing of an off: 0 would sit below the range it states.
+  const nano = await send(NANOGPT, { topK: 0 });
+  expect(nano.body).not.toHaveProperty("top_k");
+  expect(samplerWarnings(nano.warnings)).toEqual([]);
+  // Control: a value that is not off and past the range still rides at its end, and says so.
+  const past = await send(NANOGPT, { topK: 500 });
+  expect(past.body["top_k"]).toBe(200);
+  expect(samplerWarnings(past.warnings)).toMatchObject([{ code: WARNING_CODE.samplingKnobClamped, knob: "topK", value: 200 }]);
+});
+
+test("an off the server runs by default is left out, where its stated default is that off", async () => {
+  const declaring = (samplingDefaults: { readonly topK: number }): DeclaredCapability =>
+    declaredCapabilitySchema.parse({
+      kind: "generation",
+      server: { detectServer: false },
+      generation: { sampling: { topK: { min: 0, max: 200 } }, samplingDefaults, samplerSpellings: { topK: { off: 0 } } },
+    });
+  expect((await send(CUSTOM, { topK: 0 }, declaring({ topK: 0 }))).body).not.toHaveProperty("top_k");
+  // Control: a server that runs top-k at 40 unless told is sent the off.
+  expect((await send(CUSTOM, { topK: 0 }, declaring({ topK: 40 }))).body["top_k"]).toBe(0);
 });
 
 test("a whole-context penalty window reaches each server in its own spelling, and a server with none drops it by name", async () => {
@@ -108,10 +138,21 @@ test("a whole-context penalty window reaches each server in its own spelling, an
   expect(llama.body).not.toHaveProperty("dry_penalty_last_n");
   expect(droppedKnobs(llama.warnings)).toEqual(["repetitionPenaltyRange", "dryPenaltyLastN"]);
 
-  // KoboldCpp has no off for its DRY window, because 0 is the whole context there.
+  // KoboldCpp has no off for its DRY window, because 0 is the whole context there: the off is left out, and off is no
+  // clamp or drop, so the turn says nothing.
   const koboldOff = await send(KOBOLDCPP, { dryPenaltyLastN: 0 });
   expect(koboldOff.body).not.toHaveProperty("dry_penalty_last_n");
-  expect(droppedKnobs(koboldOff.warnings)).toEqual(["dryPenaltyLastN"]);
+  expect(samplerWarnings(koboldOff.warnings)).toEqual([]);
+
+  // A server that states a window's range but no whole-context spelling never gets -1 below its minimum.
+  const unstated = declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { sampling: { repetitionPenaltyRange: { min: 0, max: 4096 } } },
+  });
+  const custom = await send(CUSTOM, { repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW }, unstated);
+  expect(custom.body).not.toHaveProperty("repeat_last_n");
+  expect(droppedKnobs(custom.warnings)).toEqual(["repetitionPenaltyRange"]);
 });
 
 test("a value past the server's hard range rides at its end, and the turn says which knob and what rode", async () => {

@@ -20,6 +20,7 @@ export {
 } from "./avatar-upload-copy.ts";
 export type { BackgroundJob } from "./background-jobs.ts";
 export { BACKGROUND_JOB_LOGS } from "./background-jobs.ts";
+export { sentAsTakenText } from "./body-key-owner-names.ts";
 export { setBootReadPending } from "./boot-reads.ts";
 export {
   BUDDY_CARD_APPLY,

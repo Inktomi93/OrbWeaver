@@ -174,35 +174,38 @@ function specialMeaningOf(knob: SamplerKnob, value: number): SamplerSpecialMeani
   return SAMPLER_SPECIAL_MEANINGS.find((meaning) => special?.[meaning] === value);
 }
 
-/** What one preset value becomes on this server: its own spelling, nothing where the server runs the knob off already,
- *  or the meaning it cannot ride under where the server has no spelling for it (`null` in a server's spelling). */
+/** What one preset value becomes on this server: its own spelling, nothing where the server's off is unstated or the
+ *  server runs the knob off already, or the meaning it cannot ride under where the server states no spelling for it. */
 type SpelledValue = { readonly value: number } | { readonly omit: true } | { readonly unspelled: string };
 
-function spellOff(spelling: SamplerSpelling | undefined, off: number, serverDefault: number | undefined): SpelledValue {
-  const own = spelling?.off === undefined ? off : spelling.off;
-  if (spelling?.defaultOff === true || (own !== null && serverDefault === own)) {
+// Off is the user asking for the knob to do nothing, not a value to clamp: where the server never said how it spells
+// off, the field is left out and the server's own default runs, with no warning.
+function spellOff(spelling: SamplerSpelling | undefined, serverDefault: number | undefined): SpelledValue {
+  const own = spelling?.off;
+  if (own === undefined || spelling?.defaultOff === true || serverDefault === own) {
     return { omit: true };
   }
-  return own === null ? { unspelled: "off" } : { value: own };
+  return { value: own };
 }
 
 function spellNumber(knob: SamplingRangeKnob, value: number, values: SamplerValueSpelling): SpelledValue {
   const spelling = values.spellings[knob];
   const { off } = SAMPLER_MEANINGS[knob];
   if (off !== undefined && value === off) {
-    return spellOff(spelling, off, values.defaults[knob]);
+    return spellOff(spelling, values.defaults[knob]);
   }
   const meaning = specialMeaningOf(knob, value);
   if (meaning === undefined) {
     return { value: value * (spelling?.scale ?? 1) };
   }
   const own = spelling?.special?.[meaning];
-  return own === null ? { unspelled: meaning } : { value: own ?? value };
+  return own === undefined ? { unspelled: meaning } : { value: own };
 }
 
 /** The turn's samplers in the server's own spelling ({@link SAMPLER_MEANINGS} into `samplerSpellings`): an off the
- *  server already runs is left out, an off or special value takes the server's spelling, a value on the scale takes its
- *  unit, and a meaning the server cannot spell is named in a drop warning. */
+ *  server states no spelling for, or already runs, is left out; an off or special value takes the server's spelling; a
+ *  value on the scale takes its unit; and a special meaning the server states no spelling for is named in a drop
+ *  warning. */
 function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | undefined, warnings: ResolvedWarning[]): ResolvedSampling {
   if (values === undefined) {
     return sampling;

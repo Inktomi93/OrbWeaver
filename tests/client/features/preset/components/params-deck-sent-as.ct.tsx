@@ -21,6 +21,7 @@ import {
   WHOLE_CONTEXT_LABEL,
   wholeContextName,
 } from "#client/features/preset/lib/sent-as-names.ts";
+import { sentAsTakenText } from "#client/lib/body-key-owner-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -80,7 +81,13 @@ test("a slider names the field its server reads, and a changed field and range a
 
   await expect(page.getByText(sentAsLine(DEFAULT_SAMPLER_KEYS.minP, VLLM_LABEL), { exact: true })).toBeVisible();
   await page.getByRole("button", { name: sentAsChangeName(MIN_P), exact: true }).click();
-  await page.getByRole("textbox", { name: SENT_AS_FIELD_LABELS.sentAs, exact: true }).fill(OWN_MIN_P_KEY);
+  const field = page.getByRole("textbox", { name: SENT_AS_FIELD_LABELS.sentAs, exact: true });
+  const save = page.getByRole("button", { name: sentAsSaveName(VLLM_LABEL), exact: true });
+  // Another control's field is refused where it is typed, naming that control, and cannot be saved.
+  await field.fill(DEFAULT_SAMPLER_KEYS.temperature);
+  await expect(page.getByText(sentAsTakenText(DEFAULT_SAMPLER_KEYS.temperature, { kind: "knob", knob: "temperature" }), { exact: true })).toBeVisible();
+  await expect(save).toBeDisabled();
+  await field.fill(OWN_MIN_P_KEY);
   await page.getByRole("textbox", { name: SENT_AS_FIELD_LABELS.max, exact: true }).fill("0.5");
   await page.getByRole("button", { name: sentAsSaveName(VLLM_LABEL), exact: true }).click();
 
