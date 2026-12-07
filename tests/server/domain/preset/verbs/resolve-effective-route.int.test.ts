@@ -64,16 +64,19 @@ test("a value only a later route carries moves the readout's preview to that rou
   expect([plain.route.api, plain.route.path]).toEqual(["chat-completions", null]);
 });
 
-test("DeepSeek auto: a stated seed rides only a continue, so the readout previews a send on the plain chat route", async () => {
-  await using h = await coreHttpRoom([], {
-    server: {
-      secretBoxKey: SECRET_BOX_TEST_KEY,
-      networkExecution: {
-        resolver: (host): Promise<readonly string[]> =>
-          host === DEEPSEEK_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`unscripted provider address: ${host}`)),
-      },
+/** The room options that let a DeepSeek connection resolve its host. */
+const DEEPSEEK_ROOM = {
+  server: {
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: {
+      resolver: (host: string): Promise<readonly string[]> =>
+        host === DEEPSEEK_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`unscripted provider address: ${host}`)),
     },
-  });
+  },
+};
+
+/** Bind the room's chat role to a DeepSeek connection on its `auto` row. */
+async function bindDeepseek(h: ChatRoot): Promise<void> {
   const credential = await h.root.services.credentials.add({ principal: h.owner, provider: DEEPSEEK, key: "synthetic-deepseek-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
@@ -84,6 +87,32 @@ test("DeepSeek auto: a stated seed rides only a continue, so the readout preview
     declared: { kind: "generation", server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
+}
+
+test("DeepSeek: a thinking budget the preset dialed shows no reading and its control refused, beside the effort that does ride", async () => {
+  await using h = await coreHttpRoom([], DEEPSEEK_ROOM);
+  await bindDeepseek(h);
+
+  const readout = await readoutFor(h, { effort: "high", thinkingBudgetTokens: 1500 });
+  // DeepSeek states no budget field, so the budget resolves to nothing and no route carries its control.
+  expect(readout.knobs.thinkingBudgetTokens).toBeUndefined();
+  expect(readout.carriage.controls.thinkingBudgetTokens).toEqual({ status: "refused", code: "model-unstated" });
+  // The control: the effort beside it is read back and carried, so the empty budget row is the budget's own.
+  expect(readout.knobs.effort).toMatchObject({ value: "high", provenance: "explicit" });
+  expect(readout.carriage.controls.effort).toMatchObject({ status: "carried" });
+
+  // A budget alone must not become an effort the preset never stated: the readout previews the turn, which sends the budget
+  // nowhere and no level in its place, so it reads what a preset with neither does. The control above is the stated effort.
+  const budgetOnly = await readoutFor(h, { thinkingBudgetTokens: 1500 });
+  const neither = await readoutFor(h, {});
+  expect(budgetOnly.knobs.thinkingBudgetTokens).toBeUndefined();
+  expect(budgetOnly.knobs.effort).toEqual(neither.knobs.effort);
+  expect(neither.knobs.effort).toMatchObject({ provenance: "modelDefault" });
+});
+
+test("DeepSeek auto: a stated seed rides only a continue, so the readout previews a send on the plain chat route", async () => {
+  await using h = await coreHttpRoom([], DEEPSEEK_ROOM);
+  await bindDeepseek(h);
 
   const seeded = await readoutFor(h, { reasoningSeed: "AUTHORED-SEED-TEXT" });
   // The seed control is carried on the connection, by the /beta route's continue.

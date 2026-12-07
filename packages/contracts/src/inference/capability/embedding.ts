@@ -8,6 +8,7 @@
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
+import type { EndpointFeatures } from "../features.ts";
 import { modalitySchema } from "../modalities.ts";
 
 const NATIVE_TEXT_WINDOW_TOKENS = 512;
@@ -79,10 +80,22 @@ export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
  *  `tsc` at the call until it is added here. */
 export type EmbedSpaceTask = "embed" | "imageEmbed";
 
-/** The tasks whose vector space a leaf defines: every task, or only the named ones; no task for a leaf that moves no vector. */
+/** The server route an image embed is sent on (`imageEmbedApi` in {@link EndpointFeatures}). */
+type ImageEmbedRoute = NonNullable<EndpointFeatures["imageEmbedApi"]>;
+
+/** The tasks whose vector space a leaf defines: every task, or only the named ones; no task for a leaf that moves no vector.
+ *  `imageRoute` narrows it to requests sent on that image route, because another route never sends the leaf. */
 interface LeafSpaceRole {
   readonly via: "every-task" | readonly EmbedSpaceTask[];
+  readonly imageRoute?: ImageEmbedRoute;
   readonly reason: string;
+}
+
+/** What a generation's identity is read for: its task and, for an image task, the route its requests ride (the stored
+ *  `imageEmbedApi` feature as it stands). */
+export interface EmbedSpaceScope {
+  readonly via?: EmbedSpaceTask;
+  readonly imageEmbedApi?: unknown;
 }
 
 /** What each embedding leaf does to a request or its reply. A leaf that can change what geometry a reply lands in rides the
@@ -102,25 +115,30 @@ const EMBED_LEAF_DEFINES_SPACE = {
   retrievalTaskType: { via: "every-task", reason: "the retrieval task type a native call is asked for, which steers the vector" },
   takesInputType: { via: "every-task", reason: "whether the request names an `input_type`, which steers the vector" },
   inputTypes: { via: "every-task", reason: "the words the request's `input_type` takes for each side of a retrieval" },
-  imageItem: { via: ["imageEmbed"], reason: "the form of an image item in the request body, which the encoder reads; a text embed sends none" },
+  imageItem: {
+    via: ["imageEmbed"],
+    imageRoute: "embedding-items",
+    reason: "the form of an image item in the embeddings `input` array, which the encoder reads; a text embed sends none and `vllm-messages` sends a chat body",
+  },
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 
 const LEAF_SPACE_ROLES: ReadonlyMap<string, LeafSpaceRole> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
 
-function leafDefinesSpace(role: LeafSpaceRole | undefined, via: EmbedSpaceTask | undefined): boolean {
+function leafDefinesSpace(role: LeafSpaceRole | undefined, scope: EmbedSpaceScope): boolean {
   if (role === undefined) {
     return false;
   }
   if (role.via === "every-task") {
     return true;
   }
-  return via !== undefined && role.via.includes(via);
+  const { via, imageEmbedApi } = scope;
+  return via !== undefined && role.via.includes(via) && (role.imageRoute === undefined || imageEmbedApi === role.imageRoute);
 }
 
-/** The embedding leaves that define the vector space of `via`'s generations, with their values; every other leaf is dropped.
+/** The embedding leaves that define the vector space of `scope`'s generations, with their values; every other leaf is dropped.
  *  Without `via`, only the leaves that define every task's space. */
-export function embedSpaceFactsOf(embedding: EmbeddingCapability, via?: EmbedSpaceTask): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => leafDefinesSpace(LEAF_SPACE_ROLES.get(leaf), via)));
+export function embedSpaceFactsOf(embedding: EmbeddingCapability, scope: EmbedSpaceScope = {}): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => leafDefinesSpace(LEAF_SPACE_ROLES.get(leaf), scope)));
 }
 
 /** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move

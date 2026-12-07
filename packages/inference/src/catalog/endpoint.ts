@@ -1329,11 +1329,13 @@ type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
 const LM_STUDIO_TOOL_USE = "tool_use";
 /** The `compatibility_type` of a model the MLX engine runs. */
 const LM_STUDIO_MLX = "mlx";
-/** LM Studio's API changelog (0.3.15): `tool_choice` takes `none`, `auto` and `required`, and `required` holds on the
- *  llama.cpp engine only. So a model on the MLX engine states `required` as not carried. A `true` member states no fact,
- *  because `applyServerToolChoice` writes only the `false` ones. The limit is the engine's, so the Messages route, which
- *  converts onto the same engine, carries no more than its own `toolChoiceForms` and this allow (`routeToolChoice`). */
-const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: true, none: true, parallel: true, engine: true } as const;
+/** LM Studio's API changelog (0.3.15, https://lmstudio.ai/docs/developer/api-changelog): `tool_choice` takes `none`,
+ *  `auto` and `required`, and `required` ("Model must call tools") holds on the llama.cpp engine only. So a model on the MLX
+ *  engine forces no call: `required` is not carried, and neither is a named choice, which is a forced call the changelog lists
+ *  no form for. A `true` member states no fact, because `applyServerToolChoice` writes only the `false` ones. The limit is the
+ *  engine's, so the Messages route, which converts onto the same engine, carries no more than its own `toolChoiceForms` and this
+ *  allow (`routeToolChoice`). */
+const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: false, none: true, parallel: true, engine: true } as const;
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
