@@ -11,20 +11,34 @@
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
-import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplerKnob, SamplerStage, SamplingTrait } from "@orb/contracts/inference";
+import type {
+  EndpointFeatures,
+  GenerationCapability,
+  ResolvedWarning,
+  SamplerCarriage,
+  SamplerKnob,
+  SamplerSpecialMeaning,
+  SamplerSpelling,
+  SamplerStage,
+  SamplingRangeKnob,
+  SamplingTrait,
+} from "@orb/contracts/inference";
 import {
   ANTISLOP_FIELDS,
   BODY_SAMPLER_KNOBS,
   DEFAULT_SAMPLER_KEYS,
   SAMPLER_ENVELOPE_SPELLINGS,
   SAMPLER_KNOBS,
+  SAMPLER_MEANINGS,
   SAMPLER_ORDER_TOKENS,
+  SAMPLER_SPECIAL_MEANINGS,
+  SAMPLING_RANGE_KNOBS,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Candidates } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contract/sampling.ts";
+import type { SamplerFeatures, SamplerOptionSet, SamplerValueSpelling, SamplingPlan } from "../contract/sampling.ts";
 
 const TOP_K: SamplerKnob = "topK";
 export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";
@@ -111,9 +125,17 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
 export function planSampling(connection: SampledRoute, sampling: ResolvedSampling): Candidates<SamplingPlan, SamplingTrait> {
   const stated = Object.values(sampling).some((value) => value !== undefined);
   const carried = CARRIAGE[connection.features.samplerCarriage](connection);
-  const unsent = connection.capability.kind === "generation" ? connection.capability.generation.unsentSamplers : undefined;
-  const option = unsent === undefined || unsent.length === 0 ? carried : { ...carried, unsent };
+  const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
+  const unsent = generation?.unsentSamplers;
+  const withUnsent = unsent === undefined || unsent.length === 0 ? carried : { ...carried, unsent };
+  const option = generation === undefined ? withUnsent : { ...withUnsent, values: valueSpellingOf(generation) };
   return [{ tag: "demanded", option, trait: stated ? "stated" : "stock", warnings: [] }];
+}
+
+/** The server's value spelling on a generation route. The default it runs a knob at is the one the route sends for it,
+ *  else the one the server advertises: the route's own value replaces the server's. */
+function valueSpellingOf(generation: Pick<GenerationCapability, "samplerSpellings" | "samplingDefaults" | "routeSamplingDefaults">): SamplerValueSpelling {
+  return { spellings: generation.samplerSpellings ?? {}, defaults: { ...generation.samplingDefaults, ...generation.routeSamplingDefaults } };
 }
 
 /** Whether `plan` sends `knob`: the writer's own test ({@link spellSampling}), an option the set carries or a body knob,
@@ -144,6 +166,68 @@ export function samplerBodyKeys(features: EndpointFeatures): ReadonlySet<string>
   return new Set([...SAMPLER_KNOBS.flatMap((knob) => samplerKeysOf(features, knob)), ...order]);
 }
 
+// ── the server's spelling of a value ───────────────────────────────────────────────────────────────────────────
+
+/** The special meaning a preset value holds for `knob`, if it holds one. */
+function specialMeaningOf(knob: SamplerKnob, value: number): SamplerSpecialMeaning | undefined {
+  const special = SAMPLER_MEANINGS[knob].special;
+  return SAMPLER_SPECIAL_MEANINGS.find((meaning) => special?.[meaning] === value);
+}
+
+/** What one preset value becomes on this server: its own spelling, nothing where the server runs the knob off already,
+ *  or the meaning it cannot ride under where the server has no spelling for it (`null` in a server's spelling). */
+type SpelledValue = { readonly value: number } | { readonly omit: true } | { readonly unspelled: string };
+
+function spellOff(spelling: SamplerSpelling | undefined, off: number, serverDefault: number | undefined): SpelledValue {
+  const own = spelling?.off === undefined ? off : spelling.off;
+  if (spelling?.defaultOff === true || (own !== null && serverDefault === own)) {
+    return { omit: true };
+  }
+  return own === null ? { unspelled: "off" } : { value: own };
+}
+
+function spellNumber(knob: SamplingRangeKnob, value: number, values: SamplerValueSpelling): SpelledValue {
+  const spelling = values.spellings[knob];
+  const { off } = SAMPLER_MEANINGS[knob];
+  if (off !== undefined && value === off) {
+    return spellOff(spelling, off, values.defaults[knob]);
+  }
+  const meaning = specialMeaningOf(knob, value);
+  if (meaning === undefined) {
+    return { value: value * (spelling?.scale ?? 1) };
+  }
+  const own = spelling?.special?.[meaning];
+  return own === null ? { unspelled: meaning } : { value: own ?? value };
+}
+
+/** The turn's samplers in the server's own spelling ({@link SAMPLER_MEANINGS} into `samplerSpellings`): an off the
+ *  server already runs is left out, an off or special value takes the server's spelling, a value on the scale takes its
+ *  unit, and a meaning the server cannot spell is named in a drop warning. */
+function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | undefined, warnings: ResolvedWarning[]): ResolvedSampling {
+  if (values === undefined) {
+    return sampling;
+  }
+  const spelled: Record<string, unknown> = { ...sampling };
+  for (const knob of SAMPLING_RANGE_KNOBS) {
+    const value = sampling[knob];
+    if (value === undefined) {
+      continue;
+    }
+    const result = spellNumber(knob, value, values);
+    spelled[knob] = "value" in result ? result.value : undefined;
+    if ("unspelled" in result) {
+      warnings.push(droppedWarning(knob, `this server has no spelling for ${result.unspelled}`));
+    }
+  }
+  return spelled;
+}
+
+/** A list knob's value in the format the server takes it in, where the knob's meaning allows that format. */
+function wireValue(knob: SamplerKnob, value: unknown, values: SamplerValueSpelling | undefined): unknown {
+  const format = values?.spellings[knob]?.format;
+  return format === "json-string" && SAMPLER_MEANINGS[knob].formats?.includes(format) === true ? JSON.stringify(value) : value;
+}
+
 // ── the writer ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What the turn adds at send time: the samplers after the tokenizer resolved a word bias, whether the turn thinks, and
@@ -165,6 +249,7 @@ export interface SpelledSampling {
 interface Spell {
   readonly sampling: ResolvedSampling;
   readonly features: SamplerFeatures;
+  readonly spelling: SamplerValueSpelling | undefined;
   readonly knobs: ReadonlySet<SamplerKnob>;
   readonly warnings: ResolvedWarning[];
   readonly values: SamplingValues;
@@ -196,7 +281,10 @@ function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures[
 /** The knobs the row's envelope carries, spelled inside it ({@link SAMPLER_ENVELOPE_SPELLINGS}), and which knobs those
  *  are, so the top level leaves them out. Every value is a number, a string or a flat list, the only shapes an envelope
  *  holds. */
-function spellEnvelope({ sampling, features, knobs, values }: Spell): { readonly body: Record<string, unknown>; readonly carried: ReadonlySet<SamplerKnob> } {
+function spellEnvelope({ sampling, features, knobs, values, spelling: valueSpelling }: Spell): {
+  readonly body: Record<string, unknown>;
+  readonly carried: ReadonlySet<SamplerKnob>;
+} {
   if (features.samplerEnvelope === undefined) {
     return { body: {}, carried: new Set<SamplerKnob>() };
   }
@@ -206,7 +294,7 @@ function spellEnvelope({ sampling, features, knobs, values }: Spell): { readonly
   for (const knob of carried) {
     const value = sampling[knob];
     if (value !== undefined) {
-      envelope[DEFAULT_SAMPLER_KEYS[knob]] = value;
+      envelope[DEFAULT_SAMPLER_KEYS[knob]] = wireValue(knob, value, valueSpelling);
     }
   }
   const bias = sampling.logitBias;
@@ -253,7 +341,7 @@ function spellAntislop({ sampling, features, knobs, values }: Spell): Record<str
 
 /** The knobs left for the top level, each under the row's key and aliases; the phrase ban rides as `false` bias keys on
  *  a `logit-bias-ban` row. */
-function spellTopLevel({ sampling, features, knobs }: Spell, carried: ReadonlySet<SamplerKnob>): Record<string, unknown> {
+function spellTopLevel({ sampling, features, knobs, spelling }: Spell, carried: ReadonlySet<SamplerKnob>): Record<string, unknown> {
   const biasKey = samplerKeyOf(features, "logitBias");
   const antislop = features.antislop === true;
   const bansAsBias = features.bannedStringsSpelling === LOGIT_BIAS_BAN && !antislop;
@@ -264,7 +352,7 @@ function spellTopLevel({ sampling, features, knobs }: Spell, carried: ReadonlySe
     const value = sampling[knob];
     if (value !== undefined && !carried.has(knob) && !(knob === "bannedStrings" && phrasesElsewhere)) {
       for (const key of samplerKeysOf(features, knob)) {
-        spelled[key] = value;
+        spelled[key] = wireValue(knob, value, spelling);
       }
     }
   }
@@ -310,7 +398,7 @@ function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: Resolved
  *  options or the body. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
   const unsent = plan.unsent ?? [];
-  const entries = Object.entries(values.sampling);
+  const entries = Object.entries(spellValues(values.sampling, plan.values, warnings));
   const sampling: ResolvedSampling = Object.fromEntries(entries.filter(([name]) => !unsent.some((knob) => knob === name)));
   const withheld = entries.filter(([name, value]) => value !== undefined && unsent.some((knob) => knob === name));
   warnings.push(...withheld.map(([name]) => droppedWarning(name, UNSENT)));
@@ -323,6 +411,13 @@ export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnin
   }
   return {
     options,
-    body: spellBody({ sampling, features: plan.body.features, knobs: new Set<SamplerKnob>(plan.body.knobs), warnings, values: { ...values, sampling } }),
+    body: spellBody({
+      sampling,
+      features: plan.body.features,
+      spelling: plan.values,
+      knobs: new Set<SamplerKnob>(plan.body.knobs),
+      warnings,
+      values: { ...values, sampling },
+    }),
   };
 }

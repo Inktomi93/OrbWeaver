@@ -29,6 +29,8 @@ import type { DeclaredParam } from "../inference/capability/override.ts";
 import { declaredParamSchema } from "../inference/capability/override.ts";
 import type { AxesCarriage } from "../inference/compose-axes.ts";
 import { axesCarriageSchema } from "../inference/compose-axes.ts";
+import type { DeclaredRouteKey } from "../inference/route-key.ts";
+import { declaredRouteKeySchema } from "../inference/route-key.ts";
 import type { ResolvedWarning } from "../inference/warnings.ts";
 import { emittedWarningSchema } from "../inference/warnings.ts";
 import type { CapabilityKnob } from "./controls.ts";
@@ -40,10 +42,20 @@ import { isSamplerControl } from "./controls.ts";
 export const CONTROL_REFUSAL_CODES = ["model-unstated", "route-drops", "axis-refused", "axis-blocked"] as const;
 export type ControlRefusalCode = (typeof CONTROL_REFUSAL_CODES)[number];
 
-/** What a carried control is drawn with. */
+/** How the server of the route that carries a range sampler takes it: the body key it rides under, the route an edit of
+ *  that key or of the range is declared on, the span its useful values sit in, and whether it has a spelling for "the
+ *  whole context". */
+export interface SamplerServerOffer {
+  readonly sentAs: string;
+  readonly route: DeclaredRouteKey;
+  readonly suggested?: Range | undefined;
+  readonly wholeContext?: true | undefined;
+}
+
+/** What a carried control is drawn with. A range sampler's offer names its server's spelling. */
 export type ControlOffer =
   | { readonly kind: "plain" }
-  | { readonly kind: "range"; readonly range: Range }
+  | { readonly kind: "range"; readonly range: Range; readonly server?: SamplerServerOffer | undefined }
   | { readonly kind: "effort"; readonly levels: readonly EffortLevel[] }
   | { readonly kind: "display"; readonly modes: readonly ReasoningDisplayMode[] }
   | { readonly kind: "verbosity"; readonly levels: readonly Verbosity[] }
@@ -196,7 +208,18 @@ function isOfKind<K extends ControlOfferKind>(offer: ControlOffer, kind: K): off
 
 const controlOfferSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("plain") }),
-  z.strictObject({ kind: z.literal("range"), range: rangeSchema.strict() }),
+  z.strictObject({
+    kind: z.literal("range"),
+    range: rangeSchema.strict(),
+    server: z
+      .strictObject({
+        sentAs: z.string().min(1),
+        route: declaredRouteKeySchema,
+        suggested: rangeSchema.strict().optional(),
+        wholeContext: z.literal(true).optional(),
+      })
+      .optional(),
+  }),
   z.strictObject({ kind: z.literal("effort"), levels: z.array(z.enum(EFFORT_LEVELS)).readonly() }),
   z.strictObject({ kind: z.literal("display"), modes: z.array(z.enum(REASONING_DISPLAY_MODES)).readonly() }),
   z.strictObject({ kind: z.literal("verbosity"), levels: z.array(z.enum(VERBOSITY_LEVELS)).readonly() }),

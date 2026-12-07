@@ -175,6 +175,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
   switch (adjustment) {
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":
+    case "sampling_knob_clamped":
     case "effort_dropped":
     case "adaptive_budget_dropped":
     case "display_dropped":

@@ -196,6 +196,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   sampling: NONE,
   samplingDefaults: NONE,
   routeSamplingDefaults: NONE,
+  samplerSpellings: NONE,
   maxStopSequences: NONE,
   maxToolDefinitions: NONE,
   verbosity: NONE,

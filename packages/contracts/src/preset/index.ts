@@ -44,7 +44,7 @@ import { visibleRoomRefSchema } from "../chat/visible-rooms.ts";
 import type { ImportFieldNote } from "../import/field-note.ts";
 import type { CachePolicy } from "../inference/cache-policy.ts";
 import { cachePolicySchema } from "../inference/cache-policy.ts";
-import { logprobDepthSchema, SAMPLING_RANGE_KNOBS } from "../inference/capability/generation.ts";
+import { logprobDepthSchema, SAMPLING_RANGE_KNOBS, WHOLE_CONTEXT_WINDOW } from "../inference/capability/generation.ts";
 import { declaredParamValuesSchema } from "../inference/capability/override.ts";
 import type { ResolvedWarning } from "../inference/warnings.ts";
 import { emittedWarningSchema } from "../inference/warnings.ts";
@@ -608,7 +608,7 @@ const generationKnobSchemas = {
   frequencyPenalty: z.number().min(PENALTY_MIN).max(PENALTY_MAX).optional(),
   presencePenalty: z.number().min(PENALTY_MIN).max(PENALTY_MAX).optional(),
   repetitionPenalty: z.number().min(REPETITION_PENALTY_MIN).max(REPETITION_PENALTY_MAX).optional(),
-  repetitionPenaltyRange: z.int().nonnegative().optional(),
+  repetitionPenaltyRange: z.int().min(WHOLE_CONTEXT_WINDOW).optional(),
   typicalP: z.number().min(PROBABILITY_MIN).max(PROBABILITY_MAX).optional(),
   topNSigma: z.number().nonnegative().optional(),
   xtcProbability: z.number().min(PROBABILITY_MIN).max(PROBABILITY_MAX).optional(),
@@ -616,7 +616,7 @@ const generationKnobSchemas = {
   dryMultiplier: z.number().nonnegative().optional(),
   dryBase: z.number().min(DRY_BASE_MIN).optional(),
   dryAllowedLength: z.int().nonnegative().optional(),
-  dryPenaltyLastN: z.int().nonnegative().optional(),
+  dryPenaltyLastN: z.int().min(WHOLE_CONTEXT_WINDOW).optional(),
   mirostatMode: z.int().nonnegative().max(MIROSTAT_MODE_MAX).optional(),
   mirostatTau: z.number().nonnegative().optional(),
   mirostatEta: z.number().nonnegative().optional(),

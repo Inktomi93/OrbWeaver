@@ -6,7 +6,8 @@
 //   `sampling` is in no row: it is a stated set, and a stated set replaces whole.
 // - `fieldMerged`: one fact whose value merges field by field across statements. `tools` is one because its presence
 //   means "accepts tools[]", so it is stated or absent as a whole, yet a catalog that only knows the model takes tools
-//   must not erase a curated sub-fact about them.
+//   must not erase a curated sub-fact about them. `samplerSpellings` merges knob by knob, so a connection that spells one
+//   knob keeps the curated spelling of every other.
 // - `perMember`: one fact per member of a closed set, so a surface can say which member is a guess.
 // - `perCell`: each field of the object is its own fact.
 
@@ -48,6 +49,7 @@ const LEAF_GRANULARITY = [
   { block: "generation", keys: ["tools"], mode: "fieldMerged" },
   { block: "generation", keys: ["image"], mode: "fieldMerged" },
   { block: "generation", keys: ["logprobs"], mode: "fieldMerged" },
+  { block: "generation", keys: ["samplerSpellings"], mode: "fieldMerged" },
   { block: "generation", keys: ["output", "maxTokens"], mode: "atomic" },
   { block: "generation", keys: ["output", "structuredLimits"], mode: "fieldMerged" },
   { block: "generation", keys: ["input"], mode: "perMember" },

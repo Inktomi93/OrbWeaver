@@ -51,6 +51,7 @@ const WALKED_LEAVES = {
     "sampling",
     "samplingDefaults",
     "routeSamplingDefaults",
+    "samplerSpellings",
     "maxStopSequences",
     "maxToolDefinitions",
     "verbosity",

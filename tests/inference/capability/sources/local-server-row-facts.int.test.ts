@@ -49,7 +49,8 @@ test("llama.cpp's chat body takes its own chain: the knobs, their spans, the sta
     minKeep: chat?.minKeep,
   }).toEqual({
     temperature: { min: 0, max: 5 },
-    repetitionPenaltyRange: { min: 0, max: 8192 },
+    // The request schema's hard limit; the slider spans a smaller window (`samplerSpellings`).
+    repetitionPenaltyRange: { min: 0, max: 2_147_483_647 },
     dryBase: { min: 1, max: 4 },
     adaptiveDecay: { min: 0, max: 0.99 },
     minKeep: { min: 0, max: 100 },

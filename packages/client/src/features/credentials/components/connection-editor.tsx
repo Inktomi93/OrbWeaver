@@ -5,7 +5,7 @@
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
-import { carriesOwnServerFeature, EMBED_SPACE_FIELDS, foldRouteFeatures, providerDisplayLabel } from "@orb/contracts/inference";
+import { carriesOwnServerFeature, EMBED_SPACE_FIELDS, foldRouteFeatures, providerDisplayLabel, withSamplerRecord } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
@@ -97,6 +97,7 @@ import { ConnectionParamsBlock } from "./connection-params-editor.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
 import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
+import { ConnectionSamplerGrid } from "./connection-sampler-grid.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
 import { ConnectionTurnsSection } from "./connection-turns-section.tsx";
 
@@ -580,6 +581,13 @@ function AvailableConnectionEditorBody({
                 ownServer: provider.auth === "endpoint",
               }}
               rowRef={registerFact}
+            />
+            <ConnectionSamplerGrid
+              busy={busy}
+              capability={capabilityView.capability}
+              features={routeFeatures}
+              onSave={(knob, record, sampling): void => patch({ declared: withSamplerRecord({ declared: stored, route, sampling }, knob, record) })}
+              ownServer={provider.auth === "endpoint"}
             />
           </Stack>
         </EditorTier>

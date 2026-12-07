@@ -241,6 +241,7 @@ const PROVIDER_COMPATIBILITY_MODE = "provider_compatibility_mode";
 export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.samplingKnobDropped,
   WARNING_CODE.samplingKnobConflict,
+  WARNING_CODE.samplingKnobClamped,
   WARNING_CODE.effortDropped,
   WARNING_CODE.adaptiveBudgetDropped,
   WARNING_CODE.displayDropped,
@@ -331,6 +332,8 @@ export interface ChatSettingsAdjustedWarning {
   /** The context window that ran and the Max context the preset asked for, in tokens (`context_window_clamped`). */
   appliedWindow?: number | undefined;
   askedWindow?: number | undefined;
+  /** The sampler value that rode in place of the preset's (`sampling_knob_clamped`). */
+  appliedValue?: number | undefined;
   /** A list setting that partly rode (`sampling_knob_dropped`): how many entries were dropped, and how many sent. */
   droppedCount?: number | undefined;
   sentCount?: number | undefined;
@@ -738,6 +741,8 @@ export type ChatBusEvent =
       /** The context window, in tokens, that ran, and the Max context the preset asked for (`context_window_clamped`). */
       appliedWindow?: number | undefined;
       askedWindow?: number | undefined;
+      /** The sampler value that rode in place of the preset's (`sampling_knob_clamped`). */
+      appliedValue?: number | undefined;
       /** A list setting that partly rode: the entries dropped and the entries sent. Counts, never the entries: they
        *  are the host's preset text and this bus is the room's. */
       droppedCount?: number | undefined;

@@ -7,19 +7,41 @@
 // is refused with the addressed route's cause, and the screen omits it (D68).
 
 import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { COMPOSE_AXES } from "@orb/contracts/inference";
-import type { CapabilityKnob, ControlCarriage, PresetCarriage, UserIntent } from "@orb/contracts/preset";
+import { COMPOSE_AXES, SAMPLER_MEANINGS } from "@orb/contracts/inference";
+import type { CapabilityKnob, ControlCarriage, ControlOffer, PresetCarriage, SamplerServerOffer, UserIntent } from "@orb/contracts/preset";
 import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
 import type { AxisRefusalNote, AxisReport, PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
-import { knobRides } from "./sampling.ts";
+import { knobRides, samplerKeysOf } from "./sampling.ts";
 
 /** One route and the axes a preset composes to on it. */
 interface RouteAxes {
+  readonly route: Resolved;
   readonly generation: GenerationCapability;
   readonly report: PresetAxesReport;
+}
+
+/** How the route's server takes a range sampler: the key it rides under first, where its slider's useful span sits, and
+ *  whether it spells "the whole context" where the knob means one. */
+function samplerServerOf(knob: SamplerKnob, { route, generation }: Pick<RouteAxes, "route" | "generation">): SamplerServerOffer {
+  const [sentAs = knob] = samplerKeysOf(route.features, knob);
+  const spelling = generation.samplerSpellings?.[knob];
+  const wholeContext = SAMPLER_MEANINGS[knob].special?.wholeContext !== undefined && spelling?.special?.wholeContext !== null;
+  return {
+    sentAs,
+    route: { wire: route.route.wire, api: route.route.api, path: route.route.path },
+    ...(spelling?.suggested === undefined ? {} : { suggested: spelling.suggested }),
+    ...(wholeContext ? { wholeContext: true } : {}),
+  };
+}
+
+/** A range sampler's offer on the user's own server names that server's spelling, which the user may restate; a hosted
+ *  vendor's spelling is its row's, so its offer is as the capability states it. */
+function withServer(knob: CapabilityKnob, offer: ControlOffer, axes: RouteAxes): ControlOffer {
+  const ownServer = axes.route.provider.auth === "endpoint";
+  return ownServer && offer.kind === "range" && isSamplerControl(knob) ? { ...offer, server: samplerServerOf(knob, axes) } : offer;
 }
 
 /** The wire's answer for one axis: the planner's own reasons stay on the server. */
@@ -52,7 +74,8 @@ function samplerRides({ samplingPlan }: PresetAxesReport, knob: SamplerKnob): bo
 }
 
 /** One control on one route. */
-function controlOnRoute(knob: CapabilityKnob, { generation, report }: RouteAxes): ControlCarriage {
+function controlOnRoute(knob: CapabilityKnob, axes: RouteAxes): ControlCarriage {
+  const { generation, report } = axes;
   const offer = statesKnob(generation, knob) ? controlOfferOf(generation, knob) : undefined;
   if (offer === undefined) {
     return { status: "refused", code: "model-unstated" };
@@ -70,7 +93,7 @@ function controlOnRoute(knob: CapabilityKnob, { generation, report }: RouteAxes)
   if (isSamplerControl(knob) && !samplerRides(report, knob)) {
     return { status: "refused", code: "route-drops" };
   }
-  return { status: "carried", offer };
+  return { status: "carried", offer: withServer(knob, offer, axes) };
 }
 
 /** One control on the connection: the first route in row order that carries it, else the addressed route's refusal. */
@@ -83,7 +106,7 @@ function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, 
 /** The axes a preset composes to on one route, from the params a turn on the connection carries there. */
 function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
   // `statedOnConnection` read every route's generation capability already, so this read never refuses.
-  return { generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };
+  return { route, generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };
 }
 
 /** The preset screen's read of a connection: each axis on the addressed route, every model control carried or refused

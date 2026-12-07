@@ -250,6 +250,133 @@ export const samplingCapabilitySchema = z
   .strip();
 export type SamplingCapability = z.infer<typeof samplingCapabilitySchema>;
 
+/** A meaning a sampler value holds besides a point on its scale. `wholeContext`: a token window that spans the whole
+ *  context. */
+export const SAMPLER_SPECIAL_MEANINGS = ["wholeContext"] as const;
+export type SamplerSpecialMeaning = (typeof SAMPLER_SPECIAL_MEANINGS)[number];
+
+/** How a list sampler rides the wire: a JSON list, or one string that holds the list's JSON. */
+export const SAMPLER_WIRE_FORMATS = ["list", "json-string"] as const;
+export type SamplerWireFormat = (typeof SAMPLER_WIRE_FORMATS)[number];
+
+/** What a preset's value of one knob means, in the request vocabulary of {@link DEFAULT_SAMPLER_KEYS} (llama.cpp's). A
+ *  server that spells a meaning differently states its own spelling in {@link SamplerSpelling}. */
+export interface SamplerMeaning {
+  /** The value that turns the knob off. Absent: the knob has no off value. */
+  readonly off?: number;
+  readonly special?: Readonly<Partial<Record<SamplerSpecialMeaning, number>>>;
+  /** The formats a server may take a list knob's value in; absent for a knob that is not a list. */
+  readonly formats?: readonly SamplerWireFormat[];
+}
+
+/** A token window's value for "the whole context" in the preset's meaning. */
+export const WHOLE_CONTEXT_WINDOW = -1;
+
+const LIST_FORMATS = ["list"] as const satisfies readonly SamplerWireFormat[];
+const WINDOW_MEANING = { off: 0, special: { wholeContext: WHOLE_CONTEXT_WINDOW } } as const satisfies SamplerMeaning;
+
+/** The preset's one meaning per knob. Total, so a new knob fails `tsc` here until it says what off and its special
+ *  values are; the planner translates each into a server's spelling, and the Custom connection's grid reads which cells a
+ *  knob has from it. */
+export const SAMPLER_MEANINGS: { readonly [K in SamplerKnob]: SamplerMeaning } = {
+  temperature: {},
+  topP: { off: 1 },
+  topK: { off: 0 },
+  frequencyPenalty: { off: 0 },
+  presencePenalty: { off: 0 },
+  repetitionPenalty: { off: 1 },
+  minP: { off: 0 },
+  topA: { off: 0 },
+  repetitionPenaltyRange: WINDOW_MEANING,
+  typicalP: { off: 1 },
+  topNSigma: { off: 0 },
+  xtcProbability: { off: 0 },
+  xtcThreshold: {},
+  dryMultiplier: { off: 0 },
+  dryBase: {},
+  dryAllowedLength: {},
+  dryPenaltyLastN: WINDOW_MEANING,
+  mirostatMode: { off: 0 },
+  mirostatTau: {},
+  mirostatEta: {},
+  dynatempRange: { off: 0 },
+  dynatempExponent: {},
+  smoothingFactor: { off: 0 },
+  smoothingCurve: {},
+  adaptiveTarget: {},
+  adaptiveDecay: {},
+  minKeep: { off: 0 },
+  seed: {},
+  logitBias: {},
+  stop: { formats: LIST_FORMATS },
+  drySequenceBreakers: { formats: ["list", "json-string"] },
+  bannedStrings: { formats: LIST_FORMATS },
+  banEos: {},
+};
+
+/** How one server spells one knob, where it differs from {@link SAMPLER_MEANINGS}. Every field absent ⇒ the server
+ *  spells the knob as the preset does. The wire NAME is not here: it is the route's `features.samplerKeys`, and the hard
+ *  range is `sampling[knob]`.
+ *
+ *  - `off`: the server's spelling of off; `null` = the server has none, so a preset's off is dropped with a warning.
+ *  - `defaultOff`: the server runs the knob off when the request leaves it unset, so a preset's off is omitted.
+ *  - `special`: the server's spelling of each special meaning; `null` = it has none, and the value is dropped.
+ *  - `format`: the format a list knob rides in, where its meaning allows more than one.
+ *  - `scale`: the factor the server's unit is of the preset's (a server that reads thousandths of the preset's value
+ *    states 0.001); the value rides multiplied by it.
+ *  - `suggested`: where useful values sit, inside the hard range; the preset slider spans it. */
+const samplerSpellingSchema = z
+  .object({
+    off: z.number().nullable().optional(),
+    defaultOff: z.boolean().optional(),
+    special: z.partialRecord(z.enum(SAMPLER_SPECIAL_MEANINGS), z.number().nullable()).optional(),
+    format: z.enum(SAMPLER_WIRE_FORMATS).optional(),
+    scale: z.number().positive().optional(),
+    suggested: rangeSchema.optional(),
+  })
+  .strip();
+export type SamplerSpelling = z.infer<typeof samplerSpellingSchema>;
+
+const samplerSpellingsShape = {
+  temperature: samplerSpellingSchema.optional(),
+  topP: samplerSpellingSchema.optional(),
+  topK: samplerSpellingSchema.optional(),
+  frequencyPenalty: samplerSpellingSchema.optional(),
+  presencePenalty: samplerSpellingSchema.optional(),
+  repetitionPenalty: samplerSpellingSchema.optional(),
+  minP: samplerSpellingSchema.optional(),
+  topA: samplerSpellingSchema.optional(),
+  repetitionPenaltyRange: samplerSpellingSchema.optional(),
+  typicalP: samplerSpellingSchema.optional(),
+  topNSigma: samplerSpellingSchema.optional(),
+  xtcProbability: samplerSpellingSchema.optional(),
+  xtcThreshold: samplerSpellingSchema.optional(),
+  dryMultiplier: samplerSpellingSchema.optional(),
+  dryBase: samplerSpellingSchema.optional(),
+  dryAllowedLength: samplerSpellingSchema.optional(),
+  dryPenaltyLastN: samplerSpellingSchema.optional(),
+  mirostatMode: samplerSpellingSchema.optional(),
+  mirostatTau: samplerSpellingSchema.optional(),
+  mirostatEta: samplerSpellingSchema.optional(),
+  dynatempRange: samplerSpellingSchema.optional(),
+  dynatempExponent: samplerSpellingSchema.optional(),
+  smoothingFactor: samplerSpellingSchema.optional(),
+  smoothingCurve: samplerSpellingSchema.optional(),
+  adaptiveTarget: samplerSpellingSchema.optional(),
+  adaptiveDecay: samplerSpellingSchema.optional(),
+  minKeep: samplerSpellingSchema.optional(),
+  seed: samplerSpellingSchema.optional(),
+  logitBias: samplerSpellingSchema.optional(),
+  stop: samplerSpellingSchema.optional(),
+  drySequenceBreakers: samplerSpellingSchema.optional(),
+  bannedStrings: samplerSpellingSchema.optional(),
+  banEos: samplerSpellingSchema.optional(),
+} satisfies Record<SamplerKnob, z.ZodOptional<typeof samplerSpellingSchema>>;
+
+/** One {@link SamplerSpelling} per knob a server spells its own way. */
+export const samplerSpellingsSchema = z.object(samplerSpellingsShape).strip();
+export type SamplerSpellings = z.infer<typeof samplerSpellingsSchema>;
+
 /** The samplers the Vercel V4 call options model: the openai-compat wire hands these to the SDK. */
 const V4_SAMPLER_KNOBS = ["temperature", "topP", "frequencyPenalty", "presencePenalty", "seed", "stop"] as const satisfies readonly SamplerKnob[];
 type V4SamplerKnob = (typeof V4_SAMPLER_KNOBS)[number];
@@ -471,6 +598,10 @@ export const generationCapabilitySchema = z
      *  and `top_p` 1.0), which the server then runs in place of its own default. Display only, like
      *  `samplingDefaults`, and read before it: a server's advertised default never reaches a turn on this route. */
     routeSamplingDefaults: z.partialRecord(z.enum(SAMPLING_RANGE_KNOBS), z.number()).optional(),
+    /** How this server spells each knob it spells its own way ({@link SamplerSpelling}), merged knob by knob across
+     *  tiers. Kept outside `sampling` for the same reason as `samplingDefaults`: an advertised tier that restates the
+     *  sampler set would erase a curated spelling stated there. */
+    samplerSpellings: samplerSpellingsSchema.optional(),
     /** How many stop sequences a turn may carry, where the route states a maximum (OpenAI's 4, Gemini's 5). The
      *  funnel keeps the first `maxStopSequences` the preset lists and names the rest in one
      *  `sampling_knob_dropped` with `partial`: a vendor answers a 400 for the WHOLE list past its ceiling, so the

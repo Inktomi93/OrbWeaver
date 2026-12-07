@@ -6,7 +6,7 @@ import type { OwnServerFeature } from "./features.ts";
 import { OWN_SERVER_FEATURES } from "./features.ts";
 import { routeKeySchema } from "./route-key.ts";
 
-/** One code per distinct drop site a resolver/transport actually emits; clamps are silent. Every member has a
+/** One code per distinct drop or clamp site a resolver/transport actually emits. Every member has a
  *  NAMED client home (§5.3a): the ambient capability panel, the aggregated per-turn notice, the Extras row,
  *  the connection badge, or the room. */
 export const WARNING_CODE = {
@@ -16,6 +16,9 @@ export const WARNING_CODE = {
   // Two knobs the model rejects TOGETHER (`capability.sampling.exclusive`, current Claude on the direct wire:
   // temperature + top_p); the funnel keeps the first-listed and drops the other, loudly.
   samplingKnobConflict: "sampling_knob_conflict",
+  // A sampler value past the server's hard range (`capability.sampling[knob]`) was sent at the range's end. Carries
+  // `knob` and `value`, the number that rode.
+  samplingKnobClamped: "sampling_knob_clamped",
   // The requested reasoning effort is not one the model lists, so it chose its own.
   effortDropped: "effort_dropped",
   // A thinking-budget request hit an adaptive-reasoning model, which budgets itself (an explicit budget 400s it).
@@ -182,12 +185,12 @@ const KNOB_ONLY_CODES = [WARNING_CODE.samplingKnobConflict, WARNING_CODE.carryRe
 const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
-  knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
+  knob: [WARNING_CODE.samplingKnobDropped, WARNING_CODE.samplingKnobClamped, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped, WARNING_CODE.serviceTierPricedStandard],
   field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   leaf: LEAF_CODES,
-  value: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.serviceTierPricedStandard],
+  value: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.serviceTierPricedStandard, WARNING_CODE.samplingKnobClamped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedWindow: [WARNING_CODE.contextWindowClamped],
   askedWindow: [WARNING_CODE.contextWindowClamped],
@@ -205,6 +208,7 @@ type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
 
 type DetailedCode = (typeof DETAIL_CODES)[WarningDetail][number];
 type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
+type KnobClamped = typeof WARNING_CODE.samplingKnobClamped;
 type ImageFeatureDropped = typeof WARNING_CODE.imageFeatureDropped;
 type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
@@ -212,7 +216,8 @@ type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 type ServiceTierPricedStandard = typeof WARNING_CODE.serviceTierPricedStandard;
 // The codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
-// `route`), the standard-priced tier (`value` and `route`) and the clamped window (`askedWindow` and `appliedWindow`).
+// `route`), the standard-priced tier (`value` and `route`), the clamped window (`askedWindow` and `appliedWindow`) and the
+// clamped sampler (`knob` and `value`).
 // Every other code carries one, and gets one shape per detail field; `field` is carried only by two of those, so it has
 // no single-detail shape.
 type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "field" | "askedWindow" | "appliedWindow" | "features">;
@@ -232,10 +237,14 @@ type ImageFeatureDroppedWarning = {
 }[ImageDropField];
 type DetailedWarning =
   | {
-      [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped | RequestFieldDropped>, Field>;
+      [Field in SingleDetail]: WarningShape<
+        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | ImageFeatureDropped | RequestFieldDropped>,
+        Field
+      >;
     }[SingleDetail]
   | WarningShape<ContextWindowClamped, "askedWindow" | "appliedWindow">
   | WarningShape<KnobDropped, "knob" | "partial" | "cause">
+  | WarningShape<KnobClamped, "knob" | "value">
   | ImageFeatureDroppedWarning
   | OwnServerFeaturesIgnoredWarning
   | WarningShape<UnmodelledField, "key" | "route">
@@ -268,6 +277,7 @@ const IMAGE_FEATURE_DROPPED_ARMS = {
 export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(plainCodes), message }),
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobDropped), message, knob, partial, cause }),
+  z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobClamped), message, knob: knob.unwrap(), value: z.number() }),
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
   z.strictObject({ code: z.enum(LEAF_CODES), message, leaf }),

@@ -9,15 +9,19 @@
 // axes; this client model owns only the dial's display copy.
 
 import type { EffortLevel, Range, ReasoningDisplayMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
-import type { CapabilityKnob, ControlsCarriage, Quality } from "@orb/contracts/preset";
+import { WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import type { CapabilityKnob, ControlsCarriage, Quality, SamplerServerOffer } from "@orb/contracts/preset";
 import { carriedOffer, QUALITY_LEVELS } from "@orb/contracts/preset";
 import type { SelectItems } from "@orb/ui/select/items";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
 import { SAMPLING_KNOB_CATALOG, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
+import { WHOLE_CONTEXT_LABEL } from "./sent-as-names.ts";
 
 /** One renderable sampling knob — a spec PLUS the range of the route that carries it. */
 export interface ResolvedSamplingKnob extends SamplingKnobSpec {
   readonly range: Range;
+  /** How the carrying route's server takes the knob, where the carriage says. */
+  readonly server?: SamplerServerOffer | undefined;
 }
 
 /** Does some route the connection offers carry this control? */
@@ -30,8 +34,13 @@ export function carries(controls: ControlsCarriage, knob: CapabilityKnob): boole
 export function samplingKnobsFor(controls: ControlsCarriage): readonly ResolvedSamplingKnob[] {
   return SAMPLING_KNOBS.flatMap((spec) => {
     const offer = carriedOffer(controls[spec.key], "range");
-    return offer === undefined ? [] : [{ ...spec, range: offer.range }];
+    return offer === undefined ? [] : [{ ...spec, range: offer.range, ...(offer.server === undefined ? {} : { server: offer.server }) }];
   });
+}
+
+/** The value a knob's slider shows by name, where the carrying route's server spells "the whole context". */
+export function knobSpecialOf(knob: ResolvedSamplingKnob): { readonly value: number; readonly label: string } | undefined {
+  return knob.server?.wholeContext === true ? { value: WHOLE_CONTEXT_WINDOW, label: WHOLE_CONTEXT_LABEL } : undefined;
 }
 
 /** The stages the carrying route can order, in its default order; `undefined` where no route takes an order (D295). */

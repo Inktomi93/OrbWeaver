@@ -403,6 +403,14 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
         title: knob === undefined ? "Two generation settings conflicted" : `${ADJUSTED_KNOB_NAMES[knob].label} conflicted with another setting`,
       };
     }
+    case "sampling_knob_clamped": {
+      const label = warning.knob === undefined ? "A generation setting" : ADJUSTED_KNOB_NAMES[warning.knob].label;
+      return {
+        description: "Your value is outside what this server takes, so the nearest value it takes was sent.",
+        // The figure rides the title, so a grouped notice keeps it.
+        title: warning.appliedValue === undefined ? `${label} was limited` : `${label} sent as ${String(warning.appliedValue)}`,
+      };
+    }
     case "effort_dropped":
       return {
         description: "This model doesn't offer the effort level you picked, so it reasoned at its own.",
