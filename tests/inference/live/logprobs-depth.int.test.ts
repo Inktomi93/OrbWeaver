@@ -13,7 +13,9 @@ import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts"
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
 const LIVE_TIMEOUT_MS = 90_000;
-const MAX_OUTPUT_TOKENS = 24;
+// A list of unrelated nouns, so some token is open enough to carry the full depth: a sharp model scores a plain sentence's
+// every token with a few alternatives, which says nothing about the ceiling.
+const MAX_OUTPUT_TOKENS = 48;
 
 interface LiveRoute {
   readonly providerId: string;
@@ -22,13 +24,14 @@ interface LiveRoute {
 }
 
 // Thinking is off on every case: the OpenAI reasoning ids return scores only then, and the others score either way.
+// `gpt-4o-mini` stays because it is the non-reasoning ids' depth-20 row on both routes; no current id states that row.
 const ROUTES: readonly LiveRoute[] = [
-  { providerId: "deepseek", model: "deepseek-v4-flash", api: "chat-completions" },
-  { providerId: "deepseek", model: "deepseek-v4-flash", api: "responses" },
+  { providerId: "deepseek", model: "deepseek-flash", api: "chat-completions" },
+  { providerId: "deepseek", model: "deepseek-flash", api: "responses" },
   { providerId: "openai", model: "gpt-4o-mini", api: "chat-completions" },
   { providerId: "openai", model: "gpt-4o-mini", api: "responses" },
-  { providerId: "openai", model: "gpt-5.4-nano", api: "chat-completions" },
-  { providerId: "openai", model: "gpt-5.4-nano", api: "responses" },
+  { providerId: "openai", model: "gpt-6-luna", api: "chat-completions" },
+  { providerId: "openai", model: "gpt-6-luna", api: "responses" },
 ];
 
 for (const route of ROUTES) {
@@ -57,8 +60,8 @@ for (const route of ROUTES) {
         connection,
         signal: new AbortController().signal,
         params: { logprobs: stated ?? 0, effort: "none", maxOutputTokens: MAX_OUTPUT_TOKENS },
-        systemPrompt: { static: "Answer in one sentence.", dynamic: "" },
-        history: [{ role: "user", content: [{ type: "text", text: "Describe the sea." }] }],
+        systemPrompt: { static: "Answer with the list only.", dynamic: "" },
+        history: [{ role: "user", content: [{ type: "text", text: "List ten random unrelated English nouns, comma separated." }] }],
       });
       expect(turn.logprobs?.length, "the reply carried no scored tokens").toBeGreaterThan(0);
       // A token can carry fewer alternatives than asked (the vendor drops duplicates, and a near-certain token has few), so

@@ -3,7 +3,7 @@
 // accepted, and the prompt-cache key (typed `promptCacheKey`) and the row's service tier reach the wire as
 // `prompt_cache_key` and `service_tier`. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked
 // for when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
-// product failure. It spends a few tokens on the cheapest listed chat model.
+// product failure. It spends a few tokens on the cheapest current chat model, with thinking off so they end in text.
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -16,8 +16,8 @@ const PROVIDER = providerIdSchema.parse("openai");
 const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("OpenAI", KEY_NAMES);
-// The cheapest chat model the live list carries, in preference order: a non-reasoning nano first, so a few tokens end in text.
-const MODELS = ["gpt-4o-mini", "gpt-5-nano"] as const;
+// The cheapest current chat model the live list carries, in preference order (docs/law/model-matrix-openai.md, Model inventory).
+const MODELS = ["gpt-6-luna", "gpt-5.6-luna"] as const;
 const MAX_TOKENS = 16;
 const SERVICE_TIER = "default";
 const LIVE_TIMEOUT_MS = 60_000;
@@ -58,7 +58,7 @@ test("the OpenAI row's chat body is accepted and carries the cache key and the s
       connection,
       chatId,
       signal: new AbortController().signal,
-      params: { maxOutputTokens: MAX_TOKENS },
+      params: { maxOutputTokens: MAX_TOKENS, effort: "none" },
       systemPrompt: { static: "Answer in two words.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Say hi." }] }],
     });

@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 /** The model the scripted child names in its init frame and the room's connection carries. */
-export const SDK_ROOM_MODEL = "claude-opus-5";
+export const SDK_ROOM_MODEL = "claude-opus-5-5";
 export const SDK_ROOM_REPLY = "Hi there";
 export const SDK_ROOM_MARKER = "MANAGED MARKER";
 /** The stored credential secret the room's connection carries, so a case can plant it in what the SDK returns. */

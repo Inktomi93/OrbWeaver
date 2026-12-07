@@ -20,7 +20,7 @@ test("a live reasoned turn folds the vendor's raw reasoning dialect into reasoni
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "deepseek",
-    model: "deepseek-v4-pro",
+    model: "deepseek-flash",
     api: "responses",
     key: KEY,
   });
@@ -52,7 +52,7 @@ test("a live forced-tool round rides `effort: none` and returns the vendor's cal
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "deepseek",
-    model: "deepseek-v4-pro",
+    model: "deepseek-flash",
     api: "responses",
     key: KEY,
   });
