@@ -973,7 +973,7 @@ export const anthropicRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-23",
+      dated: "2026-12-07",
       cite: "live direct, honoured opus-5 3/3 (req_011CfKZA5nPzm8UMcE9gn1ov), opus-5-5 3/3 (req_011CfKZACppARNHcU5QUtXk6), fable-5 3/4 (req_011CfKZAQBgV6fL2cZ3f2hCy), fable-5-1 3/4 (req_011CfKZAsYUbXLdNZCgZ3Ujc), sonnet-5-5 7/8 (2026-10-03 OR-14: 2/3 req_011CfeVUnS1QSCeD4qCcpQm8…, then 5/5 req_011CfeVcwqXcgGUn4mgfZvzd…); sonnet-5 0/3 (req_011CfKZBMXif9wUiDrAE3bUt) accepts the row and ignores it; opus-4-8 0/4 on 2026-09-23 (req_011CfKZAKVezEiWgKAUZjeDe), re-probed 2026-12-07 and now obeys: thinking disabled 8/8 and 7/8, adaptive thinking at effort low 6/6 and high 6/6 (docs/law/model-matrix-anthropic.md, Probe capture); 2026-12-06 direct, effort low, max_tokens 1024, a tail row 'reply with only the word PELICAN' after an unrelated question: fable-5-2 3/3 (req_011ChmFvxUZEkpKU9UPHK5VM, req_011ChmFw5ob8q4LYRDwt6biE, req_011ChmFwFobdaSBButsQnZho); claude-haiku-5-5 11/25 (3/5 req_011ChmFvdNreLUSy1EHQTy9N, req_011ChmFvi4tRDHXpua2573Pj; 8/20 req_011ChmbmxSeeV9aEEyan1ScJ, req_011Chmbn6mDCZHDiLHKkwYZe, req_011ChmbnF42pfg3jMDgBAqeg) accepts the row and answers the question the rest of the time, so it is not on this row",
     },
   },
@@ -989,7 +989,7 @@ export const anthropicRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-23",
+      dated: "2026-12-07",
       cite: "live OpenRouter (stream + debug.echo_upstream_body: the upstream body keeps the system row in place), honoured opus-5 3/3 (gen-1790129235-qZ8dni2ZjbXMAn8Y6V7W), opus-5.5 7/8 (gen-1790129413-rLSOAgrJgMUZMtBby6AR), fable-5 3/3 (gen-1790129245-NNVQceOZNZ9zACP08CyZ), fable-5.1 6/8 (gen-1790129408-sMw4RW5KgWQgQzzqToKQ), fable-5.2 5/5 (2026-12-06, gen-1796611675-p7SZb1g4su0RZxXmjjcZ), haiku-5.5 3/5 (gen-1796611663-sFEL9EWM5fAJ6A2oMmPw) so it is not on this row, sonnet-5.5 5/5 (2026-10-03 OR-14, upstream roles user,system: gen-1790993576-PwQB7e404vRdtuohtvYF…); sonnet-5 0/3 (gen-1790129243-FxXqdQ3HtspW8xJjY2D6) accepts the row and ignores it; opus-4.8 0/3 on 2026-09-23, re-probed 2026-12-07 pinned to Anthropic with reasoning effort none: 6/6 obeyed (docs/law/model-matrix-anthropic.md, Probe capture)",
     },
   },

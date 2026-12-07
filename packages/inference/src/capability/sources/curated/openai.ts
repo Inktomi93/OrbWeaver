@@ -515,7 +515,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route; gpt-6.1-terra measured 2026-12-06 (docs/law/openai-api-surface.md probe record): a Chat tool turn at effort low answers 400 param reasoning_effort, at none it calls the tool, and on Responses it calls the tool at low; GPT-5.4, 5.4-mini, 5.4-nano, 5.5 and 5.6 measured 2026-12-06 (docs/law/model-matrix-openai-2.md probes chat-tools-low-gpt-5.4-nano, -gpt-5.4-mini, -gpt-5.5, -gpt-5.6-luna and chat-tools-default-gpt-5.6-luna answer 400 param reasoning_effort; resp-tools-low-gpt-5.4-nano calls the tool)",
+      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route; gpt-6.1-terra measured 2026-12-06 (docs/law/openai-api-surface-replies.md probe record): a Chat tool turn at effort low answers 400 param reasoning_effort, at none it calls the tool, and on Responses it calls the tool at low; GPT-5.4, 5.4-mini, 5.4-nano, 5.5 and 5.6 measured 2026-12-06 (docs/law/model-matrix-openai-2.md probes chat-tools-low-gpt-5.4-nano, -gpt-5.4-mini, -gpt-5.5, -gpt-5.6-luna and chat-tools-default-gpt-5.6-luna answer 400 param reasoning_effort; resp-tools-low-gpt-5.4-nano calls the tool)",
     },
   },
   {

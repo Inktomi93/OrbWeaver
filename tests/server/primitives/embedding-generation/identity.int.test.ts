@@ -8,7 +8,7 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
-import type { Capability, EndpointFeatures } from "@orb/contracts/inference";
+import type { Capability, EmbeddingImageItem, EndpointFeatures } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
   declaredCapabilitySchema,
@@ -28,6 +28,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import type { StoredGeneration } from "#server/primitives/embedding-generation/index.ts";
 import { connectionFingerprint, generationIdOf, storedGenerationServes, vectorSpaceFingerprint } from "#server/primitives/embedding-generation/index.ts";
 
 type EmbeddingCapability = Extract<Capability, { readonly kind: "embedding" }>["embedding"];
@@ -74,6 +75,14 @@ test("the request limits a cold catalogue changes do not move the generation id"
   // changes a vector.
   const estimated = idOfCapability(capabilityOf({ ...EMBEDDING_FLOOR, dims: STATED.dims, maxBatchInputs: 64, input: ["text"], output: ["vector"] }));
   expect(estimated).toBe(stated);
+});
+
+test("a leaf this build does not declare leaves the generation id where it was", () => {
+  // A capability read from a row another build wrote can carry a leaf this build has no role for.
+  const fromNewerBuild = { ...STATED, futureLeaf: true };
+  expect(idOfCapability(capabilityOf(fromNewerBuild))).toBe(idOfCapability(capabilityOf()));
+  // The control: a declared space leaf in the same position moves it.
+  expect(idOfCapability(capabilityOf({ dtype: "q8" }))).not.toBe(idOfCapability(capabilityOf()));
 });
 
 test("a fact that changes the vector space moves the generation id", () => {
@@ -492,6 +501,54 @@ test("a feature that defines no vector space, or a price, leaves the identity wh
   expect(ids(itemsRoute, "embed")).toEqual(ids(vllmRoute, "embed"));
   // The control: the image space reads the route, so another image request body names another space.
   expect(ids(itemsRoute, "imageEmbed")).not.toContain(ids(vllmRoute, "imageEmbed")[0]);
+});
+
+function imageLibraryOf(imageItem: EmbeddingImageItem): typeof CONNECTION & { readonly capability: Capability } {
+  return { ...CONNECTION, capability: capabilityOf({ input: ["text", "image"], imageItem }) };
+}
+
+function identitiesOf(imageItem: EmbeddingImageItem, via: EmbeddingTask): Record<"connection" | "vectorSpace" | "generation", string> {
+  const connection = imageLibraryOf(imageItem);
+  return {
+    connection: connectionFingerprint(connection, via),
+    vectorSpace: vectorSpaceFingerprint(connection, via),
+    generation: generationIdOf({ ownerId: "owner_fixture", task: via, via, connection, space: CONNECTION.model }),
+  };
+}
+
+test("the image item form moves an image library's identity, and a text library stays put", () => {
+  // A text embed never sends an image item, so the form leaves its identity where it was.
+  expect(identitiesOf("part-array", "embed")).toEqual(identitiesOf("content-object", "embed"));
+  // The control: the image request body is the form, so each identity the image task holds moves with it.
+  const contentObject = identitiesOf("content-object", "imageEmbed");
+  const partArray = identitiesOf("part-array", "imageEmbed");
+  expect(partArray.connection).not.toBe(contentObject.connection);
+  expect(partArray.vectorSpace).not.toBe(contentObject.vectorSpace);
+  expect(partArray.generation).not.toBe(contentObject.generation);
+});
+
+// The vector-space fingerprint the identity minted for `imageLibraryOf("content-object")`'s image task before the form joined
+// it, read off that code's own `vectorSpaceFingerprint`. The generation it names is stored under it, so the literal is the
+// contract.
+const IMAGE_LIBRARY_STORED_BEFORE_FORM = "fe824bb31c53928592a1ab9e2d90fb86a58fa238aa535417b7604fde7742e2ef";
+
+test("an image library stored before the form joined its identity is served under either form until it is adopted, and the form pins it after", () => {
+  const space = CONNECTION.model;
+  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem): "current" | "legacy" | null =>
+    storedGenerationServes(generation, { connection: imageLibraryOf(imageItem), via: generation.via, space });
+  const stored: StoredGeneration = { connectionId: CONNECTION.connectionId, via: "imageEmbed", space, fingerprint: IMAGE_LIBRARY_STORED_BEFORE_FORM };
+  expect(served(stored, "content-object")).toBe("legacy");
+  expect(served(stored, "part-array")).toBe("legacy");
+
+  // The caller rewrites a legacy library to the fingerprint of the form it was read under; after that, the other form moves it.
+  const adopted = { ...stored, fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object"), "imageEmbed") };
+  expect(served(adopted, "content-object")).toBe("current");
+  expect(served(adopted, "part-array")).toBeNull();
+
+  // A text library holds no form: its stored fingerprint serves under both.
+  const text = { ...stored, via: "embed", fingerprint: vectorSpaceFingerprint(imageLibraryOf("content-object"), "embed") } as const;
+  expect(served(text, "content-object")).toBe("current");
+  expect(served(text, "part-array")).toBe("current");
 });
 
 // A NanoGPT text generation stored before the narrowing, as the code at c5033fc40b wrote it for this declaration: the row as it

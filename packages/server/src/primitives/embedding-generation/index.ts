@@ -7,6 +7,8 @@
 // - Of the resolved features, only the keys of `SPACE_FEATURES` join the identity, and each only for the task (`via`) whose
 //   requests it shapes. Every other feature says how a request is sent, priced or diagnosed, and changing it moves no
 //   vector; a row that gains one must not re-index a library. Price never joins it.
+// - Of the capability leaves, each joins only the tasks its role in `EMBED_LEAF_DEFINES_SPACE` names: the image item form
+//   shapes an image request body, so switching it moves an image library and leaves a text library where it was.
 // - A generation stored before the identity narrowed was hashed over the whole features object, and one stored by the release
 //   before that over the whole capability too. It stays its owner's generation: {@link storedGenerationServes} accepts its
 //   old fingerprint for the same connection when every space-defining input still matches, and the caller rewrites the
@@ -57,15 +59,17 @@ function spaceFeaturesOf(features: Readonly<Record<string, unknown>>, via: Embed
   return Object.fromEntries(Object.entries(features).filter(([key]) => keys.has(key)));
 }
 
-// The facts that define a vector space are the embedding leaves `EMBED_LEAF_DEFINES_SPACE` marks; this file only hashes them.
-function spaceFactsOf(capability: Capability): unknown {
+// The facts that define a vector space are the embedding leaves `EMBED_LEAF_DEFINES_SPACE` marks for `via`; this file only
+// hashes them. Without `via`, only the leaves every task's space reads: the facts the identity held before the image item
+// form joined the image task's.
+function spaceFactsOf(capability: Capability, via?: EmbeddingTask): unknown {
   if (capability.kind !== "embedding") {
     return capability;
   }
-  return { kind: "embedding", embedding: embedSpaceFactsOf(capability.embedding) };
+  return { kind: "embedding", embedding: embedSpaceFactsOf(capability.embedding, via) };
 }
 
-function connectionFingerprintOver(connection: EmbeddingConnectionIdentity, features: unknown): string {
+function connectionFingerprintOver(connection: EmbeddingConnectionIdentity, features: unknown, via: EmbeddingTask): string {
   return sha256Hex(
     stableStringify({
       connectionId: connection.connectionId,
@@ -74,7 +78,7 @@ function connectionFingerprintOver(connection: EmbeddingConnectionIdentity, feat
       api: connection.api,
       wire: connection.wire,
       baseUrl: connection.baseUrl,
-      capability: spaceFactsOf(connection.capability),
+      capability: spaceFactsOf(connection.capability, via),
       features,
       extras: connection.extras,
       transport: connection.transport,
@@ -82,11 +86,7 @@ function connectionFingerprintOver(connection: EmbeddingConnectionIdentity, feat
   );
 }
 
-function vectorSpaceFingerprintOver(
-  connection: EmbeddingConnectionIdentity,
-  features: unknown,
-  capability: unknown = spaceFactsOf(connection.capability),
-): string {
+function vectorSpaceFingerprintOver(connection: EmbeddingConnectionIdentity, features: unknown, capability: unknown): string {
   return sha256Hex(
     stableStringify({
       providerId: connection.providerId,
@@ -104,13 +104,13 @@ function vectorSpaceFingerprintOver(
 
 /** The connection's identity for generations of `via`, connection row included. */
 export function connectionFingerprint(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): string {
-  return connectionFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
+  return connectionFingerprintOver(connection, spaceFeaturesOf(connection.features, via), via);
 }
 
 /** Compatibility identity for vector comparison. Distinct user connection rows may serve the same
  * provider/endpoint configuration, so connectionId is deliberately excluded. */
 export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): string {
-  return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via));
+  return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via), spaceFactsOf(connection.capability, via));
 }
 
 const IMAGE_ROUTE = "imageEmbedApi";
@@ -187,7 +187,14 @@ function legacyFeatureSets(
   return [...withRoutes.map((set) => ({ ...set, [PRICING]: connection.features[PRICING] })), ...withRoutes];
 }
 
+// The identity before the image item form joined the image task's space held no form, so a library it stored serves under
+// whichever form the connection states now, and the caller rewrites it to the fingerprint of that form.
 function legacyFingerprints(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly string[] {
+  const beforeImageItem = vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via), spaceFactsOf(connection.capability));
+  return [beforeImageItem, ...legacySchemeFingerprints(connection, via)];
+}
+
+function legacySchemeFingerprints(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): readonly string[] {
   return LEGACY_SCHEMES.flatMap((scheme) => {
     const table = scheme.features[String(connection.providerId)];
     if (table === undefined) {
