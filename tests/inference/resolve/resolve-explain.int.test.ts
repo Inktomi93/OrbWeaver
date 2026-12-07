@@ -442,12 +442,14 @@ test("a wrong system-row placement is explained by the curated row that folds it
   await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
   const principal = await root.principalFor(root.ownerId);
   // The endpoint route keeps the guessed turn cells as guesses (a hosted route states them), so they stay attributable.
+  // A namespaced Gemini id, as a user's own proxy lists it, reads the family row that folds a system row on every route;
+  // Google's own OpenAI-compatible layer, which lifts a later system row into the instruction, names the bare id.
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
-    model: "gemini-2.5-flash",
+    model: "google/gemini-2.5-flash",
   });
   const explanation = await root.services.connection.explain({
     principal,
