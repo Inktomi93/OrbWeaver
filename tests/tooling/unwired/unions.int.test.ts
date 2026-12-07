@@ -486,6 +486,65 @@ test("the unions scan lists a tuple a Pick, Omit or keyof filter names as a key 
   expect(report.keyLists).toEqual(["packages/a/src/props.ts:JSON_FIELDS", "packages/a/src/props.ts:LOOK", "packages/a/src/props.ts:PICKED"]);
 });
 
+// A tuple only a product mapped type's key set names lists property keys: written inline, through an alias, or through an
+// alias of an alias. Each is listed and none of its members is judged. A mapped key that is also a value vocabulary
+// (`MODES`, a parameter's type too), a `Record` key (`DELTAS`: a table keyed by a vocabulary still owes each key a
+// builder) and a whole `typeof` use (`WHOLE`) keep their unbuilt members.
+const KEY_ONLY_TREE = {
+  "packages/a/src/features.ts": [
+    'const FEATURES = ["prefill", "effort"] as const;',
+    "type Feature = (typeof FEATURES)[number];",
+    "export type Defaults = { readonly [K in Feature]-?: string };",
+    'export const DEFAULTS: Defaults = { prefill: "none", effort: "low" };',
+    'const LIMITS = ["window", "output"] as const;',
+    "type LimitKey = (typeof LIMITS)[number];",
+    "type LimitName = LimitKey;",
+    "export type Limits = { readonly [K in LimitName]: number } & { readonly [K in (typeof LIMITS)[number]]?: string };",
+    'const MODES = ["fast", "slow"] as const;',
+    "type Mode = (typeof MODES)[number];",
+    "export type Speeds = { readonly [K in Mode]: number };",
+    "export const speedOf = (speeds: Speeds, mode: Mode): number => speeds[mode];",
+    'const DELTAS = ["role", "content"] as const;',
+    "type DeltaKey = (typeof DELTAS)[number];",
+    "export type Handling = Readonly<Record<DeltaKey, string>>;",
+    'export const HANDLING: Handling = { role: "forwarded", content: "read" };',
+    'const WHOLE = ["first", "second"] as const;',
+    "export type Whole = typeof WHOLE;",
+    // A mapped type that hands its keys on as values keeps its tuple a vocabulary: `keyof` its alias, its key parameter
+    // in its value slot, and `keyof` the mapped type inline.
+    'const ASKED = ["near", "far"] as const;',
+    "type Asked = (typeof ASKED)[number];",
+    "export type Reach = { readonly [K in Asked]: number };",
+    "export const reachOf = (reach: Reach, key: keyof Reach): number => reach[key];",
+    'const EVENTS = ["open", "close"] as const;',
+    "type EventName = (typeof EVENTS)[number];",
+    "export type Handlers = { readonly [K in EventName]: (name: K) => string };",
+    'const SIDES = ["left", "right"] as const;',
+    "export type Side = keyof { readonly [K in (typeof SIDES)[number]]: true };",
+  ].join("\n"),
+};
+
+test("the unions scan lists a tuple only a product mapped type's key set names as a key list", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const report = await scanUnions(plantedTree, KEY_ONLY_TREE);
+  expect(report.keyLists).toEqual(["packages/a/src/features.ts:FEATURES", "packages/a/src/features.ts:LIMITS"]);
+  expect(report.unwired.map(({ kind, home, member }) => `${kind} ${home}.${member}`).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    "unbuilt ASKED.far",
+    "unbuilt ASKED.near",
+    "unbuilt DELTAS.content",
+    "unbuilt DELTAS.role",
+    "unbuilt EVENTS.close",
+    "unbuilt EVENTS.open",
+    "unbuilt MODES.fast",
+    "unbuilt MODES.slow",
+    "unbuilt SIDES.left",
+    "unbuilt SIDES.right",
+    "unbuilt WHOLE.first",
+    "unbuilt WHOLE.second",
+  ]);
+});
+
 // A type guard that narrows a raw string into the tuple lets outside input produce any member, so its members sort as
 // parsed. A guard over an in-tree union narrows nothing from outside: `SHAPES` stays unbuilt.
 const GUARD_TREE = {

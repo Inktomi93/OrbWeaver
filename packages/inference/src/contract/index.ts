@@ -42,7 +42,7 @@ export {
   AGENT_PROMPT_TAIL_JOINER,
   finishReasonOfV4,
   GenerationObservationPersistenceError,
-  historyCarriesMedia,
+  historyCarriesImage,
   historyRowText,
   mediaKindOf,
   mediaKindOfType,

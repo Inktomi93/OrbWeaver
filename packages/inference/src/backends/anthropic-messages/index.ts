@@ -24,7 +24,8 @@ import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 
-/** Side-generation items in flight when the row states no `features.concurrency.summarize`. */
+// Never applied: the folded features always carry the wire default's summarize cap (`WIRE_DEFAULT_FEATURES`), so a
+// row that states none runs at that cap. The fallback only satisfies the optional type.
 const DEFAULT_CONCURRENCY = 4;
 const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 

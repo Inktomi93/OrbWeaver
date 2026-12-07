@@ -101,6 +101,43 @@ test("an image block the SDK files under `other` still reaches the turn record a
   expect(refusal.explanation).toBe("Image blocked.");
 });
 
+// Whether each finish reason Google documents refuses the turn. A reason the backend's table does not know keeps what
+// the SDK made of it: `FUTURE_REASON` normalises to `other`, which is no refusal.
+const REFUSES = {
+  ["FINISH_REASON_UNSPECIFIED"]: false,
+  ["BLOCK_REASON_UNSPECIFIED"]: false,
+  ["STOP"]: false,
+  ["MAX_TOKENS"]: false,
+  ["CONTINUATION"]: false,
+  ["SAFETY"]: true,
+  ["RECITATION"]: true,
+  ["LANGUAGE"]: true,
+  ["OTHER"]: false,
+  ["BLOCKLIST"]: true,
+  ["PROHIBITED_CONTENT"]: true,
+  ["SPII"]: true,
+  ["MALFORMED_FUNCTION_CALL"]: false,
+  ["IMAGE_SAFETY"]: true,
+  ["IMAGE_PROHIBITED_CONTENT"]: true,
+  ["IMAGE_OTHER"]: false,
+  ["NO_IMAGE"]: false,
+  ["IMAGE_RECITATION"]: true,
+  ["UNEXPECTED_TOOL_CALL"]: false,
+  ["TOO_MANY_TOOL_CALLS"]: false,
+  ["MISSING_THOUGHT_SIGNATURE"]: false,
+  ["MALFORMED_RESPONSE"]: false,
+  ["ESCALATION"]: true,
+  ["PUP_LIMITED_DISABLED"]: true,
+  ["FUTURE_REASON"]: false,
+} as const;
+const NO_BLOCK_WORDS = "the provider gave no block words (promptFeedback, safetyRatings, finishReason, finishMessage inspected)";
+
+test.for(Object.entries(REFUSES))("a candidate finishing %s with no words refuses the turn: %s", async ([reason, refuses]) => {
+  const { turn } = await googleChatTurn([{ candidates: [{ finishReason: reason }] }]);
+  const refusals = turn?.events.filter((event): event is RefusalEvent => event.kind === "refusal") ?? [];
+  expect(refusals.map(({ category, explanation }) => ({ category, explanation }))).toEqual(refuses ? [{ category: reason, explanation: NO_BLOCK_WORDS }] : []);
+});
+
 // Positive control for the case above: a finish reason the table calls "not a block" stays an unrefused turn, so the
 // refusal there comes from the block verdict and not from every unusual finish.
 test("a finish reason that is not a block carries no refusal event", async () => {

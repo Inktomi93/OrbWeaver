@@ -65,8 +65,9 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
   return { text, images };
 }
 
-function notJson(kind: "invalid" | "server", message: string, cause: unknown): ProviderError {
-  return new ProviderError({ kind, retryable: kind === "server", message, cause });
+// Bytes that do not parse cannot heal on a retry: the destination would send the same bytes again.
+function notJson(message: string, cause: unknown): ProviderError {
+  return new ProviderError({ kind: "invalid", retryable: false, message, cause });
 }
 
 function parsedArguments(raw: unknown): unknown {
@@ -76,7 +77,7 @@ function parsedArguments(raw: unknown): unknown {
   try {
     return JSON.parse(raw);
   } catch (cause) {
-    throw notJson("invalid", "a replayed tool call carries arguments that are not JSON", cause);
+    throw notJson("a replayed tool call carries arguments that are not JSON", cause);
   }
 }
 
@@ -388,11 +389,9 @@ function parseLine(text: string, label: string): Json {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    // A destination that answered cannot heal by being asked again: the retry would receive the same bytes. The kind
-    // is `invalid`, not `server`, and the retry flag follows the kind — that is the taxonomy's own rule, and it is
-    // what keeps a malformed body from spending the turn three times. A TRUNCATED body is the transient case, and it
-    // is refused retryable elsewhere (`Ollama answered with no body`).
-    throw notJson("invalid", `${label}: Ollama sent a line that is not JSON`, cause);
+    // Not retryable, so a malformed body never spends the turn three times. A TRUNCATED body is the transient case, and
+    // it is refused retryable elsewhere (`Ollama answered with no body`).
+    throw notJson(`${label}: Ollama sent a line that is not JSON`, cause);
   }
   const result = ollamaChatResponseSchema.safeParse(parsed);
   if (!result.success) {

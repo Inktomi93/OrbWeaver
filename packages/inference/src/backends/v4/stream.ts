@@ -239,6 +239,7 @@ function reasoningBlock(acc: Accumulator, id: string): ReasoningAcc {
 function applyReasoningPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   if (part.type === "reasoning-start" || part.type === "reasoning-end") {
     applyReasoningMeta(reasoningBlock(acc, part.id), part.providerMetadata);
+    callbacks.onReasoningMetadata?.(part.providerMetadata);
     return;
   }
   if (part.type !== "reasoning-delta") {
@@ -247,6 +248,7 @@ function applyReasoningPart(acc: Accumulator, part: LanguageModelV4StreamPart, c
   const block = reasoningBlock(acc, part.id);
   block.text += part.delta;
   applyReasoningMeta(block, part.providerMetadata);
+  callbacks.onReasoningMetadata?.(part.providerMetadata);
   acc.reasoning += part.delta;
   if (part.delta !== "") {
     callbacks.onReasoning?.(part.delta);

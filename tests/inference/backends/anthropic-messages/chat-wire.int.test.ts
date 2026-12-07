@@ -11,7 +11,7 @@ import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
-import { ProviderError, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
+import { mediaPart, ProviderError, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -33,6 +33,7 @@ import {
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
+import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
@@ -46,6 +47,7 @@ const WEATHER: ChatTool = {
 };
 const STATED_CEILING = 8192;
 const PRESET_CAP = 2000;
+const RECEIPT_SCAN_LIMIT = 1000;
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] };
 
 function textReply(model: string, text = "ok", transformations?: readonly Record<string, string>[]): AnthropicStreamEvent[] {
@@ -100,6 +102,8 @@ interface Driven {
   readonly sent: RecordedRequest;
   readonly errorLog: readonly Record<string, unknown>[];
   readonly ownerId: UserId;
+  /** The root ring's log lines at turn end; the `provider.*` receipts ride them. */
+  readonly receipts: readonly string[];
 }
 
 /** One chat turn on the direct Anthropic wire against a scripted SSE endpoint, on the model's curated capability. */
@@ -109,7 +113,7 @@ async function drive(options: Drive): Promise<Driven> {
     recorded.push(await recordRequest(input, init));
     return anthropicSse(options.reply(options.model), options.headers);
   };
-  await using root = await createRuntimeRoot({ providerFetch });
+  await using root = await createRuntimeRoot({ providerFetch, logLevel: "info" });
   using errors = vi.spyOn(root.logger, "error");
   if (options.server !== undefined) {
     await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: options.server });
@@ -147,6 +151,7 @@ async function drive(options: Drive): Promise<Driven> {
     sent,
     errorLog: errors.mock.calls.flatMap(([first]) => (typeof first === "object" && first !== null ? [Object.fromEntries(Object.entries(first))] : [])),
     ownerId: root.ownerId,
+    receipts: root.observability.logLines(RECEIPT_SCAN_LIMIT),
   };
 }
 
@@ -394,7 +399,9 @@ test("a connection's fast-mode extra rides only to a model that runs fast mode, 
     ...messageEnd({ stopReason: "end_turn" }),
   ];
   const ignored = (turn: ChatResult): readonly (string | undefined)[] =>
-    turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
+    turn.events.flatMap((event) =>
+      event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored && event.key !== undefined ? [event.key] : [],
+    );
   // Haiku 5.5 answers `speed` with a 400, so the key never reaches its wire.
   const haiku = await drive({ model: "claude-haiku-5-5", reply: textReply, extras: { speed: "fast" } });
   expect(haiku.sent.body).not.toHaveProperty("speed");
@@ -445,7 +452,9 @@ test("the user's own body rides this wire verbatim: fallbacks and a context edit
     extras: { fallbacks, ["context_management"]: contextManagement, inferenceGeo: "us", stream: false },
   });
 
-  const refused = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
+  const refused = turn.events.flatMap((event) =>
+    event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored && event.key !== undefined ? [event.key] : [],
+  );
   expect(refused).toEqual(["stream"]);
   expect(sent.body["fallbacks"]).toEqual(fallbacks);
   expect(sent.body["context_management"]).toEqual(contextManagement);
@@ -865,6 +874,28 @@ test("a server-side fallback bills both iterations: their tokens sum, and each i
   expect(turn.usage.costDetails).not.toHaveProperty("pricing");
 });
 
+test("a turn whose every iteration ran on the asked model states that one route price beside its total", async () => {
+  const sameModel = (model: string): AnthropicStreamEvent[] => [
+    messageStart(model),
+    ...textBlock(0, "ok"),
+    ...messageEnd({
+      stopReason: "end_turn",
+      iterations: [
+        { type: "message", model, ["input_tokens"]: 1000, ["output_tokens"]: 10 },
+        { type: "message", model, ["input_tokens"]: 500, ["output_tokens"]: 20 },
+      ],
+    }),
+  ];
+  const { turn } = await drive({ model: ASKED, reply: sameModel });
+  // Opus 5.5 at $4 in and $20 out per MTok, on both iterations.
+  expect(turn.usage.costUsd).toBeCloseTo((1500 * 4 + 30 * 20) / 1_000_000, 12);
+  expect(turn.usage.costDetails).toMatchObject({
+    promptUsd: expect.closeTo((1500 * 4) / 1_000_000, 12),
+    completionUsd: expect.closeTo((30 * 20) / 1_000_000, 12),
+    pricing: { inputPerMTok: 4, outputPerMTok: 20 },
+  });
+});
+
 test("a fallback turn's cache reads and writes count on every iteration and are part of its prompt", async () => {
   const cached = (model: string): AnthropicStreamEvent[] => [
     messageStart(model),
@@ -968,4 +999,109 @@ test("a web search the provider ran stays out of the calls we run, and the next 
     expect.objectContaining({ type: "text", text: "18C and clear." }),
   ]);
   expect(second.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped)).toEqual([]);
+});
+
+/** The turn's `provider.cache` receipt, its fields parsed off the JSON line. */
+function cacheReceipt(lines: readonly string[]): Record<string, unknown> | undefined {
+  const line = lines.findLast((entry) => entry.includes(`"event":"${PROVIDER_CACHE_EVENT}"`));
+  return line === undefined ? undefined : z.record(z.string(), z.unknown()).parse(JSON.parse(line));
+}
+
+/** The warnings a turn carried under one code, as their messages. */
+function warningsOf(turn: ChatResult, code: string): readonly string[] {
+  return turn.events.flatMap((event) => (event.kind === "warning" && event.code === code ? [event.message] : []));
+}
+
+test("request-wide automatic caching sends one top-level cache control in place of the system and history marks", async () => {
+  const automatic = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    promptCache: { ...SHIPPED_PROMPT_CACHE, cacheSystem: false, requestAutomatic: true },
+  });
+  expect(automatic.sent.body["cache_control"]).toEqual({ type: "ephemeral", ttl: "5m" });
+  expect(JSON.stringify(automatic.sent.body["system"])).not.toContain("cache_control");
+  expect(cacheReceipt(automatic.receipts)?.["breakpointsPlaced"], "the receipt counts the request-wide control").toBe(1);
+  // The control: the shipped settings mark the system block and send no top-level control.
+  const marked = await drive({ model: "claude-opus-5", reply: textReply });
+  expect(marked.sent.body).not.toHaveProperty("cache_control");
+  expect(marked.sent.body["system"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
+});
+
+test("a turn-scoped system cue on a model with no clear-at is sent without clear_at and warned as demoted", async () => {
+  const { sent, turn } = await drive({
+    model: "claude-haiku-4-5",
+    reply: textReply,
+    history: [
+      { role: "user", content: [{ type: "text", text: "Where to?" }] },
+      { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
+    ],
+  });
+  expect(JSON.stringify(sent.body["messages"])).not.toContain("clear_at");
+  expect(warningsOf(turn, WARNING_CODE.dynamicContextDemoted)).toHaveLength(1);
+});
+
+test("a verbosity the row states is dropped with a warning naming the wire, and a row stating none raises none", async () => {
+  const stated = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    capability: generationCapability({ verbosity: ["low", "high"] }),
+    params: { verbosity: "low" },
+  });
+  expect(warningsOf(stated.turn, WARNING_CODE.verbosityDropped)).toHaveLength(1);
+  expect(JSON.stringify(stated.sent.body)).not.toContain("verbosity");
+  const unstated = await drive({ model: "claude-opus-5", reply: textReply, capability: generationCapability(), params: {} });
+  expect(warningsOf(unstated.turn, WARNING_CODE.verbosityDropped)).toEqual([]);
+});
+
+test("a prior reply's picture is not re-sent inside the assistant turn, and the drop is warned", async () => {
+  const { sent, turn } = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    capability: generationCapability({ input: ["text", "image"] }),
+    history: [
+      { role: "user", content: [{ type: "text", text: "Draw the orb." }] },
+      { role: "assistant", content: [{ type: "text", text: "Here it is." }, mediaPart({ kind: "image", url: "data:image/png;base64,aGk=" })] },
+      { role: "user", content: [{ type: "text", text: "Make it bluer." }] },
+    ],
+  });
+  expect(assistantContent(sent)).toEqual([{ type: "text", text: "Here it is." }]);
+  expect(warningsOf(turn, WARNING_CODE.imageEditDropped)).toHaveLength(1);
+});
+
+test("a task budget extra rides output_config under its beta, and a malformed or unsupported extra drops by name", async () => {
+  const { sent, turn } = await drive({
+    model: "claude-haiku-4-5",
+    reply: textReply,
+    extras: { taskBudget: { type: "tokens", total: 20_000 }, inferenceGeo: "mars", speed: "fast" },
+  });
+  expect(sent.body["output_config"]).toMatchObject({ ["task_budget"]: { type: "tokens", total: 20_000 } });
+  expect(sent.headers["anthropic-beta"]).toContain("task-budgets-2026-03-13");
+  expect(sent.body).not.toHaveProperty("inference_geo");
+  expect(sent.body).not.toHaveProperty("speed");
+  const ignored = turn.events.flatMap((event) =>
+    event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored && event.key !== undefined ? [event.key] : [],
+  );
+  expect(ignored.toSorted((left, right) => left.localeCompare(right))).toEqual(["inferenceGeo", "speed"]);
+});
+
+test("a chat request naming another api is refused by the Messages backend before any request leaves", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      recorded.push(await recordRequest(input, init));
+      return anthropicSse(textReply("claude-opus-5"));
+    },
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
+  await expect(
+    root.app.runtime.executor.runChatTurn({
+      signal: new AbortController().signal,
+      api: "chat-completions",
+      connection,
+      params: {},
+      systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
+      history: [ASK],
+    }),
+  ).rejects.toMatchObject({ kind: "invalid", retryable: false, message: 'anthropic-messages backend received api="chat-completions"' });
+  expect(recorded).toEqual([]);
 });

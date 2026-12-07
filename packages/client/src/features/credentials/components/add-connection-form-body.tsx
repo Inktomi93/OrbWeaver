@@ -170,7 +170,8 @@ export function AddConnectionFormBody({
   };
   /** A refusal of one field goes on that field, where it is fixed; editing the field clears it (`useAddConnectionForm`). */
   const placeRefusal = (refusal: ConnectionFieldRefusal | null): void => {
-    if (refusal === null || refusal.target === "connection") {
+    // The add form states no routes, so a route refusal is said in the footer with the row's.
+    if (refusal === null || refusal.target === "connection" || refusal.target === "route") {
       return;
     }
     form.setFieldMeta(FORM_FIELD_OF_TARGET[refusal.target], (prev) => ({ ...prev, isTouched: true, errorMap: { ...prev.errorMap, onServer: refusal.copy } }));

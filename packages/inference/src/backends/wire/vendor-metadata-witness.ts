@@ -2,12 +2,17 @@
 // Every field a vendor's SDK hands back in its provider metadata has a verdict: the reader that takes it, or why
 // nothing does. Each table's key set is derived from the SDK's own exported type where the SDK exports one, so an SDK
 // upgrade that adds a field fails `tsc` here until the field has a verdict; where the SDK exports no type, the key set
-// is a tuple pinned to the dist schema it names.
+// is a tuple pinned to the dist schema it names, and the wire that reads the bag witnesses any field the table does not
+// name (`witnessUnnamedFields`), so an SDK upgrade is said on the turn instead.
 
 import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { OpenaiResponsesProviderMetadata, OpenaiResponsesReasoningProviderMetadata } from "@ai-sdk/openai";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
+import type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
+import { foldWitnesses } from "./unmodelled-witness.ts";
+
+const METADATA_FIELD: WitnessKind = "provider metadata field";
 
 /** A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
  *  exists to delete. */
@@ -104,7 +109,31 @@ export const VENDOR_METADATA_WITNESS = {
   readonly openrouter: Record<keyof RouterFramesBag, MetadataVerdict>;
 };
 
+/** One vendor table: a verdict per field its bag can carry. */
+export type MetadataTable = Readonly<Record<string, MetadataVerdict>>;
+
 /** The fields of one vendor table the named reader takes, in table order. */
-export function fieldsReadBy(table: Readonly<Record<string, MetadataVerdict>>, reader: string): readonly string[] {
+export function fieldsReadBy(table: MetadataTable, reader: string): readonly string[] {
   return Object.entries(table).flatMap(([field, verdict]) => (verdict.startsWith(`${READ_PREFIX}${reader}`) ? [field] : []));
+}
+
+type FoldArgs = Parameters<typeof foldWitnesses>[0];
+
+/** Each unnamed bag field as its warning, logged once per route and name. A bag field never carries the answer, so it
+ *  never refuses the turn, whatever else the turn held. */
+export function foldUnnamedFields(report: FoldArgs["report"], args: Omit<FoldArgs, "report" | "answered">): void {
+  foldWitnesses({ ...args, report, answered: true });
+}
+
+/** Witness each field of a vendor's bag that its table gives no verdict: an SDK upgrade or a server that files a new
+ *  field is said on the turn, never dropped in silence. The bag is outside input, so a field is matched as an own key. */
+export function witnessUnnamedFields(book: WitnessBook, table: MetadataTable, bag: unknown): void {
+  if (typeof bag !== "object" || bag === null || Array.isArray(bag)) {
+    return;
+  }
+  for (const field of Object.keys(bag)) {
+    if (!Object.hasOwn(table, field)) {
+      book.add(METADATA_FIELD, field);
+    }
+  }
 }

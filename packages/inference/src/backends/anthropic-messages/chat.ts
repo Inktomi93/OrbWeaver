@@ -26,7 +26,7 @@ import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-b
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
+import type { DrainCallbacks, StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -60,6 +60,7 @@ import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
+import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";
@@ -206,13 +207,23 @@ interface StreamOnceArgs {
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
 }
 
-/** What one attempt produced: the drained stream, and the unmodelled events its reply screen withheld. */
+/** What one attempt produced: the drained stream, the unmodelled events its reply screen withheld, and the reasoning
+ *  metadata fields the SDK filed that no verdict names. */
 interface Attempt {
   readonly drain: StreamDrain;
   readonly report: ReturnType<WitnessBook["report"]>;
+  readonly fields: ReturnType<WitnessBook["report"]>;
 }
 
-/** The route a witness names: provider and api. */
+/** The drain callback that witnesses each reasoning part's Messages metadata field the reasoning table names no verdict
+ *  for into `book`. */
+export function reasoningFieldsWitness(book: WitnessBook): NonNullable<DrainCallbacks["onReasoningMetadata"]> {
+  return (metadata) => {
+    witnessUnnamedFields(book, VENDOR_METADATA_WITNESS.anthropicReasoning, metadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
+  };
+}
+
+// One attempt: the stream drained through the reply screen, each attempt with its own witness books.
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
   const onDelta = req.onDelta;
@@ -228,6 +239,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   // A pre-commit retry redials, so each attempt screens into its own book.
   const book = witnessBook();
   const lost = witnessBook();
+  const fields = witnessBook();
   try {
     const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) }).doStream({
       ...args.options,
@@ -245,8 +257,9 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
         commit();
         onDelta?.({ kind: "reasoning", text });
       },
+      onReasoningMetadata: reasoningFieldsWitness(fields),
     });
-    return { drain, report: book.report() };
+    return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
     throw refuseWitnessedCut(error, lost, { label: call.label, route: req.connection.route });
   } finally {
@@ -373,7 +386,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
   const live = createLiveEvents(req.onEvent, deps.now);
-  const { drain, report } = await runWithPreCommitRetry(
+  const { drain, report, fields } = await runWithPreCommitRetry(
     (markCommitted) =>
       streamOnce({
         scheduleTimeout: deps.scheduleTimeout,
@@ -426,6 +439,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     log,
     logged: deps.loggedWitnesses,
   });
+  foldUnnamedFields(fields, { label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,

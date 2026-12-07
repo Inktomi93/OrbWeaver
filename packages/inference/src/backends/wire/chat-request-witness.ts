@@ -1,7 +1,7 @@
 import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
 import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind } from "#contract";
-import { historyCarriesMedia } from "#contract";
+import { historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
@@ -291,7 +291,7 @@ function carriesImage(req: ChatRequest): boolean {
   if (req.api === "agent-sdk") {
     return (req.promptImages?.length ?? 0) > 0;
   }
-  return historyCarriesMedia(req.history, "image");
+  return historyCarriesImage(req.history);
 }
 
 function present(field: ChatRequestField): (req: ChatRequest) => boolean {

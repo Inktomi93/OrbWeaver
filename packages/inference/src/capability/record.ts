@@ -235,11 +235,8 @@ function citeField(attempt: { readonly cite?: AttemptCite }): { readonly cite?: 
   return attempt.cite === undefined ? {} : { cite: attempt.cite };
 }
 
-function winnerOf<Raw extends { readonly outcome: AttemptOutcome; readonly step: number }>(
-  attempts: readonly Raw[],
-  through = Number.POSITIVE_INFINITY,
-): Raw | undefined {
-  return attempts.findLast((attempt) => attempt.step <= through && attempt.outcome !== "catalog-miss");
+function winnerOf<Raw extends { readonly outcome: AttemptOutcome }>(attempts: readonly Raw[]): Raw | undefined {
+  return attempts.findLast((attempt) => attempt.outcome !== "catalog-miss");
 }
 
 function hasValue<A extends { readonly outcome: AttemptOutcome }>(attempt: A | undefined): attempt is A & { readonly outcome: ValueOutcome } {
@@ -289,8 +286,8 @@ class RecordBuilder {
     this.attemptsOf(leaf).push(attempt);
   }
 
-  winner(leaf: LeafRef, through?: number): RawAttempt | undefined {
-    return winnerOf(this.attemptsOf(leaf), through);
+  winner(leaf: LeafRef): RawAttempt | undefined {
+    return winnerOf(this.attemptsOf(leaf));
   }
 }
 
@@ -745,20 +742,20 @@ export class FoldWriter {
 // ---------------------------------------------------------------------------------------------------------------------
 // The projections.
 
-/** The value a node projects to, through `through` (inclusive): the winning value of each fact, each set's present
- *  members by their position, each cell group. `undefined` for an absent leaf. Position alone orders a set: a
- *  patch restates every member in one step, and a restatement rewrites each member whose position moved, so the
- *  positions standing after any step are the indexes of one list. */
-function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): unknown {
+/** The value a node projects to: the winning value of each fact, each set's present members by their position, each
+ *  cell group. `undefined` for an absent leaf. Position alone orders a set: a patch restates every member in one step,
+ *  and a restatement rewrites each member whose position moved, so the positions standing after any step are the
+ *  indexes of one list. */
+function projectNode(spec: NodeSpec, builder: RecordBuilder): unknown {
   switch (spec.node) {
     case "fact": {
-      const winner = builder.winner({ spec }, through);
+      const winner = builder.winner({ spec });
       return hasValue(winner) ? winner.value : undefined;
     }
     case "members":
       return spec.options
         .flatMap((member) => {
-          const winner = builder.winner({ spec, member }, through);
+          const winner = builder.winner({ spec, member });
           return hasValue(winner) ? [{ member, position: positionOf(winner.value) }] : [];
         })
         .toSorted((left, right) => left.position - right.position)
@@ -766,16 +763,16 @@ function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): u
     case "cells":
       return Object.fromEntries(
         spec.children.flatMap(([key, child]) => {
-          const projected = projectNode(child, builder, through);
+          const projected = projectNode(child, builder);
           return projected === undefined ? [] : [[key, projected]];
         }),
       );
   }
 }
 
-/** The capability a record projects to, as it stood after step `through` (every step when omitted). */
-export function valuesOf(record: CapabilityRecord, through = Number.POSITIVE_INFINITY): Capability {
-  const value = projectNode(FACT_SPECS[record.kind], builderOf(record), through);
+/** The capability a record projects to after its last step. */
+export function valuesOf(record: CapabilityRecord): Capability {
+  const value = projectNode(FACT_SPECS[record.kind], builderOf(record));
   // Each projection type is assigned from the parse and back into the capability, so both directions hold in `tsc`.
   switch (record.kind) {
     case "generation": {

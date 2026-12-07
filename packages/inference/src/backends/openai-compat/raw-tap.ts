@@ -39,6 +39,8 @@ import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
+import { foldUnnamedFields, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
@@ -234,9 +236,11 @@ const responsesFrameSchema = z.looseObject({
   response: z.looseObject({ [SERVICE_TIER_KEY]: z.string().min(1).nullish().catch(null) }).optional(),
 });
 
+/** What one SDK package makes of a delta key the vendor sent, or `undefined` for a key outside the table. Walks the tuple
+ *  so the index stays a literal. */
 function deltaHandlingOf(handling: ChatDeltaHandling, key: string): DeltaHandling | undefined {
-  const table: Readonly<Record<string, DeltaHandling>> = handling;
-  return table[key];
+  const found = CHAT_DELTA_KEYS.find((known) => known === key);
+  return found === undefined ? undefined : handling[found];
 }
 
 /** What the SDK makes of an item type, or `undefined` when the type is outside the table. Walks the tuple so the index
@@ -441,6 +445,8 @@ interface FoldTapArgs {
   readonly route: RouteKey;
   /** The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under. */
   readonly providerMetadataKey: string;
+  /** The verdict table of the bag the transport's SDK files under that key. */
+  readonly metadataFields: MetadataTable;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
   /** The backend's record of what it has already logged. */
@@ -463,6 +469,9 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
     log: args.log,
     logged: args.logged,
   });
+  const fields = witnessBook();
+  witnessUnnamedFields(fields, args.metadataFields, drained.providerMetadata?.[args.providerMetadataKey]);
+  foldUnnamedFields(fields.report(), { label: args.label, route: args.route, warnings: args.warnings, log: args.log, logged: args.logged });
   const fingerprinted = withFingerprint(drained, tap?.fingerprint?.(), args.providerMetadataKey);
   return refusal === null ? { drain: fingerprinted, events: [] } : { drain: filteredFinish(fingerprinted), events: [refusal] };
 }

@@ -2,7 +2,7 @@ import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import type { GoogleChatRequest, Resolved } from "#contract";
-import { historyCarriesMedia, ProviderError } from "#contract";
+import { historyCarriesImage, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
@@ -59,7 +59,7 @@ const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, GoogleLanguageModelOptions[
 /** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
 function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModelOptions, "mediaResolution"> {
   const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
-  const carriesImage = historyCarriesMedia(req.history, "image");
+  const carriesImage = historyCarriesImage(req.history);
   return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 

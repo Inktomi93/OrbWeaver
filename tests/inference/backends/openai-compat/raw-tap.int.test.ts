@@ -285,6 +285,15 @@ test("a delta key one dialect's SDK reads and the other strips is witnessed only
   }
 });
 
+// A vendor's key is outside input: one spelled like an Object prototype member is a key no table names, never a lookup
+// that lands on the prototype.
+test.for(CHAT_DIALECTS)("%s: a delta key spelled like an Object prototype member is witnessed and the turn completes", async (providerId) => {
+  const sse = chatCompletionsSse([{ role: "assistant", content: "Fine.", toString: "vendor data" }]);
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), "prototype-named delta key");
+  expect(turn.reply).toBe("Fine.");
+  expect(witnessesOf(turn.events)).toMatchObject([{ key: "toString", route: { provider: providerId, api: "chat-completions" } }]);
+});
+
 const MESSAGE_FRAMES = [
   { type: "response.output_item.added", ["output_index"]: 0, item: { type: "message", id: "msg-1" } },
   { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 0, delta: "391" },

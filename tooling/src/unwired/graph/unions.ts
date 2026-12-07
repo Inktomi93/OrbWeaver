@@ -10,7 +10,7 @@
 //   elsewhere never enumerates or parses a tuple. Only a tuple product source declares is judged: snap credits the
 //   product's members as a user does, and its own tuples stay out of the population.
 
-import type { Expression, Identifier, Node, ObjectLiteralExpression, StringLiteral } from "@typescript/native/ast";
+import type { Expression, Identifier, MappedTypeNode, Node, ObjectLiteralExpression, StringLiteral } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -25,9 +25,12 @@ import {
   isExpressionWithTypeArguments,
   isIdentifier,
   isImportSpecifier,
+  isIndexedAccessTypeNode,
   isJsxExpression,
+  isMappedTypeNode,
   isMethodDeclaration,
   isObjectLiteralExpression,
+  isParenthesizedTypeNode,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isQualifiedName,
@@ -35,10 +38,14 @@ import {
   isShorthandPropertyAssignment,
   isStringLiteral,
   isSwitchStatement,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
+  isTypeParameterDeclaration,
   isTypePredicateNode,
   isTypeQueryNode,
   isTypeReferenceNode,
   isVariableDeclaration,
+  SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
@@ -52,7 +59,7 @@ import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
-import { Resolver, unwrap } from "./resolve.ts";
+import { Resolver, unparenType, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
 import { literalRole, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";
@@ -157,7 +164,7 @@ const UNION_LIMITS: readonly string[] = [
   "An `infer X` in a conditional type adds no vocabulary of its own: the names the checked type writes are read where it is written, so a slot read through a conditional that infers (`T extends { name: infer N } ? N : never`) is readable.",
   "A member built only from a computed string (a template, a concatenation, a lookup by string key), from a JSON or scenario file, or outside the tree (a plugin guest, the model) is not built; a tuple production parses outside input into, with `z.enum`, a membership test or a type guard on a `string` or `unknown` parameter, is reported apart as parsed, with the sites that parse the input in.",
   "A tuple reached through a re-export or a wrapper keeps its references; a reference that hands the tuple on (a spread, a map, an index) enumerates it, and an enumerated tuple is listed, never judged. An enumerated subset builds each of its members in the tuples it is a subset of.",
-  "A tuple a lib key selection names (`Pick<T, K>`, `Omit<T, K>`, `Exclude<keyof T, K>`, `Extract<keyof T, K>`) is a key list: listed, never judged, so a stale key the type no longer has is not reported.",
+  "A tuple a lib key selection names (`Pick<T, K>`, `Omit<T, K>`, `Exclude<keyof T, K>`, `Extract<keyof T, K>`) is a key list: listed, never judged, so a stale key the type no longer has is not reported. So is a tuple with no product value reference whose every type use of its members, through the plain aliases that hold them, is the key set of a product mapped type (`{ [K in T]: … }`); one other type use (a parameter, a union arm, a `Record` key, an alias chain deeper than the walk follows) keeps it a vocabulary, so a `Record` table's key no value builds still reports. So does a mapped type that hands its keys on as values: its key parameter in its value slot, `keyof` the mapped type, or `keyof` the plain alias that holds it. A `keyof` reached through a second alias of that alias, or through `typeof` a value of it, is not followed, so that tuple stays a key list.",
   "A tuple is judged only when product source (packages/*/src) declares it. A literal or reference credits a member when product source or tooling/src/snap/, which uses the product as its user does, writes it into a slot read to the tuple. A test or other tooling literal never builds a member, and a package-root file outside src (a build script such as `packages/ui/tokens.build.ts`) is tooling, so a tuple only such a file enumerates reports its members.",
 ];
 
@@ -673,6 +680,173 @@ const INSPECTING_USES: ReadonlySet<ValueUse> = new Set<ValueUse>(["type", "test"
 const enumerates = (references: Iterable<Node>, names: LibraryNames): boolean =>
   [...references].some((reference) => !INSPECTING_USES.has(valueUse(reference, names)));
 
+// Where one type use of a tuple's members sits: the key set of a product mapped type, the whole body of a plain alias,
+// whose own uses decide, or anywhere else. A `Record` key is anywhere else: a table keyed by a vocabulary keeps the
+// vocabulary judged, so a key no value builds and no read names stays a row. A mapped type hands its keys back as values
+// through its key parameter in a value slot and through `keyof` of the type, so either keeps the tuple a vocabulary; a
+// key set held by a plain alias waits on that alias's `keyof` uses.
+type MemberPlace =
+  | { readonly to: "key" }
+  | { readonly to: "mapped-alias"; readonly alias: Node }
+  | { readonly to: "alias"; readonly alias: Node; readonly name: string }
+  | { readonly to: "other" };
+
+// A chain of aliases deeper than this decides nothing more: the tuple stays a vocabulary.
+const ALIAS_DEPTH = 8;
+
+function outerType(node: Node): Node {
+  let at = node;
+  while (isParenthesizedTypeNode(at.parent)) {
+    at = at.parent;
+  }
+  return at;
+}
+
+// Whether the mapped type's value slot names its key parameter, which hands each key on as a value.
+function namesKeyParameter(mapped: MappedTypeNode): boolean {
+  const { type } = mapped;
+  if (type === undefined) {
+    return false;
+  }
+  const parameter = mapped.typeParameter.name.text;
+  // The walk visits below its root, so the slot itself is read first.
+  let named = isTypeReferenceNode(type) && isIdentifier(type.typeName) && type.typeName.text === parameter;
+  eachDescendant([type], (node) => {
+    named ||= isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === parameter;
+  });
+  return named;
+}
+
+// Where a mapped type's keys go once its value slot is read: `keyof` the mapped type itself hands them on, a plain alias
+// holding it waits on that alias's `keyof` uses, and any other home keeps them keys.
+function mappedPlace(mapped: MappedTypeNode): MemberPlace {
+  const at = outerType(mapped);
+  const { parent } = at;
+  if (isTypeOperatorNode(parent) && parent.operator === SyntaxKind.KeyOfKeyword) {
+    return { to: "other" };
+  }
+  if (isTypeAliasDeclaration(parent) && sameNode(parent.type, at) && parent.typeParameters === undefined) {
+    return { to: "mapped-alias", alias: parent };
+  }
+  return { to: "key" };
+}
+
+function memberPlace(node: Node): MemberPlace {
+  const at = outerType(node);
+  const { parent } = at;
+  if (isTypeParameterDeclaration(parent) && sameNode(parent.constraint, at) && isMappedTypeNode(parent.parent)) {
+    return namesKeyParameter(parent.parent) ? { to: "other" } : mappedPlace(parent.parent);
+  }
+  if (isTypeAliasDeclaration(parent) && sameNode(parent.type, at) && parent.typeParameters === undefined) {
+    return { to: "alias", alias: parent, name: parent.name.text };
+  }
+  return { to: "other" };
+}
+
+// The members `(typeof T)[number]` names, or `null` for any other use of the query (`typeof T` whole, an index by literal).
+function membersQuery(query: Node): Node | null {
+  const at = outerType(query);
+  const { parent } = at;
+  return isIndexedAccessTypeNode(parent) && sameNode(unparenType(parent.objectType), query) && parent.indexType.kind === SyntaxKind.NumberKeyword
+    ? parent
+    : null;
+}
+
+interface PendingAlias {
+  readonly tuple: string;
+  readonly name: string;
+}
+
+// Each tuple's type uses as they are placed: the key uses, the tuples another use keeps a vocabulary, and the aliases
+// whose own uses decide next.
+class KeyTally {
+  readonly keyUses = new Set<string>();
+  readonly otherUses = new Set<string>();
+  aliases = new Map<string, PendingAlias>();
+  /** The plain aliases that hold a key-set mapped type, by declaration key, with the tuples whose keys they hold. */
+  readonly mappedAliases = new Map<string, Set<string>>();
+  readonly #resolver: Resolver;
+
+  constructor(resolver: Resolver) {
+    this.#resolver = resolver;
+  }
+
+  place(tuple: string, node: Node | null): void {
+    const found: MemberPlace = node === null ? { to: "other" } : memberPlace(node);
+    if (found.to === "key") {
+      this.keyUses.add(tuple);
+    } else if (found.to === "mapped-alias") {
+      this.keyUses.add(tuple);
+      const key = this.#resolver.keyOf(found.alias);
+      this.mappedAliases.set(key, (this.mappedAliases.get(key) ?? new Set()).add(tuple));
+    } else if (found.to === "alias") {
+      this.aliases.set(this.#resolver.keyOf(found.alias), { tuple, name: found.name });
+    } else {
+      this.otherUses.add(tuple);
+    }
+  }
+
+  keyOnly(): ReadonlySet<string> {
+    return new Set([...this.keyUses].filter((tuple) => !this.otherUses.has(tuple)));
+  }
+}
+
+// One round of aliases: each product type reference that resolves to a pending alias is placed for its tuple.
+function placeAliasUses(world: NativeWorld, resolver: Resolver, tally: KeyTally, typeNames: readonly Identifier[]): void {
+  const pending = tally.aliases;
+  tally.aliases = new Map();
+  const spellings = new Set([...pending.values()].map(({ name }) => name));
+  const uses = typeNames.filter((name) => spellings.has(name.text));
+  const resolved = resolver.declarations(world.symbolsAt(uses));
+  for (const [at, use] of uses.entries()) {
+    for (const alias of (resolved[at] ?? []).flatMap((key) => pending.get(key) ?? [])) {
+      tally.place(alias.tuple, use.parent);
+    }
+  }
+}
+
+/** The tuples only a mapped type's key set names: no product value reference, and every type use of their members,
+ *  followed through the plain aliases that hold them, is the key set of a product mapped type (`{ [K in T]: … }`). Such
+ *  a tuple lists property keys of a type, as a `Pick` key list does: no value of the tuple's type is ever built. */
+function keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[]): ReadonlySet<string> {
+  const candidates = local.filter((tuple) => tuple.references.length === 0);
+  const homes = new Map(candidates.map((tuple) => [resolver.keyOf(tuple.nameNode.parent), tuple.key]));
+  const names = new Set(candidates.map((tuple) => tuple.name));
+  const queries: Identifier[] = [];
+  const typeNames: Identifier[] = [];
+  const keyofNames: Identifier[] = [];
+  eachDescendant(productSources(world), (node) => {
+    if (isTypeQueryNode(node) && isIdentifier(node.exprName) && names.has(node.exprName.text)) {
+      queries.push(node.exprName);
+    } else if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
+      typeNames.push(node.typeName);
+      const { parent } = outerType(node);
+      if (isTypeOperatorNode(parent) && parent.operator === SyntaxKind.KeyOfKeyword) {
+        keyofNames.push(node.typeName);
+      }
+    }
+  });
+  const tally = new KeyTally(resolver);
+  const declared = resolver.declarations(world.symbolsAt(queries));
+  for (const [at, query] of queries.entries()) {
+    for (const tuple of (declared[at] ?? []).flatMap((key) => homes.get(key) ?? [])) {
+      tally.place(tuple, membersQuery(query.parent));
+    }
+  }
+  for (let depth = 0; depth < ALIAS_DEPTH && tally.aliases.size > 0; depth += 1) {
+    placeAliasUses(world, resolver, tally, typeNames);
+  }
+  for (const { tuple } of tally.aliases.values()) {
+    tally.otherUses.add(tuple);
+  }
+  // `keyof` an alias that holds a key-set mapped type hands its keys on as values.
+  const mappedKeyofs = tally.mappedAliases.size === 0 ? [] : resolver.declarations(world.symbolsAt(keyofNames));
+  for (const tuple of mappedKeyofs.flat().flatMap((key) => [...(tally.mappedAliases.get(key) ?? [])])) {
+    tally.otherUses.add(tuple);
+  }
+  return tally.keyOnly();
+}
+
 interface TupleEntry {
   readonly tuple: UnionTuple;
   readonly satisfied: Spelled;
@@ -741,6 +915,8 @@ interface Reading {
   readonly lineage: (tuple: UnionTuple) => readonly string[];
   readonly vocabulary: (tuple: UnionTuple, text: string) => Vocabulary;
   readonly built: Built;
+  /** The tuples only a product mapped type's key set names. */
+  readonly keyOnly: ReadonlySet<string>;
 }
 
 function readTuples(world: NativeWorld, log: GraphLog): Reading {
@@ -773,7 +949,16 @@ function readTuples(world: NativeWorld, log: GraphLog): Reading {
     return { lineage: keys, respelled: new Set([...spelled, ...keys.flatMap((key) => [...(respelled.get(key)?.get(text) ?? [])])]) };
   };
   const passedOn = facts.passThroughs.filter(({ text, via }) => buildsMember(producedBuilt, viaVocabulary(via, text), text));
-  return { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built: builtInto([...produced, ...passedOn]) };
+  return {
+    facts,
+    entries,
+    subsets,
+    ownEnumerated,
+    lineage,
+    vocabulary,
+    built: builtInto([...produced, ...passedOn]),
+    keyOnly: keyOnlyTuples(world, resolver, local),
+  };
 }
 
 /** The tuples of a graph session's program, for a scan built on this one: every tuple and its references, every
@@ -804,11 +989,11 @@ export function readUnionsOnGraph(world: NativeWorld, log: GraphLog): UnionReadi
 
 /** The string-union members nothing builds in the session's merged program. */
 export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): UnionsReport {
-  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built } = readTuples(world, options.log);
+  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built, keyOnly } = readTuples(world, options.log);
   const all = [...entries.values()].map(({ tuple }) => tuple);
   // A subset of an enumerated tuple holds members production may build by enumerating the parent.
   const enumerated = all.filter((tuple) => lineage(tuple).some((key) => ownEnumerated.has(key))).map((tuple) => tuple.key);
-  const keyLists = [...facts.keyLists].filter((key) => entries.has(key) && !enumerated.includes(key)).sort();
+  const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumerated.includes(key)).sort();
   const judged = all.filter((tuple) => !(enumerated.includes(tuple.key) || keyLists.includes(tuple.key)));
   const located = (site: Site, node: Node): string => `${site.file}:${String(lineOf(node))}`;
   const referencesOf = new Map(all.map((tuple) => [tuple.key, tuple.references]));

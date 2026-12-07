@@ -33,8 +33,6 @@ const V1_PATH = "/v1";
 /** The header `@ai-sdk/anthropic` carries the key on. */
 export const ANTHROPIC_KEY_HEADER = "x-api-key";
 
-/** The `providerOptions` key the anthropic converter reads. */
-
 const OUTPUT_CONFIG_KEY = "output_config";
 
 /** The request body with the planned schema in `output_config.format`, where the SDK wrote one. */

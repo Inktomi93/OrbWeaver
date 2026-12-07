@@ -61,6 +61,7 @@ import type { LogprobTap } from "../wire/logprobs.ts";
 import { logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
+import { VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
@@ -376,6 +377,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     label,
     route: connection.route,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
+    metadataFields: VENDOR_METADATA_WITNESS.openaiResponses,
     warnings,
     log,
     logged: deps.loggedWitnesses,

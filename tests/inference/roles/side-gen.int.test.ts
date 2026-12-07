@@ -1,7 +1,9 @@
 // @subject packages/inference/src/roles/side-gen.ts
 // @subject packages/inference/src/roles/executor.ts
+
+import { setImmediate } from "node:timers/promises";
 import type { Capability } from "@orb/contracts/inference";
-import { contextLimitSource, requireGenerationRead, SETTABLE_WINDOW_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { contextLimitSource, requireGenerationRead, SETTABLE_WINDOW_FLOOR, WARNING_CODE, WIRE_DEFAULT_FEATURES } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ProviderExecutor, Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
@@ -536,6 +538,49 @@ test("(3) agent-sdk side generation fans out to the connection's utility calls a
     return edge.peak();
   };
   expect(await run({})).toBe(4);
+  expect(await run({ concurrency: { summarize: 2 } })).toBe(2);
+});
+
+// One item past the wire default's cap, so a peak at the cap reads as the cap and not as the item count.
+const HTTP_FAN_OUT_ITEMS = (WIRE_DEFAULT_FEATURES.concurrency?.summarize ?? 0) + 1;
+
+test("(3) direct Anthropic side generation fans out to the wire default of the folded features when the row states none, and to its own cap when it does", async () => {
+  const model = "claude-opus-5";
+  const run = async (declaredFeatures: { readonly concurrency?: { readonly summarize: number } }): Promise<number> => {
+    let inFlight = 0;
+    let peak = 0;
+    // Each request stays open for a few event-loop turns, so the items the cap admits together are all in flight at once.
+    const providerFetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "GET") {
+        return Response.json({ data: [] });
+      }
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      for (let turn = 0; turn < HTTP_FAN_OUT_ITEMS; turn += 1) {
+        await setImmediate();
+      }
+      inFlight -= 1;
+      return anthropicSse(anthropicTextReply(model, "a summary"));
+    };
+    await using root = await createRuntimeRoot({ providerFetch });
+    const connection = await wireConnection(root, {
+      task: "summarize",
+      providerId: "anthropic",
+      model,
+      baseUrl: null,
+      key: "sk-ant-not-a-real-key",
+      declaredFeatures,
+    });
+    await root.app.runtime.executor.summarize({
+      signal: new AbortController().signal,
+      connection,
+      inputs: Array.from({ length: HTTP_FAN_OUT_ITEMS }, () => ITEM),
+      maxTokens: 128,
+    });
+    return peak;
+  };
+  expect(await run({})).toBe(WIRE_DEFAULT_FEATURES.concurrency?.summarize);
   expect(await run({ concurrency: { summarize: 2 } })).toBe(2);
 });
 

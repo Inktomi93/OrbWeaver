@@ -3,11 +3,19 @@
 // plugin row that asked. The URL pair and the embedder codes have their own surfaces and are not read here.
 
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import {
+  BUDDY_DISABLED_REFUSAL,
+  BUDDY_NOT_HATCHED_REFUSAL,
+  BUDDY_OFF_REFUSAL,
+  DECLARED_ROUTE_REFUSAL_REASON,
+  DECLARED_ROUTE_REFUSAL_STEP,
+} from "./connection-refusal-words.ts";
 import { trpcErrorReason } from "./trpc-error-reason.ts";
 
-const CONNECTION_REFUSAL_TARGETS = ["label", "provider", "api", "baseUrl", "model", "credential", "connection"] as const;
+const CONNECTION_REFUSAL_TARGETS = ["label", "provider", "api", "baseUrl", "model", "credential", "route", "connection"] as const;
 
-/** The field of a connection form or editor a refusal belongs on; `connection` when no one field holds the fix. */
+/** The field of a connection form or editor a refusal belongs on; `route` for a route statement only the editor writes;
+ *  `connection` when no one field holds the fix. */
 export type ConnectionRefusalTarget = (typeof CONNECTION_REFUSAL_TARGETS)[number];
 
 export interface ConnectionFieldRefusal {
@@ -67,6 +75,9 @@ export function connectionFieldRefusalOf(error: unknown, context?: ConnectionRef
   if (reason === CONNECTION_OP_CODES.credentialProviderMismatch) {
     return fieldRefusal("credential", "That saved key belongs to another provider", "Pick a key saved for this one, or paste a new one");
   }
+  if (reason === CONNECTION_OP_CODES.declaredRouteIncoherent) {
+    return fieldRefusal("route", DECLARED_ROUTE_REFUSAL_REASON, DECLARED_ROUTE_REFUSAL_STEP);
+  }
   return null;
 }
 
@@ -100,6 +111,7 @@ export function connectionEditorRefusalLine(refusal: ConnectionFieldRefusal, dra
       return "This provider doesn't speak that protocol. To use another one, add a new connection.";
     case "credential":
       return "This connection's saved key is no longer available. Replace it under Saved keys.";
+    case "route":
     case "connection":
       return refusal.copy;
     default:
@@ -129,6 +141,15 @@ export function connectionBindingRefusalOf(error: unknown, subject: string, pick
   }
   if (reason === CONNECTION_OP_CODES.backgroundRefused) {
     return `${picked ?? "That connection"} doesn't allow background work, which ${subject} needs. Turn it on, or pick another one.`;
+  }
+  if (reason === CONNECTION_OP_CODES.buddyNotHatched) {
+    return BUDDY_NOT_HATCHED_REFUSAL;
+  }
+  if (reason === CONNECTION_OP_CODES.buddyDisabled) {
+    return BUDDY_DISABLED_REFUSAL;
+  }
+  if (reason === CONNECTION_OP_CODES.buddyOff) {
+    return BUDDY_OFF_REFUSAL;
   }
   if (reason === CONNECTION_OP_CODES.windowGuessed) {
     return `${picked ?? "That connection"} doesn't state its context window, so the familiar would guess it and compact after every read. Set the window on that connection, or pick another model.`;
