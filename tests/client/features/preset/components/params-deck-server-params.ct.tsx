@@ -3,6 +3,7 @@
 // connection: a declared slider shows while its connection is the Chat connection and is gone once another connection is,
 // and the preset keeps the value it stored for it.
 
+import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredParam } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -77,4 +78,25 @@ test("a declared slider shows in the deck only while its connection is the Chat 
   await expect(page.getByText(PRESET_SERVER_PARAMS_LABEL, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: `${TAIL.label} value`, exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: GUIDE.label, exact: true })).toHaveCount(0);
+});
+
+test("the sampling cluster and a declared slider render together on one Chat connection", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 37) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const both = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: LOCAL_BASE,
+    model: "sampling-model",
+    label: "Sampling box",
+    declared: { kind: "generation", server: { detectServer: false }, generation: { sampling: { temperature: { min: 0, max: 2 } } }, params: [TAIL] },
+  });
+  const preset = await caller.preset.create({ name: "Both clusters", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+
+  await bindChat(caller, both.id);
+  await openParams(page, mount, preset.id);
+  // A knob row of the sampling cluster and the declared slider side by side: a slider of ours must not take the cluster down.
+  await expect(page.getByRole("textbox", { name: `${ADJUSTED_KNOB_NAMES.temperature.label} value`, exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: `${TAIL.label} value`, exact: true })).toBeVisible();
 });
