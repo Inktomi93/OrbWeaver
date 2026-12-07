@@ -2846,6 +2846,8 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "audio_withheld":
     case "file_withheld":
       return { code: ROUTE_WITHHELD_CODE[code] };
+    case "document_needs_key":
+      return { code: "document_needs_key" };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":
     case "effort_dropped":

@@ -33,6 +33,9 @@ function composite(key: SessionKey): string {
   return `${key.sessionId}${KEY_SEP}${key.subpath ?? MAIN_TRANSCRIPT_SUBPATH}`;
 }
 
+/** The warn line a refused `session_entries` write leaves: the in-memory store answers the turn, so the row is best-effort. */
+export const SESSION_PERSIST_FAILED_MESSAGE = "agent-sdk: session_entries persist failed (best-effort, cache unaffected)";
+
 /**
  * Best-effort INSERT: a `session_entries` write failure never takes down a chat turn (the in-memory
  *  cache is the correctness path; the row is an observability/reap-substrate optimization). Resolves to the
@@ -48,7 +51,7 @@ async function persistInsert(
   try {
     return await writer.insert(entry);
   } catch (err) {
-    log.warn({ err, op: "insert", sdkSessionId: entry.sdkSessionId }, "agent-sdk: session_entries persist failed (best-effort, cache unaffected)");
+    log.warn({ err, op: "insert", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
     return [];
   }
 }
@@ -62,7 +65,7 @@ async function persistUpdate(writer: SessionEntryWriter | undefined, log: Infere
   try {
     await writer.update(entry);
   } catch (err) {
-    log.warn({ err, op: "update", sdkSessionId: entry.sdkSessionId }, "agent-sdk: session_entries persist failed (best-effort, cache unaffected)");
+    log.warn({ err, op: "update", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
   }
 }
 

@@ -51,6 +51,8 @@ const PLAIN_CHAT_WARNING_CODES = [
   "audio_dropped",
   // A document (pdf/text attachment) was stripped because the resolved model's `input` lacks `file`.
   "file_dropped",
+  // A document was left out because the model reads one only by upload, and the connection has no saved key to upload under.
+  "document_needs_key",
   // An attachment was stripped because it alone costs more than the history the model's window can hold.
   "attachment_too_large",
   // Tools were attached but the route carries no offered tools (`carriesOfferedTools`) → dropped; the turn proceeds

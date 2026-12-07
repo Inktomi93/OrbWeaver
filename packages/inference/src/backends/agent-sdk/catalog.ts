@@ -14,13 +14,11 @@ import { decodeRows, redactSecretsFromText, reportSkipped, SKIP_REASONS_SHOWN } 
 import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
+import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
 import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";
 
-const DISCOVERY_TIMEOUT_MS = 15_000;
-/** The teardown's own bound: a daemon wedged on `supportedModels()` may never answer `interrupt()` either. */
-const INTERRUPT_TIMEOUT_MS = 2000;
 const VERIFY_PROMPT = "Reply with exactly the two characters: ok";
 const ACCOUNT_INFO_PROBE_TIMEOUT_MS = 2000;
 const VERIFY_CANCELLED = "agent-sdk verification was cancelled";
@@ -41,10 +39,7 @@ async function* heldOpenPrompt(): AsyncGenerator<never> {
 function withTimeout<T>(promise: Promise<T>, deps: AgentSdkDeps, ms: number, what: string): Promise<T> {
   let cancel: (() => void) | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    cancel = deps.scheduleTimeout(
-      () => reject(new ProviderError({ kind: "server", retryable: true, message: `agent-sdk ${what} timed out after ${ms}ms` })),
-      ms,
-    );
+    cancel = deps.scheduleTimeout(() => reject(new ProviderError({ kind: "server", retryable: true, message: stepTimedOutMessage(what, ms) })), ms);
   });
   return Promise.race([promise, timeout]).finally(() => cancel?.());
 }
@@ -98,7 +93,7 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
   await using lease = deps.execution.open(connection, { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection)) }, signal);
   const stream = lease.query;
   try {
-    const models = await withTimeout(stream.supportedModels(), deps, DISCOVERY_TIMEOUT_MS, "model discovery").catch(async (err: unknown) => {
+    const models = await withTimeout(stream.supportedModels(), deps, DISCOVERY_TIMEOUT_MS, DISCOVERY_STEP).catch(async (err: unknown) => {
       await lease[Symbol.asyncDispose]();
       throw queryError(err, secrets, lease.safeErrorMessage, "model discovery");
     });
@@ -106,9 +101,9 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
   } finally {
     // Billing cleanup for a turn that never started — best-effort AND BOUNDED; logged, never thrown.
     try {
-      await withTimeout(stream.interrupt(), deps, INTERRUPT_TIMEOUT_MS, "discovery turn teardown");
+      await withTimeout(stream.interrupt(), deps, INTERRUPT_TIMEOUT_MS, TEARDOWN_STEP);
     } catch (err) {
-      log.warn({ err: new Error(lease.safeErrorMessage(err)) }, "agent-sdk model discovery: turn teardown did not complete — the spawn may already be gone");
+      log.warn({ err: new Error(lease.safeErrorMessage(err)) }, TEARDOWN_INCOMPLETE_MESSAGE);
     }
   }
 }

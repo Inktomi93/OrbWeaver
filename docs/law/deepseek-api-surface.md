@@ -276,7 +276,7 @@ A document reaches the model only as the `file_id` of a parsed upload. File cont
 
 - Upload: `POST /files`, `multipart/form-data`, with `purpose` sent before `file`; a `purpose` after `file` answers `400`. The Anthropic-compatible `POST /anthropic/v1/files` takes the same upload under `anthropic-beta: files-api-2025-04-14`.
 - Purposes: `text_recognition` gives the model the text only; `rich_layout_recognition` also gives it the figures, cropped at their places, which bill as image input and count toward the images-per-request limit; `user_data` takes plain text, spreadsheets and ebooks unparsed and unbilled (32 MiB per file, 8 MiB of text). A PDF, Word or PowerPoint file sent as `user_data` answers `400`.
-- Reply: the file object `{ id, object: "file", bytes, created_at, filename, purpose }`, with `expires_at` only when the upload set `expires_after`. The id has the form `file-api-…`. No field states the page count.
+- Reply: the file object `{ id, object: "file", bytes, created_at, filename, purpose }`, with `expires_at` only when the upload set `expires_after`. The id has the form `file-api-…`. No field states the page count: the upload reply, `GET /files/{file_id}` and the response headers carry none, `GET /user/balance` answers only the balance in cents, and `GET /user/usage` answers `404`. Probe. The parse charge is therefore the page count of the bytes at the File Parsing price, recorded as an estimate.
 - The reply arrives only after the parse, and nothing is sent while it runs. The upload must finish in 120 s (`408`), and the parse in 120 s more (`504`). A client that disconnects still gets the file stored and billed.
 - Other answers: `413` past 100 MiB, `429` past 15 document uploads in progress per account, `500` for an incomplete parse, `503` when busy. A document holds at most 1,000 pages.
 - Files belong to the account: every key of the account reads them. Neither the original nor the parse result can be downloaded. A file without `expires_after` is kept permanently.
@@ -288,10 +288,10 @@ A document reaches the model only as the `file_id` of a parsed upload. File cont
 
 How orbweaver uses it (`packages/inference/src/roles/document-upload.ts`):
 
-- A PDF uploads once per key, document and purpose; the id and the estimated charge land together in `document_uploads` and the spend ledger.
+- A PDF uploads once per key, document and purpose; the id and the estimated charge land together in `document_uploads` and the spend ledger. A row with no saved key uploads nothing: the PDF is left out and the turn says so under `document_needs_key`.
 - A stopped turn ends at once, but its upload runs on to its own deadline and is recorded, because the vendor bills it anyway.
-- Replacing a key's secret drops its stored ids, because the new secret may belong to another account.
-- A refused request that reused a stored id looks the id up. A `404` forgets the id, and the turn is sent once more with a fresh upload. The `404` follows the OpenAI Files convention, since the docs state none.
+- Replacing a key's secret drops its stored ids, because the new secret may belong to another account. An upload that finishes after the replace keeps its charge and no id.
+- A refused request of a kind a missing file answers with (`invalid`, `model_unavailable`) that reused a stored id looks the id up, whatever shape the id has, as one encoded path segment. A `404` forgets the id, and the turn is sent once more with a fresh upload. The `404` follows the OpenAI Files convention, since the docs state none.
 
 ## Pricing
 

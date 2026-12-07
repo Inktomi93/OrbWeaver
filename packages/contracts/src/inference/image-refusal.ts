@@ -1,6 +1,8 @@
 // An image request the image planner refused, as the wire states it beside the `invalid` failure kind: the rule behind
-// each refusal. A client words each cause itself; the planner's sentence is operator copy and never crosses. The detail
-// is flat scalars (`DomainOperationDetail`), so the causes ride as one joined string, and this module writes and reads it.
+// each refusal. A client words each cause itself from the detail and reads no sentence. The planner's sentences still
+// ride the failure's own message (an `invalid` error carries its message across), so a log line and a raw response
+// show them. The detail is flat scalars (`DomainOperationDetail`), so the causes ride as one joined string, and this
+// module writes and reads it.
 
 import type { DomainOperationDetail } from "@orb/kit/errors";
 

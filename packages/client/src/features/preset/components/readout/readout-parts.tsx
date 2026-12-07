@@ -213,6 +213,17 @@ function axisRefusalLines(axes: AxesCarriage): readonly string[] {
   });
 }
 
+// A warning has no id of its own, and two of one code can state different details, so each is keyed by its code and how
+// many of that code came before it.
+function keyedByCode(warnings: readonly ResolvedWarning[]): readonly { readonly key: string; readonly warning: ResolvedWarning }[] {
+  const seen = new Map<string, number>();
+  return warnings.map((warning) => {
+    const before = seen.get(warning.code) ?? 0;
+    seen.set(warning.code, before + 1);
+    return { key: `${warning.code}:${before}`, warning };
+  });
+}
+
 /** Describes the selected readout connection, not which controls its independent Chat editor shows.
  *  The model name comes from the effective read: the capability names neither model nor backend. */
 export function CapabilityCard({
@@ -262,8 +273,8 @@ export function CapabilityCard({
           {line}
         </Text>
       ))}
-      {warnings.map((warning) => (
-        <Text cap="prose" data-slot="capability-turn-warning" key={warning.message} prose={true} voice="gloss">
+      {keyedByCode(warnings).map(({ key, warning }) => (
+        <Text cap="prose" data-slot="capability-turn-warning" key={key} prose={true} voice="gloss">
           {warning.message}
         </Text>
       ))}

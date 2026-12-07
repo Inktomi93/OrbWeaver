@@ -9,10 +9,10 @@ import { MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/as
 import type { ChatBusEvent, PlainChatWarningCode } from "@orb/contracts/chat";
 import { ATTACHMENT_FALLBACK_ALT } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -216,6 +216,7 @@ const FILE_LINE = "The lantern burns blue over the harbour wall.\n";
 const OLDEST_MARK = "oldest-line-mark";
 const TOO_LARGE_CODE = "attachment_too_large" satisfies PlainChatWarningCode;
 const FILE_DROPPED_CODE = "file_dropped" satisfies PlainChatWarningCode;
+const DOCUMENT_NEEDS_KEY_CODE = WARNING_CODE.documentNeedsKey satisfies PlainChatWarningCode;
 // A picked name with a bracket pair and a macro brace: each would end the ref or open a macro in the stored body.
 const PICKED_NAME = "field [v2] {{user}}.txt";
 const SAFE_PICKED_NAME = "field v2 user .txt";
@@ -290,6 +291,44 @@ test("a text file rides as text on a model that states no file input, and a name
     // The picked name rides as the attachment's alt, with the characters that would end or escape the ref taken out.
     named: stored?.content.includes(`![${SAFE_PICKED_NAME}](asset:${notes})`),
   }).toEqual({ textSent: true, fileDropped: 0, named: true });
+});
+
+test("a PDF on a keyless row of a server that reads documents only by upload is withheld with the notice that says a saved key is needed", async () => {
+  await using h = await coreHttpRoom([(): Response => coreProse("read nothing")]);
+  const connection = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: declaredCapabilitySchema.parse({
+      kind: "generation",
+      generation: { context: { window: WINDOW }, input: ["text", "file"] },
+      server: { detectServer: false, documentUpload: { path: "/files", purpose: "text_recognition", usdPerPage: 0 } },
+    }),
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
+  const brief = (
+    await h.root.app.assets.store({ automationDepth: 0, principal: h.owner, kind: "attachment", mime: PDF_MIME, bytes: PDF_BYTES, enforceMagic: true })
+  ).assetId;
+  const codes: string[] = [];
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.type === "warning" && event.chatId === h.chatId) {
+        codes.push(event.code);
+      }
+    }),
+  );
+
+  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Read this.", attachmentAssetIds: [brief] });
+
+  expect(outcome.aborted).toBe(false);
+  // The notice names the key, not the model: the model reads files, the row has nothing to keep an upload under.
+  expect(codes.filter((code) => code === DOCUMENT_NEEDS_KEY_CODE)).toHaveLength(1);
+  expect(codes).not.toContain(FILE_DROPPED_CODE);
+  // The chat request went out (the control for the empty list), and nothing was uploaded.
+  expect(nonEmpty(h.requests).some((request) => new URL(request.url).pathname.endsWith("/files"))).toBe(false);
 });
 
 test("an attachment sent without a name is named by the fallback", async () => {

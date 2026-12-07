@@ -4,6 +4,7 @@ import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind, TranscriptChatR
 import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
+import { DOCUMENT_NEEDS_KEY_REASON, NO_PART_REASON } from "./withheld-copy.ts";
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 /** Every key any arm of the request names. */
@@ -28,6 +29,7 @@ const CHAT_REQUEST_PLUMBING = {
   routeOffer: "the route selector's answer on a pinned turn that took a fallback, which the compose names in a warning",
   withheld: "the structured vehicles the caller's gate ruled out, which the compose withholds from every candidate",
   withheldAttachments: "the attachment kinds the executor took out for the chosen route, which `requestFieldWarnings` reports by kind",
+  documentsNeedKey: "a PDF the executor left out because an upload needs a saved key, which `requestFieldWarnings` reports under its own code",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 
@@ -345,10 +347,14 @@ export const ATTACHMENT_DROP_CODES = {
   file: WARNING_CODE.fileWithheld,
 } as const satisfies Readonly<Record<HistoryMediaKind, WarningCode>>;
 
-// One warning per attachment kind the executor withheld for this route.
+// One warning per attachment kind the executor withheld for this route, then the document no saved key could upload.
 function attachmentWarnings(req: TranscriptChatRequest): ResolvedWarning[] {
-  return (req.withheldAttachments ?? []).map((kind) => ({
+  const route = describeRoute(req.connection.route);
+  const withheld = (req.withheldAttachments ?? []).map((kind) => ({
     code: ATTACHMENT_DROP_CODES[kind],
-    message: `${describeRoute(req.connection.route)}: the ${kind} attachment was left out: this route has no part for its type`,
+    message: `${route}: the ${kind} attachment was left out: ${NO_PART_REASON}`,
   }));
+  return req.documentsNeedKey === true
+    ? [...withheld, { code: WARNING_CODE.documentNeedsKey, message: `${route}: the document was left out: ${DOCUMENT_NEEDS_KEY_REASON}` }]
+    : withheld;
 }

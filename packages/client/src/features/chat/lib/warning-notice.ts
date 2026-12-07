@@ -196,6 +196,11 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       return { description: "This model can't listen to audio, so it was left out of the turn.", title: "Your recording was ignored" };
     case "file_dropped":
       return { description: "This model can't read files, so it was left out of the turn.", title: "Your file was ignored" };
+    case "document_needs_key":
+      return {
+        description: "This model reads a document only after uploading it, and an upload needs a saved key. Add a key to this connection and send it again.",
+        title: "Your document was left out",
+      };
     case "attachment_too_large":
       return {
         description: "It's too long for this model's context window, so it was left out of the turn. Shorten it or use a model with a larger window.",

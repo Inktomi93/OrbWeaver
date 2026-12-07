@@ -120,6 +120,9 @@ export const WARNING_CODE = {
   videoWithheld: "video_withheld",
   audioWithheld: "audio_withheld",
   fileWithheld: "file_withheld",
+  // A PDF in the history was left out because the connection's server reads a document only by upload, and a row with no
+  // saved key has nothing to keep the upload's id under. The room shows it as the chat code `document_needs_key`.
+  documentNeedsKey: "document_needs_key",
   // The turn ran on a service tier other than the standard one: the reply reported it, or with no report the
   // connection's `extras` asked for it. Prices are stated for the standard tier only, so the recorded cost is the
   // standard rate. `value` names the tier and `route` the provider and api.
