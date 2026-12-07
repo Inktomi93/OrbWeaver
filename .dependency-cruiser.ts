@@ -965,8 +965,6 @@ const TEST_CONSTANT_HOMES = {
     "DEFAULT_MAX_ATTEMPTS: the pre-commit retry budget of the HTTP wires, which the hosted-row suite spends turn by turn to prove a rate limit ends after it",
   "packages/inference/src/resolve/coherence.ts":
     "selectRoute: the route a resolve describes for a row and a model kind, which the route-selection suite drives over stated provider rows because the incoherent pins it refuses are ones the connection write seam never stores, so no inference door reaches them",
-  "packages/inference/src/resolve/precedence.ts":
-    "foldBindings: the binding fold a turn's connection comes from, which the fold suite drives over an in-memory binding store because no inference door forwards it and the real store lives in the server's persistence",
   "packages/inference/src/resolve/embed.ts":
     "EMBED_INSTRUCTION_IGNORED: the warning an embed instruction earns on a model that is not instruction-aware, which the role client's log suite reads back",
   "packages/inference/src/roles/role-clients.ts":
