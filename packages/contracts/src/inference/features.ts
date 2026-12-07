@@ -366,8 +366,9 @@ export const RESPONSE_REPLAYS = ["openrouter-headers"] as const;
 /** A server's error spellings the backend reads as a named refusal instead of the server's prose: `llama-cpp-jinja` =
  *  llama.cpp refusing `tools[]` on a server started without `--jinja`; `chat-template-roles` = a chat template that
  *  refuses a role order it was not written for; `literouter-memory-notice` = LiteRouter's chat-memory setup notice,
- *  which it sends as a 200 reply instead of an error. */
-export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles", "literouter-memory-notice"] as const;
+ *  which it sends as a 200 reply instead of an error; `literouter-reasoning-cap` = LiteRouter's 502 when the model spent
+ *  the whole output cap reasoning. */
+export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles", "literouter-memory-notice", "literouter-reasoning-cap"] as const;
 export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
 
 /** The rerank body a server takes: `score-params` = vLLM's (a side with an image is a `{ content: [...] }` score param,

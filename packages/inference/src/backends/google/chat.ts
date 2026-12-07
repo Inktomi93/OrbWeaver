@@ -29,14 +29,14 @@ import {
   witnessBook,
 } from "#backends/wire";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
@@ -77,33 +77,21 @@ interface GoogleTurnPlan {
  *  plan to decide whether this route carries the turn, so both read one ask. */
 export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const { connection } = req;
-  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const generation = generationOf(connection, chatLabelOf(connection));
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  const composed = composeTurn(GOOGLE_WIRE, connection, generation, {
-    routeOffer: req.routeOffer,
-    params: req.params,
-    posture: req.posture,
-    terminalToolsAttached: req.terminalToolsAttached,
-    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-    withheld: req.withheld,
-    tools: req.tools,
-    toolChoice: req.toolChoice,
-    endsOnAssistant: plan.endsOnAssistant,
-    replayItems: replayCensusOf(req.history),
-    prefillReasoning: req.prefillReasoning,
-    cache: resolveCachePolicy({
-      context: cachePolicyContextOf(connection, false),
-      generation: generationReadOf(connection),
-      preset: req.params.responseCache,
-      request: req.responseCache,
-    }),
+  const cache = resolveCachePolicy({
+    context: cachePolicyContextOf(connection, false),
+    generation: generationReadOf(connection),
+    preset: req.params.responseCache,
+    request: req.responseCache,
   });
+  const composed = composeTurn(GOOGLE_WIRE, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), composed };
 }
 
 export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps, logged: WitnessLog): Promise<ChatResult> {
   const { connection } = req;
-  const label = `${connection.providerId} chat (${connection.model})`;
+  const label = chatLabelOf(connection);
   const generation = generationOf(connection, label);
   const planned = planGoogleTurn(req);
   if (!planned.composed.ok) {

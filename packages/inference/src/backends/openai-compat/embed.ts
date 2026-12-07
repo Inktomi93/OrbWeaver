@@ -34,7 +34,7 @@ import {
   responseCacheOf,
   speaksResponseReplay,
 } from "#backends/http";
-import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
+import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY } from "#backends/wire";
 import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { EmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
@@ -43,11 +43,8 @@ import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { reportedCostOf } from "../language-model/result.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
 
-const INPUT_TYPE_KEY = "input_type";
 // An embed that names no side is a document, as the native Google embed reads it.
 const DOCUMENT_INPUT = "document" satisfies NonNullable<EmbedRequest["inputType"]>;
-// The words of a model whose row states none.
-const DEFAULT_INPUT_TYPES = { query: "query", document: "document" } satisfies NonNullable<EmbeddingCapability["inputTypes"]>;
 const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;

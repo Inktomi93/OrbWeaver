@@ -29,6 +29,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import type { AgentSdkTurnFacts, RouterFramesBag } from "#src/contract/wire.ts";
+import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
 
 /** A router's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file. */
 const openRouterBagSchema = z.object({ provider: z.string().nullish() } satisfies Partial<Record<keyof RouterFramesBag, z.ZodType>>).strip();
@@ -182,13 +183,13 @@ export function variantProviderMetadataOf(wire: Wire, bag: unknown, usage: unkno
 
 /** The extractor's own bag member (`backends/openai-compat/system-fingerprint`): the key it was filed under is
  *  the caller's, so this reads only the field. */
-const systemFingerprintBagSchema = z.object({ systemFingerprint: z.string().min(1) }).strip();
+const systemFingerprintBagSchema = z.object({ [SYSTEM_FINGERPRINT_BAG_FIELD]: z.string().min(1) }).strip();
 
 /** The vendor's per-generation fingerprint out of a compatible SDK bag. `null` means the bag carries none — the
  *  record's spelling for a wire that reported no fingerprint, distinct from a turn whose bag never existed. */
 export function systemFingerprintOf(bag: unknown): string | null {
   const parsed = systemFingerprintBagSchema.safeParse(bag);
-  return parsed.success ? parsed.data.systemFingerprint : null;
+  return parsed.success ? parsed.data[SYSTEM_FINGERPRINT_BAG_FIELD] : null;
 }
 
 /** The agent-sdk turn's sidecar arm, built from the runner's typed receipts: the wire has no SDK bag to narrow. */

@@ -4,6 +4,11 @@ import type { EmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 
+/** The body key an input-type-aware embed endpoint reads the side's word under. */
+export const INPUT_TYPE_KEY = "input_type";
+/** The side words of a model whose row states none. */
+export const DEFAULT_INPUT_TYPES = { query: "query", document: "document" } satisfies NonNullable<EmbeddingCapability["inputTypes"]>;
+
 /** The `chatml` scaffold's cookbook instructions (Qwen3-VL-Embedding, asymmetric retrieval). */
 export const DOC_INSTRUCTION = "Represent the user's input.";
 export const QUERY_INSTRUCTION = "Retrieve images or text relevant to the user's query.";

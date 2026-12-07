@@ -1,19 +1,28 @@
-// The refusals every generating api on this wire (chat-completions and responses) raises the same way, read from the
-// server's row: the error spellings the server states (`features.errorSpellings`) re-voiced as the fix they need. A
-// server that states no spelling has its errors read by the shared classifier only, so one server's error prose never
-// names another server's fix.
+// The failure reading every generating api on this wire (chat-completions and responses) shares: one classifier, and
+// the refusals read from the server's row, the error spellings it states (`features.errorSpellings`) re-voiced as the fix
+// they need. A server that states no spelling has its errors read by the shared classifier only, so one server's error
+// prose never names another server's fix.
 //
 // A reply spelling is a server's fixed notice that arrives as a 200 reply instead of an error. It is matched as an
 // exact prefix of the whole reply, and only when the reply carries no token usage, so a model that merely mentions the
 // notice's words is never refused. This is a vendor error signature on the row that states it, not a read of model prose.
 
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
-import type { ErrorSpelling } from "@orb/contracts/inference";
+import type { ErrorSpelling, WireSchemaMode } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, sanitizeApiError } from "#backends/http";
+import type { Clock } from "@orb/kit/time";
+import {
+  extractHttpErrorDiagnostic,
+  forbiddenAsRefusal,
+  NO_PROVIDER_SECRETS,
+  providerErrorFromHttp,
+  sanitizeApiError,
+  withSchemaRejection,
+} from "#backends/http";
 import { redactSecretsFromText } from "#backends/wire";
-import type { ProviderScrubSet, Resolved } from "#contract";
+import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
+import type { ProviderLogger } from "#src/contract/http.ts";
 
 /** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
 const SERVER_DETAIL_LIMIT = 200;
@@ -32,6 +41,8 @@ export const CHAT_TEMPLATE_ROLES_FIX =
 
 interface ErrorWordsRefusal {
   readonly on: "error";
+  /** What the refusal is: a request the server will not take, or a reply the output cap ended. */
+  readonly kind: Extract<ProviderErrorKind, "invalid" | "max_output">;
   /** The server's words for this refusal. */
   readonly words: RegExp;
   /** The fix, in the reader's words. */
@@ -55,6 +66,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   // the reader cannot see it coming; the 400 is the first signal and it must read as the fix.
   "llama-cpp-jinja": {
     on: "error",
+    kind: "invalid",
     words: /requires --jinja flag/iu,
     message:
       "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja, or under Advanced press Override on tool calls and choose no",
@@ -65,6 +77,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   // The fix names the preset control that decides where a system row may sit (Prompt tab, Message handling).
   "chat-template-roles": {
     on: "error",
+    kind: "invalid",
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
     message: CHAT_TEMPLATE_ROLES_FIX,
     applies: () => true,
@@ -75,6 +88,15 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "reply",
     prefix: LITEROUTER_MEMORY_NOTICE_PREFIX,
     message: "LiteRouter sent its chat-memory setup notice instead of a reply, so nothing was saved",
+  },
+  // LiteRouter wraps a reply whose reasoning used up the output cap as a 502 after its own provider attempts. The same
+  // turn under the same cap fails the same way, so it is the cap, never a retry.
+  "literouter-reasoning-cap": {
+    on: "error",
+    kind: "max_output",
+    words: /output token limit was exhausted by model reasoning/iu,
+    message: "the model spent the whole output cap reasoning and wrote no answer; raise the preset's Max output or lower its Effort",
+    applies: () => true,
   },
 };
 
@@ -91,16 +113,19 @@ interface SpelledRefusalArgs {
   readonly carriesTools: boolean;
 }
 
-/** The first refusal the server's stated spellings recognize in this error, as the fix it needs: not retryable (the
- *  same turn fails the same way), with the matched words quoted. `null` when none matches. */
-export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
+// The first refusal the server's stated spellings recognize in this error, as the fix it needs and of the row's kind:
+// not retryable (the same turn fails the same way), with the matched words quoted. `null` when none matches.
+function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
   const text = upstreamText(args.error);
   for (const spelling of args.connection.features.errorSpellings ?? []) {
     const refusal = SPELLED_REFUSALS[spelling];
-    const match = refusal.on === "error" && refusal.applies({ carriesTools: args.carriesTools }) ? refusal.words.exec(text) : null;
+    if (refusal.on !== "error" || !refusal.applies({ carriesTools: args.carriesTools })) {
+      continue;
+    }
+    const match = refusal.words.exec(text);
     if (match !== null) {
       return new ProviderError({
-        kind: "invalid",
+        kind: refusal.kind,
         retryable: false,
         detail: spelling,
         message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
@@ -110,6 +135,43 @@ export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | 
     }
   }
   return null;
+}
+
+interface TurnFailureContext {
+  readonly connection: Pick<Resolved, "features" | "model" | "wire">;
+  readonly label: string;
+  readonly secrets: ProviderScrubSet;
+  readonly log: ProviderLogger;
+  /** The structured plan's schema mode, read when the vendor refuses the schema. */
+  readonly mode: WireSchemaMode;
+  readonly carriesTools: boolean;
+  readonly now: Clock;
+}
+
+/** The one reading of a turn's failure on this wire, for the retry policy and for the caller: a `ProviderError` the
+ *  stream drain already typed meets only the 403 rule, else the HTTP failure is classified, its schema refusal named, and a
+ *  spelling the server states re-voiced as its fix.
+ *
+ *  @remarks SECURITY: both paths meet the same 403 rule ({@link forbiddenAsRefusal}), or an error frame that only
+ *  refuses the request would strike the stored key. */
+export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) => ProviderError {
+  const { connection, label, secrets } = ctx;
+  const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
+  return (err) => {
+    if (err instanceof ProviderError) {
+      return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
+    }
+    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: ctx.now }), err, {
+      log: ctx.log,
+      model: connection.model,
+      mode: ctx.mode,
+      secrets,
+    });
+    return (
+      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools }) ??
+      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
+    );
+  };
 }
 
 /** Whether the reply carried any token count: a notice the server wrote itself reports none. */

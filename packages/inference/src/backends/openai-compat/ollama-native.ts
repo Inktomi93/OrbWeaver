@@ -18,8 +18,8 @@ const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
 /** Text parts of one message join with a blank line, as the same-role fold separates rows. */
 const PART_SEPARATOR = "\n\n";
-const THINK_KEY = "think";
-const REASONING_EFFORT_KEY = "reasoning_effort";
+/** The `/api/chat` body key the thinking switch rides under; the applied-effort reader reads the same key back. */
+export const OLLAMA_THINK_KEY = "think";
 
 /** The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
  *  `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`). */
@@ -32,7 +32,7 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
   "parallel_tool_calls",
   "stream_options",
   "response_format",
-  "reasoning_effort",
+  CHAT_BODY_KEY.reasoningEffort,
   "n",
   "user",
   "logit_bias",
@@ -154,7 +154,7 @@ function thinkOf(
   if (typeof effort !== "string") {
     return think?.bare;
   }
-  if (userOwned.has(REASONING_EFFORT_KEY) || think === undefined) {
+  if (userOwned.has(CHAT_BODY_KEY.reasoningEffort) || think === undefined) {
     return effort;
   }
   if (think.leveled.warning !== undefined) {
@@ -198,7 +198,7 @@ function computedTopLevel(
     [STREAM_KEY, (): boolean => body[STREAM_KEY] === true],
     [CHAT_BODY_KEY.messages, (): Json[] => nativeMessages(body[CHAT_BODY_KEY.messages], args.label)],
     [FORMAT_KEY, (): unknown => formatOf(body["response_format"])],
-    [THINK_KEY, (): boolean | string | undefined => thinkOf(body[REASONING_EFFORT_KEY], args.think, userOwned, args.warnings)],
+    [OLLAMA_THINK_KEY, (): boolean | string | undefined => thinkOf(body[CHAT_BODY_KEY.reasoningEffort], args.think, userOwned, args.warnings)],
     [KEEP_ALIVE_KEY, (): string | undefined => args.keepAlive],
   ];
   const out: Json = userOwned.has(CHAT_BODY_KEY.messages) && CHAT_BODY_KEY.messages in body ? { [CHAT_BODY_KEY.messages]: body[CHAT_BODY_KEY.messages] } : {};

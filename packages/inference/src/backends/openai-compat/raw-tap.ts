@@ -43,7 +43,7 @@ import { filteredFinish } from "../language-model/stream.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
-import { systemFingerprintBag } from "./system-fingerprint.ts";
+import { SYSTEM_FINGERPRINT_WIRE_KEY, systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
 const REFUSAL_KEY = "refusal";
@@ -59,8 +59,9 @@ export interface RawTap {
   readonly claimsText: NonNullable<DrainCallbacks["claimsText"]>;
   /** The refusal the watched stream carried, or `null` when it carried none. */
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
-  /** What the stream carried that no table names, once each, in arrival order. */
-  readonly witnessed: WitnessBook["report"];
+  /** What the stream carried that no table names, once each, in arrival order: the raw chunks this tap reads, and the
+   *  stream parts the drain is handed it for (a newer SDK's part type). */
+  readonly book: WitnessBook;
   /** The vendor's `system_fingerprint` when this tap reads it (a `raw-chunk` transport), else `undefined`. */
   readonly fingerprint?: () => string | undefined;
   /** One warning per sampler the server reported it left out or ran at another value. */
@@ -88,9 +89,17 @@ type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
 /** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
  *  `router`: the router frames read its members, and each member they cannot read is witnessed here. `unsent`: known,
  *  and it carries nothing this route can show or send back, so it is neither read nor witnessed. */
-type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}` | `unsent: ${string}`;
+const FORWARDED_PREFIX = "forwarded: ";
+const READ_PREFIX = "read: ";
 const WITNESSED_PREFIX = "witnessed: ";
 const ROUTER_PREFIX = "router: ";
+const UNSENT_PREFIX = "unsent: ";
+type DeltaHandling =
+  | `${typeof FORWARDED_PREFIX}${string}`
+  | `${typeof READ_PREFIX}${string}`
+  | `${typeof WITNESSED_PREFIX}${string}`
+  | `${typeof ROUTER_PREFIX}${string}`
+  | `${typeof UNSENT_PREFIX}${string}`;
 
 const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
@@ -217,7 +226,7 @@ type SamplerChange = z.infer<typeof samplerChangeSchema>;
 
 const chatChunkSchema = z.looseObject({
   choices: z.array(z.looseObject({ delta: z.record(z.string(), z.unknown()).nullish() })).nullish(),
-  ["system_fingerprint"]: z.string().min(1).nullish().catch(null),
+  [SYSTEM_FINGERPRINT_WIRE_KEY]: z.string().min(1).nullish().catch(null),
   // A router that omits or clamps a sampler names it on the chunk that carries the usage (NanoGPT's chat page).
   ["dropped_sampler_parameters"]: z.array(z.string()).nullish().catch(null),
   ["effective_sampler_parameters"]: z
@@ -369,7 +378,7 @@ export function chatCompletionsTap(args: {
       if (!chunk.success) {
         return;
       }
-      fingerprint = fingerprint ?? chunk.data["system_fingerprint"] ?? undefined;
+      fingerprint = fingerprint ?? chunk.data[SYSTEM_FINGERPRINT_WIRE_KEY] ?? undefined;
       for (const name of chunk.data["dropped_sampler_parameters"] ?? []) {
         dropped.add(name);
       }
@@ -384,7 +393,7 @@ export function chatCompletionsTap(args: {
     },
     claimsText: pieces.claims,
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
-    witnessed: book.report,
+    book,
     serviceTier: (): string | undefined => serviceTier,
     ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
     samplerWarnings: () => samplerWarningsOf(dropped, changes, args.samplerKnobOfKey),
@@ -434,7 +443,7 @@ export function responsesTap(): RawTap {
       }
     },
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at),
-    witnessed: book.report,
+    book,
     samplerWarnings: () => [],
     serviceTier: (): string | undefined => serviceTier,
   };
@@ -466,7 +475,7 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
   const refusal = tap?.eventOf(args.model, args.at) ?? null;
   args.warnings.push(...(tap?.samplerWarnings() ?? []));
   foldWitnesses({
-    report: tap?.witnessed() ?? { things: [], truncated: false },
+    report: tap?.book.report() ?? { things: [], truncated: false },
     answered: refusal !== null || hasOutcome(drained),
     label: args.label,
     route: args.route,

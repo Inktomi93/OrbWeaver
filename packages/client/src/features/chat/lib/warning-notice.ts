@@ -480,6 +480,12 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
           "This model's earlier thinking stays valid only while the conversation before it is unchanged, and this connection can't protect a reply from an earlier edit. So the model kept its thinking only within this reply's tool calls.",
         title: "Reasoning carry was limited to this reply",
       };
+    case "row_reattach_skipped":
+      return {
+        description:
+          "The connection's message converter changed how many messages it sent, so the speaker names and the pictures or files of earlier replies were left off this request rather than put on the wrong messages.",
+        title: "Speaker names and earlier reply attachments weren't sent",
+      };
     case "tool_call_cut_by_output_cap":
       return {
         description: `The model reached ${MAX_OUTPUT_NAME} while writing a tool call, so the call was dropped and the reply ends where it stopped. Raise ${MAX_OUTPUT_NAME}, or use ${CHAT_CONTINUE_REPLY_NAME} to let the model carry on.`,

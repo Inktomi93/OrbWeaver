@@ -724,9 +724,9 @@ const UNKNOWN_PART_KIND = "frame type" satisfies WitnessKind;
 /** Hands one part to the stage its role names. A part type the table does not name is a newer SDK's: it is witnessed
  *  and the turn goes on. Each branch narrows `part` to that role's members, so the closing check leaves `never` only
  *  while every named role is dispatched. */
-function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks, witness: WitnessBook | undefined): void {
+function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks, witness: WitnessBook): void {
   if (!Object.hasOwn(PART_ROLE, part.type)) {
-    witness?.add(UNKNOWN_PART_KIND, part.type);
+    witness.add(UNKNOWN_PART_KIND, part.type);
     return;
   }
   if (hasRole(part, "raw")) {
@@ -742,7 +742,7 @@ function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: 
   }
 }
 
-export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks, witness?: WitnessBook): Promise<StreamDrain> {
+export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks, witness: WitnessBook): Promise<StreamDrain> {
   const acc: Accumulator = {
     nextPartOrdinal: 0,
     reply: "",

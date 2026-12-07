@@ -25,7 +25,10 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
+import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
+import { shapeOutboundBody } from "#inference/backends/openai-compat/body.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
+import { NO_CHAT_BODY } from "#inference/plan/turns.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -455,6 +458,37 @@ test("participant names, a prior reply's image and the image detail ride the wir
   const theirs = [{ role: "user", content: "Their own row." }];
   const owned = await send({ capability: SEES_IMAGES, transport: { includeBody: { messages: theirs } } }, { history });
   expect(owned.body["messages"]).toEqual(theirs);
+});
+
+// No shipped converter changes the row count, so the guard is driven at the shaper's own door with a converted body one
+// row short of the plan: names and media land on no row, and the skip is told under its own code.
+test("a converted body whose rows no longer match the plan gets no names or media, and the skip is warned as a reattach skip", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, {
+    api: "chat-completions",
+    task: "chat",
+    providerId: "custom-openai",
+    model: "shaping-model",
+    capability: SEES_IMAGES,
+  });
+  const plan = buildWirePlan({
+    systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+    history: [
+      { role: "user", name: "Mira", content: [{ type: "text", text: "Look." }] },
+      { role: "assistant", content: [{ type: "text", text: "Seen." }, mediaPart({ kind: "image", url: "data:image/png;base64,AAAA" })] },
+    ],
+  });
+  const converted = [
+    { role: "system", content: SYSTEM_TEXT },
+    { role: "user", content: "Look." },
+  ];
+  const warnings: ResolvedWarning[] = [];
+  const shaped = shapeOutboundBody(
+    { messages: converted },
+    { plan, features: connection.features, extras: null, transport: null, chatBody: NO_CHAT_BODY, foldSameRole: false, replyImages: false, warnings },
+  );
+  expect(shaped["messages"]).toEqual(converted);
+  expect(warnings.map(({ code }) => code)).toEqual([WARNING_CODE.rowReattachSkipped]);
 });
 
 // Tier-3b-Providers §8: motion goes out as video. The media resolver hands an animated GIF over as `video/mp4`, so

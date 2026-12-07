@@ -288,7 +288,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       // not available or misspelled" and the plan cooldown 403 "[LiteRouter] Rate limit exceeded for your tier (7
       // seconds between messages)…". A bad key answers 401 (LiteRouter's Errors page).
       forbiddenIsNotCredentialVerdict: true,
-      errorSpellings: ["literouter-memory-notice"],
+      // A turn whose reasoning used up the output cap answers 502 (`docs/law/model-matrix-open-families-2.md`, Probe log).
+      errorSpellings: ["literouter-memory-notice", "literouter-reasoning-cap"],
     },
     // Every route answers every model, but only a route the list marks `supported` serves it natively; the others
     // translate, and a Claude id translated off Messages loses its thinking blocks. So Messages, Responses and Gemini are

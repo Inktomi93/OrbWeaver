@@ -10,6 +10,7 @@
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
+import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 
@@ -42,7 +43,7 @@ function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
       controller.close();
     },
   });
-  return drainStream(stream, { label: "fixture" });
+  return drainStream(stream, { label: "fixture" }, witnessBook());
 }
 
 test("a text block the stream opened and never closed fails the turn naming the block", async () => {

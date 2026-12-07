@@ -9,6 +9,10 @@ import type { InferenceLog } from "#src/contract/runtime.ts";
 
 /** The event an embed backend emits when it shortens an input to the engine's window; the one spelling both backends and their suites use. */
 export const EMBED_CLAMPED_EVENT = "provider.embed-clamped";
+/** The event the rerank backend emits when it shortens the query or a document to the model's window. */
+export const RERANK_CLAMPED_EVENT = "provider.rerank-clamped";
+/** A warning a side-generation item's turn raised: side generation has no warnings channel, so the log is its witness. */
+export const PROVIDER_RESOLVE_WARNING_EVENT = "provider.resolve-warning";
 /** The turn's two receipt events — the one spelling the emitters below and the suites that pin the receipts use. */
 export const PROVIDER_SAMPLING_EVENT = "provider.sampling";
 export const PROVIDER_CAPABILITY_EVENT = "provider.capability";
@@ -95,5 +99,6 @@ export function providerLogger(log: InferenceLog, wire: string, providerId: Prov
         hasResponseFormat: entry.hasResponseFormat,
         ...(entry.errorKind !== undefined ? { errorKind: entry.errorKind } : {}),
       }),
+    rateLimit: (turnId, snapshot) => emit(snapshot.status === "allowed" ? "debug" : "warn", PROVIDER_RATE_LIMIT_EVENT, { turnId, ...snapshot }),
   };
 }

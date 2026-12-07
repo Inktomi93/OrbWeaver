@@ -338,7 +338,7 @@ export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial
 }
 
 /** The code each withheld attachment kind is reported under. */
-const ATTACHMENT_DROP_CODES = {
+export const ATTACHMENT_DROP_CODES = {
   image: WARNING_CODE.imageWithheld,
   video: WARNING_CODE.videoWithheld,
   audio: WARNING_CODE.audioWithheld,

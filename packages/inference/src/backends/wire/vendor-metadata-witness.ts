@@ -9,6 +9,7 @@ import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { OpenaiResponsesProviderMetadata, OpenaiResponsesReasoningProviderMetadata } from "@ai-sdk/openai";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
+import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
 import type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
 import { foldWitnesses } from "./unmodelled-witness.ts";
 
@@ -38,7 +39,7 @@ const ANTHROPIC_REASONING_FIELDS = ["signature", "redactedData"] as const;
 /** The bag `@ai-sdk/openai-compatible@3.0.100` files for a chat completion (dist `index.js`, the stream flush), plus the
  *  fingerprint our own extractor files (`openai-compat/system-fingerprint.ts`), plus the chunk's `service_tier`, which
  *  the SDK's chunk schema strips before any bag is built. The SDK exports no type for it. */
-const OPENAI_COMPATIBLE_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "systemFingerprint", "serviceTier"] as const;
+const OPENAI_COMPATIBLE_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", SYSTEM_FINGERPRINT_BAG_FIELD, "serviceTier"] as const;
 
 /** The bag `@ai-sdk/openai@4.0.130`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
  *  The SDK exports no type for it. The vendor's fingerprint is not in it: the chunk schema models none, so the raw-chunk
@@ -102,7 +103,7 @@ export const VENDOR_METADATA_WITNESS = {
   openaiCompatibleChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
-    systemFingerprint: "read: wire/provider-metadata (`systemFingerprintOf`, `ChatResult.systemFingerprint`)",
+    [SYSTEM_FINGERPRINT_BAG_FIELD]: "read: wire/provider-metadata (`systemFingerprintOf`, `ChatResult.systemFingerprint`)",
     serviceTier:
       "read: openai-compat/raw-tap, off the raw chunk the SDK's chunk schema strips it from, so a tier other than the standard one warns that its cost is recorded at the standard rate (`openai-compat/service-tier.ts`)",
   },

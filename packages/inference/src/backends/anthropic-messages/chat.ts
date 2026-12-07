@@ -25,7 +25,6 @@ import {
   createLiveEvents,
   emitTurnSpanEvents,
   observeChatResult,
-  PROVIDER_RATE_LIMIT_EVENT,
   PROVIDER_THINKING_DROPPED_EVENT,
   providerErrorFromHttp,
   providerLogger,
@@ -41,6 +40,7 @@ import {
 } from "#backends/http";
 import type { WitnessBook } from "#backends/wire";
 import {
+  ATTACHMENT_DROP_CODES,
   automaticCachePlan,
   CHAT_REQUEST_WITNESS,
   contextCompressionBody,
@@ -60,7 +60,7 @@ import {
   witnessUnnamedFields,
 } from "#backends/wire";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
-import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -71,7 +71,7 @@ import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
@@ -308,7 +308,7 @@ interface AnthropicTurnPlan {
  *  plan to decide whether this route carries the turn, so both read one ask. */
 export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan {
   const { connection } = req;
-  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const generation = generationOf(connection, chatLabelOf(connection));
   const rowWarnings: ResolvedWarning[] = [];
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
@@ -316,32 +316,20 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     rowOptions: rowOptionsFor(generation, rowWarnings),
     splitSystem: true,
   });
-  const composed = composeTurn("anthropic-messages", connection, generation, {
-    routeOffer: req.routeOffer,
-    params: req.params,
-    posture: req.posture,
-    terminalToolsAttached: req.terminalToolsAttached,
-    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-    withheld: req.withheld,
-    tools: req.tools,
-    toolChoice: req.toolChoice,
-    endsOnAssistant: plan.endsOnAssistant,
-    replayItems: replayCensusOf(req.history),
-    prefillReasoning: req.prefillReasoning,
-    cache: resolveCachePolicy({
-      context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-      generation: generationReadOf(connection),
-      preset: req.params.responseCache,
-      request: req.responseCache,
-      requestedDepth: req.cacheBreakpointDepth,
-    }),
+  const cache = resolveCachePolicy({
+    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
+    generation: generationReadOf(connection),
+    preset: req.params.responseCache,
+    request: req.responseCache,
+    requestedDepth: req.cacheBreakpointDepth,
   });
+  const composed = composeTurn("anthropic-messages", connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), rowWarnings, composed };
 }
 
 export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: AnthropicChatDeps): Promise<ChatResult> {
   const { connection } = req;
-  const label = `${connection.providerId} chat (${connection.model})`;
+  const label = chatLabelOf(connection);
   const generation = generationOf(connection, label);
   // The prefill refusal and the carriers a trailing assistant row rules out are the composed plan's: a caller that
   // bypasses the assembly's prefill reshaping is refused before the upstream 400.
@@ -371,10 +359,12 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const secrets = resolvedScrubSet(connection);
   const cachePlan = explicitCachePlan(composed.cache);
   const automaticCache = automaticCachePlan(composed.cache);
-  if (plan.assistantMedia.size > 0) {
+  // Each media kind a prior reply carried is left out under its own withheld code: the Messages wire takes no media
+  // block inside an assistant turn.
+  for (const kind of new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))) {
     warnings.push({
-      code: WARNING_CODE.imageEditDropped,
-      message: "a prior reply picture was not re-sent: the Anthropic Messages wire does not permit image blocks inside an assistant turn",
+      code: ATTACHMENT_DROP_CODES[kind],
+      message: `a prior reply's ${kind} was not re-sent: the Anthropic Messages wire does not permit media inside an assistant turn`,
     });
   }
   // The tool list is its own cacheable prefix. Decided BEFORE `placeCache` so the receipt can count the
@@ -505,7 +495,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   await observeChatResult(req, folded);
   const turn: ChatResult = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
   if (response.rateLimit !== null) {
-    log.emit(response.rateLimit.status === "allowed" ? "debug" : "warn", PROVIDER_RATE_LIMIT_EVENT, { turnId: knobs.turnId, ...response.rateLimit });
+    log.rateLimit(knobs.turnId, response.rateLimit);
   }
   // One number, both surfaces: the log receipt and the span events must report the same placement fact.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;

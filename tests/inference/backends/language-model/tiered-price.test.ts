@@ -12,6 +12,7 @@ import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
 import { toChatResult } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
+import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type ResultContext = Parameters<typeof toChatResult>[1];
@@ -47,6 +48,7 @@ async function costOf(
       },
     }),
     { label: "fixture" },
+    witnessBook(),
   );
   const context: ResultContext = {
     model: testModelId("vendor/priced-model"),

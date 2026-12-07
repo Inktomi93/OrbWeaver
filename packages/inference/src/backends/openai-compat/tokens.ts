@@ -3,8 +3,8 @@
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
 import type { BannedPhraseCause } from "@orb/contracts/chat";
-import type { ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
-import { TOKEN_ID_KEY } from "@orb/contracts/inference";
+import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
+import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -15,7 +15,6 @@ import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-k
 import type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
-import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "#src/plan/sampling.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
 
 /** One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
@@ -191,6 +190,8 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
   };
 }
 
+const NO_TOKENIZE_ENDPOINT = "this endpoint's row names no tokenize endpoint";
+
 /** A logit bias with its word keys made sendable on this connection: kept where the server's own `logit_bias`
  *  takes words, turned into each word's token ids where the server only takes ids, and dropped with a warning
  *  where the row names no tokenize endpoint or the word could not be tokenized. Id keys pass through. */
@@ -213,14 +214,12 @@ export async function resolveWordBias(args: {
   }
   const ids: Record<string, number> = Object.fromEntries(Object.entries(bias).filter(([key]) => TOKEN_ID_KEY.test(key)));
   const answers =
-    target === null
-      ? words.map((word): WordTokens => ({ ok: false, word, reason: "this endpoint's row names no tokenize endpoint" }))
-      : await lexicon.lookup(target, words, signal);
+    target === null ? words.map((word): WordTokens => ({ ok: false, word, reason: NO_TOKENIZE_ENDPOINT })) : await lexicon.lookup(target, words, signal);
   for (const answer of answers) {
     const value = bias[answer.word];
     if (!answer.ok || value === undefined) {
       warnings.push({
-        code: "sampling_knob_dropped",
+        code: WARNING_CODE.samplingKnobDropped,
         knob: "logitBias",
         message: `logitBias entry "${answer.word}" ignored: ${answer.ok ? "no value" : answer.reason}`,
       });
@@ -233,7 +232,6 @@ export async function resolveWordBias(args: {
   return { ...sampling, logitBias: ids };
 }
 
-const NO_TOKENIZE_ENDPOINT = "this endpoint's row names no tokenize endpoint";
 const ONE_TOKEN_ONLY = "this server bans each token of a phrase in every context, so only a one-token phrase is sent";
 const SPACED_FORM_SKIPPED =
   "this server bans a phrase mid-sentence only when its space-led form has as many tokens as the bare phrase, so it would be banned only at the start of a line";
@@ -300,6 +298,15 @@ async function spacedFormVerdicts(lexicon: TokenLexicon, target: TokenTarget | n
   );
 }
 
+type VerdictFn = (lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal) => Promise<PhraseVerdicts>;
+
+// The check each spelling makes of a phrase before it rides; `null` sends the list whole, unchecked.
+const PHRASE_VERDICTS: Readonly<Record<NonNullable<EndpointFeatures["bannedStringsSpelling"]>, VerdictFn | null>> = {
+  list: null,
+  "logit-bias-ban": oneTokenVerdicts,
+  "vllm-bad-words": spacedFormVerdicts,
+};
+
 /** The one cause a turn's banned-phrase warning carries: `tokenizer` only when no dropped phrase failed on the
  *  server's own rule, since a rule the user can reword around is the more useful thing to say. */
 function dropCause(verdicts: PhraseVerdicts): BannedPhraseCause {
@@ -318,13 +325,12 @@ export async function resolveBannedPhrases(args: {
 }): Promise<ResolvedSampling> {
   const { sampling, connection, lexicon, warnings, signal } = args;
   const phrases = sampling.bannedStrings;
-  const spelling = connection.features.bannedStringsSpelling;
-  if (phrases === undefined || phrases.length === 0 || connection.features.antislop || (spelling !== LOGIT_BIAS_BAN && spelling !== VLLM_BAD_WORDS)) {
+
+  const verdictsOf = PHRASE_VERDICTS[connection.features.bannedStringsSpelling];
+  if (phrases === undefined || phrases.length === 0 || connection.features.antislop || verdictsOf === null) {
     return sampling;
   }
-  const target = tokenTargetOf(connection);
-  const verdicts =
-    spelling === LOGIT_BIAS_BAN ? await oneTokenVerdicts(lexicon, target, phrases, signal) : await spacedFormVerdicts(lexicon, target, phrases, signal);
+  const verdicts = await verdictsOf(lexicon, tokenTargetOf(connection), phrases, signal);
   const kept = phrases.filter((phrase) => !verdicts.has(phrase));
   if (verdicts.size > 0) {
     // One warning for the knob, so a turn reads as one partial or whole drop however many reasons it had.
@@ -332,7 +338,7 @@ export async function resolveBannedPhrases(args: {
       ([reason, dropped]) => `${dropped.map(([phrase]) => `"${phrase}"`).join(", ")}: ${reason}`,
     );
     warnings.push({
-      code: "sampling_knob_dropped",
+      code: WARNING_CODE.samplingKnobDropped,
       knob: "bannedStrings",
       message: `bannedStrings phrases ignored, ${reasons.join("; ")}`,
       cause: dropCause(verdicts),

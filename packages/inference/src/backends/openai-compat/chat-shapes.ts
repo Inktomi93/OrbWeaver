@@ -21,8 +21,7 @@ import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabula
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../language-model/options.ts";
 import type { transportFactsOf } from "./model.ts";
-
-const OLLAMA_THINK_KEY = "think";
+import { OLLAMA_THINK_KEY } from "./ollama-native.ts";
 
 // ── the per-dialect option builders ───────────────────────────────────────────────────────────────────────
 

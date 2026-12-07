@@ -21,6 +21,7 @@ import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
   maxOutputCoversThinking,
+  NATIVE_CHAT_DEFS,
   REASONING_OFF_DEFAULT,
   reasoningOffModeOf,
   reasoningReplayOf,
@@ -589,7 +590,6 @@ const ENABLE_THINKING_KWARG = "enable_thinking";
 const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 const THINKING_SWITCH_NONE = "none";
 const EFFORT_WORD_SWITCH = "reasoning_effort";
-const OLLAMA_NATIVE = "ollama";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
@@ -664,7 +664,7 @@ function budgetBody(args: SpellArgs): Readonly<Record<string, number>> {
  *  `xhigh`); a model that names no level takes `true`, which runs no particular level, and the turn is told. An
  *  on/off-only model switched on with no word takes `true`. */
 function nativeThinkOf(args: SpellArgs): NativeThinkPlan | undefined {
-  if (args.connection.features.nativeChat !== OLLAMA_NATIVE) {
+  if (!NATIVE_CHAT_DEFS[args.connection.features.nativeChat].takesThink) {
     return;
   }
   const levels = args.generation.reasoning.effortLevels;
