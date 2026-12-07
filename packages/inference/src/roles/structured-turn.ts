@@ -6,8 +6,8 @@
 
 import type { z } from "zod";
 import { ProviderError } from "../contract/errors.ts";
-import type { StructuredRetrySummary, StructuredTurnArgs } from "../contract/structured-turn.ts";
-import { StructuredOutputError } from "../contract/structured-turn.ts";
+import type { StructuredRetrySummary, StructuredTurnArgs } from "../contract/structured.ts";
+import { StructuredOutputError } from "../contract/structured.ts";
 import { extractJsonObject } from "../plan/json.ts";
 
 type ParseOutcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly issues: string; readonly summary: StructuredRetrySummary };

@@ -29,6 +29,7 @@ import {
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT, QUALITY_EFFORT } from "@orb/contracts/preset";
+import type { ChatPosture, OutputRoute } from "../contract/chat-posture.ts";
 import type {
   AgentSdkReasoningSpelling,
   AgentSdkThinking,
@@ -53,11 +54,9 @@ import {
   spellingRidesApi,
 } from "../contract/compose.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { OutputRoute } from "../contract/funnel.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import type { ChatPosture } from "../contract/side-gen.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
 import { userDecidesTemplateKwarg, userOwnedBodyKeys } from "./turns.ts";
 

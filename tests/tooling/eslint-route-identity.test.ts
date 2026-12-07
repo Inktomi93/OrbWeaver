@@ -89,6 +89,14 @@ test.for([
     'import { PROTOCOL_DEFAULT_FEATURES } from "@orb/contracts/inference";\nexport const f = (): unknown => PROTOCOL_DEFAULT_FEATURES["responses"];',
   ],
   ["a read of the wire table", 'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;'],
+  [
+    "a namespace read of the protocol defaults",
+    'import * as inference from "@orb/contracts/inference";\nexport const f = (): unknown => inference.PROTOCOL_DEFAULT_FEATURES["responses"];',
+  ],
+  [
+    "a namespace read of the wire table",
+    'import * as inference from "@orb/contracts/inference";\nexport const f = (): unknown => inference.WIRE_DEFS["google"].runtime;',
+  ],
 ] as const)("the planner scope refuses %s", async ([, body]) => {
   expect(await findings(PLANNER, body)).toBeGreaterThan(0);
 });
@@ -173,6 +181,38 @@ test("the server scope asks inference for route facts: no branch on a wire, api,
   ]) {
     expect(await findings(SERVER, body), body).toBe(0);
   }
+});
+
+test("every scope refuses a literal api handed to the route fold and a model or provider sniffed by its spelling", async () => {
+  const foldImport = 'import { foldRouteFeatures } from "@orb/contracts/inference";';
+  for (const path of [PLANNER, RESOLVER, BACKEND, SERVER]) {
+    for (const body of [
+      `${foldImport}\nexport const f = (): unknown => foldRouteFeatures("responses");`,
+      `${foldImport}\nexport const f = (): unknown => foldRouteFeatures(\`chat-completions\`);`,
+      "export const f = (): boolean => /^claude-/u.test(route.model);",
+      "export const f = (): boolean => /^anthropic$/u.exec(route.provider) !== null;",
+      'export const f = (): boolean => route.model.split("/")[0] === "anthropic";',
+      'export const f = (): boolean => route.model.slice(0, 7) === "claude-";',
+      "export const f = (): boolean => route.provider.toLowerCase() === ANTHROPIC;",
+      'export const f = (): boolean => route.model.toLowerCase().startsWith("gpt-");',
+    ]) {
+      expect(await findings(path, body), `${path}: ${body}`).toBe(1);
+    }
+    for (const body of [
+      `${foldImport}\nexport const f = (): unknown => foldRouteFeatures(route.api);`,
+      `${foldImport}\nexport const f = (): unknown => foldRouteFeatures(null);`,
+      'declare const label: string;\nexport const f = (): boolean => /^claude-/u.test(label) && label.split("/")[0] === "anthropic";',
+      'export const f = (): boolean => route.model.split("/")[0] === other.model;',
+    ]) {
+      expect(await findings(path, body), `${path}: ${body}`).toBe(0);
+    }
+  }
+});
+
+test("a namespace import is a table read only in the planner, and a member of another object never is", async () => {
+  const namespaceImport = 'import * as inference from "@orb/contracts/inference";';
+  expect(await findings(RESOLVER, `${namespaceImport}\nexport const f = (): unknown => inference.WIRE_DEFS["google"].runtime;`)).toBe(0);
+  expect(await findings(PLANNER, "declare const own: { readonly WIRE_DEFS: number };\nexport const f = (): number => own.WIRE_DEFS;")).toBe(0);
 });
 
 test("a server file the allowance table names may branch on its one axis there, and on no other", async () => {

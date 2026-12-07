@@ -19,7 +19,14 @@ import { providerIdSchema } from "../inference/provider-id.ts";
 import type { ReasoningItemOrigin, RouteOrigin } from "../inference/route-key.ts";
 import { reasoningItemOriginSchema, routeOriginSchema } from "../inference/route-key.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
-import { isNotionalWire, modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
+import {
+  isNotionalWire,
+  modalityTokensSchema,
+  providerGenerationIdSchema,
+  storedGenerationUsageLegSchema,
+  tokenUsageSchema,
+  unpricedReasonSchema,
+} from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
@@ -754,11 +761,15 @@ const toolCallRecordOutputSchema = toolCallRecordInputSchema.strict().transform(
 export const TOOL_CALL_EDIT_ACTIONS = ["hide", "show", "delete"] as const;
 export type ToolCallEditAction = (typeof TOOL_CALL_EDIT_ACTIONS)[number];
 
+// The selected run's token counts the view shows, in the one usage spelling.
+const MESSAGE_TOKEN_COUNTS = tokenUsageSchema.pick({ tokensIn: true, tokensOut: true, cacheReadTokens: true, cacheWriteTokens: true });
+type MessageTokenCounts = z.infer<typeof MESSAGE_TOKEN_COUNTS>;
+
 /** The client read-model: the SLOT joined with its SELECTED variant (D26). The slot owns attribution + the
  *  `selectedVariantId` pointer; the joined variant supplies the displayed content + the per-turn economics
  *  readout. `variantCount`/`selectedVariantIdx` drive the "3 / 5" swipe counter. The cost/latency readout is
  *  exact for whichever swipe is shown (the economics live on each variant — D26 ends the swipe-overwrite). */
-export interface MessageView {
+export interface MessageView extends MessageTokenCounts {
   id: MessageId;
   chatId: ChatId;
   seq: number;
@@ -807,12 +818,8 @@ export interface MessageView {
   finishReason: NormalizedFinishReason | null;
   stopReason: string | null;
   terminalReason: string | null;
-  tokensIn: number | null;
-  tokensOut: number | null;
   /** Origin of the selected variant's token columns. `unrecorded` means both columns are absent. */
   tokenProvenance: TokenProvenance;
-  cacheReadTokens: number | null;
-  cacheWriteTokens: number | null;
   /** The provider's per-modality split of the run's tokens, each side empty where it split none; null when it reported
    *  no split. */
   modalitySplit: ModalitySplit | null;
@@ -912,11 +919,8 @@ export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
   finishReason: normalizedFinishReasonSchema.nullable(),
   stopReason: z.string().nullable(),
   terminalReason: z.string().nullable(),
-  tokensIn: z.number().nullable(),
-  tokensOut: z.number().nullable(),
   tokenProvenance: tokenProvenanceSchema,
-  cacheReadTokens: z.number().nullable(),
-  cacheWriteTokens: z.number().nullable(),
+  ...MESSAGE_TOKEN_COUNTS.shape,
   modalitySplit: modalitySplitSchema.nullable(),
   contextWindow: z.number().nullable(),
   reportedContextFill: reportedContextFillSchema.nullable(),

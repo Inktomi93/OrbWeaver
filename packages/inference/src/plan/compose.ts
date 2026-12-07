@@ -33,6 +33,7 @@ import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KN
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, ReplayCensus } from "../contract/chat.ts";
+import type { ChatPosture } from "../contract/chat-posture.ts";
 import type {
   AxisReport,
   Candidates,
@@ -58,9 +59,7 @@ import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
-import type { ChatPosture } from "../contract/side-gen.ts";
-import type { StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
-import type { StructuredFit } from "../contract/structured-turn.ts";
+import type { StructuredFit, StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";

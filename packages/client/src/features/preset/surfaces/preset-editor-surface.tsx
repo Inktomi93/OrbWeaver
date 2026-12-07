@@ -226,7 +226,7 @@ function PresetEditor({ presetId, onRevealSection }: PresetEditorSurfaceProps): 
             editorConnection={
               target === undefined
                 ? undefined
-                : (connectionsQuery.data?.find((row) => row.id === target.connectionId)?.label ?? `${target.providerId} · ${target.model}`)
+                : (connectionsQuery.data?.find((row) => row.id === target.connectionId)?.label ?? `${target.route.provider} · ${target.model}`)
             }
             effective={effectiveQuery.data ?? undefined}
             reset={reset}

@@ -11,6 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import { scriptedSdkSpawner, seedRecallRoom } from "@orb/testkit/node/composed";
 import { futileRetryMessage, turnFailedLabel } from "#inference/backends/agent-sdk/turn-failure-copy.ts";
 import { initFrameMissingMessage } from "#inference/backends/agent-sdk/wire-read-copy.ts";
+import { UNRECOGNIZED_SDK_VALUE } from "#inference/contract/agent-sdk-backend.ts";
 import { conformanceRoot, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -310,6 +311,17 @@ test.for(Object.entries(TERMINAL_FINISH_REASONS))(
     expect(turn).toMatchObject({ finishReason: finish, terminalReason: terminal, stopReason: null });
   },
 );
+
+test("a terminal reason this SDK release does not name records the unrecognized member, and a named one records itself", { tags: "slow" }, async () => {
+  const unnamed = await runTurn([
+    INIT,
+    assistant(),
+    result({ subtype: "success", ["terminal_reason"]: "a_reason_from_a_newer_runtime", result: "scripted reply" }),
+  ]);
+  expect(unnamed.terminalReason).toBe(UNRECOGNIZED_SDK_VALUE);
+  const named = await runTurn([INIT, assistant(), result({ subtype: "success", ["terminal_reason"]: "max_turns", result: "scripted reply" })]);
+  expect(named.terminalReason).toBe("max_turns");
+});
 
 test("a finished turn that reports neither a stop reason nor a terminal reason records none, and so does an empty stop reason", { tags: "slow" }, async () => {
   const absent = await runTurn([INIT, assistant(), result({ subtype: "success", result: "scripted reply" })]);

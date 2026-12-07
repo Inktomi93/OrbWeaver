@@ -26,9 +26,9 @@ import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
-import { listAnthropicModels } from "./anthropic.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
-import { listGoogleModels } from "./google.ts";
+import { listAnthropicModels } from "./reader-anthropic.ts";
+import { listGoogleModels } from "./reader-google.ts";
 
 /** A provider's curated rows: the whole of what the in-process runtime can run for it, named and described as
  *  the rows present them. */

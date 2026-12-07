@@ -1,4 +1,4 @@
-// @subject packages/inference/src/catalog/anthropic.ts
+// @subject packages/inference/src/catalog/reader-anthropic.ts
 // The direct Anthropic row reads its model facts from the Models API: an id no curated row names resolves the window,
 // output ceiling and thinking its listed row states, and the list's retirement date reaches the model's list row. A
 // curated mode the listed types also spell stands, because the list cannot tell an always-on dial from one off until asked.

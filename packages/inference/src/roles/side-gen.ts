@@ -19,7 +19,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
-import type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";
+import type { SideGenDeps, SideGenItem } from "../contract/side-gen.ts";
 import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";

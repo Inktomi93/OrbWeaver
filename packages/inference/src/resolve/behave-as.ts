@@ -9,7 +9,6 @@ import type {
   OwnServerFeature,
   ProviderDef,
   ProviderRoute,
-  ResolvedConnectionView,
   ResolvedRouteFeatures,
   ServerFeatures,
   UserConnection,
@@ -26,7 +25,7 @@ import {
   serverFeaturesOf,
 } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
-import type { OwnServerRefusal } from "../contract/resolved.ts";
+import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -173,10 +172,10 @@ const STATES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (features: En
  *  {@link behavedFeatures}), and on an own server each feature some route the connection offers can carry, by the same
  *  rule the fold refuses it by ({@link carriesOwnServerFeature}). */
 export function ownServerFeaturesOffered(
-  resolved: Pick<ResolvedConnectionView, "api"> & {
+  resolved: Pick<Resolved, "api"> & {
     readonly provider: ProviderDef;
     readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage">;
-    readonly routes?: readonly (Pick<ResolvedConnectionView, "api"> & { readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage"> })[] | undefined;
+    readonly routes?: readonly (Pick<Resolved, "api"> & { readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage"> })[] | undefined;
   },
 ): readonly OwnServerFeature[] {
   if (resolved.provider.metered) {

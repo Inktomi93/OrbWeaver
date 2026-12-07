@@ -130,6 +130,16 @@ test("an OpenRouter row defaults to its chat arm, which carries the ratio in its
   });
 });
 
+test("two servers on the openai-compat wire plan one ask on the image arm each row states, with nothing declared", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: listing });
+  const ask: ImageAsk = { prompt: PROMPT, n: 2 };
+  const openai = await wireConnection(root, { task: "generateImage", providerId: "openai", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
+  const openrouter = await wireConnection(root, { task: "generateImage", providerId: "openrouter", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
+  expect([openai.wire, openrouter.wire]).toEqual(["openai-compat", "openai-compat"]);
+  expect(plan(openai, ask)).toMatchObject({ ok: true, wire: "openai-images", n: 2, warnings: [] });
+  expect(plan(openrouter, ask)).toMatchObject({ ok: true, wire: "openrouter-chat-modalities", asked: 1, warnings: [coded(WARNING_CODE.imageCountDropped)] });
+});
+
 test("Google sends the ratio a pixel size has with the nearest size tier, carries the seed, and names the count it fixes at one", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const connection = await wireConnection(root, { task: "generateImage", providerId: "google", model: NANO_BANANA });

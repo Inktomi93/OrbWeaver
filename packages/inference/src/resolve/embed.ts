@@ -5,7 +5,7 @@
 // only where the capability says the model honours them.
 
 import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/inference";
-import type { EmbedOptions } from "../contract/funnel.ts";
+import type { EmbedOptions } from "../contract/api.ts";
 import type { ResolvedEmbedKnobs } from "../contract/resolve.ts";
 
 /** The warning for an instruction sent to a model that is not instruction-aware. */

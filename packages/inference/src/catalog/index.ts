@@ -1,2 +1,2 @@
-export { fetchAnthropicModels, listAnthropicModels } from "./anthropic.ts";
-export { fetchGoogleModels, listGoogleModels } from "./google.ts";
+export { fetchAnthropicModels, listAnthropicModels } from "./reader-anthropic.ts";
+export { fetchGoogleModels, listGoogleModels } from "./reader-google.ts";

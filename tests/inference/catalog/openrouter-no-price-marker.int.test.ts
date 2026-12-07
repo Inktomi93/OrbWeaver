@@ -1,4 +1,4 @@
-// @subject packages/inference/src/catalog/openrouter.ts
+// @subject packages/inference/src/catalog/reader-openrouter.ts
 // OpenRouter states `-1` where a row has no price (its auto-routing rows). That is no rate: the reader reads it as
 // unpriced and names the row on the catalog warn line, the resolve folds no route price from it, and a turn on it
 // records cost `unrecorded` and never a negative figure. A stored snapshot that still carries a negative price is
@@ -11,7 +11,7 @@ import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
-import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
+import { fetchOpenRouterCatalog } from "#inference/catalog/reader-openrouter.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";

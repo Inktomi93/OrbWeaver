@@ -1,9 +1,9 @@
-// @subject packages/inference/src/catalog/openrouter.ts
+// @subject packages/inference/src/catalog/reader-openrouter.ts
 // What the OpenRouter reader keeps of a row. A modality word the closed tuple lacks is named on the catalog's warn
 // line with its row, and the row's known words still apply. A vendor flag no reader consumes is not parsed into the entry.
 import { expect, test } from "@orb/testkit/node";
 import { refusedLimitsLine, unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
-import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
+import { fetchOpenRouterCatalog } from "#inference/catalog/reader-openrouter.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";
 const LIST_LABEL = "OpenRouter models";

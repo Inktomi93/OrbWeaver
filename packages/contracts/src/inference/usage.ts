@@ -450,7 +450,8 @@ function storedWithCost<Shape extends z.ZodRawShape>(shape: Shape): z.ZodPreproc
   );
 }
 
-const tokenUsageSchema = z.strictObject({
+/** The one spelling of a call's token counts: every usage shape picks or extends it, or says why it is another concept. */
+export const tokenUsageSchema = z.strictObject({
   tokensIn: z.int().nonnegative().nullable(),
   tokensOut: z.int().nonnegative().nullable(),
   cacheReadTokens: z.int().nonnegative().nullable(),

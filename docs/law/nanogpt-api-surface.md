@@ -6,7 +6,7 @@ updated: 2026-12-07
 
 # NanoGPT API surface — vendor facts for every route
 
-The mined vendor surface of the NanoGPT API for chat, models, samplers, thinking, caching and embeddings: routes, fields, values, limits and documented interactions. Completions, Responses, Messages, rerank, the Image API, batches, balance and billing, rate limits, errors, x402 and the agent-capabilities manifest are in `docs/law/nanogpt-api-surface-replies.md`. This doc is the citation home so capability work stops re-guessing it. Per-provider capability rulings live in `packages/inference/src/capability/sources/curated/hosted-routers.ts` and `packages/inference/src/capability/sources/curated/embedders.ts`; the provider row is in `packages/contracts/src/inference/builtin-providers.ts`; the catalog reader is in `packages/inference/src/catalog/endpoint.ts`. This doc states vendor facts, not our rulings.
+The mined vendor surface of the NanoGPT API for chat, models, samplers, thinking, caching and embeddings: routes, fields, values, limits and documented interactions. Completions, Responses, Messages, rerank, the Image API, batches, balance and billing, rate limits, errors, x402 and the agent-capabilities manifest are in `docs/law/nanogpt-api-surface-replies.md`. This doc is the citation home so capability work stops re-guessing it. Per-provider capability rulings live in `packages/inference/src/capability/sources/curated/hosted-routers.ts` and `packages/inference/src/capability/sources/curated/embedders.ts`; the provider row is in `packages/contracts/src/inference/builtin-providers.ts`; the catalog reader is in `packages/inference/src/catalog/reader-nanogpt.ts`. This doc states vendor facts, not our rulings.
 
 ## Sources and authority
 

@@ -28,7 +28,7 @@ import type {
 import type { PlannedChatBody } from "./compose.ts";
 import type { WitnessLog } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
-import type { RunSideGen } from "./side-generation.ts";
+import type { RunSideGen } from "./side-gen.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 

@@ -19,7 +19,7 @@ import type { OpenAiServer } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
-import { NANOGPT_DETAILED_PATH } from "#inference/catalog/endpoint.ts";
+import { NANOGPT_DETAILED_PATH } from "#inference/catalog/reader-nanogpt.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const NANOGPT = BUILTIN_PROVIDERS.find((provider) => provider.id === "nanogpt");

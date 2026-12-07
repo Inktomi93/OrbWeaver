@@ -4,7 +4,7 @@ import type { ProviderBackend, WireCaptureScope } from "./backend.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { Resolved } from "./resolved.ts";
 import type { InferenceDeps } from "./runtime.ts";
-import type { RunSideGen } from "./side-generation.ts";
+import type { RunSideGen } from "./side-gen.ts";
 
 export interface GoogleBackendDeps {
   /** The catalog's Google listing, injected for the same reason as the side-gen loop: the wire composes, it does not

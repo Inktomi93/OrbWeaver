@@ -26,13 +26,18 @@ import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
-import type { EmbedOptions } from "./funnel.ts";
 import type { LocalLightBackend } from "./local-light.ts";
 import type { ProviderRegistry } from "./registry.ts";
 import type { ResolvedEmbedKnobs } from "./resolve.ts";
 import type { EmbeddingExecution } from "./roles.ts";
 import type { BindRoleClients, CatalogDraft } from "./runtime.ts";
 import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
+
+/** What an embed request asks beside its input, which the embed knobs resolve against the encoder's capability. */
+export interface EmbedOptions {
+  readonly inputType?: "query" | "document" | undefined;
+  readonly instruction?: string | undefined;
+}
 
 export interface CapabilityRead extends SynthesizedCapability {
   /** Every leaf of `capability` with the attempts that decided it. */

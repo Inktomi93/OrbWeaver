@@ -12,12 +12,12 @@ import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../backends/http/sanitize
 import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
 import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
 import { scrubbedReason } from "../backends/wire/model-listing.ts";
-import { fetchAnthropicModels } from "../catalog/anthropic.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, whileLoaded } from "../catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "../catalog/endpoint.ts";
-import { fetchGoogleModels } from "../catalog/google.ts";
 import { joinedWarms } from "../catalog/joined-warm.ts";
-import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "../catalog/openrouter.ts";
+import { fetchAnthropicModels } from "../catalog/reader-anthropic.ts";
+import { fetchGoogleModels } from "../catalog/reader-google.ts";
+import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "../catalog/reader-openrouter.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";

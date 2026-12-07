@@ -1,4 +1,4 @@
-// @subject packages/inference/src/catalog/openrouter.ts
+// @subject packages/inference/src/catalog/reader-openrouter.ts
 // OpenRouter states a price that changes with the request: `pricing.overrides` entries that carry a prompt-length
 // threshold are the route's price steps, and an override on a time-of-day window is a price window. Both reach the
 // route price a resolve folds, which is where the cost estimate reads them.
@@ -7,7 +7,7 @@ import { ratesFor } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { namedItems, unreadPriceOverridesLine } from "#inference/backends/wire/list-copy.ts";
-import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
+import { fetchOpenRouterCatalog } from "#inference/catalog/reader-openrouter.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";

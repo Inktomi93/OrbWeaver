@@ -1,6 +1,6 @@
 // The `anthropic-messages` wire's sealed backend: a first-party API key over `@ai-sdk/anthropic`.
 // Serves chat / summarize / structured + the credential probe and the model list, both over the catalog's
-// `GET /v1/models` reader (`catalog/anthropic.ts`), which the composition root injects. No
+// `GET /v1/models` reader (`catalog/reader-anthropic.ts`), which the composition root injects. No
 // agent path (the Claude Code loop needs the runtime — the subscription wire's), no embeddings, no images.
 
 import type { Wire } from "@orb/contracts/inference";

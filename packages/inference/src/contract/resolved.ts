@@ -10,6 +10,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
+  ChatApi,
   ConnectionTransportDoc,
   Dialect,
   GenerationCapability,
@@ -17,10 +18,12 @@ import type {
   OwnServerFeature,
   PromptCacheSettings,
   ProviderDef,
+  ProviderId,
   ResolvedConnectionView,
   ResolvedRouteFeatures,
   RouteBodyTransport,
   Task,
+  Wire,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -57,6 +60,11 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  this package). It keys the per-user runtime dir and the credential AAD; the resolver refuses a row whose
    *  owner is not the funding principal. */
   readonly ownerId: UserId;
+  /** The registered row's id, the one every refusal and log line names. The view a client sees reads it from `route`. */
+  readonly providerId: ProviderId;
+  readonly wire: Wire;
+  /** The chat protocol the turn is addressed by; `null` for a non-chat kind (embedding/rerank rows have none). */
+  readonly api: ChatApi | null;
   /** The whole row, for identity and row-level fields; the route a turn takes is `wire` + `api` + `dialect`. */
   readonly provider: ProviderDef;
   /** The transport package the selected route speaks; `openai-compatible` on every wire but `openai-compat`. */

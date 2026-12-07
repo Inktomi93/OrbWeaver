@@ -1,13 +1,15 @@
 // A planner reads the folded capability and the resolved route entry's features, never who the route is
 // (docs/plans/model-facts/design.md). The rule refuses, by the checker's type and never by the operand's name, a branch on
 // a route's identity: a comparison, switch or membership test whose operand is a `Wire`, a `ChatApi` or a `Dialect`, and
-// a `ProviderId` or `ModelId` compared with a literal or a module constant (a provider-id or model-name branch).
+// a `ProviderId` or `ModelId` compared with a literal or a module constant (a provider-id or model-name branch). A pattern
+// run over an open id, or a part of its spelling (a prefix, a split segment) compared with a constant, is the same branch,
+// and a literal api handed to `foldRouteFeatures` folds a fixed route's defaults in place of the resolved route's.
 //
 // Scope `planner` (`packages/inference/src/plan/`) refuses more, because a planner reads route data alone:
 // • a keyed lookup by a wire or an api, and a `Record` or mapped type over either: a per-api table is the shape the
 //   two-servers-on-one-api case exists to rule out;
-// • a read of the protocol defaults or the wire tables, which are the fold's lowest layer and reach a planner only
-//   through the folded features.
+// • a read of the protocol defaults or the wire tables, by name or through a namespace import, which are the fold's
+//   lowest layer and reach a planner only through the folded features.
 // Scope `resolver` (`packages/inference/src/resolve/`) picks routes by api, so an api comparison stays legal there, and a
 // keyed read or a registry lookup by wire is the wire's own fact.
 // Scope `backend` (`packages/inference/src/backends/`) is one wire per folder and picks each api's runner, so a wire or
@@ -75,11 +77,21 @@ const PROTOCOL_TABLES: ReadonlySet<string> = new Set([
   "WIRE_ADDS_THINKING_BUDGET",
   "WIRE_REQUIRES_OUTPUT_CAP",
 ]);
+/** Where the protocol tables are declared. */
+const PROTOCOL_TABLE_HOME = "/packages/contracts/src/inference/";
 
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has"]);
 /** The string methods that branch an open id on its spelling (`providerId.startsWith("plugin:")`). */
 const STRING_PROBES = new Set(["startsWith", "endsWith", "includes", "match", "search"]);
+/** The regular-expression methods that probe the string they are handed (`/^claude-/.test(model)`). */
+const PATTERN_PROBES = new Set(["test", "exec"]);
+/** The string methods whose result is still the id's spelling, so a prefix or a part of it compared with a constant
+ *  branches on the id (`model.split("/")[0] === "anthropic"`). */
+const STRING_DERIVATIONS = new Set(["slice", "substring", "substr", "split", "at", "charAt", "toLowerCase", "toUpperCase", "trim", "replace"]);
+/** The route-feature fold, whose api names the protocol default layer: a literal api there folds a fixed route's
+ *  defaults rather than the resolved route's. */
+const ROUTE_FOLD = { name: "foldRouteFeatures", file: "/packages/contracts/src/inference/features.ts" } as const;
 /** The backend scope's one sanctioned keyed dialect read: the SDK transport table, at its one declaring file. */
 const TRANSPORT_TABLE = { name: "TRANSPORTS", file: "/packages/inference/src/backends/openai-compat/model.ts" } as const;
 
@@ -217,13 +229,44 @@ export const routeIdentityRule: OrbRule = {
         ts.isSourceFile(declaration.parent.parent.parent)
       );
     };
+    // The open id a string derivation was taken from (`model.split("/")[0]`, `provider.toLowerCase()`), or the node itself.
+    const derivedRoot = (node: TSESTree.Node): TSESTree.Node => {
+      if (node.type === AST_NODE_TYPES.MemberExpression && node.computed && node.object.type === AST_NODE_TYPES.CallExpression) {
+        return derivedRoot(node.object);
+      }
+      if (node.type === AST_NODE_TYPES.CallExpression && node.callee.type === AST_NODE_TYPES.MemberExpression) {
+        const name = staticMemberName(node.callee);
+        return typeof name === "string" && STRING_DERIVATIONS.has(name) ? derivedRoot(node.callee.object) : node;
+      }
+      return node;
+    };
+    // An open id (a provider id or a model name), read whole or through a string derivation.
+    const openIdAxis = (node: TSESTree.Node): AxisType | undefined => {
+      const found = refusedAxis(derivedRoot(node));
+      return found?.literal === true ? found : undefined;
+    };
     const branches = (left: TSESTree.Node, right: TSESTree.Node): boolean => {
       const leftAxis = refusedAxis(left);
       const rightAxis = refusedAxis(right);
       if (leftAxis !== undefined && (!leftAxis.literal || isConstant(right))) {
         return true;
       }
-      return rightAxis !== undefined && (!rightAxis.literal || isConstant(left));
+      if (rightAxis !== undefined && (!rightAxis.literal || isConstant(left))) {
+        return true;
+      }
+      // A part of an open id compared with a constant is a prefix or a family sniff on its spelling.
+      return (openIdAxis(left) !== undefined && isConstant(right)) || (openIdAxis(right) !== undefined && isConstant(left));
+    };
+    const isRouteFold = (callee: TSESTree.Node): boolean => {
+      const symbol = callee.type === AST_NODE_TYPES.Identifier ? checker.getSymbolAtLocation(toTs.get(callee)) : undefined;
+      const fold = symbol === undefined ? undefined : target(symbol);
+      const declared = fold?.valueDeclaration;
+      return fold?.name === ROUTE_FOLD.name && declared !== undefined && declared.getSourceFile().fileName.replaceAll("\\", "/").endsWith(ROUTE_FOLD.file);
+    };
+    const isProtocolTable = (node: TSESTree.Identifier): boolean => {
+      const symbol = checker.getSymbolAtLocation(toTs.get(node));
+      const declared = symbol === undefined ? undefined : target(symbol).valueDeclaration;
+      return declared?.getSourceFile().fileName.replaceAll("\\", "/").includes(PROTOCOL_TABLE_HOME) === true;
     };
     const isTransportTable = (node: TSESTree.Node): boolean => {
       const symbol = node.type === AST_NODE_TYPES.Identifier ? checker.getSymbolAtLocation(toTs.get(node)) : undefined;
@@ -232,6 +275,31 @@ export const routeIdentityRule: OrbRule = {
       return (
         table?.name === TRANSPORT_TABLE.name && declared !== undefined && declared.getSourceFile().fileName.replaceAll("\\", "/").endsWith(TRANSPORT_TABLE.file)
       );
+    };
+    // A literal api handed to the route-feature fold.
+    const literalRouteFold = (node: TSESTree.CallExpression, probe: TSESTree.CallExpressionArgument | undefined): boolean =>
+      probe !== undefined &&
+      (probe.type === AST_NODE_TYPES.TemplateLiteral || (probe.type === AST_NODE_TYPES.Literal && probe.value !== null)) &&
+      isRouteFold(node.callee);
+    // Whether a call branches on a route's identity: a literal api handed to the fold, a pattern run over an open id
+    // (`/^claude-/.test(model)`), a membership test of a closed axis, or an open id probed by its spelling.
+    const callBranches = (node: TSESTree.CallExpression): boolean => {
+      const [probe] = node.arguments;
+      if (literalRouteFold(node, probe)) {
+        return true;
+      }
+      const name = staticMemberName(node.callee);
+      if (typeof name !== "string") {
+        return false;
+      }
+      const argument = probe === undefined || probe.type === AST_NODE_TYPES.SpreadElement ? undefined : probe;
+      if (argument !== undefined && PATTERN_PROBES.has(name) && openIdAxis(argument) !== undefined) {
+        return true;
+      }
+      if (argument !== undefined && (planner || backend || server) && MEMBERSHIP_READS.has(name) && refusedAxis(argument)?.literal === false) {
+        return true;
+      }
+      return node.callee.type === AST_NODE_TYPES.MemberExpression && STRING_PROBES.has(name) && openIdAxis(node.callee.object) !== undefined;
     };
     const nullish = (node: TSESTree.Node): boolean => isNullish(checker.getTypeAtLocation(toTs.get(node)));
     const report = (node: TSESTree.Node, message = MESSAGE): void => context.report({ node, message });
@@ -253,23 +321,7 @@ export const routeIdentityRule: OrbRule = {
         }
       },
       CallExpression: (node: TSESTree.CallExpression): void => {
-        const [probe] = node.arguments;
-        const name = staticMemberName(node.callee);
-        if (typeof name !== "string") {
-          return;
-        }
-        if (
-          (planner || backend || server) &&
-          probe !== undefined &&
-          probe.type !== AST_NODE_TYPES.SpreadElement &&
-          MEMBERSHIP_READS.has(name) &&
-          refusedAxis(probe)?.literal === false
-        ) {
-          report(node);
-          return;
-        }
-        // An open id probed by its spelling is a branch on that id, whatever the probe argument is.
-        if (node.callee.type === AST_NODE_TYPES.MemberExpression && STRING_PROBES.has(name) && refusedAxis(node.callee.object)?.literal === true) {
+        if (callBranches(node)) {
           report(node);
         }
       },
@@ -300,7 +352,12 @@ export const routeIdentityRule: OrbRule = {
         }
       },
       Identifier: (node: TSESTree.Identifier): void => {
-        if (PROTOCOL_TABLES.has(node.name) && node.parent.type !== AST_NODE_TYPES.MemberExpression) {
+        if (!PROTOCOL_TABLES.has(node.name)) {
+          return;
+        }
+        // Judged by the declaration the name resolves to, so an import, a bare read and a namespace member are the table and
+        // another object's field of the same name is not.
+        if (isProtocolTable(node)) {
           report(node, TABLE_MESSAGE);
         }
       },

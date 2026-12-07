@@ -9,9 +9,6 @@ export function toResolvedView(resolved: Resolved): ResolvedConnectionView {
   return {
     task: resolved.task,
     connectionId: resolved.connectionId,
-    providerId: resolved.providerId,
-    wire: resolved.wire,
-    api: resolved.api,
     route: resolved.route,
     model: resolved.model,
     capability: resolved.capability,

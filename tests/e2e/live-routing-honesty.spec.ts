@@ -31,8 +31,8 @@ test("the chat Model role is what's stored AND what the turn actually rides (loc
   const chatRole = await getChatBindingRow();
   expect(chatRole.binding?.connectionId ?? null).toBe(engine.id);
   expect(chatRole.unavailableCause).toBeNull();
-  expect(chatRole.resolved?.providerId).toBe("vllm");
-  expect(chatRole.resolved?.api).toBe("chat-completions");
+  expect(chatRole.resolved?.route.provider).toBe("vllm");
+  expect(chatRole.resolved?.route.api).toBe("chat-completions");
 
   // ── 2. USED — a real turn rides the local engine. ── Self-seed a fresh chat so the canon read below is
   // unambiguous (its generated assistant row is the one we just drove).
