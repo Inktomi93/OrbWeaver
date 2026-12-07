@@ -38,6 +38,7 @@ import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/se
 import { STATE_ROUND_WITHHELD } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
+import { stateRoundIntent } from "./round-connection.ts";
 import { isCancelled, logCancelled, logExtractionOutcome, logToolCallLosses, logToolRoundUsage, roundFailure, safeJson } from "./round-log.ts";
 
 /** The structured state round's `responseFormat.name`, and the vehicle name its logs and trace carry. */
@@ -280,6 +281,7 @@ export async function requestStructuredCalls(
       userPrompt: args.userPrompt,
       responseFormat: round.format,
       withheld: STATE_ROUND_WITHHELD,
+      params: await stateRoundIntent(deps, chatId),
       signal,
     });
   } catch (err) {

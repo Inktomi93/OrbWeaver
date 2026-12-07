@@ -185,6 +185,8 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   maxStopSequences: NONE,
   maxToolDefinitions: NONE,
   verbosity: NONE,
+  logprobs: NONE,
+  fastMode: NONE,
   image: NONE,
   contextCompression: NONE,
   turns: {

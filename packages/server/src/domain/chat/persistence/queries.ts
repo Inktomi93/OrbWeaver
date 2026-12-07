@@ -43,6 +43,7 @@ import {
   sentPromptSchema,
   standaloneVariableDeltasSchema,
   storedMacroSliceSchema,
+  tokenLogprobSchema,
   toolCallRecordSchema,
   userMacroDrawsSchema,
   VARIANT_METADATA_RATE_LIMIT_KEY,
@@ -186,6 +187,7 @@ const messageViewSelection = {
 const toolCallsSchema = toolCallRecordSchema.array();
 const reasoningPartsSchema = chatReasoningPartSchema.array();
 const providerItemsSchema = providerExecutedItemSchema.array();
+const logprobsSchema = tokenLogprobSchema.array();
 
 function activeToolCalls(raw: readonly ToolCallRecord[] | null, metadata: VariantMetadata, content: string): readonly ToolCallRecord[] {
   const snapshot = metadata.continuationTools;
@@ -1079,6 +1081,7 @@ export async function loadVariantWire(db: Db, chatId: ChatId, variantId: Message
       macroDraws: messageVariants.macroDraws,
       rawContent: messageVariants.rawContent,
       macroFreezes: messageVariants.macroFreezes,
+      logprobs: messageVariants.logprobs,
     })
     .from(messageVariants)
     .innerJoin(messages, eq(messages.id, messageVariants.messageId))
@@ -1100,6 +1103,7 @@ export async function loadVariantWire(db: Db, chatId: ChatId, variantId: Message
     rawContent: row.rawContent,
     macroFreezes: freezes.success ? freezes.data : null,
     macros: storedMacroSliceSchema.safeParse(row.promptSnapshot).data?.trace.macros ?? null,
+    logprobs: logprobsSchema.safeParse(row.logprobs).data ?? null,
   };
 }
 

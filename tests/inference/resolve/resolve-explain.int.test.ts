@@ -10,6 +10,7 @@ import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "../catalog/anthropic-models.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const HOSTED_MODEL = "vendor/explain-model";
@@ -357,10 +358,20 @@ function catalogMisses(explanation: CapabilityExplanation): readonly { readonly 
   return leavesOf(explanation).flatMap((leaf) => leaf.attempts.filter((attempt) => attempt.outcome === "catalog-miss"));
 }
 
-test("a wire that reads no model list records no catalog miss", async () => {
-  // The runtime's warm still dials the anthropic catalog, so a list may be held; the advertised tier never reads it on
-  // this wire, so no fact may claim "the catalog lists no row for this model".
-  await using root = await createRuntimeRoot({ providerFetch: catalog([HOSTED_ROW]) });
+test("a list that names the model records no catalog miss, and one that omits it does", async () => {
+  const listed = { ...RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"], id: "claude-opus-5" };
+  for (const [rows, misses] of [
+    [[listed], false],
+    [[RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"]], true],
+  ] as const) {
+    expect((await anthropicMisses(rows)).length > 0).toBe(misses);
+  }
+});
+
+/** The catalog misses an explanation of a direct Anthropic row on `claude-opus-5` records under a list of `rows`. */
+async function anthropicMisses(rows: readonly unknown[]): Promise<ReturnType<typeof catalogMisses>> {
+  const page = anthropicModelsPage(rows);
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)) });
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: "anthropic", key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
@@ -377,8 +388,8 @@ test("a wire that reads no model list records no catalog miss", async () => {
     signal: new AbortController().signal,
   });
   expect(leavesOf(explanation).length).toBeGreaterThan(0);
-  expect(catalogMisses(explanation)).toEqual([]);
-});
+  return catalogMisses(explanation);
+}
 
 test("a catalog the warm could not read records no catalog miss", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the catalog host is down")) });

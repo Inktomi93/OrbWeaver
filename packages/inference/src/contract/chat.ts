@@ -28,6 +28,7 @@ import type {
   ReasoningPartMeta,
   RequestIds,
   TextSignature,
+  TokenLogprob,
   ToolCallId,
   VariantProviderMetadata,
 } from "@orb/contracts/chat";
@@ -609,6 +610,9 @@ export interface StructuredChatInput {
   readonly systemPrompt: string;
   readonly userPrompt: string;
   readonly responseFormat: ResponseFormat;
+  /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
+   *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
+  readonly params: UserIntent;
   readonly signal: AbortSignal;
 }
 
@@ -624,6 +628,9 @@ export interface ForcedToolRoundInput {
   readonly systemPrompt: string;
   readonly history: readonly ChatHistoryMessage[];
   readonly tools: readonly ChatTool[];
+  /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
+   *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
+  readonly params: UserIntent;
   readonly signal: AbortSignal;
 }
 
@@ -722,6 +729,10 @@ export interface ChatResult {
    *  So the untyped bag never leaves `backends/**`: `backends/wire/provider-metadata.ts` is its ONE reader,
    *  and what crosses this contract is a value a reader narrows by `wire` or does not compile. */
   readonly providerMetadata?: VariantProviderMetadata | undefined;
+  /** The reply's tokens with their logprobs and alternatives, in order, on a turn whose knobs asked for them
+   *  (`ResolvedChatKnobs.logprobs`) and whose route sent them. Absent when the turn did not ask or the route
+   *  sent none. */
+  readonly logprobs?: readonly TokenLogprob[] | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];

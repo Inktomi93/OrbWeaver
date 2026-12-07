@@ -42,7 +42,7 @@ export interface MeteredRoom extends ChatRoot {
   readonly reply: (route: MeteredRoute, call: MeteredCall) => Promise<MessageView>;
 }
 
-export interface MeteredRoomOptions {
+interface MeteredRoomOptions {
   /** Features both routes' connections declare beyond the price, such as the own-server ones a metered route drops. */
   readonly declaredFeatures?: Pick<EndpointFeatures, OwnServerFeature>;
 }

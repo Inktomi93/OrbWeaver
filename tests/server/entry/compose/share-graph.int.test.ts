@@ -192,7 +192,8 @@ test("a held raw download keeps owned storage until physical execution acknowled
   });
   await claimShareOwner(harness);
   const caller = await harness.internalCallerFor(harness.ownerId);
-  const starting = expect(caller.share.start()).rejects.toMatchObject({ code: "BAD_REQUEST", cause: { code: "relay_binary_download_failed" } });
+  // Shutdown stops the relay before it cancels the download, so the start settles as stopped, not as a failed download.
+  const starting = expect(caller.share.start()).resolves.toMatchObject({ relay: { state: "off" } });
   const signal = await reached.promise;
   const aborted = Promise.withResolvers<void>();
   signal.addEventListener("abort", () => aborted.resolve(), { once: true });
@@ -209,6 +210,40 @@ test("a held raw download keeps owned storage until physical execution acknowled
     await Promise.all([disposing, starting]);
   }
   await expect(stat(harness.modelCacheDir)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(readRelayStarts(relayExecutable(harness, program.pin))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("stopping a share while cloudflared downloads cancels the download on the wire and settles the start as stopped", async () => {
+  const program = relayProgram(RELAY_URL);
+  const reached = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<Response>();
+  await using harness = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
+    share: { relay: { pin: program.pin } },
+    networkExecution: {
+      resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]),
+      fetch: (_input, init) => {
+        const signal = init?.signal;
+        if (signal === undefined || signal === null) {
+          throw new Error("native pinned download omitted cancellation");
+        }
+        reached.resolve(signal);
+        // The held answer settles only when the download is cancelled, so a stop that never reaches the wire hangs here.
+        signal.addEventListener("abort", () => release.reject(signal.reason), { once: true });
+        return release.promise;
+      },
+    },
+  });
+  await claimShareOwner(harness);
+  const caller = await harness.internalCallerFor(harness.ownerId);
+  const starting = caller.share.start();
+  const signal = await reached.promise;
+  expect(signal.aborted).toBe(false);
+  await caller.share.stop();
+  await expect.poll(() => signal.aborted).toBe(true);
+  // A stop is not a failure: the start resolves to the stopped relay and carries no download refusal.
+  expect((await starting).relay).toEqual({ state: "off" });
+  expect((await caller.share.status()).relay).toEqual({ state: "off" });
   await expect(readRelayStarts(relayExecutable(harness, program.pin))).rejects.toMatchObject({ code: "ENOENT" });
 });
 

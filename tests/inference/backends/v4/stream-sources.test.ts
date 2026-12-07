@@ -8,9 +8,9 @@
 //     (`@openrouter/ai-sdk-provider@3.1.0`).
 //   · Anthropic attaches `contentBlock.citations.map(mapAnthropicCitation)` to `text-end`, and
 //     `mapAnthropicCitation` builds `{source, citedText}` with no `startIndex`/`endIndex` at all
-//     (`@ai-sdk/anthropic@4.0.85`).
+//     (`@ai-sdk/anthropic@4.0.115`).
 //   · Anthropic's bare `source` part, and its web-search fallback, carry the SAME citation again
-//     (`@ai-sdk/anthropic@4.0.85`), so the fold keeps the block-associated copy and skips the bare one.
+//     (`@ai-sdk/anthropic@4.0.115`), so the fold keeps the block-associated copy and skips the bare one.
 
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -92,7 +92,7 @@ test("an OpenRouter source part becomes one entry with its narrowed span in repl
   expect(drained.sources).toEqual([{ url: "https://example.test/one", title: "One", atChars: 6, endChars: 10, citedText: "the cited passage" }]);
 });
 
-// `mapAnthropicCitation` states no index (`@ai-sdk/anthropic@4.0.85`), so the only offset it gives is the block the
+// `mapAnthropicCitation` states no index (`@ai-sdk/anthropic@4.0.115`), so the only offset it gives is the block the
 // citation supports. A citation of the SECOND block must land after the prose in front of that block, not at
 // the reply's start — this is the block-relative → reply-absolute shift the fold owns.
 test("an Anthropic text-end citation with no wire index is placed where its block opened", async () => {
@@ -184,7 +184,7 @@ test("a document-typed source part adds no entry and the url part beside it stil
 });
 
 // Anthropic's bare source part repeats a citation the block's `text-end` already carried (the `citations_delta` case
-// and the `fallbackWebCitations` flush, each through `createCitationSource`, in `@ai-sdk/anthropic@4.0.85`), and both
+// and the `fallbackWebCitations` flush, each through `createCitationSource`, in `@ai-sdk/anthropic@4.0.115`), and both
 // carry `providerMetadata.anthropic`. Keeping both would double-count the
 // same cited text; the block copy is the one that can be placed.
 test("an Anthropic bare source part is skipped because its block's text-end already carried it", async () => {

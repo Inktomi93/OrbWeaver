@@ -527,6 +527,9 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
       // Two causes, one honest sentence: the model refuses replayed thinking, or thinking was off this turn.
       // Naming which would take a second structured field on the warning; "it wasn't used" is true of both.
       return "This reply didn't get the model's earlier thinking back. Either the model won't take it, or thinking was off.";
+    case "logprobs":
+      // Two causes, one sentence, the same way as `carryReasoning`: the route returns none, or only with thinking off.
+      return "No token scores were saved for this reply. Either this model doesn't return them, or only does with thinking off.";
     case "parallelToolCalls":
       return "This connection's runtime has no parallel tool call setting, so it decided on its own how to call tools.";
     case "bannedStrings":
