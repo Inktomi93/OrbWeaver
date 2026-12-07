@@ -1,11 +1,12 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
-import type { ConnectionRoute, DeclarableApi, DeclaredCapability, ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
+import type { ChatApi, ConnectionRoute, DeclarableApi, DeclaredCapability, ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
 import {
   borrowedRoutes,
   CONNECTION_OP_CODES,
   catalogReaderOf,
   catalogWire,
+  coherentApis,
   DECLARABLE_APIS,
   DECLARED_PROTOCOLS,
   declaredPathSchema,
@@ -74,7 +75,7 @@ export interface AddConnectionFormValues {
   /** `endpoint` rows only: the extra request headers as `Name: value` lines, sent when the draft lists models and kept on the saved connection. */
   readonly headers: string;
   readonly model: string;
-  /** `"auto"` unless the provider lists more than one api (`showsApiControl`). */
+  /** `"auto"` unless the draft offers more than one api to pin ({@link pinnableApis}). */
   readonly api: string;
   readonly allowBackground: boolean;
   /** `endpoint` rows only: the built-in server the user says runs behind the URL, or `""` for the picked row as it is. */
@@ -101,6 +102,12 @@ export function protocolTicksOf(row: Pick<ProviderDef, "routes">): ProtocolTicks
     return { answers: route !== undefined, path: route?.path ?? "" };
   };
   return { "chat-completions": tick("chat-completions"), responses: tick("responses"), "anthropic-messages": tick("anthropic-messages") };
+}
+
+/** The apis the draft's Protocol pin offers: on an endpoint row the protocols ticked, else every api the row speaks. The
+ *  pin shows only past one, since a one-option combobox can only be gotten wrong. */
+export function pinnableApis(provider: ProviderDef, protocols: ProtocolTicks): readonly ChatApi[] {
+  return needsBaseUrl(provider) ? DECLARABLE_APIS.filter((api) => protocols[api].answers) : coherentApis(provider);
 }
 
 /** The row a draft's protocols and features come from: the picked server type, else the provider itself. */
@@ -153,8 +160,12 @@ function protocolPathIssue(path: string): string | null {
 
 /** The protocol ticks' refusals, by field: none ticked lands on the leading protocol's switch, the one a user turns back
  *  on, and a malformed path on its own field. */
-function protocolIssues(ticks: ProtocolTicks): Record<string, string> {
+function protocolIssues(ticks: ProtocolTicks, pin: AddConnectionFormValues["api"]): Record<string, string> {
   const issues: Record<string, string> = {};
+  // A pin names one protocol of the server's; unticking it leaves the pin naming one the server does not answer.
+  if (pin !== "auto" && !DECLARABLE_APIS.some((api) => api === pin && ticks[api].answers)) {
+    issues["api"] = OWN_SERVER_COPY.pinUnticked;
+  }
   if (!DECLARABLE_APIS.some((api) => ticks[api].answers)) {
     issues[`protocols.${DECLARABLE_APIS[0] ?? ""}.answers`] = OWN_SERVER_COPY.noProtocol;
   }
@@ -303,7 +314,7 @@ export function validateAddConnection(value: AddConnectionFormValues): { fields:
     fields["headers"] = headerLinesRefusal(unreadable);
   }
   if (value.auth === "endpoint") {
-    Object.assign(fields, protocolIssues(value.protocols));
+    Object.assign(fields, protocolIssues(value.protocols, value.api));
   }
   if (value.model.trim() === "") {
     fields["model"] = MODEL_REQUIRED_MESSAGE;

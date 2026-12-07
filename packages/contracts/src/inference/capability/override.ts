@@ -245,7 +245,9 @@ export function withOwnRoutes(provider: ProviderDef, declared: Pick<DeclaredCapa
   const own = declared?.ownRoutes;
   const leading = own?.[0]?.apis[0];
   const protocol = leading === undefined ? null : DECLARED_PROTOCOLS[leading];
-  if (own === undefined || protocol === null) {
+  // The write gate admits own routes on an endpoint row only; this read holds the same line, so a hosted row's routes and
+  // fixed URL never take a connection's statement whatever reached the store.
+  if (own === undefined || protocol === null || provider.auth !== "endpoint") {
     return provider;
   }
   return { ...provider, routes: own, features: { ...provider.features, catalogReader: protocol.catalogReader, diagnostics: protocol.diagnostics } };

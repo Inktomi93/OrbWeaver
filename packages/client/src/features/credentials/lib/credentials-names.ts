@@ -22,6 +22,9 @@ export const CONNECTION_NAME_FIELD_NAME = "Name";
 /** The label of the editor's field for the address of the user's own server. */
 export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
 
+/** The label of the add dialog's pin on one protocol of the connection's. */
+export const PROTOCOL_PIN_FIELD_NAME = "Protocol";
+
 /** The label of the editor's picker for where its model-fact rows write. */
 export const CONNECTION_FACT_SCOPE_FIELD_NAME = "Model facts apply to";
 
@@ -481,6 +484,7 @@ export const OWN_SERVER_COPY = {
   protocolsHint: "The protocols your server answers. Each one can hang off its own path, such as /v1.",
   path: "path",
   noProtocol: "Tick at least one protocol your server answers.",
+  pinUnticked: "Pick Auto, or a protocol your server answers under More.",
   pathInvalid: "A path starts with / and holds no spaces, query or fragment.",
 } as const;
 

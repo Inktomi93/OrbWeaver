@@ -1,10 +1,10 @@
-// The provider-dependent fields of "Add a connection" — URL and/or key, the model picker, the api control
-// only when the row lists more than one, label and the background switch — apart from
+// The provider-dependent fields of "Add a connection" — URL and/or key, the model picker, the protocol pin
+// only when the server answers more than one protocol, label and the background switch — apart from
 // add-connection-dialog.tsx, which composes this.
 
 import type { CredentialView } from "@orb/contracts/credentials";
 import type { ProviderDef } from "@orb/contracts/inference";
-import { coherentApis, exampleBaseUrl, providerDisplayLabel } from "@orb/contracts/inference";
+import { exampleBaseUrl, providerDisplayLabel } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { DialogClose } from "@orb/ui/dialog";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -19,6 +19,7 @@ import type { Invalidation, Trpc } from "#data";
 import { touchedFieldError } from "#forms/editor";
 import { CHAT_API_LABELS, connectionHost, DIALOG_VERBS } from "#lib";
 import type { useAddConnectionForm } from "../hooks/use-add-connection-form.ts";
+import type { ProtocolTicks } from "../lib/add-connection-form-model.ts";
 import {
   acceptsKey,
   CONNECTION_FORM_COPY,
@@ -30,11 +31,18 @@ import {
   namesLoopback,
   needsBaseUrl,
   needsKey,
+  pinnableApis,
   SAVED_KEY_UNAVAILABLE,
   savedKeyName,
 } from "../lib/add-connection-form-model.ts";
-import { showsApiControl } from "../lib/connections-model.ts";
-import { API_KEY_FIELD_NAME, API_KEY_OPTIONAL_FIELD_NAME, keyRefusedNotice, keyUncheckedNotice, SETUP_TOKEN_FIELD_NAME } from "../lib/credentials-names.ts";
+import {
+  API_KEY_FIELD_NAME,
+  API_KEY_OPTIONAL_FIELD_NAME,
+  keyRefusedNotice,
+  keyUncheckedNotice,
+  PROTOCOL_PIN_FIELD_NAME,
+  SETUP_TOKEN_FIELD_NAME,
+} from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
 import { OwnServerFields } from "./add-connection-own-server.tsx";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
@@ -219,16 +227,22 @@ export function ProviderFields({
           />
         )}
       </form.AppField>
-      {showsApiControl(provider) ? (
-        <form.AppField name="api">
-          {(field): ReactElement => (
-            <field.SelectField
-              label="Protocol"
-              items={[{ label: "Auto", value: "auto" }, ...coherentApis(provider).map((api) => ({ label: CHAT_API_LABELS[api], value: api }))]}
-            />
-          )}
-        </form.AppField>
-      ) : null}
+      {/* The pin offers what the server answers: the protocols ticked under More on an endpoint row. */}
+      <form.Subscribe selector={(state): ProtocolTicks => state.values.protocols}>
+        {(protocols): ReactElement | null => {
+          const apis = pinnableApis(provider, protocols);
+          return apis.length > 1 ? (
+            <form.AppField name="api">
+              {(field): ReactElement => (
+                <field.SelectField
+                  label={PROTOCOL_PIN_FIELD_NAME}
+                  items={[{ label: "Auto", value: "auto" }, ...apis.map((api) => ({ label: CHAT_API_LABELS[api], value: api }))]}
+                />
+              )}
+            </form.AppField>
+          ) : null;
+        }}
+      </form.Subscribe>
       <form.AppField name="label">
         {(field): ReactElement => (
           <field.TextField label="Label" hint={CONNECTION_FORM_COPY.labelHint} placeholder={`${providerLabel} · …`} autoComplete="off" />

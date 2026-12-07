@@ -1,12 +1,14 @@
 // @subject packages/client/src/features/credentials/components/add-connection-own-server.tsx
 // A Custom connection says which protocols its server answers under the dialog's More section, and the saved connection
 // carries those routes. Picking what runs behind the URL fills the ticks from that server's row and saves the pick, so
-// a vLLM box answers Responses and Messages without a tick by hand.
-import type { DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
-import { providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+// a vLLM box answers Responses and Messages without a tick by hand. The Protocol pin offers the protocols ticked, so a
+// Messages tick can carry every turn.
+import type { ConnectionRoute, DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
+import { DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
@@ -14,8 +16,10 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
   OWN_SERVER_COPY,
+  PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
 } from "#client/features/credentials/lib/credentials-names.ts";
+import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -43,7 +47,6 @@ const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
 const CUSTOM = "custom-openai";
 const MODEL = "box/served-model";
-const PUBLIC_ADDRESS = "93.184.215.14";
 
 /** The box: it lists {@link MODEL} and answers nothing else. */
 const boxServers: typeof fetch = (input, init) => {
@@ -65,7 +68,7 @@ async function boxRoot(): Promise<Root> {
     networkExecution: {
       fetch: boxServers,
       resolver: (hostname: string): Promise<string[]> =>
-        hostname === BOX_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+        hostname === BOX_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
     secretBoxKey: Buffer.alloc(32, 29),
   });
@@ -93,6 +96,12 @@ async function openCustomDialog(root: Root, page: Page, mount: PlaywrightTestArg
   return dialog;
 }
 
+/** The route a protocol tick saves, as the protocol table states its wire and dialect. */
+function protocolRoute(api: DeclarableApi): ConnectionRoute {
+  const { wire, dialect } = DECLARED_PROTOCOLS[api];
+  return { wire, ...(dialect === undefined ? {} : { dialect }), apis: [api] };
+}
+
 const protocolSwitch = (dialog: Locator, api: DeclarableApi): Locator => dialog.getByRole("switch", { name: protocolSwitchLabel(api), exact: true });
 
 async function savedDeclaration(root: Root): Promise<DeclaredCapability | null | undefined> {
@@ -113,11 +122,7 @@ test("ticking Responses and Messages under More saves a connection with three ro
   await expect
     .poll(() => savedDeclaration(root))
     .toEqual({
-      ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
-        { wire: "anthropic-messages", apis: ["anthropic-messages"] },
-      ],
+      ownRoutes: [protocolRoute("chat-completions"), protocolRoute("responses"), protocolRoute("anthropic-messages")],
     });
 });
 
@@ -152,4 +157,20 @@ test("a draft left as the row is saved with no protocol statement, and one with 
   const caller = await root.internalCallerFor(root.ownerId);
   await expect.poll(async () => (await caller.connection.list()).filter((row) => row.providerId === CUSTOM).length).toBe(1);
   expect(await savedDeclaration(root)).toBeNull();
+});
+
+test("the Protocol pin offers the protocols ticked, and a Messages pin saves", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDialog(root, page, mount);
+  const pin = dialog.getByRole("combobox", { name: PROTOCOL_PIN_FIELD_NAME, exact: true });
+  // The control: chat completions alone leaves nothing to pin.
+  await expect(pin).toHaveCount(0);
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  await protocolSwitch(dialog, "anthropic-messages").click();
+  await pin.click();
+  await expect(page.getByRole("option", { name: CHAT_API_LABELS.responses, exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: CHAT_API_LABELS["anthropic-messages"], exact: true }).click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await expect.poll(async () => (await caller.connection.list()).find((row) => row.providerId === CUSTOM)?.api).toBe("anthropic-messages");
 });

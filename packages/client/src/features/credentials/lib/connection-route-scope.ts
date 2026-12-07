@@ -37,10 +37,15 @@ function choiceOf(key: DeclaredRouteKey): RouteChoice {
   return { key, label: declaredRouteLabel(key) };
 }
 
-/** Every key of the row a statement can be written for, in row order, with the route the connection resolved on among
- *  them: a pin on a route that serves no chat task still resolves there. */
-export function routeChoicesOf(provider: Pick<ProviderDef, "routes">, resolved: DeclaredRouteKey): readonly RouteChoice[] {
-  const keys = declaredRouteKeysOf(provider);
+/** Every key a statement can be written for, in route order, with the route the connection resolved on among them: a
+ *  pin on a route that serves no chat task still resolves there. The routes are the connection's own where it states
+ *  them, as its resolve reads them. */
+export function routeChoicesOf(
+  provider: Pick<ProviderDef, "routes">,
+  resolved: DeclaredRouteKey,
+  declared: Pick<DeclaredCapability, "ownRoutes"> | null,
+): readonly RouteChoice[] {
+  const keys = declaredRouteKeysOf(provider, declared);
   return (keys.some((key) => sameDeclaredRoute(key, resolved)) ? keys : [resolved, ...keys]).map(choiceOf);
 }
 
@@ -190,12 +195,12 @@ export function factScopeOf(
 }
 
 /** What a connection states about the server it reaches, for another connection on the same key and server: the server
- *  block, and each route's quirks and body fields. The model's kind and facts, a route's model facts, its price and its
+ *  block, the protocols it answers and what runs there, and each route's quirks and body fields. The model's kind and facts, a route's model facts, its price and its
  *  extra body fields are the model's or the user's choice for that model, so they stay behind. An entry for a route the
  *  row no longer offers stays behind too: the source keeps it unchanged, but on a new connection it is a statement for
  *  a route the row lacks, which the create refuses. */
 export function serverStatementsOf(declared: DeclaredCapability | null, provider: Pick<ProviderDef, "routes">): DeclaredCapability | null {
-  const offered = declaredRouteKeysOf(provider);
+  const offered = declaredRouteKeysOf(provider, declared);
   const routes = (declared?.routes ?? []).flatMap(({ route, features, transport }): DeclaredRoute[] => {
     if (!offered.some((key) => sameDeclaredRoute(key, route))) {
       return [];
@@ -210,6 +215,8 @@ export function serverStatementsOf(declared: DeclaredCapability | null, provider
   });
   const block: DeclaredCapability = {
     ...(declared?.server === undefined ? {} : { server: declared.server }),
+    ...(declared?.ownRoutes === undefined ? {} : { ownRoutes: declared.ownRoutes }),
+    ...(declared?.serverType === undefined ? {} : { serverType: declared.serverType }),
     ...(routes.length === 0 ? {} : { routes }),
   };
   return Object.keys(block).length === 0 ? null : block;
@@ -275,7 +282,7 @@ export function routeScopeOf(
 ): RouteScope {
   const resolvedKey = declaredKeyOfRoute(resolved);
   const route = picked ?? resolvedKey;
-  const choices = routeChoicesOf(provider, resolvedKey);
+  const choices = routeChoicesOf(provider, resolvedKey, connection.declared);
   return {
     route,
     choices,

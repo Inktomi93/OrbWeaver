@@ -2,16 +2,17 @@
 // Adding another model on a saved key asks for the real limits when the model's window is a guess, through the same step
 // the new-connection dialog shows, and stores what is typed as that new connection's own declaration. A model whose
 // provider states its window goes straight on, and closing at the step never leaves the next open on it. What the
-// source connection states about its server rides along, except a statement for a route the row stopped offering.
+// source connection states about its server rides along, the protocols it answers and what runs there among it, except
+// a statement for a route the row stopped offering.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
-import { adminRouteMatchOf, primaryRoute, providerDefSchema } from "@orb/contracts/inference";
+import { adminRouteMatchOf, primaryRoute, providerDefSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { moreActionsName } from "@orb/ui/lib";
@@ -58,7 +59,6 @@ const STATED_MODEL = "vendor/states-its-window";
 const STATED_WINDOW = 131_072;
 const REAL = { window: 1_000_000 } as const;
 const TYPED = { window: "1,000,000" } as const;
-const PUBLIC_ADDRESS = "93.184.215.14";
 // What the seed connection states about its server and its chat route, beside its own model's window and price.
 const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
 const CARRIED_PREFILL = "deliver";
@@ -105,7 +105,7 @@ async function freshRoot(): Promise<ServerTestHarness> {
     networkExecution: {
       fetch: scriptedServer,
       resolver: (hostname: string): Promise<string[]> =>
-        hostname === PROXY_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+        hostname === PROXY_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
     secretBoxKey: Buffer.alloc(32, 23),
   });
@@ -199,6 +199,29 @@ test("a new model on the key carries what the source connection states about the
   expect(added.declared?.routes).toEqual([{ route: CHAT_ROUTE, features: { prefill: CARRIED_PREFILL }, transport: CARRIED_BODY }]);
   // The window the step wrote is the new model's own; the source model's facts and its price stay behind.
   expect(added.declared?.generation).toEqual({ context: { window: REAL.window } });
+});
+
+test("a new model on the key carries the server the source picked, its protocols and a statement on one of them", async ({ mount, page }) => {
+  await using root = await freshRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const onResponses: DeclaredRoute = { route: { wire: "openai-compat", api: "responses", path: null }, transport: CARRIED_BODY };
+  await mountSavedKey({ page, mount }, caller, {
+    serverType: providerIdSchema.parse(VLLM_PROVIDER_ID),
+    server: { detectServer: false },
+    routes: [onResponses],
+  });
+  const source = await addedConnection(caller, SEED_MODEL);
+  // The control: the pick lent the source vLLM's protocols, Responses among them.
+  expect(source.declared?.ownRoutes?.some((route) => route.apis.includes("responses"))).toBe(true);
+  const dialog = await openAndPick(page, STATED_MODEL);
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  // The row is saved before any limits step asks for the window; what it carries is settled by then.
+  await expect.poll(async () => (await caller.connection.list()).some((row) => row.model === STATED_MODEL)).toBe(true);
+
+  const added = await addedConnection(caller, STATED_MODEL);
+  expect(added.declared?.serverType).toBe(VLLM_PROVIDER_ID);
+  expect(added.declared?.ownRoutes).toEqual(source.declared?.ownRoutes);
+  expect(added.declared?.routes).toEqual([onResponses]);
 });
 
 test("a model whose window the key's list states adds with no limits step", async ({ mount, page }) => {
