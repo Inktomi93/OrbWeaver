@@ -323,7 +323,7 @@ test("a removed row leaves a member's connection listed, the picker stops offeri
   const connection = await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
   await memberCaller.connection.setBinding({ task: "chat", connectionId: connection.id });
   expect(nonEmpty(await ownerCaller.connection.adminProviders())[0].connectionCount).toBe(1);
-  await expect(memberCaller.connection.resolveChatCapability()).resolves.toMatchObject({ providerId: ENDPOINT.id });
+  await expect(memberCaller.connection.resolveChatCapability()).resolves.toMatchObject({ route: { provider: ENDPOINT.id } });
 
   await ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id });
 

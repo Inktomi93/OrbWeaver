@@ -46,6 +46,7 @@ import { connectionCapability, routeRequirement } from "./fact-fold.ts";
 import { endpointEntryFor, kindFactsHeld, statedKind } from "./fact-readers.ts";
 import { heldFacts, warmedOrCached, warmFacts } from "./fact-warm.ts";
 import { foldBindings } from "./precedence.ts";
+import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 
 export class NoConnectionError extends ProviderError {
   constructor(message: string) {
@@ -246,8 +247,9 @@ export async function modelRetirement(ctx: ResolverContext, connection: UserConn
     return;
   }
   const behaved = await heldFacts(ctx, provider, connection);
-  if (catalogReaderOf(behaved) === "openrouter") {
-    return ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.retirement;
+  const facts = READER_FACTS[catalogReaderOf(behaved)];
+  if (facts.router !== undefined) {
+    return routerRowOf(facts, ctx, connection.model)?.retirement;
   }
   return endpointEntryFor(ctx, { provider: behaved, connection, model: connection.model }).entry?.retirement;
 }

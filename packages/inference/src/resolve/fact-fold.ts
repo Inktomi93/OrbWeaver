@@ -5,6 +5,7 @@
 
 import type {
   Capability,
+  CatalogReader,
   ChatApi,
   DeclaredCapabilityPatch,
   DeclaredRoute,
@@ -61,6 +62,7 @@ import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behavedFeatures } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
 import { agentSdkRowsOf, catalogAliasOf, endpointEntryFor } from "./fact-readers.ts";
+import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 
 /** What the advertised tier found, and whether it read a list at all. */
 interface AdvertisedArm {
@@ -69,56 +71,56 @@ interface AdvertisedArm {
   readonly catalogRead: boolean;
 }
 
-/** The advertised tier for one (row × model) read as `kind`: a catalog row describes a chat model and an embedder
- *  differently, so the baseline fold (which may read another kind) asks again. */
-function advertisedFor(
-  ctx: ResolverContext,
-  {
-    provider,
-    connection,
-    model,
-    kind,
-    features,
-    route,
-  }: {
-    readonly provider: ProviderDef;
-    readonly connection: UserConnection;
-    readonly model: ModelId;
-    readonly kind: ModelKind;
-    /** The folded block the turn reads, so the advertised tier judges a cell exactly as the body will. */
-    readonly features: EndpointFeatures;
-    /** The selected route, the key a curated query reads under. */
-    readonly route: RouteKey;
-  },
-): AdvertisedArm {
-  const reader = catalogReaderOf(provider);
-  if (reader === "agent-sdk") {
+/** One advertised read: the row, the model, the kind it is read as, the folded block the turn reads (so the tier judges
+ *  a cell exactly as the body will), and the selected route a curated query reads under. */
+interface AdvertisedRead {
+  readonly provider: ProviderDef;
+  readonly connection: UserConnection;
+  readonly model: ModelId;
+  readonly kind: ModelKind;
+  readonly features: EndpointFeatures;
+  readonly route: RouteKey;
+}
+
+/** An endpoint-mirror reader's advertised tier: its parse of the listed row, beside whether a list was read. */
+function fromEndpointList(parse: (entry: EndpointModel, read: AdvertisedRead) => Evidence["advertised"]) {
+  return (ctx: ResolverContext, read: AdvertisedRead): AdvertisedArm => {
+    const { entry, listRead } = endpointEntryFor(ctx, read);
+    return { statement: entry === undefined ? undefined : parse(entry, read), catalogRead: listRead };
+  };
+}
+
+const openAiCompatAdvertised = fromEndpointList((entry, { kind, features }) => advertisedFromOpenAiCompat(entry, kind, features));
+
+/** Each reader's advertised tier. Total over the readers, so a new one fails `tsc` until it has its parse. */
+const ADVERTISED: Readonly<Record<CatalogReader, (ctx: ResolverContext, read: AdvertisedRead) => AdvertisedArm>> = {
+  "agent-sdk": (ctx, { provider, connection, model }) => {
     const catalog = agentSdkRowsOf(ctx, provider, connection);
     const row = agentSdkRowFor(model, catalog);
     return {
       statement: row === undefined ? undefined : { kind: "generation", patch: advertisedFromAgentSdk(row), guesses: [] },
       catalogRead: catalog !== null,
     };
-  }
-  if (reader === "openrouter") {
+  },
+  openrouter: (ctx, { model }) => {
     const catalog = ctx.openRouterCatalog.get();
     const entry = catalog?.find((candidate) => candidate.id === model);
     return { statement: entry === undefined ? undefined : advertisedFromOpenRouter(entry), catalogRead: catalog !== null };
-  }
-  const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
-  if (reader === "google") {
-    return { statement: googleAdvertised(entry, route, model), catalogRead: listRead };
-  }
-  if (reader === "anthropic") {
-    return {
-      statement: entry === undefined ? undefined : { kind: "generation", patch: advertisedFromAnthropic(entry, curatedRows({ model, route })), guesses: [] },
-      catalogRead: listRead,
-    };
-  }
-  return {
-    statement: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
-    catalogRead: listRead,
-  };
+  },
+  google: fromEndpointList((entry, { model, route }) => googleAdvertised(entry, route, model)),
+  anthropic: fromEndpointList((entry, { model, route }) => ({
+    kind: "generation",
+    patch: advertisedFromAnthropic(entry, curatedRows({ model, route })),
+    guesses: [],
+  })),
+  "openai-models": openAiCompatAdvertised,
+  none: openAiCompatAdvertised,
+};
+
+/** The advertised tier for one (row × model) read as `kind`: a catalog row describes a chat model and an embedder
+ *  differently, so the baseline fold (which may read another kind) asks again. */
+function advertisedFor(ctx: ResolverContext, read: AdvertisedRead): AdvertisedArm {
+  return ADVERTISED[catalogReaderOf(read.provider)](ctx, read);
 }
 
 /** The window the server runs where the row's chat route sends none (`nativeChat: none` turns a native route that sends
@@ -177,7 +179,8 @@ export function routeRequirement(
 /** The price a model list states for this route: a router's own catalog prices its own route, steps included, and no
  *  other route reads it; any other server's list states its own. */
 function listedPricingOf(ctx: ResolverContext, behaved: ProviderDef, model: ModelId, entry: EndpointModel | undefined): EndpointFeatures["pricing"] {
-  return catalogReaderOf(behaved) === "openrouter" ? ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model)?.pricing : entry?.pricing;
+  const facts = READER_FACTS[catalogReaderOf(behaved)];
+  return facts.router === undefined ? entry?.pricing : routerRowOf(facts, ctx, model)?.pricing;
 }
 
 /** What a connection states for the route a fold reads: every route's facts first, then the route's own entry. */
@@ -241,7 +244,9 @@ export function connectionCapability(
   const wire = selectedRoute.wire;
   const dialect = selectedRoute.dialect ?? "openai-compatible";
   // The agent-sdk daemon runs a short alias (`opus`) as a versioned id, and the turn sends that id.
-  const sdkRow = catalogReaderOf(provider) === "agent-sdk" ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection)) : undefined;
+  const sdkRow = READER_FACTS[catalogReaderOf(provider)].daemonCatalog
+    ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection))
+    : undefined;
   const model = modelIdSchema.parse(sdkRow?.resolvedModel ?? connection.model);
   const factsModel = modelKeyOf(model, catalogAliasOf(ctx, behaved, model));
   const { features, refused } = behavedFeatures(provider, { route: selectedRoute, api }, behaved, { connection, declaredRoute: declaredRoute?.features });
@@ -258,7 +263,7 @@ export function connectionCapability(
     // The router's own route reads the same catalog as its advertised tier, so only another route has a sibling. The fold
     // reads it for a generation model alone.
     siblingRoute:
-      catalogReaderOf(behaved) === "openrouter"
+      READER_FACTS[catalogReaderOf(behaved)].router !== undefined
         ? undefined
         : siblingFromOpenRouter(ctx.openRouterCatalog.get() ?? [], model, { endpointRow: behaved.auth === "endpoint" }),
   };

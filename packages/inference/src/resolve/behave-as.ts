@@ -28,6 +28,7 @@ import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
+import { READER_FACTS } from "./reader-facts.ts";
 
 /** The built-in endpoint row a detected server names. */
 function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef | undefined {
@@ -39,7 +40,7 @@ function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
   const declared = connection.declared?.server;
   if (
-    catalogReaderOf(provider) !== "openai-models" ||
+    !READER_FACTS[catalogReaderOf(provider)].detects ||
     foldFeatures(provider.features, declared).detectServer !== true ||
     declared?.modelInfoApi !== undefined
   ) {

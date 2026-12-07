@@ -8,6 +8,7 @@ import { catalogReaderOf } from "@orb/contracts/inference";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behaveAs, detectionUrl, hydrateDetect } from "./behave-as.ts";
 import { catalogMirrorOf, noteFactReader } from "./fact-readers.ts";
+import { READER_FACTS } from "./reader-facts.ts";
 
 /** The reach a read makes once it dials: the per-model probes run only for a full warm. */
 type WarmReach = Exclude<FactsReach, "held">;
@@ -28,12 +29,12 @@ async function warmFor(
   if (provider.catalog === "builtin") {
     return;
   }
-  const reader = catalogReaderOf(provider);
-  if (reader === "agent-sdk") {
+  const facts = READER_FACTS[catalogReaderOf(provider)];
+  if (facts.daemonCatalog) {
     await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential, provider }, signal);
     return;
   }
-  if (reader === "openrouter") {
+  if (facts.router !== undefined) {
     // A full warm also reads which upstreams serve the model, because the model-level row states their union.
     await ctx.warmOpenRouter(signal, reach === "full" ? connection.model : undefined);
     return;
@@ -55,14 +56,14 @@ async function warmBeforeFacts(
   if (reach === "held") {
     return { behaved: await heldFacts(ctx, provider, connection), earlyCredential: null, reached: false };
   }
-  const kindFromList = catalogReaderOf(provider) === "google";
-  if (!(kindFromList || detectUrl !== null)) {
+  const listFirst = READER_FACTS[catalogReaderOf(provider)].warmsBeforeFacts;
+  if (!(listFirst || detectUrl !== null)) {
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
   const reached = detectUrl === null ? true : await ctx.warmDetect(connection, provider, { baseUrl: detectUrl, secret: earlyCredential.secret }, signal);
   const behaved = behaveAs(ctx, provider, connection);
-  if (kindFromList) {
+  if (listFirst) {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);
   }
   return { behaved, earlyCredential, reached };
@@ -107,7 +108,7 @@ async function warmedFacts(
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
   // A server that answered no detect probe will not answer its model list either; dialing it again only waits out
   // the same dead host a second time.
-  if (catalogReaderOf(provider) !== "google" && reached && reach !== "held") {
+  if (!READER_FACTS[catalogReaderOf(provider)].warmsBeforeFacts && reached && reach !== "held") {
     await warmFor(ctx, { provider: behaved, connection, credential }, reach, signal);
   }
   return { behaved, credential };

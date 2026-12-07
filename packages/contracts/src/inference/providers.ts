@@ -144,6 +144,14 @@ export function catalogWire(provider: ProviderDef): Wire {
   return provider.routes.find((route) => WIRE_DEFS[route.wire].catalogReader === reader)?.wire ?? providerWire(provider);
 }
 
+/** Where a row's model list comes from, the key every catalog table reads: OpenRouter's own catalog, else the wire the
+ *  list is read over ({@link catalogWire}). A `modelInfoApi` refines the `openai-compat` list one stage further. */
+export type CatalogSource = Wire | "openrouter";
+
+export function catalogSourceOf(provider: ProviderDef): CatalogSource {
+  return catalogReaderOf(provider) === "openrouter" ? "openrouter" : catalogWire(provider);
+}
+
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
 export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
   const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));

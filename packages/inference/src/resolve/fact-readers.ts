@@ -2,16 +2,16 @@
 // kind the evidence states, the endpoint list's row for a model, the mirror a warm fills and whether the held mirrors
 // already carry every fact a warm would read. Nothing here dials.
 
-import type { AgentSdkModel, CatalogReader, ModelInfoApi, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelInfoApi, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogReaderOf, routeKeysOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
-import { googleModelId } from "../backends/google/model.ts";
 import { curatedKind } from "../capability/sources/curated/loader.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behaveAs, behavedServerFeatures, catalogUrl, detectionUrl, serverDetectUrl } from "./behave-as.ts";
+import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 
 /** The kind the evidence states: the row's declaration, the provider's catalog (read from the warmed mirror), the
  *  curated rows; `undefined` when none states one. */
@@ -20,22 +20,15 @@ export function statedKind(
   args: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly includeDeclared?: boolean | undefined },
 ): ModelKind | undefined {
   const { provider, connection } = args;
-  const reader = catalogReaderOf(provider);
+  const facts = READER_FACTS[catalogReaderOf(provider)];
   let catalogKind: ModelKind | undefined;
-  if (reader === "openrouter") {
-    catalogKind = ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.kind;
-  } else if (KIND_LIST_READERS.has(reader)) {
-    // Native discovery (Google's method list, a local server's model-info API) states a kind the generic list lacks.
+  if (facts.router !== undefined) {
+    catalogKind = routerRowOf(facts, ctx, connection.model)?.kind;
+  } else if (facts.kindFromList) {
     catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model }).entry?.kind;
   }
   return (args.includeDeclared === false ? undefined : connection.declared?.kind) ?? catalogKind ?? curatedRouteKind(provider, connection.model);
 }
-
-/** The readers whose list the endpoint mirror holds. */
-const ENDPOINT_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models", "anthropic"]);
-
-/** The endpoint-mirror readers whose list can state a model's kind; the Anthropic list states none. */
-const KIND_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models"]);
 
 /** The curated kind for a model, asked on each of the row's routes in row order, before a route is chosen: a kind is
  *  read under every route the row speaks, never the first one alone. */
@@ -65,12 +58,12 @@ export function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
 ): { readonly entry: EndpointModel | undefined; readonly listRead: boolean } {
-  const catalog = catalogReaderOf(provider);
-  const baseUrl = ENDPOINT_LIST_READERS.has(catalog) ? catalogUrl(ctx, provider, connection) : null;
+  const facts = READER_FACTS[catalogReaderOf(provider)];
+  const baseUrl = facts.listsEndpointMirror ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
     return { entry: undefined, listRead: false };
   }
-  const catalogId = catalog === "google" ? googleModelId(model) : model;
+  const catalogId = facts.listedId(model);
   const reader = modelInfoApiOf(ctx, provider, connection);
   const list = ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get();
   return {
@@ -100,7 +93,7 @@ export function modelInfoApiOf(ctx: Pick<ResolverContext, "detectedServer">, pro
  *  variant's base), read off the row the connection names exactly: the alias is a statement about that served row.
  *  The advertised tier stays keyed on the connection's own id for the same reason. */
 export function catalogAliasOf(ctx: ResolverContext, provider: ProviderDef, model: ModelId): string | undefined {
-  return catalogReaderOf(provider) === "openrouter" ? ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf : undefined;
+  return routerRowOf(READER_FACTS[catalogReaderOf(provider)], ctx, model)?.aliasOf;
 }
 
 /** Record the row's owner as a reader of every mirror the row's facts read now, and of no other: its detect answers (the
@@ -123,12 +116,12 @@ export function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, con
   if (provider.catalog === "builtin") {
     return;
   }
-  const reader = catalogReaderOf(provider);
-  if (reader === "agent-sdk") {
+  const facts = READER_FACTS[catalogReaderOf(provider)];
+  if (facts.daemonCatalog) {
     return agentSdkCatalogOf(ctx, provider, connection);
   }
-  if (reader === "openrouter") {
-    return ctx.openRouterCatalog;
+  if (facts.router !== undefined) {
+    return facts.router(ctx);
   }
   const baseUrl = catalogUrl(ctx, provider, connection);
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
@@ -144,12 +137,12 @@ export function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, beh
   if (behaved.catalog === "builtin") {
     return true;
   }
-  const catalog = catalogReaderOf(behaved);
-  if (catalog === "openrouter") {
-    return ctx.openRouterCatalog.get() !== null;
+  const facts = READER_FACTS[catalogReaderOf(behaved)];
+  if (facts.router !== undefined) {
+    return facts.router(ctx).get() !== null;
   }
   const baseUrl = catalogUrl(ctx, behaved, connection);
-  if (!KIND_LIST_READERS.has(catalog) || baseUrl === null) {
+  if (!facts.kindFromList || baseUrl === null) {
     return true;
   }
   const reader = modelInfoApiOf(ctx, behaved, connection);

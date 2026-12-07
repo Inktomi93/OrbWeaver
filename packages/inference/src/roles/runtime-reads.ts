@@ -3,6 +3,7 @@
 
 import type {
   CapabilityExplanation,
+  CatalogReader,
   CatalogRefreshOutcome,
   ModelCatalogEntry,
   ModelKind,
@@ -129,20 +130,30 @@ export function builtinCatalogRead(registry: ProviderRegistry): InferenceRuntime
 }
 
 export function catalogRefresh(registry: ProviderRegistry, mirrors: CatalogMirrors, warms: CatalogWarms): InferenceRuntime["catalogs"]["refresh"] {
-  return async (providerId): Promise<CatalogRefreshOutcome> => {
-    const provider = requireProvider(registry.deploymentRow(providerId), providerId);
-    if (catalogReaderOf(provider) === "openrouter") {
-      mirrors.openRouterCatalog.invalidate();
-      return refreshOutcomeOf(await warms.warmOpenRouterCatalog(REFRESH_SIGNAL));
-    }
-    if (catalogReaderOf(provider) === "agent-sdk") {
-      await mirrors.clearAgentSdkCatalogs();
-      return { state: "cleared" };
-    }
-    // A fixed URL names its mirrors across every reader; an endpoint provider has no fixed URL, so every connection's own
-    // mirror is invalidated.
+  // A fixed URL names its mirrors across every reader; an endpoint provider has no fixed URL, so every connection's own
+  // mirror is invalidated.
+  const endpointRefresh = async (provider: ProviderDef): Promise<CatalogRefreshOutcome> => {
     await mirrors.invalidateEndpointMirrors(provider.baseUrl);
     return { state: "cleared" };
+  };
+  // Each reader's forced refresh. Total over the readers, so a new one fails `tsc` until it says what a refresh drops.
+  const refreshes: Readonly<Record<CatalogReader, (provider: ProviderDef) => Promise<CatalogRefreshOutcome>>> = {
+    openrouter: async () => {
+      mirrors.openRouterCatalog.invalidate();
+      return refreshOutcomeOf(await warms.warmOpenRouterCatalog(REFRESH_SIGNAL));
+    },
+    "agent-sdk": async () => {
+      await mirrors.clearAgentSdkCatalogs();
+      return { state: "cleared" };
+    },
+    google: endpointRefresh,
+    "openai-models": endpointRefresh,
+    anthropic: endpointRefresh,
+    none: endpointRefresh,
+  };
+  return async (providerId): Promise<CatalogRefreshOutcome> => {
+    const provider = requireProvider(registry.deploymentRow(providerId), providerId);
+    return await refreshes[catalogReaderOf(provider)](provider);
   };
 }
 
