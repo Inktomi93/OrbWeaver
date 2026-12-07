@@ -49,7 +49,7 @@ The list names only the two current ids. D:13 matches all six, and D:14 gives th
 
 | Model | Vendor | Ours |
 | - | - | - |
-| `deepseek-flash` and its legacy names | input text, image (LIST); documents only as an uploaded `file_id` on all three protocols, never inline (DOCS \[/guides/document_parsing]); Anthropic route takes a `document` block with a `text` source inline (DOCS \[/guides/anthropic_api]); output text | image MATCH, D:95; documents MISSING with no home: we upload no files |
+| `deepseek-flash` and its legacy names | input text, image (LIST); documents only as an uploaded `file_id` on all three protocols, never inline (DOCS \[/guides/document_parsing]); Anthropic route takes a `document` block with a `text` source inline (DOCS \[/guides/anthropic_api]); output text | image MATCH, D:95; documents MISSING with no home: we upload no files (recommended as its own item: a `file_id` upload path) |
 | `deepseek-v4-pro` | input text; an image is accepted and dropped (LIST, surface doc PROBE); the Anthropic route replaces it with `[Unsupported Image]` (DOCS) | MATCH, D:109 |
 
 ## Tools
@@ -92,13 +92,13 @@ All PROBE on `deepseek-flash` unless tagged.
 
 | Fact | Vendor | Ours |
 | - | - | - |
-| System row mid-history | served on chat, Responses and Anthropic (surface doc PROBE). LIST states `system_prompt_update: leading-only` for `deepseek-v4-pro` on Anthropic; a mid-history system row there was still obeyed (PROBE, one sample) | `true` on every route, D:20-21, MATCH |
-| `developer` role | chat accepts and obeys it (PROBE) | no cell exists |
-| First turn from the assistant | chat `200` (PROBE) | no cell exists |
+| System row mid-history | served on chat, Responses and Anthropic (surface doc PROBE). LIST states `system_prompt_update: leading-only` for `deepseek-v4-pro` on Anthropic; a mid-history system row there was still obeyed (PROBE, one sample); on chat `deepseek-v4-pro` obeyed one 3/3 (PROBE `ds-v4pro-midsystem`: request ids `853f216b-359b-48c4-97cc-3dec2d91490e`, `5d854828-c4de-4b27-b3ee-b9c213eabdc8`, `298c6635-177c-4fb5-8b9d-989a6c0e9b8f`) | `true` on every route, D:20-21, MATCH |
+| `developer` role | chat accepts and obeys it (PROBE) | no cell exists: no route sends a developer row |
+| First turn from the assistant | chat `200` (PROBE) | MATCH: `roleHandlingFloor: "merge"`, D:24, does not require a user row first |
 | Consecutive user rows | chat `200` (PROBE) | `roleHandlingFloor: "merge"`, D:24 |
 | Trailing assistant continue | `/beta` with `prefix: true`; plain chat `400`; Anthropic continues natively; Responses offers none (surface doc) | MATCH: chat D:146 with the route's `prefill` feature, Responses D:186 `false`, Anthropic D:216 `true` |
 | `latest_reminder` role | chat extension; anywhere but directly before its user row answers `400` (DOCS) | never sent |
-| Tool set changes mid-conversation | Anthropic only: `tool_update` `addition-only` on Flash, `leading-only` on V4 Pro (LIST) | no cell exists |
+| Tool set changes mid-conversation | Anthropic only: `tool_update` `addition-only` on Flash, `leading-only` on V4 Pro (LIST) | no cell exists: each turn sends its whole tool set, and no turn edits the set inside one request; recorded, no axis to state it on |
 
 ## Samplers
 
@@ -122,6 +122,6 @@ All PROBE on `deepseek-flash` unless tagged.
 | `temperature` outside `[0, 2]`, `top_p` of `0` | chat, Responses, Anthropic (PROBE) | clamped, D:147-149 and D:17 |
 | `prefix: true` on the plain base | chat (surface doc PROBE) | never sent: the route feature is `uncarried` |
 | `required` or named `tool_choice` under thinking | Responses (surface doc PROBE) | dropped by `forcedToolNeedsReasoningOff` |
-| `stream_options` without `stream` | chat (DOCS) | not checked here |
+| `stream_options` without `stream` | chat (DOCS) | never sent: `@ai-sdk/openai-compatible` sets `stream_options` only in `doStream`, beside `stream: true` |
 | `thinking.type` outside `enabled` and `disabled` | chat, `422` (surface doc PROBE) | never sent |
 | An image in an assistant message | Anthropic (DOCS) | not checked here |

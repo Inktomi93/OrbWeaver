@@ -89,7 +89,7 @@ Ours, every model and route: `tools.parallel: true` (`anthropic.ts:117-119`), `n
 | Sonnet 5.5 | 400 (DOCS, SDK) | MATCH (`anthropic.ts:393-418`) | MATCH |
 | Fable 5.1, Mythos 5.1 | 400 (DOCS, SDK, PROBE on Fable 5.1) | MATCH (`anthropic.ts:540-563`) | MATCH |
 | Fable 5.2 | 400 (PROBE, DOCS, SDK) | MATCH: the Fable 5.2 row in `anthropic.ts` | MATCH: the list states `required: false`, `function: false` on every upstream |
-| Mythos 5.2 | 400 (DOCS) | WRONG: accepted | not checked: no endpoints listed |
+| Mythos 5.2 | 400 (DOCS \[/agents-and-tools/tool-use/define-tools, /build-with-claude/thinking]) | MATCH: the Fable 5.2 row in `anthropic.ts` matches Mythos 5.2 too | not checked: no endpoints listed |
 | Haiku 5.5 | 200 with a `tool_use` block (PROBE) | MATCH (accepted) | MATCH: the list states `required: false`, `function: false` on every upstream; the measured Haiku 5.5 row in `packages/inference/src/capability/sources/measured/openrouter.ts` states both taken, as the Anthropic upstream answers 200 (PROBE) |
 | Fable 5, Mythos 5, Opus 5, Opus 4.8 to 4.5, Sonnet 5, Sonnet 4.6, Haiku 4.5 | 200 (SDK `forcedToolUse: true`, DOCS) | MATCH (accepted) | MATCH (list states both forms) |
 
@@ -118,9 +118,9 @@ Ours, every route: `replay: "signed"` and `displayModes: ["summarized", "omitted
 | Fable 5, Mythos 5 | adaptive | low to max with xhigh; default high | none | adaptive, `mandatory`; no prefix check (`UNCHECKED_GENERATIONS`, `anthropic.ts:27`) | MATCH |
 | Opus 5.5 | adaptive | low to max with xhigh; default medium (DOCS \[/build-with-claude/effort]) | none | adaptive, `mandatory`, `prefixBound` (`anthropic.ts:181-244`) | MATCH; default effort MISSING (house `ADAPTIVE_DEFAULT_EFFORT` is high) |
 | Opus 5 | adaptive, disabled | low to max with xhigh; default high | `disabled` at effort high or below | adaptive, enabled, off `disabled` (`anthropic.ts:181-216`) | MATCH |
-| Opus 4.8, Opus 4.7 | adaptive, disabled | low to max with xhigh; default high | off unless sent (DOCS \[/build-with-claude/thinking]) | adaptive, enabled, `defaultEnabled: false` (`anthropic.ts`, Opus 4.8 and 4.7 rows) | MATCH: both answer a text block only to a request with no `thinking` field (PROBE, 2026-12-06); an unset effort still sends adaptive thinking at `high` by the house `ADAPTIVE_DEFAULT_EFFORT` ruling, which outranks a model's own default |
+| Opus 4.8, Opus 4.7 | adaptive, disabled | low to max with xhigh; default high | off unless sent (DOCS \[/build-with-claude/thinking]) | adaptive, enabled, `defaultEnabled: false` (`anthropic.ts`, Opus 4.8 and 4.7 rows) | MATCH: both answer a text block only to a request with no `thinking` field (PROBE); an unset effort still sends adaptive thinking at `high` by the house `ADAPTIVE_DEFAULT_EFFORT` ruling, which outranks a model's own default |
 | Opus 4.6 | adaptive, enabled, disabled | low, medium, high, max (LIST `xhigh` false); default high | off unless sent | `effort` mode (spelled adaptive plus effort), `defaultEnabled: false` (`anthropic.ts:307-328`) | MATCH |
-| Opus 4.5 | enabled, disabled | low, medium, high beside a budget | off unless sent | `budget` 1024 to 63000 (`anthropic.ts:419-440`); effort never sent | MATCH; effort MISSING |
+| Opus 4.5 | enabled, disabled | low, medium, high beside a budget | off unless sent | `budget` 1024 to 63000 (`anthropic.ts:419-440`); effort never sent | MATCH; effort MISSING: no capability leaf carries an effort beside a budget, so the budget mode cannot send one (recommended as its own item) |
 | Sonnet 5.5 | adaptive, between_tools | low to max with xhigh; default high | `between_tools` at effort high or below; `disabled` 400 | `offMode: "between-tools"`, display adds `updates`, `prefixBound` (`anthropic.ts:382-418`) | MATCH |
 | Sonnet 5 | adaptive, disabled | low to max with xhigh; default high | `disabled` | adaptive, `defaultEnabled: true` (`anthropic.ts:351-381`) | MATCH |
 | Sonnet 4.6 | adaptive, enabled, disabled | low, medium, high, max; default high | off unless sent | `effort`, `defaultEnabled: false` (`anthropic.ts:329-350`) | MATCH |
@@ -129,7 +129,7 @@ Ours, every route: `replay: "signed"` and `displayModes: ["summarized", "omitted
 | Mythos Preview | adaptive, enabled (DOCS) | max; default not stated | `disabled` 400 | adaptive, `mandatory`, effort `max` (the Mythos Preview row in `anthropic.ts`) | MATCH |
 
 - Hidden or returned: `display` defaults to `omitted` on Claude 4.7 and later, Fable, Mythos and Haiku 5.5, and to `summarized` on 4.6 and earlier. Our resolve sends `summarized` on an adaptive-mode model (`defaultDisplay`, `packages/inference/src/plan/reasoning.ts:185-187`). DOCS \[/build-with-claude/thinking]
-- Progress updates (`display: "updates"`, beta) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. Ours states `updates` only on Sonnet 5.5 (`anthropic.ts:382-390`). MISSING on the rest. DOCS \[/build-with-claude/thinking]
+- Progress updates (`display: "updates"`, beta) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. Ours states `updates` on all seven on the direct wire: Sonnet 5.5 on its own row, the rest on the progress-updates row in `anthropic.ts`. MATCH. PROBE: Fable 5.2 and Opus 5.5 answer 200 under the beta; so does Opus 5, which the docs do not name, so a 200 shows only that the field is accepted. DOCS \[/build-with-claude/thinking]
 - Replay: prior-turn thinking stays in context on Opus 4.5 and later Opus, Sonnet 4.6 and later Sonnet, Haiku 5.5, Fable and Mythos. The 5.1, 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 models run a prefix check. Ours MATCH: the fail-closed row (`anthropic.ts:568-582`) marks every id outside `UNCHECKED_GENERATIONS` prefix-bound, Haiku 5.5 included. DOCS \[/build-with-claude/thinking]
 
 ### Thinking on the other routes
@@ -151,7 +151,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Forced tool + adaptive thinking | 200; the reply starts with `tool_use` and has no `thinking` block | PROBE Haiku 5.5 `any` and `tool`, Sonnet 4.6 `any`; DOCS \[/build-with-claude/thinking] | no conflict row; forced choice rides | MATCH |
 | Forced tool + `enabled` thinking | 400 `Thinking may not be enabled when tool_choice forces tool use.` | PROBE Haiku 4.5, Sonnet 4.6 | `forcedToolRefusedByManualThinking: true` (`packages/contracts/src/inference/features.ts:734`) and the `manual-thinking-forced-*` rows (`packages/inference/src/plan/compose.ts:119-132`) | MATCH |
 | Forced tool + `disabled` thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
-| Forced tool on Opus 5.5, Sonnet 5.5, Fable and Mythos 5.1 and 5.2 | 400 with any thinking setting | PROBE, DOCS | see "Tools": WRONG on Fable and Mythos 5.2 | see "Tools" |
+| Forced tool on Opus 5.5, Sonnet 5.5, Fable and Mythos 5.1 and 5.2 | 400 with any thinking setting | PROBE, DOCS | see "Tools" | MATCH |
 | Thinking kept between tool calls | kept and replayed with its signature; Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos | DOCS \[/build-with-claude/thinking] | `replay: "signed"` | MATCH |
 | Structured + adaptive thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
 | Structured + `enabled` thinking | 200; a `thinking` block, then the JSON text | PROBE Haiku 4.5 | no conflict | MATCH |
@@ -187,7 +187,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | - | - | - | - |
 | Opus 4.6, Sonnet 4.6, Opus 4.5, Haiku 4.5 | `temperature` 0 to 1, `top_p` 0 to 1, `top_k`, `stop_sequences`; `temperature` with `top_p` answers 400 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts` | MATCH, thinking on and off (see "Combinations") |
 | Opus 4.7 and later, Sonnet 5 and later, Fable 5, 5.1, 5.2, Haiku 5.5 | only `stop_sequences`; `temperature` is locked at 1 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts:31-47`: `stop` only | MATCH |
-| Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS) | the measured row's pattern omits `mythos`, so the curated `sampling: {}` (`anthropic.ts:520`) drops `stop` | MISSING `stop` |
+| Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS \[/build-with-claude/thinking, /api/messages/create]) | the Mythos direct-wire row in `anthropic.ts`: `stop` only; the probe key answers 404, so the row is curated | MATCH |
 | Every model, API version `2026-10-21` | `temperature`, `top_p` and `top_k` answer 400 | we pin `2023-06-01` | MATCH for the pinned version |
 
 - OpenRouter states sampler names, not ranges. Its list carries `temperature`, `top_p` and `top_k` only for Sonnet 4.6, Opus 4.6, Opus 4.5 and Haiku 4.5. The advertised tier gives `temperature` the range 0 to 2 (`TEMP_RANGE`, `packages/inference/src/capability/sources/advertised/openrouter.ts`), wider than the vendor's 0 to 1. Not probed. LIST (OpenRouter)
@@ -211,8 +211,8 @@ Explicit `cache_control` breakpoints, at most 4, TTL `5m` or `1h`, plus opt-in t
 
 | Field | Refused on | Evidence | Ours | Mark |
 | - | - | - | - | - |
-| `speed: "fast"` | every model without fast mode, Haiku 5.5 included; SDK marks `speed: true` only on Opus 5.5, Opus 5, Fable 5.2, Opus 4.8, Opus 4.6 | PROBE Haiku 5.5; SDK | `generation.fastMode` on Opus 5.5, Opus 5, Fable 5.2 and Mythos 5.2 (`anthropic.ts`); `anthropicExtras` drops `speed` with `custom_parameters_ignored` elsewhere | MATCH on the docs' four; Opus 4.8 and 4.6 (SDK only) not stated |
-| `inference_geo` | models before Claude 4.6 | PROBE Haiku 4.5 | the extra is the user's choice; no cell states support | MISSING |
+| `speed: "fast"` | every model without fast mode, Haiku 5.5 included; SDK marks `speed: true` only on Opus 5.5, Opus 5, Fable 5.2, Opus 4.8, Opus 4.6 | PROBE Haiku 5.5; SDK | `generation.fastMode` on Opus 5.5, Opus 5, Fable 5.2 and Mythos 5.2 (`anthropic.ts`); `anthropicExtras` drops `speed` with `custom_parameters_ignored` elsewhere | MATCH on the docs' four; Opus 4.8 answers 400 and Opus 4.6 answers 200 with `usage.speed` `standard` (PROBE), so neither runs fast mode and neither is stated: MATCH |
+| `inference_geo` | models before Claude 4.6 | PROBE Haiku 4.5 | `inferenceGeo: true` on every direct Claude id but the generations before 4.6 (`anthropic.ts`); a connection's region extra drops with `custom_parameters_ignored` where it is not stated | MATCH |
 | `output_config.effort` | Haiku 4.5 | PROBE | `budget` mode sends no effort | MATCH |
 | `thinking.type: "adaptive"` | Opus 4.5, Haiku 4.5 | PROBE Haiku 4.5 | `budget` mode | MATCH |
 | `thinking.type: "enabled"` | Fable, Mythos, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Sonnet 5.5, Sonnet 5, Haiku 5.5 | PROBE Haiku 5.5; LIST `types.enabled` | adaptive or none; no budget mode | MATCH |
@@ -266,4 +266,10 @@ Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01
 {"name":"tail-o48-b","model":"claude-opus-4-8","thinking":"disabled","system":"Answer in at most five words.","status":[200,200,200,200,200,200,200,200],"obeyed":"7/8"}
 {"name":"tail-o48-adaptive","model":"claude-opus-4-8","thinking":"adaptive","effort":["low","high"],"status":"200 each","obeyed":"6/6 at low, 6/6 at high"}
 {"name":"or-tail-o48","model":"anthropic/claude-opus-4.8","reasoning.effort":"none","provider.order":["Anthropic"],"status":[200,200,200,200,200,200],"obeyed":"6/6"}
+{"dated":"2026-12-07","note":"display updates under thinking-display-updates-2026-08-18, adaptive thinking, max_tokens 64; fast mode under fast-mode-2026-02-01, max_tokens 8"}
+{"name":"fable52-updates","model":"claude-fable-5-2","status":200,"requestId":"req_011Chn3xSNEcAmWd5SE9fBHL","content":["thinking","text"]}
+{"name":"opus55-updates","model":"claude-opus-5-5","status":200,"requestId":"req_011Chn3xVzm9E6YLNvyQkQhC","content":["text"]}
+{"name":"opus5-updates","model":"claude-opus-5","status":200,"requestId":"req_011Chn3xZtRXoSYFfedEQRED","content":["text"]}
+{"name":"opus48-fast","model":"claude-opus-4-8","status":400,"requestId":"req_011Chn3xfsayXA2pc6RiddoV","error":"'claude-opus-4-8' does not support the `speed` parameter. This feature is only available on supported models."}
+{"name":"opus46-fast","model":"claude-opus-4-6","status":200,"requestId":"req_011Chn3xgPLsWTd4yBPahSt6","usage.speed":"standard"}
 ```

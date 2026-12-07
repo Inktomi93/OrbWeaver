@@ -1,7 +1,7 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 // The OpenAI model matrix cells (`docs/law/model-matrix-openai.md`) as the real resolve reads them for a direct OpenAI
 // connection. Each case names the matrix line it closes and holds a control that the cell is specific to the ids named.
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -18,6 +18,12 @@ function generation(capability: Capability): GenerationCapability {
 
 async function factsOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
   return generation((await wireConnection(root, { task: "chat", providerId: "openai", model })).capability);
+}
+
+/** The facts each route the direct connection offers states for `model`, by api. */
+async function routeFactsOf(root: ServerTestHarness, model: string): Promise<Partial<Record<ChatApi, GenerationCapability>>> {
+  const resolved = await wireConnection(root, { task: "chat", providerId: "openai", model });
+  return Object.fromEntries((resolved.routes ?? []).flatMap((route) => (route.api === null ? [] : [[route.api, generation(route.capability)]])));
 }
 
 /** Each model's facts in turn: a connection's wiring adds a credential, so two cannot wire at once. */
@@ -97,4 +103,82 @@ test("GPT-5.4 mini and nano and chat-latest cache implicitly", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
   const implicit = (await factsOfEach(root, ["gpt-5.4-mini", "gpt-5.4-nano", "chat-latest"])).map((facts) => present(facts.turns).providerImplicitPromptCache);
   expect(implicit).toEqual([true, true, true]);
+});
+
+test("each direct id states its documented window and output ceiling", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const models = ["gpt-4.1", "gpt-4o", "o3", "o4-mini", "gpt-5", "gpt-5.5"] as const;
+  const limits = (await factsOfEach(root, models)).map((facts) => [facts.context.window, facts.output.maxTokens.max]);
+  expect(Object.fromEntries(models.map((model, at) => [model, limits[at]]))).toEqual({
+    ["gpt-4.1"]: [1_047_576, 32_768],
+    ["gpt-4o"]: [128_000, 16_384],
+    o3: [200_000, 100_000],
+    ["o4-mini"]: [200_000, 100_000],
+    ["gpt-5"]: [400_000, 128_000],
+    ["gpt-5.5"]: [1_050_000, 128_000],
+  });
+});
+
+test("each reasoning id states its own effort set, and GPT-4o reasons not at all", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const models = ["gpt-5", "gpt-5.1", "gpt-5.2", "gpt-5.6-sol", "o3", "o3-mini"] as const;
+  const levels = (await factsOfEach(root, models)).map((facts) => facts.reasoning.effortLevels);
+  expect(Object.fromEntries(models.map((model, at) => [model, levels[at]]))).toEqual({
+    ["gpt-5"]: ["minimal", "low", "medium", "high"],
+    ["gpt-5.1"]: ["low", "medium", "high"],
+    ["gpt-5.2"]: ["low", "medium", "high", "xhigh"],
+    ["gpt-5.6-sol"]: ["low", "medium", "high", "xhigh", "max"],
+    o3: ["low", "medium", "high"],
+    ["o3-mini"]: ["low", "medium", "high"],
+  });
+  expect((await factsOf(root, "gpt-4o")).reasoning.enabled).toBe(false);
+});
+
+test("gpt-oss on a Custom endpoint offers low, medium and high effort", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const oss = generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "openai/gpt-oss-120b" })).capability);
+  expect({ mode: oss.reasoning.mode, levels: oss.reasoning.effortLevels }).toEqual({ mode: "effort", levels: ["low", "medium", "high"] });
+});
+
+test("the prompt-cache retention each id takes: 24 hours beside in-memory on GPT-4.1 and GPT-5, only 24 hours on GPT-5.5", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const models = ["gpt-4.1", "gpt-4o", "gpt-5", "gpt-5-mini", "gpt-5.5"] as const;
+  const cells = (await factsOfEach(root, models)).map((facts) => [present(facts.turns).promptCacheKey, present(facts.turns).promptCacheRetentions]);
+  expect(Object.fromEntries(models.map((model, at) => [model, cells[at]]))).toEqual({
+    ["gpt-4.1"]: [true, ["in_memory", "24h"]],
+    ["gpt-4o"]: [true, ["in_memory"]],
+    ["gpt-5"]: [true, ["in_memory", "24h"]],
+    ["gpt-5-mini"]: [true, ["in_memory"]],
+    ["gpt-5.5"]: [true, ["24h"]],
+  });
+});
+
+test("an image detail rides chat completions on GPT-4.1 and GPT-5.5 only, and verbosity belongs to GPT-5 and later", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  for (const model of ["gpt-4.1", "gpt-5.5"]) {
+    const routes = await routeFactsOf(root, model);
+    expect([routes["chat-completions"]?.image?.detail, routes.responses?.image?.detail], model).toEqual([true, undefined]);
+  }
+  expect((await factsOf(root, "gpt-4o")).image?.detail).toBeUndefined();
+  const verbosity = (await factsOfEach(root, ["gpt-5", "gpt-6-luna", "gpt-4.1", "o3"])).map((facts) => facts.verbosity);
+  expect(verbosity).toEqual([["low", "medium", "high"], ["low", "medium", "high"], undefined, undefined]);
+});
+
+test("gpt-image edits and returns images", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const image = await factsOf(root, "gpt-image-1");
+  expect({ edit: image.image?.edit, output: image.output.modalities }).toEqual({ edit: true, output: ["image"] });
+});
+
+test("token logprobs: 20 deep on GPT-4o, and on GPT-5.1 only at effort none, 5 deep on chat completions and 20 on Responses", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const gpt4o = await routeFactsOf(root, "gpt-4o");
+  expect([gpt4o["chat-completions"]?.logprobs, gpt4o.responses?.logprobs]).toEqual([{ maxDepth: 20 }, { maxDepth: 20 }]);
+  const gpt51 = await routeFactsOf(root, "gpt-5.1");
+  expect([gpt51["chat-completions"]?.logprobs, gpt51.responses?.logprobs]).toEqual([
+    { maxDepth: 5, offOnly: true },
+    { maxDepth: 20, offOnly: true },
+  ]);
+  // The control: o3 returns none on either route.
+  expect((await factsOf(root, "o3")).logprobs).toBeUndefined();
 });

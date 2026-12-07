@@ -252,6 +252,24 @@ test("a native Gemma 4 turn sends its tools, its schema and its thinking level, 
   expect(schema).toMatchObject({ generationConfig: { responseMimeType: "application/json" } });
 });
 
+test("Gemma 4 sends the samplers each route honours and none it answers 400 to", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  const asked = { ...SAMPLER_ASK, temperature: 0.4, topP: 0.9, stop: ["END"] } satisfies UserIntent;
+  expect(Object.keys((await factsOn(root, "google", "gemma-4-31b-it")).sampling).toSorted()).toEqual(["seed", "stop", "temperature", "topK", "topP"]);
+  const native = (await appendedBy(host.sent, () => turnOn(root, "google", "gemma-4-31b-it", { params: asked }))).newest.body;
+  expect(native).toMatchObject({ generationConfig: { temperature: 0.4, topP: 0.9, topK: 20, seed: 7, stopSequences: ["END"] } });
+  expect(native["generationConfig"]).not.toHaveProperty("frequencyPenalty");
+  expect(native["generationConfig"]).not.toHaveProperty("presencePenalty");
+
+  expect(Object.keys((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).sampling).toSorted()).toEqual(["stop", "temperature", "topP"]);
+  const compat = (await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { params: asked }))).newest.body;
+  expect(compat).toMatchObject({ temperature: 0.4, ["top_p"]: 0.9, stop: ["END"] });
+  for (const field of REFUSED_COMPAT_FIELDS) {
+    expect(compat, field).not.toHaveProperty(field);
+  }
+});
+
 test("a Gemma 4 reply on the compatibility layer shows its thought as reasoning, never as reply text", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost(["<thought>The user wants a greeting.", "</thought>Hi!"]).fetch });
   const turn = await turnOn(root, "custom-openai", "models/gemma-4-31b-it");
@@ -311,4 +329,148 @@ test("Gemini limits and defaults the matrix measured: Gemini 4 limits on compat,
     expect.soft((await factsOn(root, "google", model)).reasoning.defaultEffort, model).toBe(level);
   }
   expect((await factsOn(root, "google", "gemini-2.5-flash-lite")).reasoning.defaultEnabled).toBe(false);
+});
+
+test("Gemma 4 on the compatibility layer offers a JSON schema, and a forced tool beside one rides under auto", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  expect((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).output.structured).toEqual(["schema"]);
+  const formatted = await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { responseFormat: ANSWER }));
+  expect(formatted.newest.body).toMatchObject({ ["response_format"]: { type: "json_schema" } });
+  const both = await appendedBy(host.sent, () =>
+    turnOn(root, "custom-openai", "models/gemma-4-31b-it", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
+  );
+  expect(warningCodes(both.outcome)).toContain(WARNING_CODE.toolChoiceDowngraded);
+  expect(both.newest.body).toMatchObject({ ["tool_choice"]: "auto", ["response_format"]: { type: "json_schema" } });
+});
+
+test("Gemini 3.1 Pro Preview continues a trailing model turn natively, where 3.8 Flash refuses one", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  for (const model of ["gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools"]) {
+    expect((await factsOn(root, "google", model)).turns?.assistantPrefill, model).toBe(true);
+  }
+  expect((await factsOn(root, "google", "gemini-3.8-flash")).turns?.assistantPrefill).toBe(false);
+});
+
+test("Gemini states its message-handling floor: native folds every system row, the compatibility layer takes rows as sent", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
+    expect((await factsOn(root, "google", model)).turns?.roleHandlingFloor, model).toBe("semi-strict");
+    expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("none");
+  }
+});
+
+test("each Gemini image model states the aspect ratios and sizes it renders, and its own window and output cap", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const models = [
+    "gemini-2.5-flash-image",
+    "gemini-3-pro-image-preview",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-image-preview",
+    "gemini-nano-banana-2.1",
+  ] as const;
+  const cells: Record<string, unknown> = {};
+  for (const model of models) {
+    const facts = await factsOn(root, "google", model);
+    cells[model] = { ratios: facts.image?.aspectRatios?.length, sizes: facts.image?.sizes, window: facts.context.window, output: facts.output.maxTokens.max };
+  }
+  expect(cells).toEqual({
+    ["gemini-2.5-flash-image"]: { ratios: 10, sizes: undefined, window: 65_536, output: 32_768 },
+    ["gemini-3-pro-image-preview"]: { ratios: 10, sizes: ["1K", "2K", "4K"], window: 65_536, output: 32_768 },
+    ["gemini-3.1-flash-image-preview"]: { ratios: 14, sizes: ["512", "1K", "2K", "4K"], window: 131_072, output: 32_768 },
+    ["gemini-3.1-flash-lite-image-preview"]: { ratios: 14, sizes: ["1K"], window: 65_536, output: 4096 },
+    ["gemini-nano-banana-2.1"]: { ratios: 14, sizes: ["1K", "2K", "4K"], window: 131_072, output: 32_768 },
+  });
+  // The ten-ratio set is the 2.5 and 3 Pro set; the newer models add the extreme ratios.
+  expect((await factsOn(root, "google", "gemini-2.5-flash-image")).image?.aspectRatios).toEqual([
+    "1:1",
+    "2:3",
+    "3:2",
+    "3:4",
+    "4:3",
+    "4:5",
+    "5:4",
+    "9:16",
+    "16:9",
+    "21:9",
+  ]);
+  expect((await factsOn(root, "google", "gemini-nano-banana-2.1")).image?.aspectRatios).toEqual([
+    "1:1",
+    "1:4",
+    "1:8",
+    "2:3",
+    "3:2",
+    "3:4",
+    "4:1",
+    "4:3",
+    "4:5",
+    "5:4",
+    "8:1",
+    "9:16",
+    "16:9",
+    "21:9",
+  ]);
+});
+
+test("each Gemini model states its own thinking: levels on 3 Pro and the image models, a budget range on 2.5", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const levels: Record<string, unknown> = {};
+  for (const model of ["gemini-3-pro-preview", "gemini-3.1-flash-image-preview", "gemini-nano-banana-2.1"]) {
+    const { reasoning } = await factsOn(root, "google", model);
+    levels[model] = { mode: reasoning.mode, mandatory: reasoning.mandatory, levels: reasoning.effortLevels };
+  }
+  expect(levels).toEqual({
+    ["gemini-3-pro-preview"]: { mode: "effort", mandatory: true, levels: ["low", "high"] },
+    ["gemini-3.1-flash-image-preview"]: { mode: "effort", mandatory: true, levels: ["minimal", "high"] },
+    ["gemini-nano-banana-2.1"]: { mode: "effort", mandatory: true, levels: ["minimal", "medium", "high"] },
+  });
+  const budgets: Record<string, unknown> = {};
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]) {
+    budgets[model] = (await factsOn(root, "google", model)).reasoning.budgetRange;
+  }
+  expect(budgets).toEqual({
+    ["gemini-2.5-flash"]: { min: 1, max: 24_576 },
+    ["gemini-2.5-flash-lite"]: { min: 512, max: 24_576 },
+    ["gemini-2.5-pro"]: { min: 128, max: 32_768 },
+  });
+});
+
+test("the speech and music models take text and return audio, and Lyria returns text beside it", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const speech = await factsOn(root, "google", "gemini-2.5-flash-preview-tts");
+  const lyria = await factsOn(root, "google", "lyria-3");
+  expect([speech.input, speech.output.modalities, lyria.input, lyria.output.modalities]).toEqual([["text"], ["audio"], ["text"], ["audio", "text"]]);
+});
+
+test("the Gemini embedders state their width, input cap and task handling", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const embedder = async (model: string): Promise<Extract<Capability, { readonly kind: "embedding" }>["embedding"]> => {
+    const { capability } = await wireConnection(root, { task: "embed", providerId: "google", model });
+    if (capability.kind !== "embedding") {
+      throw new Error(`${model} resolved as ${capability.kind}`);
+    }
+    return capability.embedding;
+  };
+  const first = await embedder("gemini-embedding-001");
+  const second = await embedder("gemini-embedding-2-preview");
+  expect({ dims: first.dims, mrl: first.mrl, maxInput: first.maxInputTokens, input: first.input, taskType: first.retrievalTaskType }).toEqual({
+    dims: 3072,
+    mrl: true,
+    maxInput: 2048,
+    input: ["text"],
+    taskType: true,
+  });
+  expect({
+    dims: second.dims,
+    maxInput: second.maxInputTokens,
+    input: second.input,
+    scaffold: second.promptScaffold,
+    taskType: second.retrievalTaskType,
+  }).toEqual({
+    dims: 3072,
+    maxInput: 8192,
+    input: ["text", "image", "video", "audio", "file"],
+    scaffold: "gemini-retrieval",
+    taskType: undefined,
+  });
 });

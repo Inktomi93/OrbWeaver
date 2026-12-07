@@ -2,8 +2,11 @@
 // models take only an automatic tool choice on OpenRouter and NanoGPT, whatever OpenRouter's upstream list claims, and
 // Mistral Large 4 refuses effort none there, so its off turn runs at the lowest level it takes. Grok calls tools in
 // parallel on each router. A NanoGPT or LiteRouter list row whose structured_output is false offers no schema output
-// unless a probe measured the route serving one, and a NanoGPT row with no output cap takes the author's.
+// unless a probe measured the route serving one, and a NanoGPT row with no output cap takes the author's. MiniMax M4
+// replays its reasoning where the route forwards it, three Qwen ids take Alibaba's explicit cache on OpenRouter, and Hermes 4
+// 405B reasons there only as untagged reply text, so the route never turns its reasoning on.
 // @subject packages/inference/src/capability/sources/measured/openrouter.ts
+// @subject packages/inference/src/capability/sources/curated/qwen.ts
 // @subject packages/inference/src/capability/sources/measured/nanogpt.ts
 // @subject packages/inference/src/capability/sources/measured/literouter.ts
 // @subject packages/inference/src/capability/sources/advertised/openai-compat.ts
@@ -83,7 +86,27 @@ const GROK_4_7 = routerModel("x-ai/grok-4.7", {
   ["default_effort"]: "high",
 });
 
-const ROUTER_MODELS = [MUSE_SPARK, MISTRAL_LARGE_4, GROK_4_7];
+const MANDATORY_HIGH = { mandatory: true, ["supported_efforts"]: ["high"], ["default_effort"]: "high" };
+const HYBRID = { mandatory: false, ["supported_efforts"]: null };
+const HERMES = { mandatory: false, ["supported_efforts"]: ["xhigh", "high", "medium", "low", "minimal", "none"], ["default_effort"]: "medium" };
+
+/** The three Qwen ids Alibaba serves explicit caching for, and a snapshot OpenRouter's caching page excludes. */
+const QWEN_CACHED = ["qwen/qwen4-max", "qwen/qwen3.7-plus", "qwen/qwen3.8-flash"] as const;
+const QWEN_SNAPSHOT = "qwen/qwen3.5-plus-02-15";
+const GEMINI_ON_OPENROUTER = ["google/gemini-2.5-flash", "google/gemini-3.1-pro-preview", "google/gemini-3.8-flash"] as const;
+
+const ROUTER_MODELS = [
+  MUSE_SPARK,
+  MISTRAL_LARGE_4,
+  GROK_4_7,
+  routerModel("minimax/minimax-m4", MANDATORY_HIGH),
+  routerModel("moonshotai/kimi-k2.7-code", MANDATORY_HIGH),
+  routerModel("xiaomi/mimo-v2.6-flash", HYBRID),
+  routerModel("nousresearch/hermes-4-405b", HERMES),
+  ...["z-ai/glm-5.4", "tencent/hy4", "deepseek/deepseek-v4-pro", ...GEMINI_ON_OPENROUTER].map((id) => routerModel(id, HYBRID)),
+  routerModel("minimax/minimax-m3", MANDATORY_HIGH),
+  ...[...QWEN_CACHED, QWEN_SNAPSHOT, "qwen/qwen3.8-27b"].map((id) => routerModel(id, HYBRID)),
+];
 
 interface Turn {
   readonly body: RecordedRequest["body"];
@@ -163,6 +186,9 @@ const NANO_LIST = {
   object: "list",
   data: [
     nanoRow("meta/muse-spark-1.3", { efforts: ["minimal", "low", "medium", "high", "xhigh"] }),
+    ...["z-ai/glm-5.4", "xiaomi/mimo-v2.6-flash", "tencent/hy4", "minimax/minimax-m3", "deepseek/deepseek-v4-flash"].map((id) =>
+      nanoRow(id, { efforts: ["low", "high"] }),
+    ),
     nanoRow("meta/muse-ember", { efforts: ["minimal", "low", "medium", "high", "xhigh", "max"] }),
     nanoRow("moonshotai/kimi-k3"),
     nanoRow("moonshotai/kimi-k3.1-pro"),
@@ -170,6 +196,8 @@ const NANO_LIST = {
     nanoRow("x-ai/grok-4.3", { efforts: ["none", "low", "medium", "high", "xhigh"] }),
     nanoRow("qwen/qwen4-35b-a3b", { output: 32_768, structured: false, efforts: ["none", "low", "medium", "high"] }),
     nanoRow("qwen/qwen3.7-plus", { output: 65_536, structured: false, efforts: ["none", "high"] }),
+    nanoRow("minimax/minimax-m4", { output: 524_288, structured: false, efforts: ["low", "medium", "high", "xhigh", "max"] }),
+    nanoRow("moonshotai/kimi-k2.7-code", { output: 65_536, efforts: [] }),
   ],
 };
 
@@ -197,6 +225,13 @@ const LITE_LIST = {
     liteRow("qwen3.8-flash:full-context", true),
     liteRow("grok-4.7:full-context", true),
     liteRow("grok-4.3:full-context", true),
+    liteRow("glm-5.4:full-context", false),
+    liteRow("glm-5.3-flash:full-context", false),
+    liteRow("minimax-m4:full-context", false),
+    liteRow("kimi-k2.7-code:full-context", true),
+    liteRow("hy4:full-context", false),
+    liteRow("hy4-flash:full-context", false),
+    liteRow("minimax-m3.1-flash:full-context", false),
   ],
 };
 
@@ -278,6 +313,15 @@ const STRUCTURED = [
   { route: "LiteRouter", provider: LITEROUTER, model: "qwen3.8-27b:full-context", lists: liteLists, structured: [] },
   { route: "LiteRouter", provider: LITEROUTER, model: "kimi-k3:full-context", lists: liteLists, structured: ["schema"] },
   { route: "LiteRouter", provider: LITEROUTER, model: "qwen3.8-flash:full-context", lists: liteLists, structured: ["schema"] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "glm-5.4:full-context", lists: liteLists, structured: ["schema"] },
+  // GLM 5.3 Flash and MiniMax M4 answered a strict schema with keys outside it, and NanoGPT answered M4's with a 503.
+  { route: "LiteRouter", provider: LITEROUTER, model: "glm-5.3-flash:full-context", lists: liteLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m4:full-context", lists: liteLists, structured: [] },
+  { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m4", lists: nanoLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "hy4:full-context", lists: liteLists, structured: ["schema"] },
+  // Hy4 Flash and MiniMax M3.1 Flash answered the same strict schema with keys outside it.
+  { route: "LiteRouter", provider: LITEROUTER, model: "hy4-flash:full-context", lists: liteLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m3.1-flash:full-context", lists: liteLists, structured: [] },
 ] as const;
 
 test.for(STRUCTURED)("$model on $route offers structured output $structured", async ({ provider, model, lists, structured }) => {
@@ -304,4 +348,126 @@ test.for(OUTPUT_CAPS)("$model on NanoGPT caps its output at $cap", async ({ mode
 test("a NanoGPT row that states its own output cap keeps it over the author's", async () => {
   const { generation } = await turnOn(NANOGPT, "qwen/qwen4-35b-a3b", nanoLists);
   expect(generation.output.maxTokens).toEqual({ min: 1, max: 32_768 });
+});
+
+/** A padded reasoning on the assistant tool-call row grew the prompt on OpenRouter and NanoGPT; LiteRouter drops a
+ *  replayed reasoning for every family, so M4 there keeps none. */
+const REPLAYED = [
+  { route: "OpenRouter", provider: OPENROUTER, model: "minimax/minimax-m4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "moonshotai/kimi-k2.7-code", lists: routerLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "moonshotai/kimi-k2.7-code", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m4", lists: nanoLists, forwards: true },
+  { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m4:full-context", lists: liteLists, forwards: false },
+  { route: "OpenRouter", provider: OPENROUTER, model: "z-ai/glm-5.4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "minimax/minimax-m3", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "xiaomi/mimo-v2.6-flash", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "tencent/hy4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "deepseek/deepseek-v4-pro", lists: routerLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "z-ai/glm-5.4", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "xiaomi/mimo-v2.6-flash", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "tencent/hy4", lists: nanoLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m3", lists: nanoLists, forwards: true },
+  // NanoGPT dropped a replayed DeepSeek V4 reasoning (ng-deepseek-v4-flash-replay), so it states none there.
+  { route: "NanoGPT", provider: NANOGPT, model: "deepseek/deepseek-v4-flash", lists: nanoLists, forwards: false },
+] as const;
+
+test.for(REPLAYED)("$model on $route replays its reasoning as text: $forwards", async ({ provider, model, lists, forwards }) => {
+  const { generation } = await turnOn(provider, model, lists);
+  expect(generation.reasoning.replay === "text").toBe(forwards);
+});
+
+test.for(QWEN_CACHED)("%s on OpenRouter takes Alibaba's explicit cache breakpoints", async (model) => {
+  const { generation } = await turnOn(OPENROUTER, model, routerLists);
+  expect(generation.turns).toMatchObject({ explicitPromptCache: true, promptCacheFormat: "cache-control", fixedCacheTtl: "5m" });
+  // Control: a snapshot id, which OpenRouter's caching page excludes, states none.
+  const snapshot = await turnOn(OPENROUTER, QWEN_SNAPSHOT, routerLists);
+  expect(snapshot.generation.turns?.explicitPromptCache).toBe(false);
+});
+
+/** Each answered a two-tool ask with both calls in one turn; the list names no `parallel_tool_calls` for any. */
+const PARALLEL_ON_OPENROUTER = ["qwen/qwen4-max", "qwen/qwen3.8-flash", "qwen/qwen3.8-27b", "qwen/qwen3.7-plus", "mistralai/mistral-large-4-0"] as const;
+
+test.for(PARALLEL_ON_OPENROUTER)("%s on OpenRouter calls tools in parallel", async (model) => {
+  const { generation } = await turnOn(OPENROUTER, model, routerLists);
+  expect(generation.tools?.parallel).toBe(true);
+});
+
+test("Muse Spark on OpenRouter keeps the list's serial tools, the control for the parallel rows", async () => {
+  const { generation } = await turnOn(OPENROUTER, "meta/muse-spark-1.3", routerLists);
+  expect(generation.tools?.parallel).toBe(false);
+});
+
+/** The LiteRouter models that refused or ignored an off turn, so it runs at the lowest level instead. */
+const ALWAYS_REASONS = ["kimi-k2.7-code:full-context", "minimax-m4:full-context"] as const;
+
+test.for(ALWAYS_REASONS)("%s on LiteRouter runs an off turn at its lowest level", async (model) => {
+  const { body, generation, warnings } = await turnOn(LITEROUTER, model, liteLists, { params: THINKING_OFF });
+  expect(generation.reasoning.mandatory).toBe(true);
+  expect(body["reasoning_effort"]).toBe("low");
+  expect(warnings).toContain(WARNING_CODE.reasoningMandatoryClamp);
+});
+
+test("Kimi K2.7 Code on NanoGPT states that it always reasons, over a list that names no levels", async () => {
+  const { generation } = await turnOn(NANOGPT, "moonshotai/kimi-k2.7-code", nanoLists);
+  expect(generation.reasoning.mandatory).toBe(true);
+});
+
+test("Muse Spark 1.3 on NanoGPT offers max, which its list omits", async () => {
+  const { generation } = await turnOn(NANOGPT, "meta/muse-spark-1.3", nanoLists);
+  expect(generation.reasoning.effortLevels).toContain("max");
+});
+
+// The trimmed list rows name `temperature` and no `top_p`, so temperature is the knob these cases can watch.
+const SAMPLED = { temperature: 0.3 } satisfies UserIntent;
+
+/** A thinking turn on these ran at the author's fixed temperature: three calls at 0 gave three replies. */
+test.for(["minimax/minimax-m4", "xiaomi/mimo-v2.6-flash"])("%s on OpenRouter drops temperature from a thinking turn", async (model) => {
+  const { body, warnings } = await turnOn(OPENROUTER, model, routerLists, { params: { ...SAMPLED, effort: "high" } });
+  expect(body).not.toHaveProperty("temperature");
+  expect(warnings).toContain(WARNING_CODE.samplingKnobDropped);
+});
+
+test("MiMo V2.6 Flash on OpenRouter sends temperature on a turn with thinking off", async () => {
+  const { body } = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { ...SAMPLED, effort: "none" } });
+  expect(body).toMatchObject({ temperature: 0.3 });
+});
+
+/** Hermes 4 405B's upstream returns a reasoning turn's thought as untagged reply text, so the route never turns it on. */
+test("Hermes 4 405B on OpenRouter sends no reasoning, so its reply holds none, and a stated effort drops by name", async () => {
+  const { body, generation, warnings } = await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists, { params: { effort: "high" } });
+  expect(generation.reasoning.enabled).toBe(false);
+  expect(body).not.toHaveProperty("reasoning");
+  expect(warnings).toContain(WARNING_CODE.effortDropped);
+  // An unset effort is no ask, so it drops nothing and says nothing.
+  expect((await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists)).warnings).not.toContain(WARNING_CODE.effortDropped);
+  // The control: a hybrid model on the same lists sends the effort the turn asked for.
+  const mimo = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { effort: "high" } });
+  expect(mimo.body).toMatchObject({ reasoning: { effort: "high" } });
+  expect(mimo.warnings).not.toContain(WARNING_CODE.effortDropped);
+});
+
+test("Gemini on OpenRouter takes cache-control markers for five minutes, with 2.5 Flash's lower minimum", async () => {
+  const cells: Record<string, unknown> = {};
+  for (const model of GEMINI_ON_OPENROUTER) {
+    const turns = (await turnOn(OPENROUTER, model, routerLists)).generation.turns;
+    cells[model] = { format: turns?.promptCacheFormat, ttl: turns?.fixedCacheTtl, minimum: turns?.cacheMinTokens };
+  }
+  expect(cells).toEqual({
+    ["google/gemini-2.5-flash"]: { format: "cache-control", ttl: "5m", minimum: 1024 },
+    ["google/gemini-3.1-pro-preview"]: { format: "cache-control", ttl: "5m", minimum: 4096 },
+    ["google/gemini-3.8-flash"]: { format: "cache-control", ttl: "5m", minimum: 4096 },
+  });
+});
+
+test("Gemini 2.5 Flash and 3.1 Pro Preview continue a trailing turn on OpenRouter, and 3.1 Pro and 3.8 Flash call tools in parallel", async () => {
+  const cells: Record<string, unknown> = {};
+  for (const model of GEMINI_ON_OPENROUTER) {
+    const { generation } = await turnOn(OPENROUTER, model, routerLists);
+    cells[model] = { prefill: generation.turns?.assistantPrefill, parallel: generation.tools?.parallel };
+  }
+  expect(cells).toEqual({
+    ["google/gemini-2.5-flash"]: { prefill: true, parallel: false },
+    ["google/gemini-3.1-pro-preview"]: { prefill: true, parallel: true },
+    ["google/gemini-3.8-flash"]: { prefill: false, parallel: true },
+  });
 });

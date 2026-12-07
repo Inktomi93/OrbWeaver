@@ -467,12 +467,25 @@ function offReasoning(capability: GenerationCapability, chosen: boolean): Resolv
   return { mode: r.mode, enabled: false, offMode: reasoningOffModeOf(capability), ...(chosen ? { offChosen: true } : {}) };
 }
 
+// A turn that asks a model which cannot reason for an effort is told so, as a level the model does not list is.
+function noteEffortWithoutReasoning(
+  params: UserIntent,
+  reasoning: GenerationCapability["reasoning"],
+  effort: UserIntent["effort"],
+  warnings: ResolvedWarning[],
+): void {
+  if (!reasoning.enabled && statesEffort(params) && effort !== undefined && effort !== EFFORT_OFF) {
+    warnings.push({ code: "effort_dropped", message: `effort "${effort}" ignored: this model does not reason on this route` });
+  }
+}
+
 /** The reasoning a turn resolves to, over the posture's intent. A side-generation call reads only its reply text, so
  *  it asks for no reasoning display. */
 export function resolveReasoning(params: UserIntent, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): ResolvedReasoning {
   const r = capability.reasoning;
   const { enabled, effort } = reasoningEnabledFor(params, capability, warnings, sizing.spelled);
   if (!enabled) {
+    noteEffortWithoutReasoning(params, r, effort, warnings);
     return offReasoning(capability, effort === EFFORT_OFF);
   }
   const display = sizing.grows ? undefined : (resolveDisplay(params.thinkingDisplay, r.displayModes, warnings) ?? defaultDisplay(r));

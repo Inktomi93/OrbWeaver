@@ -1,9 +1,10 @@
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
 // Claude facts the model matrix measured (docs/law/model-matrix-anthropic.md): a forced choice OpenRouter's Anthropic
-// upstream serves for Haiku 5.5 over the list's refusal, PDF input on the direct Messages wire and nowhere else, and
-// Mythos Preview's own limits.
+// upstream serves for Haiku 5.5 over the list's refusal, PDF input on the direct Messages wire and nowhere else,
+// Mythos Preview's own limits, and the stop list the Mythos models take.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -74,9 +75,8 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
 
-/** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
- *  preset states no effort. */
-async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
+/** The request a direct Messages turn sends on `model` with the preset's `params`. */
+async function requestSentOn(model: string, params: UserIntent = {}): Promise<RecordedRequest> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -89,7 +89,7 @@ async function thinkingSentOn(model: string): Promise<{ readonly thinking: unkno
     signal: new AbortController().signal,
     api: "anthropic-messages",
     connection,
-    params: {},
+    params,
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
   });
@@ -97,9 +97,23 @@ async function thinkingSentOn(model: string): Promise<{ readonly thinking: unkno
   if (sent === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  const outputConfig = sent.body["output_config"];
+  return sent;
+}
+
+test.for(["claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2"])("%s sends a preset's stop list and none of the samplers it refuses", async (model) => {
+  const { body } = await requestSentOn(model, { stop: ["END"], temperature: 0.5, topP: 0.9 });
+  expect(body["stop_sequences"]).toEqual(["END"]);
+  expect(body).not.toHaveProperty("temperature");
+  expect(body).not.toHaveProperty("top_p");
+});
+
+/** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
+ *  preset states no effort. */
+async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
+  const { body } = await requestSentOn(model);
+  const outputConfig = body["output_config"];
   const effort = typeof outputConfig === "object" && outputConfig !== null && !Array.isArray(outputConfig) ? outputConfig["effort"] : undefined;
-  return { thinking: sent.body["thinking"], effort };
+  return { thinking: body["thinking"], effort };
 }
 
 test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no effort still runs the house adaptive default", async () => {
@@ -110,4 +124,79 @@ test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no
     // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at the house effort.
     expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: ADAPTIVE_DEFAULT_EFFORT });
   }
+});
+
+const UPDATES_BETA = "thinking-display-updates-2026-08-18";
+
+test.for(["claude-fable-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-1", "claude-mythos-5-2", "claude-opus-5-5"])(
+  "%s sends the progress-updates display a preset asks for, under its beta",
+  async (model) => {
+    const sent = await requestSentOn(model, { thinkingDisplay: "updates" });
+    expect(sent.body["thinking"]).toMatchObject({ type: "adaptive", display: "updates" });
+    expect(sent.headers["anthropic-beta"]).toContain(UPDATES_BETA);
+  },
+);
+
+test("Opus 5, which the docs do not name, sends no progress-updates display", async () => {
+  const sent = await requestSentOn("claude-opus-5", { thinkingDisplay: "updates" });
+  expect(sent.body["thinking"]).not.toMatchObject({ display: "updates" });
+  expect(sent.headers["anthropic-beta"] ?? "").not.toContain(UPDATES_BETA);
+});
+
+test("the 4.6 generation takes temperature or top-p but not both, beside top-k, and the later models take only stop", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const sonnet = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-sonnet-4-6" })).capability);
+  expect(sonnet.sampling).toMatchObject({
+    temperature: { min: 0, max: 1 },
+    topP: { min: 0, max: 1 },
+    topK: { min: 0, max: 100_000 },
+    stop: true,
+    exclusive: [["temperature", "topP"]],
+  });
+  expect(sonnet.reasoning.offOnlySamplers).toEqual(["temperature", "topK"]);
+  const opus = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5" })).capability);
+  expect(Object.keys(opus.sampling).filter((knob) => knob !== "exclusive")).toEqual(["stop"]);
+});
+
+test("the Claude runtime caps the window at 200k, takes no sampler, and keeps Opus 4.8's slotted system rows and Sonnet 5.5's thinking", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const onRuntime = async (model: string): Promise<GenerationCapability> =>
+    generation((await wireConnection(root, { task: "chat", providerId: "claude-sub", model })).capability);
+  const opus48 = await onRuntime("claude-opus-4-8");
+  expect({ window: opus48.context.window, sampling: opus48.sampling, prefixEditSafe: opus48.reasoning.prefixEditSafe }).toEqual({
+    window: 200_000,
+    sampling: {},
+    prefixEditSafe: true,
+  });
+  expect({ midConversationSystem: opus48.turns?.midConversationSystem, floor: opus48.turns?.roleHandlingFloor }).toEqual({
+    midConversationSystem: true,
+    floor: "slotted",
+  });
+  expect((await onRuntime("claude-sonnet-5-5")).reasoning.mandatory).toBe(true);
+});
+
+test("a system row clears at the next user turn on the direct wire for the models that take one, and not before 4.8", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const clearAt = async (providerId: string, model: string): Promise<boolean | undefined> =>
+    generation((await wireConnection(root, { task: "chat", providerId, model })).capability).turns?.clearAt;
+  expect([await clearAt("anthropic", "claude-opus-5"), await clearAt("anthropic", "claude-haiku-5-5")]).toEqual([true, true]);
+  // The controls: Haiku 4.5 refuses any system row, and the Claude runtime builds its own requests.
+  expect([await clearAt("anthropic", "claude-haiku-4-5"), await clearAt("claude-sub", "claude-opus-5")]).toEqual([undefined, undefined]);
+});
+
+test("OpenRouter's Claude route marks a block under the cache minimum, since the router drops nothing", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: routerHost([SONNET_5_5]).fetch });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
+  const created = await root.services.connection.create({
+    principal,
+    providerId: OPENROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: SONNET_5_5.row.id,
+  });
+  const read = requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
+  expect(read.generation.turns).toMatchObject({ promptCacheFormat: "cache-control", marksUnderCacheMinimum: true });
 });

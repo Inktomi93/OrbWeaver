@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Google Gemini model matrix — per-model facts on each route
@@ -59,15 +59,18 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | `G.defaultEffort` | every route: `defaultEffort` `medium` for 3.5 to 3.8 Flash and `gemini-flash-latest`, `minimal` for the Flash-Lite ids, `high` for 3.1 Pro Preview, 3 Flash Preview and `gemini-pro-latest`; `defaultEnabled: false` for `gemini-2.5-flash-lite` |
 | `G.latest` | every route, the `-latest` aliases: effort levels, `mandatory`, and the `low` to `high` levels of the Flash and Pro aliases; signed replay on the native wire |
 | `G.roboticsReasoning` | `gemini-robotics-er-2`: `input` with audio and effort levels on every route, signed replay on the native wire |
-| `G.gemmaNative`, `G.gemmaCompat` | `gemma-4`: `input` text and image, the tools cell, effort levels `minimal` and `high`; native adds `structured` and signed replay, compat adds the `<thought>` `inlineTags` |
+| `G.gemmaNative`, `G.gemmaCompat` | `gemma-4`: `input` text and image, the tools cell, effort levels `minimal` and `high`; native adds `structured` and signed replay, compat adds the `<thought>` `inlineTags` and `forcedChoiceWithNativeFormat: false` |
 | `G.prefillContinues`, `G.prefillRefused` | every route: `assistantPrefill: true` for 3 Flash Preview and 3.1 Flash-Lite, `false` for 3.5 to 3.8 Flash, 3.5 Flash-Lite, Gemini 4 and the flash `-latest` aliases |
 | `G.samplersGemini3` | every route, `gemini-3(?!.*-image)`: the sampler set with both penalties |
 | `G.samplersNative3` | native wire, `gemini-3(?!.*-image)`: the same set with no penalties |
 | `G.samplersCompat` | compat scopes: temperature, `topP` and stop for every Gemini id; the same for Gemini 3; stop alone for Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest` |
 | `G.samplersIgnored` | every route, Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest`: `seed` and `stop` only |
 | `G.samplersUnsent` | native wire, the ids `@ai-sdk/google` marks Vertex-only for penalties and every `gemini-2.5` id: `unsentSamplers` names both penalties, so a connection that declares them keeps a turn that states one on the compat route, and a pinned native turn names the drop. Test: `tests/inference/route/google-penalty-carriage.int.test.ts` |
+| `G.gemmaSamplersNative`, `G.gemmaSamplersCompat` | `gemma-4`: temperature `0` to `2`, `topP`, `topK` `0` to `1000`, `seed` and stop on the native wire; temperature, `topP`, stop and `structured: ["schema"]` on the compat scopes |
+| `G.roleFloorNative`, `G.roleFloorCompat` | `gemini-(?!embedding)`: `roleHandlingFloor` `semi-strict` on the native wire, `none` on the compat scopes |
+| `G.prefillPro` | native wire, `gemini-3.1-pro-preview` and its `-customtools` id: `assistantPrefill: true` |
 | `ADV.limits` | `advertisedFromGoogle`: `context.window` from `contextLength` and `output.maxTokens` from `maxCompletionTokens` |
-| `ADV.sampling` | `advertisedFromGoogle`: `temperature` bounded by the list's `maxTemperature` |
+| `ADV.sampling` | `advertisedFromGoogle`: `temperature` bounded by the list's `maxTemperature`, only where a curated row states `temperature` |
 
 ## Models in scope
 
@@ -104,7 +107,7 @@ Window is the list's `inputTokenLimit`; Gemini 4 states one unified input and ou
 
 | Model | Vendor window, max output | Ours native | Ours compat |
 | - | - | - | - |
-| `gemini-4-carbon`, `-argon` | `1,048,576` unified; `65,536` (DOCS "64K", PROBE `200` at `65,536`; LIST says `32,768`) | window MATCH from LIST via `ADV.limits`; output WRONG `32,768` from LIST via `ADV.limits`, which outranks the `65,536` of `G.gemini4Window` | MATCH: window and `65,536` output, `G.gemini4Window` |
+| `gemini-4-carbon`, `-argon` | `1,048,576` unified; `65,536` (DOCS "64K", PROBE `200` at `65,536`; LIST says `32,768`) | window MATCH from LIST via `ADV.limits`; Carbon output MATCH `65,536` from the measured Carbon row in `packages/inference/src/capability/sources/measured/google.ts`; Argon output `32,768` from LIST, unprobeable: Google no longer serves Argon, so no call reaches it | MATCH: window and `65,536` output, `G.gemini4Window` |
 | `gemini-4-neon`, `-hydrogen` | `1,048,576` unified; `65,536` (DOCS, LIST) | MATCH via `ADV.limits` | MATCH, `G.gemini4Window` |
 | `gemini-3.8-flash` to `gemini-3-flash-preview`, `gemini-2.5-*` | `1,048,576` input; `65,536` (DOCS, LIST) | MATCH, `G.window` | MATCH, `G.window` |
 | `gemini-3.1-pro-preview-customtools`, `gemini-3.1-flash-lite-preview` | as their base ids (LIST) | MATCH via `ADV.limits` | MATCH, `G.window`: its pattern names both ids |
@@ -140,7 +143,7 @@ A forced choice with thinking on is served on Gemini 4: `ANY` + `allowedFunction
 | Model | Vendor | Ours native | Ours compat |
 | - | - | - | - |
 | Gemini 4, 3.x, aliases, Gemini 2.5 | native `responseJsonSchema` with the keyword set in the surface doc; unsupported keywords ignored (DOCS). Compat `json_schema` strict and `json_object` both `200` with valid JSON (PROBE) | `["schema"]` MATCH, `G.toolsAll`; provider `structuredMode: "gemini-schema"` | `["schema", "json-object"]` MATCH, `G.toolsCompat` |
-| `gemma-4-*` | `responseJsonSchema` honoured (PROBE) | `["schema"]` MATCH, `G.gemmaNative` | MISSING: no structured cell |
+| `gemma-4-*` | `responseJsonSchema` honoured (PROBE); compat `json_schema` honoured (PROBE `gm-compat-schema`) | `["schema"]` MATCH, `G.gemmaNative` | `["schema"]` MATCH, `G.gemmaSamplersCompat` |
 | `gemini-robotics-er-2-preview` | structured outputs (DOCS) | MATCH, `G.toolsAll` | MATCH, `G.toolsAll` and `G.toolsCompat` |
 
 ## Thinking
@@ -179,11 +182,11 @@ Two axes on one turn. Native rows are the raw API; the Ours column says what our
 | Fact | Native vendor | Compat vendor | Ours |
 | - | - | - | - |
 | System row mid-history | no system role in `contents`; the SDK throws on a system message after the first turn (SDK) | lifted into the instruction and obeyed (PROBE: a mid-history system row on Hydrogen made the reply `PURPLE`) | native MATCH, `G.systemAll` `false`; compat MATCH, `G.systemCompat` `true` |
-| Developer role | none | accepted and obeyed (PROBE) | no cell exists |
-| First turn from the model | served (PROBE: Hydrogen `200`) | served (PROBE) | no cell exists |
-| Consecutive same-role rows | served (PROBE, surface doc) | served | `roleHandlingFloor` MISSING: FLOOR `strict` |
+| Developer role | none | accepted and obeyed (PROBE) | no cell exists: no route sends a developer row |
+| First turn from the model | served (PROBE `gm-native-model-first-*`) | served (PROBE `gm-compat-model-first-*`) | MATCH: native `semi-strict`, `G.roleFloorNative`; compat `none`, `G.roleFloorCompat`; neither level needs a user row first |
+| Consecutive same-role rows | served (PROBE, surface doc) | served | MATCH: native folds every system row and merges the rest (`semi-strict`, `G.roleFloorNative`); compat passes rows through (`none`, `G.roleFloorCompat`) |
 | Trailing model turn (prefill) | `400` "Requests ending with a model turn are not supported." on Gemini 4, 3.8, 3.7, 3.6, 3.5 (served by 3.6) and 3.5 Flash-Lite; continued on 3.1 Flash-Lite and 3 Flash Preview (PROBE) | the same split (PROBE: Hydrogen `400`) | 3.1 Flash-Lite and 3 Flash Preview MATCH, `G.prefillContinues`; 3.8, 3.7, 3.6, 3.5, 3.5 Flash-Lite and Gemini 4 MATCH, `G.prefillRefused` |
-| Prefill on other ids | `gemini-3.1-pro-preview` not probed; Gemma continued natively but the continuation ran into raw thought text (PROBE) | not probed | MISSING: FLOOR `false` |
+| Prefill on other ids | `gemini-3.1-pro-preview` continues (PROBE `gm-31pro-prefill`); Gemma continued natively but the continuation ran into raw thought text (PROBE) | not probed | 3.1 Pro Preview native MATCH, `G.prefillPro`; Gemma `false` from FLOOR, deliberate: the continuation it served is broken |
 
 ## Samplers
 
@@ -191,7 +194,7 @@ Two axes on one turn. Native rows are the raw API; the Ours column says what our
 | - | - | - | - | - |
 | Gemini 4, 3.6 and newer (aliases included) | `temperature`, `topP`, `topK` accepted and ignored (DOCS, PROBE in the surface doc); penalties `400` "Penalty is not enabled for this model" (PROBE); `stopSequences` at most `5` (PROBE: six answer `400`) | `temperature` above `2` answers `400` (PROBE); `seed` and `frequency_penalty` answer `400` "Unknown name" (PROBE); `top_k` refused (`G.samplersCompat` evidence) | samplers MATCH, `G.samplersIgnored` states `seed` and `stop` only; Gemini 3.x penalties MATCH, `G.samplersNative3` states none; stop cap MATCH, `G.family` | `seed` and penalties MATCH, `G.samplersCompat` states none; stop cap MATCH, `G.family` |
 | `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview-customtools` | penalties `400` (PROBE on 3.1 Flash-Lite); samplers honoured on 3.1 Flash-Lite (PROBE in the surface doc) | as above; `presence_penalty` `400` "Penalty is not enabled" (PROBE) | MATCH, `G.samplersNative3` states no penalties, so none is sent | as above |
-| `gemma-4-*` | `presencePenalty` `400` (PROBE) | not probed | MATCH: no penalties stated; `temperature` up to `2` from LIST via `ADV.sampling` | MISSING: FLOOR states none |
+| `gemma-4-*` | `temperature` `0` to `2`, `topP` `0` to `1`, `topK` (`0` to `1000` answered `200`), `seed` and `stopSequences` honoured: temperature `0` with `topK` `1` repeats one reply, `2` does not; both penalties `400` (PROBE) | `temperature` `0` to `2`, `top_p` and `stop` honoured; `seed`, `top_k` and `frequency_penalty` `400` "Unknown name", `presence_penalty` `400` (PROBE) | MATCH, `G.gemmaSamplersNative`; `ADV.sampling` keeps the list's `maxTemperature` `2` | MATCH, `G.gemmaSamplersCompat` |
 
 ## Caching
 
@@ -207,15 +210,51 @@ Each is PROBE unless tagged. The Ours column says whether we can send it.
 
 | Field | Where | Ours |
 | - | - | - |
-| `presencePenalty`, `frequencyPenalty` | every Gemini and Gemma model probed, native and compat | never sent: `G.samplersNative3` and `G.samplersCompat` state neither |
+| `presencePenalty`, `frequencyPenalty` | every Gemini and Gemma model probed, native and compat | never sent: `G.samplersNative3`, `G.samplersCompat` and `G.gemmaSamplersNative` state neither |
 | `seed`, `frequency_penalty` | compat ("Unknown name") | never sent: `G.samplersCompat` states neither |
 | `thinkingLevel: MINIMAL` | Gemini 4, 3.8 (native and compat) | never sent: no row lists it |
 | `thinkingLevel: XHIGH` | Carbon and every Gemini 3 | never sent |
 | `thinkingBudget` | Gemma 4; Gemini 4 beside `thinkingLevel` | never sent: `G.gemmaNative` states effort levels and no budget |
 | Trailing model turn | Gemini 4, 3.5 and newer Flash | never sent: `G.prefillRefused` states `assistantPrefill: false` for each |
-| Forced tool beside a JSON schema | Gemini 4 and 3, both routes | native swaps the schema for a synthetic tool; compat rides the tools under `auto` (`G.toolsCompat`, `CONFLICT_TABLE` in `packages/inference/src/plan/compose.ts`) |
+| Forced tool beside a JSON schema | Gemini 4 and 3, both routes; Gemma 4 on compat (PROBE `gm-compat-forced-schema`: `400` "Forced function calling (ANY mode) with a response mime type: 'application/json' is unsupported") | native swaps the schema for a synthetic tool; compat rides the tools under `auto` (`G.toolsCompat`, `CONFLICT_TABLE` in `packages/inference/src/plan/compose.ts`) |
 | `stopSequences` past `5` | both routes | clipped, `G.family` `maxStopSequences` |
 | `file` content part | compat | never sent: compat lists no `file` input |
 | Replayed `functionCall` without its signature | Gemini 4 and 3 | kept from the stream (surface doc) |
 | `serviceTier: "FLEX"` upper-case | native | not placed |
 | `candidateCount` | Gemini 3 and 4 (DOCS) | never sent |
+
+## Probe log
+
+Each line is one live call with the operator Gemini key on `gemma-4-31b-it`: the user text `Write one short sentence about a cat.`, native `maxOutputTokens` 256 with `thinkingLevel` `MINIMAL`, compat `max_tokens` 256 with `reasoning_effort` `minimal`. The id is the reply's `responseId` on native and its `id` on compat.
+
+```jsonl
+{"dated":"2026-12-07","list":"GET /v1beta/models/gemma-4-31b-it: temperature 1, topP 0.95, topK 64, maxTemperature 2; gemma-4-26b-a4b-it the same"}
+{"id":"gm-native-temp0","config":{"temperature":0},"status":200,"responseId":"vWgWa_nAIsfD2OMP37f5iA8"}
+{"id":"gm-native-temp2","config":{"temperature":2},"status":200,"responseId":"vmgWa72jGfmdm9cPrMv8sA0"}
+{"id":"gm-native-temp2.5","config":{"temperature":2.5},"status":400,"error":"temperature must be in the range [0.0, 2.0]."}
+{"id":"gm-native-topP","config":{"topP":0.9},"status":200,"responseId":"v2gWa-e2EYSXsAS2rJiYAw"}
+{"id":"gm-native-topP1.5","config":{"topP":1.5},"status":400,"error":"top_p must be in the range [0.0, 1.0]."}
+{"id":"gm-native-topK","config":{"topK":[0,40,64,1000]},"status":[200,200,200,200],"responseId":["Q2kWa-DDIMGisNYP17b04Q8","wGgWa8rODLzz0PEPxtOEiAc","QWkWa5WLIaq5n88Ps6nJCA","QmkWa_qnIcWhm9cPpqDaqAI"]}
+{"id":"gm-native-seed","config":{"seed":7},"status":200,"responseId":"wWgWa--RCcP0n88P6YKnyAI"}
+{"id":"gm-native-stop","config":{"stopSequences":["cat"]},"status":200,"responseId":"wmgWa9LTCNK8jdoPtYWH6Q8","text":"The fluffy "}
+{"id":"gm-native-freqPenalty","config":{"frequencyPenalty":0.5},"status":400,"error":"Penalty is not enabled for this model"}
+{"id":"gm-native-det-t0","config":{"temperature":0,"topK":1},"runs":3,"distinctReplies":1,"responseId":["w2gWa_yzBYGV0PEPkbiOiQE","w2gWa5X_Oa3Xm9cP173GcQ","xGgWa_WbM5WujdoPwriEwAY"]}
+{"id":"gm-native-det-t2","config":{"temperature":2},"runs":3,"distinctReplies":3,"responseId":["xWgWa--HLO3G0PEP69CqyQ0","xmgWa7eWJ7TO2OMP2fHb0A8","x2gWa_zSGtKRm9cPicKxwAE"]}
+{"id":"gm-compat-temp","fields":{"temperature":[0.5,2]},"status":[200,200],"id":["yGgWa4DYDavE2OMPicOkmAE","yWgWa__nAa3Zm9cPrZGVwQU"]}
+{"id":"gm-compat-temp2.5","fields":{"temperature":2.5},"status":400,"error":"temperature must be in the range [0.0, 2.0] but was 2.5"}
+{"id":"gm-compat-topP","fields":{"top_p":0.9},"status":200,"id":"yWgWa6XXOqqa0PEPmpyi4A0"}
+{"id":"gm-compat-stop","fields":{"stop":["cat"]},"status":200,"id":"ymgWa9WIOMP0n88P6YKnyAI","content":"The "}
+{"id":"gm-compat-seed","fields":{"seed":7},"status":400,"error":"Invalid JSON payload received. Unknown name \"seed\": Cannot find field."}
+{"id":"gm-compat-topK","fields":{"top_k":40},"status":400,"error":"Invalid JSON payload received. Unknown name \"top_k\": Cannot find field."}
+{"id":"gm-compat-freqPenalty","fields":{"frequency_penalty":0.5},"status":400,"error":"Invalid JSON payload received. Unknown name \"frequency_penalty\": Cannot find field."}
+{"id":"gm-compat-presPenalty","fields":{"presence_penalty":0.5},"status":400,"error":"Penalty is not enabled for this model"}
+{"id":"gm-compat-det-t0","fields":{"temperature":0},"runs":3,"distinctReplies":1,"id":["zGgWa7h1xIbQ8Q-YiajwCw","zGgWa8HxNtHM2OMPmKWE6QY","zWgWa6n6LuWLn88P_tegoAM"]}
+{"id":"gm-compat-det-t2","fields":{"temperature":2},"runs":3,"distinctReplies":3,"id":["zmgWa5_AMcvZm9cP8c7ryQY","z2gWa6SbJ-jXm9cP9O2Z0QU","0GgWa5HLJf7C2OMPvoj10QI"]}
+{"dated":"2026-12-07","note":"turn order, schema and prefill; the compat lines send max_tokens 256 or 512"}
+{"id":"gm-native-model-first","model":["gemini-3.1-flash-lite","gemini-4-hydrogen"],"contents":"model, user, user","status":[200,200],"responseId":["920Wa5awGLvSsNYP4KGV2Q8","-G0Wa_r4NpWujdoPwriEwAY"]}
+{"id":"gm-compat-model-first","model":["gemini-3.1-flash-lite","gemini-4-hydrogen"],"messages":"assistant, user, user","status":[200,200],"id":["-G0Wa6XHAcfD2OMP37f5iA8","-m0Wa_bwJcWmm9cPyoqz8Ag"]}
+{"id":"gm-compat-schema","model":"gemma-4-31b-it","response_format":"json_schema strict {city, country}","status":200,"id":"g24Wa-XbLNzNm9cPrqmG4QQ","keys":["city","country"]}
+{"id":"gm-compat-forced-schema","model":"gemma-4-31b-it","tool_choice":"required","response_format":"json_schema","status":400,"error":"Forced function calling (ANY mode) with a response mime type: 'application/json' is unsupported"}
+{"id":"gm-compat-forced","model":"gemma-4-31b-it","tool_choice":"required","status":200,"id":"GW8Wa5bYDsWmm9cPyoqz8Ag","toolCalls":1}
+{"id":"gm-31pro-prefill","model":"gemini-3.1-pro-preview","contents":"user, model 'one, two,'","status":200,"responseId":"hG4Wa9nDK5zk0PEPnIWhwA4","text":" three, four, five"}
+```

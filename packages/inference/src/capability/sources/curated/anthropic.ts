@@ -773,12 +773,12 @@ export const anthropicRows = [
       cite: 'live 2026-09-22 direct claude-fable-5-1: tool_choice any -> 400 "tool_choice: type tool and any are not supported for this model" (req_011CfKDSt2rkNRQpvSiYH8Ly); OpenRouter anthropic/claude-fable-5.1 tool_choice required -> upstream 400 (req_011CfKDWRATCcLYJ3wtdrpip); control claude-fable-5 tool_choice any -> 200 (req_011CfKDUqhmXPSzWjeFHjxyM). Mythos 5.1 per Anthropic docs (not available on this account); prefixBound = preserved thinking per the Claude API model-migration notes (drop_block accepted on fable-5-1: req_011CfKs7QaWYrtm7Zhq5SnGE). Open question for the owner: platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27) says "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check", so prefixBound on mythos-5-1 is conservative, docs-derived, not live-probed',
     },
   },
-  // Fable 5.2 400s a forced `tool_choice` as the 5.1 point releases do. Mythos 5.2 is unprobed: the probe key has no
-  // access to it, so it keeps the family's choices.
+  // Fable 5.2 and Mythos 5.2 400 a forced `tool_choice` as the 5.1 point releases do. Mythos 5.2 states it from the docs:
+  // the probe key has no access to it.
   // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*fable-5[-.]2(?![0-9])",
+      model: "^(anthropic/)?claude[-/].*(fable|mythos)-5[-.]2(?![0-9])",
     },
     generation: {
       tools: {
@@ -789,8 +789,22 @@ export const anthropicRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-12-06",
-      cite: 'live direct claude-fable-5-2 tool_choice tool -> 400 "tool_choice: type "tool" and "any" are not supported for this model." (req_011ChkwzXMDyrVVrJ3oUL89c, docs/law/anthropic-api-surface-replies.md); control claude-haiku-5-5 -> 200 (req_011ChkwzZGKcwnYDV8NX2AXm); claude-mythos-5-2 -> 404, no access (req_011ChkwzY77tYPCGPdVyx31A)',
+      dated: "2026-12-07",
+      cite: 'live direct claude-fable-5-2 tool_choice tool -> 400 "tool_choice: type "tool" and "any" are not supported for this model." (req_011ChkwzXMDyrVVrJ3oUL89c, docs/law/anthropic-api-surface-replies.md); control claude-haiku-5-5 -> 200 (req_011ChkwzZGKcwnYDV8NX2AXm); claude-mythos-5-2 -> 404, no access (req_011ChkwzY77tYPCGPdVyx31A). Mythos 5.2: platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools (fetched 2026-12-07) "Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1: any and tool return a 400 error"; platform.claude.com/docs/en/build-with-claude/thinking "Response prefill and forced tool use" names the same six',
+    },
+  },
+  // These write progress updates before a tool call under the display beta, as Sonnet 5.5 does (its own row).
+  {
+    match: {
+      model: "^claude-(fable-5([-.][12])?|mythos-5[-.][12]|opus-5[-.]5)$",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: { reasoning: { displayModes: [...REASONING_DISPLAY_MODES] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: 'platform.claude.com/docs/en/build-with-claude/thinking (fetched 2026-12-07): progress updates (display "updates", beta thinking-display-updates-2026-08-18) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. docs/law/model-matrix-anthropic.md, Probe capture: claude-fable-5-2 (req_011Chn3xSNEcAmWd5SE9fBHL) and claude-opus-5-5 (req_011Chn3xVzm9E6YLNvyQkQhC) answer 200 to adaptive thinking with display updates under the beta',
     },
   },
   // The direct API runs fast mode on these four only; every other model answers `speed` with a 400.
@@ -805,6 +819,21 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-12-06",
       cite: 'https://platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing: fast mode is available for Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5 and Claude Opus 5; live claude-opus-5-5 speed fast -> 200 usage.speed "fast" (req_011ChkwzfUNwLQTDLx5MZXCy), claude-haiku-5-5 -> 400 "does not support the `speed` parameter" (req_011Chkwzh1eVHbzLQc7p9FTF), docs/law/anthropic-api-surface-replies.md',
+    },
+  },
+  // Every Claude id from 4.6 on takes a pinned region. The exclusion names the generations before 4.6, a set that cannot
+  // grow, so a new id keeps the user's residency choice instead of dropping it.
+  {
+    match: {
+      model: "^claude-(?!(instant|[123])([-.].*)?$|(opus|sonnet)-4([-.][015])?$|haiku-4[-.]5$)",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: { inferenceGeo: true },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "docs/law/anthropic-api-surface.md, request fields: inference_geo defaults to the workspace's default_inference_geo, and models before Claude 4.6 answer 400. docs/law/anthropic-api-surface-replies.md, Probe capture: claude-haiku-5-5 inference_geo us -> 200 (req_011ChkwzhZ9FpKSz66AVNqwU); claude-haiku-4-5 -> 400 'does not support inference_geo' (req_011Chkwzo3YFNSZpaJthYSHA)",
     },
   },
   // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
@@ -875,6 +904,25 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-19",
       cite: "§8.7 mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed): a measured row in measured/anthropic.ts states each probed model's honoured set and replaces this one; an unprobed Claude id keeps the restriction and no range",
+    },
+  },
+  // The Mythos models take the stop list and refuse every other sampler, as the measured Fable rows do. The probe key
+  // has no access to them, so this row states the docs' set; it follows the row above, whose set it replaces.
+  {
+    match: {
+      model: "^claude-mythos-5([-.][12])?$",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      sampling: {
+        stop: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: 'platform.claude.com/docs/en/build-with-claude/thinking "Sampling parameters" (fetched 2026-12-07): on Claude Mythos 5.2, 5.1 and 5 non-default temperature, top_p or top_k return a 400 on every request; platform.claude.com/docs/en/api/messages/create: stop_sequences is a request field on every model. claude-mythos-5-2 -> 404 for the probe key (req_011ChkwzY77tYPCGPdVyx31A)',
     },
   },
   // The routes where a prefix edit cannot fail a carried turn. OpenRouter is not one: its chat-completions body
