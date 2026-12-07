@@ -511,3 +511,28 @@ test("a turn cell a connection declares reaches the funnel as stated, over the s
   // The cell the connection left alone still holds the floor's guess.
   expect(leafOf(explanation, ["turns", "assistantPrefill"]).attempts.find((attempt) => attempt.won)).toMatchObject({ outcome: "estimated" });
 });
+
+test("a shipped row for a named server keeps the curated turn cells of the model it serves as stated", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
+  const principal = await root.principalFor(root.ownerId);
+  // The same id and the same family row as the Custom case above: only the registered row differs.
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "vllm",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "google/gemini-3.1-pro-preview",
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  for (const cell of ["midConversationSystem", "historySystemRows"] as const) {
+    expect(
+      leafOf(explanation, ["turns", cell]).attempts.find((attempt) => attempt.won),
+      cell,
+    ).toMatchObject({ source: "curated", outcome: "stated", value: false });
+  }
+});

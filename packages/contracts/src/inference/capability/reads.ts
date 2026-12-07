@@ -248,12 +248,13 @@ export function isTurnEstimated(leaves: GenerationLeaves, cell: EstimableTurn): 
   return isGuessed(leafAt(leaves, ["turns", cell]));
 }
 
-/** Which tiers state a turn cell as a SUGGESTION on a server the user declares: a shipped row or a dated probe describes
- *  a vendor's own API, and a proxy may handle that model's turns differently, so such a statement pre-fills the editor
- *  and never applies. The server's own advertisement and the user's declaration apply. Total over the ladder. */
+/** Which tiers state a turn cell as a SUGGESTION on a row whose server is declared (`declaresTurns`): a curated row, or the
+ *  listing of another route, describes a vendor's own API, and a proxy may handle that model's turns differently, so such a
+ *  statement pre-fills the editor and never applies. A dated probe was measured against the route it is matched to, and the
+ *  server's own advertisement and the user's declaration speak for it, so those apply. Total over the ladder. */
 const TIER_SUGGESTS_TURNS: Readonly<Record<EvidenceTier, boolean>> = {
   declared: false,
-  measured: true,
+  measured: false,
   advertised: false,
   curated: true,
   "sibling-route": true,

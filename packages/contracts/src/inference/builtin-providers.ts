@@ -784,7 +784,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     apis: ["chat-completions"],
     // An endpoint row bakes nothing beyond the OpenAI chat-completions standard: the protocol defaults hold until the
     // connection declares what its server reads, or detection names the server and its own row's features apply.
-    features: { diagnostics: "openai", detectServer: true },
+    features: { diagnostics: "openai", detectServer: true, declaredTurns: true },
     catalog: "url",
     metered: false,
   },

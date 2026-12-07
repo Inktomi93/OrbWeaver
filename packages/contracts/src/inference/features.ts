@@ -466,6 +466,11 @@ export const serverFeaturesSchema = z
      *  matching built-in row's features and model-info API in place of this row's. A declared `modelInfoApi`
      *  skips the probe; the connection's identity and credential stay this row's. */
     detectServer: z.boolean().optional(),
+    /** The server states its own turn rules: a connection's declaration is the only source of its turn cells, and a
+     *  shipped row for the model suggests a value without applying it, because a proxy may handle a vendor model's turns
+     *  differently from the vendor's own API. Absent ⇒ true for an authored endpoint row (it names no server), false
+     *  for a shipped one, whose measured and curated cells describe the server it names. */
+    declaredTurns: z.boolean().optional(),
     /** The key check's read, a path from the base URL's ORIGIN, for a service whose models list answers without a key;
      *  absent ⇒ the models list under the base URL. A plain path only ({@link DECLARED_PATH_RE}), because the read
      *  carries the key. Any row may declare one (a server behind a proxy whose list needs no key); this parse and the

@@ -12,9 +12,10 @@
 //   • A hosted route keeps the fail-closed text-only floor for a model nothing describes, each member a guess, so the
 //     editor and the add step can tell it from a model stated as text only.
 //   • A guessed turn cell stays a guess only on an endpoint row: every hosted route states the fail-closed turns floor.
-//   • On an endpoint row a curated or measured statement of a turn cell is a suggestion, never an applied fact: the row's
-//     server is the user's own, and a proxy may handle a vendor model's turns differently. The record keeps the statement
-//     as an attempt, so the editor can pre-fill it, and the cell holds the floor's guess until the user declares it.
+//   • On a declared endpoint row (`declaresTurns`) a curated or sibling-route statement of a turn cell is a suggestion,
+//     never an applied fact: the server is the user's own, and a proxy may handle a vendor model's turns differently. The
+//     record keeps the statement as an attempt, so the editor can pre-fill it, and the cell holds the floor's guess until
+//     the user declares it. A shipped endpoint row for a named server keeps its measured and curated cells as stated.
 
 import type {
   Capability,

@@ -25,6 +25,7 @@ import {
   catalogReaderOf,
   declaredRouteKeyOf,
   declaredRouteOf,
+  declaresTurns,
   modelIdSchema,
   NATIVE_CHAT_DEFS,
   requirementMet,
@@ -62,7 +63,7 @@ import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/ca
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
-import { behavedFeatures } from "./behave-as.ts";
+import { behavedFeatures, behavedServerFeatures } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
 import { agentSdkRowsOf, catalogAliasOf, endpointEntryFor } from "./fact-readers.ts";
 import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
@@ -293,6 +294,9 @@ export function connectionCapability(
   // clamp, the window a route that sends none runs, and the window a route that sends one lets the preset set.
   // The route facts last: they follow the code path a turn takes, so no tier may state them.
   const route: RouteFacts = { features };
+  // The REGISTERED row decides, never the server a pick or a detect names: a Custom row pointed at vLLM still takes its turn
+  // cells from the declaration, and vLLM's own row keeps its shipped ones.
+  const ownsTurns = declaresTurns(provider, behavedServerFeatures(provider, provider, connection));
   // Each stage reads the record's projection and its answer is restated into the record, so every leaf it moved gains
   // an attempt from that stage. `markSentWindow` states what the route sends, not the window itself, so its attempts
   // land on `sendsWindow` and the window keeps the source that set it.
@@ -300,7 +304,11 @@ export function connectionCapability(
     const stage = (before: CapabilityRecord, source: FactSource, apply: (capability: Capability, record: CapabilityRecord) => Restatement): CapabilityRecord =>
       restate(before, source, apply(valuesOf(before), before));
     const posturedRecord = stage(synthesizedRecord, "endpoint-posture", (capability) =>
-      applyEndpointPosture(behaved, capability, { modalitiesStated: inputStated, rowsStateInput, suggested: suggestedTurns(synthesizedRecord) }),
+      applyEndpointPosture(behaved, capability, {
+        modalitiesStated: inputStated,
+        rowsStateInput,
+        suggested: ownsTurns ? suggestedTurns(synthesizedRecord) : [],
+      }),
     );
     const toolChoices = stage(posturedRecord, "server-tool-choice", (capability) =>
       applyServerToolChoice(capability, routeToolChoice(features.toolChoiceForms, entry?.toolChoice)),
