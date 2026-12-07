@@ -5306,6 +5306,7 @@
             "stop": { "status": "carried", "offer": { "kind": "plain" } },
             "verbosity": { "status": "refused", "code": "model-unstated" },
             "replyMedia": { "status": "refused", "code": "model-unstated" },
+            "logprobs": { "status": "refused", "code": "model-unstated" },
             "parallelToolCalls": { "status": "carried", "offer": { "kind": "plain" } }
           }
         },
@@ -7622,6 +7623,11 @@
                   "keys": ["inputTypes"],
                   "outcome": "absent",
                   "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["imageItem"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
                 }
               ]
             },
@@ -7849,6 +7855,11 @@
                   "keys": ["inputTypes"],
                   "outcome": "absent",
                   "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["imageItem"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
                 }
               ]
             },
@@ -8003,7 +8014,7 @@
             "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
             "catalog": "url",
             "metered": true,
-            "docsUrl": "https://ai.google.dev/gemini-api/docs",
+            "docsUrl": "https://aistudio.google.com/docs",
             "features": { "diagnostics": "google" },
             "routes": [{ "wire": "google-generative-ai", "apis": ["google-generative-ai"], "features": { "structuredMode": "gemini-schema" } }]
           },
@@ -8051,7 +8062,7 @@
                 "dialect": "openrouter",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "effort": "reasoning_effort", "upstreamRouting": "openrouter-provider" }
+                "features": { "effort": "reasoning_effort", "upstreamRouting": "openrouter-provider", "samplerCarriage": "options-with-body-penalties" }
               },
               {
                 "wire": "anthropic-messages",
@@ -8072,8 +8083,8 @@
             "baseUrl": "https://api.anthropic.com",
             "catalog": "url",
             "metered": true,
-            "docsUrl": "https://docs.anthropic.com",
-            "features": { "diagnostics": "anthropic" },
+            "docsUrl": "https://platform.claude.com/docs/en/home",
+            "features": { "catalogReader": "anthropic", "diagnostics": "anthropic" },
             "routes": [
               { "wire": "anthropic-messages", "apis": ["anthropic-messages"], "features": { "structuredMode": "anthropic-format", "toolInputExamples": true } }
             ]
@@ -8087,7 +8098,7 @@
             "auth": "oauthToken",
             "catalog": "url",
             "metered": false,
-            "docsUrl": "https://docs.anthropic.com/en/docs/claude-code",
+            "docsUrl": "https://code.claude.com/docs/en/overview",
             "features": { "diagnostics": "agent-sdk", "concurrency": { "summarize": 4 } },
             "routes": [{ "wire": "agent-sdk", "apis": ["agent-sdk"], "features": { "structuredMode": "anthropic-format" } }]
           },
@@ -8100,7 +8111,7 @@
             "auth": "apiKey",
             "catalog": "url",
             "metered": true,
-            "docsUrl": "https://docs.anthropic.com/en/docs/claude-code/sdk",
+            "docsUrl": "https://code.claude.com/docs/en/agent-sdk/overview",
             "features": { "diagnostics": "agent-sdk", "concurrency": { "summarize": 4 } },
             "routes": [{ "wire": "agent-sdk", "apis": ["agent-sdk"], "features": { "structuredMode": "anthropic-format" } }]
           },
@@ -8115,7 +8126,7 @@
             "catalog": "url",
             "metered": true,
             "docsUrl": "https://platform.openai.com/docs",
-            "features": { "diagnostics": "openai" },
+            "features": { "diagnostics": "openai", "embedBatch": { "maxTokens": 300000 } },
             "routes": [
               {
                 "wire": "openai-compat",
@@ -8127,7 +8138,8 @@
                   "structuredMode": "strict-compatible",
                   "effort": "reasoning_effort",
                   "outputCapField": "max_completion_tokens",
-                  "images": "images-api"
+                  "images": "images-api",
+                  "serviceTierStandard": "default"
                 }
               },
               {
@@ -8135,7 +8147,12 @@
                 "dialect": "openai",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "effort": "reasoning_effort", "reasoningItemReplay": "encrypted-content" }
+                "features": {
+                  "effort": "reasoning_effort",
+                  "effortMaxLiteral": true,
+                  "serviceTierStandard": "default",
+                  "reasoningItemReplay": "encrypted-content"
+                }
               }
             ]
           },
@@ -8155,14 +8172,15 @@
               "diagnostics": "openai",
               "keyCheckPath": "/api/personalized/v1/models",
               "forbiddenIsNotCredentialVerdict": true,
-              "rerankPath": "/rerank"
+              "rerankPath": "/rerank",
+              "imageEmbedApi": "embedding-items"
             },
             "routes": [
               {
                 "wire": "openai-compat",
                 "dialect": "openai-compatible",
                 "apis": ["chat-completions"],
-                "serves": ["chat", "summarize", "structured", "embed", "rerank", "buddy"],
+                "serves": ["chat", "summarize", "structured", "embed", "imageEmbed", "rerank", "buddy"],
                 "features": { "effort": "reasoning_effort", "samplerKeys": { "mirostatMode": "mirostat_mode" } }
               }
             ]
@@ -9408,8 +9426,8 @@
               {
                 "source": {
                   "chatId": "chat_0000000000000000000000017w",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "4fbc04b665ebd38adc7951fa2fc10a5049bcf1bb6f313c4526d3a7da9badebe2",
                   "blockIdx": 1,
                   "seqStart": 9,
@@ -9429,8 +9447,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000001yh",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "4fbc04b665ebd38adc7951fa2fc10a5049bcf1bb6f313c4526d3a7da9badebe2",
                   "blockIdx": 1,
                   "seqStart": 9,
@@ -9450,8 +9468,8 @@
               {
                 "source": {
                   "chatId": "chat_0000000000000000000000017w",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "4228a98e4dc86e42ad3e2be8136dd82efee964a1e1491aa2111a7e94417d9bf4",
                   "blockIdx": 0,
                   "seqStart": 1,
@@ -9484,8 +9502,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000004vg",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "42e3ff5daf2e9cbc882cc8aaa5af5871fa9f21066a886868ff17a37a8f8307b5",
                   "blockIdx": 0,
                   "seqStart": 1,
@@ -9518,8 +9536,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000004vg",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "42e3ff5daf2e9cbc882cc8aaa5af5871fa9f21066a886868ff17a37a8f8307b5",
                   "blockIdx": 0,
                   "seqStart": 1,
@@ -9552,8 +9570,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000002kc",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "411e625c245b21cc4b6ac8627f8ca3c3cdb1cc25dcd3ea99a691671eefd6de04",
                   "blockIdx": 1,
                   "seqStart": 9,
@@ -9573,8 +9591,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000002kc",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "d9ccce595b86648d129595fb3a76f47d153124e638f508ec949c40e70e1e187c",
                   "blockIdx": 8,
                   "seqStart": 65,
@@ -9594,8 +9612,8 @@
               {
                 "source": {
                   "chatId": "chat_000000000000000000000002kc",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "c4d341ea7a94b9e22b45436692f0d1ba8dbfa4329b82db6d115465c02d98cd4d",
                   "blockIdx": 6,
                   "seqStart": 49,
@@ -9628,8 +9646,8 @@
               {
                 "source": {
                   "chatId": "chat_0000000000000000000000053g",
-                  "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-                  "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+                  "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+                  "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
                   "contentHash": "1ccde312967be43004cd4932b27c053dbf3f4a8afac4c754ce0a6e9ceaee1cc8",
                   "blockIdx": 0,
                   "seqStart": 1,
@@ -9663,8 +9681,8 @@
             "text": "The dock witness\nThe keeper counts the cargo beside the dock.\nKeywords: dock, cargo",
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "2bc560c73d68c00a4b5946ca9a760544fcbd00bb7777eecf28c43a2de531f843",
               "blockIdx": 3,
               "seqStart": 25,
@@ -9686,8 +9704,8 @@
             "text": "The dock witness\nThe keeper counts the cargo beside the dock.\nKeywords: dock, cargo",
             "source": {
               "chatId": "chat_000000000000000000000001yh",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "2bc560c73d68c00a4b5946ca9a760544fcbd00bb7777eecf28c43a2de531f843",
               "blockIdx": 3,
               "seqStart": 25,
@@ -9709,8 +9727,8 @@
             "text": "The orbital loom\nThe keeper preserves the ledger beside the loom.\nKeywords: loom, orbit",
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "062d5c8e697bc4aa2c5993504a38e2acdcea3cddb2d02be2302e9fc57b2c59e8",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9732,8 +9750,8 @@
             "text": "The orbital loom\nThe keeper preserves the ledger beside the loom.\nKeywords: loom, orbit",
             "source": {
               "chatId": "chat_000000000000000000000001yh",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "062d5c8e697bc4aa2c5993504a38e2acdcea3cddb2d02be2302e9fc57b2c59e8",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9755,8 +9773,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "b40c5dc026085922fa4bdf2745144116fd107236da008dbe579c8762e83ef7b3",
               "blockIdx": 1,
               "seqStart": 9,
@@ -9778,8 +9796,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "759066168e4c9cbf766450db10e93ed6bb10e73769b5bb18a33198d8b6e28f44",
               "blockIdx": 2,
               "seqStart": 17,
@@ -9801,8 +9819,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000001yh",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "b40c5dc026085922fa4bdf2745144116fd107236da008dbe579c8762e83ef7b3",
               "blockIdx": 1,
               "seqStart": 9,
@@ -9824,8 +9842,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000001yh",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "759066168e4c9cbf766450db10e93ed6bb10e73769b5bb18a33198d8b6e28f44",
               "blockIdx": 2,
               "seqStart": 17,
@@ -9847,8 +9865,8 @@
             "text": "The orbital ledger arc\nThe keeper repaired the loom and preserved the harbor witnesses across their journey.\nKeywords: loom, harbor, witnesses",
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "dcf812e576f53ba53757de2c51e9b26c7fa9d6d36f1cc048ce96d19cd7fc2b5b",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9870,8 +9888,8 @@
             "text": "The orbital ledger arc\nThe keeper repaired the loom and preserved the harbor witnesses across their journey.\nKeywords: loom, harbor, witnesses",
             "source": {
               "chatId": "chat_000000000000000000000001yh",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "dcf812e576f53ba53757de2c51e9b26c7fa9d6d36f1cc048ce96d19cd7fc2b5b",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9893,8 +9911,8 @@
             "text": "The orbital ledger arc\nThe keeper repaired the loom and preserved the harbor witnesses across their journey.\nKeywords: loom, harbor, witnesses",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "1917824765da15cc29d796425812329e593c6b2af85e50b7d29c8b11634f9099",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9916,8 +9934,8 @@
             "text": "The orbital ledger arc\nThe keeper repaired the loom and preserved the harbor witnesses across their journey.\nKeywords: loom, harbor, witnesses",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "efbef38a75e374718a3bd1c23969ff705511c02521ddd8c45320eac75e155ea7",
               "blockIdx": 1,
               "seqStart": 33,
@@ -9939,8 +9957,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "53be1b90a0dbf1a338fae0b0d39c5f6c4b5796541bdce7e760553a592263b030",
               "blockIdx": 0,
               "seqStart": 1,
@@ -9962,8 +9980,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "58647dbeb4140d07f27b8c68a8ec2008558a3bfab0ac430b86f78f35ff24e5ea",
               "blockIdx": 1,
               "seqStart": 9,
@@ -9985,8 +10003,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "0637fa883e94b0cb274f36c350c1c196decb55e32e6379ed3153610f165cd23b",
               "blockIdx": 2,
               "seqStart": 17,
@@ -10008,8 +10026,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "7ced2671a763abe7b81ac9ee429f3f0eecd8c53a7d4072c0119374b4f065488b",
               "blockIdx": 3,
               "seqStart": 25,
@@ -10031,8 +10049,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "023340284d86cc0cfed18a3bbb4b0280175fc9a7ee34923951abfb98ae0456ac",
               "blockIdx": 4,
               "seqStart": 33,
@@ -10054,8 +10072,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "e842aec661bd07a14e20a204adfc324a63bc9d262c408474527cc7c96b5541b8",
               "blockIdx": 5,
               "seqStart": 41,
@@ -10077,8 +10095,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "8fa588f1ca69672a3e359dcd91927478d301d9d0d21e97e6091541d15ac0c739",
               "blockIdx": 6,
               "seqStart": 49,
@@ -10100,8 +10118,8 @@
             "text": "The harbor witness\nThe keeper finds the missing tool beside the harbor.\nKeywords: harbor, tool",
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "e929e0086e3b49d19a4eacb3196b24e07a6982917cf9731fe3a79c5ea445ba8c",
               "blockIdx": 7,
               "seqStart": 57,
@@ -10125,8 +10143,8 @@
           {
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "4fbc04b665ebd38adc7951fa2fc10a5049bcf1bb6f313c4526d3a7da9badebe2",
               "blockIdx": 1,
               "seqStart": 9,
@@ -10145,8 +10163,8 @@
           {
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "4228a98e4dc86e42ad3e2be8136dd82efee964a1e1491aa2111a7e94417d9bf4",
               "blockIdx": 0,
               "seqStart": 1,
@@ -10165,8 +10183,8 @@
           {
             "source": {
               "chatId": "chat_000000000000000000000004vg",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "42e3ff5daf2e9cbc882cc8aaa5af5871fa9f21066a886868ff17a37a8f8307b5",
               "blockIdx": 0,
               "seqStart": 1,
@@ -10185,8 +10203,8 @@
           {
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "411e625c245b21cc4b6ac8627f8ca3c3cdb1cc25dcd3ea99a691671eefd6de04",
               "blockIdx": 1,
               "seqStart": 9,
@@ -10205,8 +10223,8 @@
           {
             "source": {
               "chatId": "chat_0000000000000000000000017w",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "dcf812e576f53ba53757de2c51e9b26c7fa9d6d36f1cc048ce96d19cd7fc2b5b",
               "blockIdx": 0,
               "seqStart": 1,
@@ -10226,8 +10244,8 @@
           {
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "1917824765da15cc29d796425812329e593c6b2af85e50b7d29c8b11634f9099",
               "blockIdx": 0,
               "seqStart": 1,
@@ -10247,8 +10265,8 @@
           {
             "source": {
               "chatId": "chat_000000000000000000000002kc",
-              "generationId": "072d212770a8216fe4642a3c1f2b9fd8850e45a40107e99c8b2dc3fc63aa76ce",
-              "fingerprint": "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840",
+              "generationId": "20167f4d7d73927ef6b62bfc6154da6d0e196d11b39b56a015a161c62492ebcd",
+              "fingerprint": "cce98fe25b8238a9c47d3923adcc1f0c7173b561e184f69ac150172e05c0a0f1",
               "contentHash": "efbef38a75e374718a3bd1c23969ff705511c02521ddd8c45320eac75e155ea7",
               "blockIdx": 1,
               "seqStart": 33,
