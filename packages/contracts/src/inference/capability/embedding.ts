@@ -74,31 +74,53 @@ export const embeddingCapabilitySchema = z
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
 
-/** Whether each embedding leaf DEFINES THE VECTOR SPACE. A space-defining leaf can change what geometry a reply lands in, so
- *  it rides the generation identity; the rest say how much text one call may carry, so a
- *  cold catalogue flips them without moving a vector. A new leaf fails `tsc` until it states which it is. */
+/** The embedding tasks that own a vector space (`EmbeddingTask` in `packages/contracts/src/embeddings/accounting.ts`, which
+ *  this module cannot import without a cycle): a server caller passes its `EmbeddingTask`, so a member added there fails
+ *  `tsc` at the call until it is added here. */
+export type EmbedSpaceTask = "embed" | "imageEmbed";
+
+/** The tasks whose vector space a leaf defines: every task, or only the named ones; no task for a leaf that moves no vector. */
+interface LeafSpaceRole {
+  readonly via: "every-task" | readonly EmbedSpaceTask[];
+  readonly reason: string;
+}
+
+/** What each embedding leaf does to a request or its reply. A leaf that can change what geometry a reply lands in rides the
+ *  generation identity of the tasks it names; the rest say how much a call may carry, so a cold catalogue flips them
+ *  without moving a vector. A new leaf fails `tsc` until it states its role and reason. */
 const EMBED_LEAF_DEFINES_SPACE = {
-  dims: true,
-  mrl: true,
-  maxInputTokens: false,
-  maxBatchInputs: false,
-  input: true,
-  output: true,
-  instructionAware: true,
-  dtype: true,
-  localTextEncoding: true,
-  promptScaffold: true,
-  retrievalTaskType: true,
-  takesInputType: true,
-  inputTypes: true,
-  imageItem: false,
-} as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
+  dims: { via: "every-task", reason: "the width every vector is written at, and the `dimensions` a request asks for" },
+  mrl: { via: "every-task", reason: "whether a longer vector is cut to the width or the width is refused" },
+  maxInputTokens: { via: [], reason: "how much text one call may carry; no input it admits changes its vector" },
+  maxBatchInputs: { via: [], reason: "how many inputs one request carries; a split batch changes no vector" },
+  input: { via: "every-task", reason: "the modalities the encoder reads; a joint encoder lands text and image in one space" },
+  output: { via: "every-task", reason: "the kind of reply the encoder returns" },
+  instructionAware: { via: "every-task", reason: "whether each input carries the per-task instruction prefix the encoder reads" },
+  dtype: { via: "every-task", reason: "the served precision; a re-quantised encoder answers the same input with another vector" },
+  localTextEncoding: { via: "every-task", reason: "the local encoder's window and pooling recipe over a text" },
+  promptScaffold: { via: "every-task", reason: "the conversation text wrapped around an input before the encoder reads it" },
+  retrievalTaskType: { via: "every-task", reason: "the retrieval task type a native call is asked for, which steers the vector" },
+  takesInputType: { via: "every-task", reason: "whether the request names an `input_type`, which steers the vector" },
+  inputTypes: { via: "every-task", reason: "the words the request's `input_type` takes for each side of a retrieval" },
+  imageItem: { via: ["imageEmbed"], reason: "the form of an image item in the request body, which the encoder reads; a text embed sends none" },
+} as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 
-const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
+const LEAF_SPACE_ROLES: ReadonlyMap<string, LeafSpaceRole> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
 
-/** The embedding leaves that define the vector space, with their values; every other leaf is dropped. */
-export function embedSpaceFactsOf(embedding: EmbeddingCapability): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => SPACE_DEFINING_LEAVES.get(leaf) === true));
+function leafDefinesSpace(role: LeafSpaceRole | undefined, via: EmbedSpaceTask | undefined): boolean {
+  if (role === undefined) {
+    return false;
+  }
+  if (role.via === "every-task") {
+    return true;
+  }
+  return via !== undefined && role.via.includes(via);
+}
+
+/** The embedding leaves that define the vector space of `via`'s generations, with their values; every other leaf is dropped.
+ *  Without `via`, only the leaves that define every task's space. */
+export function embedSpaceFactsOf(embedding: EmbeddingCapability, via?: EmbedSpaceTask): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => leafDefinesSpace(LEAF_SPACE_ROLES.get(leaf), via)));
 }
 
 /** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move

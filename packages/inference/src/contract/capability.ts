@@ -26,7 +26,8 @@ export interface ServerToolChoice {
   readonly none: boolean;
   readonly parallel: boolean;
   /** The forms hold for the model's engine, so a route that converts its request onto that engine forces no more of
-   *  them than the chat route does. Absent: the facts are the chat route's alone. */
+   *  them than the chat route does. Only `required` is read: no engine fact states `named` or `none` as not carried. Absent:
+   *  the facts are the chat route's alone. */
   readonly engine?: true | undefined;
 }
 

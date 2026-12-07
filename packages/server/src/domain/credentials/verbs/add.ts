@@ -18,31 +18,24 @@ const DEFAULT_LABEL = "default";
 
 type SlotRow = Omit<Parameters<typeof insertSealed>[1], "label">;
 
-async function insertAtFreeLabel(db: Db, row: SlotRow, wanted: string): Promise<string> {
+// Adds that run at once each read a label as free, and the slot's unique index refuses the later inserts. A refusal means
+// a competing row landed, so the re-read names the next free label and every retry sees strictly more taken labels. A
+// re-read that names the label that just failed is no such race: it is a conflict the caller retries.
+async function insertAtFreeLabel(db: Db, row: SlotRow, wanted: string, refused?: { readonly label: string; readonly error: unknown }): Promise<string> {
   const label = nextFreeLabel(wanted, await listProviderLabels(db, row.ownerId, row.provider));
-  await insertSealed(db, { ...row, label });
-  return label;
-}
-
-// Two adds can both read a label as free; the slot's unique index refuses the later insert, and one re-read of
-// the owner's labels names the next free one. A second collision is a conflict the caller retries.
-async function insertInFreeSlot(db: Db, row: SlotRow, wanted: string): Promise<string> {
-  try {
-    return await insertAtFreeLabel(db, row, wanted);
-  } catch (err) {
-    if (isConstraintViolation(err)?.kind !== "unique") {
-      throw err;
-    }
+  if (refused?.label === label) {
+    const conflict = new CredentialsConflictError(`A ${row.provider} credential already exists for this slot — refresh and retry.`);
+    conflict.cause = refused.error;
+    throw conflict;
   }
   try {
-    return await insertAtFreeLabel(db, row, wanted);
-  } catch (err) {
-    if (isConstraintViolation(err)?.kind === "unique") {
-      const conflict = new CredentialsConflictError(`A ${row.provider} credential already exists for this slot — refresh and retry.`);
-      conflict.cause = err;
-      throw conflict;
+    await insertSealed(db, { ...row, label });
+    return label;
+  } catch (error) {
+    if (isConstraintViolation(error)?.kind !== "unique") {
+      throw error;
     }
-    throw err;
+    return await insertAtFreeLabel(db, row, wanted, { label, error });
   }
 }
 
@@ -61,7 +54,7 @@ export function createAdd(ctx: CredentialContext): CredentialsService["add"] {
     const now = ctx.now();
 
     const id = ctx.newCredentialId();
-    const label = await insertInFreeSlot(ctx.db, { id, ownerId, provider, sealed, now }, wanted);
+    const label = await insertAtFreeLabel(ctx.db, { id, ownerId, provider, sealed, now }, wanted);
     await ctx.audit({ actorUserId: ownerId, action: "credential.add", entityType: "credential", entityId: id, metadata: { provider, label } }, now);
     ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
     return reloadView(ctx, ownerId, id);

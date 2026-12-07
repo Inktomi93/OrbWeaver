@@ -146,9 +146,13 @@ const LM_STUDIO_MODELS = {
 const LISTED = { object: "list", data: [NATIVE_TOOLS, NO_NATIVE_TOOLS, MLX_TOOLS].map((id) => ({ id, object: "model" })) };
 
 async function sendOnLmStudio(model: string, ask?: TurnAsk): Promise<Sent> {
+  return await sendOnLocal(LM_STUDIO_SERVER, model, ask);
+}
+
+/** One tool turn on a local server's chat route, as its catalog reads it. */
+async function sendOnLocal(local: LocalServer, model: string, ask?: TurnAsk): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Found it." }));
-  const lists: Readonly<Record<string, unknown>> = { "/v1/models": LISTED, "/api/v0/models": LM_STUDIO_MODELS };
   await using root = await createServerHarness({
     providerFetch: (input, init) => {
       const request = new Request(input, init);
@@ -156,18 +160,18 @@ async function sendOnLmStudio(model: string, ask?: TurnAsk): Promise<Sent> {
       if (pathname.endsWith("/chat/completions")) {
         return server.execute(request);
       }
-      const list = lists[pathname];
+      const list = local.lists[pathname];
       return Promise.resolve(list === undefined ? new Response(null, { status: 404 }) : Response.json(list));
     },
   });
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: LM_STUDIO,
+    providerId: local.providerId,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model,
-    declared: { kind: "generation" },
+    declared: local.declared,
   });
   const { resolved } = await root.services.connection.resolve({
     reach: "full",
@@ -320,4 +324,60 @@ test("KoboldCpp's Messages route sends a none choice as none over the chat route
   const body = await messagesBodyOn(KOBOLDCPP_SERVER, "koboldcpp/witness", NO_CALL);
   expect(body["tool_choice"]).toEqual({ type: "none" });
   expect(body["tools"]).toEqual([expect.objectContaining({ name: LOOKUP.name })]);
+});
+
+/** A Messages route carries a named choice only where its `toolChoiceForms` list it. LM Studio's lists `required` alone, so
+ *  a named choice goes out as `auto`; a connection that declares the route carries `named` sends it. */
+const LM_STUDIO_CARRYING_NAMED: LocalServer = {
+  ...LM_STUDIO_SERVER,
+  declared: declaredCapabilitySchema.parse({
+    kind: "generation",
+    routes: [{ route: { wire: "anthropic-messages", api: "anthropic-messages", path: null }, features: { toolChoiceForms: ["required", "named"] } }],
+  }),
+};
+
+test("LM Studio's Messages route sends a named choice as auto, and as that tool once the route is declared to carry it", async () => {
+  expect((await messagesBodyOn(LM_STUDIO_SERVER, NATIVE_TOOLS, NAMED))["tool_choice"]).toEqual({ type: "auto" });
+  expect((await messagesBodyOn(LM_STUDIO_CARRYING_NAMED, NATIVE_TOOLS, NAMED))["tool_choice"]).toEqual({ type: "tool", name: LOOKUP.name });
+});
+
+/** A named choice on a chat route follows what the server's list says it forces: KoboldCpp's states no form, so the choice
+ *  goes out as `auto`, while LM Studio's MLX list states a named choice carried and it goes out as that tool. */
+const CHAT_NAMED = [
+  { server: "KoboldCpp", local: KOBOLDCPP_SERVER, model: "koboldcpp/witness", sent: "auto" },
+  { server: "LM Studio's MLX engine", local: LM_STUDIO_SERVER, model: MLX_TOOLS, sent: { type: "function", function: { name: LOOKUP.name } } },
+] as const;
+
+test.for(CHAT_NAMED)("$server sends a named choice on its chat route as $sent", async ({ local, model, sent }) => {
+  const { body } = await sendOnLocal(local, model, { toolChoice: NAMED });
+  expect(body["tool_choice"]).toEqual(sent);
+  expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+});
+
+/** A form the connection declares carried stays carried over the server's list stating it not carried: the list is a guess about
+ *  the server, the declaration is the owner's word about their box. */
+const KOBOLDCPP_DECLARING_CHOICES: LocalServer = {
+  ...KOBOLDCPP_SERVER,
+  declared: declaredCapabilitySchema.parse({
+    kind: "generation",
+    generation: { tools: { parallel: false, requiredChoice: true, namedChoice: true, noneChoice: true } },
+  }),
+};
+
+const DECLARED_CHOICES = [
+  { choice: REQUIRED, sent: "required" },
+  { choice: NAMED, sent: { type: "function", function: { name: LOOKUP.name } } },
+  { choice: NO_CALL, sent: "none" },
+] as const;
+
+test.for(DECLARED_CHOICES)("KoboldCpp with the $choice.type choice declared carried sends it as $sent", async ({ choice, sent }) => {
+  const { body } = await sendOnLocal(KOBOLDCPP_DECLARING_CHOICES, "koboldcpp/witness", { toolChoice: choice });
+  expect(body["tool_choice"]).toEqual(sent);
+  expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+});
+
+test("LM Studio's Messages route, which lists `required` alone, withdraws the tools for a none choice", async () => {
+  const body = await messagesBodyOn(LM_STUDIO_SERVER, NATIVE_TOOLS, NO_CALL);
+  expect(body["tool_choice"]).toBeUndefined();
+  expect(body["tools"]).toBeUndefined();
 });
