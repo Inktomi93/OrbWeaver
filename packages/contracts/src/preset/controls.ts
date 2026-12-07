@@ -209,6 +209,8 @@ export const PRESET_CONTROLS = controlTable({
   },
   logprobs: { kind: "intent", carriedBy: "capability", scope: "chat", reportsDrop: true, states: (capability) => capability.logprobs !== undefined },
   compaction: { kind: "ours", scope: "chat" },
+  // The values of the Chat connection's declared parameters: the server's own, so no capability rules them out.
+  serverParams: { kind: "ours", scope: "chat" },
   claudeEnv: { kind: "ours", scope: "chat" },
   squashSystemMessages: { kind: "ours", scope: "chat" },
   roleHandling: { kind: "ours", scope: "chat" },

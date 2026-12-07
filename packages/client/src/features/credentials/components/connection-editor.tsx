@@ -92,6 +92,7 @@ import { ConnectionExtrasBlock } from "./connection-extras-editor.tsx";
 import { AssumedRowsGloss, FactBlock, FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
 import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
+import { ConnectionParamsBlock } from "./connection-params-editor.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
 import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
@@ -581,6 +582,7 @@ function AvailableConnectionEditorBody({
         >
           <Stack gap="block">
             {routeField}
+            <ConnectionParamsBlock busy={busy} onPatch={patch} stored={stored} />
             <ConnectionExtrasBlock
               busy={busy}
               extras={extras}

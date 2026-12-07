@@ -173,7 +173,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
  *  TWO GRID CELLS, not three: the rail is the flexing track and the twin+reset ride together as ONE value
  *  cluster. That pairing is what the folded arm needs — the twin has to land UNDER the rail with its reset
  *  still beside it, and three independent cells would stack the reset onto a fourth line of its own. */
-function KnobControls({
+export function KnobControls({
   value,
   explicit,
   ghost,
@@ -302,7 +302,7 @@ function KnobControls({
  *  while the name beside it grew, and at a narrow pane it ate the gloss's own line. `col-start-2` puts the
  *  line under the rail wherever the rail is; folded it takes the whole width of the row BELOW the rail
  *  (side-eye 2026-08-30 P2-C — the folded arm is two tracks now, so the row it is "given" has to be said). */
-function KnobGloss({
+export function KnobGloss({
   text,
   glossId,
   tone,
@@ -324,7 +324,7 @@ function KnobGloss({
 /** The row's LEFT cell: the knob's name plus — when it has explanatory prose — the info-glyph hover hint
  *  (§4.1's rule: the datum stays visible, the teaching costs no line). The `SettingRow`/`Field` hint
  *  anatomy, composed here because a KnobRow's control side is a flexing track, not a docked column. */
-function KnobLabel({ label, hint }: { readonly label: string; readonly hint: string | undefined }): ReactElement {
+export function KnobLabel({ label, hint }: { readonly label: string; readonly hint: string | undefined }): ReactElement {
   return (
     // THE HINT COLUMN IS A COLUMN (side-eye 2026-08-19 P3). The glyph used to sit immediately after the
     // label text, so it landed wherever each name happened to end and ragged across the whole label cell —

@@ -81,6 +81,7 @@ import type { ParamsLimitsProps } from "./params-limits.tsx";
 import { ParamsLimits } from "./params-limits.tsx";
 import { SamplerOrder } from "./sampler-order.tsx";
 import { DrySequenceBreakers } from "./sequence-chips.tsx";
+import { ServerParamsCluster } from "./server-params-cluster.tsx";
 
 type AppForm = AppFormInstance<PresetEditorValues>;
 
@@ -152,6 +153,7 @@ function ModelFedClusters({
       {carries(controls, "quality") ? <QualityCluster effective={effective} form={form} /> : null}
       <SamplingCluster controls={controls} effective={effective} form={form} mirostatSkips={mirostatSkips} />
       <ReasoningCluster controls={controls} effective={effective} form={form} />
+      <ServerParamsCluster form={form} params={effective.carriage.serverParams ?? []} />
     </>
   );
 }

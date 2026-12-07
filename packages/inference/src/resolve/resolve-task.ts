@@ -368,6 +368,7 @@ async function resolveTaskFold<T extends Task>(
     features,
     extras,
     transport,
+    ...(connection.declared?.params === undefined ? {} : { serverParams: connection.declared.params }),
     allowBackground: connection.allowBackground,
     promptCache: promptCacheOf(connection, capability),
     factsModel,

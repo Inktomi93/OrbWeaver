@@ -103,6 +103,7 @@ export function presetCarriageOf(
       axes: axesCarriageOf(addressed.report),
       controls: byCapabilityKnob((knob) => controlOnConnection(knob, routes)),
       warnings: addressed.report.warnings,
+      ...(connection.serverParams === undefined ? {} : { serverParams: connection.serverParams }),
     },
     refused: refusalNotesOf(addressed.report),
   };

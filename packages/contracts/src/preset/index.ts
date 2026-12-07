@@ -45,6 +45,7 @@ import type { ImportFieldNote } from "../import/field-note.ts";
 import type { CachePolicy } from "../inference/cache-policy.ts";
 import { cachePolicySchema } from "../inference/cache-policy.ts";
 import { logprobDepthSchema, SAMPLING_RANGE_KNOBS } from "../inference/capability/generation.ts";
+import { declaredParamValuesSchema } from "../inference/capability/override.ts";
 import type { ResolvedWarning } from "../inference/warnings.ts";
 import { emittedWarningSchema } from "../inference/warnings.ts";
 import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
@@ -706,6 +707,9 @@ export const userIntentSchema = z.strictObject({
   replyMedia: z.enum(REPLY_MEDIA).optional(),
   // Ask for each reply token's logprob with this many alternatives; rides only a route whose model returns them.
   logprobs: logprobDepthSchema.optional(),
+  // The values of the parameters the Chat connection declares (`declared.params`), by body key. A key the connection does
+  // not declare is never sent, so a value kept here for another server waits until that server is the Chat connection.
+  serverParams: declaredParamValuesSchema.optional(),
 
   compaction: z
     .object({
