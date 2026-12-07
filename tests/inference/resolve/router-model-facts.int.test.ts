@@ -10,7 +10,7 @@
 // @subject packages/inference/src/catalog/endpoint.ts
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -88,6 +88,7 @@ const ROUTER_MODELS = [MUSE_SPARK, MISTRAL_LARGE_4, GROK_4_7];
 interface Turn {
   readonly body: RecordedRequest["body"];
   readonly generation: GenerationCapability;
+  readonly warnings: readonly string[];
 }
 
 interface Ask {
@@ -116,6 +117,7 @@ async function turnOn(provider: ProviderId, model: string, lists: typeof fetch, 
     task: "chat",
     connectionId: row.id,
   });
+  const warnings: string[] = [];
   await root.app.runtime.executor.runChatTurn({
     api: "chat-completions",
     connection: { ...resolved, task: "chat" },
@@ -125,12 +127,17 @@ async function turnOn(provider: ProviderId, model: string, lists: typeof fetch, 
     history: [USER_LINE],
     tools: [LOOKUP],
     toolChoice,
+    onEvent: (event) => {
+      if (event.kind === "warning") {
+        warnings.push(event.code);
+      }
+    },
   });
   const [sent] = recorded;
   if (sent === undefined || resolved.capability.kind !== "generation") {
     throw new Error("the turn reached no endpoint, or resolved no generation model");
   }
-  return { body: sent.body, generation: resolved.capability.generation };
+  return { body: sent.body, generation: resolved.capability.generation, warnings };
 }
 
 const routerLists: typeof fetch = (input, init) => routerHost(ROUTER_MODELS).fetch(input, init);
@@ -223,8 +230,9 @@ test("Grok 4.7 on OpenRouter keeps a required choice, the control for the Muse r
 });
 
 test("Mistral Large 4 on OpenRouter runs an off turn at low, and offers low, medium and high", async () => {
-  const { body, generation } = await turnOn(OPENROUTER, "mistralai/mistral-large-4-0", routerLists, { params: THINKING_OFF });
+  const { body, generation, warnings } = await turnOn(OPENROUTER, "mistralai/mistral-large-4-0", routerLists, { params: THINKING_OFF });
   expect(body["reasoning"]).toEqual({ effort: "low" });
+  expect(warnings).toContain(WARNING_CODE.reasoningMandatoryClamp);
   expect(generation.reasoning).toMatchObject({ mandatory: true, effortLevels: ["low", "medium", "high"] });
 });
 

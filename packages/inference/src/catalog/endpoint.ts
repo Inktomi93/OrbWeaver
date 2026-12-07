@@ -1330,8 +1330,9 @@ const LM_STUDIO_TOOL_USE = "tool_use";
 /** The `compatibility_type` of a model the MLX engine runs. */
 const LM_STUDIO_MLX = "mlx";
 /** LM Studio's API changelog (0.3.15): `tool_choice` takes `none`, `auto` and `required`, and `required` holds on the
- *  llama.cpp engine only. A model on the MLX engine is not forced, so `required` is stated as not carried; the other
- *  forms state nothing here. */
+ *  llama.cpp engine only. So a model on the MLX engine states `required` as not carried. A `true` member states no fact,
+ *  because `applyServerToolChoice` writes only the `false` ones. The chat and Responses routes read these facts; the
+ *  Messages route states its own `toolChoiceForms`, which `routeToolChoice` reads in their place. */
 const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: true, none: true, parallel: true } as const;
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model

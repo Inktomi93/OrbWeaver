@@ -118,12 +118,22 @@ test.for(PINNED)("$model pinned to $pin names $unmet", async ({ model, pin, unme
   expect(routing.unmet).toEqual(unmet);
 });
 
-test("a LiteRouter connection on a non-Claude id still lists chat among its tasks, past the Messages route it leads with", async () => {
+/** The tasks a connection lists match what a resolve would send: auto looks past the Messages route it leads with, and
+ *  a pin never does, so a pin on a route the list does not serve the model on lists no chat task at all. */
+const TASKS = [
+  { model: GPT, api: "auto", lists: true },
+  { model: GPT, api: "anthropic-messages", lists: false },
+  { model: CLAUDE, api: "anthropic-messages", lists: true },
+  { model: GPT, api: "responses", lists: true },
+] as const satisfies readonly { model: string; api: ChatApi | "auto"; lists: boolean }[];
+
+test.for(TASKS)("a LiteRouter connection on $model pinned to $api lists its chat tasks: $lists", async ({ model, api, lists }) => {
   await using root = await createRuntimeRoot({ providerFetch: listFetch("listed") });
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: LITEROUTER, key: RUNTIME_KEY });
-  const row = await root.services.connection.create({ principal, providerId: LITEROUTER, credentialId: credential.id, baseUrl: null, model: GPT });
-  expect(row.tasks).toContain("chat");
+  const row = await root.services.connection.create({ principal, providerId: LITEROUTER, credentialId: credential.id, baseUrl: null, model, api });
+  const chatTasks = ["chat", "summarize", "structured"] as const;
+  expect(chatTasks.filter((task) => row.tasks.includes(task))).toEqual(lists ? chatTasks : []);
 });
 
 test("every shipped row but LiteRouter reads its list over its leading wire, so the list reader is unchanged for them", () => {

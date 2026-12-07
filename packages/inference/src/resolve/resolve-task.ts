@@ -821,8 +821,10 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   if (tasks.length === 0) {
     return [];
   }
-  // A task the selected route cannot carry may still ride another route of the row, as a resolve would send it.
+  // A task the selected route cannot carry may still ride another route of the row, as a resolve would send it: any
+  // route on `auto`, and on a pin only the pinned api's routes, which is all a resolve offers.
   const selected = selectRoute(provider, connection, kind);
+  const sendable = (slot: SelectedRoute): boolean => connection.api === "auto" || slot.api === selected.api;
   // Each task lists its own alternatives as fresh slots, so a fold is kept by its route and api.
   const folds = new Map<string, ReturnType<typeof connectionCapability>>();
   const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> => {
@@ -831,7 +833,9 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
     folds.set(key, folded);
     return folded;
   };
-  return tasks.filter((task) => [selected, ...alternativeRoutes(provider, selected, task)].some((slot) => routeRequirement(task, foldOf(slot)).ok));
+  return tasks.filter((task) =>
+    [selected, ...alternativeRoutes(provider, selected, task).filter(sendable)].some((slot) => routeRequirement(task, foldOf(slot)).ok),
+  );
 }
 
 /** The shutdown the held model list announces for this row's model, read from the same held mirrors as
