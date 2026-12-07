@@ -182,6 +182,23 @@ test("a knob rides exactly where the writer sends it, and is dropped exactly whe
   expect(dropped(spell(withheld, { sampling: MIXED }).warnings)).toEqual(["temperature"]);
 });
 
+test("on an options carriage with an envelope the envelope's own knobs ride, and a word bias rides nowhere: the writer sends it in neither", async () => {
+  await using root = await createRuntimeRoot();
+  const enveloped = await planRoute(root, {
+    providerId: "vllm",
+    capability: {},
+    declaredFeatures: { samplerCarriage: "options", samplerEnvelope: "vllm-xargs" },
+  });
+  const sampling: ResolvedSampling = { ...MIXED, logitBias: { "50256": -100 } };
+  const [planned] = planSampling(enveloped.connection, sampling);
+  expect(knobRides(planned.option, "minP")).toBe(true);
+  expect(knobRides(planned.option, "topK")).toBe(false);
+  expect(knobRides(planned.option, "logitBias")).toBe(false);
+  const sent = spell(enveloped, { sampling });
+  expect(sent.body).toStrictEqual({ ["vllm_xargs"]: { ["min_p"]: 0.05 } });
+  expect(dropped(sent.warnings)).toEqual(["topK", "logitBias"]);
+});
+
 test("the sampling candidate is the one demanded plan, stated only where the turn states a sampler", async () => {
   await using root = await createRuntimeRoot();
   const vllm = await planRoute(root, { providerId: "vllm", capability: {} });

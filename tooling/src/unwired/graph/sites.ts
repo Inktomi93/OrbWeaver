@@ -184,7 +184,7 @@ import {
 } from "./library-names.ts";
 import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
-import { accessRoles, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
+import { accessRoles, discarded, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
 /** A module's node in the graph: a use of it runs the module. */
 export type ModuleKey = `M:${string}`;
@@ -1958,9 +1958,10 @@ class Walker {
     }
   }
 
-  // A product value handed into a slot: a typed position, a copy, or a `satisfies` check.
+  // A product value handed into a slot: a typed position, a copy, or a `satisfies` check whose value goes somewhere (a
+  // discarded check, `void (x satisfies T)`, hands the value to no one).
   #flowSite(node: Node): void {
-    if (isSatisfiesExpression(node) && isCheckedValue(constOperand(unwrapExpression(node.expression)))) {
+    if (isSatisfiesExpression(node) && isCheckedValue(constOperand(unwrapExpression(node.expression))) && !discarded(node)) {
       this.#sites.checkedValues.push({ value: node.expression, type: node.type });
     }
     if ((isAsExpression(node) || isTypeAssertion(node)) && !isConstAssertion(node)) {

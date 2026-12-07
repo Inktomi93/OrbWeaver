@@ -36,12 +36,8 @@ interface WireLeaf {
   readonly attempts: readonly LeafAttempt<unknown>[];
 }
 
-function citedRow(
-  row: Omit<CapabilityOverride, "evidence">,
-  evidence: { readonly dated: string; readonly cite: string },
-  tier: "curated" | "measured",
-): CapabilityOverride {
-  return capabilityOverrideSchema.parse({ ...row, evidence: { tier, ...evidence } });
+function citedRow(row: Omit<CapabilityOverride, "evidence">, evidence: { readonly dated: string; readonly cite: string }): CapabilityOverride {
+  return capabilityOverrideSchema.parse({ ...row, evidence });
 }
 
 function pathOf(leaf: { readonly keys: readonly string[]; readonly member?: string | undefined }): Path {
@@ -124,9 +120,8 @@ test("a generation leaf names its winner's source, role and cite, a derived leaf
   const curated = citedRow(
     { generation: { context: { window: CURATED_WINDOW }, output: { maxTokens: { min: 1, max: CURATED_CAP } } }, derive: ["input-limit"] },
     CURATED_CITE,
-    "curated",
   );
-  const measured = citedRow({ generation: { context: { window: MEASURED_WINDOW } } }, MEASURED_CITE, "measured");
+  const measured = citedRow({ generation: { context: { window: MEASURED_WINDOW } } }, MEASURED_CITE);
   const { record } = synthesizeCapability("generation", { curated: [curated], measured: [measured], catalogRead: true });
   const explanation = explainOf(record);
 
@@ -169,7 +164,7 @@ test("a generation leaf names its winner's source, role and cite, a derived leaf
 });
 
 test("an embedding leaf names the cited row that stated it, and a served dtype names its stage", () => {
-  const curated = citedRow({ kind: "embedding", embedding: { dims: CURATED_DIMS, input: ["text"], output: ["vector"] } }, EMBED_CITE, "curated");
+  const curated = citedRow({ kind: "embedding", embedding: { dims: CURATED_DIMS, input: ["text"], output: ["vector"] } }, EMBED_CITE);
   const { record } = synthesizeCapability("embedding", { curated: [curated], catalogRead: false });
   const folded = valuesOf(record);
   if (folded.kind !== "embedding") {
@@ -204,7 +199,7 @@ test("a rerank leaf raised to the pair minimum names the derivation above the li
 });
 
 test("every leaf marks won exactly the attempt the record's own winner is, and a derivation that wins is that winner", () => {
-  const curated = citedRow({ generation: { output: { maxTokens: { min: 1, max: CURATED_CAP } } } }, CURATED_CITE, "curated");
+  const curated = citedRow({ generation: { output: { maxTokens: { min: 1, max: CURATED_CAP } } } }, CURATED_CITE);
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: true }).record);
   const derived = derive(record, "input-limit", ["output", "maxTokens"], { value: { min: 1, max: 4096 }, outcome: "stated" });
   const expectOwnWinners = (folded: CapabilityRecord): void => {
@@ -234,7 +229,7 @@ test("every leaf marks won exactly the attempt the record's own winner is, and a
 });
 
 test("a stage that a later stage undid stays on the leaf, and the later stage wins", () => {
-  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE, "curated");
+  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE);
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
   const folded = valuesOf(record);
   const guessed = restate(record, "served-window", { capability: folded, guesses: { estimated: [WINDOW] } });
@@ -248,7 +243,7 @@ test("a stage that a later stage undid stays on the leaf, and the later stage wi
 });
 
 test("a stage that only turns the window into a guess wins the leaf at the same value", () => {
-  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE, "curated");
+  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE);
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
   const guessed = restate(record, "served-window", { capability: valuesOf(record), guesses: { estimated: [WINDOW] } });
   const window = leafAt(explainOf(guessed), ["context", "window"]);
@@ -264,7 +259,7 @@ test("a stage that only turns the window into a guess wins the leaf at the same 
 });
 
 test("a trained maximum is stated by the trained-window stage, and a fold without it states none", () => {
-  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE, "curated");
+  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE);
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
   const folded = valuesOf(record);
   if (folded.kind !== "generation") {

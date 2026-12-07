@@ -259,7 +259,7 @@ const DEEPSEEK_MESSAGES: StatedTurns = {
 
 /** Kimi K3.1 Pro on OpenRouter's chat route. OpenRouter's list states thinking can be turned off (`none` among its
  *  `supported_efforts`, `mandatory: false`), so the off turns send it off. Its upstream list states `required` refused by
- *  two of the model's 34 upstreams (`supports_tool_choice.required: false`), so a turn that is not pinned to one rides a
+ *  three of the model's 34 upstreams (`supports_tool_choice.required: false`), so a turn that is not pinned to one rides a
  *  forced choice as `auto` (docs/law/model-matrix-open-families.md, Tools; recorded in `cross-route-listings.json`). */
 const KIMI_OPENROUTER: StatedTurns = {
   ...OFF_AND_FORCE,

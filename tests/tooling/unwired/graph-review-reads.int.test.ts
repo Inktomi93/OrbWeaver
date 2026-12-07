@@ -119,6 +119,47 @@ test("a checked member read spread into a library's options pairs with the libra
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(plan.length + 1), bucket])).toEqual([["ImageConfig.seed", "member-write-only"]]);
 });
 
+test("a satisfies check whose value is discarded hands no member to the library, in the member-read and identifier forms; a check whose value reaches it still does", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const plan = "packages/inference/src/plan/media.ts";
+  const backend = "packages/inference/src/backends/google.ts";
+  const root = await plantedTree(
+    graphTree({
+      ...PROVIDER_LIBRARY,
+      [plan]: [
+        "export interface DiscardedViaMember { readonly aspectRatio: string; readonly seed?: number }",
+        "export interface DiscardedViaName { readonly aspectRatio: string; readonly seed?: number }",
+        "export interface Reached { readonly aspectRatio: string; readonly seed?: number }",
+        "export interface Plan { readonly discarded?: DiscardedViaMember; readonly reached?: Reached }",
+        "export const planOf = (): Plan => ({",
+        '  discarded: { aspectRatio: "1:1", seed: 1 },',
+        '  reached: { aspectRatio: "1:1", seed: 1 },',
+        "});",
+        'export const nameOf = (): DiscardedViaName => ({ aspectRatio: "1:1", seed: 1 });',
+      ].join("\n"),
+      [backend]: [
+        'import type { ImageOptions, Model } from "@ai-sdk/provider";',
+        'import type { DiscardedViaName, Plan } from "../plan/media.ts";',
+        "export const run = async (model: Model, plan: Plan, name: DiscardedViaName): Promise<void> => {",
+        '  void (plan.discarded satisfies ImageOptions["imageConfig"]);',
+        '  void (name satisfies ImageOptions["imageConfig"]);',
+        '  const reached = plan.reached === undefined ? undefined : { ...(plan.reached satisfies ImageOptions["imageConfig"]) };',
+        "  await model.doStream({ providerOptions: { google: { ...(reached === undefined ? {} : { imageConfig: reached }) } } });",
+        "};",
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(plan.length + 1), bucket])).toEqual([
+    ["DiscardedViaMember.aspectRatio", "member-write-only"],
+    ["DiscardedViaMember.seed", "member-write-only"],
+    ["DiscardedViaName.aspectRatio", "member-write-only"],
+    ["DiscardedViaName.seed", "member-write-only"],
+    ["Reached.seed", "member-sent-only"],
+  ]);
+});
+
 test("a type literal a satisfies clause maps per key only checks the value; a schema key nothing reads still validates", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {

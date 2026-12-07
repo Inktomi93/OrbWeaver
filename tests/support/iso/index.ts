@@ -23,6 +23,7 @@ export { nameShape } from "./name-shape.ts";
 export { PUBLIC_PEER_ADDRESS } from "./network.ts";
 export { appendedBy, forEachNonEmpty, nonEmpty, present } from "./non-empty.ts";
 export { makePromptConfig } from "./preset-config.ts";
+export type { ProviderDefFlatInput } from "./provider-rows.ts";
 export { builtinAgentSdkRow, makePluginProviderRow, makeProviderRow, makeProviderRowInput, pluginProviderId } from "./provider-rows.ts";
 export { makeRpgActorIdentity, makeRpgActorVolatile } from "./rpg-state.ts";
 export { DARK_CUSTOM_THEME, HEARTH_ACCENT, LIGHT_TONE_THEME, MID_GREY, SEED_CASES, SEED_SCOPES } from "./seed-scopes.ts";

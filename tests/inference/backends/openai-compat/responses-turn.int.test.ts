@@ -249,18 +249,36 @@ test("Claude on OpenRouter's Responses route marks its cached system prefix with
   expect(JSON.stringify(sent.body)).not.toContain('"cache_control"');
 });
 
-// This protocol sends the joined system prompt as one `input` row (the chat body splits the halves for a marking route),
-// so a per-turn half leaves no row that holds the static text alone for the marker to land on.
-test("Claude on OpenRouter's Responses route with a per-turn system half logs that its system block was not marked, and a turn without one marks it", async () => {
+// A marking route splits the system prompt on this protocol as on chat: the static half is an `input` row of its own and
+// carries the marker, the per-turn half follows as a row without one, so the cached prefix stays the static half.
+test("Claude on OpenRouter's Responses route with a per-turn system half marks the static half alone and logs no unmarked system block", async () => {
   const dynamic = await send(OPENROUTER_CLAUDE, { dynamicSystem: "It is dusk." });
-  const joined = rolesArray.parse(dynamic.body["input"]);
-  expect(joined.filter((item) => item.role === "system")).toHaveLength(1);
-  expect(JSON.stringify(joined[0])).not.toContain('"prompt_cache_breakpoint"');
-  expect(lastReceipt(dynamic.receipts, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT)).toMatchObject({ applied: false, provider: true, wire: "openai-compat" });
+  const rows = rolesArray.parse(dynamic.body["input"]);
+  const [first, second] = rows.filter((item) => item.role === "system");
+  expect(rows.filter((item) => item.role === "system")).toHaveLength(2);
+  expect(JSON.stringify(first)).toContain(SYSTEM_TEXT);
+  expect(JSON.stringify(first)).toContain('"prompt_cache_breakpoint"');
+  expect(JSON.stringify(second)).toContain("It is dusk.");
+  expect(JSON.stringify(second)).not.toContain('"prompt_cache_breakpoint"');
+  expect(JSON.stringify(second)).not.toContain(SYSTEM_TEXT);
+  expect(nonEmpty(dynamic.receipts).some((line) => line.includes(PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT))).toBe(false);
 
+  // The control: a turn with no per-turn half sends one marked system row, so the split is what a per-turn half adds.
   const plain = await send(OPENROUTER_CLAUDE);
-  expect(JSON.stringify(rolesArray.parse(plain.body["input"])[0])).toContain('"prompt_cache_breakpoint"');
-  expect(nonEmpty(plain.receipts).some((line) => line.includes(PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT))).toBe(false);
+  const single = rolesArray.parse(plain.body["input"]).filter((item) => item.role === "system");
+  expect(single).toHaveLength(1);
+  expect(JSON.stringify(single[0])).toContain('"prompt_cache_breakpoint"');
+});
+
+// A route in automatic prefix-cache mode places no marker, and the vendor matches the prefix on the first bytes of the
+// system row, so the joined row keeps the static half first and nothing is split or warned about.
+test("a Responses route that places no cache marker sends the system halves as one row and logs no unmarked system block", async () => {
+  const sent = await send({}, { dynamicSystem: "It is dusk." });
+  const system = rolesArray.parse(sent.body["input"]).filter((item) => item.role === "system");
+  expect(system).toHaveLength(1);
+  expect(JSON.stringify(system[0])).toContain(`${SYSTEM_TEXT}\\n\\nIt is dusk.`);
+  expect(JSON.stringify(sent.body)).not.toContain("prompt_cache_breakpoint");
+  expect(nonEmpty(sent.receipts).some((line) => line.includes(PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT))).toBe(false);
 });
 
 test("Claude's raw reasoning frames on OpenRouter's Responses route fold onto reasoning deltas, beside its upstream echo frame", async () => {

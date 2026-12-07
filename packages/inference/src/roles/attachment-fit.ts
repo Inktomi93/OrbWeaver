@@ -10,6 +10,7 @@ import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
 import type { ChatApi } from "@orb/contracts/inference";
 import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
 import { mediaKindOf, mediaKindOfType } from "#contract";
+import { AUDIO_FORMATS } from "#src/contract/chat.ts";
 import { transportFactsOf } from "../backends/openai-compat/model.ts";
 
 // What each converter does with each attachment media type a history file part can carry. The converter is the SDK
@@ -29,7 +30,7 @@ export type AttachmentVerdict = (typeof ATTACHMENT_VERDICTS)[number];
 const MEDIA_CONVERTERS = ["openai-compatible", "openai-chat", "openai-responses", "ollama-native", "anthropic", "google", "agent-runtime"] as const;
 type MediaConverter = (typeof MEDIA_CONVERTERS)[number];
 
-const AUDIO_TYPES: ReadonlySet<string> = new Set(["audio/wav", "audio/mp3", "audio/mpeg"]);
+const isCarriedAudio = (type: string): boolean => Object.hasOwn(AUDIO_FORMATS, type);
 const PLAIN_TEXT = "text/plain";
 const PDF = "application/pdf";
 const TEXT_TOP_LEVEL = "text/";
@@ -39,11 +40,11 @@ const TEXT_TOP_LEVEL = "text/";
 const CONVERTER_TAKES = {
   // `@ai-sdk/openai-compatible@3.0.100` dist `convertToOpenAICompatibleContentPart`: an image or a video by URL or data,
   // a WAV or MP3 recording (`getAudioFormat`), a PDF, and any text type as a text part; every other type throws.
-  "openai-compatible": (type, kind) => ((kind === "audio" ? AUDIO_TYPES.has(type) : true) ? "carried" : "withheld"),
+  "openai-compatible": (type, kind) => ((kind === "audio" ? isCarriedAudio(type) : true) ? "carried" : "withheld"),
   // `@ai-sdk/openai@4.0.130` dist `convertToOpenAIChatMessages`, the user file arm: an image, a WAV or MP3 recording and
   // a PDF; a video, any other recording and any text type throw `UnsupportedFunctionalityError`.
   "openai-chat": (type, kind) => {
-    if (kind === "image" || type === PDF || AUDIO_TYPES.has(type)) {
+    if (kind === "image" || type === PDF || isCarriedAudio(type)) {
       return "carried";
     }
     return kind === "file" ? "as-text" : "withheld";

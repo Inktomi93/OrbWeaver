@@ -25,7 +25,7 @@ export function createLocalLightUserSeed(deps: LocalLightSeedPolicyDeps): (userI
   };
 }
 
-export async function seedLocalLightAccounts(deps: LocalLightBootPolicyDeps): Promise<number> {
+export async function seedLocalLightAccounts(deps: LocalLightBootPolicyDeps): Promise<void> {
   const owners = await deps.listAccounts();
   let inserted = 0;
   for (const owner of owners) {
@@ -34,5 +34,4 @@ export async function seedLocalLightAccounts(deps: LocalLightBootPolicyDeps): Pr
   if (inserted > 0) {
     getLog(deps.logger).info({ inserted, owners: owners.length }, "boot/seed-local-light: seeded local-light connections");
   }
-  return inserted;
 }
