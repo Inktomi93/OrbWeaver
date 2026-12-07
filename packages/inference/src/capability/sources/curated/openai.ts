@@ -70,6 +70,9 @@ const O_SERIES_IDS = "^(openai/)?o(1|3|3-mini|4-mini)$";
 const GPT41_IDS = "^(openai/)?gpt-4\\.1(-mini|-nano)?$";
 const GPT4O_IDS = "^(openai/)?gpt-4o(-mini)?$";
 const CHAT_LATEST_IDS = "^(openai/)?chat-latest$";
+/** The chat families whose model page lists text and image input. */
+const VISION_CHAT_IDS =
+  "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-(sol|terra)|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini";
 
 /** A request whose prompt is strictly longer than this pays the long-context rates for the whole request. */
 const LONG_CONTEXT_ABOVE_TOKENS = 272_000;
@@ -834,10 +837,7 @@ export const openaiRows = [
   // The chat families' input, from each model page's "Input modalities" line. o3-mini is the one swept id that takes
   // text only, so it states that rather than standing on the kind floor's guess.
   {
-    match: {
-      model:
-        "^(openai/)?(gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-(sol|terra)|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini)$",
-    },
+    match: { model: `^(openai/)?(${VISION_CHAT_IDS})$` },
     generation: {
       input: ["text", "image"],
     },
@@ -845,6 +845,19 @@ export const openaiRows = [
       tier: "curated",
       dated: "2026-12-05",
       cite: "developers.openai.com/api/docs/models/{gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,gpt-4o,gpt-4o-mini,gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.4,gpt-5.4-mini,gpt-5.4-nano,gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.1-terra,gpt-6.2-astra,gpt-6.2-sol,o1,o3,o4-mini} (read 2026-12-05; gpt-6.1-terra 2026-12-06): 'Input modalities: text, image'",
+    },
+  },
+  // The direct API takes a PDF as a file part on both routes. OpenRouter is not stated: its PDF input runs through its
+  // own parser, which no row here has measured.
+  {
+    match: { model: `^(${VISION_CHAT_IDS})$`, provider: "openai" },
+    generation: {
+      input: ["text", "image", "file"],
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "developers.openai.com/api/docs/guides/file-inputs (read 2026-12-07): 'Chat Completions accepts only PDF files as `file` content parts', Responses takes them as `input_file` and sends a PDF's page images to models that accept image inputs; docs/law/model-matrix-openai-2.md probe chat-pdf-file-gpt-6-luna (200, read the PDF text)",
     },
   },
   {

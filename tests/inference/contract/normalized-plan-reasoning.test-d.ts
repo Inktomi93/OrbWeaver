@@ -6,8 +6,9 @@ test("resolved reasoning excludes fields dropped by the funnel but permits unkno
   expectTypeOf<{ mode: "adaptive"; enabled: false; effort: "high" }>().not.toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "adaptive"; enabled: false; display: "summarized" }>().not.toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "adaptive"; enabled: true; budgetTokens: number }>().not.toExtend<ResolvedReasoning>();
-  expectTypeOf<{ mode: "budget"; enabled: true; effort: "high" }>().not.toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "budget"; enabled: true }>().toExtend<ResolvedReasoning>();
+  // A budget model that takes an effort beside the budget (`reasoning.budgetEffortLevels`) carries both.
+  expectTypeOf<{ mode: "budget"; enabled: true; budgetTokens: number; effort: "high" }>().toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "adaptive"; enabled: true }>().toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "none"; enabled: false }>().toExtend<ResolvedReasoning>();
   expectTypeOf<{ mode: "budget"; enabled: false; offChosen: true; offMode: "disabled" }>().toExtend<ResolvedReasoning>();

@@ -359,7 +359,7 @@ async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image"
       ? env.contentSignatures?.get(row.messageId)?.images.find((image) => image.assetId === assetId)?.thoughtSignature
       : undefined;
   // Only a reply's own generated picture carries a signature, so every other kind finds none.
-  return mediaPart({ kind: resolved.media, url }, signature);
+  return mediaPart({ kind: resolved.media, url, mediaType: resolved.mime }, signature);
 }
 
 /** The WIRE plane (§3.5): one handler per `wire` class of {@link CONTENT_CLASS_POLICY}, the table that picks

@@ -80,7 +80,7 @@ Window, max input, max output. The GPT-5 class states input as window less outpu
 
 | Group | Input (tag) | Output | Ours | State |
 | - | - | - | - | - |
-| G1-G16 | text, image (DOCS); PDF file parts on both routes (DOCS `/guides/file-inputs`, PROBE `chat-pdf-file-gpt-6-luna`) | text | text, image | MATCH for text and image. `file` closed: no test proves the openai-compat wire carries a PDF part, so stating it would offer an attachment the wire may drop. It needs its own item. |
+| G1-G16 | text, image (DOCS); PDF file parts on both routes (DOCS `/guides/file-inputs`, PROBE `chat-pdf-file-gpt-6-luna`) | text | text, image; `file` on the direct row only (`openai.ts`, the direct PDF row) | MATCH. `tests/inference/backends/openai-compat/openai-pdf-input.int.test.ts` reads the PDF part in the Chat and Responses bodies. OpenRouter states no `file`: its PDF input runs through its own parser, unmeasured. |
 | G15 | text, image (DOCS) | text | the `CHAT_LATEST_IDS` row | MATCH |
 | G18 | text, audio (DOCS) | text, audio | no row | MATCH: closed, out of chat scope until an audio turn exists |
 | G19 | text, 8,192 tokens (DOCS) | vector | `packages/inference/src/capability/sources/curated/embedders.ts` for `-3-*` and `ada-002` (width 1536, `mrl: false`) | MATCH |

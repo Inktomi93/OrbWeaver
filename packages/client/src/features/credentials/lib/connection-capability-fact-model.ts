@@ -167,6 +167,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     // The preset owns every sampling, reasoning-detail and turn fact: its own panels read and explain them.
     effortLevels: NONE,
     budgetRange: NONE,
+    budgetEffortLevels: NONE,
     displayModes: NONE,
     mandatory: NONE,
     offMode: NONE,

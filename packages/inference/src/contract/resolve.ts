@@ -40,7 +40,8 @@ export type ResolvedReasoning =
       readonly enabled: true;
       readonly offChosen?: never;
       readonly offMode?: never;
-      readonly effort?: never;
+      /** The caller's effort, beside the budget, on a model that takes one there (`reasoning.budgetEffortLevels`). */
+      readonly effort?: EffortLevel | undefined;
       readonly budgetTokens?: number | undefined;
       readonly display?: ReasoningDisplayMode | undefined;
     }

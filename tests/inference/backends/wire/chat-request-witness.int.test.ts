@@ -552,7 +552,7 @@ async function observeAttachment(
         capability: options.capability ?? TAKES_EVERY_KIND,
       });
       verdict = attachmentVerdictOf(connection, attachment.type);
-      const part = mediaPart({ kind: attachment.kind, url: attachment.url });
+      const part = mediaPart({ kind: attachment.kind, url: attachment.url, mediaType: attachment.type });
       const history: readonly ChatHistoryMessage[] =
         options.role === "assistant"
           ? [
