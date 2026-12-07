@@ -11,12 +11,14 @@ import { runTask } from "../backends/dispatch.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
+import type { ProviderErrorKind } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
 import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
+import type { DocumentUploads } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
 /** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
@@ -77,6 +79,13 @@ function refusalOf(failure: ProviderError): ProviderError {
   });
 }
 
+// The answers a request naming a file id the server does not know comes back with: a refused body or a missing resource.
+const REFUSED_REQUEST_KINDS: ReadonlySet<ProviderErrorKind> = new Set<ProviderErrorKind>(["invalid", "model_unavailable"]);
+
+function isRefusedRequest(err: unknown): boolean {
+  return err instanceof ProviderError && REFUSED_REQUEST_KINDS.has(err.kind);
+}
+
 export function createProviderExecutor(args: {
   readonly registry: BackendRegistry;
   readonly span: SpanFn;
@@ -85,6 +94,7 @@ export function createProviderExecutor(args: {
   readonly resolveCredential: InferenceDeps["resolveCredential"];
   readonly log: InferenceDeps["log"];
   readonly onAuthFailed?: InferenceDeps["onAuthFailed"];
+  readonly documents: DocumentUploads;
 }): ProviderExecutor {
   const { registry, span, beginEmbeddingAccounting } = args;
   const begin = (connection: Resolved, task: EmbeddingCallTask): EmbeddingAccounting =>
@@ -166,9 +176,22 @@ export function createProviderExecutor(args: {
         throw refusal;
       }
       req.onRouteChosen?.(req.connection);
-      return await execute(req.connection, req.connection.task, req.signal, (connection) =>
-        runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: { ...req, connection } }),
-      );
+      // A document the server reads only by upload goes up here, on the resolved key, so a failed upload judges that
+      // key as the turn's own call would.
+      return await execute(req.connection, req.connection.task, req.signal, async (connection) => {
+        const sent = await args.documents.attach({ ...req, connection });
+        try {
+          return await runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: sent.request });
+        } catch (err) {
+          // A refused request that reused a stored id the server no longer knows is sent once more with fresh uploads.
+          // The second send has no recovery of its own, so a server that keeps refusing fails the turn.
+          if (sent.reused.length === 0 || !isRefusedRequest(err) || !(await args.documents.forgetUnknown(sent.request, sent.reused))) {
+            throw err;
+          }
+          const resent = await args.documents.attach({ ...req, connection });
+          return await runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: resent.request });
+        }
+      });
     },
     embed: (req): Promise<EmbedResult> =>
       execute(req.connection, "embed", req.signal, (connection) => {

@@ -7,16 +7,13 @@
 // attachment quality sets.
 
 import { MP3_MIME, PDF_MIME, WAV_MIME } from "@orb/contracts/assets";
+import { pdfPageCount } from "@orb/kit/pdf-pages";
 import { estimateTokens } from "@orb/kit/tokens";
 
 // Anthropic: each page costs its text, "typically 1,500-3,000 tokens", plus its image, "at most 1,568 visual tokens"
 // (https://platform.claude.com/docs/en/build-with-claude/pdf-support). The upper end of both.
 const PDF_PAGE_TEXT_TOKENS = 3000;
 const PDF_PAGE_IMAGE_TOKENS = 1568;
-// A PDF whose page objects sit in compressed object streams shows no countable page; its size stands in, at a page per
-// this many bytes, which a text page rarely exceeds.
-const PDF_BYTES_PER_PAGE = 50_000;
-const PDF_PAGE_RE = /\/Type\s*\/Page(?![A-Za-z])/g;
 // Gemini: "32 tokens per second of audio" (https://ai.google.dev/gemini-api/docs/audio).
 const AUDIO_TOKENS_PER_SECOND = 32;
 // WAV: the fmt chunk's byte rate sits at byte 28 of the canonical 44-byte header.
@@ -37,11 +34,6 @@ function wavSeconds(bytes: Uint8Array): number {
   return byteRate === 0 ? 0 : (bytes.byteLength - WAV_HEADER_BYTES) / byteRate;
 }
 
-function pdfPages(bytes: Uint8Array): number {
-  const pages = Buffer.from(bytes).toString("latin1").match(PDF_PAGE_RE)?.length ?? 0;
-  return pages > 0 ? pages : Math.ceil(bytes.byteLength / PDF_BYTES_PER_PAGE);
-}
-
 /** The tokens one attachment of this base media type costs, from its bytes; zero for a picture or a video. */
 export function attachmentTokens(mediaType: string, bytes: Uint8Array): number {
   if (mediaType.startsWith(TEXT_TOP_LEVEL)) {
@@ -49,7 +41,7 @@ export function attachmentTokens(mediaType: string, bytes: Uint8Array): number {
   }
   switch (mediaType) {
     case PDF_MIME:
-      return pdfPages(bytes) * (PDF_PAGE_TEXT_TOKENS + PDF_PAGE_IMAGE_TOKENS);
+      return pdfPageCount(bytes) * (PDF_PAGE_TEXT_TOKENS + PDF_PAGE_IMAGE_TOKENS);
     case WAV_MIME:
       return Math.ceil(wavSeconds(bytes) * AUDIO_TOKENS_PER_SECOND);
     case MP3_MIME:

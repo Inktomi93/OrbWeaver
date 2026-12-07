@@ -231,6 +231,8 @@ export const TABLE_SCOPING = {
   // parent — scope inherits one owning foreign key.
   // an actor → connection pick (inference program §5.3): the owner DERIVES one FK away through the arm's actor (`users` / `automation_rules.ownerId` / `plugins.ownerId`), so the row carries no stamp of its own (D23 no doubling).
   connectionBindings: { sqlName: "connection_bindings", scope: "parent" },
+  // a parsed document's id under the key that uploaded it: scope derives credentialId → user_credentials.ownerId; only the inference runtime reads it, for the credential the turn already resolved.
+  documentUploads: { sqlName: "document_uploads", scope: "parent" },
   // B10's rules rider — a cast's captured automation RULE PRESETS. NOT `junction` even though it links two concepts: a rule preset is a CODE-catalogue id (`RULE_PRESET_IDS`), not a row, so there is no second independently-scoped parent to reach (the message_reactions reasoning) — scope derives through the ONE owning FK, presetId → roster_presets.ownerId (D23). rule_preset_id/position/knobs are captured DATA riding the link, never a read key.
   rosterPresetRules: { sqlName: "roster_preset_rules", scope: "parent" },
   // D60 — a buddy's grant set: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.

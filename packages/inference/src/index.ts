@@ -16,6 +16,7 @@ import { buildBackends } from "./roles/backends.ts";
 import { createCatalogMirrors } from "./roles/catalog-mirrors.ts";
 import { createCatalogWarms } from "./roles/catalog-warms.ts";
 import { createProviderDiagnostics } from "./roles/diagnostics.ts";
+import { createDocumentUploads } from "./roles/document-upload.ts";
 import { createProviderExecutor } from "./roles/executor.ts";
 import { createRoleClientsFor } from "./roles/role-clients.ts";
 import {
@@ -53,6 +54,7 @@ export type {
   ChatTurnTools,
   ChosenRoute,
   ClaudeRuntimeScope,
+  DocumentUploadStore,
   EmbeddingExecution,
   ForcedToolRoundInput,
   GeneratedImage,
@@ -168,6 +170,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     resolveCredential: deps.resolveCredential,
     log: deps.log,
     onAuthFailed: deps.onAuthFailed,
+    documents: createDocumentUploads({
+      store: deps.documentUploads,
+      fetch: deps.sdkFetch,
+      scheduleTimeout: deps.scheduleTimeout,
+      superviseDetached: deps.superviseDetached,
+    }),
   });
   const diagnostics = createProviderDiagnostics(built.registry);
   const probe = built.openAiCompat.reachability.probe;

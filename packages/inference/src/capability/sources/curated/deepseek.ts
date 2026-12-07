@@ -111,19 +111,20 @@ export const deepseekRows = [
       cite: "api-docs.deepseek.com /api/list-models + /guides/thinking_mode and live probes 2026-11-16: effort levels low|high|max default high (/models effort); reasoning_effort none = no reasoning_content",
     },
   },
-  // MODEL: vision is the Flash model only: the live list names `image` on the flash rows and text on v4-pro, and a pro
-  // call with an image part is accepted with the content dropped.
+  // MODEL: vision and documents are the Flash model only: the live list names `image` on the flash rows and text on
+  // v4-pro, and a pro call with an image part is accepted with the content dropped. A document rides as the id of a
+  // parsed upload (the provider row's `documentUpload`), which the parsing guide names for `deepseek-flash` alone.
   {
     match: {
       provider: "deepseek",
       ids: FLASH_IDS,
     },
     generation: {
-      input: ["text", "image"],
+      input: ["text", "image", "file"],
     },
     evidence: {
-      dated: "2026-11-17",
-      cite: "live GET /v1/models input_modalities [text, image] on the flash rows; measured 2026-11-17: solid 600×600 PNGs answered 'Black' and 'white' correctly (thinking off) — real reading, both controls; a corrupt-PNG data URL 400s 'unsupported image', so flash validates image content it is sent",
+      dated: "2026-12-07",
+      cite: "live GET /v1/models input_modalities [text, image] on the flash rows; measured 2026-11-17: solid 600×600 PNGs answered 'Black' and 'white' correctly (thinking off) — real reading, both controls; a corrupt-PNG data URL 400s 'unsupported image', so flash validates image content it is sent. Documents: https://api-docs.deepseek.com/guides/document_parsing/ references an uploaded file_id with deepseek-flash on chat, Responses and Messages; file content or a file URL in the request is not supported",
     },
   },
   {

@@ -330,7 +330,14 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The documented base (api-docs.deepseek.com, no `/v1`). The OpenAI-shaped routes dial `/v1/...` under it by the
     // transports' version convention; those forms answer (live 2026-12-05) though the docs print the bare paths.
     baseUrl: "https://api.deepseek.com",
-    features: { diagnostics: "openai", modelInfoApi: "deepseek" },
+    // A document reaches the model only as the `file_id` of a parsed upload, on every route (guides/document_parsing).
+    // Parsing bills per page at upload, $0.225 per 1,000 pages (quick_start/pricing); text-only recognition, because
+    // the figures `rich_layout_recognition` adds bill as image input on every later turn.
+    features: {
+      diagnostics: "openai",
+      modelInfoApi: "deepseek",
+      documentUpload: { path: "/files", purpose: "text_recognition", usdPerPage: 0.000_225 },
+    },
     // Four endpoints on one server, each with its own facts (docs/law/deepseek-api-surface.md). The two chat routes
     // differ by path alone: only `/beta` serves the `prefix` continue and strict tools, so a continue turn the plain
     // route refuses composes on the `/beta` route by these rows, never by code. Per-model facts live in

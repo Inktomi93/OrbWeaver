@@ -49,6 +49,8 @@ export interface FetchJsonArgs {
   readonly method?: "GET" | "POST" | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly body?: unknown;
+  /** A multipart body in place of a JSON one; its fields go in insertion order. */
+  readonly form?: FormData | undefined;
   readonly signal: AbortSignal;
   /** The literals to scrub from any error text (the bearer, secret-valued headers, key-in-body values). */
   readonly secrets: ProviderScrubSet;

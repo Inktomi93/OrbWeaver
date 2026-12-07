@@ -297,10 +297,11 @@ const LEDGER_FOLD: Readonly<Record<SpendLedgerKind, (row: LedgerRow) => SpendDel
   "image-extraction": ledgerCallDelta,
   "image-caption": ledgerCallDelta,
   buddy: ledgerCallDelta,
+  "document-parse": ledgerCallDelta,
   "retired-canon": (row) => retiredCanonSpendDelta({ ...row, now: row.createdAt }),
 };
 
-/** The owner's ledger spend: compaction passes, image prompt extractions and captions, and retired canon. */
+/** The owner's ledger spend: compaction passes, image prompt extractions and captions, buddy steps, document parses and retired canon. */
 async function scanLedgerSpend(db: Db, ownerId: UserId, a: Accums): Promise<void> {
   const rows = await db.select(ledgerRowColumns).from(spendLedger).where(eq(spendLedger.ownerId, ownerId));
   for (const row of rows) {

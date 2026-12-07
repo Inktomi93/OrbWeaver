@@ -410,6 +410,19 @@ export const declaredPathSchema: z.ZodType<DeclaredPath, string> = z
   .regex(DECLARED_PATH_RE, "a declared path is a plain path such as /v1/me, with no host")
   .pipe(brandedId("DeclaredPath"));
 
+/** How a parsing file upload reads a document ({@link documentUploadSchema}): text only, or text with its figures. */
+export const DOCUMENT_PARSE_PURPOSES = ["text_recognition", "rich_layout_recognition"] as const;
+
+/** A server's document upload: the multipart `POST` a document is parsed by, the purpose it is sent with, and the price
+ *  the server charges per parsed page at upload. The reply is a file object whose `id` a chat part references. */
+export const documentUploadSchema = z.strictObject({
+  /** A plain path from the base URL's ORIGIN; the upload carries the key, so the same origin rule as `keyCheckPath`. */
+  path: declaredPathSchema,
+  purpose: z.enum(DOCUMENT_PARSE_PURPOSES),
+  usdPerPage: z.number().nonnegative(),
+});
+export type DocumentUpload = z.infer<typeof documentUploadSchema>;
+
 /** The SERVER-level block: what describes the server itself, one copy on the row because every route of one
  *  server shares it. These leaves also set the catalog mirror key, so they cannot differ per route. */
 export const serverFeaturesSchema = z
@@ -477,6 +490,8 @@ export const serverFeaturesSchema = z
     upstreamEcho: z.enum(UPSTREAM_ECHOES).optional(),
     /** The route an image embeds through ({@link IMAGE_EMBED_APIS}); absent ⇒ the server embeds no image. */
     imageEmbedApi: z.enum(IMAGE_EMBED_APIS).optional(),
+    /** The server reads a document only by the id its file upload returns; absent ⇒ a document rides inline. */
+    documentUpload: documentUploadSchema.optional(),
   })
   .strip();
 export type ServerFeatures = z.infer<typeof serverFeaturesSchema>;

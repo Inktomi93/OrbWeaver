@@ -143,6 +143,8 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
       method,
       headers: { ...(args.body !== undefined ? { [CONTENT_TYPE]: JSON_CONTENT_TYPE } : {}), ...(args.headers ?? {}) },
       ...(args.body !== undefined ? { body: JSON.stringify(args.body) } : {}),
+      // `fetch` writes the multipart boundary into the content type itself.
+      ...(args.form !== undefined ? { body: args.form } : {}),
       redirect: "manual",
       signal: args.signal,
     })

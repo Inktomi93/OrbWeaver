@@ -10,6 +10,7 @@
 //      spelling, ours on the others are removed, since the server keeps the largest and would outvote theirs.
 //   3. the assistant-media re-attachment (a picture, motion, a recording, a PDF or a text file, each in its own part
 //      kind): both converters drop an assistant `file` part.
+//   3b. a document upload's file id flat on a chat `file` part, where the row states `documentUpload`.
 //   4. the per-participant `name` (neither converter forwards it).
 //   5. the prefill pair (`continue_final_message` + `add_generation_prompt: false`) when the planned turn stamps
 //      `continue-final-message` (`plan/turns.ts` decides; the vLLM thinking interlock is a conflict row in
@@ -370,7 +371,7 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
     body = reattachRows(body, args.plan, args.warnings);
   }
   if (!rowsOwned) {
-    body = applyImageDetail(body, args.imageDetail);
+    body = applyFlatFileIds(applyImageDetail(body, args.imageDetail), args);
   }
   body = applyTemplateSwitches(applyPrefixFlag(applyPrefill(body, args), args), args);
   if (args.replyImages && !owned.has(MODALITIES_KEY)) {
@@ -378,6 +379,37 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
   }
   body = applyOutputCapSpelling(body, args, owned);
   return rowsOwned ? body : applySameRoleFold(translateCacheMarkers(applyCacheMarkerSpelling(applyPlannedCacheMarkers(body, args), args), args), args);
+}
+
+const FILE_PART_TYPE = "file";
+const FILE_ID_KEY = "file_id";
+
+// Rule 3b: a server that reads a document by its upload's id (`features.documentUpload`) takes the id flat on a chat
+// `file` part, where the converter nests it under `file` as OpenAI does.
+function applyFlatFileIds(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
+  const messages = body[CHAT_BODY_KEY.messages];
+  if (args.features.documentUpload === undefined || !Array.isArray(messages)) {
+    return body;
+  }
+  return {
+    ...body,
+    messages: messages.map((message: unknown) => {
+      if (!(isPlainObject(message) && Array.isArray(message["content"]))) {
+        return message;
+      }
+      return {
+        ...message,
+        content: message["content"].map((part: unknown) => {
+          if (!(isPlainObject(part) && part["type"] === FILE_PART_TYPE && isPlainObject(part[FILE_PART_TYPE]))) {
+            return part;
+          }
+          const { [FILE_PART_TYPE]: nested, ...rest } = part;
+          const fileId = nested[FILE_ID_KEY];
+          return typeof fileId === "string" ? { ...rest, [FILE_ID_KEY]: fileId } : part;
+        }),
+      };
+    }),
+  };
 }
 
 function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | undefined): Record<string, unknown> {

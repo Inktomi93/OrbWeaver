@@ -48,6 +48,7 @@
     "./output-compression": "./src/output-compression/index.ts",
     "./objects": "./src/objects/index.ts",
     "./path-containment": "./src/path-containment/index.ts",
+    "./pdf-pages": "./src/pdf-pages/index.ts",
     "./persona": "./src/persona/index.ts",
     "./png-card-chunk": "./src/png-card-chunk/index.ts",
     "./pubsub": "./src/pubsub/index.ts",

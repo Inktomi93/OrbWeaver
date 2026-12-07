@@ -12,6 +12,7 @@ import type { EndpointFeatures, ProviderItemReplay, ReasoningItemReplay, Sampler
 import {
   BANNED_STRINGS_SPELLINGS,
   CATALOG_READERS,
+  DOCUMENT_PARSE_PURPOSES,
   EFFORT_SPELLINGS,
   endpointFeaturesSchema,
   IMAGE_ARMS,
@@ -123,6 +124,7 @@ export const BANNED_PHRASES_FORM_NEEDS = `The form the server itself reads. With
 const FEATURE_FIELDS = endpointFeaturesSchema.shape;
 const CONCURRENCY_FIELDS = FEATURE_FIELDS.concurrency.unwrap().shape;
 const EMBED_BATCH_FIELDS = FEATURE_FIELDS.embedBatch.unwrap().shape;
+const DOCUMENT_UPLOAD_FIELDS = FEATURE_FIELDS.documentUpload.unwrap().shape;
 const RATES = tokenPricingSchema.shape;
 const TIER_RATES = RATES.tiers.unwrap().element.shape;
 
@@ -341,6 +343,25 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   ],
   imageEmbedApi: [
     { keys: ["imageEmbedApi"], name: "image embedding route", edit: { kind: "enum", options: IMAGE_EMBED_APIS }, unset: "not set: no image embedding" },
+  ],
+  // A fact of the provider row: how the vendor reads a document, and what its parse costs, is the service's own.
+  documentUpload: [
+    { keys: ["documentUpload", "path"], name: "document upload path", edit: { kind: "text" }, unset: "not set: documents ride inline", rowOnly: true },
+    {
+      keys: ["documentUpload", "purpose"],
+      name: "document parse",
+      edit: { kind: "enum", options: DOCUMENT_PARSE_PURPOSES },
+      unset: "not set: documents ride inline",
+      rowOnly: true,
+    },
+    {
+      keys: ["documentUpload", "usdPerPage"],
+      name: "document parse price",
+      edit: numberEdit(DOCUMENT_UPLOAD_FIELDS.usdPerPage),
+      format: (value): string => `$${String(value)} per page`,
+      unset: "not set: documents ride inline",
+      rowOnly: true,
+    },
   ],
   forcedToolNeedsReasoningOff: [
     { keys: ["forcedToolNeedsReasoningOff"], name: "forced tool choice needs reasoning off", edit: { kind: "boolean" }, unset: NOT_SET },

@@ -270,6 +270,29 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
   key. Docs \[/quick_start/rate_limit]
 - `logprobs` and `top_logprobs` (0 to 20) ride chat, FIM and `/responses`. Docs \[/api/create-chat-completion, /api/create-completion, /api/create-response]
 
+## Document parsing
+
+A document reaches the model only as the `file_id` of a parsed upload. File content or a file URL in a chat request is not supported. Docs \[/guides/document_parsing, /guides/files_api, /api/create-file]
+
+- Upload: `POST /files`, `multipart/form-data`, with `purpose` sent before `file`; a `purpose` after `file` answers `400`. The Anthropic-compatible `POST /anthropic/v1/files` takes the same upload under `anthropic-beta: files-api-2025-04-14`.
+- Purposes: `text_recognition` gives the model the text only; `rich_layout_recognition` also gives it the figures, cropped at their places, which bill as image input and count toward the images-per-request limit; `user_data` takes plain text, spreadsheets and ebooks unparsed and unbilled (32 MiB per file, 8 MiB of text). A PDF, Word or PowerPoint file sent as `user_data` answers `400`.
+- Reply: the file object `{ id, object: "file", bytes, created_at, filename, purpose }`, with `expires_at` only when the upload set `expires_after`. The id has the form `file-api-…`. No field states the page count.
+- The reply arrives only after the parse, and nothing is sent while it runs. The upload must finish in 120 s (`408`), and the parse in 120 s more (`504`). A client that disconnects still gets the file stored and billed.
+- Other answers: `413` past 100 MiB, `429` past 15 document uploads in progress per account, `500` for an incomplete parse, `503` when busy. A document holds at most 1,000 pages.
+- Files belong to the account: every key of the account reads them. Neither the original nor the parse result can be downloaded. A file without `expires_after` is kept permanently.
+- Billing: once per parsed page at upload, only on success, at the File Parsing price of $0.225 per 1,000 pages. A chat request that names the file bills its input tokens and never bills the parse again. Docs \[/guides/document_parsing, /quick_start/pricing]
+- Referencing parts, `deepseek-flash` only: Chat `{"type":"file","file_id":"…"}`, flat rather than nested under `file`; Responses `{"type":"input_file","file_id":"…"}`; Messages `{"type":"document","source":{"type":"file","file_id":"…"}}` under `anthropic-beta: files-api-2025-04-14`. Messages also takes a `document` block with a `text` source inline.
+- A request names at most `20` documents and 8 MiB of their text; a repeat of one `file_id` counts again. Past either limit, or past the context window, the request answers `400`; a document is never truncated.
+- A parsed document cannot ride as an image: a `file_id` from either parsing purpose in an image block answers `400`.
+- Lookup: `GET /files/{file_id}` answers the file object. The docs state no answer for an unknown id, and none for a chat request naming one. Docs \[/api/retrieve-file]
+
+How orbweaver uses it (`packages/inference/src/roles/document-upload.ts`):
+
+- A PDF uploads once per key, document and purpose; the id and the estimated charge land together in `document_uploads` and the spend ledger.
+- A stopped turn ends at once, but its upload runs on to its own deadline and is recorded, because the vendor bills it anyway.
+- Replacing a key's secret drops its stored ids, because the new secret may belong to another account.
+- A refused request that reused a stored id looks the id up. A `404` forgets the id, and the turn is sent once more with a fresh upload. The `404` follows the OpenAI Files convention, since the docs state none.
+
 ## Pricing
 
 Per 1M tokens, in USD. Off-peak is half the peak price. Docs \[/quick_start/pricing]
@@ -451,7 +474,7 @@ These endpoints share the key and the base. No route or capability row reads the
 | Endpoint | Path |
 | - | - |
 | FIM | `POST /beta/completions` |
-| Files | `/files`, `/files/{id}` |
+| Files list and delete | `GET /files`, `DELETE /files/{id}` |
 | OCR | `POST /v1/tools/ocr` |
 | ASR | `POST /v1/tools/asr` |
 | TTS | `POST /v1/tools/tts` |
