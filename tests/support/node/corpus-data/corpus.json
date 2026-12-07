@@ -5261,13 +5261,13 @@
             "reasoningSeed": { "status": "refused", "code": "model-unstated" },
             "providerContextCompression": { "status": "refused", "code": "model-unstated" },
             "temperature": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 2 } } },
-            "topP": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0.01, "max": 1 } } },
-            "topK": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 200 } } },
-            "minP": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 1 } } },
+            "topP": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0, "max": 1 } } },
+            "topK": { "status": "refused", "code": "model-unstated" },
+            "minP": { "status": "refused", "code": "model-unstated" },
             "topA": { "status": "refused", "code": "model-unstated" },
             "frequencyPenalty": { "status": "carried", "offer": { "kind": "range", "range": { "min": -2, "max": 2 } } },
             "presencePenalty": { "status": "carried", "offer": { "kind": "range", "range": { "min": -2, "max": 2 } } },
-            "repetitionPenalty": { "status": "carried", "offer": { "kind": "range", "range": { "min": 0.01, "max": 2 } } },
+            "repetitionPenalty": { "status": "refused", "code": "model-unstated" },
             "repetitionPenaltyRange": { "status": "refused", "code": "model-unstated" },
             "typicalP": { "status": "refused", "code": "model-unstated" },
             "topNSigma": { "status": "refused", "code": "model-unstated" },
@@ -8428,7 +8428,8 @@
                   "effort": "reasoning_effort",
                   "nativeChat": "ollama",
                   "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
-                  "thinkingOff": "reasoning_effort"
+                  "thinkingOff": "reasoning_effort",
+                  "parallelToolControl": "none"
                 }
               },
               {
@@ -8436,7 +8437,7 @@
                 "dialect": "openai-compatible",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "structuredMode": "gbnf", "thinkingOff": "reasoning_effort" }
+                "features": { "structuredMode": "gbnf", "thinkingOff": "reasoning_effort", "parallelToolControl": "none" }
               },
               {
                 "wire": "anthropic-messages",
@@ -8569,15 +8570,8 @@
             "auth": "endpoint",
             "catalog": "url",
             "metered": false,
-            "features": { "diagnostics": "openai", "detectServer": true, "errorSpellings": ["chat-template-roles"], "imageEmbedApi": "vllm-messages" },
-            "routes": [
-              {
-                "wire": "openai-compat",
-                "dialect": "openai-compatible",
-                "apis": ["chat-completions"],
-                "features": { "structuredMode": "hosted-common", "thinkingOff": "chat_template_kwargs" }
-              }
-            ]
+            "features": { "diagnostics": "openai", "detectServer": true },
+            "routes": [{ "wire": "openai-compat", "dialect": "openai-compatible", "apis": ["chat-completions"] }]
           },
           "available": true
         },
