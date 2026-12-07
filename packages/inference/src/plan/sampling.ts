@@ -233,7 +233,7 @@ function spellEnvelope({ sampling, features, knobs, values }: Spell): { readonly
 
 /** An antislop proxy's top-level fields ({@link ANTISLOP_FIELDS}): the whole phrase list, and the slop list with the
  *  room's names in its allow list, so the list never pushes down a name the story uses. A turn without the room's names
- *  (a digest, a caption) sends no slop list: its stock fantasy names include the characters' own. */
+ *  (a caption, a backfill batch that mixes rooms) sends no slop list: its stock fantasy names include the characters' own. */
 function spellAntislop({ sampling, features, knobs, values }: Spell): Record<string, unknown> {
   if (features.antislop !== true) {
     return {};

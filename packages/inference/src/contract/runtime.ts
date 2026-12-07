@@ -125,8 +125,9 @@ const endpointModelSchema = z
     /** The request fields a hosted list says the model takes (`supported_parameters`), in OpenRouter's vocabulary.
      *  Absent ⇒ not stated. */
     supportedParameters: z.array(z.string()).optional(),
-    /** The server states the model takes `tools[]`; `parallel` only where it states that too. Absent ⇒ not stated. */
-    tools: z.object({ parallel: z.boolean() }).strip().optional(),
+    /** The server states the model takes `tools[]`; `parallel` only where it states that too. `false`: the list carries the
+     *  model and states it takes none. Absent ⇒ not stated. */
+    tools: z.union([z.object({ parallel: z.boolean() }).strip(), z.literal(false)]).optional(),
     /** The server states the model thinks before it answers, so its thinking can be switched (Ollama's `thinking`
      *  capability, which `think` turns off). Absent ⇒ not stated. */
     thinks: z.literal(true).optional(),
@@ -140,6 +141,12 @@ const endpointModelSchema = z
      *  stated; `thinks` alone names no level. */
     thinking: z
       .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]).optional() })
+      .strip()
+      .optional(),
+    /** The thinking types and effort levels the Anthropic Models API marks supported, in its own words
+     *  (`capabilities.thinking.types`, `capabilities.effort`); an empty list says none. Absent ⇒ not stated. */
+    anthropic: z
+      .object({ thinkingTypes: z.array(z.string()).optional(), efforts: z.array(z.string()).optional() })
       .strip()
       .optional(),
     /** Whether the server continues a delivered trailing assistant row as sent today: `deliver` = it continues,

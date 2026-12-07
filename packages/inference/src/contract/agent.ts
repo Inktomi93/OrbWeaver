@@ -32,7 +32,13 @@ interface AgentSdkSavedModelUsage {
  *  Absent ⇒ no persistence (the in-memory cache alone still works — a durable row is an optimization per
  *  `Tier-3b-Providers.md` Esoteric §3, not a correctness need). */
 export interface SessionEntryWriter {
-  readonly insert: (entry: { readonly chatId: ChatId; readonly connectionId: UserConnectionId; readonly sdkSessionId: AgentSdkSessionId }) => Promise<void>;
+  /** Resolves to the lineages the insert reaped: the `(chat, connection)`'s demoted rows past the kept bound, whose
+   *  stored frames the caller drops so a lineage never outlives its row. */
+  readonly insert: (entry: {
+    readonly chatId: ChatId;
+    readonly connectionId: UserConnectionId;
+    readonly sdkSessionId: AgentSdkSessionId;
+  }) => Promise<readonly string[]>;
   readonly update: (entry: { readonly connectionId: UserConnectionId; readonly sdkSessionId: AgentSdkSessionId }) => Promise<void>;
 }
 

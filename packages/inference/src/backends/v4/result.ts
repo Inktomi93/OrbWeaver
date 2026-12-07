@@ -259,7 +259,7 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
   if (ctx.responseCache?.status === "hit") {
     return { costUsd: 0, costDetails: { totalUsd: 0 }, costProvenance: "measured" };
   }
-  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl }, ctx.now);
+  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl, ...ctx.billedAs }, ctx.now);
 }
 
 function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
@@ -269,6 +269,15 @@ function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEv
 // A reasoning part's Responses item stamped with the route and connection it came from; every other part is left as it is.
 function withReasoningOrigin(part: ChatReasoningPart, origin: ReasoningItemOrigin): ChatReasoningPart {
   return part.meta?.openai === undefined ? part : { ...part, meta: { ...part.meta, openai: { ...part.meta.openai, origin } } };
+}
+
+// What the reply carried beside its text, each absent when the turn produced none: the inline pictures and the token
+// logprobs.
+function replyOutputsOf(drain: StreamDrain, ctx: ResultContext): Pick<ChatResult, "images" | "logprobs"> {
+  return {
+    ...(drain.images.length > 0 ? { images: drain.images } : {}),
+    ...(ctx.logprobs === undefined ? {} : { logprobs: ctx.logprobs }),
+  };
 }
 
 export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult {
@@ -321,7 +330,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     usage: { ...core, ...costOf(core, ctx), ...(ctx.responseCache === undefined ? {} : { responseCache: ctx.responseCache }) },
     ...(providerMetadata !== undefined ? { providerMetadata } : {}),
     systemFingerprint: systemFingerprintOf(vendorBag),
-    ...(drain.images.length > 0 ? { images: drain.images } : {}),
+    ...replyOutputsOf(drain, ctx),
     events: warningEvents(ctx.warnings, ctx.now),
     rateLimit: ctx.rateLimit,
     requestIds: ctx.requestIds,

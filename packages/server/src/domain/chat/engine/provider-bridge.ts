@@ -175,6 +175,7 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       ...(result.reasoningParts !== undefined ? { reasoningParts: result.reasoningParts } : {}),
       // Stored on the variant (`provider_items`) and sent back on a later turn by a route that takes them.
       ...(result.providerItems !== undefined ? { providerItems: result.providerItems } : {}),
+      ...(result.logprobs !== undefined ? { logprobs: result.logprobs } : {}),
     },
   };
 }

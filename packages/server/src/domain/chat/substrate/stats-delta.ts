@@ -69,8 +69,8 @@ export function retainedCanonDeltas(
   );
 }
 
-/** Slot attribution and stored variant economics for the selected-canon contribution. The variant arrives with its
- *  sidecar already parsed (`parseVariantMetadata`), so the deltas read the legs the rebuild reads. */
+/** Slot attribution and stored variant economics for the selected-canon contribution. The variant is the stored row as
+ *  a query returns it, sidecar unparsed: the column's type asserts a shape that no read checks. */
 export function canonRowOf(
   slot: Pick<MessageView, "characterId" | "role" | "createdAt">,
   variant: typeof messageVariants.$inferSelect | null,

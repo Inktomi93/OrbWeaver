@@ -14,16 +14,16 @@ import type { RouterFramesBag } from "#src/contract/wire.ts";
 type MetadataVerdict = `read: ${string}` | `not read: ${string}`;
 const READ_PREFIX = "read: ";
 
-/** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.85` files under `providerMetadata.anthropic` (dist
+/** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.115` files under `providerMetadata.anthropic` (dist
  *  `index.js`, the reasoning metadata schema); the SDK exports no type for it. */
 const ANTHROPIC_REASONING_FIELDS = ["signature", "redactedData"] as const;
 
-/** The bag `@ai-sdk/openai-compatible@3.0.75` files for a chat completion (dist `index.js`, the stream flush), plus the
+/** The bag `@ai-sdk/openai-compatible@3.0.100` files for a chat completion (dist `index.js`, the stream flush), plus the
  *  fingerprint our own extractor files (`openai-compat/system-fingerprint.ts`), plus the chunk's `service_tier`, which
  *  the SDK's chunk schema strips before any bag is built. The SDK exports no type for it. */
 const OPENAI_COMPATIBLE_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "systemFingerprint", "serviceTier"] as const;
 
-/** The bag `@ai-sdk/openai@4.0.99`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
+/** The bag `@ai-sdk/openai@4.0.130`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
  *  The SDK exports no type for it. The vendor's fingerprint is not in it: the chunk schema models none, so the raw-chunk
  *  tap reads it for the `openai` dialect (`openai-compat/raw-tap.ts`). */
 const OPENAI_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "logprobs"] as const;
@@ -64,7 +64,7 @@ export const VENDOR_METADATA_WITNESS = {
   },
   openaiResponses: {
     responseId: "read: v4/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
-    logprobs: "not read: the vendor reports it only when a request includes `message.output_text.logprobs`, and no request does (`openai-compat/responses.ts`)",
+    logprobs: "not read: the logprob tap reads the same scores off the raw delta frames on every wire (`wire/logprobs.ts`), so the SDK's copy has no reader",
     serviceTier: "not read: no request states a service tier (work item 4689); the openai-compat arm keeps it in its `raw` bag",
     reasoningContext: "not read: the vendor echoes it only for a request that sets `reasoningContext`, and no request does (`openai-compat/responses.ts`)",
     promptCacheDiagnostics: "not read: no field models the cache-miss reason; the openai-compat arm keeps it in its `raw` bag",
@@ -79,13 +79,13 @@ export const VENDOR_METADATA_WITNESS = {
   openaiChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
-    logprobs: "not read: the vendor reports it only for a request that asks for logprobs, and no request does",
+    logprobs: "not read: the logprob tap reads the same scores off the raw chunks on every dialect (`wire/logprobs.ts`), so the SDK's copy has no reader",
   },
   openaiCompatibleChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
     systemFingerprint: "read: wire/provider-metadata (`systemFingerprintOf`, `ChatResult.systemFingerprint`)",
-    serviceTier: "not read: `@ai-sdk/openai-compatible@3.0.75`'s chunk schema strips `service_tier` and no request states a tier (work item 4689)",
+    serviceTier: "not read: `@ai-sdk/openai-compatible@3.0.100`'s chunk schema strips `service_tier` and no request states a tier (work item 4689)",
   },
   openrouter: {
     provider: "read: wire/provider-metadata (the upstream vendor that served the turn)",

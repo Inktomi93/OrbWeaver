@@ -49,6 +49,8 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import type { LogprobTap } from "../wire/logprobs.ts";
+import { logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { responsesModelFor } from "./model.ts";
@@ -196,10 +198,17 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
+  const attempt: {
+    rateLimit: RateLimitSnapshot | null;
+    requestIds: RequestIds | null;
+    tap: RawTap | undefined;
+    logprobs: LogprobTap | undefined;
+    responseCache: ResponseCache | undefined;
+  } = {
     rateLimit: null,
     requestIds: null,
     tap: undefined,
+    logprobs: undefined,
     responseCache: undefined,
   };
   const secrets = resolvedScrubSet(connection);
@@ -288,10 +297,12 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   };
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
-    const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined);
+    const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined, knobs.logprobs);
     // Per attempt: a redial must not inherit the first attempt's words.
     const tap = responsesTap();
     attempt.tap = tap;
+    const logprobs = logprobTap("responses", knobs.logprobs);
+    attempt.logprobs = logprobs;
     let first = true;
     const commit = (): void => {
       if (first) {
@@ -314,7 +325,10 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
         label,
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
         errorWords: (payload) => refusalWords({ error: payload }, secrets),
-        onRaw: tap.onRaw,
+        onRaw: (raw) => {
+          tap.onRaw(raw);
+          logprobs.onRaw(raw);
+        },
         claimsText: tap.claimsText,
         onPart: idle.reset,
         onText: (text): void => {
@@ -381,6 +395,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     rateLimit: attempt.rateLimit,
     requestIds: attempt.requestIds,
     warnings,
+    logprobs: attempt.logprobs?.tokens(),
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
   await observeChatResult(req, folded);

@@ -64,8 +64,14 @@ export const tokenPricingSchema = z.strictObject({
   tiers: pricingTiersSchema.optional(),
   windows: z.array(priceWindowSchema).min(1).optional(),
   datedSteps: z.array(priceStepSchema).min(1).optional(),
+  /** The rates a turn the vendor ran in fast mode pays instead of the rates its prompt length applies. A rate it omits
+   *  keeps the applied one. */
+  fast: z.strictObject(priceRates).optional(),
+  /** The factor every token rate is multiplied by for a turn the vendor pinned to a region, by the vendor's own region
+   *  name. A region it does not name pays the plain rates. */
+  regionMultipliers: z.record(z.string().min(1), z.number().positive()).optional(),
 });
 export type TokenPricing = z.infer<typeof tokenPricingSchema>;
 
 /** The rates one request is charged at. */
-export type PriceRates = Omit<TokenPricing, "tiers" | "windows" | "datedSteps">;
+export type PriceRates = Omit<TokenPricing, "tiers" | "windows" | "datedSteps" | "fast" | "regionMultipliers">;

@@ -64,6 +64,11 @@ export function budgetRangeFor(controls: ControlsCarriage): Range | undefined {
   return carriedOffer(controls.thinkingBudgetTokens, "range")?.range;
 }
 
+/** The logprob depths the Output cluster offers, or `undefined` where no route returns token logprobs. */
+export function logprobDepthFor(controls: ControlsCarriage): Range | undefined {
+  return carriedOffer(controls.logprobs, "range")?.range;
+}
+
 /** The reasoning display modes offered, or `undefined` where no route takes one. */
 export function displayModesFor(controls: ControlsCarriage): readonly ReasoningDisplayMode[] | undefined {
   return carriedOffer(controls.thinkingDisplay, "display")?.modes;

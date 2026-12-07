@@ -14,7 +14,6 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
 import { catalogReaderOf, leadingRouteKey, providerDialect, providerWire, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
-import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
@@ -26,6 +25,7 @@ import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
+import { listAnthropicModels } from "./anthropic.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listGoogleModels } from "./google.ts";
 
@@ -57,7 +57,7 @@ function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
     ...(row.pricing === undefined ? {} : { pricing: row.pricing }),
     ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
     ...(row.output === undefined ? {} : { outputModalities: [...row.output] }),
-    ...(row.tools === undefined ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
+    ...(row.tools === undefined || row.tools === false ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
     ...(row.maxCompletionTokens === undefined ? {} : { maxCompletionTokens: row.maxCompletionTokens }),
     ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
     ...(row.minimumPlan === undefined ? {} : { minimumPlan: row.minimumPlan }),
@@ -153,9 +153,10 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       const dial = {
         baseUrl: provider.baseUrl ?? draft.baseUrl,
         secret: key,
-        secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
+        secrets: resolvedScrubSet({ credential: { secret: key }, transport: draft.headers === undefined ? null : { headers: draft.headers } }),
         label: `${provider.id} models`,
         signal: draft.signal,
+        headers: draft.headers,
         warn: (message: string): void => deps.warn({ providerId: provider.id }, message),
       };
       return providerWire(provider) === "google-generative-ai"

@@ -663,4 +663,15 @@ export const googleRows = [
       cite: "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash and #gemini-3.6-flash, Standard paid tier per 1M tokens: input $0.75, output $3.75 (thinking included) and context caching $0.075 through December 31, 2026; $1.50, $7.50 and $0.15 starting January 1, 2027, one rate each at every prompt length and input kind",
     },
   },
+  // The request names `responseLogprobs` and `logprobs`, and every model this key reaches refuses them. A connection
+  // whose model returns them states the depth in its own `declared` block.
+  {
+    match: { model: "^(models/)?gemini-", provider: "google" },
+    generation: { logprobs: null },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://ai.google.dev/api/generate-content#generationconfig: responseLogprobs, and logprobs 0 to 20 only with it; live 2026-12-06 generateContent and streamGenerateContent with responseLogprobs true and logprobs 2: gemini-4-hydrogen, gemini-4-neon, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite and gemini-3-flash-preview answer 400 'Logprobs is not enabled for this model'; gemini-2.5-flash-lite answers 404, no longer available to new users",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

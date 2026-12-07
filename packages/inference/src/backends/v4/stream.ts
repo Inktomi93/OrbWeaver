@@ -40,7 +40,7 @@ import { classifyHttpStatus } from "../http/error-classify.ts";
 /** An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`). */
 const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_STATUS_CLASS.clientError).max(HTTP_STATUS_MAX) });
 
-/** `@ai-sdk/openai-compatible@3.0.75`'s chat `flush` raises this as an ERROR part when the body closed before
+/** `@ai-sdk/openai-compatible@3.0.100`'s chat `flush` raises this as an ERROR part when the body closed before
  *  any chunk carried a `finish_reason` — `new InvalidResponseDataError({ data: void 0, message: … })` (its
  *  dist `index.js`, the `flush` arm). The SDK emits that error part BEFORE its synthesized finish part, so the
  *  fold sees the error first; without this arm the raw SDK Error escapes to the HTTP classifier, which has no
@@ -302,7 +302,7 @@ function citedSource(args: {
 
 /** A text block's `text-end` citations → the same list. The SDK defines `LanguageModelV4Citation.startIndex`
  *  as an offset "in the containing generated text", so the block's arrival point shifts it into the reply
- *  frame; the installed `@ai-sdk/anthropic@4.0.85` states `citedText` and the source and no index at all
+ *  frame; the installed `@ai-sdk/anthropic@4.0.115` states `citedText` and the source and no index at all
  *  (its `mapAnthropicCitation`), which places the citation at the block it supports. A document-typed source drops
  *  here for the same reason it drops off a `source` part — see {@link applySourcePart}. */
 function applyTextCitations(acc: Accumulator, part: LanguageModelV4StreamPart, block: TextBlockAcc): void {
@@ -332,7 +332,7 @@ function applyTextCitations(acc: Accumulator, part: LanguageModelV4StreamPart, b
  *
  *  TWO parts of this wire family are skipped, each for a measured reason:
  *   · an Anthropic URL citation can arrive TWICE — inside its block's `text-end.citations`
- *     (`@ai-sdk/anthropic@4.0.85`'s `content_block_stop` arm maps the block's collected citations through
+ *     (`@ai-sdk/anthropic@4.0.115`'s `content_block_stop` arm maps the block's collected citations through
  *     `mapAnthropicCitation`) and as a bare `source` part, either from the `citations_delta` case's
  *     `createCitationSource` for a `search_result_location`, or, when the response carried no server-side
  *     web-search results, from the `!hasWebSearchResults` fallback loop over `fallbackWebCitations` in
@@ -374,7 +374,7 @@ function recordToolInput(acc: Accumulator, part: LanguageModelV4StreamPart): voi
     return;
   }
   // The triple carries ARGUMENT BYTES only, and the terminal `tool-call` part is the contract's mandatory
-  // completion whatever the delta encoding (@ai-sdk/provider@4.0.31's `inputEncoding` doc on the
+  // completion whatever the delta encoding (@ai-sdk/provider@4.0.40's `inputEncoding` doc on the
   // `tool-input-start` part: "The final tool-call input must still be JSON-encoded, regardless of the delta
   // encoding"). The fold drops these parts and keeps the call — and the drain refuses a stream that leaves
   // the call behind, because a deltas-only wire would otherwise commit ZERO tool calls as a successful prose
@@ -384,8 +384,8 @@ function recordToolInput(acc: Accumulator, part: LanguageModelV4StreamPart): voi
 
 /** Records which text/reasoning blocks are OPEN, so the drain can refuse a stream whose channel it recognised but
  *  whose terminal part never arrived. Every installed wire closes its blocks before its `finish` part
- *  (`@ai-sdk/openai-compatible@3.0.75`, `@ai-sdk/openai@4.0.99`, `@ai-sdk/anthropic@4.0.85`
- *  and `@ai-sdk/google@4.0.102` all pair `*-start` with `*-end`, and their
+ *  (`@ai-sdk/openai-compatible@3.0.100`, `@ai-sdk/openai@4.0.130`, `@ai-sdk/anthropic@4.0.115`
+ *  and `@ai-sdk/google@4.0.133` all pair `*-start` with `*-end`, and their
  *  flush arms close whatever is still open), so a start with no end is a provider contract violation and the
  *  turn fails closed instead of committing the prose around it. A delta is itself a promise of a block, the same
  *  way a tool-input delta is a promise of a call, so it opens the channel too. */
@@ -589,16 +589,17 @@ function reasoningPartsOf(acc: Accumulator): readonly ChatReasoningPart[] {
  * THE SYNTHESIZED FINISH.
  *
  * `acc.finish === undefined` is the honest guard for a stream that closed with no finish part, and
- * `@ai-sdk/anthropic@4.0.85` reaches it directly: its `message_stop` arm is the ONLY place that enqueues a `finish`
- * part, so a truncated Anthropic stream genuinely has none and this guard fires.
- * The other, `@ai-sdk/openai-compatible@3.0.75`'s CHAT transform, takes a different road and is why the
+ * `@ai-sdk/anthropic@4.0.115` reaches it directly: its `message_stop` arm reads the wire's finish, and its outer
+ * flush adds an `interrupted` finish only when output arrived after the last finish, so a truncated Anthropic stream
+ * with no output has none and this guard fires, and one with output ends `interrupted`.
+ * The other, `@ai-sdk/openai-compatible@3.0.100`'s CHAT transform, takes a different road and is why the
  * sentinel arm in `applyControlPart` exists: its `doStream` leaves `finishReason` UNDEFINED, and when no chunk
  * ever carried a `finish_reason` its `flush` enqueues an `InvalidResponseDataError` (`data: void 0`, message
  * "Response stream ended without a finish reason.") BEFORE the synthesized finish part. The fold therefore
  * sees the error part first and never reaches this guard; the sentinel arm types that sentence `truncated`.
- * (The same package's legacy `/completions` path initialises `{ unified: "other" }`, and the responses
- * transport `@ai-sdk/openai@4.0.99` does too — both reach {@link isSynthesizedFinish}; only the chat route
- * needed the arm.)
+ * (The same package's legacy `/completions` path initialises `{ unified: "other" }` and reaches
+ * {@link isSynthesizedFinish}; the responses transport `@ai-sdk/openai@4.0.130` initialises `{ unified: "interrupted" }`
+ * and ends on the `interrupted` arm. Only the chat route needed the sentinel arm.)
  *
  * Absent this guard, a truncated openai-compat stream RESOLVES: `drainStream` returns normally with
  * `reply: ""`, `finishReason: "other"`, `stopReason: "other"` and null tokens — an empty reply committed to

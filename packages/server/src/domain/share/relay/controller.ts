@@ -36,10 +36,17 @@ export function createRelayController(deps: RelayControllerDeps): RelayControlle
   let upSince: number | null = null;
   let restarts = 0;
   let cancelTimer: (() => void) | null = null;
+  // The cancel of the launch in flight: a stop or a newer launch ends its download instead of letting it run out.
+  let launching: AbortController | null = null;
 
   const cancelPending = (): void => {
     cancelTimer?.();
     cancelTimer = null;
+  };
+
+  const cancelLaunch = (): void => {
+    launching?.abort();
+    launching = null;
   };
 
   const dropHost = (): void => {
@@ -103,20 +110,34 @@ export function createRelayController(deps: RelayControllerDeps): RelayControlle
   // A restart keeps its death on `starting`: the down window is shorter than a poll, so the card would miss it.
   function begin(restartAfter: RelayDownReason | null): number {
     cancelPending();
+    cancelLaunch();
     generation += 1;
     status = { state: "starting", relay: deps.relay, restartAfter };
     return generation;
   }
 
   async function launch(gen: number): Promise<void> {
-    const started = await deps.launcher.launch(deps.origin(), {
-      onUrl: (url) => {
-        reported(gen, url);
-      },
-      onExit: (detail) => {
-        died(gen, "exited", detail);
-      },
-    });
+    const cancel = new AbortController();
+    launching = cancel;
+    let started: RelayProcess;
+    try {
+      started = await deps.launcher.launch(
+        deps.origin(),
+        {
+          onUrl: (url) => {
+            reported(gen, url);
+          },
+          onExit: (detail) => {
+            died(gen, "exited", detail);
+          },
+        },
+        cancel.signal,
+      );
+    } finally {
+      if (launching === cancel) {
+        launching = null;
+      }
+    }
     if (gen !== generation) {
       started.stop();
       return;
@@ -139,10 +160,12 @@ export function createRelayController(deps: RelayControllerDeps): RelayControlle
       try {
         await launch(gen);
       } catch (err) {
-        if (gen === generation) {
-          generation += 1;
-          status = { state: "off" };
+        // A stop or a newer start superseded this one and cancelled its launch: that is not a failure to report.
+        if (gen !== generation) {
+          return status;
         }
+        generation += 1;
+        status = { state: "off" };
         throw err;
       }
       return status;
@@ -151,6 +174,7 @@ export function createRelayController(deps: RelayControllerDeps): RelayControlle
       generation += 1;
       using stopping = new DisposableStack();
       stopping.defer(cancelPending);
+      stopping.defer(cancelLaunch);
       if (running !== null) {
         stopping.defer(running.stop);
       }
