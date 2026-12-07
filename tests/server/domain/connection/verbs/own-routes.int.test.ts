@@ -2,12 +2,14 @@
 // routes: chat completions, Responses and Anthropic Messages, each on its own wire. A server answering Messages first
 // lists its models through the Anthropic list. A picked server type lends its routes at the write and its features at
 // the resolve, while the connection's own statements still win. The doors refuse a route outside the three protocols,
-// a server type that is not a built-in local server, and either statement on a hosted row.
+// a server type that is not a built-in local server, and either statement on a hosted row. Every read past the resolve
+// reads the connection's own routes too: the kind read and the capability view, the held list's retirement, the inspect
+// that forgets the list, and the write that states a fact for an own route.
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
-import type { ConnectionRoute, DeclaredCapability } from "@orb/contracts/inference";
+import type { ConnectionRoute, DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES, declaredPathSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -17,6 +19,8 @@ const BOX_BASE = "http://box.acme.test/v1";
 const MODEL = "box-model";
 const CUSTOM = "custom-openai";
 const ANTHROPIC_VERSION_HEADER = "anthropic-version";
+// Each list states the model's retirement in its own field.
+const RETIRES = "2031-01-01";
 const refusal = { code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.declaredRouteIncoherent } };
 
 const CHAT: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] };
@@ -36,7 +40,8 @@ async function newRoot(dials: Dial[]): Promise<ServerTestHarness> {
   const scripted: typeof fetch = (input, init) => {
     const request = new Request(input, init);
     dials.push({ path: new URL(request.url).pathname, anthropicVersion: request.headers.get(ANTHROPIC_VERSION_HEADER) });
-    return Promise.resolve(Response.json({ object: "list", data: [{ id: MODEL, object: "model", type: "model" }], ["has_more"]: false }));
+    const retires = request.headers.has(ANTHROPIC_VERSION_HEADER) ? { ["retires_at"]: RETIRES } : { ["shutdown_date"]: RETIRES };
+    return Promise.resolve(Response.json({ object: "list", data: [{ id: MODEL, object: "model", type: "model", ...retires }], ["has_more"]: false }));
   };
   return await createServerHarness({
     startJobs: false,
@@ -171,5 +176,88 @@ test("a route outside the three protocols, an unknown server type and either sta
   await expect(onCustom(owning({ serverType: providerIdSchema.parse("openai") }))).rejects.toMatchObject(refusal);
   await expect(
     caller.connection.create({ providerId: "openai", credentialId: null, baseUrl: null, model: MODEL, declared: owning({ ownRoutes: [CHAT] }) }),
+  ).rejects.toMatchObject(refusal);
+});
+
+test("a Messages-first server's kind read warms the Anthropic list its resolve reads", async () => {
+  const dials: Dial[] = [];
+  await using root = await newRoot(dials);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const row = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_BASE,
+    model: MODEL,
+    declared: owning({ ownRoutes: [MESSAGES, CHAT] }),
+  });
+  const viewed = await caller.connection.capabilities({ connectionId: row.id, reach: "full" });
+  expect(viewed.route).toMatchObject({ wire: "anthropic-messages", api: "anthropic-messages" });
+  // The positive control: the read dialed a list. Every dial is the Anthropic one; the row's OpenAI list is never read.
+  expect(dials.length).toBeGreaterThan(0);
+  expect(dials.filter((dial) => dial.anthropicVersion === null)).toEqual([]);
+});
+
+/** A server row whose one route answers Messages, so its catalog reader is none and it detects no server. */
+async function messagesOnlyRow(root: ServerTestHarness): Promise<ProviderDef> {
+  const row = makeProviderRow("acme-messages", { wire: "anthropic-messages", dialect: undefined, apis: ["anthropic-messages"] });
+  await root.services.connection.createAdminProvider({ principal: await root.principalFor(root.ownerId), provider: row });
+  return row;
+}
+
+test("a chat route a connection adds to a Messages-only server row serves embedding, reads the list's retirement and is re-detected on inspect", async () => {
+  const dials: Dial[] = [];
+  await using root = await newRoot(dials);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const row = await messagesOnlyRow(root);
+  const onChat = (declared: DeclaredCapability): ReturnType<typeof caller.connection.create> =>
+    caller.connection.create({ providerId: row.id, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared });
+
+  // The row's Messages route serves no embedding task; the connection's own chat route does.
+  const embedder = await onChat({ kind: "embedding", server: { detectServer: false }, ownRoutes: [CHAT] });
+  await expect(caller.connection.capabilities({ connectionId: embedder.id, reach: "full" })).resolves.toMatchObject({ route: { api: null } });
+  // The control: without the own route the same model serves no task.
+  const bare = await caller.connection.create({ providerId: row.id, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared: { kind: "embedding" } });
+  await expect(caller.connection.capabilities({ connectionId: bare.id, reach: "full" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+  // An own Messages route lists through the Anthropic list, whose row states the model's retirement; the row itself
+  // reads no list.
+  const messages = await onChat(owning({ ownRoutes: [MESSAGES] }));
+  await caller.connection.capabilities({ connectionId: messages.id, reach: "full" });
+  expect((await caller.connection.get({ connectionId: messages.id })).retirement).toEqual({ date: RETIRES });
+
+  // An own chat route's server is one the row detects, so inspecting forgets its detect answer and the inspect detects
+  // again.
+  const chat = await onChat(owning({ server: { detectServer: true }, ownRoutes: [CHAT] }));
+  const firstRead = dials.length;
+  await caller.connection.capabilities({ connectionId: chat.id, reach: "full" });
+  const detected = dials.slice(firstRead).map((dial) => dial.path);
+  const before = dials.length;
+  await caller.connection.inspectEndpoint({ connectionId: chat.id });
+  // The control: the first read dialed more than the list, the server's own detect paths among them.
+  expect(new Set(detected).size).toBeGreaterThan(1);
+  expect(dials.slice(before).map((dial) => dial.path)).toEqual(expect.arrayContaining(detected));
+});
+
+test("a fact stated for an own Responses route is admitted and stays on that route", async () => {
+  await using root = await newRoot([]);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const onResponses = { route: { wire: "openai-compat", api: "responses", path: null }, extras: { seed: 2 } } as const;
+  const row = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_BASE,
+    model: MODEL,
+    declared: owning({ ownRoutes: [CHAT, RESPONSES], routes: [onResponses] }),
+  });
+  expect(row.declared?.routes).toEqual([onResponses]);
+  // The control: without the own Responses route the server answers no such key, and the same entry is refused.
+  await expect(
+    caller.connection.create({
+      providerId: CUSTOM,
+      credentialId: null,
+      baseUrl: BOX_BASE,
+      model: MODEL,
+      declared: owning({ ownRoutes: [CHAT], routes: [onResponses] }),
+    }),
   ).rejects.toMatchObject(refusal);
 });

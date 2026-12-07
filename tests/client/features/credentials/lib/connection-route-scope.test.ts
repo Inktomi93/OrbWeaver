@@ -58,7 +58,7 @@ test("a shaping edit keeps the headers on the connection and puts the body pair 
 test("an entry for a route the row does not offer is named stale and removed whole", () => {
   const gone = { route: declaredRouteKeySchema.parse({ wire: "openai-compat", api: "chat-completions", path: "/beta" }), extras: { seed: 3 } };
   const stored = declaredCapabilitySchema.parse({ ...STORED, routes: [...(STORED.routes ?? []), gone] });
-  const choices = routeChoicesOf(vllm(), CHAT);
+  const choices = routeChoicesOf(vllm(), CHAT, null);
   expect(staleRouteEntriesOf(stored, choices).map((entry) => entry.key)).toStrictEqual([gone.route]);
   // The control: the row's own routes are choices, not stale.
   expect(staleRouteEntriesOf(STORED, choices)).toStrictEqual([]);
