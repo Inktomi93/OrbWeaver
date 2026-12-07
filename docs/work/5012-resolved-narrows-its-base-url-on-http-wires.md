@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Split the resolved connection type by wire so HTTP wires carry a `string` base URL, removing the no-base-URL throws in the Google, Anthropic and OpenAI-compatible model factories. Derive `ProviderBackend`'s methods from each wire's served tasks so the dispatcher's missing-method throw cannot be reached.
+Split the resolved connection type by wire so HTTP wires carry a `string` base URL, removing the no-base-URL throws in the Google, Anthropic and OpenAI-compatible model factories. Derive `ProviderBackend`'s methods from each wire's served tasks so the dispatcher's missing-method throw cannot be reached. Give the folded route features a type whose `concurrency` caps are required, since `foldFeatures` always starts from `WIRE_DEFAULT_FEATURES`, and delete the dead concurrency fallbacks in the Anthropic, Google, OpenAI-compatible and agent-sdk backends and the OpenAI-compatible embed and image-embed paths.
 
 ## Why
 
@@ -21,7 +21,7 @@ These throws guard states the types allow but no product path produces: connecti
 
 ## Done when
 
-The three base-URL guards and the missing-method throw are gone because the types forbid their states, and the typecheck passes on every world.
+The base-URL guards, the missing-method throw and the concurrency fallbacks are gone because the types forbid their states, and the typecheck passes on every world.
 
 ## Evidence
 
