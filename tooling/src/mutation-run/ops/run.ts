@@ -13,7 +13,13 @@ import type { ChildExit, FullPriorityChild } from "../../floor/process/proc.ts";
 import { captureProcessGroup, spawnFullPriorityChild } from "../../floor/process/proc.ts";
 import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
 import { escalateStop } from "../../floor/process/stop-escalation.ts";
-import { MUTATION_REPORT_HTML, MUTATION_REPORT_JSON, MUTATION_WORLD_ENV, STRYKER_TEMP_DIR } from "../../floor/testing/stryker-config.ts";
+import {
+  MUTATION_REPORT_HTML,
+  MUTATION_REPORT_JSON,
+  MUTATION_WORKER_RUN_ENV,
+  MUTATION_WORLD_ENV,
+  STRYKER_TEMP_DIR,
+} from "../../floor/testing/stryker-config.ts";
 import { instrumentError, printEvidenceGaps, printVerdict } from "../../floor/verdict/evidence.ts";
 import { aridCensus, readStrykerMutants, readStrykerSurvivors } from "../../mutation-arid/index.ts";
 import { homeFiles, NativeWorld, packageWorlds } from "../../unwired/index.ts";
@@ -35,6 +41,9 @@ import { worldOf } from "../lib/world.ts";
 refuseDirectInvocation(import.meta.url, "pnpm test:mutation <file...>");
 
 const STOP_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+const WORKER_THREAD_NOTE =
+  "a named file runs in a worker thread: every mutant runs against every named test, so name the suite that drives the worker with --tests";
 
 /** Box-wide, not per checkout: each run copies the dependency store, so sandboxes cost disk across lanes. The
  *  overflow valve is intended here (a mutation run is not a model-lane holder): past the ceiling it runs alongside. */
@@ -73,9 +82,14 @@ async function stopOnSignal(child: FullPriorityChild, pid: number): Promise<Chil
 }
 
 // The package script's launcher lowered this process's priority, and this child inherits it.
-async function runStryker({ files, tests, mutate }: MutationPlan, world: string): Promise<number | null> {
+async function runStryker({ files, tests, mutate, workerThread }: MutationPlan, world: string): Promise<number | null> {
   const args = ["run", "stryker.config.ts", "--mutate", (mutate ?? files).join(","), "--testFiles", tests.join(",")];
-  const env = inheritedProcessEnv({ [MUTATION_WORLD_ENV]: world });
+  if (workerThread) {
+    // The Vitest setup reads the flag below: it drops the dry run's coverage, which holds none of a worker's mutants.
+    print(WORKER_THREAD_NOTE);
+    args.push("--coverageAnalysis", "off");
+  }
+  const env = inheritedProcessEnv({ [MUTATION_WORLD_ENV]: world, ...(workerThread ? { [MUTATION_WORKER_RUN_ENV]: "1" } : {}) });
   const child = spawnFullPriorityChild("stryker", args, { stdio: "inherit", env, detached: true });
   const exit = child.pid === undefined ? await child.wait() : await stopOnSignal(child, child.pid);
   if (exit.error !== undefined) {

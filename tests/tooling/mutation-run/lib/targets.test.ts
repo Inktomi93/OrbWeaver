@@ -92,7 +92,7 @@ test("each bad target is refused by name before any run, in one refusal", ({ scr
 test("a good target runs against its mirror plus the suites that name it, through the runner's --tests", ({ scratch }) => {
   plantTree(scratch);
   const [dice, roll] = checkTargets([target(DICE), target(ROLL)], scratch, readTestCorpus(scratch));
-  expect(dice?.plan).toEqual({ files: [DICE], tests: [DICE_TEST] });
+  expect(dice?.plan).toEqual({ files: [DICE], tests: [DICE_TEST], workerThread: false });
   expect(roll?.found).toEqual({ sources: ["mirror", "subject"], tests: [DICE_TEST, "tests/kit/suite/rolls.suite.int.test.ts"] });
 });
 

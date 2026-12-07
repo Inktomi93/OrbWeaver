@@ -6,6 +6,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { UsageError } from "../../floor/cli/run-tool.ts";
 import { classifyTestFilename, looksLikeTestFilename, runtimeForTestFamily } from "../../floor/testing/test-kinds.ts";
+import { workerRefusalFor, workerThreadFilesIn } from "./worker-files.ts";
 
 /** `,` too: Stryker's option lists are comma lists, so one inside a name would split it into two patterns. */
 const PATTERN_CHARS = /[*?[\]{}!,]/u;
@@ -31,6 +32,8 @@ export interface MutationPlan {
   readonly tests: readonly string[];
   /** Stryker's `mutate` entries, present only when a file carries a line range. Otherwise `files` is the whole list. */
   readonly mutate?: readonly string[];
+  /** True when a named file runs in a worker thread: its mutants are measured with no per-test coverage (`worker-files.ts`). */
+  readonly workerThread: boolean;
 }
 
 interface NamedFile {
@@ -64,6 +67,10 @@ function refusalFor(path: string, root: string): string | null {
   }
   if (looksLikeTestFilename(path)) {
     return "is a test; name the source file it covers";
+  }
+  const workerRefusal = workerRefusalFor(fromRoot);
+  if (workerRefusal !== null) {
+    return `runs only in a worker thread the run cannot reach: ${workerRefusal}`;
   }
   return PACKAGE_SOURCE.test(dirname(fromRoot)) ? null : "is not package source; the tooling suites cannot run in a sandbox";
 }
@@ -120,5 +127,5 @@ export function planMutationRun(args: readonly string[], root: string): Mutation
   const ranged = named.some(({ range }) => range !== undefined);
   const mutate = named.map(({ range }, index) => (range === undefined ? (files[index] ?? "") : `${files[index] ?? ""}:${range}`));
   const chosen = flag === -1 || added ? [...mirrorGlobs(files, root, added), ...tests] : tests;
-  return { files, tests: chosen, ...(ranged ? { mutate } : {}) };
+  return { files, tests: chosen, workerThread: workerThreadFilesIn(files).length > 0, ...(ranged ? { mutate } : {}) };
 }
