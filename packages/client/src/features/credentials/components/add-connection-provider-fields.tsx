@@ -36,6 +36,7 @@ import {
 import { showsApiControl } from "../lib/connections-model.ts";
 import { API_KEY_FIELD_NAME, API_KEY_OPTIONAL_FIELD_NAME, keyRefusedNotice, keyUncheckedNotice, SETUP_TOKEN_FIELD_NAME } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
+import { OwnServerFields } from "./add-connection-own-server.tsx";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { AdmitPrivateHost } from "./connection-reachability.tsx";
 import type { DraftListing } from "./draft-models-check.tsx";
@@ -144,11 +145,14 @@ export function ProviderFields({
         </form.Subscribe>
       ) : null}
       {needsBaseUrl(provider) ? (
-        <form.AppField name="headers">
-          {(field): ReactElement => (
-            <field.TextareaField label="Extra headers" hint={CONNECTION_FORM_COPY.headersHint} placeholder="X-Api-Version: 2" rows={2} />
-          )}
-        </form.AppField>
+        <>
+          <form.AppField name="headers">
+            {(field): ReactElement => (
+              <field.TextareaField label="Extra headers" hint={CONNECTION_FORM_COPY.headersHint} placeholder="X-Api-Version: 2" rows={2} />
+            )}
+          </form.AppField>
+          <OwnServerFields form={form} provider={provider} />
+        </>
       ) : null}
       {needsBaseUrl(provider) && refusedAuthority !== null ? (
         <AdmitPrivateHost authority={refusedAuthority} invalidation={invalidation} onAdmitted={onAdmitted} trpc={trpc} />

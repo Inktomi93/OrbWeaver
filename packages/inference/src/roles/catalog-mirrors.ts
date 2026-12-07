@@ -24,7 +24,7 @@ import type { ProviderRegistry } from "../contract/registry.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps } from "../contract/runtime.ts";
 import { detectedServerSchema, endpointModelsSchema } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, catalogUrl, detectionUrl, endpointMirrorTenant, hydrateDetect, modelInfoApiOf, serverDetectUrl } from "../resolve/index.ts";
+import { behaveAs, catalogUrl, connectionRow, detectionUrl, endpointMirrorTenant, hydrateDetect, modelInfoApiOf, serverDetectUrl } from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
 
 const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
@@ -196,7 +196,7 @@ export function createCatalogMirrors(deps: InferenceDeps, registry: ProviderRegi
   // facts on the same URL are another row's and stay. The reader is read BEFORE the detect answer is forgotten, so the
   // mirror of the server it detected is the one dropped.
   const invalidateEndpoint = async (connection: UserConnection): Promise<void> => {
-    const provider = registry.get(connection.providerId, connection.ownerId);
+    const provider = connectionRow(registry, connection);
     const baseUrl = provider?.baseUrl ?? connection.baseUrl;
     if (provider === undefined || baseUrl === null) {
       return;

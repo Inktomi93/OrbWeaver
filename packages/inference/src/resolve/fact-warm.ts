@@ -58,7 +58,8 @@ async function warmBeforeFacts(
   }
   const listFirst = READER_FACTS[catalogReaderOf(provider)].warmsBeforeFacts;
   if (!(listFirst || detectUrl !== null)) {
-    return { behaved: provider, earlyCredential: null, reached: true };
+    // Nothing to probe, but a server the user picked still lends its facts.
+    return { behaved: behaveAs(ctx, provider, connection), earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
   const reached = detectUrl === null ? true : await ctx.warmDetect(connection, provider, { baseUrl: detectUrl, secret: earlyCredential.secret }, signal);

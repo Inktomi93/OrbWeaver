@@ -1,0 +1,175 @@
+// A connection on a user's own server states which protocols that server answers, and its resolve offers exactly those
+// routes: chat completions, Responses and Anthropic Messages, each on its own wire. A server answering Messages first
+// lists its models through the Anthropic list. A picked server type lends its routes at the write and its features at
+// the resolve, while the connection's own statements still win. The doors refuse a route outside the three protocols,
+// a server type that is not a built-in local server, and either statement on a hosted row.
+// @subject packages/server/src/domain/connection/substrate/connection-patch.ts
+
+import type { ConnectionRoute, DeclaredCapability } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, declaredPathSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+
+const BOX_BASE = "http://box.acme.test/v1";
+const MODEL = "box-model";
+const CUSTOM = "custom-openai";
+const ANTHROPIC_VERSION_HEADER = "anthropic-version";
+const refusal = { code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.declaredRouteIncoherent } };
+
+const CHAT: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] };
+const RESPONSES: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] };
+const MESSAGES: ConnectionRoute = { wire: "anthropic-messages", apis: ["anthropic-messages"] };
+
+const owning = (extra: Partial<DeclaredCapability>): DeclaredCapability => ({ kind: "generation", server: { detectServer: false }, ...extra });
+
+interface Dial {
+  readonly path: string;
+  readonly anthropicVersion: string | null;
+}
+
+/** A root whose every host is one public address and whose every model list names {@link MODEL}, in the shape both the
+ *  OpenAI and the Anthropic list read; each request lands in `dials`. */
+async function newRoot(dials: Dial[]): Promise<ServerTestHarness> {
+  const scripted: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    dials.push({ path: new URL(request.url).pathname, anthropicVersion: request.headers.get(ANTHROPIC_VERSION_HEADER) });
+    return Promise.resolve(Response.json({ object: "list", data: [{ id: MODEL, object: "model", type: "model" }], ["has_more"]: false }));
+  };
+  return await createServerHarness({
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    providerFetch: scripted,
+    networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+}
+
+test("a Custom connection that ticks Responses and Messages resolves three routes, and a pin takes the Messages one", async () => {
+  await using root = await newRoot([]);
+  const principal = await root.principalFor(root.ownerId);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const declared = owning({ ownRoutes: [CHAT, RESPONSES, MESSAGES] });
+  const row = await caller.connection.create({ providerId: CUSTOM, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared });
+  expect(row.declared?.ownRoutes).toEqual([CHAT, RESPONSES, MESSAGES]);
+
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    principal,
+    task: "chat",
+    connectionId: row.id,
+    signal: new AbortController().signal,
+  });
+  expect(resolved.routes?.map((route) => [route.wire, route.api])).toEqual([
+    ["openai-compat", "chat-completions"],
+    ["openai-compat", "responses"],
+    ["anthropic-messages", "anthropic-messages"],
+  ]);
+
+  // A pin names an api the row alone does not speak; the connection's own Messages route admits it and carries the turn.
+  const pinned = await caller.connection.update({ connectionId: row.id, patch: { api: "anthropic-messages" } });
+  const onMessages = await root.services.connection.resolve({
+    reach: "full",
+    principal,
+    task: "summarize",
+    connectionId: pinned.id,
+    signal: new AbortController().signal,
+  });
+  expect([onMessages.resolved.wire, onMessages.resolved.api]).toEqual(["anthropic-messages", "anthropic-messages"]);
+  // Dropping the route the pin names is refused: the pin would name a protocol the server no longer answers.
+  await expect(caller.connection.update({ connectionId: row.id, patch: { declared: owning({ ownRoutes: [CHAT] }) } })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    cause: { code: CONNECTION_OP_CODES.apiIncoherent },
+  });
+});
+
+test("a server answering Messages first lists its models through the Anthropic list", async () => {
+  const dials: Dial[] = [];
+  await using root = await newRoot(dials);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const row = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_BASE,
+    model: MODEL,
+    declared: owning({ ownRoutes: [MESSAGES, CHAT] }),
+  });
+  const listing = await caller.connection.catalogModels({ connectionId: row.id });
+  expect(listing.listed ? listing.models.map((entry) => entry.id) : listing).toEqual([MODEL]);
+  // The dial carried the Anthropic list's version header, so the list came through that reader.
+  expect(dials.some((dial) => dial.anthropicVersion !== null)).toBe(true);
+});
+
+test("a picked vLLM server lends its routes and features, and the connection's own envelope and sampling still win", async () => {
+  await using root = await newRoot([]);
+  const principal = await root.principalFor(root.ownerId);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const sampling = { temperature: { min: 0, max: 1.5 }, minP: { min: 0, max: 1 } };
+  const row = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_BASE,
+    model: MODEL,
+    declared: {
+      kind: "generation",
+      serverType: VLLM_PROVIDER_ID,
+      server: { detectServer: false },
+      generation: { sampling },
+      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs" } }],
+    },
+  });
+  // The pick wrote vLLM's protocols onto the connection, so what it answers is stored rather than inferred later.
+  expect(row.declared?.ownRoutes?.map((route) => [route.wire, ...route.apis])).toEqual([
+    ["openai-compat", "chat-completions"],
+    ["openai-compat", "responses"],
+    ["anthropic-messages", "anthropic-messages"],
+  ]);
+
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    principal,
+    task: "chat",
+    connectionId: row.id,
+    signal: new AbortController().signal,
+  });
+  expect(resolved.routes).toHaveLength(3);
+  // vLLM's chat route tokenizes at its own endpoint and spells its thinking budget; the Custom row states neither.
+  expect([resolved.api, resolved.features.tokenizeApi, resolved.features.reasoningBudgetField]).toEqual(["chat-completions", "vllm", "thinking_token_budget"]);
+  expect(resolved.features.samplerEnvelope).toBe("vllm-xargs");
+  expect(resolved.capability.kind === "generation" ? resolved.capability.generation.sampling : null).toEqual(sampling);
+});
+
+test("a route outside the three protocols, an unknown server type and either statement on a hosted row are refused", async () => {
+  await using root = await newRoot([]);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const onCustom = (declared: DeclaredCapability): Promise<unknown> =>
+    caller.connection.create({ providerId: CUSTOM, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared });
+  const secondPath: ConnectionRoute = { wire: "anthropic-messages", apis: ["anthropic-messages"], path: declaredPathSchema.parse("/v2") };
+  // The positive control: a Messages route on a path of its own is one of the three protocols.
+  await expect(onCustom(owning({ ownRoutes: [CHAT, secondPath] }))).resolves.toMatchObject({ providerId: CUSTOM });
+
+  const refusedRoutes: readonly ConnectionRoute[] = [
+    { wire: "agent-sdk", apis: ["agent-sdk"] },
+    { wire: "google-generative-ai", apis: ["google-generative-ai"] },
+    { wire: "anthropic-messages", apis: [] },
+  ];
+  for (const route of refusedRoutes) {
+    await expect(
+      root.services.connection.create({
+        principal: await root.principalFor(root.ownerId),
+        providerId: CUSTOM,
+        credentialId: null,
+        baseUrl: BOX_BASE,
+        model: MODEL,
+        declared: owning({ ownRoutes: [route] }),
+      }),
+    ).rejects.toMatchObject({
+      code: CONNECTION_OP_CODES.declaredRouteIncoherent,
+    });
+  }
+  await expect(onCustom(owning({ serverType: providerIdSchema.parse("openai") }))).rejects.toMatchObject(refusal);
+  await expect(
+    caller.connection.create({ providerId: "openai", credentialId: null, baseUrl: null, model: MODEL, declared: owning({ ownRoutes: [CHAT] }) }),
+  ).rejects.toMatchObject(refusal);
+});

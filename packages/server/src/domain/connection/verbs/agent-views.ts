@@ -9,12 +9,12 @@
 // fact and test result never enter it.
 
 import type { AgentConnectionCatalog, AgentConnectionEntry, AgentProviderEntry, ConnectionDraftCheck, UserConnection } from "@orb/contracts/inference";
-import { coherentApis, connectionDraftSchema, keyNeedOf, providerDisplayLabel, providerTasks } from "@orb/contracts/inference";
+import { coherentApis, connectionDraftSchema, keyNeedOf, providerDisplayLabel, providerTasks, withOwnRoutes } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { listOwnedConnections } from "../persistence/connections.ts";
 import { requireBaseUrlShape, requireProvider } from "../substrate/admission.ts";
-import { requireApi, requireCatalogModel, requireDeclaredRoutes } from "../substrate/connection-patch.ts";
+import { requireApi, requireCatalogModel, requireDeclaredRoutes, withPickedRoutes } from "../substrate/connection-patch.ts";
 
 function createCheckDraft(ctx: ConnectionContext): ConnectionService["checkDraft"] {
   return (params): Promise<ConnectionDraftCheck> => {
@@ -26,8 +26,9 @@ function createCheckDraft(ctx: ConnectionContext): ConnectionService["checkDraft
     const ownerId = params.principal.userId;
     try {
       const provider = requireProvider(ctx, ownerId, draft.providerId);
-      requireApi(provider, draft.api ?? "auto");
-      requireDeclaredRoutes(provider, draft.declared, null);
+      const declared = withPickedRoutes(draft.declared);
+      requireApi(withOwnRoutes(provider, declared), draft.api ?? "auto");
+      requireDeclaredRoutes(provider, declared, null);
       requireBaseUrlShape(provider, draft.baseUrl);
       requireCatalogModel(ctx, ownerId, provider, draft.model);
       return Promise.resolve({

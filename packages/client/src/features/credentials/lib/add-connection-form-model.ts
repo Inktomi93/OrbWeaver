@@ -1,13 +1,26 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
-import type { ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, catalogReaderOf, catalogWire, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel } from "@orb/contracts/inference";
+import type { ConnectionRoute, DeclarableApi, DeclaredCapability, ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
+import {
+  borrowedRoutes,
+  CONNECTION_OP_CODES,
+  catalogReaderOf,
+  catalogWire,
+  DECLARABLE_APIS,
+  DECLARED_PROTOCOLS,
+  declaredPathSchema,
+  LOCAL_LIGHT_SEED_ROWS,
+  providerDialect,
+  providerDisplayLabel,
+  SERVER_TYPE_ROWS,
+  serverTypeRowOf,
+} from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
 import type { ConnectionRefusalTarget } from "#lib";
 import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
-import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE } from "./credentials-names.ts";
+import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE, OWN_SERVER_COPY } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
 import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "./pasted-fields.ts";
 
@@ -64,9 +77,109 @@ export interface AddConnectionFormValues {
   /** `"auto"` unless the provider lists more than one api (`showsApiControl`). */
   readonly api: string;
   readonly allowBackground: boolean;
+  /** `endpoint` rows only: the built-in server the user says runs behind the URL, or `""` for the picked row as it is. */
+  readonly serverType: ProviderId | "";
+  /** `endpoint` rows only: the protocols the server answers, each with its optional path. */
+  readonly protocols: ProtocolTicks;
 }
 
-/** Seed for every open — no provider picked (F16: the picker is the only way anything gets set). */
+/** One protocol of the own-server section: whether the server answers it, and the path it answers on (`""` for the
+ *  base URL as typed). */
+export interface ProtocolTick {
+  readonly answers: boolean;
+  readonly path: string;
+}
+
+/** A tick per protocol a server can be declared to answer; a new declarable protocol fails `tsc` where ticks are built. */
+export type ProtocolTicks = Readonly<Record<DeclarableApi, ProtocolTick>>;
+
+/** The ticks `row`'s routes give: each protocol one of them answers, on that route's path. */
+export function protocolTicksOf(row: Pick<ProviderDef, "routes">): ProtocolTicks {
+  const routes = borrowedRoutes(row);
+  const tick = (api: DeclarableApi): ProtocolTick => {
+    const route = routes.find((candidate) => candidate.apis.includes(api));
+    return { answers: route !== undefined, path: route?.path ?? "" };
+  };
+  return { "chat-completions": tick("chat-completions"), responses: tick("responses"), "anthropic-messages": tick("anthropic-messages") };
+}
+
+/** The row a draft's protocols and features come from: the picked server type, else the provider itself. */
+export function serverTypeBase(provider: ProviderDef, serverType: ProviderId | ""): ProviderDef {
+  return (serverType === "" ? undefined : serverTypeRowOf(serverType)) ?? provider;
+}
+
+/** The routes the ticks state, in protocol order. A protocol the base row answers keeps that route's transport and
+ *  task list; any other is the protocol's standard route. */
+function ticksAsRoutes(base: ProviderDef, ticks: ProtocolTicks): ConnectionRoute[] {
+  const borrowed = borrowedRoutes(base);
+  return DECLARABLE_APIS.flatMap((api) => {
+    const tick = ticks[api];
+    if (!tick.answers) {
+      return [];
+    }
+    const { wire, dialect } = DECLARED_PROTOCOLS[api];
+    const route = borrowed.find((candidate) => candidate.apis.includes(api)) ?? { wire, ...(dialect === undefined ? {} : { dialect }), apis: [api] };
+    const path = tick.path.trim();
+    const { path: _rowPath, ...rest } = route;
+    return [{ ...rest, apis: [api], ...(path === "" ? {} : { path: declaredPathSchema.parse(path) }) }];
+  });
+}
+
+/** What the own-server section states for an endpoint draft: the picked server type and the protocols ticked. `undefined`
+ *  when the draft keeps the provider row as it is, so the connection follows the row. */
+export function ownServerDeclaration(
+  provider: ProviderDef,
+  values: Pick<AddConnectionFormValues, "serverType" | "protocols">,
+): Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined {
+  if (!needsBaseUrl(provider)) {
+    return undefined;
+  }
+  const base = serverTypeBase(provider, values.serverType);
+  const unchanged = DECLARABLE_APIS.every((api) => {
+    const row = protocolTicksOf(base)[api];
+    return row.answers === values.protocols[api].answers && (!row.answers || row.path === values.protocols[api].path.trim());
+  });
+  if (values.serverType === "" && unchanged) {
+    return undefined;
+  }
+  return { ...(values.serverType === "" ? {} : { serverType: values.serverType }), ownRoutes: ticksAsRoutes(base, values.protocols) };
+}
+
+/** A path a protocol tick names that no route can hang off, or `null` for an empty or well-formed one. */
+function protocolPathIssue(path: string): string | null {
+  const trimmed = path.trim();
+  return trimmed === "" || declaredPathSchema.safeParse(trimmed).success ? null : OWN_SERVER_COPY.pathInvalid;
+}
+
+/** The protocol ticks' refusals, by field: none ticked lands on the leading protocol's switch, the one a user turns back
+ *  on, and a malformed path on its own field. */
+function protocolIssues(ticks: ProtocolTicks): Record<string, string> {
+  const issues: Record<string, string> = {};
+  if (!DECLARABLE_APIS.some((api) => ticks[api].answers)) {
+    issues[`protocols.${DECLARABLE_APIS[0] ?? ""}.answers`] = OWN_SERVER_COPY.noProtocol;
+  }
+  for (const api of DECLARABLE_APIS) {
+    const issue = protocolPathIssue(ticks[api].path);
+    if (issue !== null) {
+      issues[`protocols.${api}.path`] = issue;
+    }
+  }
+  return issues;
+}
+
+/** The server-type choices for an endpoint draft: the provider as it is, then every other built-in local server. The
+ *  provider names itself the basics when it answers chat completions alone, the protocol standard. */
+export function serverTypeItems(provider: ProviderDef): readonly { readonly label: string; readonly value: ProviderId | "" }[] {
+  const ticks = protocolTicksOf(provider);
+  const basics = DECLARABLE_APIS.every((api) => ticks[api].answers === (api === DECLARABLE_APIS[0]));
+  return [
+    { label: basics ? OWN_SERVER_COPY.basics : providerDisplayLabel(provider), value: "" },
+    ...SERVER_TYPE_ROWS.filter((row) => row.id !== provider.id).map((row) => ({ label: providerDisplayLabel(row), value: row.id })),
+  ];
+}
+
+/** Seed for every open — no provider picked (F16: the picker is the only way anything gets set). Chat completions is the
+ *  protocol every OpenAI-compatible server answers, so it starts ticked. */
 export const ADD_CONNECTION_DEFAULTS: AddConnectionFormValues = {
   providerId: "",
   auth: "",
@@ -79,6 +192,12 @@ export const ADD_CONNECTION_DEFAULTS: AddConnectionFormValues = {
   model: "",
   api: "auto",
   allowBackground: false,
+  serverType: "",
+  protocols: {
+    "chat-completions": { answers: true, path: "" },
+    responses: { answers: false, path: "" },
+    "anthropic-messages": { answers: false, path: "" },
+  },
 };
 
 /** Whether the picked provider's rows carry a base URL (the "Your own server" group). */
@@ -182,6 +301,9 @@ export function validateAddConnection(value: AddConnectionFormValues): { fields:
   const unreadable = value.auth === "endpoint" ? unreadableHeaderLines(value.headers) : [];
   if (unreadable.length > 0) {
     fields["headers"] = headerLinesRefusal(unreadable);
+  }
+  if (value.auth === "endpoint") {
+    Object.assign(fields, protocolIssues(value.protocols));
   }
   if (value.model.trim() === "") {
     fields["model"] = MODEL_REQUIRED_MESSAGE;

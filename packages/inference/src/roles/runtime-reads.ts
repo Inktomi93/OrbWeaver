@@ -29,6 +29,7 @@ import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
 import {
   behaveAs,
   connectionNotFoundMessage,
+  connectionRow,
   discoveredKind,
   modelTasks,
   ownServerFeaturesOffered,
@@ -88,7 +89,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
   return {
     for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityRead> => {
       const connection = await ownedConnection(connectionId, principal.userId);
-      const provider = requireProvider(ctx.registry.get(connection.providerId, connection.ownerId), connection.providerId);
+      const provider = requireProvider(connectionRow(ctx.registry, connection), connection.providerId);
       // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
       const kind = (await discoveredKind(ctx, connection, reach, signal)) ?? DEFAULT_MODEL_KIND;
       // The ceiling is the registered row's; the detected server states facts, never what the row serves.

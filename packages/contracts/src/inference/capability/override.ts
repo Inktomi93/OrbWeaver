@@ -11,14 +11,21 @@
 // it).
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import type { LookupText } from "@orb/kit/ids";
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
+import type { ChatApi } from "../apis.ts";
 import { chatApiSchema } from "../apis.ts";
 import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES, serverFeaturesSchema } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
+import type { ProviderId } from "../provider-id.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
+import type { ConnectionRoute, Dialect, ProviderDef } from "../provider-schema.ts";
+import { connectionRouteSchema, routeIdentityIssues } from "../provider-schema.ts";
+import { BUILTIN_PROVIDERS } from "../providers.ts";
 import type { DeclaredRouteKey } from "../route-key.ts";
 import { declaredRouteKeySchema, sameDeclaredRoute } from "../route-key.ts";
+import type { CatalogReader, ServerDiagnostics, Wire } from "../wires.ts";
 import { WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { ROW_DERIVATIONS } from "./facts.ts";
@@ -162,6 +169,88 @@ export const declaredRouteSchema = z
   .strip();
 export type DeclaredRoute = z.infer<typeof declaredRouteSchema>;
 
+/** A protocol a connection may state its own server answers: the wire that speaks it, the transport package on that wire,
+ *  and the model list and diagnostics of a server that answers it first. `null`: the api is no protocol a user's server is declared
+ *  to answer (a vendor SDK, a vendor's own API), so a connection's own route on it is refused. */
+export interface DeclaredProtocol {
+  readonly wire: Wire;
+  readonly dialect: Dialect | undefined;
+  readonly catalogReader: CatalogReader;
+  readonly diagnostics: ServerDiagnostics;
+}
+
+export const DECLARED_PROTOCOLS = {
+  "chat-completions": { wire: "openai-compat", dialect: "openai-compatible", catalogReader: "openai-models", diagnostics: "openai" },
+  responses: { wire: "openai-compat", dialect: "openai-compatible", catalogReader: "openai-models", diagnostics: "openai" },
+  "anthropic-messages": { wire: "anthropic-messages", dialect: undefined, catalogReader: "anthropic", diagnostics: "anthropic" },
+  "agent-sdk": null,
+  "google-generative-ai": null,
+} as const satisfies Readonly<Record<ChatApi, DeclaredProtocol | null>>;
+
+/** An api a connection's own route may answer: a {@link DECLARED_PROTOCOLS} member that is not `null`. */
+export type DeclarableApi = { [Api in ChatApi]: (typeof DECLARED_PROTOCOLS)[Api] extends null ? never : Api }[ChatApi];
+
+function isDeclarableApi(api: ChatApi): api is DeclarableApi {
+  return DECLARED_PROTOCOLS[api] !== null;
+}
+
+/** The protocols a connection's own route may answer, in {@link DECLARED_PROTOCOLS} order. */
+export const DECLARABLE_APIS: readonly DeclarableApi[] = chatApiSchema.options.filter(isDeclarableApi);
+
+/** Why a connection's own route list is refused: an api that is not one of {@link DECLARED_PROTOCOLS} on its wire, a route
+ *  that answers none, or two routes that are one endpoint. */
+function ownRouteIssues(routes: readonly ConnectionRoute[]): { readonly path: string[]; readonly message: string }[] {
+  const protocolIssues = routes.flatMap((route, index) => [
+    ...(route.apis.length === 0 ? [{ path: [String(index), "apis"], message: "a server's own route answers a protocol" }] : []),
+    ...route.apis
+      .filter((api) => DECLARED_PROTOCOLS[api]?.wire !== route.wire)
+      .map((api) => ({ path: [String(index), "apis"], message: `"${api}" on the "${route.wire}" wire is not a protocol a server can be declared to answer` })),
+  ]);
+  // The row check keys its path under the row's `routes`; here the list is the field itself.
+  return [...protocolIssues, ...routeIdentityIssues(routes).map((issue) => ({ ...issue, path: issue.path.slice(1) }))];
+}
+
+/** A connection's own route list: the protocols its server answers, which replace its row's routes. */
+const ownRoutesSchema = z
+  .array(connectionRouteSchema)
+  .min(1)
+  .superRefine((routes, ctx) => {
+    for (const issue of ownRouteIssues(routes)) {
+      ctx.addIssue({ code: "custom", ...issue });
+    }
+  });
+
+/** The built-in rows a connection may say run behind its URL: the local servers detection names, and the OpenAI-compatible
+ *  basics. */
+export const SERVER_TYPE_ROWS: readonly ProviderDef[] = BUILTIN_PROVIDERS.filter((row) => row.auth === "endpoint");
+
+/** The server-type row `id` names, or `undefined` for an id no connection may pick. */
+export function serverTypeRowOf(id: LookupText<ProviderId>): ProviderDef | undefined {
+  return SERVER_TYPE_ROWS.find((row) => row.id === id);
+}
+
+/** The routes of `row` a connection can state as its own server's: each route's declarable protocols, without its
+ *  api-level block, which the row the connection borrows from still supplies through the feature fold. */
+export function borrowedRoutes(row: Pick<ProviderDef, "routes">): ConnectionRoute[] {
+  return row.routes.flatMap(({ features: _rowFeatures, ...route }) => {
+    const apis = route.apis.filter((api) => DECLARED_PROTOCOLS[api]?.wire === route.wire);
+    return apis.length === 0 ? [] : [{ ...route, apis }];
+  });
+}
+
+/** `provider` as a connection's resolve reads it: its own server's routes in place of the row's where the connection
+ *  states them. The model list and the diagnostics follow the leading one, since the row's statements describe the row's
+ *  routes: a server answering Messages first lists and probes as Anthropic's does. */
+export function withOwnRoutes(provider: ProviderDef, declared: Pick<DeclaredCapability, "ownRoutes"> | null | undefined): ProviderDef {
+  const own = declared?.ownRoutes;
+  const leading = own?.[0]?.apis[0];
+  const protocol = leading === undefined ? null : DECLARED_PROTOCOLS[leading];
+  if (own === undefined || protocol === null) {
+    return provider;
+  }
+  return { ...provider, routes: own, features: { ...provider.features, catalogReader: protocol.catalogReader, diagnostics: protocol.diagnostics } };
+}
+
 /** A connection's `declared` block: the model's kind and facts on every route, the server-level features, and one entry
  *  per route it states something for. No `match` (it is that row's), no `evidence` (it IS the `declared` tier) and no
  *  `catalog` (a row is not a catalog entry). An entry's key is unique within the block; the write verb refuses a
@@ -171,6 +260,11 @@ export const declaredCapabilitySchema = declaredCapabilityPatchSchema
     kind: modelKindSchema.optional(),
     server: serverFeaturesSchema.optional(),
     routes: z.array(declaredRouteSchema).optional(),
+    /** The protocols the connection's own server answers, in preference order; absent, the row's routes. */
+    ownRoutes: ownRoutesSchema.optional(),
+    /** The built-in endpoint row the user says runs behind the URL: its features and routes are borrowed, and the
+     *  choice outranks what detection names. */
+    serverType: providerIdSchema.optional(),
   })
   .strip();
 export type DeclaredCapability = z.infer<typeof declaredCapabilitySchema>;
