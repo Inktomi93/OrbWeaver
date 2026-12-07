@@ -479,9 +479,53 @@ function noteEffortWithoutReasoning(
   }
 }
 
+/** One turn's reasoning ask: the posture's intent, the caller's own intent before the posture spoke, and the sink. */
+interface ReasoningTurn {
+  readonly intent: UserIntent;
+  readonly asked: UserIntent;
+  readonly warnings: ResolvedWarning[];
+}
+
+// The caller's effort beside a budget. Without a stated budget the effort sized it, so it was used; with one, a model
+// that takes no effort beside its budget drops the effort by name.
+function effortBesideBudget(turn: ReasoningTurn, r: GenerationCapability["reasoning"], effort: UserIntent["effort"]): EffortLevel | undefined {
+  const { asked, warnings } = turn;
+  if (!statesEffort(asked) || effort === undefined || effort === EFFORT_OFF) {
+    return undefined;
+  }
+  if (r.budgetEffortLevels !== undefined) {
+    return resolveEffort(effort, r.budgetEffortLevels, warnings);
+  }
+  if (asked.thinkingBudgetTokens !== undefined) {
+    warnings.push({ code: WARNING_CODE.effortDropped, message: `effort "${effort}" ignored: this model takes a thinking budget, not an effort` });
+  }
+  return undefined;
+}
+
+// The budget arm. Its effort is only one the caller stated, on a model that takes one beside its budget: the posture
+// derives an effort from a budget alone so that thinking turns on (`budgetIntent`), and that level is no ask of the
+// caller's.
+function budgetReasoning(
+  turn: ReasoningTurn,
+  r: GenerationCapability["reasoning"],
+  effort: UserIntent["effort"],
+  sizing: OutputSizing,
+): Extract<ResolvedReasoning, { mode: "budget" }> {
+  const { intent, warnings } = turn;
+  const rawBudget = resolveBudget(intent.thinkingBudgetTokens, r.budgetRange, effort);
+  const fitted = (budget: number): number =>
+    sizing.grows || sizing.adds
+      ? fitBudgetBeside(budget, sizing, r.budgetRange, warnings)
+      : clampBudgetToOutput(budget, sizing.visible, r.budgetRange, warnings);
+  const budgetTokens = rawBudget !== undefined ? fitted(rawBudget) : undefined;
+  const beside = effortBesideBudget(turn, r, effort);
+  return { mode: "budget", enabled: true, ...(budgetTokens !== undefined ? { budgetTokens } : {}), ...(beside !== undefined ? { effort: beside } : {}) };
+}
+
 /** The reasoning a turn resolves to, over the posture's intent. A side-generation call reads only its reply text, so
  *  it asks for no reasoning display. */
-export function resolveReasoning(params: UserIntent, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): ResolvedReasoning {
+export function resolveReasoning(turn: ReasoningTurn, capability: GenerationCapability, sizing: OutputSizing): ResolvedReasoning {
+  const { intent: params, warnings } = turn;
   const r = capability.reasoning;
   const { enabled, effort } = reasoningEnabledFor(params, capability, warnings, sizing.spelled);
   if (!enabled) {
@@ -491,13 +535,7 @@ export function resolveReasoning(params: UserIntent, capability: GenerationCapab
   const display = sizing.grows ? undefined : (resolveDisplay(params.thinkingDisplay, r.displayModes, warnings) ?? defaultDisplay(r));
   const displayPart = display !== undefined ? { display } : {};
   if (r.mode === "budget") {
-    const rawBudget = resolveBudget(params.thinkingBudgetTokens, r.budgetRange, effort);
-    const fitted = (budget: number): number =>
-      sizing.grows || sizing.adds
-        ? fitBudgetBeside(budget, sizing, r.budgetRange, warnings)
-        : clampBudgetToOutput(budget, sizing.visible, r.budgetRange, warnings);
-    const budgetTokens = rawBudget !== undefined ? fitted(rawBudget) : undefined;
-    return { mode: r.mode, enabled, ...(budgetTokens !== undefined ? { budgetTokens } : {}), ...displayPart };
+    return { ...budgetReasoning(turn, r, effort, sizing), ...displayPart };
   }
   // D41: every budget-less mode drops a budget LOUDLY, adaptive and effort alike.
   if (params.thinkingBudgetTokens !== undefined) {
@@ -756,7 +794,7 @@ function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
   }
   if (resolved.mode === "budget") {
     const thinking: AnthropicThinking = { type: "enabled", ...(resolved.budgetTokens !== undefined ? { budgetTokens: resolved.budgetTokens } : {}) };
-    return { spelling: { channel, thinking, effort: undefined }, trait: "manual-budget" };
+    return { spelling: { channel, thinking, effort: anthropicEffortOf(resolved.effort, args) }, trait: "manual-budget" };
   }
   const binding = args.carry !== "off" && bindsThinkingToPrefix(args.generation) ? { blockBinding: { prefixMismatchBehavior: "drop_block" } as const } : {};
   const thinking: AnthropicThinking = { type: "adaptive", ...(resolved.display !== undefined ? { display: resolved.display } : {}), ...binding };

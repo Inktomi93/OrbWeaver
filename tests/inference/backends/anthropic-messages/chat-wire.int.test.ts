@@ -4,6 +4,7 @@
 // history ruling.
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 
+import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { Capability, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
@@ -160,10 +161,18 @@ function thinkingOf(sent: RecordedRequest): unknown {
   return sent.body["thinking"];
 }
 
-function assistantContent(sent: RecordedRequest): unknown {
+function contentOf(sent: RecordedRequest, role: "user" | "assistant"): unknown {
   const messages = sent.body["messages"];
-  const row = Array.isArray(messages) ? messages.find((message) => isPlainObject(message) && message["role"] === "assistant") : undefined;
+  const row = Array.isArray(messages) ? messages.find((message) => isPlainObject(message) && message["role"] === role) : undefined;
   return isPlainObject(row) ? row["content"] : undefined;
+}
+
+function assistantContent(sent: RecordedRequest): unknown {
+  return contentOf(sent, "assistant");
+}
+
+function userContent(sent: RecordedRequest): unknown {
+  return contentOf(sent, "user");
 }
 
 test("a thinking and tool loop sends the first leg's reasoning back with its signature, ahead of the tool call", async () => {
@@ -1097,6 +1106,45 @@ test("a prior reply's picture is not re-sent inside the assistant turn, and the 
   });
   expect(assistantContent(sent)).toEqual([{ type: "text", text: "Here it is." }]);
   expect(warningsOf(turn, WARNING_CODE.imageEditDropped)).toHaveLength(1);
+});
+
+test("an Opus 4.5 turn with a budget and an effort sends both, and a budget alone sends no effort", async () => {
+  const model = "claude-opus-4-5";
+  const both = await drive({ model, reply: textReply, params: { effort: "medium", thinkingBudgetTokens: 4096, maxOutputTokens: 16_000 } });
+  expect(thinkingOf(both.sent)).toEqual({ type: "enabled", ["budget_tokens"]: 4096 });
+  expect(both.sent.body["output_config"]).toEqual({ effort: "medium" });
+
+  const budgetOnly = await drive({ model, reply: textReply, params: { thinkingBudgetTokens: 4096, maxOutputTokens: 16_000 } });
+  expect(thinkingOf(budgetOnly.sent)).toEqual({ type: "enabled", ["budget_tokens"]: 4096 });
+  expect(budgetOnly.sent.body).not.toHaveProperty("output_config");
+});
+
+test("a Haiku 4.5 budget turn with an effort sends the budget alone and drops the effort by name", async () => {
+  // Haiku 4.5 states no effort beside a budget, so a stated effort cannot reach `output_config`.
+  const { sent, turn } = await drive({
+    model: "claude-haiku-4-5",
+    reply: textReply,
+    params: { effort: "medium", thinkingBudgetTokens: 4096, maxOutputTokens: 16_000 },
+  });
+  expect(thinkingOf(sent)).toEqual({ type: "enabled", ["budget_tokens"]: 4096 });
+  expect(sent.body).not.toHaveProperty("output_config");
+  const dropped = turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.effortDropped);
+  expect(dropped).toHaveLength(1);
+});
+
+test("a text file held by a URL rides as a document block with a url source", async () => {
+  const notes = "https://files.example/notes.txt";
+  const { sent, turn } = await drive({
+    model: "claude-opus-5",
+    reply: textReply,
+    capability: generationCapability({ input: ["text", "image", "file"] }),
+    history: [{ role: "user", content: [{ type: "text", text: "Summarize the notes." }, mediaPart({ kind: "file", url: notes, mediaType: PLAIN_TEXT_MIME })] }],
+  });
+  expect(userContent(sent)).toEqual([
+    { type: "text", text: "Summarize the notes." },
+    { type: "document", source: { type: "url", url: notes } },
+  ]);
+  expect(turn.reply).toBe("ok");
 });
 
 test("a task budget extra rides output_config under its beta, and a malformed or unsupported extra drops by name", async () => {

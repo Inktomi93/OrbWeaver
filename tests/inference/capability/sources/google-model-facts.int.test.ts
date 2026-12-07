@@ -178,7 +178,7 @@ test("a native Gemini turn sends an audio and a PDF attachment as inline parts, 
       content: [
         textPart("What do these say?"),
         mediaPart({ kind: "audio", url: `data:${WAV_TYPE};base64,${WAV_BYTES}` }),
-        mediaPart({ kind: "file", url: `data:${PDF_TYPE};base64,${PDF_BYTES}` }),
+        mediaPart({ kind: "file", url: `data:${PDF_TYPE};base64,${PDF_BYTES}`, mediaType: PDF_TYPE }),
       ],
     },
   ];

@@ -106,7 +106,7 @@ test("gpt-6.1-terra resolves its reasoning, window, input and cache cells, and i
   expect(generation.context.maxInputTokens).toBe(922_000);
   expect(inputCapSource(chat.leaves)).toBe("input-limit");
   expect(generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
-  expect(generation.input).toEqual(["text", "image"]);
+  expect(generation.input).toEqual(["text", "image", "file"]);
   // `none` is the off switch, not a level, and the model is not mandatory: effort `none` is a request it takes.
   expect(generation.reasoning).toMatchObject({ mode: "effort", enabled: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] });
   expect(generation.reasoning.mandatory).not.toBe(true);

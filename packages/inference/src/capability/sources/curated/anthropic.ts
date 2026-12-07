@@ -616,9 +616,8 @@ export const anthropicRows = [
       model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]5(?![0-9])",
     },
     generation: {
-      // Extended thinking only: `thinking: {type: "enabled", budget_tokens}`; `adaptive` is a 400. Opus 4.5 also
-      // takes an effort beside the budget, which the budget mode does not send. The budget stays below the 64k
-      // output cap, which the SDK enforces on `max_tokens` + budget.
+      // Extended thinking only: `thinking: {type: "enabled", budget_tokens}`; `adaptive` is a 400. The budget stays
+      // below the 64k output cap, which the SDK enforces on `max_tokens` + budget.
       reasoning: {
         mode: "budget",
         budgetRange: {
@@ -631,6 +630,24 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-25",
       cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  // The Messages API's `output_config.effort` rides beside the budget on Opus 4.5. Direct only: no other route of this
+  // model has been read sending it.
+  {
+    match: {
+      model: "^claude-opus-4[-.]5(?![0-9])",
+      provider: "anthropic",
+    },
+    generation: {
+      reasoning: {
+        budgetEffortLevels: ["low", "medium", "high"],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-07): supported models list claude-opus-4-5-20251101; 'On Claude Opus 4.5, the only extended-thinking-only model that supports effort, it works alongside budget_tokens'; the levels table lists max and xhigh on other models only, so Opus 4.5 takes low, medium and high",
     },
   },
   {

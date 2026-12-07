@@ -59,7 +59,7 @@ function mediaOf(row: HistoryRow<"assistant">): OutboundMedia[] {
     const kind = mediaKindOf(part);
     const url = mediaUrlOf(part);
     if (kind !== null && url !== null) {
-      out.push({ kind, url });
+      out.push({ kind, url, mediaType: part.mediaType });
     }
   }
   return out;

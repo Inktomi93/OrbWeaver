@@ -109,11 +109,12 @@ export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 const PDF_MEDIA_TYPE = "application/pdf";
 const TEXT_TOP_LEVEL = "text";
 
-/** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind. */
-export interface OutboundMedia {
-  readonly kind: HistoryMediaKind;
-  readonly url: string;
-}
+/** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind, with the media type its
+ *  bytes carry. A document needs that type: `file` is a kind, not a media type, and every converter refuses it. A
+ *  picture, video or recording may omit it, because the SDK reads a bare top-level type as `image/*`. */
+export type OutboundMedia =
+  | { readonly kind: Exclude<HistoryMediaKind, "file">; readonly url: string; readonly mediaType?: string | undefined }
+  | { readonly kind: "file"; readonly url: string; readonly mediaType: string };
 
 /** The `providerOptions` keys the provenance rides under, in each converter's own spelling. */
 
@@ -138,7 +139,8 @@ export function thoughtSignatureOf(part: { readonly providerOptions?: SharedV4Pr
 type OutboundFilePart = LanguageModelV4FilePart & { readonly data: Extract<LanguageModelV4FilePart["data"], { type: "data" | "url" }> };
 
 /** A resolved URL or data URI as a file part. A data URL is split so the converter labels it with ITS mime (the SDK
- *  re-encodes `data` parts with the resolved media type); an http(s) URL rides as a `url` part labelled by kind. */
+ *  re-encodes `data` parts with the resolved media type); an http(s) URL rides as a `url` part labelled by its media
+ *  type, or by its kind where none is stated. */
 export function mediaPart(media: OutboundMedia, thoughtSignature?: string | undefined): OutboundFilePart {
   const match = DATA_URL_RE.exec(media.url);
   if (match?.groups !== undefined) {
@@ -149,7 +151,12 @@ export function mediaPart(media: OutboundMedia, thoughtSignature?: string | unde
       ...googleSignature(thoughtSignature),
     };
   }
-  return { type: "file", mediaType: media.kind, data: { type: "url", url: new URL(media.url) }, ...googleSignature(thoughtSignature) };
+  return {
+    type: "file",
+    mediaType: media.mediaType ?? media.kind,
+    data: { type: "url", url: new URL(media.url) },
+    ...googleSignature(thoughtSignature),
+  };
 }
 
 /** A file part's media kind, read off its media type. The chat domain's resolver labels motion as video (an animated

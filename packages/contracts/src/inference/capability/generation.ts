@@ -261,6 +261,9 @@ const reasoningCapabilitySchema = z
     enabled: z.boolean(),
     effortLevels: z.array(effortLevelSchema).optional(),
     budgetRange: rangeSchema.optional(),
+    /** The effort levels a `budget` model takes beside its thinking budget (Anthropic's `output_config.effort` on Opus
+     *  4.5). Absent ⇒ none, and a budget turn sends no effort: the vendor answers a 400 for a model that takes none. */
+    budgetEffortLevels: z.array(effortLevelSchema).optional(),
     displayModes: z.array(reasoningDisplayModeSchema).optional(),
     /** Reasoning cannot be disabled — an `effort:'none'` intent is CLAMPED up at the funnel, never a 400. */
     mandatory: z.boolean().optional(),

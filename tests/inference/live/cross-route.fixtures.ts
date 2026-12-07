@@ -1,8 +1,13 @@
 // The cross-route live suite's model table and driver: each model on every route we offer for it, one small turn per
 // case, through the production funnel (a stored connection, `runtime.resolve`, `toChatRequest`, the executor's route
-// selection and backend). Each case reads back the body the route sent from the root's wire capture and holds it to the
-// facts the resolve folded for that route. The expected wire spellings live in the per-wire readers below: they are
-// each vendor's documented request vocabulary, never a copy of the planner.
+// selection and backend). Each case reads back the body the route sent from the root's wire capture and holds it to
+// what the route is stated to send. The expected wire spellings live in the per-wire readers below: they are each
+// vendor's documented request vocabulary, never a copy of the planner.
+//
+// What a turn's thinking and tool choice reach the vendor as is stated per route and turn (`StatedTurns`), never derived
+// from the route's facts: deriving it would restate the conflict rows of `packages/inference/src/plan/compose.ts`, and a
+// wrong row would agree with itself. A route with no stated turns (a router's, whose facts are its own listing) runs no
+// turn that would need one. `cross-route-replay.int.test.ts` runs the replayable routes offline against the same table.
 //
 // A route is reached by pinning its api on the connection and addressing the resolved connection to the offered route
 // with that api and path. The addressed connection drops the row's other offered routes, because the selector otherwise
@@ -21,10 +26,8 @@ import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/
 import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inference";
 import {
   acceptsMidConversationSystem,
-  acceptsRequiredToolChoice,
   declaredCapabilitySchema,
   OPENROUTER_PROVIDER_ID,
-  reasoningOffModeOf,
   turnsOf,
   WIRE_ADDS_THINKING_BUDGET,
   WIRE_DEFS,
@@ -39,7 +42,8 @@ import type { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
-import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
+import { conformanceRoot, hostedScript } from "../conformance/runtime.fixtures.ts";
+import { eventResponse } from "../conformance/transport.fixtures.ts";
 import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
 /** Every turn a route runs, in the order the item lists them. */
@@ -108,6 +112,34 @@ const FORMAT = { name: FORMAT_NAME, description: "The city the question names.",
 
 const ECHO_EXTRAS = { debug: { ["echo_upstream_body"]: true } };
 
+/** The turns whose thinking or tool choice a route's body decides. */
+const STATED_TURN_NAMES = [
+  "tools-auto",
+  "tools-forced",
+  "structured",
+  "thinking-effort",
+  "thinking-off",
+  "tools-with-thinking",
+  "structured-with-tools",
+] as const satisfies readonly CrossRouteTurn[];
+type StatedTurnName = (typeof STATED_TURN_NAMES)[number];
+
+/** What one turn reaches the vendor as on a route: refused before any send, or sent with the choice its tools ride
+ *  under (no choice where the tools do not ride), its thinking state, the set effort as the effort word, and the
+ *  Anthropic off spelling. A key left out is not judged. */
+type StatedTurn =
+  | { readonly refused: true }
+  | {
+      readonly choice?: "auto" | "required";
+      readonly reasoning?: "on" | "off";
+      readonly effort?: typeof SET_EFFORT;
+      readonly offSpelling?: "disabled" | "between_tools";
+    };
+
+/** A route's stated turns. A turn left out is one the route's model never runs (a top-tier model runs only the fact
+ *  turns), and running it throws. */
+type StatedTurns = { readonly [T in StatedTurnName]?: StatedTurn };
+
 /** One route a model runs on: the built-in row, the api it is pinned to, and the route path that tells two routes of
  *  one api apart. `direct` names the vendor's own route an OpenRouter route is compared with. */
 export interface LiveRoute {
@@ -120,7 +152,110 @@ export interface LiveRoute {
   readonly keyNames: readonly ProviderKeyName[];
   /** The label of the direct route the same turn is compared with, on a router route. */
   readonly direct?: string;
+  /** What the route sends on each turn that decides thinking or tool choice; absent on a route none is stated for. */
+  readonly stated?: StatedTurns;
 }
+
+const EFFORT_TURN = { reasoning: "on", effort: SET_EFFORT } as const;
+const TOOLS_WITH_THINKING = { choice: "auto", ...EFFORT_TURN } as const;
+
+// The stated turns, one set per behaviour. Each is the vendor's documented behaviour for the models that share it, as
+// the model matrices under docs/law record it.
+
+/** Claude with adaptive thinking that a turn can turn off with `disabled`, and a forced tool choice that holds while
+ *  thinking is off (Haiku 5.5, Sonnet 4.6, Opus 4.8; docs/law/model-matrix-anthropic.md, Thinking). */
+const CLAUDE_DISABLES: StatedTurns = {
+  "tools-auto": { choice: "auto" },
+  "tools-forced": { choice: "required", reasoning: "off", offSpelling: "disabled" },
+  structured: { reasoning: "off", offSpelling: "disabled" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "off", offSpelling: "disabled" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+  "structured-with-tools": { choice: "auto", reasoning: "off", offSpelling: "disabled" },
+};
+
+/** Sonnet 5.5: off is `between_tools`, and a forced tool choice is a 400, so it rides as `auto`. */
+const CLAUDE_BETWEEN_TOOLS: StatedTurns = {
+  "tools-auto": { choice: "auto" },
+  "tools-forced": { choice: "auto", reasoning: "off", offSpelling: "between_tools" },
+  structured: { reasoning: "off", offSpelling: "between_tools" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "off", offSpelling: "between_tools" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+  "structured-with-tools": { choice: "auto", reasoning: "off", offSpelling: "between_tools" },
+};
+
+/** Opus 5.5 and Fable 5.2: thinking cannot be turned off, and a forced tool choice is a 400, so it rides as `auto`. */
+const CLAUDE_MANDATORY: StatedTurns = {
+  "tools-forced": { choice: "auto", reasoning: "on" },
+  structured: { reasoning: "on" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "on" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+};
+
+/** A model that cannot turn thinking off and holds a forced choice while it thinks: the astra models and GPT-6.1 and
+ *  6.2 sol on Responses, and every Gemini model here on both Google routes. */
+const MANDATORY_FORCE_HOLDS: StatedTurns = {
+  "tools-auto": { choice: "auto" },
+  "tools-forced": { choice: "required", reasoning: "on" },
+  structured: { reasoning: "on" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "on" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+  "structured-with-tools": { choice: "auto", reasoning: "on" },
+};
+
+/** OpenAI Chat for a model that takes no tools there and cannot turn thinking off (the astra models, GPT-6.1 and 6.2
+ *  sol; docs/law/model-matrix-openai.md, Tools): offered tools are withdrawn, a forced choice is refused. */
+const OPENAI_CHAT_NO_TOOLS: StatedTurns = {
+  "tools-auto": {},
+  "tools-forced": { refused: true },
+  structured: { reasoning: "on" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "on" },
+  "tools-with-thinking": { reasoning: "on", effort: SET_EFFORT },
+  "structured-with-tools": { reasoning: "on" },
+};
+
+/** OpenAI Chat for a model that takes tools only at effort `none` (GPT-6 sol and luna, 6.1 terra and the 5.6 models):
+ *  a turn that thinks, or leaves the effort to the model's default, cannot offer tools. */
+const OPENAI_CHAT_TOOLS_WHEN_OFF: StatedTurns = {
+  "tools-auto": { refused: true },
+  "tools-forced": { choice: "required", reasoning: "off" },
+  structured: { reasoning: "off" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "off" },
+  "tools-with-thinking": { refused: true },
+  "structured-with-tools": { choice: "auto", reasoning: "off" },
+};
+
+/** A model whose thinking turns off and whose forced choice holds, on an OpenAI-shaped route: GPT-6 sol and luna, 6.1
+ *  terra and the 5.6 models on Responses, and DeepSeek on its chat, beta and Responses routes. */
+const OFF_AND_FORCE: StatedTurns = {
+  "tools-auto": { choice: "auto" },
+  "tools-forced": { choice: "required", reasoning: "off" },
+  structured: { reasoning: "off" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "off" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+  "structured-with-tools": { choice: "auto", reasoning: "off" },
+};
+
+/** DeepSeek on its Anthropic-compatible route: off is `disabled`, and a structured answer beside tools is refused,
+ *  because the route has no native format and the answer would ride a tool beside the turn's own. */
+const DEEPSEEK_MESSAGES: StatedTurns = {
+  "tools-auto": { choice: "auto" },
+  "tools-forced": { choice: "required", reasoning: "off", offSpelling: "disabled" },
+  structured: { reasoning: "off", offSpelling: "disabled" },
+  "thinking-effort": EFFORT_TURN,
+  "thinking-off": { reasoning: "off", offSpelling: "disabled" },
+  "tools-with-thinking": TOOLS_WITH_THINKING,
+  "structured-with-tools": { refused: true },
+};
+
+const GPT_NO_CHAT_TOOLS = { chat: OPENAI_CHAT_NO_TOOLS, responses: MANDATORY_FORCE_HOLDS } as const;
+const GPT_CHAT_TOOLS_WHEN_OFF = { chat: OPENAI_CHAT_TOOLS_WHEN_OFF, responses: OFF_AND_FORCE } as const;
 
 /** `facts` runs only {@link MODEL_FACT_TURNS}. `skip` names why the whole model does not run. */
 export interface LiveModel {
@@ -160,26 +295,30 @@ function openRouterRoutes(model: string, direct: (api: ChatApi) => string): read
   ];
 }
 
-function claude(direct: string, routed: string, tier: LiveModel["tier"], agentSdk = false): LiveModel {
+function claude(
+  direct: string,
+  routed: string,
+  { tier, stated, agentSdk = false }: { readonly tier: LiveModel["tier"]; readonly stated: StatedTurns; readonly agentSdk?: boolean },
+): LiveModel {
   return {
     name: direct,
     tier,
     routes: [
-      { label: DIRECT_LABEL, providerId: "anthropic", model: direct, api: "anthropic-messages", path: null, keyNames: ANTHROPIC_KEYS },
+      { label: DIRECT_LABEL, providerId: "anthropic", model: direct, api: "anthropic-messages", path: null, keyNames: ANTHROPIC_KEYS, stated },
       ...openRouterRoutes(routed, () => DIRECT_LABEL),
       ...(agentSdk ? [{ label: "Agent SDK", providerId: "claude-api", model: direct, api: "agent-sdk" as const, path: null, keyNames: ANTHROPIC_KEYS }] : []),
     ],
   };
 }
 
-function gpt(id: string, tier: LiveModel["tier"]): LiveModel {
+function gpt(id: string, tier: LiveModel["tier"], stated: { readonly chat: StatedTurns; readonly responses: StatedTurns }): LiveModel {
   const direct = { providerId: "openai", model: id, path: null, keyNames: OPENAI_KEYS };
   return {
     name: id,
     tier,
     routes: [
-      { ...direct, label: DIRECT_LABEL, api: "chat-completions" },
-      { ...direct, label: DIRECT_RESPONSES_LABEL, api: "responses" },
+      { ...direct, label: DIRECT_LABEL, api: "chat-completions", stated: stated.chat },
+      { ...direct, label: DIRECT_RESPONSES_LABEL, api: "responses", stated: stated.responses },
       // OpenRouter's Messages route converts to the upstream's own protocol, so it is compared with direct chat.
       ...openRouterRoutes(`openai/${id}`, (api) => (api === "responses" ? DIRECT_RESPONSES_LABEL : DIRECT_LABEL)),
     ],
@@ -191,8 +330,16 @@ function gemini(id: string, tier: LiveModel["tier"], skip?: string): LiveModel {
     name: id,
     tier,
     routes: [
-      { label: "native", providerId: "google", model: id, api: "google-generative-ai", path: null, keyNames: GOOGLE_KEYS },
-      { label: "compat", providerId: "google", model: id, api: "chat-completions", path: GEMINI_COMPAT_PATH, keyNames: GOOGLE_KEYS },
+      { label: "native", providerId: "google", model: id, api: "google-generative-ai", path: null, keyNames: GOOGLE_KEYS, stated: MANDATORY_FORCE_HOLDS },
+      {
+        label: "compat",
+        providerId: "google",
+        model: id,
+        api: "chat-completions",
+        path: GEMINI_COMPAT_PATH,
+        keyNames: GOOGLE_KEYS,
+        stated: MANDATORY_FORCE_HOLDS,
+      },
     ],
     ...(skip === undefined ? {} : { skip }),
   };
@@ -203,22 +350,22 @@ const KIMI_ROUTED = "moonshotai/kimi-k3.1-pro";
 
 /** The models, newest first in each family. */
 export const LIVE_MODELS: readonly LiveModel[] = [
-  claude("claude-sonnet-5-5", "anthropic/claude-sonnet-5.5", "full", true),
-  claude("claude-opus-5-5", "anthropic/claude-opus-5.5", "facts"),
-  claude("claude-haiku-5-5", "anthropic/claude-haiku-5.5", "full"),
-  claude("claude-fable-5-2", "anthropic/claude-fable-5.2", "facts"),
-  claude("claude-opus-4-8", "anthropic/claude-opus-4.8", "facts"),
-  claude("claude-sonnet-4-6", "anthropic/claude-sonnet-4.6", "full"),
-  gpt("gpt-6.2-astra", "facts"),
-  gpt("gpt-6.2-sol", "full"),
-  gpt("gpt-6.1-sol", "full"),
-  gpt("gpt-6.1-terra", "full"),
-  gpt("gpt-6-astra", "facts"),
-  gpt("gpt-6-sol", "full"),
-  gpt("gpt-6-luna", "full"),
-  gpt("gpt-5.6-sol", "facts"),
-  gpt("gpt-5.6-terra", "full"),
-  gpt("gpt-5.6-luna", "full"),
+  claude("claude-sonnet-5-5", "anthropic/claude-sonnet-5.5", { tier: "full", stated: CLAUDE_BETWEEN_TOOLS, agentSdk: true }),
+  claude("claude-opus-5-5", "anthropic/claude-opus-5.5", { tier: "facts", stated: CLAUDE_MANDATORY }),
+  claude("claude-haiku-5-5", "anthropic/claude-haiku-5.5", { tier: "full", stated: CLAUDE_DISABLES }),
+  claude("claude-fable-5-2", "anthropic/claude-fable-5.2", { tier: "facts", stated: CLAUDE_MANDATORY }),
+  claude("claude-opus-4-8", "anthropic/claude-opus-4.8", { tier: "facts", stated: CLAUDE_DISABLES }),
+  claude("claude-sonnet-4-6", "anthropic/claude-sonnet-4.6", { tier: "full", stated: CLAUDE_DISABLES }),
+  gpt("gpt-6.2-astra", "facts", GPT_NO_CHAT_TOOLS),
+  gpt("gpt-6.2-sol", "full", GPT_NO_CHAT_TOOLS),
+  gpt("gpt-6.1-sol", "full", GPT_NO_CHAT_TOOLS),
+  gpt("gpt-6.1-terra", "full", GPT_CHAT_TOOLS_WHEN_OFF),
+  gpt("gpt-6-astra", "facts", GPT_NO_CHAT_TOOLS),
+  gpt("gpt-6-sol", "full", GPT_CHAT_TOOLS_WHEN_OFF),
+  gpt("gpt-6-luna", "full", GPT_CHAT_TOOLS_WHEN_OFF),
+  gpt("gpt-5.6-sol", "facts", GPT_CHAT_TOOLS_WHEN_OFF),
+  gpt("gpt-5.6-terra", "full", GPT_CHAT_TOOLS_WHEN_OFF),
+  gpt("gpt-5.6-luna", "full", GPT_CHAT_TOOLS_WHEN_OFF),
   gemini("gemini-4-carbon", "facts"),
   gemini("gemini-4-neon", "full"),
   gemini("gemini-4-hydrogen", "full"),
@@ -231,10 +378,18 @@ export const LIVE_MODELS: readonly LiveModel[] = [
     name: DEEPSEEK_MODEL,
     tier: "full",
     routes: [
-      { label: "chat", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "chat-completions", path: null, keyNames: DEEPSEEK_KEYS },
-      { label: "beta", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "chat-completions", path: "/beta", keyNames: DEEPSEEK_KEYS },
-      { label: "Responses", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "responses", path: null, keyNames: DEEPSEEK_KEYS },
-      { label: "Anthropic", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "anthropic-messages", path: "/anthropic", keyNames: DEEPSEEK_KEYS },
+      { label: "chat", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "chat-completions", path: null, keyNames: DEEPSEEK_KEYS, stated: OFF_AND_FORCE },
+      { label: "beta", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "chat-completions", path: "/beta", keyNames: DEEPSEEK_KEYS, stated: OFF_AND_FORCE },
+      { label: "Responses", providerId: "deepseek", model: DEEPSEEK_MODEL, api: "responses", path: null, keyNames: DEEPSEEK_KEYS, stated: OFF_AND_FORCE },
+      {
+        label: "Anthropic",
+        providerId: "deepseek",
+        model: DEEPSEEK_MODEL,
+        api: "anthropic-messages",
+        path: "/anthropic",
+        keyNames: DEEPSEEK_KEYS,
+        stated: DEEPSEEK_MESSAGES,
+      },
     ],
   },
   {
@@ -300,7 +455,14 @@ function caseSkip(model: LiveModel, route: LiveRoute, turn: CrossRouteTurn): str
   if (route.api === "agent-sdk" && turn === "tools-forced") {
     return "the Agent SDK route has no tool-choice field: its runtime loops over MCP tools (docs/law/model-matrix-anthropic.md, Tools)";
   }
+  if (route.stated === undefined && isStatedTurn(turn)) {
+    return "no thinking or tool-choice outcome is stated for this route: its facts are the router's or the runtime's own";
+  }
   return undefined;
+}
+
+function isStatedTurn(turn: CrossRouteTurn): turn is StatedTurnName {
+  return STATED_TURN_NAMES.some((name) => name === turn);
 }
 
 export function caseName(model: LiveModel, route: LiveRoute, turn: CrossRouteTurn): string {
@@ -332,6 +494,50 @@ export function errorText(error: unknown): string {
 /** The composed root with the wire-capture ring on, dialing the real network unless a case scripts `providerFetch`. */
 export function crossRouteRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
   return conformanceRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost }, ...options });
+}
+
+/** The providers whose facts for a route are the router's own model listing, which an offline root does not read. */
+const LISTING_FACT_PROVIDERS: ReadonlySet<string> = new Set([OPENROUTER_PROVIDER_ID, "nanogpt", "literouter"]);
+
+/** Why the offline replay does not run a route, or undefined when it does. */
+export function unreplayedReason(route: LiveRoute): string | undefined {
+  if (route.api === "agent-sdk") {
+    return "the Agent SDK capture is the runtime's query input, which needs the runtime";
+  }
+  return LISTING_FACT_PROVIDERS.has(route.providerId) ? "the route's facts are the router's own listing, which an offline root does not read" : undefined;
+}
+
+const REPLAY_SCRIPT = { deltas: ["Sunny."], tokensIn: 12, tokensOut: 2 } as const;
+
+/** The scripted vendor of the offline replay: one short text reply to every turn, in the protocol the request's path
+ *  names, and a 404 to every read, so a model listing states nothing. */
+function replayResponse(request: Request): Response {
+  if (request.method === "GET") {
+    return Response.json({ error: { message: "the replay scripts no read" } }, { status: 404 });
+  }
+  const path = new URL(request.url).pathname;
+  if (path.endsWith("/responses")) {
+    return eventResponse(hostedScript({ wire: "openai-compat", api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+  }
+  if (path.endsWith("/messages")) {
+    return eventResponse(hostedScript({ wire: "anthropic-messages", api: "anthropic-messages" }, { ...REPLAY_SCRIPT, stop: "end_turn" }));
+  }
+  if (path.includes(":streamGenerateContent")) {
+    return eventResponse(hostedScript({ wire: "google-generative-ai", api: "google-generative-ai" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+  }
+  return eventResponse(hostedScript({ wire: "openai-compat", api: "chat-completions" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+}
+
+/** The composed root with the wire-capture ring on and the vendor scripted, for the offline replay. */
+export function replayRoot(): Promise<ServerTestHarness> {
+  return conformanceRoot({ providerFetch: (input, init) => Promise.resolve(replayResponse(new Request(input, init))) });
+}
+
+/** The parts of a judged view the sent body decides: what the vendor answers (acceptance, the applied effort its reply
+ *  reports, a cache hit) is left to the live run. */
+export function sentFacts(view: JudgedView): Omit<JudgedView, "accepted" | "appliedEffort" | "cacheRead"> {
+  const { accepted: _accepted, appliedEffort: _appliedEffort, cacheRead: _cacheRead, ...sent } = view;
+  return sent;
 }
 
 /** The wire an api speaks. */
@@ -745,36 +951,7 @@ export function viewOf(api: ChatApi, body: Record<string, unknown>, result?: Cha
   }
 }
 
-/** Whether the route's facts keep thinking on for a turn that asks for it off. */
-function thinksWhenAskedOff(generation: GenerationCapability): boolean {
-  return generation.reasoning.mode !== "none" && generation.reasoning.mandatory === true;
-}
-
-/** The tool choice the route's facts say a forced turn reaches the model with. */
-function forcedChoiceOf(connection: Resolved<"chat">, generation: GenerationCapability): WireView["choice"] {
-  if (!acceptsRequiredToolChoice(generation)) {
-    return "auto";
-  }
-  const needsOff = connection.features.forcedToolNeedsReasoningOff || generation.tools?.forcedNeedsReasoningOff === true;
-  return needsOff && thinksWhenAskedOff(generation) ? "auto" : "required";
-}
-
-/** The reasoning state the route's facts say a turn sends, or undefined when the facts leave it to the model. */
-function expectedReasoning(generation: GenerationCapability, shape: TurnShape): WireView["reasoning"] | undefined {
-  if (shape.tools && generation.tools?.requiresReasoningOff === true) {
-    return "off";
-  }
-  const { effort } = shape.params;
-  if (generation.reasoning.mode === "none" || effort === undefined) {
-    return undefined;
-  }
-  if (effort === OFF_EFFORT) {
-    return thinksWhenAskedOff(generation) ? "on" : "off";
-  }
-  return "on";
-}
-
-/** The parts of the view a turn's facts decide, as the facts say they must read. */
+/** The parts of the view a case judges, as the route's statements and facts say they must read. */
 export type JudgedView = Partial<WireView> & {
   readonly accepted: boolean;
   /** How many requests reached the vendor. */
@@ -783,57 +960,22 @@ export type JudgedView = Partial<WireView> & {
   readonly cacheRead?: boolean;
 };
 
-/** Whether a turn reasons on this route: a set effort other than off, a mandatory model, or an unset effort on a model
- *  that does not state reasoning off by default. */
-function reasons(generation: GenerationCapability, effort: string | undefined): boolean {
-  if (generation.reasoning.mode === "none") {
-    return false;
-  }
-  if (effort === undefined) {
-    return generation.reasoning.defaultEnabled !== false;
-  }
-  return effort !== OFF_EFFORT || thinksWhenAskedOff(generation);
-}
-
-/** Why the route's facts say the pinned route cannot compose the turn, so it is refused before any send; undefined
- *  when the facts let it compose. */
-function refusedBeforeSend(shape: TurnShape, generation: GenerationCapability): string | undefined {
-  if (!shape.tools) {
+/** What the route is stated to send on this turn; undefined for a turn that decides no thinking or tool choice. */
+function statedTurnOf(route: LiveRoute, turn: CrossRouteTurn): StatedTurn | undefined {
+  if (!isStatedTurn(turn)) {
     return undefined;
   }
-  if (generation.tools === undefined) {
-    return shape.forced ? "the route takes no tools and the turn cannot go without them" : undefined;
+  const stated = route.stated?.[turn];
+  if (stated === undefined) {
+    throw new Error(`the ${route.label} route of ${route.model} states nothing for the ${turn} turn, which it runs`);
   }
-  if (generation.tools.requiresReasoningOff === true && reasons(generation, shape.params.effort)) {
-    return "the route takes tools only with reasoning off";
-  }
-  return shape.structured && generation.output.structured?.includes("schema") !== true
-    ? "the structured answer would ride a tool beside the turn's own"
-    : undefined;
+  return stated;
 }
 
-function choiceFacts(shape: TurnShape, connection: Resolved<"chat">, generation: GenerationCapability, toolsRide: boolean): object {
-  if (connection.api === "agent-sdk" || !toolsRide) {
-    return {};
-  }
-  return { choice: shape.forced ? forcedChoiceOf(connection, generation) : "auto" };
-}
-
-function reasoningFacts(route: LiveRoute, shape: TurnShape, generation: GenerationCapability): object {
-  const reasoning = expectedReasoning(generation, shape);
-  if (reasoning === undefined) {
-    return {};
-  }
-  const setEffort = reasoning === "on" && shape.params.effort === SET_EFFORT && generation.reasoning.effortLevels?.includes(SET_EFFORT) === true;
-  const offSpelling =
-    reasoning === "off" && route.api === "anthropic-messages"
-      ? { offSpelling: reasoningOffModeOf(generation) === "between-tools" ? "between_tools" : "disabled" }
-      : {};
-  return {
-    reasoning,
-    ...(setEffort ? { appliedEffort: SET_EFFORT, ...(route.api === "agent-sdk" ? {} : { effort: SET_EFFORT }) } : {}),
-    ...offSpelling,
-  };
+/** The stated turn as the parts of the view it judges: a set effort is the effort word and the turn's applied effort. */
+function statedFacts(stated: Exclude<StatedTurn, { readonly refused: true }>): Partial<JudgedView> {
+  const { effort, ...rest } = stated;
+  return { ...rest, ...(effort === undefined ? {} : { effort, appliedEffort: effort }) };
 }
 
 function cacheFacts(turn: CrossRouteTurn, connection: Resolved<"chat">, generation: GenerationCapability): object {
@@ -846,11 +988,6 @@ function cacheFacts(turn: CrossRouteTurn, connection: Resolved<"chat">, generati
   return { cacheMarkers: markers, ...(markers ? { cacheRead: true } : {}), ...(turns.promptCacheKey === true ? { cacheKey: true } : {}) };
 }
 
-/** The refusal the route's facts predict for the turn, or undefined when they say it is sent and taken. */
-function refusalView(shape: TurnShape, generation: GenerationCapability): JudgedView | undefined {
-  return refusedBeforeSend(shape, generation) === undefined ? undefined : { accepted: false, sent: 0 };
-}
-
 /** Why the route's facts take the turn out of the executor's hands, so the case does not send it. The executor carries
  *  a mid-chat system row as given; on a route whose facts say the model takes none, the chat assembly folds the row
  *  before a turn reaches the executor, and a router that takes it anyway rewrites it (OpenRouter hoists it into the
@@ -861,15 +998,17 @@ export function factSkip(turn: CrossRouteTurn, connection: Resolved<"chat">): st
     : undefined;
 }
 
-/** What the route's resolved facts say the case must read. */
+/** What the case must read: the route's stated thinking and tool choice for the turn, and the parts one resolved fact
+ *  decides (the cap, the format carrier, the stop words, the cache markers). */
 export function expectedView(route: LiveRoute, turn: CrossRouteTurn, connection: Resolved<"chat">): JudgedView {
   const shape = TURNS[turn];
   const generation = generationOf(connection);
-  const refused = refusalView(shape, generation);
-  if (refused !== undefined) {
-    return refused;
+  const stated = statedTurnOf(route, turn);
+  if (stated !== undefined && "refused" in stated) {
+    return { accepted: false, sent: 0 };
   }
-  const toolsRide = shape.tools && generation.tools !== undefined;
+  // The caller's tools ride exactly where a choice is stated for them.
+  const toolsRide = stated?.choice !== undefined;
   const structuredByTool = shape.structured && generation.output.structured?.includes("schema") !== true;
   const budgetAdds = WIRE_ADDS_THINKING_BUDGET[connection.wire] && generation.reasoning.mode === "budget";
   return {
@@ -879,8 +1018,7 @@ export function expectedView(route: LiveRoute, turn: CrossRouteTurn, connection:
     ...(budgetAdds ? {} : { cap: capOf(route.api, shape) }),
     tools: [...(toolsRide ? [TOOL_NAME] : []), ...(structuredByTool ? [FORMAT_NAME] : [])],
     nativeFormat: shape.structured && !structuredByTool,
-    ...choiceFacts(shape, connection, generation, toolsRide && !structuredByTool),
-    ...reasoningFacts(route, shape, generation),
+    ...(stated === undefined ? {} : statedFacts(stated)),
     midChatSystemRows: turn === "system-row-mid-chat" ? 1 : 0,
     ...(turn === "stop-sequence" && route.api !== "agent-sdk" ? { stop: generation.sampling.stop === true ? [STOP_WORD] : undefined } : {}),
     ...cacheFacts(turn, connection, generation),
@@ -888,7 +1026,7 @@ export function expectedView(route: LiveRoute, turn: CrossRouteTurn, connection:
 }
 
 /** The same parts read off what the case sent and got back. */
-export function judgedView(route: LiveRoute, turn: CrossRouteTurn, outcome: CaseOutcome, expected: JudgedView): Readonly<Record<string, unknown>> {
+export function judgedView(route: LiveRoute, turn: CrossRouteTurn, outcome: CaseOutcome, expected: Partial<JudgedView>): Readonly<Record<string, unknown>> {
   const { results, bodies } = outcome;
   const shape = TURNS[turn];
   const [first] = bodies;

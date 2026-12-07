@@ -133,6 +133,7 @@ type ReasoningValues = LevelValues<
   CellsOf<GenerationFacts["reasoning"]>,
   | "effortLevels"
   | "budgetRange"
+  | "budgetEffortLevels"
   | "displayModes"
   | "mandatory"
   | "offMode"
