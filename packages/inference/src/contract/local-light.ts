@@ -4,8 +4,6 @@ import type { ProviderBackend } from "./backend.ts";
 import type { LoadTransformersKernel } from "./local-light-kernel.ts";
 import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightModelSlot, LocalLightWorkerOptions } from "./runtime.ts";
 
-export type { LocalLightModelCache } from "./runtime.ts";
-
 export interface LocalLightBackendDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];

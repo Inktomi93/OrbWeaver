@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
+import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, runtimeConnection } from "../../roles/runtime.fixtures.ts";
@@ -20,27 +21,33 @@ const WINDOW = 512;
 // A pair adds `[CLS]`, `[SEP]` and `[SEP]` to its two texts.
 const SPECIALS = 3;
 
-/** How the scripted classifier misbehaves: it answers one row fewer than it was handed, or it raises a refusal inside
- *  the worker thread carrying every field the worker boundary must keep. */
-const QUIRKS = ["none", "short-pass", "worker-refusal"] as const;
+/** How the scripted classifier misbehaves: it answers one row fewer or one row more than it was handed, or it raises a
+ *  refusal inside the worker thread carrying every field the worker boundary must keep. */
+const QUIRKS = ["none", "short-pass", "long-pass", "worker-refusal"] as const;
 type Quirk = (typeof QUIRKS)[number];
 
-// The worker thread loads the same module the host does, so a `ProviderError` the kernel raises there is the product's class.
-const ERRORS_MODULE = new URL("../../../../packages/inference/src/contract/errors.ts", import.meta.url).href;
+// The worker thread loads the same package door the host does, so a `ProviderError` the kernel raises there is the product's class.
+const INFERENCE_MODULE = import.meta.resolve("@orb/inference");
 
-type ErrorInit = ConstructorParameters<typeof ProviderError>[0];
+// A field the worker boundary carries is one `ProviderError.carried()` lists, so the record below is total by type: a new
+// carried field fails `tsc` here until the case sends it.
+type CarriedFields = Omit<ReturnType<ProviderError["carried"]>, "kind" | "retryable">;
 
-// The fields the refusal raised in the worker carries, besides its kind, retryability and message.
+// Every field the refusal raised in the worker carries, besides its kind, retryability and message.
 const WORKER_REFUSAL_FIELDS = {
   resetsAt: 1_750_000_000_000,
   apiErrorStatus: 429,
+  model: modelIdSchema.parse("scripted/worker-model"),
+  terminalReason: "scripted_terminal",
   detail: "scripted_detail",
+  sessionId: brandedId("AgentSdkSessionId").parse("a95fcd1f-a1ca-42db-ac6c-de6b1f01091d"),
   requestId: "req_worker_1",
   width: { stated: 1024, measured: 768 },
   violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
   imageRefusals: [{ cause: "ratio-unlisted", message: "the scripted model takes no 7:3 aspect ratio" }],
+  partialItems: [{ text: "one finished item", usage: { tokensIn: 3, tokensOut: 2, costUsd: null, costProvenance: "measured" } }],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
-} satisfies Partial<ErrorInit>;
+} satisfies CarriedFields;
 
 function kernelSource(recordPath: string, quirk: Quirk): string {
   return `import { appendFileSync } from "node:fs";
@@ -93,8 +100,13 @@ export const loadTransformers = async (nativeLoad) => {
         if (QUIRK === "short-pass") {
           return { logits: new Tensor("float32", logits.slice(0, (rows - 1) * 2), [rows - 1, 2]) };
         }
+        if (QUIRK === "long-pass") {
+          const wide = new Float32Array((rows + 1) * 2);
+          wide.set(logits);
+          return { logits: new Tensor("float32", wide, [rows + 1, 2]) };
+        }
         if (QUIRK === "worker-refusal") {
-          const { ProviderError } = await import(${JSON.stringify(ERRORS_MODULE)});
+          const { ProviderError } = await import(${JSON.stringify(INFERENCE_MODULE)});
           throw new ProviderError({ kind: "invalid", retryable: false, message: "the scripted worker refused", ...${JSON.stringify(WORKER_REFUSAL_FIELDS)} });
         }
         return { logits: new Tensor("float32", logits, [rows, 2]) };
@@ -181,16 +193,22 @@ test("a forward pass that scores fewer rows than it was handed is refused, not r
   expect(failure).toMatchObject({ kind: "server", retryable: false, message: expect.stringContaining("scored 2 of 3 pairs") });
 });
 
+test("a forward pass that scores more rows than it was handed is refused, not ranked by its first rows", async () => {
+  const documents = ["d".repeat(20), "d".repeat(30), "d".repeat(40)];
+
+  const failure = await refusalOf(reranked(documents, "qqqq", "long-pass"));
+
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "server", retryable: false, message: expect.stringContaining("scored 4 of 3 pairs") });
+});
+
 test("a refusal raised inside the worker keeps every field it carried when it reaches the caller", async () => {
   const failure = await refusalOf(reranked(["d".repeat(20)], "qqqq", "worker-refusal"));
 
   expect(failure).toBeInstanceOf(ProviderError);
-  expect(failure).toMatchObject({
-    kind: "invalid",
-    retryable: false,
-    message: expect.stringContaining("the scripted worker refused"),
-    ...WORKER_REFUSAL_FIELDS,
-  });
+  expect(failure).toMatchObject({ message: expect.stringContaining("the scripted worker refused") });
+  // The whole carried record, so a field the boundary drops is named by the diff.
+  expect(failure instanceof ProviderError ? failure.carried() : null).toEqual({ kind: "invalid", retryable: false, ...WORKER_REFUSAL_FIELDS });
 });
 
 test("a cache that returns fewer scores than documents is refused by the rerank task", async () => {

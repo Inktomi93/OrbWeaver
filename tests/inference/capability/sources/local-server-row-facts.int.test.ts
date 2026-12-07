@@ -6,7 +6,7 @@
 // route, and the extended set a vLLM `vllm_xargs` envelope carries on each route. Qwen 3.8 27B speaks beside its tool
 // calls on the servers measured to co-emit, and the built-in encoder and rerankers state the windows they serve.
 import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING, SAMPLER_KNOBS, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING, SAMPLER_KNOBS, taskDef, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
@@ -212,7 +212,7 @@ test("every model the seed names, current or earlier, has its own curated row in
 
   for (const { task, model, earlierModels } of LOCAL_LIGHT_SEED_ROWS) {
     for (const id of [model, ...earlierModels]) {
-      expect(listed.get(id), `${task} seed model ${id}`).toBe(task === "embed" ? "embedding" : "rerank");
+      expect(listed.get(id), `${task} seed model ${id}`).toBe(taskDef(task).kind);
     }
   }
 });

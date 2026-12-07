@@ -14,7 +14,7 @@ import { clampToTokenBudget } from "@orb/kit/tokens";
 import { abortableWait } from "#backends/http";
 import type { EmbedRequest, ImageEmbedRequest, RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { LocalLightModelCache } from "#src/contract/local-light.ts";
+import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import { normalizeVector, throwIfAborted } from "./model-cache.ts";
 
 interface KeptInput {

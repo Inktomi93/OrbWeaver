@@ -8,11 +8,12 @@
 
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { ChatApi } from "@orb/contracts/inference";
-import { VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import { finiteReplies } from "@orb/testkit/iso";
+import { HTTP_STATUS } from "@orb/kit/http-status";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshHeldDb } from "@orb/testkit/node/composed";
@@ -30,15 +31,19 @@ const FRESH_FILE_ID = "file-api-ffeeddccbbaa99887766554433221100";
 const THIRD_FILE_ID = "file-api-00112233445566778899aabbccddeeff";
 // A server's own spelling of an id, which no path segment holds as it is.
 const ODD_FILE_ID = "file.odd/id 1";
-const UPLOAD_PATH = "/files";
-const UPLOAD_URL = `https://api.deepseek.com${UPLOAD_PATH}`;
+// A URL parser reads these as steps in the directory, so they name no file the vendor can be asked about.
+const DOT_FILE_ID = "..";
+const DEEPSEEK = present(builtinProvider("deepseek"));
+const UPLOAD = present(DEEPSEEK.features?.documentUpload);
+const UPLOAD_PATH = UPLOAD.path;
+const UPLOAD_URL = `${present(DEEPSEEK.baseUrl)}${UPLOAD_PATH}`;
 // Three page objects beside the page tree's own `/Pages` node, which is not a page.
 const PDF_TEXT =
   "%PDF-1.4\n1 0 obj << /Type /Pages /Kids [2 0 R 3 0 R 4 0 R] /Count 3 >> endobj\n" +
   "2 0 obj << /Type /Page >> endobj\n3 0 obj << /Type /Page >> endobj\n4 0 obj << /Type /Page >> endobj\n%%EOF";
 const PDF_BASE64 = Buffer.from(PDF_TEXT).toString("base64");
-// Three pages at DeepSeek's $0.225 per 1,000 parsed pages.
-const PARSE_USD = 0.000_675;
+const PDF_PAGES = 3;
+const PARSE_USD = PDF_PAGES * UPLOAD.usdPerPage;
 const HISTORY: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: ASK }, mediaPart({ kind: "file", url: `data:${PDF_MIME};base64,${PDF_BASE64}`, mediaType: PDF_MIME })] },
 ];
@@ -114,10 +119,15 @@ function refusingFiles(refusing: ReadonlySet<string>, chat: typeof fetch, refuse
   };
 }
 
-/** The vendor's file lookup: the file's object while it holds it, a 404 once it is in `deleted`. */
+/** The vendor's file lookup: the file's object while it holds it, a 404 once it is in `deleted`. Its route takes exactly
+ *  one path segment, so an id whose slash went up unencoded reaches no route and is refused as a malformed request. */
 function fileLookup(deleted: ReadonlySet<string>, looked: string[]): (request: Request) => Promise<Response> {
   return (request) => {
-    const id = decodeURIComponent(new URL(request.url).pathname.slice(UPLOAD_PATH.length + 1));
+    const segment = new URL(request.url).pathname.slice(UPLOAD_PATH.length + 1);
+    if (segment.includes("/")) {
+      return Promise.resolve(Response.json({ error: { message: "no route takes this path" } }, { status: HTTP_STATUS.badRequest }));
+    }
+    const id = decodeURIComponent(segment);
     looked.push(`${request.method} ${id}`);
     return Promise.resolve(deleted.has(id) ? Response.json({ error: { message: "file not found" } }, { status: 404 }) : Response.json({ id, object: "file" }));
   };
@@ -652,5 +662,75 @@ test("an upload that finishes after its key was replaced charges the parse and k
   await turn(root, "chat-completions", await reresolve(root, connection.connectionId));
   expect(uploads).toHaveLength(2);
   expect(sentFileIds(recorded)).toEqual([[FRESH_FILE_ID]]);
+  expect((await root.services.stats.overview(root.ownerId))?.costUsd).toBeCloseTo(2 * PARSE_USD, 12);
+});
+
+test("a stored id that is a dot segment is never asked about, is forgotten, and the document uploads again", async () => {
+  using fileIds = finiteReplies("deepseek file ids", [DOT_FILE_ID, FRESH_FILE_ID]);
+  const uploads: Upload[] = [];
+  const recorded: RecordedRequest[] = [];
+  const refused: string[] = [];
+  const looked: string[] = [];
+  const refusing = new Set<string>();
+  using chat = openAiServer(recorded, () => ({ content: "A report." }), 2);
+  await using root = await createRuntimeRoot({
+    providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), refusingFiles(refusing, chat.execute, refused), fileLookup(new Set(), looked)),
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
+  await turn(root, "chat-completions", connection);
+  refusing.add(DOT_FILE_ID);
+  await turn(root, "chat-completions", connection);
+
+  // The vendor refused the stored id, and a lookup of `..` would have read the server's root as a file.
+  expect(refused).toEqual([DOT_FILE_ID]);
+  expect(looked).toEqual([]);
+  expect(uploads).toHaveLength(2);
+  expect(sentFileIds(recorded)).toEqual([[DOT_FILE_ID], [FRESH_FILE_ID]]);
+});
+
+test("a turn on a replaced key uploads on its own instead of joining the old key's upload still in flight", async () => {
+  using fileIds = finiteReplies("deepseek file ids", [FILE_ID, FRESH_FILE_ID]);
+  const bearers: string[] = [];
+  const uploads: Upload[] = [];
+  const recorded: RecordedRequest[] = [];
+  using chat = openAiServer(recorded, () => ({ content: "A report." }), 1);
+  const received = Promise.withResolvers<void>();
+  const parsed = Promise.withResolvers<void>();
+  const answer = uploadEndpoint(uploads, fileIds.take);
+  const upload = async (request: Request): Promise<Response> => {
+    bearers.push(request.headers.get("authorization") ?? "");
+    // Each upload takes its id on arrival; only the first then waits for the parse the test releases.
+    const response = answer(request);
+    if (bearers.length === 1) {
+      received.resolve();
+      await parsed.promise;
+    }
+    return await response;
+  };
+  await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(upload, chat.execute) });
+  const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
+  const stop = new AbortController();
+  const stopped = outcomeOf(turn(root, "chat-completions", connection, { signal: stop.signal }));
+  await received.promise;
+  stop.abort();
+  expect(await stopped).toBe("aborted");
+  const { credentialId } = connection.credential;
+  if (credentialId === null) {
+    throw new Error("the DeepSeek row carries no key");
+  }
+  await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId, key: "sk-second-account" });
+  // The new key's turn starts while the old key's parse is still running.
+  const replaced = outcomeOf(turn(root, "chat-completions", await reresolve(root, connection.connectionId)));
+  try {
+    await expect.poll(() => bearers.length, { timeout: 2000 }).toBe(2);
+  } finally {
+    parsed.resolve();
+  }
+  expect(await replaced).toBe("answered");
+  await root.settleBackground();
+
+  expect(bearers).toEqual(["Bearer sk-first-account", "Bearer sk-second-account"]);
+  expect(sentFileIds(recorded)).toEqual([[FRESH_FILE_ID]]);
+  // The vendor billed both parses.
   expect((await root.services.stats.overview(root.ownerId))?.costUsd).toBeCloseTo(2 * PARSE_USD, 12);
 });

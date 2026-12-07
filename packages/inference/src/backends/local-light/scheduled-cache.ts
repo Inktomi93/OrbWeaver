@@ -3,7 +3,7 @@
 import type { LocalTextEncoding } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { ProviderError } from "#contract";
-import type { LocalLightModelCache } from "#src/contract/local-light.ts";
+import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
 const MAX_PENDING = 64;
