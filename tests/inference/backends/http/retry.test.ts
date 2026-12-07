@@ -34,7 +34,7 @@ const classify = (err: unknown): ProviderError =>
   err instanceof ProviderError ? err : new ProviderError({ kind: "server", retryable: true, message: String(err) });
 
 /** An op that throws each of `failures` in turn, then returns "done". */
-function failingThenDone(failures: readonly unknown[]): { readonly op: () => Promise<string>; readonly calls: () => number } {
+function failingThenDone(failures: readonly Error[]): { readonly op: () => Promise<string>; readonly calls: () => number } {
   let calls = 0;
   return {
     calls: () => calls,

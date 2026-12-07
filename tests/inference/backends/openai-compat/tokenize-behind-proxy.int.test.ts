@@ -331,5 +331,5 @@ test("a lexicon the store holds as cut-off text is no lexicon: the word is token
   expect(result).toStrictEqual({ available: true, words: [{ ok: true, word: WORD, ids: toyIds(WORD), pieces: toyPieces(WORD) }] });
   expect(asked.filter((path) => path === UPSTREAM_TOKENIZE)).toHaveLength(1);
   const rewritten = (await subject.root.services.settings.getGlobalSetting(key))?.value;
-  expect(JSON.parse(String(rewritten))).toStrictEqual([[WORD, { ids: toyIds(WORD), pieces: toyPieces(WORD) }]]);
+  expect(JSON.parse(z.string().parse(rewritten))).toStrictEqual([[WORD, { ids: toyIds(WORD), pieces: toyPieces(WORD) }]]);
 });

@@ -3,6 +3,7 @@
 // ids only is sent each word's ids, one that takes word keys is sent the words as written, a word the tokenizer could
 // not answer for is dropped with a warning that names it, and a phrase the server cannot ban as a sequence is dropped
 // with a warning that says how many still rode. Id keys pass through without a tokenize call.
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -81,7 +82,7 @@ async function runTurn(
 }
 
 const warnings = (events: readonly ChatEvent[], knob: string): ChatEvent[] =>
-  events.filter((event) => event.kind === "warning" && event.code === "sampling_knob_dropped" && event.knob === knob);
+  events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped && event.knob === knob);
 
 test("a server that takes ids only is sent each word's ids, an id key passes through untokenized, and the word is asked once", async () => {
   const { body, tokenized } = await turn("vllm", VLLM_URL, { logitBias: { hello: 5, "42": -1 } });
@@ -97,7 +98,11 @@ test("a word the tokenizer could not answer for is dropped with a warning that n
   expect(body["logit_bias"]).toStrictEqual(Object.fromEntries(toyIds("hello").map((id) => [String(id), 5])));
   const dropped = warnings(events, "logitBias");
   expect(dropped).toHaveLength(1);
-  expect(dropped[0]).toMatchObject({ code: "sampling_knob_dropped", knob: "logitBias", message: expect.stringContaining('logitBias entry "oops" ignored:') });
+  expect(dropped[0]).toMatchObject({
+    code: WARNING_CODE.samplingKnobDropped,
+    knob: "logitBias",
+    message: expect.stringContaining('logitBias entry "oops" ignored:'),
+  });
 });
 
 test("a server whose own bias takes word keys is sent the words as written with no tokenize call", async () => {

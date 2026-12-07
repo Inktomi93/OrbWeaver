@@ -58,7 +58,7 @@ test("the scrub set holds the secret, secret-valued headers and the string leave
     },
   });
 
-  expect([...set].sort()).toStrictEqual(["body-key", "deep-token", "header-secret", "inherited-user", "nested-auth", "pw-one", "pw-two", "sk-live-secret"]);
+  expect(set.toSorted()).toStrictEqual(["body-key", "deep-token", "header-secret", "inherited-user", "nested-auth", "pw-one", "pw-two", "sk-live-secret"]);
 });
 
 test("a keyless connection and one with an empty key and no body yield an empty set, and the no-credential constant is empty too", () => {

@@ -21,7 +21,7 @@ const ROUTES = [
 
 async function verbosityTurn(
   route: (typeof ROUTES)[number],
-  levels: readonly ("low" | "medium" | "high")[],
+  levels: ("low" | "medium" | "high")[],
   params: UserIntent,
 ): Promise<{ readonly body: RecordedRequest["body"]; readonly events: readonly ChatEvent[] }> {
   const recorded: RecordedRequest[] = [];
