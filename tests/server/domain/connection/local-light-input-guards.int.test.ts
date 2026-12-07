@@ -13,6 +13,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "#inference/backends/local-light/local-light-copy.ts";
 
 const PROCESSED = "scripted kernel: the processor of ";
 const READ = "scripted kernel: the image reader read ";
@@ -43,8 +44,8 @@ const KERNEL_SOURCE = `export const loadTransformers = async (nativeLoad) => {
 export const fetch = () => Promise.reject(new Error("the scripted kernel never fetches"));
 `;
 
-const HUB_ID_REFUSAL = { kind: "invalid", retryable: false, message: 'local-light: a model id must be a Hugging Face "owner/repo" id, never a path or a URL' };
-const IMAGE_REFUSAL = { kind: "invalid", retryable: false, message: "local-light: an image must be bytes, never a URL or a path" };
+const HUB_ID_REFUSAL = { kind: "invalid", retryable: false, message: NOT_HUB_MODEL_ID_MESSAGE };
+const IMAGE_REFUSAL = { kind: "invalid", retryable: false, message: IMAGE_NOT_BYTES_MESSAGE };
 
 async function scriptedRoot(construction: AsyncDisposableStack): Promise<ServerTestHarness> {
   const kernelDirectory = await ownedTempDir(construction, "orb-input-guard-kernel-");

@@ -23,6 +23,7 @@ import type { LocalLightModelCache, ModelCacheConfig, PairTokenizer, StHead, Tra
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import type { InferenceLog, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import { localLightCpuThreads } from "./cpu-budget.ts";
+import { CACHE_DIR_NOT_CREATABLE_MESSAGE } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
@@ -349,7 +350,7 @@ function cacheDirError(cause: unknown): ProviderError {
   return new ProviderError({
     kind: "server",
     retryable: false,
-    message: "local-light: the model cache directory is not creatable — set LOCAL_LIGHT_CACHE_DIR to a writable path under the data root",
+    message: CACHE_DIR_NOT_CREATABLE_MESSAGE,
     cause,
   });
 }

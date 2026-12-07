@@ -931,6 +931,8 @@ const TEST_CONSTANT_HOMES = {
     "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference/src/backends/local-light/local-light-copy.ts":
+    "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE and CACHE_DIR_NOT_CREATABLE_MESSAGE: the words the local-light worker host throws for a path-shaped model id or a string image, and the model cache throws for a directory it cannot create, which the input-guard and cache-directory suites assert",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":

@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { BroadcastChannel } from "node:worker_threads";
 import { sql } from "drizzle-orm";
 import { vi } from "vitest";
-import { LOCAL_LIGHT_CACHE_DIR_KEY } from "../../../packages/server/src/foundation/data-layout/contract.ts";
 import { createFrozenClock } from "../iso/clock.ts";
 import { createControlledTimers } from "../iso/timers.ts";
 import { expect, test } from "./fixtures.ts";
@@ -266,24 +265,6 @@ test("the actual native Hub and missing head-file reads hit the worker-owned ref
     expect(recorded).not.toContain(".onnx");
     expect(recorded).not.toContain('"model-forward"');
   }
-});
-
-test("an uncreatable model cache directory tells the caller which env var to set, and only the log line names the host path", async () => {
-  await using root = await createServerHarness({ modelKernelModule: KERNEL.href, logLevel: "error" });
-  const { clients } = await bindReranker(root);
-  // A file where the cache directory belongs: creating it fails on every OS and for every user, root included.
-  await rm(root.modelCacheDir, { recursive: true, force: true });
-  await writeFile(root.modelCacheDir, "");
-  const refusal: unknown = await clients.rerank("query", DOCUMENTS, { signal: new AbortController().signal }).then(
-    () => null,
-    (error: unknown) => error,
-  );
-  expect(refusal).toMatchObject({ kind: "server", retryable: false, message: expect.stringContaining(`set ${LOCAL_LIGHT_CACHE_DIR_KEY} to a writable path`) });
-  expect(refusal).not.toMatchObject({ message: expect.stringContaining(root.modelCacheDir) });
-  // Control: the operator's line beside the refusal carries the path the caller never sees.
-  const logged = root.observability.logLines().filter((line) => line.includes("model cache directory is not creatable"));
-  expect(logged).toHaveLength(1);
-  expect(logged[0]).toContain(JSON.stringify(root.modelCacheDir));
 });
 
 test("an unscripted root refuses model execution before loading its native module", async () => {
