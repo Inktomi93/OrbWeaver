@@ -50,6 +50,15 @@ export function toSeedTurns(canon: readonly { role: MessageRole; content: readon
   return kept[0]?.role === "assistant" ? [{ role: "user", content: [{ type: "text", text: GREETING_USER_STUB }] }, ...kept] : kept;
 }
 
+/** One seed block as the SDK spells it: the producer ({@link toSdkBlock}) returns it and the projection
+ *  ({@link blockText}, {@link frameBlockSchema}) reads the same keys, so a key renamed on one side fails `tsc` on the other. */
+type SdkSeedBlock =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "tool_use"; readonly id: string; readonly name: string; readonly input: Record<string, unknown> }
+  | { readonly type: "tool_result"; readonly ["tool_use_id"]: string; readonly content: string; readonly ["is_error"]?: true };
+
+type SdkSeedBlockKey = SdkSeedBlock extends infer Block ? (Block extends unknown ? keyof Block : never) : never;
+
 interface FrameArgs {
   readonly turn: SeedTurn;
   readonly index: number;
@@ -80,7 +89,7 @@ const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
  * that lineage, where a lost argument blob costs one turn's fidelity. Narrowed by a guard, not a schema: a zod object
  * or record copies the value and drops an own `__proto__` key, so the wire would no longer carry what the model sent.
  */
-function toSdkBlock(block: AgentSeedBlock): Record<string, unknown> {
+function toSdkBlock(block: AgentSeedBlock): SdkSeedBlock {
   if (block.type === "text") {
     return { type: "text", text: block.text };
   }
@@ -91,7 +100,7 @@ function toSdkBlock(block: AgentSeedBlock): Record<string, unknown> {
 }
 
 /** The tool-result arm, typed on its member: this parameter IS the exhaustiveness pin (see {@link toSdkBlock}). */
-function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>): Record<string, unknown> {
+function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>): SdkSeedBlock {
   const content = toolResultText(block);
   return {
     type: "tool_result",
@@ -102,7 +111,7 @@ function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>
 }
 
 /** A turn's SDK content blocks — TOTAL: every seed block mints one, so a seed's pairing survives the mapping. */
-function toSdkBlocks(content: readonly AgentSeedBlock[]): Record<string, unknown>[] {
+function toSdkBlocks(content: readonly AgentSeedBlock[]): SdkSeedBlock[] {
   return content.map(toSdkBlock);
 }
 
@@ -178,7 +187,9 @@ const TOOL_RESULT_MARK = "\u0000tool_result:";
 // A stored frame's message: our synthesized block arrays and the SDK's own appended frames, whose content may be a
 // plain string. Only the fields the projection reads are kept.
 const frameBlockSchema = z
-  .object({ type: z.string().optional(), text: z.string().optional(), id: z.string().optional(), tool_use_id: z.string().optional() })
+  .object({ type: z.string().optional(), text: z.string().optional(), id: z.string().optional(), tool_use_id: z.string().optional() } satisfies Partial<
+    Record<SdkSeedBlockKey, z.ZodType>
+  >)
   .strip();
 const frameMessageSchema = z.object({ content: z.union([z.string(), z.array(frameBlockSchema)]).optional() }).strip();
 

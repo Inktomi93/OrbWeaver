@@ -20,6 +20,7 @@ import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
 import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
+import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
 
@@ -516,12 +517,12 @@ export function withSchemaRejection(failure: ProviderError, error: unknown, ctx:
     const match = row.pattern.exec(text);
     if (match !== null) {
       const violation = rejectionViolation(row, match, ctx.mode);
-      ctx.log.emit("warn", "provider.schema_rejected", { model: ctx.model, rule: row.rule, violation });
+      ctx.log.emit("warn", PROVIDER_SCHEMA_REJECTED_EVENT, { model: ctx.model, rule: row.rule, violation });
       return schemaRejected(failure, violation, ctx.model);
     }
   }
   if (SCHEMA_SHAPED_BODY.test(text)) {
-    ctx.log.emit("warn", "provider.schema_rejection_unmapped", { model: ctx.model, mode: ctx.mode, body: diagnostic.body ?? failure.message });
+    ctx.log.emit("warn", PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT, { model: ctx.model, mode: ctx.mode, body: diagnostic.body ?? failure.message });
   }
   return failure;
 }

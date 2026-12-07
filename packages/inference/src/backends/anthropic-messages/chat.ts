@@ -6,8 +6,8 @@
 // prefill and structured carriers are the composed plan's (`plan/compose.ts`); this file emits them.
 //
 // AN ASSISTANT IMAGE IS DROPPED HERE, AND THE REASON IS THE WIRE, NOT THE HOOK. An `image` block on
-// an assistant row is `400 "messages.1.content: 'image' blocks are not permitted within assistant turns"`
-// (req_011CfEBBYooCmJyWSAv45UPL; the identical body without the block is 200, req_011CfEBBZzjfJ88KQ58U3qzi).
+// an assistant row is `400 "messages.1.content: 'image' blocks are not permitted within assistant turns"`; the
+// identical body without the block is accepted.
 // So a prior reply picture riding back has nowhere to go on this wire and is dropped LOUDLY, by the wire's
 // own rule. (Second-order: the converter also GROUPS consecutive same-role rows into one wire message and
 // hoists the leading system block out of `messages[]`, so the openai-compat transport's plan-index walk
@@ -17,7 +17,7 @@ import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptio
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
+import { acceptsTurnScopedSystem, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import {
@@ -25,6 +25,8 @@ import {
   createLiveEvents,
   emitTurnSpanEvents,
   observeChatResult,
+  PROVIDER_RATE_LIMIT_EVENT,
+  PROVIDER_THINKING_DROPPED_EVENT,
   providerErrorFromHttp,
   providerLogger,
   rateLimitCanaryEvent,
@@ -96,7 +98,10 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
       return;
     }
     if (!acceptsTurnScopedSystem(generation)) {
-      warnings.push({ code: "dynamic_context_demoted", message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model" });
+      warnings.push({
+        code: WARNING_CODE.dynamicContextDemoted,
+        message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model",
+      });
       return;
     }
     return { [PROVIDER_OPTIONS_KEY.anthropic]: { clearAt: meta.clearAt } satisfies AnthropicSystemMessageProviderOptions };
@@ -120,8 +125,11 @@ function placeCache(args: {
   };
 }
 
+/** The SDK option names {@link anthropicOptions} writes and {@link appliedEffortOf} reads back. */
+const ANTHROPIC_OPTION_KEY = { thinking: "thinking", effort: "effort" } as const satisfies Record<string, keyof AnthropicLanguageModelOptions>;
+
 /** The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off. */
-const OFF_THINKING_TYPES: readonly unknown[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
+const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
 
 /** The operator alarm for thinking the API dropped under `drop_block` (the plan's block binding on a prefix-bound
  *  model, so a missed edit costs that block and never the turn). The carried history is built append-only,
@@ -130,7 +138,7 @@ const OFF_THINKING_TYPES: readonly unknown[] = Object.values(ANTHROPIC_OFF_THINK
 function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: string, model: string): void {
   const paths = prefixBindingDropsOf(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]) ?? [];
   if (paths.length > 0) {
-    log.emit("error", "provider.thinking_dropped", { turnId, model, dropped: paths.length, paths });
+    log.emit("error", PROVIDER_THINKING_DROPPED_EVENT, { turnId, model, dropped: paths.length, paths });
   }
 }
 
@@ -175,15 +183,15 @@ function anthropicOptions(
   const { knobs, structured: plan } = turn;
   const { thinking, effort } = turn.reasoning.spelling;
   if (knobs.verbosity !== undefined) {
-    warnings.push({ code: "verbosity_dropped", message: "verbosity ignored: the anthropic wire has no verbosity field" });
+    warnings.push({ code: WARNING_CODE.verbosityDropped, message: "verbosity ignored: the anthropic wire has no verbosity field" });
   }
   const modelled = {
     ...(model.automaticCache === null ? {} : ({ cacheControl: { ...model.automaticCache.directive } } satisfies Partial<AnthropicLanguageModelOptions>)),
     // `sendReasoning` is deliberately NOT spelled: the SDK defaults it to true (`@ai-sdk/anthropic@4.0.115`'s
     // request builder, `anthropicOptions?.sendReasoning ?? true`), and the replayed-thinking cases in
     // `tests/inference/backends/anthropic-messages/chat-wire.int.test.ts` go red if that default ever flips.
-    thinking,
-    ...(effort !== undefined ? ({ effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
+    [ANTHROPIC_OPTION_KEY.thinking]: thinking,
+    ...(effort !== undefined ? ({ [ANTHROPIC_OPTION_KEY.effort]: effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...(turn.tools.parallelOff ? ({ disableParallelToolUse: true } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
@@ -205,11 +213,12 @@ function anthropicOptions(
  *  default, which is unrecorded. */
 function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): IntentEffortLevel | null {
   const anthropic = options.providerOptions?.[PROVIDER_OPTIONS_KEY.anthropic];
-  const thinking = anthropic?.["thinking"];
-  if (isJsonObject(thinking) && OFF_THINKING_TYPES.includes(thinking["type"])) {
+  const thinking = anthropic?.[ANTHROPIC_OPTION_KEY.thinking];
+  const thinkingType = isJsonObject(thinking) ? thinking["type"] : undefined;
+  if (typeof thinkingType === "string" && OFF_THINKING_TYPES.includes(thinkingType)) {
     return "none";
   }
-  return effortWordOf(anthropic?.["effort"]);
+  return effortWordOf(anthropic?.[ANTHROPIC_OPTION_KEY.effort]);
 }
 
 interface StreamOnceArgs {
@@ -360,7 +369,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const automaticCache = automaticCachePlan(composed.cache);
   if (plan.assistantMedia.size > 0) {
     warnings.push({
-      code: "image_edit_dropped",
+      code: WARNING_CODE.imageEditDropped,
       message: "a prior reply picture was not re-sent: the Anthropic Messages wire does not permit image blocks inside an assistant turn",
     });
   }
@@ -492,7 +501,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   await observeChatResult(req, folded);
   const turn: ChatResult = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
   if (response.rateLimit !== null) {
-    log.emit(response.rateLimit.status === "allowed" ? "debug" : "warn", "provider.rate_limit", { turnId: knobs.turnId, ...response.rateLimit });
+    log.emit(response.rateLimit.status === "allowed" ? "debug" : "warn", PROVIDER_RATE_LIMIT_EVENT, { turnId: knobs.turnId, ...response.rateLimit });
   }
   // One number, both surfaces: the log receipt and the span events must report the same placement fact.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;

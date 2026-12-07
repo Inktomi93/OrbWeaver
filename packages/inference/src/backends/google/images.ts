@@ -14,7 +14,7 @@ import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toIm
 import { generationUsageOf, reportedCostOf, sdkWarnings } from "../language-model/result.ts";
 import { generatedImageOf } from "../language-model/stream.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
-import { googleExtras } from "./options.ts";
+import { GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -56,7 +56,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
         providerOptions: {
           [PROVIDER_OPTIONS_KEY.google]: {
             ...extras,
-            ...({ responseModalities: ["TEXT", "IMAGE"] } satisfies GoogleLanguageModelOptions),
+            ...({ responseModalities: [...GOOGLE_TEXT_AND_IMAGE_MODALITIES] } satisfies GoogleLanguageModelOptions),
             ...(imageConfig === undefined ? {} : ({ imageConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           },
         },

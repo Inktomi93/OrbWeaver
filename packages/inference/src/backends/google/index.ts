@@ -18,6 +18,7 @@ import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
+import { GOOGLE_WIRE } from "./options.ts";
 
 export { googleBaseUrl, googleModelId } from "./model.ts";
 
@@ -38,7 +39,7 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
 }
 
 function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
-  return req.api === "google-generative-ai";
+  return req.api === GOOGLE_WIRE;
 }
 
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
@@ -53,7 +54,7 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
     deps.runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency.summarize, normalize, log: deps.log, now: deps.now });
   return {
-    wire: "google-generative-ai",
+    wire: GOOGLE_WIRE,
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,

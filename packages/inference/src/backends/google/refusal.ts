@@ -20,13 +20,10 @@
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
-import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "#backends/wire";
+import { fieldsReadBy, METADATA_READER, VENDOR_METADATA_WITNESS } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-
-/** The reader name the witness table gives this file. */
-const REFUSAL_READER = "google/refusal";
 
 /** Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and
  *  `BlockReason`). */
@@ -57,36 +54,38 @@ const GOOGLE_FINISH_REASONS = [
   "PUP_LIMITED_DISABLED",
 ] as const;
 type GoogleFinishReason = (typeof GOOGLE_FINISH_REASONS)[number];
-/** A reason is a block, which reads as a refusal, or says in the same breath why it is not one. */
-type FinishVerdict = `block: ${string}` | `not a block: ${string}`;
-const BLOCK_PREFIX = "block: ";
+/** A reason is a block, which reads as a refusal, or says why it is not one. */
+interface FinishVerdict {
+  readonly block: boolean;
+  readonly why: string;
+}
 
 /** The verdict per Google finish reason. The tuple is the key set; this record is the total answer. */
 const GOOGLE_FINISH_VERDICTS = {
-  ["FINISH_REASON_UNSPECIFIED"]: "not a block: the vendor documents it as unused",
-  ["BLOCK_REASON_UNSPECIFIED"]: "not a block: the vendor documents it as unused",
-  ["STOP"]: "not a block: a natural stop",
-  ["MAX_TOKENS"]: "not a block: the output cap, which the length finish already names",
-  ["CONTINUATION"]: "not a block: the per-request cap, resumed by the SDK",
-  ["SAFETY"]: "block: the candidate or prompt was flagged for safety",
-  ["RECITATION"]: "block: the candidate was flagged for recitation",
-  ["LANGUAGE"]: "block: the candidate was flagged for using an unsupported language",
-  ["OTHER"]: "not a block: the vendor gives no reason, so nothing says the turn was refused",
-  ["BLOCKLIST"]: "block: the content holds a forbidden term",
-  ["PROHIBITED_CONTENT"]: "block: the content was prohibited",
-  ["SPII"]: "block: the content may hold sensitive personal information",
-  ["MALFORMED_FUNCTION_CALL"]: "not a block: a broken tool call, which the SDK reports as an error",
-  ["IMAGE_SAFETY"]: "block: the generated image broke a safety rule",
-  ["IMAGE_PROHIBITED_CONTENT"]: "block: the generated image held prohibited content",
-  ["IMAGE_OTHER"]: "not a block: the vendor names only a miscellaneous image issue",
-  ["NO_IMAGE"]: "not a block: the model produced no image, with no policy reason given",
-  ["IMAGE_RECITATION"]: "block: the generated image was flagged for recitation",
-  ["UNEXPECTED_TOOL_CALL"]: "not a block: a tool call with no tools enabled",
-  ["TOO_MANY_TOOL_CALLS"]: "not a block: the tool-call loop ran out",
-  ["MISSING_THOUGHT_SIGNATURE"]: "not a block: a request fault",
-  ["MALFORMED_RESPONSE"]: "not a block: a broken response",
-  ["ESCALATION"]: "block: an escalation rule filtered the request",
-  ["PUP_LIMITED_DISABLED"]: "block: the account is limited or disabled under the vendor's prohibited-use policy",
+  ["FINISH_REASON_UNSPECIFIED"]: { block: false, why: "the vendor documents it as unused" },
+  ["BLOCK_REASON_UNSPECIFIED"]: { block: false, why: "the vendor documents it as unused" },
+  ["STOP"]: { block: false, why: "a natural stop" },
+  ["MAX_TOKENS"]: { block: false, why: "the output cap, which the length finish already names" },
+  ["CONTINUATION"]: { block: false, why: "the per-request cap, resumed by the SDK" },
+  ["SAFETY"]: { block: true, why: "the candidate or prompt was flagged for safety" },
+  ["RECITATION"]: { block: true, why: "the candidate was flagged for recitation" },
+  ["LANGUAGE"]: { block: true, why: "the candidate was flagged for using an unsupported language" },
+  ["OTHER"]: { block: false, why: "the vendor gives no reason, so nothing says the turn was refused" },
+  ["BLOCKLIST"]: { block: true, why: "the content holds a forbidden term" },
+  ["PROHIBITED_CONTENT"]: { block: true, why: "the content was prohibited" },
+  ["SPII"]: { block: true, why: "the content may hold sensitive personal information" },
+  ["MALFORMED_FUNCTION_CALL"]: { block: false, why: "a broken tool call, which the SDK reports as an error" },
+  ["IMAGE_SAFETY"]: { block: true, why: "the generated image broke a safety rule" },
+  ["IMAGE_PROHIBITED_CONTENT"]: { block: true, why: "the generated image held prohibited content" },
+  ["IMAGE_OTHER"]: { block: false, why: "the vendor names only a miscellaneous image issue" },
+  ["NO_IMAGE"]: { block: false, why: "the model produced no image, with no policy reason given" },
+  ["IMAGE_RECITATION"]: { block: true, why: "the generated image was flagged for recitation" },
+  ["UNEXPECTED_TOOL_CALL"]: { block: false, why: "a tool call with no tools enabled" },
+  ["TOO_MANY_TOOL_CALLS"]: { block: false, why: "the tool-call loop ran out" },
+  ["MISSING_THOUGHT_SIGNATURE"]: { block: false, why: "a request fault" },
+  ["MALFORMED_RESPONSE"]: { block: false, why: "a broken response" },
+  ["ESCALATION"]: { block: true, why: "an escalation rule filtered the request" },
+  ["PUP_LIMITED_DISABLED"]: { block: true, why: "the account is limited or disabled under the vendor's prohibited-use policy" },
 } as const satisfies Record<GoogleFinishReason, FinishVerdict>;
 
 /** The verdict for a raw reason, or `undefined` when the reason is outside the table. Walks the tuple so the index
@@ -98,8 +97,8 @@ function verdictOf(raw: string | undefined): FinishVerdict | undefined {
 
 /** Whether Google blocked the turn. The vendor's own finish reason decides, and the SDK's `content-filter` still counts
  *  for a reason this table does not list yet. */
-export function googleBlocked(finish: { readonly unified: string; readonly raw: string | undefined }): boolean {
-  return finish.unified === CONTENT_FILTER_FINISH || verdictOf(finish.raw)?.startsWith(BLOCK_PREFIX) === true;
+export function googleBlocked(finish: Pick<StreamDrain["finish"], "unified" | "raw">): boolean {
+  return finish.unified === CONTENT_FILTER_FINISH || verdictOf(finish.raw)?.block === true;
 }
 
 type ReadMetadata = Pick<GoogleProviderMetadata, "promptFeedback" | "safetyRatings" | "finishMessage">;
@@ -166,7 +165,7 @@ function explanationOf(facts: GoogleVendorFacts): string | null {
   if (words.length > 0) {
     return words.join("; ");
   }
-  const inspected = fieldsReadBy(VENDOR_METADATA_WITNESS.google, REFUSAL_READER);
+  const inspected = fieldsReadBy(VENDOR_METADATA_WITNESS.google, METADATA_READER.googleRefusal);
   return `the provider gave no block words (${inspected.join(", ")} inspected)`;
 }
 

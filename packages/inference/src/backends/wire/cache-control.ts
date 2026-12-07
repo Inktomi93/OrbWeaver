@@ -11,7 +11,7 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "../http/provider-log.ts";
+import { PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "../http/provider-log.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {
@@ -168,7 +168,7 @@ function computeCacheBreakpointPlacements(args: {
       // other way to learn (D41 no-silent-degrade; the `anthropicCacheDirective`
       // precedent above).
       if (depth === depthFromEnd) {
-        args.log?.emit("warn", "provider.cache_depth_unreachable", {
+        args.log?.emit("warn", PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, {
           depth,
           conversationalRows: rows.filter((row) => !row.toolExchange && row.role !== TOOL_DEPTH_TRANSPARENT_ROLE).length,
           applied: null,

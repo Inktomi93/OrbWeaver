@@ -107,9 +107,11 @@ const CLAUDE_ISOLATION_PIN_KEYS = [
 ] as const;
 /** The pin names the server's `ISOLATION_PINS` record is keyed by — a missing or extra pin is a tsc error. */
 export type ClaudeIsolationPinKey = (typeof CLAUDE_ISOLATION_PIN_KEYS)[number];
+/** The child env's project-memory suppression, which the env builder sets itself. */
+export const CLAUDE_DISABLE_CLAUDE_MDS_ENV = "CLAUDE_CODE_DISABLE_CLAUDE_MDS";
 /** Every `CLAUDE_*` name a preset may neither set nor unset: the isolation pins plus the project-memory
  *  suppression (set per-builder rather than through the pin record, hence the append). */
-const HOST_OWNED_CLAUDE_ENV_KEYS = [...CLAUDE_ISOLATION_PIN_KEYS, "CLAUDE_CODE_DISABLE_CLAUDE_MDS"] as const;
+const HOST_OWNED_CLAUDE_ENV_KEYS = [...CLAUDE_ISOLATION_PIN_KEYS, CLAUDE_DISABLE_CLAUDE_MDS_ENV] as const;
 
 /** The documented headless subscription credential env (`claude setup-token`). */
 export const CLAUDE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";

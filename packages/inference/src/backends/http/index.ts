@@ -32,7 +32,22 @@ export {
 export { observeChatResult } from "./generation-observation.ts";
 export { isIdleTrip, turnAbortSignal } from "./idle-timeout.ts";
 export { createLiveEvents } from "./live-events.ts";
-export { EMBED_CLAMPED_EVENT, logTaskWarnings, providerLogger } from "./provider-log.ts";
+export {
+  EMBED_CLAMPED_EVENT,
+  logTaskWarnings,
+  PROVIDER_COMPACTION_EVENT,
+  PROVIDER_DRIFT_EVENT,
+  PROVIDER_ERROR_EVENT,
+  PROVIDER_LEAK_EVENT,
+  PROVIDER_RATE_LIMIT_EVENT,
+  PROVIDER_REFUSAL_EVENT,
+  PROVIDER_RETRY_EVENT,
+  PROVIDER_SESSION_EVENT,
+  PROVIDER_TERMINAL_TOOLS_EVENT,
+  PROVIDER_THINKING_DROPPED_EVENT,
+  PROVIDER_TURN_EVENT,
+  providerLogger,
+} from "./provider-log.ts";
 export { rateLimitCanaryEvent, rateLimitFromHeaders } from "./rate-limit-headers.ts";
 export { requestIdsFromHeaders } from "./request-ids.ts";
 export type { ChatPromptCacheFields, ImplicitPromptCacheFields } from "./response-cache.ts";

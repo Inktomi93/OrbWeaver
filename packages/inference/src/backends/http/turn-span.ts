@@ -13,6 +13,7 @@
 
 import type { AddSpanEvent, ChatResult } from "#contract";
 import type { TurnCacheSpan } from "#src/contract/http.ts";
+import { PROVIDER_CACHE_EVENT, PROVIDER_FINISH_EVENT, PROVIDER_FIRST_DELTA_EVENT } from "./provider-log.ts";
 
 /** Emit the turn's timeline events. Absent `addSpanEvent` ⇒ nothing happens (no span in scope), which is the
  *  same posture every other consumer of the dep takes. `firstDeltaAt` is absent on a turn that streamed no
@@ -32,9 +33,9 @@ export function emitTurnSpanEvents(args: {
   }
   const systemFingerprint = turn.systemFingerprint ?? null;
   if (args.firstDeltaAt !== undefined) {
-    addSpanEvent("provider.first_delta", { turnId: args.turnId, model: args.model, ttftMs: args.firstDeltaAt - args.startedAt });
+    addSpanEvent(PROVIDER_FIRST_DELTA_EVENT, { turnId: args.turnId, model: args.model, ttftMs: args.firstDeltaAt - args.startedAt });
   }
-  addSpanEvent("provider.finish", {
+  addSpanEvent(PROVIDER_FINISH_EVENT, {
     turnId: args.turnId,
     model: args.model,
     // The NORMALIZED member is what anything may branch on; the raw word rides beside it as opaque
@@ -50,7 +51,7 @@ export function emitTurnSpanEvents(args: {
   const total = readTokens !== null && writeTokens !== null ? readTokens + writeTokens : null;
   // Emitted even at zero: "the breakpoints were placed and NOTHING hit" is the finding worth having, and an
   // absent event reads identically to a turn that never tried to cache.
-  addSpanEvent("provider.cache", {
+  addSpanEvent(PROVIDER_CACHE_EVENT, {
     turnId: args.turnId,
     breakpointsPlaced: args.cache.breakpointsPlaced,
     ...(readTokens === null ? {} : { readTokens }),

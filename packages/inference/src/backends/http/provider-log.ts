@@ -21,6 +21,30 @@ export const PROVIDER_CACHE_EVENT = "provider.cache";
 /** The system block a route asked to cache could not be marked, because the per-turn half is joined into the same row. */
 export const PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT = "provider.cache_system_dynamic";
 
+/** The turn span's timeline events (`turn-span.ts`) and the retry loop's (`retry.ts`). */
+export const PROVIDER_FIRST_DELTA_EVENT = "provider.first_delta";
+export const PROVIDER_FINISH_EVENT = "provider.finish";
+export const PROVIDER_RETRY_EVENT = "provider.retry";
+export const PROVIDER_RETRY_ABANDONED_EVENT = "provider.retry.abandoned";
+/** A vendor's schema refusal the classifier mapped to a typed violation, and one it could not map. */
+export const PROVIDER_SCHEMA_REJECTED_EVENT = "provider.schema_rejected";
+export const PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT = "provider.schema_rejection_unmapped";
+/** The rate-limit headers a response carried, on every wire that reads them. */
+export const PROVIDER_RATE_LIMIT_EVENT = "provider.rate_limit";
+/** Thinking the Anthropic API dropped from a turn under the block binding. */
+export const PROVIDER_THINKING_DROPPED_EVENT = "provider.thinking_dropped";
+/** The requested cache breakpoint depth is deeper than the conversation, so nothing was placed. */
+export const PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT = "provider.cache_depth_unreachable";
+/** The agent-sdk wire's own lines (`agent-sdk/log.ts`). */
+export const PROVIDER_TURN_EVENT = "provider.turn";
+export const PROVIDER_SESSION_EVENT = "provider.session";
+export const PROVIDER_ERROR_EVENT = "provider.error";
+export const PROVIDER_DRIFT_EVENT = "provider.drift";
+export const PROVIDER_REFUSAL_EVENT = "provider.refusal";
+export const PROVIDER_LEAK_EVENT = "provider.leak";
+export const PROVIDER_TERMINAL_TOOLS_EVENT = "provider.terminal_tools";
+export const PROVIDER_COMPACTION_EVENT = "provider.compaction";
+
 /** Log each distinct warning a channel-less task's sends collected; a batched task repeats one per send, so it logs once. */
 export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ResolvedWarning[]): void {
   const seen = new Set<string>();

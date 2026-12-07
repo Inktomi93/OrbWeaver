@@ -123,24 +123,23 @@ export interface ImplicitPromptCacheFields<Ttl extends BreakpointTtl = Breakpoin
  *  on every route, `12h` on a GPT-5.6 or later Responses turn whose row states it as its long retention. */
 const THIRTY_MINUTES_SECONDS = 1800;
 const TWELVE_HOURS_SECONDS = 43_200;
-const BREAKPOINT_TTLS = [
-  { ttl: "30m", seconds: THIRTY_MINUTES_SECONDS },
-  { ttl: "12h", seconds: TWELVE_HOURS_SECONDS },
-] as const;
+const STANDARD_BREAKPOINT = { ttl: "30m", seconds: THIRTY_MINUTES_SECONDS } as const;
+const LONG_BREAKPOINT = { ttl: "12h", seconds: TWELVE_HOURS_SECONDS } as const;
+const BREAKPOINT_TTLS = [STANDARD_BREAKPOINT, LONG_BREAKPOINT] as const;
 type BreakpointTtl = (typeof BREAKPOINT_TTLS)[number]["ttl"];
 /** The one lifetime Chat takes: `12h` answers 400 there whatever the model. */
-type ChatBreakpointTtl = (typeof BREAKPOINT_TTLS)[0]["ttl"];
+type ChatBreakpointTtl = typeof STANDARD_BREAKPOINT.ttl;
 /** The controls a Chat turn sends, whose breakpoint can only keep the standard lifetime. */
 export type ChatPromptCacheFields = ImplicitPromptCacheFields<ChatBreakpointTtl>;
 
 /** The breakpoint lifetime the resolved retention spells; the standard `30m` for any other retention. */
 function breakpointTtlOf(policy: CachePolicy): BreakpointTtl {
-  return BREAKPOINT_TTLS.find((entry) => entry.seconds === policy.implicit.minimumRetentionSeconds)?.ttl ?? BREAKPOINT_TTLS[0].ttl;
+  return BREAKPOINT_TTLS.find((entry) => entry.seconds === policy.implicit.minimumRetentionSeconds)?.ttl ?? STANDARD_BREAKPOINT.ttl;
 }
 
 /** Whether the breakpoint the turn sends keeps the long lifetime, so its cache writes bill at the long-write rate. */
 export function breakpointKeepsLong(fields: ImplicitPromptCacheFields): boolean {
-  return fields.breakpoint?.ttl === BREAKPOINT_TTLS[1].ttl;
+  return fields.breakpoint?.ttl === LONG_BREAKPOINT.ttl;
 }
 
 export function implicitPromptCacheFields(
@@ -161,7 +160,7 @@ export function implicitPromptCacheFields(
   chatId: ChatId | undefined,
   api: "chat-completions" | "responses",
 ): ImplicitPromptCacheFields {
-  const ttl = api === "responses" ? breakpointTtlOf(policy) : BREAKPOINT_TTLS[0].ttl;
+  const ttl = api === "responses" ? breakpointTtlOf(policy) : STANDARD_BREAKPOINT.ttl;
   return {
     retention: policy.implicit.retention,
     key: generation?.turns?.promptCacheKey === true && chatId !== undefined ? chatId : null,

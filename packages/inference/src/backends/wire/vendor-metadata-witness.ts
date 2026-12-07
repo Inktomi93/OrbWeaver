@@ -14,9 +14,21 @@ import { foldWitnesses } from "./unmodelled-witness.ts";
 
 const METADATA_FIELD: WitnessKind = "provider metadata field";
 
+/** The readers a verdict may name, each the module that takes the field. A reader file imports its own id from here
+ *  and asks {@link fieldsReadBy} for its fields, so a renamed id fails `tsc` at every verdict that still spells the old one. */
+export const METADATA_READER = {
+  googleRefusal: "google/refusal",
+  googleUsage: "google/usage",
+  anthropicRefusal: "anthropic-messages/refusal",
+  providerMetadata: "wire/provider-metadata",
+  streamFold: "language-model/stream",
+  openaiRawTap: "openai-compat/raw-tap",
+} as const;
+type MetadataReader = (typeof METADATA_READER)[keyof typeof METADATA_READER];
+
 /** A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
  *  exists to delete. */
-type MetadataVerdict = `read: ${string}` | `not read: ${string}`;
+type MetadataVerdict = `read: ${MetadataReader}${string}` | `not read: ${string}`;
 const READ_PREFIX = "read: ";
 
 /** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.115` files under `providerMetadata.anthropic` (dist
@@ -39,7 +51,7 @@ export const VENDOR_METADATA_WITNESS = {
     safetyRatings: "read: google/refusal (the candidate's per-category verdicts)",
     finishReason: "read: google/refusal, off the same reason the SDK puts on the finish part's `raw`",
     finishMessage: "read: google/refusal (the vendor's own sentence)",
-    groundingMetadata: "read: v4/stream, through the `source` parts the SDK's `extractSources` builds from its grounding chunks",
+    groundingMetadata: "read: language-model/stream, through the `source` parts the SDK's `extractSources` builds from its grounding chunks",
     groundingMetadataPerRequest:
       "not read: the per-request split of an auto-continued turn's grounding; the sources themselves reach `ChatResult.sources` as `source` parts",
     urlContextMetadata: "not read: the vendor reports it only for the URL-context tool, and this wire sends function tools only (`google/options.ts`)",
@@ -64,11 +76,11 @@ export const VENDOR_METADATA_WITNESS = {
     serviceTier: "not read: no computed field states a tier; the Messages arm keeps it in its `raw` bag",
   },
   anthropicReasoning: {
-    signature: "read: v4/stream, onto the reasoning part's `meta.anthropic.signature`, which the next leg replays",
-    redactedData: "read: v4/stream, onto the reasoning part's `meta.anthropic.redactedData`, which marks the turn redacted and replays",
+    signature: "read: language-model/stream, onto the reasoning part's `meta.anthropic.signature`, which the next leg replays",
+    redactedData: "read: language-model/stream, onto the reasoning part's `meta.anthropic.redactedData`, which marks the turn redacted and replays",
   },
   openaiResponses: {
-    responseId: "read: v4/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
+    responseId: "read: language-model/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
     logprobs: "not read: the logprob tap reads the same scores off the raw delta frames on every wire (`wire/logprobs.ts`), so the SDK's copy has no reader",
     serviceTier:
       "read: openai-compat/raw-tap, off the response frame the SDK reads it from, so a tier other than the standard one warns that its cost is recorded at the standard rate (`openai-compat/service-tier.ts`)",
@@ -78,9 +90,9 @@ export const VENDOR_METADATA_WITNESS = {
   },
   openaiResponsesReasoning: {
     itemId:
-      "read: v4/stream, onto the reasoning part's `meta.openai.itemId` for an item that came back encrypted, which folds the item's blocks back into one replayed item",
+      "read: language-model/stream, onto the reasoning part's `meta.openai.itemId` for an item that came back encrypted, which folds the item's blocks back into one replayed item",
     reasoningEncryptedContent:
-      "read: v4/stream, onto the reasoning part's `meta.openai.encryptedContent`, which the next turn replays on a route whose `reasoningItemReplay` is `encrypted-content`",
+      "read: language-model/stream, onto the reasoning part's `meta.openai.encryptedContent`, which the next turn replays on a route whose `reasoningItemReplay` is `encrypted-content`",
   },
   openaiChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
@@ -96,7 +108,7 @@ export const VENDOR_METADATA_WITNESS = {
   },
   openrouter: {
     provider: "read: wire/provider-metadata (the upstream vendor that served the turn)",
-    ["reasoning_details"]: "read: v4/stream, onto the reasoning part's OpenRouter provenance, which the router frames replay on the next leg",
+    ["reasoning_details"]: "read: language-model/stream, onto the reasoning part's OpenRouter provenance, which the router frames replay on the next leg",
   },
 } as const satisfies {
   readonly google: Record<keyof GoogleProviderMetadata, MetadataVerdict>;
@@ -113,7 +125,7 @@ export const VENDOR_METADATA_WITNESS = {
 export type MetadataTable = Readonly<Record<string, MetadataVerdict>>;
 
 /** The fields of one vendor table the named reader takes, in table order. */
-export function fieldsReadBy(table: MetadataTable, reader: string): readonly string[] {
+export function fieldsReadBy(table: MetadataTable, reader: MetadataReader): readonly string[] {
   return Object.entries(table).flatMap(([field, verdict]) => (verdict.startsWith(`${READ_PREFIX}${reader}`) ? [field] : []));
 }
 

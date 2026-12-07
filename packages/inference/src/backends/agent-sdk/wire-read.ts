@@ -1,5 +1,6 @@
 // Native Query decodes JSON, but does not validate the fields this application's reducers consume.
 // Unused frames and fields stay opaque; known projections refuse before arithmetic, callbacks or accounting.
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import { generationUsageLegSchema, generationUsageSchema } from "@orb/contracts/inference";
 import { z } from "zod";
@@ -151,35 +152,78 @@ function readAssistant(message: unknown): void {
   }
 }
 
+type SystemFrame = Extract<SDKMessage, { type: "system" }>;
+type SystemSubtype = SystemFrame["subtype"];
+type SystemRead = (message: unknown) => void;
+
+function parsing(...schemas: readonly z.ZodType[]): SystemRead {
+  return (message) => {
+    for (const schema of schemas) {
+      schema.parse(message);
+    }
+  };
+}
+
+/** The one table of system frames: what the wire read checks for each SDK subtype, and `null` for a subtype the app
+ *  reads nothing from. Total over the SDK's union, so a subtype a new SDK release adds fails `tsc` here until it is
+ *  given a check or named as ignored. The turn reducer handles exactly the subtypes that have a check
+ *  ({@link isReadSystemFrame}), and its switch ends in an exhaustive check, so a handled subtype with no check, or a
+ *  check with no handler, fails `tsc` there. */
+const SYSTEM_FRAME_READERS = {
+  init: (message): void => {
+    assertInitFrameShape(message);
+    initModelSchema.parse(message);
+  },
+  compact_boundary: parsing(compactBoundarySchema),
+  api_retry: parsing(retrySchema),
+  status: parsing(statusSchema),
+  thinking_tokens: parsing(thinkingTokensSchema),
+  model_refusal_fallback: parsing(refusalSchema, fallbackSchema),
+  model_refusal_no_fallback: parsing(refusalSchema),
+  background_tasks_changed: null,
+  commands_changed: null,
+  control_request_progress: null,
+  elicitation_complete: null,
+  files_persisted: null,
+  hook_progress: null,
+  hook_response: null,
+  hook_started: null,
+  informational: null,
+  local_command_output: null,
+  memory_recall: null,
+  mirror_error: null,
+  notification: null,
+  permission_denied: null,
+  plugin_install: null,
+  session_state_changed: null,
+  task_notification: null,
+  task_progress: null,
+  task_started: null,
+  task_updated: null,
+  worker_shutting_down: null,
+} satisfies Record<SystemSubtype, SystemRead | null>;
+
+type ReadSystemSubtype = { [Subtype in SystemSubtype]: (typeof SYSTEM_FRAME_READERS)[Subtype] extends null ? never : Subtype }[SystemSubtype];
+
+/** The system frames the wire read validates, so the ones the turn reducer handles. */
+export type ReadSystemFrame = Extract<SystemFrame, { subtype: ReadSystemSubtype }>;
+
+export function isReadSystemFrame(message: SystemFrame): message is ReadSystemFrame {
+  return SYSTEM_FRAME_READERS[message.subtype] !== null;
+}
+
+function isSystemSubtype(subtype: string): subtype is SystemSubtype {
+  return Object.hasOwn(SYSTEM_FRAME_READERS, subtype);
+}
+
+// A frame with no subtype, or one a newer runtime adds, carries nothing this application reads.
 function readSystem(message: unknown, subtype: string | undefined): void {
-  switch (subtype) {
-    case "init":
-      assertInitFrameShape(message);
-      initModelSchema.parse(message);
-      break;
-    case "compact_boundary":
-      compactBoundarySchema.parse(message);
-      break;
-    case "api_retry":
-      retrySchema.parse(message);
-      break;
-    case "status":
-      statusSchema.parse(message);
-      break;
-    case "thinking_tokens":
-      thinkingTokensSchema.parse(message);
-      break;
-    case "model_refusal_fallback":
-      refusalSchema.parse(message);
-      fallbackSchema.parse(message);
-      break;
-    case "model_refusal_no_fallback":
-      refusalSchema.parse(message);
-      break;
-    // biome-ignore lint/complexity/noUselessSwitchCase: the exhaustive discriminator policy requires the absent SDK subtype to be explicit.
-    case undefined:
-    default:
-      return;
+  if (subtype === undefined || !isSystemSubtype(subtype)) {
+    return;
+  }
+  const read = SYSTEM_FRAME_READERS[subtype];
+  if (read !== null) {
+    read(message);
   }
 }
 

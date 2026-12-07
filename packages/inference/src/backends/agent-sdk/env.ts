@@ -11,12 +11,13 @@
 import process from "node:process";
 import type { AgentSdkAuth, ProviderAuth, Wire } from "@orb/contracts/inference";
 import { isAgentSdkAuth } from "@orb/contracts/inference";
-import type { ClaudeIsolationPinKey } from "@orb/contracts/preset";
+import type { CLAUDE_RUNTIME_ENV_KNOBS, ClaudeIsolationPinKey } from "@orb/contracts/preset";
 import {
   ANTHROPIC_API_KEY_ENV,
   ANTHROPIC_CONFIG_DIR_ENV,
   CLAUDE_CHILD_PINNED_ENV_KEYS,
   CLAUDE_CONFIG_DIR_ENV,
+  CLAUDE_DISABLE_CLAUDE_MDS_ENV,
   CLAUDE_MAX_CONTEXT_TOKENS_ENV,
   CLAUDE_OAUTH_TOKEN_ENV,
   isAllowedClaudeRuntimeEnvKey,
@@ -114,17 +115,21 @@ const DISABLE_CLAUDE_MDS = "true";
 const ENV_DISABLE_AUTO_COMPACT = "DISABLE_AUTO_COMPACT";
 const ENV_MAX_CONTEXT_TOKENS = CLAUDE_MAX_CONTEXT_TOKENS_ENV;
 
-// Every knob set EXPLICITLY (value or undefined), never inherited from the host shell.
+type ClaudeRuntimeEnvKnob = (typeof CLAUDE_RUNTIME_ENV_KNOBS)[number];
+// A knob only a preset's hatch sets: no typed intent field feeds it, so the builder has no value to state for it.
+const HATCH_ONLY_KNOB = "MAX_THINKING_TOKENS" satisfies ClaudeRuntimeEnvKnob;
+
+// Every knob set EXPLICITLY (value or undefined), never inherited from the host shell. Keyed by the contracts knob list,
+// so a knob added there or a misspelled one here fails `tsc`.
 function claudeRuntimeEnv(overrides: ClaudeRuntimeOverrides): Record<string, string | undefined> {
-  return {
+  const knobs = {
     CLAUDE_CODE_DISABLE_THINKING: overrides.disableThinking === false ? undefined : "1",
     [ENV_MAX_CONTEXT_TOKENS]: overrides.maxContextTokens !== undefined ? String(overrides.maxContextTokens) : undefined,
-    CLAUDE_EFFORT: undefined,
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: overrides.maxOutputTokens !== undefined ? String(overrides.maxOutputTokens) : undefined,
     [ENV_DISABLE_AUTO_COMPACT]: overrides.disableAutoCompact === true ? "1" : undefined,
     CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: overrides.autoCompactPct !== undefined ? String(overrides.autoCompactPct) : undefined,
-    ...ISOLATION_PINS,
-  };
+  } satisfies Record<Exclude<ClaudeRuntimeEnvKnob, typeof HATCH_ONLY_KNOB>, string | undefined>;
+  return { ...knobs, CLAUDE_EFFORT: undefined, ...ISOLATION_PINS };
 }
 
 // The hatch is RESERVED-filtered (silently — a stale pin in a preset is not a defect) then ALLOWLISTED
@@ -231,7 +236,7 @@ export function buildClaudeSdkEnv(args: ClaudeSdkEnvArgs): Record<string, string
     ...hostEnvForClaudeChild(args.hostEnv),
     [CLAUDE_CONFIG_DIR_ENV]: args.configDir,
     [ANTHROPIC_CONFIG_DIR_ENV]: args.configDir,
-    CLAUDE_CODE_DISABLE_CLAUDE_MDS: DISABLE_CLAUDE_MDS,
+    [CLAUDE_DISABLE_CLAUDE_MDS_ENV]: DISABLE_CLAUDE_MDS,
     ...claudeRuntimeLayer(args.overrides ?? {}),
     ...CHILD_PINS,
     [CREDENTIAL_ENV[args.credential.auth]]: args.credential.secret,
