@@ -144,7 +144,13 @@ const byKey = (a: string, b: string): number => {
 };
 const byScanAndKey = (a: LedgerEntry, b: LedgerEntry): number => SCAN_ORDER.indexOf(a.scan) - SCAN_ORDER.indexOf(b.scan) || byKey(a.key, b.key);
 
-// One entry as a line, its fields in the schema's order whatever order the object was built in.
+// A sighting in the schema's order. A run builds one from git's answer and a read builds one from the schema, so the
+// line must not follow the object's own order, or every write after the other writer rewrites every seen line.
+const seenLine = (seen: Seen | null): Seen | null => (seen === null ? null : { date: seen.date, commit: seen.commit });
+const goneLine = (gone: RowEntry["gone"]): RowEntry["gone"] =>
+  gone === null ? null : { date: gone.date, commit: gone.commit, movedTo: gone.movedTo, runs: gone.runs };
+
+// One entry as a line, its fields in the schema's order whatever order the object was built in, nested ones too.
 function lineOf(entry: LedgerEntry): string {
   if (!isRowEntry(entry)) {
     return JSON.stringify(entry);
@@ -152,7 +158,18 @@ function lineOf(entry: LedgerEntry): string {
   const { scan, key, verdict, kind, reasoning, firstSeen, lastSeen, gone } = entry;
   const item = "item" in entry ? { item: entry.item } : {};
   const cite = "cite" in entry ? { cite: entry.cite } : {};
-  return JSON.stringify({ scan, key, verdict, ...item, ...cite, kind, reasoning, firstSeen, lastSeen, gone });
+  return JSON.stringify({
+    scan,
+    key,
+    verdict,
+    ...item,
+    ...cite,
+    kind,
+    reasoning,
+    firstSeen: seenLine(firstSeen),
+    lastSeen: seenLine(lastSeen),
+    gone: goneLine(gone),
+  });
 }
 
 /** Write `entries` as the ledger of `root`, one entry per line in scan and key order.

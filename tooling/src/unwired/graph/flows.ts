@@ -1812,17 +1812,19 @@ export class Flows {
     if (!(a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b)))) {
       return null;
     }
-    const [elementA] = yield* checker.getTypeArguments.gen(a);
-    const [elementB] = yield* checker.getTypeArguments.gen(b);
-    if (elementA === undefined || elementB === undefined) {
-      return [];
-    }
-    const forward = { slot: elementA, value: elementB, at: step };
+    // a tuple's type arguments are its elements, each its own type, where a list's one argument is every element's: a
+    // tuple handed to a list slot, as `[…] as const satisfies readonly Row[]` checks it, fills the slot with each element
+    const elementsA = a.isTupleType() ? yield* checker.getTypeArguments.gen(a) : (yield* checker.getTypeArguments.gen(a)).slice(0, 1);
+    const elementsB = b.isTupleType() ? yield* checker.getTypeArguments.gen(b) : (yield* checker.getTypeArguments.gen(b)).slice(0, 1);
     // the element's way back holds only where something writes into the binding that holds this list, known once every
     // file is walked (settle)
-    return holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a))
-      ? [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder }]
-      : [forward];
+    const back = holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a)) ? holder : null;
+    return elementsA.flatMap((elementA) =>
+      elementsB.flatMap((elementB): Step[] => {
+        const forward = { slot: elementA, value: elementB, at: step };
+        return back === null ? [forward] : [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder: back }];
+      }),
+    );
   }
 
   // Whether a list slot is the platform's mutable `Array`: what is pushed through it lands in the list handed in, so its

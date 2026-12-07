@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
-import type { CallExpression, InterfaceDeclaration, Node, VariableDeclaration } from "@typescript/native/ast";
+import type { CallExpression, InterfaceDeclaration, Node, TypeNode, TypeReferenceNode, VariableDeclaration } from "@typescript/native/ast";
 import {
   isAwaitExpression,
   isCallExpression,
@@ -20,6 +20,7 @@ import {
   isExportDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
+  isMappedTypeNode,
   isNonNullExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -31,6 +32,8 @@ import {
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
@@ -69,12 +72,23 @@ import { declaredNameOf, nodeAt } from "./declared.ts";
 import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { DRIZZLE_PACKAGE, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE, ZOD_SAFE_PARSES } from "./library-names.ts";
+import {
+  DRIZZLE_PACKAGE,
+  KEY_FILTERS,
+  libraryNames,
+  PLATFORM,
+  REACT_TYPES,
+  TRPC_INPUT,
+  TRPC_SERVER,
+  ZOD_LITERAL,
+  ZOD_PACKAGE,
+  ZOD_SAFE_PARSES,
+} from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
 import { rawSqlWrites } from "./raw-sql.ts";
-import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
+import { addAll, allOf, answer, keyText, unparenType, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -84,7 +98,7 @@ import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute
 import { collectSites, moduleKey } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
-import type { BuildSession, ComputedLoad, GraphFacts, LostCause, LostSlot } from "./state.ts";
+import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 import { Variants } from "./variants.ts";
@@ -103,6 +117,10 @@ const CODE_FILE = /\.(?:m|c)?[jt]sx?$/u;
 // The hooks that hand back a `[value, setter]` tuple, confirmed against React's own declarations.
 const STATE_HOOKS: ReadonlySet<string> = new Set(["useState", "useReducer", "useOptimistic", "useActionState"]);
 const TYPE_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
+// How many aliases and key filters a ban's key set is followed through to the `keyof T` it is spelled from.
+const KEY_SOURCE_HOPS = 8;
+// The declarations a qualified doc link's first name may name a type by.
+const TYPE_HOMES: ReadonlySet<SyntaxKind> = new Set([...TYPE_DECLARATIONS, SyntaxKind.ClassDeclaration]);
 const BANS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.UndefinedKeyword, SyntaxKind.NeverKeyword]);
 
 // The name read off the platform's global object: `__orb` in `window.__orb`.
@@ -325,6 +343,9 @@ class Builder {
   readonly #urlSpawns: UrlSpawn[] = [];
   // Each schema-side declaration with the checked types' members it pairs with, settled once every file is walked.
   readonly #twinPartners = new Map<DeclKey, Set<DeclKey>>();
+  // The qualified doc links nothing in their file's scope resolves, read through their first name's type once every
+  // file's declarations are known.
+  readonly #qualifiedDocs: { readonly doc: Omit<DanglingDoc, "typed">; readonly from: GraphKey }[] = [];
 
   constructor(state: GraphState) {
     this.#state = state;
@@ -347,6 +368,7 @@ class Builder {
       this.#settleClasses();
       this.#keys.finish(this.#flows);
       this.#settleTwins();
+      this.#typedDocs();
       this.#links.settle();
       this.#flows.settle();
       settleOpaqueWrites(state, this.#variants);
@@ -878,7 +900,9 @@ class Builder {
 
   // `interface Leaf extends Base { readonly title: string }`, or `Base & { readonly title: Title }`: a member that
   // redeclares a member of an extended or intersected type holds the same field, so the analysis carries a read of
-  // either to the other (analyse.ts roleLinks).
+  // either to the other (analyse.ts roleLinks). A literal intersected with a ban over the rest of a type's keys,
+  // `{ features: F } & { [K in Exclude<keyof Wire, "features">]?: never }`, restates that type's members: its members
+  // redeclare the members of the type the ban's keys are drawn from.
   #overrides(sites: FileSites): void {
     const state = this.#state;
     const own = (members: readonly Node[]): readonly { readonly name: string; readonly key: DeclKey }[] =>
@@ -894,7 +918,8 @@ class Builder {
       ...sites.intersectedLiterals.flatMap(({ literal, others }) => {
         // a ban, `when?: undefined`, holds no field of the type it intersects: it refuses the key
         const members = own(literal.members.filter((member) => !(isPropertySignatureDeclaration(member) && BANS.has(member.type.kind))));
-        return others.flatMap((base) => members.map((member) => ({ ...member, base })));
+        const restated = this.#bannedKeySources(others);
+        return [...others, ...restated].flatMap((base) => members.map((member) => ({ ...member, base })));
       }),
     ];
     const bases = state.world.typesAt(asks.map(({ base }) => base));
@@ -908,6 +933,43 @@ class Builder {
       }
     }
     this.#sharedBases(sites);
+  }
+
+  // The types whose keys a ban, `{ [K in Keys]?: never }`, draws its keys from: the `T` of a `keyof T` its key set is
+  // spelled from, through `Exclude` and `Extract` and the aliases on the way.
+  #bannedKeySources(parts: readonly TypeNode[]): readonly TypeNode[] {
+    const state = this.#state;
+    const names = libraryNames(state.world);
+    let pending = parts.flatMap((part) => {
+      const ban = unparenType(part);
+      return isMappedTypeNode(ban) && ban.type?.kind === SyntaxKind.NeverKeyword && ban.typeParameter.constraint !== undefined
+        ? [ban.typeParameter.constraint]
+        : [];
+    });
+    const found: TypeNode[] = [];
+    for (let hop = 0; hop < KEY_SOURCE_HOPS && pending.length > 0; hop++) {
+      const aliases: TypeReferenceNode[] = [];
+      for (const node of pending.map(unparenType)) {
+        if (isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) {
+          found.push(node.type);
+        } else if (isTypeReferenceNode(node)) {
+          aliases.push(node);
+        }
+      }
+      const filtered = aliases.filter(
+        (node) => isIdentifier(node.typeName) && KEY_FILTERS.has(node.typeName.text) && names.declaredBy(node.typeName, PLATFORM),
+      );
+      const named = aliases.filter((node) => !filtered.includes(node));
+      const symbols = state.batch(named.map((node) => resolvedSymbol(state.world, node.typeName)));
+      const declared = state.batch(
+        named.map((_, at) => (symbols[at]?.declarations[0] === undefined ? answer(undefined) : symbols[at].declarations[0].resolve.gen())),
+      );
+      pending = [
+        ...filtered.flatMap((node) => node.typeArguments?.[0] ?? []),
+        ...declared.flatMap((declaration) => (declaration !== undefined && isTypeAliasDeclaration(declaration) ? [declaration.type] : [])),
+      ];
+    }
+    return found;
   }
 
   // `interface Detail extends Authored, Resolved`, both declaring `name`: the checker resolves `detail.name` to one
@@ -1154,9 +1216,66 @@ class Builder {
         addAll(this.#fileReaders.readers, decl, [from]);
       }
       if (symbols[at] === undefined) {
-        state.danglingDocs.push({ file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) });
+        const doc = { file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) };
+        if (doc.path.length > 1) {
+          this.#qualifiedDocs.push({ doc, from });
+        } else {
+          state.danglingDocs.push({ ...doc, typed: 0 });
+        }
       }
     }
+  }
+
+  // A qualified doc link names a member through a type: `{@link Capability.ceiling}` names the member of the type
+  // `Capability` is, which a schema's key declares when the type is the schema's inferred output. Each type the first
+  // name declares is walked down the path by the checker, and the members the path ends at are the link's targets.
+  #typedDocs(): void {
+    const state = this.#state;
+    const { checker } = state.world;
+    if (this.#qualifiedDocs.length === 0) {
+      return;
+    }
+    const types = new Map<string, DeclKey[]>();
+    for (const [key, info] of state.decls) {
+      if (TYPE_HOMES.has(info.kind)) {
+        types.set(info.name, [...(types.get(info.name) ?? []), key]);
+      }
+    }
+    const asks = this.#qualifiedDocs.flatMap(({ doc }, at) =>
+      (types.get(doc.path[0] ?? "") ?? []).flatMap((key) => {
+        const name = declaredNameOf(state.world, key);
+        return name === undefined ? [] : [{ at, name, rest: doc.path.slice(1) }];
+      }),
+    );
+    const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
+    const ends = state.batch(
+      asks.map(function* ({ rest }, x): APIRequestGenerator<NativeSymbol | undefined> {
+        let symbol = symbols[x];
+        for (const [step, member] of rest.entries()) {
+          if (symbol === undefined) {
+            return undefined;
+          }
+          const type = step === 0 ? yield* checker.getDeclaredTypeOfSymbol.gen(symbol) : yield* checker.getTypeOfSymbol.gen(symbol);
+          symbol = yield* propertyNamed(checker, type, member);
+        }
+        return symbol;
+      }),
+    );
+    const decls = state.declarations(ends);
+    const targets = this.#qualifiedDocs.map((): Set<DeclKey> => new Set());
+    for (const [x, { at }] of asks.entries()) {
+      for (const decl of decls[x] ?? []) {
+        targets[at]?.add(decl);
+      }
+    }
+    for (const [at, { doc, from }] of this.#qualifiedDocs.entries()) {
+      const reached = targets[at] ?? new Set<DeclKey>();
+      for (const decl of reached) {
+        state.edge("doc", from, decl);
+      }
+      state.danglingDocs.push({ ...doc, typed: reached.size });
+    }
+    this.#qualifiedDocs.length = 0;
   }
 
   // `{ x }` reads the binding x, not only the property x; `{ schema }` hands a namespace binding on whole.

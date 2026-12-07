@@ -98,9 +98,9 @@ test("a registry site whose file declares no such name, or whose op has no serve
   ]);
 });
 
-test("an inline axis re-spells a home, slices one, or repeats with no home; a key list and a one-off are no axis", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
+test("an inline axis re-spells a home, slices one, or repeats with no home; a key list, a record keyed by its sibling's keys and a one-off are no axis", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     [A]: [
       'export const FOUR = ["w", "x", "y", "z"] as const;',
@@ -112,11 +112,16 @@ test("an inline axis re-spells a home, slices one, or repeats with no home; a ke
       "export interface Obj { readonly k1: string; readonly k2: string; readonly k3: string }",
       'export type Picked = Pick<Obj, "k1" | "k2" | "k3">;',
       'export const KEYS = ["k1", "k2", "k3"] as const;',
+      'export const SPEND = ["s1", "s2", "s3", "t9"] as const;',
+      "export interface Spend { readonly s1: number; readonly s2: number; readonly s3: number }",
+      // a record's keys beside a type that holds each of them list that type's keys; beside one that misses a key, an axis
+      'export const priced = (usage: Spend & Readonly<Record<"s1" | "s2" | "s3", number>>): number => usage.s1;',
+      'export const loose = (usage: Spend & Record<"s1" | "s2" | "t9", number>): number => usage.t9;',
     ].join("\n"),
   });
   const placed = (bucket: "union-re-spells-a-home" | "union-slice-of-a-home" | "union-repeated-no-home"): readonly string[] => labelsIn(scan, bucket, A);
   expect(placed("union-re-spells-a-home")).toEqual(["3 kind [p, q, r]"]);
-  expect(placed("union-slice-of-a-home")).toEqual(["4 mode [w, x, y]"]);
+  expect(placed("union-slice-of-a-home")).toEqual(["4 mode [w, x, y]", "13 loose [s1, s2, t9]"]);
   expect(placed("union-repeated-no-home")).toEqual(["5 a [m, n, o]", "5 b [m, n, o]"]);
 });
 

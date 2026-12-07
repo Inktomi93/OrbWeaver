@@ -287,7 +287,8 @@ function carriesInto(facts: GraphFacts): ReadonlyMap<string, ReadonlySet<string>
 
 /** Every member the graph declares with its row key, as the promise test, the sibling test and the member scan read it.
  *  Union arms that name one member under one home are each their own row, keyed apart by the arm's tag
- *  ({@link memberKey}). */
+ *  ({@link memberKey}). A member is named as it is at run time, a computed key by the literal its key's type names,
+ *  since a doc names the key a request carries, never the constant that spells it. */
 export function declaredMembers(facts: GraphFacts): readonly (PromiseField & { readonly decl: DeclKey })[] {
   return [...facts.decls]
     .flatMap(([decl, info]) => (isMember(info) ? [{ decl, info, pos: declKeyParts(decl).pos }] : []))
@@ -298,7 +299,7 @@ export function declaredMembers(facts: GraphFacts): readonly (PromiseField & { r
       file: info.file,
       line: info.line,
       home: memberHome(facts.decls, info),
-      member: info.name,
+      member: facts.memberKeyNames.get(decl) ?? info.name,
       keys: [decl],
     }));
 }
@@ -516,10 +517,15 @@ export function judgeMembers(
   const wiredHomes = new Set(members.filter(({ file, key }) => inProduct(facts, file) && !reported.has(key)).map(({ file, home }) => `${file}:${home}`));
   const aliases = homeAliases(root);
   const promises = promiseFacts(members, carriesInto(facts), aliases);
-  const promised = new Map(found.map(({ row }): [string, FieldPromise] => [row.key, promises({ ...row, line: 0, keys: [] })]));
+  // the name a doc matches a row by: its run-time name, which a row's own label does not spell for a computed key
+  const spoken = new Map(members.map(({ decl, member }) => [decl, member]));
+  const docMember = (decl: DeclKey, row: { readonly member: string }): string => spoken.get(decl) ?? row.member;
+  const promised = new Map(
+    found.map(({ decl, row }): [string, FieldPromise] => [row.key, promises({ ...row, member: docMember(decl, row), line: 0, keys: [] })]),
+  );
   const sorter = new FieldSort(
     root,
-    found.map(({ row }) => ({ key: row.key, home: row.home, member: row.member, onlyHome: promised.get(row.key)?.onlyHome ?? false })),
+    found.map(({ decl, row }) => ({ key: row.key, home: row.home, member: docMember(decl, row), onlyHome: promised.get(row.key)?.onlyHome ?? false })),
     aliases,
   );
   const sdkReceived: readonly ReceivedRow[] = published.flatMap(({ row, cite }) =>
@@ -537,9 +543,9 @@ export function judgeMembers(
     };
   });
   // A read-only row's question is its writer, which no outside reader answers.
-  const providerReceived = facted.flatMap(({ row, promise, sends }): ReceivedRow[] => {
+  const providerReceived = facted.flatMap(({ decl, row, promise, sends }): ReceivedRow[] => {
     const sentThere = row.bucket !== READ_ONLY && sends.some((site) => site.role === "escape" && site.destination === PROVIDER);
-    const cite = sentThere ? sorter.providerCite({ ...row, ...promise }) : null;
+    const cite = sentThere ? sorter.providerCite({ ...row, member: docMember(decl, row), ...promise }) : null;
     return cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "provider", cite }];
   });
   const providerKeys = new Set(providerReceived.map(({ key }) => key));
@@ -552,7 +558,15 @@ export function judgeMembers(
     const sent = [...new Set(sends.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
     const stored = persisted.get(decl) ?? [];
-    const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
+    const { verdict, evidence } = sorter.sort({
+      ...row,
+      member: docMember(decl, row),
+      ...promise,
+      handAuthored,
+      siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`),
+      sent,
+      stored,
+    });
     const known = [sources.offset(info.file, name.pos), ...product.map((site) => sources.offset(site.file, site.at))];
     const sample = sampleOf(product, sources);
     return { ...row, tests, sample, sent, stored, verdict, evidence, known, neverWritten: row.bucket === READ_ONLY, word: words[at] ?? null };
