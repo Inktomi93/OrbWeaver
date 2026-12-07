@@ -89,7 +89,7 @@ Ours, every model and route: `tools.parallel: true` (`anthropic.ts:117-119`), `n
 | Sonnet 5.5 | 400 (DOCS, SDK) | MATCH (`anthropic.ts:393-418`) | MATCH |
 | Fable 5.1, Mythos 5.1 | 400 (DOCS, SDK, PROBE on Fable 5.1) | MATCH (`anthropic.ts:540-563`) | MATCH |
 | Fable 5.2 | 400 (PROBE, DOCS, SDK) | MATCH: the Fable 5.2 row in `anthropic.ts` | MATCH: the list states `required: false`, `function: false` on every upstream |
-| Mythos 5.2 | 400 (DOCS) | WRONG: accepted | not checked: no endpoints listed |
+| Mythos 5.2 | 400 (DOCS \[/agents-and-tools/tool-use/define-tools, /build-with-claude/thinking]) | MATCH: the Fable 5.2 row in `anthropic.ts` matches Mythos 5.2 too | not checked: no endpoints listed |
 | Haiku 5.5 | 200 with a `tool_use` block (PROBE) | MATCH (accepted) | MATCH: the list states `required: false`, `function: false` on every upstream; the measured Haiku 5.5 row in `packages/inference/src/capability/sources/measured/openrouter.ts` states both taken, as the Anthropic upstream answers 200 (PROBE) |
 | Fable 5, Mythos 5, Opus 5, Opus 4.8 to 4.5, Sonnet 5, Sonnet 4.6, Haiku 4.5 | 200 (SDK `forcedToolUse: true`, DOCS) | MATCH (accepted) | MATCH (list states both forms) |
 
@@ -151,7 +151,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Forced tool + adaptive thinking | 200; the reply starts with `tool_use` and has no `thinking` block | PROBE Haiku 5.5 `any` and `tool`, Sonnet 4.6 `any`; DOCS \[/build-with-claude/thinking] | no conflict row; forced choice rides | MATCH |
 | Forced tool + `enabled` thinking | 400 `Thinking may not be enabled when tool_choice forces tool use.` | PROBE Haiku 4.5, Sonnet 4.6 | `forcedToolRefusedByManualThinking: true` (`packages/contracts/src/inference/features.ts:734`) and the `manual-thinking-forced-*` rows (`packages/inference/src/plan/compose.ts:119-132`) | MATCH |
 | Forced tool + `disabled` thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
-| Forced tool on Opus 5.5, Sonnet 5.5, Fable and Mythos 5.1 and 5.2 | 400 with any thinking setting | PROBE, DOCS | see "Tools": WRONG on Fable and Mythos 5.2 | see "Tools" |
+| Forced tool on Opus 5.5, Sonnet 5.5, Fable and Mythos 5.1 and 5.2 | 400 with any thinking setting | PROBE, DOCS | see "Tools" | MATCH |
 | Thinking kept between tool calls | kept and replayed with its signature; Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos | DOCS \[/build-with-claude/thinking] | `replay: "signed"` | MATCH |
 | Structured + adaptive thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
 | Structured + `enabled` thinking | 200; a `thinking` block, then the JSON text | PROBE Haiku 4.5 | no conflict | MATCH |
@@ -187,7 +187,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | - | - | - | - |
 | Opus 4.6, Sonnet 4.6, Opus 4.5, Haiku 4.5 | `temperature` 0 to 1, `top_p` 0 to 1, `top_k`, `stop_sequences`; `temperature` with `top_p` answers 400 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts` | MATCH, thinking on and off (see "Combinations") |
 | Opus 4.7 and later, Sonnet 5 and later, Fable 5, 5.1, 5.2, Haiku 5.5 | only `stop_sequences`; `temperature` is locked at 1 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts:31-47`: `stop` only | MATCH |
-| Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS) | the measured row's pattern omits `mythos`, so the curated `sampling: {}` (`anthropic.ts:520`) drops `stop` | MISSING `stop` |
+| Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS \[/build-with-claude/thinking, /api/messages/create]) | the Mythos direct-wire row in `anthropic.ts`: `stop` only; the probe key answers 404, so the row is curated | MATCH |
 | Every model, API version `2026-10-21` | `temperature`, `top_p` and `top_k` answer 400 | we pin `2023-06-01` | MATCH for the pinned version |
 
 - OpenRouter states sampler names, not ranges. Its list carries `temperature`, `top_p` and `top_k` only for Sonnet 4.6, Opus 4.6, Opus 4.5 and Haiku 4.5. The advertised tier gives `temperature` the range 0 to 2 (`TEMP_RANGE`, `packages/inference/src/capability/sources/advertised/openrouter.ts`), wider than the vendor's 0 to 1. Not probed. LIST (OpenRouter)

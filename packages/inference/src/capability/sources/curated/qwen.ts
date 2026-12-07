@@ -11,15 +11,15 @@ export const qwenRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^qwen/(qwen3-max|qwen-plus|qwen3\\.6-plus|qwen3-coder-plus|qwen3-coder-flash)$",
+      model: "^qwen/(qwen4-max|qwen3-max|qwen3\\.7-plus|qwen-plus|qwen3\\.6-plus|qwen3\\.8-flash|qwen3-coder-plus|qwen3-coder-flash)$",
     },
     generation: {
       turns: { explicitPromptCache: true, promptCacheFormat: "cache-control", fixedCacheTtl: "5m", promptCacheDefaultEnabled: false },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#alibaba-qwen — explicit content-block breakpoints, fixed five-minute writes; snapshot endpoints excluded",
+      dated: "2026-12-07",
+      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#alibaba-qwen — explicit content-block breakpoints, fixed five-minute writes; snapshot endpoints excluded. qwen4-max, qwen3.7-plus and qwen3.8-flash: https://www.alibabacloud.com/help/en/model-studio/context-cache lists them under explicit cache, and docs/law/model-matrix-open-families-2.md, Probe log or-qwen4-max-cache, or-qwen3.7-plus-cache, or-qwen3.8-flash-cache: a cache_control block on the Alibaba upstream read back as cached_tokens on the second call",
     },
   },
   {

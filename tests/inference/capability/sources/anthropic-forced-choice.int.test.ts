@@ -14,7 +14,8 @@ import { ANSWER_FORMAT, askOf, FORCED, LOOKUP_TOOL } from "../../plan/plan.fixtu
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
-const REFUSING = "claude-fable-5-2";
+// Fable 5.2 answered 400 in the probe; the docs name Mythos 5.2 beside it, which the probe key cannot reach.
+const REFUSING = ["claude-fable-5-2", "claude-mythos-5-2"] as const;
 // Haiku 5.5 took the same forced choice in the same probe.
 const HONOURING = "claude-haiku-5-5";
 /** A terminal-tool round as the RPG rounds send it: terminal declarations under a required choice. */
@@ -28,9 +29,9 @@ async function route(root: ServerTestHarness, model: string): Promise<PlanRoute 
   return { connection, generation: generationOf(connection) };
 }
 
-test("Fable 5.2 resolves both forced choices as refused and plans the documented fallback", async () => {
+test.for(REFUSING)("%s resolves both forced choices as refused and plans the documented fallback", async (model) => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const refusing = await route(root, REFUSING);
+  const refusing = await route(root, model);
   expect(refusing.generation.tools).toMatchObject({ requiredChoice: false, namedChoice: false });
 
   // A terminal-tool round asks for a required call; it rides as `auto`, says so, and the round's caller is told it is

@@ -141,7 +141,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^(moonshotai/kimi-k3|z-ai/glm-5|minimax/minimax-m3|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
+      model: "^(moonshotai/kimi-k3|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
     },
     generation: {
       reasoning: {
@@ -150,8 +150,8 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       tier: "measured",
-      dated: "2026-12-06",
-      cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353",
+      dated: "2026-12-07",
+      cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353. docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-replay: minimax/minimax-m4 4004/483",
     },
   },
   // The list names no `parallel_tool_calls` for Grok, but the xAI upstream called both tools in one turn, and with the

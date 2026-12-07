@@ -252,6 +252,24 @@ test("a native Gemma 4 turn sends its tools, its schema and its thinking level, 
   expect(schema).toMatchObject({ generationConfig: { responseMimeType: "application/json" } });
 });
 
+test("Gemma 4 sends the samplers each route honours and none it answers 400 to", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  const asked = { ...SAMPLER_ASK, temperature: 0.4, topP: 0.9, stop: ["END"] } satisfies UserIntent;
+  expect(Object.keys((await factsOn(root, "google", "gemma-4-31b-it")).sampling).toSorted()).toEqual(["seed", "stop", "temperature", "topK", "topP"]);
+  const native = (await appendedBy(host.sent, () => turnOn(root, "google", "gemma-4-31b-it", { params: asked }))).newest.body;
+  expect(native).toMatchObject({ generationConfig: { temperature: 0.4, topP: 0.9, topK: 20, seed: 7, stopSequences: ["END"] } });
+  expect(native["generationConfig"]).not.toHaveProperty("frequencyPenalty");
+  expect(native["generationConfig"]).not.toHaveProperty("presencePenalty");
+
+  expect(Object.keys((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).sampling).toSorted()).toEqual(["stop", "temperature", "topP"]);
+  const compat = (await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { params: asked }))).newest.body;
+  expect(compat).toMatchObject({ temperature: 0.4, ["top_p"]: 0.9, stop: ["END"] });
+  for (const field of REFUSED_COMPAT_FIELDS) {
+    expect(compat, field).not.toHaveProperty(field);
+  }
+});
+
 test("a Gemma 4 reply on the compatibility layer shows its thought as reasoning, never as reply text", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost(["<thought>The user wants a greeting.", "</thought>Hi!"]).fetch });
   const turn = await turnOn(root, "custom-openai", "models/gemma-4-31b-it");

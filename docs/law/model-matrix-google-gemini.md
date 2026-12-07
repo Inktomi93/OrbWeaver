@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Google Gemini model matrix — per-model facts on each route
@@ -65,8 +65,9 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | `G.samplersNative3` | native wire, `gemini-3(?!.*-image)`: the same set with no penalties |
 | `G.samplersCompat` | compat scopes: temperature, `topP` and stop for every Gemini id; the same for Gemini 3; stop alone for Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest` |
 | `G.samplersIgnored` | every route, Gemini 4, 3.5 to 3.8 Flash and `gemini-flash-latest`: `seed` and `stop` only |
+| `G.gemmaSamplersNative`, `G.gemmaSamplersCompat` | `gemma-4`: temperature `0` to `2`, `topP`, `topK` `0` to `1000`, `seed` and stop on the native wire; temperature, `topP` and stop on the compat scopes |
 | `ADV.limits` | `advertisedFromGoogle`: `context.window` from `contextLength` and `output.maxTokens` from `maxCompletionTokens` |
-| `ADV.sampling` | `advertisedFromGoogle`: `temperature` bounded by the list's `maxTemperature` |
+| `ADV.sampling` | `advertisedFromGoogle`: `temperature` bounded by the list's `maxTemperature`, only where a curated row states `temperature` |
 
 ## Models in scope
 
@@ -190,7 +191,7 @@ Two axes on one turn. Native rows are the raw API; the Ours column says what our
 | - | - | - | - | - |
 | Gemini 4, 3.6 and newer (aliases included) | `temperature`, `topP`, `topK` accepted and ignored (DOCS, PROBE in the surface doc); penalties `400` "Penalty is not enabled for this model" (PROBE); `stopSequences` at most `5` (PROBE: six answer `400`) | `temperature` above `2` answers `400` (PROBE); `seed` and `frequency_penalty` answer `400` "Unknown name" (PROBE); `top_k` refused (`G.samplersCompat` evidence) | samplers MATCH, `G.samplersIgnored` states `seed` and `stop` only; Gemini 3.x penalties MATCH, `G.samplersNative3` states none; stop cap MATCH, `G.family` | `seed` and penalties MATCH, `G.samplersCompat` states none; stop cap MATCH, `G.family` |
 | `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview-customtools` | penalties `400` (PROBE on 3.1 Flash-Lite); samplers honoured on 3.1 Flash-Lite (PROBE in the surface doc) | as above; `presence_penalty` `400` "Penalty is not enabled" (PROBE) | MATCH, `G.samplersNative3` states no penalties, so none is sent | as above |
-| `gemma-4-*` | `presencePenalty` `400` (PROBE) | not probed | MATCH: no penalties stated; `temperature` up to `2` from LIST via `ADV.sampling` | MISSING: FLOOR states none |
+| `gemma-4-*` | `temperature` `0` to `2`, `topP` `0` to `1`, `topK` (`0` to `1000` answered `200`), `seed` and `stopSequences` honoured: temperature `0` with `topK` `1` repeats one reply, `2` does not; both penalties `400` (PROBE) | `temperature` `0` to `2`, `top_p` and `stop` honoured; `seed`, `top_k` and `frequency_penalty` `400` "Unknown name", `presence_penalty` `400` (PROBE) | MATCH, `G.gemmaSamplersNative`; `ADV.sampling` keeps the list's `maxTemperature` `2` | MATCH, `G.gemmaSamplersCompat` |
 
 ## Caching
 
@@ -206,7 +207,7 @@ Each is PROBE unless tagged. The Ours column says whether we can send it.
 
 | Field | Where | Ours |
 | - | - | - |
-| `presencePenalty`, `frequencyPenalty` | every Gemini and Gemma model probed, native and compat | never sent: `G.samplersNative3` and `G.samplersCompat` state neither |
+| `presencePenalty`, `frequencyPenalty` | every Gemini and Gemma model probed, native and compat | never sent: `G.samplersNative3`, `G.samplersCompat` and `G.gemmaSamplersNative` state neither |
 | `seed`, `frequency_penalty` | compat ("Unknown name") | never sent: `G.samplersCompat` states neither |
 | `thinkingLevel: MINIMAL` | Gemini 4, 3.8 (native and compat) | never sent: no row lists it |
 | `thinkingLevel: XHIGH` | Carbon and every Gemini 3 | never sent |
@@ -218,3 +219,32 @@ Each is PROBE unless tagged. The Ours column says whether we can send it.
 | Replayed `functionCall` without its signature | Gemini 4 and 3 | kept from the stream (surface doc) |
 | `serviceTier: "FLEX"` upper-case | native | not placed |
 | `candidateCount` | Gemini 3 and 4 (DOCS) | never sent |
+
+## Probe log
+
+Each line is one live call with the operator Gemini key on `gemma-4-31b-it`: the user text `Write one short sentence about a cat.`, native `maxOutputTokens` 256 with `thinkingLevel` `MINIMAL`, compat `max_tokens` 256 with `reasoning_effort` `minimal`. The id is the reply's `responseId` on native and its `id` on compat.
+
+```jsonl
+{"dated":"2026-12-07","list":"GET /v1beta/models/gemma-4-31b-it: temperature 1, topP 0.95, topK 64, maxTemperature 2; gemma-4-26b-a4b-it the same"}
+{"id":"gm-native-temp0","config":{"temperature":0},"status":200,"responseId":"vWgWa_nAIsfD2OMP37f5iA8"}
+{"id":"gm-native-temp2","config":{"temperature":2},"status":200,"responseId":"vmgWa72jGfmdm9cPrMv8sA0"}
+{"id":"gm-native-temp2.5","config":{"temperature":2.5},"status":400,"error":"temperature must be in the range [0.0, 2.0]."}
+{"id":"gm-native-topP","config":{"topP":0.9},"status":200,"responseId":"v2gWa-e2EYSXsAS2rJiYAw"}
+{"id":"gm-native-topP1.5","config":{"topP":1.5},"status":400,"error":"top_p must be in the range [0.0, 1.0]."}
+{"id":"gm-native-topK","config":{"topK":[0,40,64,1000]},"status":[200,200,200,200],"responseId":["Q2kWa-DDIMGisNYP17b04Q8","wGgWa8rODLzz0PEPxtOEiAc","QWkWa5WLIaq5n88Ps6nJCA","QmkWa_qnIcWhm9cPpqDaqAI"]}
+{"id":"gm-native-seed","config":{"seed":7},"status":200,"responseId":"wWgWa--RCcP0n88P6YKnyAI"}
+{"id":"gm-native-stop","config":{"stopSequences":["cat"]},"status":200,"responseId":"wmgWa9LTCNK8jdoPtYWH6Q8","text":"The fluffy "}
+{"id":"gm-native-freqPenalty","config":{"frequencyPenalty":0.5},"status":400,"error":"Penalty is not enabled for this model"}
+{"id":"gm-native-det-t0","config":{"temperature":0,"topK":1},"runs":3,"distinctReplies":1,"responseId":["w2gWa_yzBYGV0PEPkbiOiQE","w2gWa5X_Oa3Xm9cP173GcQ","xGgWa_WbM5WujdoPwriEwAY"]}
+{"id":"gm-native-det-t2","config":{"temperature":2},"runs":3,"distinctReplies":3,"responseId":["xWgWa--HLO3G0PEP69CqyQ0","xmgWa7eWJ7TO2OMP2fHb0A8","x2gWa_zSGtKRm9cPicKxwAE"]}
+{"id":"gm-compat-temp","fields":{"temperature":[0.5,2]},"status":[200,200],"id":["yGgWa4DYDavE2OMPicOkmAE","yWgWa__nAa3Zm9cPrZGVwQU"]}
+{"id":"gm-compat-temp2.5","fields":{"temperature":2.5},"status":400,"error":"temperature must be in the range [0.0, 2.0] but was 2.5"}
+{"id":"gm-compat-topP","fields":{"top_p":0.9},"status":200,"id":"yWgWa6XXOqqa0PEPmpyi4A0"}
+{"id":"gm-compat-stop","fields":{"stop":["cat"]},"status":200,"id":"ymgWa9WIOMP0n88P6YKnyAI","content":"The "}
+{"id":"gm-compat-seed","fields":{"seed":7},"status":400,"error":"Invalid JSON payload received. Unknown name \"seed\": Cannot find field."}
+{"id":"gm-compat-topK","fields":{"top_k":40},"status":400,"error":"Invalid JSON payload received. Unknown name \"top_k\": Cannot find field."}
+{"id":"gm-compat-freqPenalty","fields":{"frequency_penalty":0.5},"status":400,"error":"Invalid JSON payload received. Unknown name \"frequency_penalty\": Cannot find field."}
+{"id":"gm-compat-presPenalty","fields":{"presence_penalty":0.5},"status":400,"error":"Penalty is not enabled for this model"}
+{"id":"gm-compat-det-t0","fields":{"temperature":0},"runs":3,"distinctReplies":1,"id":["zGgWa7h1xIbQ8Q-YiajwCw","zGgWa8HxNtHM2OMPmKWE6QY","zWgWa6n6LuWLn88P_tegoAM"]}
+{"id":"gm-compat-det-t2","fields":{"temperature":2},"runs":3,"distinctReplies":3,"id":["zmgWa5_AMcvZm9cP8c7ryQY","z2gWa6SbJ-jXm9cP9O2Z0QU","0GgWa5HLJf7C2OMPvoj10QI"]}
+```

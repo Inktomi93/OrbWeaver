@@ -695,6 +695,29 @@ export const googleRows = [
       cite: "The set above without seed, which the OpenAI-compatible layer answers 400 'Unknown name' (docs/law/model-matrix-google-gemini.md, probe C23)",
     },
   }),
+  // Gemma 4 honours its samplers: temperature 0 with top-k 1 repeats one reply, temperature 2 does not. Neither route
+  // takes a penalty, and the compatible layer also refuses seed and top-k.
+  {
+    match: { model: "^(models/)?gemma-4-[-.0-9a-z]+$", wire: "google-generative-ai" },
+    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-*: on gemma-4-31b-it temperature 0 and 2, topP 0.9, topK 0, 40, 64 and 1000, seed and stopSequences each 200; temperature 2.5 and topP 1.5 400 with the range; frequencyPenalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 with topK 1 gave one reply, three at temperature 2 gave three",
+    },
+  },
+  ...onCompat(
+    {
+      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-07",
+        cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-compat-*: on gemma-4-31b-it temperature 0.5 and 2, top_p and stop each 200, temperature 2.5 400 with the range; seed, top_k and frequency_penalty 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 gave one reply, three at temperature 2 gave three",
+      },
+    },
+    { model: `^${GOOGLE_GEMMA_IDS}$` },
+  ),
   {
     match: { model: "^(google/|models/)?gemini-(3[-.]7-flash|3[-.]8-flash|3[-.]1-pro-preview(-customtools)?)$" },
     generation: { reasoning: { effortLevels: ["low", "medium", "high"] } },

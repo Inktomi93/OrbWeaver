@@ -37,4 +37,15 @@ export const measuredLiteRouterRows = [
       cite: "docs/law/model-matrix-open-families-2.md, Probe log lr-kimi-k3-schema: kimi-k3:full-context response_format json_schema strict -> 200, finish stop, conforming JSON",
     },
   },
+  // The list states no structured output for GLM 5.4, but a strict json_schema turn came back as conforming JSON. GLM 5.3
+  // Flash keeps none: its answer to the same turn broke the schema.
+  {
+    match: { provider: LITEROUTER, wire: "openai-compat", api: "chat-completions", model: "^glm-5\\.4(?![0-9])" },
+    generation: { output: { structured: ["schema"] } },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log lr-glm-5.4-schema: glm-5.4:full-context response_format json_schema strict -> 200, finish stop, the schema's keys; control lr-glm-5.3-flash-schema: the same turn -> 200 with a fenced object whose keys break the schema",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Model matrix — open and third-party families on the hosted routers
@@ -128,8 +128,8 @@ Window and output cap as `window/output` tokens (LIST). OpenRouter's model row s
 | kimi-k3.1-pro | 1048576/943718 | 1048576/943718 | 1048576/unstated | window 1M (kimi) | NG MISSING output (P2) |
 | kimi-k3 | 1048576/943718 | 1048576/943718 | 1048576/unstated | window 1M (kimi) | NG MISSING output (P2) |
 | kimi-k2.7-code | 262144/235929 | 262144/235929 | 262144/65536 | window 256K (kimi) | MATCH |
-| glm-5.4 | 1048576/943718 | 1048576/943718 | 1048576/131072 | output at most 131,072 (glm) | OR, LR ≠ author: union of third-party upstreams |
-| glm-5.3 | 1048576/943718 | 1048576/943718 | 1048576/131072 | output at most 131,072 (glm) | OR, LR ≠ author, as above |
+| glm-5.4 | 1048576/943718 | 1048576/943718 | 1048576/131072 | output at most 131,072 (glm) | OR, LR ≠ author; PROBE: `max_tokens` 200,000 answers 200 on OR (Modal upstream) and LR, so the lists state what the route serves; MATCH lists |
+| glm-5.3 | 1048576/943718 | 1048576/943718 | 1048576/131072 | output at most 131,072 (glm) | OR, LR ≠ author; PROBE: `max_tokens` 200,000 answers 200 on OR (Wafer upstream) and LR; MATCH lists |
 | glm-5.3-flash | 1048576/131072 | 1048576/131072 | 1048576/131072 | output at most 131,072 (glm) | MATCH |
 | minimax-m4 | 1000000/524288 | 1000000/524288 | 1000000/524288 | not stated on the pages read | MATCH lists |
 | minimax-m3.1-flash | 1048576/524288 | 1048576/524288 | 1048576/524288 | not stated | MATCH lists |
@@ -201,7 +201,7 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | Model | OR (LIST, fold) | LR | NG | Author (DOCS, TPL) | Mark |
 | - | - | - | - | - | - |
 | qwen4-max | tools; req ok, named ok, none ok (1 up) | tools | tools | parallel on by default with `parallel_tool_calls` control; `required` is not guaranteed with thinking off and refused with thinking on, as is a named choice: "The tool_choice parameter does not support being set to required or object in thinking mode" (qwen-fc) | OR ≠ author on the forced forms; PROBE: OR answers 200 and runs no thinking on a required turn; parallel WRONG (P3) |
-| qwen3.8-flash | tools; req no, named no, none ok (2 up) | tools | tools | as qwen4-max | MATCH on forms; parallel WRONG (P3) |
+| qwen3.8-flash | tools; req no, named no, none ok (2 up) | tools | tools | as qwen4-max | MATCH on forms; PROBE: NG required and named while thinking answer 200 with one tool call, so NG MATCH; parallel WRONG (P3) |
 | qwen3.8-27b | tools; req no, named no, none no (23 up) | tools | tools | as qwen4-max | MATCH; parallel WRONG (P3) |
 | qwen4-35b-a3b | tools; req no, named ok, none ok (10 up) | tools | tools | as qwen4-max | OR named ok ≠ author; PROBE: named on the Alibaba upstream answers 200 while thinking |
 | qwen3.7-plus | tools; req ok, named ok, none ok (2 up) | - | tools | as qwen4-max | OR ≠ author on forced forms; parallel WRONG (P3) |
@@ -245,10 +245,10 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | kimi-k3.1-pro | schema | schema | schema | `json_object` and `json_schema` (kimi) | MATCH |
 | kimi-k3 | schema | unstated | schema | as above | LR ≠ author; PROBE: LR `json_schema` answers 200 with conforming JSON; ours MISSING on LR: no schema vehicle (P2) |
 | kimi-k2.7-code | schema | schema | schema | as above | MATCH |
-| glm-5.4 | schema | unstated | schema | `text` and `json_object` only (glm) | lists ≠ author; PROBE: OR on Z.AI with `json_schema` returns conforming JSON; LR MISSING (P2) |
+| glm-5.4 | schema | unstated; measured schema | schema | `text` and `json_object` only (glm) | lists ≠ author; PROBE: OR on Z.AI and LR with `json_schema` return conforming JSON; MATCH (`packages/inference/src/capability/sources/measured/literouter.ts`) |
 | glm-5.3 | schema | schema | schema | as glm-5.4 | lists ≠ author; served per PROBE |
-| glm-5.3-flash | schema | unstated | schema | as glm-5.4 | as glm-5.4; PROBE: LR `json_schema` answers 200 |
-| minimax-m4 | rf only | unstated | false | `json_schema` supported (qwen-so, MiniMax host) | lists ≠ author; ours MISSING the schema vehicle on every route (P2) |
+| glm-5.3-flash | schema | unstated | schema | as glm-5.4 | PROBE: LR `json_schema` answers 200 with keys outside the schema, so LR serves none; ours MATCH: no schema on LR |
+| minimax-m4 | rf only | unstated | false | `json_schema` supported (qwen-so, MiniMax host) | lists ≠ author; PROBE: OR (Minimax upstream) and LR answer a strict `json_schema` with keys outside it, NG answers 503; ours MATCH the routes: no schema vehicle |
 | minimax-m3.1-flash | schema | unstated | schema | not stated | LR MISSING (P3) |
 | minimax-m3 | schema | schema | schema | not stated | MATCH lists |
 | deepseek-v4.1-flash, -1017, v4-pro, v4-flash | schema | schema | schema | `json_schema` in thinking and non-thinking mode on the Alibaba host (qwen-so) | MATCH |

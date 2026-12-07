@@ -1,9 +1,10 @@
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
 // Claude facts the model matrix measured (docs/law/model-matrix-anthropic.md): a forced choice OpenRouter's Anthropic
-// upstream serves for Haiku 5.5 over the list's refusal, PDF input on the direct Messages wire and nowhere else, and
-// Mythos Preview's own limits.
+// upstream serves for Haiku 5.5 over the list's refusal, PDF input on the direct Messages wire and nowhere else,
+// Mythos Preview's own limits, and the stop list the Mythos models take.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -70,9 +71,8 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
 
-/** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
- *  preset states no effort. */
-async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
+/** The body a direct Messages turn sends on `model` with the preset's `params`. */
+async function bodySentOn(model: string, params: UserIntent = {}): Promise<RecordedRequest["body"]> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -85,7 +85,7 @@ async function thinkingSentOn(model: string): Promise<{ readonly thinking: unkno
     signal: new AbortController().signal,
     api: "anthropic-messages",
     connection,
-    params: {},
+    params,
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
   });
@@ -93,9 +93,23 @@ async function thinkingSentOn(model: string): Promise<{ readonly thinking: unkno
   if (sent === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  const outputConfig = sent.body["output_config"];
+  return sent.body;
+}
+
+test.for(["claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2"])("%s sends a preset's stop list and none of the samplers it refuses", async (model) => {
+  const body = await bodySentOn(model, { stop: ["END"], temperature: 0.5, topP: 0.9 });
+  expect(body["stop_sequences"]).toEqual(["END"]);
+  expect(body).not.toHaveProperty("temperature");
+  expect(body).not.toHaveProperty("top_p");
+});
+
+/** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
+ *  preset states no effort. */
+async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
+  const body = await bodySentOn(model);
+  const outputConfig = body["output_config"];
   const effort = typeof outputConfig === "object" && outputConfig !== null && !Array.isArray(outputConfig) ? outputConfig["effort"] : undefined;
-  return { thinking: sent.body["thinking"], effort };
+  return { thinking: body["thinking"], effort };
 }
 
 test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no effort still runs the house adaptive default", async () => {
