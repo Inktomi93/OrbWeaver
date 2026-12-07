@@ -286,14 +286,31 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
   },
 ];
 
-// What a connection declares: the model's own facts, a server-level image route, or a price on every route it speaks.
+// What a connection declares: the model's own facts, a server-level image route, or a price on every route it speaks. `baseUrl`
+// names an endpoint the user points at; `seeded` reads the device's own connection the app seeds instead of creating one.
 interface Declaration {
   readonly embedding: Partial<EmbeddingCapability>;
   readonly imageEmbedApi?: EndpointFeatures["imageEmbedApi"];
   readonly price?: { readonly inputPerMTok: number; readonly outputPerMTok: number };
+  readonly baseUrl?: string;
+  readonly seeded?: true;
+  readonly via?: EmbeddingTask;
 }
 
 type PinnedConnection = Awaited<ReturnType<ServerTestHarness["app"]["embeddings"]["resolveGeneration"]>>["connection"];
+
+/** The connection with some of its embedding leaves changed: a stand-in for an encoder that moved. */
+function withEmbedding(connection: PinnedConnection, patch: Partial<EmbeddingCapability>): PinnedConnection {
+  if (connection.capability.kind !== "embedding") {
+    throw new Error("the connection resolved to a model that is no embedder");
+  }
+  return { ...connection, capability: { kind: "embedding", embedding: { ...connection.capability.embedding, ...patch } } };
+}
+
+/** The connection as it reads after a row gains a feature: a key neither earlier identity held. */
+function withPlantedRowFeature(connection: PinnedConnection): Omit<PinnedConnection, "features"> & { readonly features: Readonly<Record<string, unknown>> } {
+  return { ...connection, features: { ...connection.features, plantedRowFeature: true } };
+}
 
 /** The connection snapshot the embeddings service resolves for the owner's binding and its space: the input a stored
  *  generation's fingerprint is hashed over. Resolving the connection by id through the runtime answers another shape. */
@@ -309,30 +326,36 @@ async function productionGeneration(
     providerFetch: refused,
     networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
-  const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: providerId, key: KEY });
   const provider = root.app.runtime.providers.registry.get(providerId, root.ownerId);
   if (provider === undefined) {
     throw new Error(`the production graph registers no ${providerId} provider`);
   }
-  const { embedding, imageEmbedApi, price } = declaration;
-  const declared = declaredCapabilitySchema.parse({
-    kind: "embedding",
-    embedding,
-    ...(imageEmbedApi === undefined ? {} : { server: { imageEmbedApi } }),
-    ...(price === undefined ? {} : { routes: declaredRouteKeysOf(provider).map((route) => ({ route, features: { pricing: price } })) }),
-  });
-  const row = await root.services.connection.create({
-    principal,
-    providerId,
-    credentialId: credential.id,
-    baseUrl: null,
-    model,
-    declared,
-    allowBackground: true,
-  });
-  await (await root.internalCallerFor(root.ownerId)).connection.setBinding({ task: "embed", connectionId: row.id });
-  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const { embedding, imageEmbedApi, price, baseUrl, seeded, via = "embed" } = declaration;
+  if (seeded === undefined) {
+    const principal = await root.principalFor(root.ownerId);
+    const credential = baseUrl === undefined ? await root.services.credentials.add({ principal, provider: providerId, key: KEY }) : null;
+    const declared = declaredCapabilitySchema.parse({
+      kind: "embedding",
+      embedding,
+      ...(imageEmbedApi === undefined ? {} : { server: { imageEmbedApi } }),
+      ...(price === undefined ? {} : { routes: declaredRouteKeysOf(provider).map((route) => ({ route, features: { pricing: price } })) }),
+    });
+    const row = await root.services.connection.create({
+      principal,
+      providerId,
+      credentialId: credential === null ? null : credential.id,
+      baseUrl: baseUrl ?? null,
+      model,
+      declared,
+      allowBackground: true,
+    });
+    const caller = await root.internalCallerFor(root.ownerId);
+    await caller.connection.setBinding({ task: "embed", connectionId: row.id });
+    if (via === "imageEmbed") {
+      await caller.connection.setBinding({ task: "imageEmbed", connectionId: row.id });
+    }
+  }
+  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, via);
   return { resolved, space };
 }
 
@@ -346,6 +369,13 @@ interface ResolvedEncoder {
   readonly model: string;
   readonly declared: Partial<EmbeddingCapability>;
   readonly storedWithWholeFeatures: string;
+  /** What release v0.7.1 stored for this declaration, read off the generation row it wrote through its own resolve. */
+  readonly storedByRelease: string;
+  /** Whether the release's library is still this encoder: the Cohere and Nemotron rows gained image input since, a real
+   *  change of the space. */
+  readonly releaseServed: "legacy" | null;
+  /** The embedding facts the release resolved for it, less its estimate mark: what the row said before it gained its image input. */
+  readonly releaseEmbedding: EmbeddingCapability;
   readonly narrowed: string;
 }
 
@@ -357,6 +387,9 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "qwen/qwen3-embedding-8b",
     declared: { ...TEXT_ONLY, dims: 4096, input: ["text"] },
     storedWithWholeFeatures: "6f9c27359796a0f9eb9aa1d468f9c2782cb6001040f9abcd9dbc9e89fea1963d",
+    storedByRelease: "7ac25cedad5e51f942cc41168d0cc98961ccf78e24a897fafbdc301e9a570079",
+    releaseServed: "legacy",
+    releaseEmbedding: { dims: 4096, mrl: false, maxInputTokens: 32_768, input: ["text"], output: ["vector"], instructionAware: false },
     narrowed: "fb9e6e2586804bd3837ddde455494f4473acca0b3e327aae775f66ce0f33c92f",
   },
   {
@@ -364,6 +397,9 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "gemini-embedding-001",
     declared: { ...TEXT_ONLY, dims: 3072, input: ["text"] },
     storedWithWholeFeatures: "a39fecce2c7482c94eb26a0a7b04376ef3a9a32fdd754735c10d60b238d5d0a5",
+    storedByRelease: "57095f6a5af22116f06c1d1bafb9d03d99a314b8ce05e0c32a9f8eb323050a7c",
+    releaseServed: "legacy",
+    releaseEmbedding: { dims: 3072, mrl: false, maxInputTokens: 2048, input: ["text"], output: ["vector"], instructionAware: false, retrievalTaskType: true },
     narrowed: "0a09175408019d430a0ed35fdd7069399766353fa36df6b56c033dd37e83ac99",
   },
   {
@@ -371,6 +407,9 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "cohere/embed-5-fast",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "b7ea3a49cfc749288d46157bb8257251d118d5e1170b5aae8c2a204087a686da",
+    storedByRelease: "a0be5599790f9f446e5cdad83d6463eebcc3925d0c927a9f7b55d36a7b15adca",
+    releaseServed: null,
+    releaseEmbedding: { dims: 2048, mrl: false, maxInputTokens: 512, input: ["text"], output: ["vector"], instructionAware: false },
     narrowed: "6caae1ac2c073ef77e3e833ad0530ee7e309a5d6b27646e2cca5ee6d99a7a3c4",
   },
   {
@@ -378,19 +417,32 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "edf659542c4233fffc32637e5f61e4ab08c7cbc0cde5ca4d4a703bac117d2c72",
+    storedByRelease: "1a0034af06692ab045a27055dae475ace3283ae26d7036344911666d31ae659e",
+    releaseServed: null,
+    releaseEmbedding: { dims: 2048, mrl: false, maxInputTokens: 512, input: ["text"], output: ["vector"], instructionAware: false },
     narrowed: "2c89c659017da3aa25930711178d0029f4c084e257db160013b31d27345e6dde",
   },
 ];
 
 test.each(RESOLVED_ENCODERS)(
   "the built-in $providerId row's $model generation stored before the narrowing is served",
-  async ({ providerId, model, declared, storedWithWholeFeatures, narrowed }) => {
+  async ({ providerId, model, declared, storedWithWholeFeatures, storedByRelease, releaseServed, releaseEmbedding, narrowed }) => {
     const { resolved, space } = await productionGeneration(providerId, model, { embedding: declared });
     expect(vectorSpaceFingerprint(resolved, "embed")).toBe(narrowed);
     const stored = { connectionId: resolved.connectionId, via: "embed", space } as const;
-    expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: resolved, via: "embed", space })).toBe("whole-features");
+    expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: resolved, via: "embed", space })).toBe("legacy");
+    // A row that gains a feature later moves neither frozen table, so the library it stored stays served.
+    const planted = withPlantedRowFeature(resolved);
+    expect(storedGenerationServes({ ...stored, fingerprint: storedWithWholeFeatures }, { connection: planted, via: "embed", space })).toBe("legacy");
+    expect(storedGenerationServes({ ...stored, fingerprint: storedByRelease }, { connection: planted, via: "embed", space })).toBe(releaseServed);
     // A generation another connection row stored is never this one's, whatever its fingerprint.
     expect(storedGenerationServes({ ...stored, connectionId: "conn_other", fingerprint: narrowed }, { connection: resolved, via: "embed", space })).toBeNull();
+    // Release v0.7.1 hashed the whole capability, so its library is served only while the space-defining facts are the ones it held.
+    expect(storedGenerationServes({ ...stored, fingerprint: storedByRelease }, { connection: resolved, via: "embed", space })).toBe(releaseServed);
+    // The control: the connection read with the facts the release resolved is the library it stored, so a library the release's
+    // facts and today's differ on moved because of them and nothing else.
+    const asStored = { ...resolved, capability: { kind: "embedding", embedding: releaseEmbedding } } satisfies PinnedConnection;
+    expect(storedGenerationServes({ ...stored, fingerprint: storedByRelease }, { connection: asStored, via: "embed", space })).toBe("legacy");
   },
 );
 
@@ -404,7 +456,8 @@ const GEMINI_EMBEDDING: Partial<EmbeddingCapability> = { dims: 3072, mrl: false,
 test("a Gemini library stored before the narrowing under a price the user declared is served, and a different price is another encoder", async () => {
   const { resolved, space } = await productionGeneration("google", "gemini-embedding-001", { embedding: GEMINI_EMBEDDING, price: DECLARED_GEMINI_PRICE });
   const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: GEMINI_STORED_UNDER_DECLARED_PRICE } as const;
-  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("whole-features");
+  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("legacy");
+  expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "embed", space })).toBe("legacy");
   // The control: the same library read under another declared price was hashed with that price, so this fingerprint is not its own.
   const other = await productionGeneration("google", "gemini-embedding-001", {
     embedding: GEMINI_EMBEDDING,
@@ -462,14 +515,198 @@ test.for([
     storedWithWholeFeatures: "2f34f5e761b9d8fdf1d32f7ce87c7452456d3369afc466d80725f3da46e99b0d",
   },
   { declared: "vllm-messages", imageEmbedApi: "vllm-messages", storedWithWholeFeatures: "1e2d5b2f03b29ad4c548de0e5d067bd5fb299d054c8465bb57145d32479de478" },
+  // A text embed never reads the route, so a route declared since the library was stored moves nothing.
+  {
+    declared: "no image route, then read under vllm-messages",
+    imageEmbedApi: "vllm-messages",
+    storedWithWholeFeatures: "6ca3276eba1ff1c776ef70121b06fd367d083a596c740674f035844741ef2ce3",
+  },
 ] as const)("a NanoGPT text generation stored before the narrowing under $declared is served", async ({ imageEmbedApi, storedWithWholeFeatures }) => {
   const { resolved, space } = await productionGeneration("nanogpt", "cohere/embed-5-fast", {
     embedding: NANOGPT_TEXT_EMBEDDING,
     ...(imageEmbedApi === undefined ? {} : { imageEmbedApi }),
   });
   const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: storedWithWholeFeatures } as const;
-  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("whole-features");
+  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("legacy");
+  expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "embed", space })).toBe("legacy");
 });
+
+// A NanoGPT image generation as the code at c5033fc40b stored it: the row as it was, which stated no image route and sent an
+// image encoder `embedding-items`, and a user's own route. An image generation holds vectors of the request body it was sent
+// with, so the route it is read under must be that one: the row's own `embedding-items` returns the route-less library, and a
+// route declared since, another request body and another vector, does not.
+const NANOGPT_IMAGE_EMBEDDING: Partial<EmbeddingCapability> = { ...NANOGPT_TEXT_EMBEDDING, input: ["text", "image"] };
+const NO_ROUTE_IMAGE_GENERATION = "b7ea3a49cfc749288d46157bb8257251d118d5e1170b5aae8c2a204087a686da";
+const ITEMS_IMAGE_GENERATION = "b406b6e185ea46478dc0d7e77549ebd528475d6d1c5c93f396ba9751da1625fa";
+const MESSAGES_IMAGE_GENERATION = "0e03bcd0a09aac842fb3042832055819b1fd67ebcaa17bd413a0db93d239a7f9";
+
+test.for([
+  { stored: "with no route", fingerprint: NO_ROUTE_IMAGE_GENERATION, readUnder: undefined, served: "legacy" },
+  { stored: "with no route", fingerprint: NO_ROUTE_IMAGE_GENERATION, readUnder: "embedding-items", served: "legacy" },
+  { stored: "with no route", fingerprint: NO_ROUTE_IMAGE_GENERATION, readUnder: "vllm-messages", served: null },
+  { stored: "under embedding-items", fingerprint: ITEMS_IMAGE_GENERATION, readUnder: "embedding-items", served: "legacy" },
+  { stored: "under embedding-items", fingerprint: ITEMS_IMAGE_GENERATION, readUnder: "vllm-messages", served: null },
+  { stored: "under vllm-messages", fingerprint: MESSAGES_IMAGE_GENERATION, readUnder: "vllm-messages", served: "legacy" },
+  { stored: "under vllm-messages", fingerprint: MESSAGES_IMAGE_GENERATION, readUnder: "embedding-items", served: null },
+] as const)("a NanoGPT image generation stored $stored is $served when the route is $readUnder", async ({ fingerprint, readUnder, served }) => {
+  const { resolved, space } = await productionGeneration("nanogpt", "cohere/embed-5-fast", {
+    embedding: NANOGPT_IMAGE_EMBEDDING,
+    via: "imageEmbed",
+    ...(readUnder === undefined ? {} : { imageEmbedApi: readUnder }),
+  });
+  const stored = { connectionId: resolved.connectionId, via: "imageEmbed", space, fingerprint } as const;
+  expect(storedGenerationServes(stored, { connection: resolved, via: "imageEmbed", space })).toBe(served);
+  expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "imageEmbed", space })).toBe(served);
+});
+
+// What release v0.7.1 stored for the other embedders the app ships rows for, read off the generation row that release wrote through
+// its own resolve and generation write: each provider with no feature of its own declared, one embedder declared with every
+// space-defining leaf, and the encoders a user points at. The release hashed the whole capability and the exact features its
+// row folded to, so these are served only by its own table; the control beside each is that a changed endpoint or width moves it.
+const RELEASE_EMBEDDING: Partial<EmbeddingCapability> = {
+  dims: 1024,
+  mrl: false,
+  maxInputTokens: 8192,
+  input: ["text"],
+  output: ["vector"],
+  instructionAware: false,
+};
+const ENDPOINT = "http://box.local:8080/v1";
+
+const RELEASE_ENCODERS: readonly {
+  readonly name: string;
+  readonly providerId: string;
+  readonly model: string;
+  readonly declaration: Declaration;
+  readonly stored: string;
+}[] = [
+  {
+    name: "Google",
+    providerId: "google",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING },
+    stored: "7ef3a186c6b5da8f077e3df67844b2d45a8870197b2878d8c139f3603c4295d2",
+  },
+  {
+    name: "OpenRouter",
+    providerId: "openrouter",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING },
+    stored: "a3cfd093643b08765b7bc7ea67aa2495a1e3e2c0abee0a6d6114349ff177441d",
+  },
+  {
+    name: "OpenAI",
+    providerId: "openai",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING },
+    stored: "98ae0e2765f6f752b0ad78808bec60d6586c1d8ed9a8ff8f361eb6a65ea1f1c3",
+  },
+  {
+    name: "NanoGPT",
+    providerId: "nanogpt",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING },
+    stored: "8821d2a5483cc28c760c7e39579b1beddde042f65ec864777de4635ffe91a8fe",
+  },
+  {
+    name: "vLLM",
+    providerId: "vllm",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "e41d2c4be31c3dcb02ac19db3a7f2c370023149563da8880e5fd81e502a4e481",
+  },
+  {
+    name: "LM Studio",
+    providerId: "lm-studio",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "ca54327e2ef921bde25bc4941a520785986c3df009fcd5b9a7a3c54714e31b29",
+  },
+  {
+    name: "Ollama",
+    providerId: "ollama",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "506468b4f7c951c71e20e67b0ca7c6ff96bcaf07ff73facfe68cbb4c900866da",
+  },
+  {
+    name: "llama.cpp",
+    providerId: "llama-cpp",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "b4138e8f65ac601fcc193c0dc34b2b0e54ca4b743f22e9b0aa941c08a66655d3",
+  },
+  {
+    name: "KoboldCpp",
+    providerId: "koboldcpp",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "65cfdb1446bff4c5055ccf8d728a82fd115c0c0d422d92636fbe374e0867b24f",
+  },
+  {
+    name: "a custom OpenAI endpoint",
+    providerId: "custom-openai",
+    model: "probe-embedder",
+    declaration: { embedding: RELEASE_EMBEDDING, baseUrl: ENDPOINT },
+    stored: "a4c046820df514397bad1ff833f15cfb20d39c3e959d03bb6e15db81b4657538",
+  },
+  {
+    name: "the device's own encoder",
+    providerId: "local-light",
+    model: "",
+    declaration: { embedding: RELEASE_EMBEDDING, seeded: true },
+    stored: "a500668d7e98ab45e24f2e40a418922e8730a0981babdb5f7c34a3183ce83136",
+  },
+  {
+    name: "a self-hosted instruction-aware vLLM encoder",
+    providerId: "vllm",
+    model: "Qwen/Qwen3-VL-Embedding-2B",
+    declaration: {
+      baseUrl: "http://127.0.0.1:8704/v1",
+      embedding: {
+        dims: 2048,
+        mrl: true,
+        maxInputTokens: 32_768,
+        maxBatchInputs: 64,
+        input: ["text", "image"],
+        output: ["vector"],
+        instructionAware: true,
+        dtype: "fp16",
+        promptScaffold: "chatml",
+      },
+    },
+    stored: "1f00c0fd9fc5707819623450e8c34960bcd524a7642430a07c42699c0412c222",
+  },
+  {
+    name: "a custom endpoint whose window the release had to guess",
+    providerId: "custom-openai",
+    model: "cold-embedder",
+    declaration: { baseUrl: ENDPOINT, embedding: { dims: 1024, mrl: false, input: ["text"], output: ["vector"], instructionAware: false } },
+    stored: "de961494e02c6c2b911c19041e5071edd60aa0d6b587b0f59f2cc36d36d78b51",
+  },
+];
+
+test.for(RELEASE_ENCODERS)(
+  "a $name library stored by release v0.7.1 is served, and the encoder moving is not",
+  async ({ providerId, model, declaration, stored: fingerprint }) => {
+    const { resolved, space } = await productionGeneration(providerId, model, declaration);
+    const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint } as const;
+    expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("legacy");
+    expect(storedGenerationServes(stored, { connection: withPlantedRowFeature(resolved), via: "embed", space })).toBe("legacy");
+
+    // The controls: each fact the release hashed that defines the vectors, changed, is another encoder and reads as one.
+    expect(storedGenerationServes(stored, { connection: { ...resolved, baseUrl: "http://elsewhere.invalid/v1" }, via: "embed", space })).toBeNull();
+    expect(storedGenerationServes(stored, { connection: { ...resolved, extras: { changed: true } }, via: "embed", space })).toBeNull();
+    const width = resolved.capability.kind === "embedding" ? resolved.capability.embedding.dims : undefined;
+    expect(storedGenerationServes(stored, { connection: withEmbedding(resolved, { dims: (width ?? 0) + 1 }), via: "embed", space })).toBeNull();
+    const aware = resolved.capability.kind === "embedding" && resolved.capability.embedding.instructionAware;
+    expect(storedGenerationServes(stored, { connection: withEmbedding(resolved, { instructionAware: !aware }), via: "embed", space })).toBeNull();
+    // The owner's task and the space tag belong to the stored row too, and a provider the table does not hold matches nothing.
+    expect(storedGenerationServes({ ...stored, via: "imageEmbed" }, { connection: resolved, via: "embed", space })).toBeNull();
+    expect(storedGenerationServes({ ...stored, space: `${space}-other` }, { connection: resolved, via: "embed", space })).toBeNull();
+    expect(storedGenerationServes(stored, { connection: { ...resolved, providerId: "another-provider" }, via: "embed", space })).toBeNull();
+  },
+);
 
 test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {
   const identity = { ...CONNECTION, ...connection, capability: { kind: "embedding", embedding } satisfies Capability };

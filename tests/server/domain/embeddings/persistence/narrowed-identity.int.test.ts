@@ -26,9 +26,13 @@ import {
 import { and, eq } from "drizzle-orm";
 import { executeAdmitted } from "../../workloads/funding.fixtures.ts";
 
-// The fingerprint the corpus embedder's generation was stored with while the identity hashed every resolved feature,
-// read off the code that minted it.
-const STORED_WITH_WHOLE_FEATURES = "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840";
+// The fingerprints the corpus embedder's generation was stored with before the identity narrowed, each read off the generation
+// row the code that minted it wrote for the same corpus connection, never derived from the code under test: the build that
+// hashed every resolved feature, and release v0.7.1, which hashed the whole capability as well.
+const STORED_BEFORE_NARROWING = [
+  { build: "the build that hashed every resolved feature", fingerprint: "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840" },
+  { build: "release v0.7.1", fingerprint: "792b535bf5392c15a9f77e3e554c8bcd229b079e170afa638eb36564760751d5" },
+] as const;
 const INDEX_RUNS = [
   { kind: "index", params: { source: "all" } },
   { kind: "memory-backfill", params: {} },
@@ -89,31 +93,34 @@ function corpusExecution(): ReturnType<typeof createCorpusProviderExecution>["ex
   }).execute;
 }
 
-test("a library stored under the whole-features fingerprint keeps serving search, and boot keeps its vectors and rewrites the row", async () => {
-  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
-  const library = await indexedLibrary(root);
-  // Positive control: the narrowed identity stores another fingerprint, so the plant below changes what the row says.
-  expect(library.fingerprint).not.toBe(STORED_WITH_WHOLE_FEATURES);
-  const vectors = await storedVectors(root, library.generationId);
-  expect(vectors).toBeGreaterThan(0);
-  await root.db.update(embedGenerations).set({ fingerprint: STORED_WITH_WHOLE_FEATURES }).where(eq(embedGenerations.id, library.generationId));
+test.for(STORED_BEFORE_NARROWING)(
+  "a library stored by $build keeps serving search, and boot keeps its vectors and rewrites the row",
+  async ({ fingerprint }) => {
+    await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+    const library = await indexedLibrary(root);
+    // Positive control: the narrowed identity stores another fingerprint, so the plant below changes what the row says.
+    expect(library.fingerprint).not.toBe(fingerprint);
+    const vectors = await storedVectors(root, library.generationId);
+    expect(vectors).toBeGreaterThan(0);
+    await root.db.update(embedGenerations).set({ fingerprint }).where(eq(embedGenerations.id, library.generationId));
 
-  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+    expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
 
-  root.app.detachStaleSpaceReindex();
-  await root.settleBackground();
-  const admin = await root.principalFor(root.ownerId);
-  expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).toEqual([]);
-  const after = await root.db
-    .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
-    .from(embedGenerationTargets)
-    .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
-    .where(and(eq(embedGenerationTargets.ownerId, library.ownerId), eq(embedGenerationTargets.task, "embed")))
-    .get();
-  expect(after).toEqual({ generationId: library.generationId, fingerprint: library.fingerprint });
-  expect(await storedVectors(root, library.generationId)).toBe(vectors);
-  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
-});
+    root.app.detachStaleSpaceReindex();
+    await root.settleBackground();
+    const admin = await root.principalFor(root.ownerId);
+    expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).toEqual([]);
+    const after = await root.db
+      .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
+      .from(embedGenerationTargets)
+      .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
+      .where(and(eq(embedGenerationTargets.ownerId, library.ownerId), eq(embedGenerationTargets.task, "embed")))
+      .get();
+    expect(after).toEqual({ generationId: library.generationId, fingerprint: library.fingerprint });
+    expect(await storedVectors(root, library.generationId)).toBe(vectors);
+    expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+  },
+);
 
 /** The owner's embed target and its generation's fingerprint, as stored. */
 async function storedTarget(root: ServerTestHarness, ownerId: UserId): Promise<{ readonly generationId: string; readonly fingerprint: string } | undefined> {
@@ -127,37 +134,40 @@ async function storedTarget(root: ServerTestHarness, ownerId: UserId): Promise<{
 
 /** Move the library onto the row a pre-narrowing install holds: its own id, minted by the old hash, and the old
  *  fingerprint, with the target, the active space and the vectors pointing at it. */
-async function plantPreNarrowingRow(root: ServerTestHarness, generationId: EmbedGenerationId): Promise<EmbedGenerationId> {
+async function plantPreNarrowingRow(root: ServerTestHarness, generationId: EmbedGenerationId, fingerprint: string): Promise<EmbedGenerationId> {
   const current = await root.db.select().from(embedGenerations).where(eq(embedGenerations.id, generationId)).get();
   if (current === undefined) {
     throw new Error("the stored target names no generation row");
   }
   const previous = brandedId("EmbedGenerationId").parse(`pre-narrowing-${generationId}`);
-  await root.db.insert(embedGenerations).values({ ...current, id: previous, fingerprint: STORED_WITH_WHOLE_FEATURES });
+  await root.db.insert(embedGenerations).values({ ...current, id: previous, fingerprint });
   await root.db.update(characterEmbeddings).set({ generationId: previous }).where(eq(characterEmbeddings.generationId, generationId));
   await root.db.update(embedGenerationTargets).set({ generationId: previous }).where(eq(embedGenerationTargets.generationId, generationId));
   await root.db.update(embedSpaceState).set({ activeGenerationId: previous }).where(eq(embedSpaceState.activeGenerationId, generationId));
   return previous;
 }
 
-test("an index run over a pre-narrowing library keeps its id and vectors and rewrites its fingerprint, before any boot scan", async () => {
-  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
-  const library = await indexedLibrary(root);
-  const previous = await plantPreNarrowingRow(root, library.generationId);
-  const vectors = await storedVectors(root, previous);
-  expect(vectors).toBeGreaterThan(0);
-  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+test.for(STORED_BEFORE_NARROWING)(
+  "an index run over a library stored by $build keeps its id and vectors and rewrites its fingerprint, before any boot scan",
+  async ({ fingerprint }) => {
+    await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+    const library = await indexedLibrary(root);
+    const previous = await plantPreNarrowingRow(root, library.generationId, fingerprint);
+    const vectors = await storedVectors(root, previous);
+    expect(vectors).toBeGreaterThan(0);
+    expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
 
-  const caller = await root.internalCallerFor(root.ownerId);
-  const job = await caller.workloads.start({ input: { kind: "index", params: { source: "all" } }, mode: "singular" });
-  await executeAdmitted(root, job.id);
-  await expect.poll(async () => (await caller.workloads.get({ id: job.id })).status).toBe("succeeded");
-  await root.settleBackground();
+    const caller = await root.internalCallerFor(root.ownerId);
+    const job = await caller.workloads.start({ input: { kind: "index", params: { source: "all" } }, mode: "singular" });
+    await executeAdmitted(root, job.id);
+    await expect.poll(async () => (await caller.workloads.get({ id: job.id })).status).toBe("succeeded");
+    await root.settleBackground();
 
-  expect(await storedTarget(root, library.ownerId)).toEqual({ generationId: previous, fingerprint: library.fingerprint });
-  expect(await storedVectors(root, previous)).toBe(vectors);
-  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
-});
+    expect(await storedTarget(root, library.ownerId)).toEqual({ generationId: previous, fingerprint: library.fingerprint });
+    expect(await storedVectors(root, previous)).toBe(vectors);
+    expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+  },
+);
 
 test("a library stored under a fingerprint neither identity mints is a moved encoder, and search refuses it as re-indexing", async () => {
   await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });

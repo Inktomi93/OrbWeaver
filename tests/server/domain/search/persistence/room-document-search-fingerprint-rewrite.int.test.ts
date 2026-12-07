@@ -27,6 +27,8 @@ import { eq } from "drizzle-orm";
 const STORED_BEFORE_NARROWING = "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840";
 const SEARCH_K = 10;
 const SWEEP_STEP_MS = 2000;
+// Six sweeps over two owners finish well inside a second alone and past it when the suite shares the box.
+const SWEEP_BUDGET_MS = 20_000;
 
 const ORDERS = [{ rewrites: "host" }, { rewrites: "member" }] as const;
 
@@ -87,12 +89,15 @@ test.for(ORDERS)(
       );
     }
     await expect
-      .poll(async () => {
-        root.timers.advance(SWEEP_STEP_MS);
-        const jobs = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-        expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
-        return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
-      })
+      .poll(
+        async () => {
+          root.timers.advance(SWEEP_STEP_MS);
+          const jobs = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
+          expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
+          return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
+        },
+        { timeout: SWEEP_BUDGET_MS },
+      )
       .toBe(true);
 
     const fingerprintOf = async (ownerId: typeof host.userId): Promise<readonly string[]> =>
