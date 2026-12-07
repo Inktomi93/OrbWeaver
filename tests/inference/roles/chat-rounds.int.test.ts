@@ -7,6 +7,8 @@ import type { StructuredVehicle } from "@orb/contracts/inference";
 import { carriesForcedToolRound, carriesOfferedTools, carriesStructured, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
@@ -112,4 +114,33 @@ test("a structured call the model's filter ended is refused, never returned as a
       signal: new AbortController().signal,
     }),
   ).rejects.toMatchObject({ kind: "refused", retryable: false, message: "the model refused the request" });
+});
+
+test("a vehicle the caller withholds is not sent: the structured call rides a forced tool where the response format is withheld", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "{}" }), 2);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "structured-model",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
+  });
+  const ask = {
+    connection,
+    chatId: root.idSource.typeId("chat"),
+    systemPrompt: "Answer in JSON.",
+    userPrompt: "Say it.",
+    responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
+    params: {},
+    signal: new AbortController().signal,
+  };
+  await runStructuredChat(root.app.runtime.executor, ask).catch(() => undefined);
+  await runStructuredChat(root.app.runtime.executor, { ...ask, withheld: ["response-format"] }).catch(() => undefined);
+  const [native, withheld] = recorded.map((request) => request.body);
+  expect(native).toHaveProperty("response_format");
+  expect(native).not.toHaveProperty("tool_choice");
+  expect(withheld).not.toHaveProperty("response_format");
+  expect(withheld?.["tool_choice"]).toEqual({ type: "function", function: { name: "answer" } });
 });

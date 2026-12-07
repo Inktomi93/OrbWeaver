@@ -122,11 +122,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
   const label = `${connection.providerId} ${task} (${connection.model})`;
   const base = { task, model: connection.model, hasResponseFormat: responseFormat !== undefined } as const;
 
-  const runItem = async (index: number): Promise<SummarizeResultItem> => {
-    const input = req.inputs[index];
-    if (input === undefined) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: no item ${index}` });
-    }
+  const runItem = async (index: number, input: (typeof req.inputs)[number]): Promise<SummarizeResultItem> => {
     const startedAt = deps.now();
     try {
       const images = await Promise.all((input.images ?? []).map((image) => toImageUrl(image, deps.normalize)));
@@ -169,13 +165,16 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
   };
 
   const items: SummarizeResultItem[] = [];
-  const state: { next: number; failure: unknown } = { next: 0, failure: undefined };
+  const state: { failure: unknown } = { failure: undefined };
+  // One iterator all workers draw from, so each item is taken once, in input order.
+  const queue = req.inputs.entries();
   const worker = async (): Promise<void> => {
-    while (state.failure === undefined && state.next < req.inputs.length) {
-      const index = state.next;
-      state.next += 1;
+    for (const [index, input] of queue) {
+      if (state.failure !== undefined) {
+        return;
+      }
       try {
-        items[index] = await runItem(index);
+        items[index] = await runItem(index, input);
         // the first item failure is held in `state.failure` so the items already running settle, then `runSideGen` throws it after `Promise.all` (a ProviderError carries the finished items); `runItem` has already logged the failed item. Ends if that throw is removed.
       } catch (err) {
         state.failure ??= err;

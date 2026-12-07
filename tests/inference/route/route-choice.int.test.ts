@@ -4,7 +4,7 @@
 // folded facts are production's.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
@@ -38,6 +38,12 @@ async function profiles(root: Root): Promise<readonly Resolved<"chat">[]> {
     await on("prefix-flag continue", "deepseek", "deepseek-v4-pro", STATED_KIND_ONLY),
     await on("thinking off under prefill", VLLM_PROVIDER_ID, "qwen3-32b", declaring({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS })),
     await on(
+      "a level only some routes spell",
+      VLLM_PROVIDER_ID,
+      "qwen3-32b",
+      declaring({ reasoning: { mode: "effort", enabled: true, effortLevels: ["minimal", "low", "medium", "high"] } }),
+    ),
+    await on(
       "tools need reasoning off everywhere",
       VLLM_PROVIDER_ID,
       "qwen3-32b",
@@ -56,7 +62,7 @@ function routesOf(connection: Resolved): readonly Route[] {
   return chat;
 }
 
-const PARAMS = [{}, { effort: "high" }, { effort: "none" }] as const satisfies readonly UserIntent[];
+const PARAMS = [{}, { effort: "high" }, { effort: "none" }, { effort: "minimal" }] as const satisfies readonly UserIntent[];
 const TOOLS = ["none", "offered", "forced"] as const;
 
 interface Shape {
@@ -99,9 +105,20 @@ interface Checked {
   readonly broken: readonly string[];
 }
 
-/** Whether a route's plan took a fallback: some axis ran as something other than what the turn demanded. */
+/** The warnings a planner raises for a stated value it did not send. */
+const VALUE_DROPS: readonly string[] = [
+  WARNING_CODE.samplingKnobDropped,
+  WARNING_CODE.effortDropped,
+  WARNING_CODE.adaptiveBudgetDropped,
+  WARNING_CODE.displayDropped,
+  WARNING_CODE.verbosityDropped,
+  WARNING_CODE.prefillReasoningDropped,
+];
+
+/** Whether a route's plan gave something up: some axis ran as something other than what the turn demanded, or a stated
+ *  value was dropped with a warning. */
 function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boolean {
-  return composed.ok && composed.fallbacks.length > 0;
+  return composed.ok && (composed.fallbacks.length > 0 || composed.warnings.some((warning) => VALUE_DROPS.includes(warning.code)));
 }
 
 /** The selector's invariant for one turn: it chose the first route that composes with every axis demanded, else the
@@ -161,7 +178,7 @@ test("every turn over the offered routes and request shapes rides the first rout
 
 test("the refusal carries every route's structured violations for the client", async () => {
   await using root = await createRuntimeRoot();
-  const [, , , , reasoningOff] = await profiles(root);
+  const reasoningOff = (await profiles(root)).at(-1);
   if (reasoningOff === undefined) {
     throw new Error("the reasoning-off profile is missing");
   }

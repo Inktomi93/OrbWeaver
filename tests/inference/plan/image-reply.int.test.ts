@@ -10,6 +10,7 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../role
 
 const IMAGE_MODEL = "acme/picture-1";
 const PICTURE = "aGk=";
+const ROUTER_KEY = "router-key";
 const PROMPT = "a lake at dusk";
 const TEXT_TOKENS = 7;
 const IMAGE_IN_TOKENS = 258;
@@ -26,16 +27,21 @@ function onePicture(usage: Readonly<Record<string, unknown>>): typeof fetch {
   };
 }
 
-async function generate(usage: Readonly<Record<string, unknown>>, n: number): ReturnType<ProviderExecutor["generateImage"]> {
+async function generate(
+  usage: Readonly<Record<string, unknown>>,
+  n: number,
+  providerId: "custom-openai" | "openrouter" = "custom-openai",
+): ReturnType<ProviderExecutor["generateImage"]> {
   await using root = await createRuntimeRoot({ providerFetch: onePicture(usage) });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "custom-openai",
+    providerId,
+    ...(providerId === "openrouter" ? { key: ROUTER_KEY } : {}),
     model: IMAGE_MODEL,
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
     declaredFeatures: { images: "images-api" },
   });
-  return root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: PROMPT, n });
+  return await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: PROMPT, n });
 }
 
 test("a reply with fewer pictures than asked names the shortfall, and its usage details are read per modality", async () => {
@@ -97,4 +103,31 @@ test("a request the plan refuses fails before it leaves, as an invalid request a
   const ask = { signal: new AbortController().signal, connection, prompt: PROMPT };
   await expect(root.app.runtime.executor.generateImage({ ...ask, aspectRatio: "16:9" })).rejects.toMatchObject({ kind: "invalid", retryable: false });
   expect(posts).toEqual([]);
+});
+
+test("the router's image route reads its usage in the chat spelling, per modality, and ignores the images API's keys", async () => {
+  const result = await generate(
+    {
+      ["prompt_tokens"]: TEXT_TOKENS + IMAGE_IN_TOKENS,
+      ["completion_tokens"]: IMAGE_OUT_TOKENS,
+      ["prompt_tokens_details"]: { ["text_tokens"]: TEXT_TOKENS, ["image_tokens"]: IMAGE_IN_TOKENS, ["cached_tokens"]: CACHED_TOKENS },
+      ["completion_tokens_details"]: { ["image_tokens"]: IMAGE_OUT_TOKENS },
+      ["input_tokens"]: 1,
+      ["output_tokens"]: 1,
+    },
+    1,
+    "openrouter",
+  );
+  expect(result.usage).toMatchObject({
+    tokensIn: TEXT_TOKENS + IMAGE_IN_TOKENS,
+    tokensOut: IMAGE_OUT_TOKENS,
+    cacheReadTokens: CACHED_TOKENS,
+    tokenDetails: {
+      input: [
+        { modality: "text", tokens: TEXT_TOKENS },
+        { modality: "image", tokens: IMAGE_IN_TOKENS },
+      ],
+      output: [{ modality: "image", tokens: IMAGE_OUT_TOKENS }],
+    },
+  });
 });

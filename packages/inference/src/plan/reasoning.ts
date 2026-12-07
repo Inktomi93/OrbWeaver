@@ -96,7 +96,8 @@ function lowestEffort(levels: readonly EffortLevel[] | undefined, spelled?: read
   const listed = levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS;
   const speakable = spelled === undefined ? listed : listed.filter((level) => spelled.includes(level));
   const pool = speakable.length > 0 ? speakable : listed;
-  return pool.toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b))[0] ?? EFFORT_LEVELS[0];
+  // `pool` is never empty: `listed` falls back to every level, and `speakable` falls back to `listed`.
+  return pool.reduce((lowest, level) => (EFFORT_LEVELS.indexOf(level) < EFFORT_LEVELS.indexOf(lowest) ? level : lowest));
 }
 
 // An effort the turn states: the user's own, or the one the quality dial feeds. A default the model or the house supplies
@@ -350,7 +351,8 @@ export const UNSTATED_ALLOWANCE_EFFORT: EffortLevel = "high";
 // smaller than the budget the user asked for; the model's top level when none does.
 function effortForBudget(budget: number, levels: readonly EffortLevel[] | undefined, range: Range): EffortLevel {
   const pool = (levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS).toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b));
-  return pool.find((level) => budgetForEffort(level, range) >= budget) ?? pool.at(-1) ?? EFFORT_LEVELS[0];
+  // `pool` is never empty (every level when the model lists none), so the fallback is its highest level.
+  return pool.find((level) => budgetForEffort(level, range) >= budget) ?? pool.reduce((_, level) => level);
 }
 
 // A budget with no effort: a budget-mode model runs it as given; a model that reasons by effort runs the level that
