@@ -799,9 +799,11 @@ export function structuredFitFor(connection: Resolved, format: Pick<ResponseForm
   return { ok: false, violations: [...choice.violations.filter((violation) => violation.vehicle === first), ...causesOf(choice.collisions, mode)] };
 }
 
-/** Every axis refused for one cause: a route with no chat api or no generation model composes no turn. */
-function refusedEverywhere(code: AxisRefusalCode, reason: string): PresetAxesReport {
-  const refused = { status: "refused", codes: [code], reasons: [reason] } as const;
+const NO_CHAT_API = "no-chat-api" satisfies AxisRefusalCode;
+
+/** Every axis refused because the route composes no turn: it has no chat api, or its model generates no text. */
+function refusedEverywhere(reason: string): PresetAxesReport {
+  const refused = { status: "refused", codes: [NO_CHAT_API], reasons: [reason] } as const;
   return {
     turns: refused,
     reasoning: refused,
@@ -851,10 +853,10 @@ export function presetTurnOn<A extends ChatApi>(
 export function presetAxesOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): PresetAxesReport {
   const { api } = connection;
   if (api === null) {
-    return refusedEverywhere("no-chat-api", "this route carries no chat api");
+    return refusedEverywhere("this route carries no chat api");
   }
   if (connection.capability.kind !== "generation") {
-    return refusedEverywhere("no-chat-api", "this route's model does not generate text");
+    return refusedEverywhere("this route's model does not generate text");
   }
   const composed = presetTurnOn(api, connection, params, cacheContext);
   if (!composed.ok) {

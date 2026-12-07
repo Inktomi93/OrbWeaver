@@ -165,10 +165,10 @@ export function mediaKindOfType(mediaType: string): HistoryMediaKind | null {
   return base === PDF_MEDIA_TYPE || top === TEXT_TOP_LEVEL ? "file" : null;
 }
 
-/** Does any row of the history carry a file part of this media kind? */
-export function historyCarriesMedia(history: readonly ChatHistoryMessage[], kind: HistoryMediaKind): boolean {
+/** Does any row of the history carry an image file part? */
+export function historyCarriesImage(history: readonly ChatHistoryMessage[]): boolean {
   return history.some(
-    (row) => (row.role === "user" || row.role === "assistant") && row.content.some((part) => part.type === "file" && mediaKindOf(part) === kind),
+    (row) => (row.role === "user" || row.role === "assistant") && row.content.some((part) => part.type === "file" && mediaKindOf(part) === "image"),
   );
 }
 

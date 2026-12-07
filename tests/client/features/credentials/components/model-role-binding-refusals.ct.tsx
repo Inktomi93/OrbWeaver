@@ -17,7 +17,15 @@ import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory";
 const SERVER_SENTENCE = "The server's own sentence.";
-const REFUSALS = [CONNECTION_OP_CODES.notFound, CONNECTION_OP_CODES.taskUnservable, CONNECTION_OP_CODES.actorTaskUnrouted] as const;
+// The familiar's three codes reach a role row when its standing changes after the list was read.
+const REFUSALS = [
+  CONNECTION_OP_CODES.notFound,
+  CONNECTION_OP_CODES.taskUnservable,
+  CONNECTION_OP_CODES.actorTaskUnrouted,
+  CONNECTION_OP_CODES.buddyNotHatched,
+  CONNECTION_OP_CODES.buddyDisabled,
+  CONNECTION_OP_CODES.buddyOff,
+] as const;
 const UNCODED = "uncoded";
 
 for (const reason of [...REFUSALS, UNCODED] as const) {

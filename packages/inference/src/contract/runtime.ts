@@ -73,7 +73,7 @@ export type ClaudeRuntimeScope = { readonly tool: "claude" } | { readonly tool: 
 export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const;
 export type LocalLightModelSlot = (typeof LOCAL_LIGHT_MODEL_SLOTS)[number];
 
-const REACHABILITY_STATES = ["up", "down", "asleep", "unknown"] as const;
+const REACHABILITY_STATES = ["up", "down", "asleep"] as const;
 export type Reachability = (typeof REACHABILITY_STATES)[number];
 export type ReachabilityProbe = (args: {
   readonly baseUrl: string;

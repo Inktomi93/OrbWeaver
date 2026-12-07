@@ -250,6 +250,7 @@ export function formHoldsRefusalTarget(target: ConnectionRefusalTarget, provider
       return needsBaseUrl(provider);
     case "api":
     case "credential":
+    case "route":
     case "connection":
       return false;
     default:

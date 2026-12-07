@@ -234,9 +234,11 @@ const responsesFrameSchema = z.looseObject({
   response: z.looseObject({ [SERVICE_TIER_KEY]: z.string().min(1).nullish().catch(null) }).optional(),
 });
 
+/** What one SDK package makes of a delta key the vendor sent, or `undefined` for a key outside the table. Walks the tuple
+ *  so the index stays a literal. */
 function deltaHandlingOf(handling: ChatDeltaHandling, key: string): DeltaHandling | undefined {
-  const table: Readonly<Record<string, DeltaHandling>> = handling;
-  return table[key];
+  const found = CHAT_DELTA_KEYS.find((known) => known === key);
+  return found === undefined ? undefined : handling[found];
 }
 
 /** What the SDK makes of an item type, or `undefined` when the type is outside the table. Walks the tuple so the index

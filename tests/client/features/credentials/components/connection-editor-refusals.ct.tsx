@@ -44,6 +44,7 @@ const WRITE_REFUSALS = [
   CONNECTION_OP_CODES.providerUnknown,
   CONNECTION_OP_CODES.apiIncoherent,
   CONNECTION_OP_CODES.credentialForeign,
+  CONNECTION_OP_CODES.declaredRouteIncoherent,
   CONNECTION_OP_CODES.notFound,
 ] as const;
 
@@ -102,6 +103,7 @@ for (const reason of WRITE_REFUSALS) {
       provider: aboveTiers,
       api: aboveTiers,
       credential: aboveTiers,
+      route: aboveTiers,
     }[refusal.target];
     await expect(holder.getByText(line, { exact: true })).toBeVisible();
     // On its own field and no other: the three fields each say it, or none does.
