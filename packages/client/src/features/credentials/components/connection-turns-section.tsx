@@ -5,11 +5,11 @@
 import type { ReactElement } from "react";
 import type { FactRow } from "#lib";
 import type { FactRowListProps } from "./connection-fact-rows.tsx";
-import { AssumedRowsGloss, FactBlock, FactRowList } from "./connection-fact-rows.tsx";
+import { FactBlock, FactRowList } from "./connection-fact-rows.tsx";
 
 const TURN_RULES_LABEL = "How the server takes your messages";
 const TURN_RULES_GLOSS =
-  "What this server accepts in the message list. Anything you leave alone is treated cautiously. A line a shipped row suggests for this model opens its editor with that value, and it counts only once you save it.";
+  "What this server accepts in the message list. A rule marked assumed is our guess, and it is treated cautiously until you state it. A line a shipped row suggests for this model opens its editor with that value, and it counts only once you save it.";
 
 export function ConnectionTurnsSection({ rows, ...list }: { readonly rows: readonly FactRow[] } & Omit<FactRowListProps, "rows">): ReactElement | null {
   if (rows.length === 0) {
@@ -17,7 +17,6 @@ export function ConnectionTurnsSection({ rows, ...list }: { readonly rows: reado
   }
   return (
     <FactBlock gloss={TURN_RULES_GLOSS} label={TURN_RULES_LABEL}>
-      <AssumedRowsGloss rows={rows} />
       <FactRowList {...list} rows={rows} />
     </FactBlock>
   );

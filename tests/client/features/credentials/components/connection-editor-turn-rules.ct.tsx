@@ -9,8 +9,13 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { turnSuggestedSource } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
-import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factResetName, factSaveName } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_EDITOR_TIER_TITLES,
+  factOverrideName,
+  factResetName,
+  factSaveName,
+  turnSuggestedSource,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";

@@ -354,6 +354,11 @@ export const FACT_ASSUMED_GLOSS = "A row marked assumed is our guess. Override i
 export function factAssumedSource(guess: { readonly members: readonly string[] } | { readonly decidedBy: string }): string {
   return "members" in guess ? `assumed: ${guess.members.join(", ")}.` : `assumed from ${guess.decidedBy}.`;
 }
+/** A turn rule only a shipped row stated: it describes the model on its vendor's own API, which a server the user declares
+ *  may not match, so it is offered and never applied. */
+export function turnSuggestedSource(value: string): string {
+  return `A shipped row for this model says ${value}, for its vendor's own API, so it is not in effect here. Override opens with it, and saving states it for this server.`;
+}
 /** A row the `input-limit` derivation won names its arithmetic instead of reading as a reported figure. */
 export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
 /** A row the `rerank-min-window` derivation won names the minimum it was raised to. */

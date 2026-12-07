@@ -556,6 +556,10 @@ const TEST_CONSTANT_HOMES = {
     "APP_SETTINGS_KEY: the settings row the app override lives in, which the whole-blob guard suite plants a newer build's blob into",
   "packages/client/src/features/credentials/lib/connections-copy.ts": "ADD_CONNECTION_NAME: the add-connection button's name",
   "packages/client/src/features/credentials/lib/credentials-names.ts": "SAVED_KEYS_EMPTY_TITLE and SAVED_KEYS_EMPTY_DESCRIPTION: the Saved keys empty state",
+  "packages/client/src/features/credentials/lib/sampler-grid-names.ts":
+    "SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE, SAMPLER_SAVE_NAME and samplerEditName: the sampler grid's field labels, title and control names, which the grid suite reads back",
+  "packages/client/src/features/preset/lib/sent-as-names.ts":
+    "SENT_AS_FIELD_LABELS, WHOLE_CONTEXT_LABEL, sentAsChangeName, sentAsLine, sentAsSaveName and wholeContextName: the words of a slider's sent-as line and its editor, which the deck suite reads back",
   "packages/client/src/features/rpg/lib/rpg-names.ts":
     "RPG_CONTEXT_TAB_LABELS and the Game tab tracker row names: the game tabs e2e opens and the tracker controls the chat suite measures",
   "packages/client/src/features/rpg/lib/journal-labels.ts":
@@ -1039,6 +1043,8 @@ const TEST_CONSTANT_HOMES = {
     "CapabilityRecord, Cells, EmbeddingValues, Fact, GenerationFacts, GenerationValues, Members, RecordLeaf, RerankValues, StageGuesses, StatedFact, attemptsAt, derive, leavesOf, restate, valuesOf and winnerAt: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards",
   "packages/inference/src/capability/explain.ts":
     "explainOf: the per-leaf explanation the explain suite drives over folded records, whose per-leaf view no inference door forwards",
+  "packages/inference/src/capability/floor.ts":
+    "suggestedTurns: the turn cells a curated row alone stated, which the turn-suggestion suite drives over a measured row no shipped route carries and which no inference door forwards",
   "packages/inference/src/capability/synthesize.ts":
     "synthesizeCapability: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards",
   "packages/inference/src/contract/capability.ts":
