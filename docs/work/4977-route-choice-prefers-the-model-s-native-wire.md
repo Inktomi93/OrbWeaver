@@ -1,28 +1,27 @@
 ---
 kind: decision
-status: blocked
+status: open
 updated: 2026-12-07
 priority: P2
 challenge: A
 scores: 3,1,2,1,2
 area: inference
-blocked: owner
 plan: model-facts
 ---
 
-# Route choice prefers the model's native wire and weighs a folded system row
+# Route choice prefers the model's native wire among routes that carry the turn whole
 
 ## What
 
-The route selector (`chooseRoute` in `packages/inference/src/route/select.ts`) ranks routes only by compose axes, then row order. Two proposed changes, decided together: among routes that all carry the turn whole, prefer the model's native wire (stated on its curated row: Claude on Messages, GPT on Responses, Gemini native); and count a folded mid-chat system row as a given-up axis, so a route that keeps the row in place beats one that folds it. Owner asked in chat whether route choice is just whatever comes first (deja:61275a0a-0c69-4e70-a7df-96caa953232b).
+Among offered routes that all carry a turn whole (`carriesWhole` in `packages/inference/src/route/select.ts`), prefer the model's native wire: Claude on Messages, GPT on Responses, Gemini on its native API, stated on the model's curated row, never inferred from the id. Row order breaks any tie left. Owner ruling (deja:61275a0a-0c69-4e70-a7df-96caa953232b): a folded mid-chat system row is not a loss, because the fold keeps it in place as a framed note at the end of the user turn (`foldEntry` in `packages/server/src/domain/chat/assembly/shape.ts`), so it does not weigh in route choice. The preset readout preview (`presetRouteOf`) and the pin's `auto` offer follow the same ranking.
 
 ## Why
 
-Ties go to hand-ordered rows, so Claude on OpenRouter goes through chat translation instead of Messages, and a turn whose system row one route keeps is folded on another; both change behaviour on every multi-route row.
+Ties go to hand-ordered rows, so Claude on OpenRouter goes through chat translation instead of Messages, which carries its cache markers, thinking signatures and reasoning replay natively.
 
 ## Done when
 
-The owner rules; the chosen ranking is built with resolve cases on OpenRouter, LiteRouter, Google and DeepSeek rows, and the cross-route suite confirms it live.
+Resolve cases on OpenRouter, LiteRouter, Google and DeepSeek rows show a tied turn on the native wire and a turn only one route carries whole unchanged, and the live cross-route suite confirms it.
 
 ## Evidence
 
