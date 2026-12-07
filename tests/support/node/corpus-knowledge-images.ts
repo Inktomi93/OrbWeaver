@@ -8,6 +8,7 @@ import { WELCOME_ASSISTANT_HANDLE } from "@orb/server/domain/character";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
+import { backfillCustomBake } from "./factories/custom-backfill.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedEmbeddedCorpusRows, seedIndexedAssetRows } from "./factories/rows/embedding-generation.ts";
 import type { ServerTestHarness } from "./server.ts";
@@ -43,11 +44,12 @@ export async function seedCorpusKnowledgeImages(root: ServerTestHarness): Promis
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_EMBED_MODEL,
     allowBackground: true,
-    declared: {
+    // A Custom connection states the image route its server takes; the row bakes none.
+    declared: backfillCustomBake({
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
       server: { detectServer: false },
-    },
+    }),
   });
   await caller.connection.setBinding({ task: "imageEmbed", connectionId: connection.id });
   const avatar = await readSeedAvatar(WELCOME_ASSISTANT_HANDLE);

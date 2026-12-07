@@ -14,6 +14,7 @@ import { makePromptConfig } from "../iso/preset-config.ts";
 import { seedCorpusAccount } from "./corpus-auth.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
 import { settleCorpusWorkloads } from "./corpus-workloads.ts";
+import { backfillCustomBake } from "./factories/custom-backfill.ts";
 import type { createServerHarness } from "./server.ts";
 
 type ServerHarness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -163,11 +164,12 @@ export function seedEmbeddingConnection(
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: options.model,
     allowBackground: true,
-    declared: {
+    // A Custom connection states the image route its server takes; the row bakes none.
+    declared: backfillCustomBake({
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, ...(options.input === undefined ? {} : { input: [...options.input] }) },
       server: { detectServer: false },
-    },
+    }),
   });
 }
 

@@ -19,6 +19,7 @@ import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT }
 import type { TrpcCapture } from "./corpus-read.ts";
 import { makeAssetBytes } from "./factories/asset.ts";
 import { seedChatInvite } from "./factories/chat.ts";
+import { backfillCustomBake } from "./factories/custom-backfill.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { seedIndexedAssetRows } from "./factories/rows/embedding-generation.ts";
@@ -188,11 +189,12 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
   const embed = await seedUserConnectionRows(root, {
     ...connectionBase,
     model: CORPUS_EMBED_MODEL,
-    declared: {
+    // A Custom connection states the image route its server takes; the row bakes none.
+    declared: backfillCustomBake({
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
       server: { detectServer: false },
-    },
+    }),
   });
   const member = await seedCorpusAccount(root);
   const foreign = await seedCorpusAccount(root);

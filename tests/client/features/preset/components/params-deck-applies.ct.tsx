@@ -6,7 +6,7 @@
 // An adaptive-reasoning model takes an effort level, so its Effort select renders; gpt-4o reasons not at all.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { SamplingRangeKnob } from "@orb/contracts/inference";
+import type { DeclaredCapability, SamplingRangeKnob } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -45,7 +45,11 @@ test.use({ viewport: { width: WIDTH, height: 900 } });
 async function seedConnections(
   caller: Caller,
 ): Promise<{ readonly takes: UserConnectionId; readonly custom: UserConnectionId; readonly lacks: UserConnectionId }> {
-  const declared = { kind: "generation", generation: { output: { modalities: ["text", "image"] } }, server: { detectServer: false } } as const;
+  const declared = {
+    kind: "generation",
+    generation: { output: { modalities: ["text", "image"] } },
+    server: { detectServer: false },
+  } satisfies DeclaredCapability;
   const local = await caller.connection.create({
     providerId: "vllm",
     credentialId: null,
