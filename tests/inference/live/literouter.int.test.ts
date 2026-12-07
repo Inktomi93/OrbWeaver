@@ -14,10 +14,12 @@ const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("LiteRouter", KEY_NAMES);
 // A context-variant id, which sends the whole chat whatever the dashboard's memory settings are. A plain or `:metered`
-// id answers the chat-memory setup notice at the default settings (docs/law/literouter-api-surface.md).
+// id answers the chat-memory setup notice at the default settings (docs/law/literouter-api-surface.md). The id stays
+// `gpt-4o-mini`: the turn's case is that this upstream's stream carries no usage frame, and `gpt-6-luna:full-context`
+// streams one, so it cannot stand in.
 const MODEL = "gpt-4o-mini:full-context";
 // A plain id: at the account's default memory settings it answers the notice, which costs nothing.
-const NOTICE_MODEL = "gpt-4o-mini";
+const NOTICE_MODEL = "gpt-6-luna";
 const NOTICE_SPELLING: ErrorSpelling = "literouter-memory-notice";
 const MAX_TOKENS = 16;
 const LIVE_TIMEOUT_MS = 60_000;

@@ -17,12 +17,12 @@ const PROVIDER = "nanogpt";
 const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("NanoGPT", KEY_NAMES);
-// A chat model the live list carries with a stated window and output cap.
-const MODEL = "meta-llama/llama-3.1-8b-instruct";
 // A thinker whose effort list names `none`, so it starts with thinking off, and one whose list does not, so it always thinks.
 const SWITCHABLE_THINKER = "deepseek/deepseek-v4-flash-latest";
+// A current, cheap chat model the live list carries; the list states its window and output cap.
+const MODEL = SWITCHABLE_THINKER;
 const ALWAYS_THINKER = "anthropic/claude-opus-5.5";
-// Declared without Mirostat, `top_a` or `typical_p` (docs/law/nanogpt-api-surface.md, Samplers).
+// Declared without Mirostat, `top_a` or `typical_p` (docs/law/nanogpt-api-surface.md, Samplers); the case is that list row, so the id stays.
 const DECLARED_SAMPLER_MODEL = "mistralai/devstral-small-2505";
 const CLAUDE = "anthropic/claude-haiku-5.5";
 const IMAGE_EMBEDDERS = ["cohere/embed-5-fast", "nvidia/Nemotron-3.5-Embed-1B-BF16"] as const;
