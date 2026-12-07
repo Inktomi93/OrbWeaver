@@ -2,7 +2,7 @@
 // spelling and the cache upstream are the model's facts on this route (`turns.promptCacheFormat`,
 // `turns.cacheUpstream`), never read off the wire or a model name.
 import type { CachePolicy, CachePolicyContext, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
-import { clampRoleHandling, PROMPT_CACHE_LONG_TTL, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
+import { clampRoleHandling, PROMPT_CACHE_LONG_TTL, turnsLevelFor } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
@@ -87,11 +87,8 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
     }
     return fixed;
   }
-  const ttl = PROMPT_CACHE_TTLS.find((value) => value === settings.ttl);
-  if (ttl === undefined) {
-    warn(warnings, "Invalid prefix retention was not sent; the provider's five-minute default applies");
-  }
-  return ttl ?? null;
+  // `promptCacheSettingsSchema` parses `ttl` as the closed `PROMPT_CACHE_TTLS` enum, so it is always a spelled lifetime.
+  return settings.ttl;
 }
 
 /** The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the

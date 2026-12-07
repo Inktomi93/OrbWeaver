@@ -1,0 +1,115 @@
+// The two non-turn calls a caller makes on a chat connection. A forced tool round rides only a route whose tools travel in
+// a `tools[]` array; a connection that cannot carry one is refused by name and answers `false` to the caller's gate. A
+// structured call is carried while any vehicle is left after the caller withholds the ones it will not send, and returns the
+// model's JSON payload.
+// @subject packages/inference/src/roles/chat-rounds.ts
+import type { StructuredVehicle } from "@orb/contracts/inference";
+import { carriesForcedToolRound, carriesOfferedTools, carriesStructured, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
+import { projectJsonSchema } from "@orb/kit/json-schema";
+import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
+import type { SseEvent } from "../conformance/transport.fixtures.ts";
+import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
+import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
+
+const LOOKUP = {
+  type: "function" as const,
+  name: "lookup",
+  description: "Look something up.",
+  inputSchema: { type: "object" as const, properties: { q: { type: "string" as const } }, required: ["q"], additionalProperties: false },
+};
+const ALL_VEHICLES: readonly StructuredVehicle[] = ["response-format", "forced-tool", "offered-tool"];
+
+function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent {
+  return {
+    event: "",
+    data: { id: "chatcmpl-fixture", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, ["finish_reason"]: finish }] },
+  };
+}
+
+test("a forced tool round rides a route whose tools travel in an array, and is refused by name where they do not", async () => {
+  await using root = await createRuntimeRoot();
+  const carrying = await wireConnection(root, { task: "chat", providerId: "openai", model: "tool-model", capability: generationCapability() });
+  expect(carriesForcedToolRound(carrying)).toBe(true);
+  expect(carriesOfferedTools(carrying)).toBe(true);
+  const request = toForcedToolRoundRequest({
+    connection: carrying,
+    chatId: root.idSource.typeId("chat"),
+    systemPrompt: "You use tools.",
+    history: [{ role: "user", content: [{ type: "text", text: "Look up the moon." }] }],
+    tools: [LOOKUP],
+    params: {},
+    signal: new AbortController().signal,
+  });
+  expect(request).toMatchObject({ api: "chat-completions", toolChoice: { type: "required" }, systemPrompt: { static: "You use tools.", dynamic: "" } });
+
+  const none = await wireConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "no-tools-model",
+    capability: generationCapability(),
+    declaredFeatures: { toolCarriage: "none" },
+  });
+  expect(carriesForcedToolRound(none)).toBe(false);
+  expect(carriesOfferedTools(none)).toBe(false);
+  expect(() =>
+    toForcedToolRoundRequest({
+      connection: none,
+      chatId: root.idSource.typeId("chat"),
+      systemPrompt: "",
+      history: [],
+      tools: [LOOKUP],
+      params: {},
+      signal: new AbortController().signal,
+    }),
+  ).toThrow(expect.objectContaining({ kind: "invalid", retryable: false, message: `connection ${none.connectionId} cannot carry a forced tool round` }));
+});
+
+test("a structured call is carried while a vehicle is left, and returns the model's payload text", async () => {
+  const payload = JSON.stringify({ answer: "seen" });
+  using server = scriptedResponses([(): Response => eventResponse([chunk({ role: "assistant", content: payload }, null), chunk({}, "stop")])], []);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "structured-model",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
+  });
+  expect(carriesStructured(connection)).toBe(true);
+  expect(carriesStructured(connection, { withheld: ALL_VEHICLES })).toBe(false);
+
+  const reply = await runStructuredChat(root.app.runtime.executor, {
+    connection,
+    chatId: root.idSource.typeId("chat"),
+    systemPrompt: "Answer in JSON.",
+    userPrompt: "Say it.",
+    responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
+    params: {},
+    signal: new AbortController().signal,
+  });
+  expect(JSON.parse(reply)).toEqual({ answer: "seen" });
+});
+
+test("a structured call the model's filter ended is refused, never returned as an answer", async () => {
+  using server = scriptedResponses([(): Response => eventResponse([chunk({ role: "assistant", content: "{" }, null), chunk({}, "content_filter")])], []);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "filtered-model",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
+  });
+  await expect(
+    runStructuredChat(root.app.runtime.executor, {
+      connection,
+      chatId: root.idSource.typeId("chat"),
+      systemPrompt: "Answer in JSON.",
+      userPrompt: "Say it.",
+      responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
+      params: {},
+      signal: new AbortController().signal,
+    }),
+  ).rejects.toMatchObject({ kind: "refused", retryable: false, message: "the model refused the request" });
+});

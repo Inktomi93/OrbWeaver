@@ -92,8 +92,10 @@ export function effectiveEffort(params: UserIntent, capability: GenerationCapabi
 
 // The lowest-effort member of the model's list by the canonical `EFFORT_LEVELS` order (OR reports
 // `supportedEfforts` HIGHEST-first, so array position ≠ severity).
-function lowestEffort(levels: readonly EffortLevel[] | undefined): EffortLevel {
-  const pool = levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS;
+function lowestEffort(levels: readonly EffortLevel[] | undefined, spelled?: readonly EffortLevel[]): EffortLevel {
+  const listed = levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS;
+  const speakable = spelled === undefined ? listed : listed.filter((level) => spelled.includes(level));
+  const pool = speakable.length > 0 ? speakable : listed;
   return pool.toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b))[0] ?? EFFORT_LEVELS[0];
 }
 
@@ -192,8 +194,15 @@ function defaultDisplay(r: GenerationCapability["reasoning"]): ResolvedReasoning
 }
 
 // Mandatory-reasoning clamp: a model whose descriptor says `mandatory` rejects `effort:'none'` at the wire, so a
-// CHOSEN off clamps up. An unset effort is left unset: the wire then sends no field and the model uses its default.
-function clampMandatoryEffort(r: GenerationCapability["reasoning"], effort: UserIntent["effort"], warnings: ResolvedWarning[]): UserIntent["effort"] {
+// CHOSEN off clamps up, to the lowest level the route's wire spells (`spelled`; absent means every level). A level the
+// wire cannot spell would be dropped there and the turn would run at the model's default, so the clamp never names it.
+// An unset effort is left unset: the wire then sends no field and the model uses its default.
+function clampMandatoryEffort(
+  r: GenerationCapability["reasoning"],
+  effort: UserIntent["effort"],
+  warnings: ResolvedWarning[],
+  spelled?: readonly EffortLevel[],
+): UserIntent["effort"] {
   if (r.mandatory !== true || effort !== EFFORT_OFF) {
     return effort;
   }
@@ -203,7 +212,7 @@ function clampMandatoryEffort(r: GenerationCapability["reasoning"], effort: User
     warnings.push({ code: "reasoning_mandatory_clamp", message: `reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default` });
     return;
   }
-  const lowest = lowestEffort(r.effortLevels);
+  const lowest = lowestEffort(r.effortLevels, spelled);
   warnings.push({
     appliedEffort: lowest,
     code: "reasoning_mandatory_clamp",
@@ -225,9 +234,10 @@ function reasoningEnabledFor(
   params: UserIntent,
   capability: GenerationCapability,
   warnings: ResolvedWarning[],
+  spelled?: readonly EffortLevel[],
 ): { enabled: boolean; on: boolean; effort: UserIntent["effort"] } {
   const r = capability.reasoning;
-  const effort = clampMandatoryEffort(r, effectiveEffort(params, capability), warnings);
+  const effort = clampMandatoryEffort(r, effectiveEffort(params, capability), warnings, spelled);
   const defaultOff = effort === undefined && r.mandatory !== true && r.defaultEnabled === false;
   return { enabled: r.enabled && effort !== undefined && effort !== EFFORT_OFF, on: r.enabled && effort !== EFFORT_OFF && !defaultOff, effort };
 }
@@ -379,6 +389,8 @@ export interface OutputSizing {
   readonly grows: boolean;
   readonly adds: boolean;
   readonly requires: boolean;
+  /** The effort levels the route's reasoning channel spells; absent when it spells every level. */
+  readonly spelled?: readonly EffortLevel[] | undefined;
 }
 
 /** The sizing of one turn: its visible cap and the model's, the posture, and what the route does with a budget. */
@@ -389,6 +401,7 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
     grows: posture === "side-gen",
     adds: route.features.thinkingBudgetAddsToCap,
     requires: route.features.outputCapRequired,
+    spelled: route.features.reasoningChannel === "anthropic-thinking" ? ANTHROPIC_EFFORTS : undefined,
   };
 }
 
@@ -456,7 +469,7 @@ function offReasoning(capability: GenerationCapability, chosen: boolean): Resolv
  *  it asks for no reasoning display. */
 export function resolveReasoning(params: UserIntent, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): ResolvedReasoning {
   const r = capability.reasoning;
-  const { enabled, effort } = reasoningEnabledFor(params, capability, warnings);
+  const { enabled, effort } = reasoningEnabledFor(params, capability, warnings, sizing.spelled);
   if (!enabled) {
     return offReasoning(capability, effort === EFFORT_OFF);
   }

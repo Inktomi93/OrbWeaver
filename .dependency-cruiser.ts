@@ -961,6 +961,10 @@ const TEST_CONSTANT_HOMES = {
     "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring",
   "packages/inference/src/backends/http/retry.ts":
     "DEFAULT_MAX_ATTEMPTS: the pre-commit retry budget of the HTTP wires, which the hosted-row suite spends turn by turn to prove a rate limit ends after it",
+  "packages/inference/src/resolve/coherence.ts":
+    "selectRoute: the route a resolve describes for a row and a model kind, which the route-selection suite drives over stated provider rows because the incoherent pins it refuses are ones the connection write seam never stores, so no inference door reaches them",
+  "packages/inference/src/resolve/precedence.ts":
+    "foldBindings: the binding fold a turn's connection comes from, which the fold suite drives over an in-memory binding store because no inference door forwards it and the real store lives in the server's persistence",
   "packages/inference/src/resolve/embed.ts":
     "EMBED_INSTRUCTION_IGNORED: the warning an embed instruction earns on a model that is not instruction-aware, which the role client's log suite reads back",
   "packages/inference/src/roles/role-clients.ts":
@@ -1016,7 +1020,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/plan/sampling.ts":
     "SamplingValues, SpelledSampling, planSampling, samplerBodyKeys and spellSampling: the sampling planner, its writer and their shapes, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference/src/plan/turns.ts":
-    "planTurns, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
+    "planTurns, planItemReplay, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",

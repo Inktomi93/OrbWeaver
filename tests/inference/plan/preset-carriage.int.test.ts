@@ -125,5 +125,6 @@ test("a control whose axis the planner refuses is refused for the axis, and the 
   expect(axes.reasoning).toEqual({ status: "refused", codes: ["planner-refused"] });
   expect(axes.tools).toEqual({ status: "blocked" });
   expect(controls.effort).toEqual({ status: "refused", code: "axis-refused" });
-  expect(controls.parallelToolCalls.status).toBe("refused");
+  // A control on a blocked axis is refused for the block, not for the axis it never reached.
+  expect(controls.parallelToolCalls).toEqual({ status: "refused", code: "axis-blocked" });
 });

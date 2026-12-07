@@ -145,3 +145,46 @@ test("a side generation's budget is fitted beside its reply within the model's o
     expect.objectContaining({ message: expect.stringContaining("runs at the model's least budget 2000, and the visible reply shrinks to fit") }),
   ]);
 });
+
+// The mandatory clamp lands on the lowest level the route's wire spells: the Messages wire has no `minimal`, any other
+// route does, so the same model clamps to `minimal` there.
+const MANDATORY_MODEL: Partial<GenerationCapability> = {
+  reasoning: { mode: "adaptive", enabled: true, mandatory: true, effortLevels: ["minimal", "low", "medium"] },
+};
+
+test("a mandatory model clamps a side-generation off to its lowest level on a wire that spells it, and to the lowest spelled level on the Messages wire", () => {
+  const clamp = (reasoningChannel: "anthropic-thinking" | undefined): unknown =>
+    resolveChat({}, makeGenerationRead(makeGenerationCapability(MANDATORY_MODEL)), {
+      posture: "side-gen",
+      route: { features: { ...makeOutputRoute().features, ...(reasoningChannel === undefined ? {} : { reasoningChannel }) } },
+    }).warnings.find((warning) => warning.code === WARNING_CODE.reasoningMandatoryClamp);
+  expect(clamp(undefined)).toMatchObject({ appliedEffort: "minimal" });
+  expect(clamp("anthropic-thinking")).toMatchObject({ appliedEffort: "low" });
+});
+
+const BUDGET_RANGE = { min: 1024, max: 32_000 } as const;
+
+test("a mandatory model with no level to clamp to is told its off was ignored, and one that thinks on a budget runs at the budget's least", () => {
+  const noLevels = resolved({ reasoning: { mode: "adaptive", enabled: true, mandatory: true, effortLevels: [] } }, { effort: "none" });
+  expect(noLevels.reasoning.enabled).toBe(false);
+  expect(warned(noLevels.warnings, WARNING_CODE.reasoningMandatoryClamp)).toEqual([
+    expect.objectContaining({ message: 'reasoning is mandatory on this model: effort "none" ignored, it thinks by default' }),
+  ]);
+  // A side generation asks for no reasoning; a mandatory budget model answers with the least budget it takes.
+  const budget = resolved({ reasoning: { mode: "budget", enabled: true, mandatory: true, budgetRange: BUDGET_RANGE } }, {}, "side-gen");
+  expect(budget.reasoning).toMatchObject({ enabled: true, budgetTokens: BUDGET_RANGE.min });
+  expect(warned(budget.warnings, WARNING_CODE.reasoningMandatoryClamp)).toHaveLength(1);
+});
+
+test("a thinking budget on a model that reasons by level is dropped by name, adaptive and effort alike, and rides on a budget model", () => {
+  const adaptive = resolved({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium"] } }, { thinkingBudgetTokens: 2048, effort: "low" });
+  expect(warned(adaptive.warnings, WARNING_CODE.adaptiveBudgetDropped)).toHaveLength(1);
+  expect(adaptive.reasoning).toMatchObject({ enabled: true, effort: "low" });
+  const level = resolved({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium"] } }, { thinkingBudgetTokens: 2048, effort: "low" });
+  expect(warned(level.warnings, WARNING_CODE.samplingKnobDropped)).toEqual([expect.objectContaining({ knob: "thinkingBudgetTokens" })]);
+  expect(level.reasoning).toMatchObject({ enabled: true, effort: "low" });
+  // Control: a budget model takes the budget as stated, and names nothing.
+  const budget = resolved({ reasoning: { mode: "budget", enabled: true, budgetRange: BUDGET_RANGE } }, { thinkingBudgetTokens: 2048 });
+  expect(budget.reasoning).toMatchObject({ enabled: true, budgetTokens: 2048 });
+  expect(budget.warnings).toEqual([]);
+});

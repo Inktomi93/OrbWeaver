@@ -1,0 +1,39 @@
+// The built-in encoder's deployment dtype is execution truth: a connection that declares nothing inherits it, one that
+// declares the same dtype resolves, and one that declares another is refused before a vector tagged with a space the
+// encoder does not produce can be written.
+// @subject packages/inference/src/resolve/resolve-task.ts
+import type { Capability } from "@orb/contracts/inference";
+import { expect, test } from "@orb/testkit/node";
+import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
+
+const ENCODER = "jinaai/jina-clip-v2";
+// The deployment default when no dtype is configured.
+const SERVED_DTYPE = "q8";
+
+function encoder(dtype: string | undefined): Capability {
+  return {
+    kind: "embedding",
+    embedding: {
+      dims: 1024,
+      maxInputTokens: 8192,
+      mrl: false,
+      instructionAware: false,
+      input: ["text"],
+      output: ["vector"],
+      ...(dtype === undefined ? {} : { dtype }),
+    },
+  };
+}
+
+test("a built-in encoder declaring the served dtype or none resolves at it, and one declaring another dtype is refused by name", async () => {
+  await using root = await createRuntimeRoot();
+  const inherited = await wireConnection(root, { task: "embed", providerId: "local-light", model: ENCODER, capability: encoder(undefined) });
+  expect(inherited.capability).toMatchObject({ kind: "embedding", embedding: { dtype: SERVED_DTYPE } });
+  const declared = await wireConnection(root, { task: "embed", providerId: "local-light", model: ENCODER, capability: encoder(SERVED_DTYPE) });
+  expect(declared.capability).toMatchObject({ kind: "embedding", embedding: { dtype: SERVED_DTYPE } });
+  await expect(wireConnection(root, { task: "embed", providerId: "local-light", model: ENCODER, capability: encoder("fp32") })).rejects.toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: 'local-light embedding dtype "fp32" is not served by this deployment (served dtype: "q8")',
+  });
+});
