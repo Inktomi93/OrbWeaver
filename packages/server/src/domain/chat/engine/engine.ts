@@ -2765,9 +2765,15 @@ function runnerEventNotices(events: readonly ChatRunnerEvent[]): PlainChatWarnin
       case "permission_leak":
         codes.add("tool_permission_denied");
         break;
+      // A rejected limit on a turn that finished is the account at its plan limit; an allowed or warning status is the
+      // diagnostic the pending row's wait already shows.
+      case "rate_limit":
+        if (event.status === "rejected") {
+          codes.add("rate_limit_rejected");
+        }
+        break;
       case "compaction":
       case "api_retry":
-      case "rate_limit":
       case "status":
       case "auth_status":
         break;

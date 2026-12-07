@@ -10,6 +10,7 @@ import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SpanAttrs, SpanFn } from "../contract/runtime.ts";
+import { unwiredWireMessage } from "./dispatch-copy.ts";
 import { flattenAbortSignal } from "./http/abort-flatten.ts";
 
 /** Look up a WIRED backend, or fail-closed: a task resolving to an unwired wire is an operator error (a
@@ -17,7 +18,7 @@ import { flattenAbortSignal } from "./http/abort-flatten.ts";
 export function requireBackend(registry: BackendRegistry, wire: Wire, task: string): ProviderBackend {
   const backend = registry.get(wire);
   if (backend === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `the "${wire}" wire is not wired for the "${task}" task` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: unwiredWireMessage(wire, task) });
   }
   return backend;
 }

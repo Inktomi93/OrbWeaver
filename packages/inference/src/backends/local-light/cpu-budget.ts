@@ -13,6 +13,11 @@ function readOptional(path: string): string | undefined {
   return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 }
 
+/** The reads of a host whose `/proc` and `/sys/fs/cgroup` live under `root`. */
+export function readsUnder(root: string): (path: string) => string | undefined {
+  return (path) => readOptional(join(root, path));
+}
+
 /** Reserve server headroom within affinity and visible CPU quotas; a native call needs at least one thread. */
 export function localLightCpuThreads(
   affinity = availableParallelism(),

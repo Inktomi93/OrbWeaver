@@ -54,6 +54,7 @@ import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { isTerminalToolCall, terminalToolOptions, toTerminalCall } from "./terminal-tools.ts";
 import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, tailSystemOptions, toSdkGeneration } from "./translate.ts";
+import { futileRetryMessage, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";
 
@@ -871,7 +872,7 @@ function handleApiRetry(acc: TurnAccumulator, message: Narrow<"system"> & { subt
     throw new ProviderError({
       kind: cls.kind,
       retryable: false,
-      message: `agent-sdk: backend returned a non-retryable error (${cls.kind}); aborting futile retry`,
+      message: futileRetryMessage(cls.kind),
       model: acc.ctx.model,
       detail: message.error,
       ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),
@@ -1103,7 +1104,7 @@ function buildResultError(acc: TurnAccumulator, message: Narrow<"result">): Prov
   const { classified, detail } = classifyResult(acc, message);
   const status = message.subtype === "success" ? message.api_error_status : undefined;
   // The label is operator vocabulary: it rides the `provider.error` log line, never the user's message.
-  const label = `agent-sdk: turn failed (${message.subtype === "success" ? detail : message.subtype})`;
+  const label = turnFailedLabel(message.subtype === "success" ? detail : message.subtype);
   acc.failureLabel = label;
   const text = failureText(message, acc.ctx.secrets);
   return new ProviderError({

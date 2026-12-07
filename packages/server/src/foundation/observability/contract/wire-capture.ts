@@ -40,6 +40,6 @@ export interface WireOutcome extends Readonly<Pick<GenerationUsageLeg, "tokensOu
   readonly reasoningEffort: string | null;
   readonly toolCalls: readonly WireToolCall[];
   readonly warnings: readonly WireWarning[];
-  /** The runner's other events, raw: refusals, billed-model changes, denied tools and the runner's diagnostics. */
+  /** The runner's other events: refusals, billed-model changes, denied tools and the runner's diagnostics. The debug route names each field of each kind. */
   readonly events: readonly ChatRunnerEvent[];
 }

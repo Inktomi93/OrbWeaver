@@ -74,7 +74,7 @@ chunk via the injected `embeddingsStore` op, and the physical insert lives in
 
 ## Local native CPU budget
 
-`LOCAL_LIGHT_CPU_PERCENT` controls the local-light worker's native thread budget, leaving the server's CPU allocation unchanged. The default lives in `localLightCpuPercentSchema` in `packages/contracts/src/inference/local-light-config.ts`.
+`LOCAL_LIGHT_CPU_PERCENT` controls the local-light worker's native thread budget, leaving the server's CPU allocation unchanged. The default lives in `localLightCpuPercentSchema` in `packages/contracts/src/inference/local-light-config.ts`. `LOCAL_LIGHT_CPU_COUNT` and `LOCAL_LIGHT_CGROUP_ROOT` replace the CPUs and the cgroup tree the budget reads; unset, it reads the host. `LOCAL_LIGHT_DEVICE` names the execution device and defaults to the CPU.
 
 The budget applies to allocated CPUs, bounded by affinity and visible quotas. Threads round down, with a minimum of one. Model calls run sequentially; idle native pools do not spin. This is not a CPU-time quota: tokenization and auxiliary work can use additional CPU. Changing this budget leaves encoder fingerprints unchanged.
 

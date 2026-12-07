@@ -11,6 +11,7 @@ import {
   apiKeyConnectionsKeepApartDirs,
   childCarriesItsOwnCredential,
   HATCH_CONTROLS,
+  noSavedSecretIsRefused,
   otherSignInIsRefused,
   pinnedNameExpectation,
   presetHatchChildEnv,
@@ -32,6 +33,10 @@ test("an API key the runtime reflects reaches no listing reason, log line or thr
 
 test.each(REFUSED_AGENT_SDK_AUTHS)("an agent-sdk row signing in with %s is refused before any child starts", async (auth) => {
   await expect(otherSignInIsRefused(createServerHarness, auth)).resolves.toBeUndefined();
+});
+
+test.each(AGENT_SDK_AUTHS)("a %s row with no saved secret is refused as a failed sign-in before any child starts", async (auth) => {
+  await expect(noSavedSecretIsRefused(createServerHarness, auth)).resolves.toBeUndefined();
 });
 
 const hatchEnv = presetHatchChildEnv(createServerHarness, toChatRequest);

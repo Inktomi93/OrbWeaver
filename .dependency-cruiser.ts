@@ -454,9 +454,13 @@ const TEST_CONSTANT_HOMES = {
     "CARD_FRAME_CEILINGS and FRAME_HANDLE_TTL_MS: the card store's ceilings and lifetime, which the ceiling suite sizes its fills and expiries by",
   "packages/server/src/domain/character/contract/errors.ts": "CharacterNotFoundError: the refusal class greeting suites assert",
   "packages/inference/src/backends/agent-sdk/translate.ts":
-    "MCP_NAMESPACE and MCP_SERVER_VERSION: the in-process tool server's name and version the SDK handshake suite asserts",
+    "MCP_NAMESPACE, MCP_SERVER_VERSION and TERMINAL_MCP_NAMESPACE: the in-process tool servers' names and version the SDK handshake and turn suites assert, and the prefix a mounted tool's name carries",
   "packages/inference/src/backends/agent-sdk/wire-read-copy.ts":
-    "MALFORMED_EXTERNAL_MESSAGE: the words the agent-sdk wire reader refuses a malformed external message with",
+    "MALFORMED_EXTERNAL_MESSAGE and initFrameMissingMessage: the words the agent-sdk wire reader refuses a malformed external message and a shapeless init frame with",
+  "packages/inference/src/backends/agent-sdk/seed-copy.ts":
+    "AGENT_ROW_LABEL_COPY, DROPPED_PART_COPY, DROPPED_FILE_COPY, DROPPED_MEDIA_COPY, EMPTY_TOOL_RESULT_COPY and GREETING_USER_COPY: the words a session seed gives a row the runtime cannot take as a native block, which the seed suite asserts frame by frame",
+  "packages/inference/src/backends/agent-sdk/turn-failure-copy.ts":
+    "turnFailedLabel and futileRetryMessage: the words a failed agent-sdk turn carries when the runtime wrote none, which the turn-failure suite asserts",
   "packages/server/src/domain/connection/contract/stored-copy.ts":
     "STORED_CONNECTION_UNREADABLE_MESSAGE: the words a corrupt stored connection row refuses a read with",
   "packages/server/src/transport/trpc/fault-copy.ts": "UNCLASSIFIED_FAULT_MESSAGE: the words the error formatter sends for every unclassified throw",
@@ -946,7 +950,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/local-light/local-light-copy.ts":
-    "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE and CACHE_DIR_NOT_CREATABLE_MESSAGE: the words the local-light worker host throws for a path-shaped model id or a string image, and the model cache throws for a directory it cannot create, which the input-guard and cache-directory suites assert",
+    "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE, CACHE_DIR_NOT_CREATABLE_MESSAGE and INFERENCE_QUEUE_FULL_MESSAGE: the words the local-light worker host throws for a path-shaped model id or a string image, the model cache throws for a directory it cannot create and the scheduler throws for a full queue, which the input-guard, cache-directory and kernel suites assert",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
@@ -958,7 +962,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/v4/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
-    "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential or a server URL, which the catalog list suites read back",
+    "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential, a server URL or the bundled Claude runtime, which the catalog list suites read back",
   "packages/client/src/lib/connection-refusal-words.ts":
     "BUDDY_NOT_HATCHED_REFUSAL, BUDDY_DISABLED_REFUSAL, BUDDY_OFF_REFUSAL, DECLARED_ROUTE_REFUSAL_REASON and DECLARED_ROUTE_REFUSAL_STEP: the sentences a connection write's refusal is said in, in a zero-import module the refusal specs read by name",
   "packages/inference/src/backends/wire/vendor-metadata-witness.ts":
@@ -1024,6 +1028,8 @@ const TEST_CONSTANT_HOMES = {
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
   "packages/inference/src/plan/media.ts":
     "GOOGLE_IMAGES, GoogleImagePlan, OPENAI_COMPAT_IMAGES, OpenAiCompatImagePlan, imageNormalizerFor, planImageRequest, requireImagePlan and toImageUrl: the image planner and its per-wire plan types its suite reads plans and refusals from, which no inference door forwards",
+  "packages/inference/src/contract/chat.ts":
+    "AGENT_CONTINUATION_PROMPT_STUB and AGENT_PROMPT_TAIL_JOINER: the prompt an agent-sdk turn sends with no trailing user row and the joiner of a multi-row tail, which the seed suite reads off the query prompt",
   "packages/inference/src/contract/identity.ts":
     "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
@@ -1057,6 +1063,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
+  "packages/inference/src/backends/dispatch-copy.ts":
+    "unwiredWireMessage: the words the dispatcher refuses a task on an unserved wire with, which the runtime-absent suite asserts",
   "packages/inference/src/contract/wire-vocabulary.ts":
     "INVALID_ENCRYPTED_CONTENT_CODE: the vendor refusal code the Responses runner resends on, which the scripted vendor answers with and no inference door forwards",
 } as const satisfies Readonly<Record<string, string>>;

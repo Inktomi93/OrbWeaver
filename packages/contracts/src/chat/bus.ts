@@ -142,6 +142,10 @@ const PLAIN_CHAT_WARNING_CODES = [
   // The provider billed a model other than the one the connection names: a silent downgrade. The billed names
   // are raw upstream strings and stay on the outcome record.
   "model_downgraded",
+  // The provider reported a rejected rate limit during a turn that still finished: the account is at its plan limit,
+  // so the next turns may be refused. The limit type and reset moment are raw upstream values and stay on the
+  // outcome record.
+  "rate_limit_rejected",
   // A service tier other than the standard one served the turn, so its recorded cost is the standard rate. Spelled
   // like the infra `WARNING_CODE` member, so the map is a match; the tier name stays on the outcome record.
   "service_tier_priced_standard",

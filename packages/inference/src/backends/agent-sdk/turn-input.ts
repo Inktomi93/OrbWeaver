@@ -24,6 +24,7 @@ import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf }
 import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { createAgentToolServer } from "./index.ts";
+import { AGENT_ROW_LABEL_COPY, DROPPED_FILE_COPY, DROPPED_MEDIA_COPY, DROPPED_PART_COPY } from "./seed-copy.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
 
 /**
@@ -50,25 +51,10 @@ type HistoryPart = Exclude<ChatHistoryMessage, { readonly role: "system" }>["con
  * intersection cases). The Record keeps the enforcement identical: a new content-part member is a missing
  * property here and fails `tsc`.
  */
-const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, string> = {
-  // The Agent SDK is a subprocess with no reasoning-replay channel, so a replayed thinking part cannot ride
-  // here. Named rather than blank for the same reason as the rest: a silent drop tells the model the turn had
-  // no reasoning, which is a false statement about the transcript.
-  reasoning: "[reasoning omitted]",
-  "reasoning-file": "[reasoning omitted]",
-  custom: "[provider content omitted]",
-  "tool-call": "[tool call omitted]",
-  "tool-result": "[tool result omitted]",
-  "tool-approval-response": "[tool approval omitted]",
-};
+const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, string> = DROPPED_PART_COPY;
 
-const DROPPED_FILE_TEXT = "[file omitted]";
-const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = {
-  image: "[image omitted]",
-  video: "[video omitted]",
-  audio: "[audio omitted]",
-  file: DROPPED_FILE_TEXT,
-};
+const DROPPED_FILE_TEXT = DROPPED_FILE_COPY;
+const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = DROPPED_MEDIA_COPY;
 
 function droppedPartText(part: Exclude<HistoryPart, { readonly type: "text" }>): string {
   if (part.type !== "file") {
@@ -163,7 +149,7 @@ function extractTrailingSystemRows(history: readonly ChatHistoryMessage[]): {
  * The labels announce a SEED FRAME rather than a line in a flattened blob, so a label is no longer a boundary
  * anything could forge — but it is still the only thing that says whose voice a `user`-framed row speaks in.
  */
-const AGENT_ROW_LABELS: Record<ChatHistoryMessage["role"], string> = { user: "User", assistant: "Assistant", system: "System", tool: "Tool result" };
+const AGENT_ROW_LABELS: Record<ChatHistoryMessage["role"], string> = AGENT_ROW_LABEL_COPY;
 
 /**
  * How each history role rides the SESSION SEED. TOTAL, and both facts are load-bearing: `frame` is the SDK frame

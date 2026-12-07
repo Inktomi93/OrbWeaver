@@ -1,4 +1,4 @@
-import type { LocalLightCpuPercent, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
+import type { LocalLightCpuHost, LocalLightCpuPercent, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
 import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
@@ -51,6 +51,7 @@ export interface LocalLightModelCache {
 export interface ModelCacheConfig {
   readonly kernelModule?: string | undefined;
   readonly cpuPercent?: LocalLightCpuPercent | undefined;
+  readonly cpuHost?: LocalLightCpuHost | undefined;
   readonly device?: string | undefined;
   readonly embedDtype?: string | undefined;
   readonly cacheDir?: string | undefined;

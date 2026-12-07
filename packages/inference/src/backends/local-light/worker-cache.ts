@@ -110,6 +110,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
   const options: LocalLightWorkerOptions = {
     kernelModule: config.kernelModule,
     cpuPercent: config.cpuPercent,
+    cpuHost: config.cpuHost,
     device: config.device,
     embedDtype: config.embedDtype,
     cacheDir: config.cacheDir,

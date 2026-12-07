@@ -14,11 +14,14 @@ import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import { unwiredWireMessage } from "#inference/backends/dispatch-copy.ts";
+import { runtimeAbsentReason } from "#inference/backends/wire/list-copy.ts";
 import { MODEL, resolvedForChat, rootFor, SDK_TOKEN } from "./sdk-wire.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 
-const SDK_PROVIDER = builtinAgentSdkRow("oauthToken").id;
+const SDK_ROW = builtinAgentSdkRow("oauthToken");
+const SDK_PROVIDER = SDK_ROW.id;
 
 // The same account on either host: a saved credential and a saved connection on the subscription provider.
 async function savedAgentSdkConnection(
@@ -88,7 +91,7 @@ test("the daemon's model list refuses by name on a host without the runtime, and
     credentialId: saved.credentialId,
     signal: new AbortController().signal,
   });
-  expect(refused).toMatchObject({ listed: false, reason: expect.stringContaining("needs the bundled Claude runtime") });
+  expect(refused).toMatchObject({ listed: false, reason: runtimeAbsentReason(SDK_ROW.label) });
 
   await using withRuntime = await rootFor("valid");
   const control = await savedAgentSdkConnection(withRuntime);
@@ -120,7 +123,7 @@ test("a turn on an agent-sdk row is refused at the dispatcher when the host has 
     (error: unknown) => error,
   );
   expect(refusal).toBeInstanceOf(ProviderError);
-  expect(refusal).toMatchObject({ kind: "invalid", retryable: false, message: 'the "agent-sdk" wire is not wired for the "chat" task' });
+  expect(refusal).toMatchObject({ kind: "invalid", retryable: false, message: unwiredWireMessage("agent-sdk", "chat") });
 
   await using withRuntime = await rootFor("valid");
   const control = await savedAgentSdkConnection(withRuntime);

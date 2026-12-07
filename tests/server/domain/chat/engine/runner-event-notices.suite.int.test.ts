@@ -64,7 +64,10 @@ const DIAGNOSTIC_FRAMES = [
   { slot: "frame-3", frame: { type: "system", subtype: "status", status: "compacting", ["compact_result"]: "success" } },
   {
     slot: "frame-4",
-    frame: { type: "rate_limit_event", ["rate_limit_info"]: { status: "allowed_warning", utilization: 0.9, isUsingOverage: false, resetsAt: 1_900_000_000 } },
+    frame: {
+      type: "rate_limit_event",
+      ["rate_limit_info"]: { status: "allowed_warning", utilization: 0.9, isUsingOverage: false, resetsAt: 1_900_000_000, rateLimitType: "five_hour" },
+    },
   },
   { slot: "frame-5", frame: { type: "auth_status", isAuthenticating: false, output: [], error: `token ${SDK_ROOM_CREDENTIAL} ${AUTH_ERROR_TAIL}` } },
 ];
@@ -169,12 +172,34 @@ test("compaction, retries, activity, rate limits and auth state land on the outc
   expect(await warningCodes(fixture)).toEqual([]);
   const events = await outcomeEvents(fixture);
   expect(events).toEqual([
-    expect.objectContaining({ kind: "compaction", trigger: "auto", preTokens: 30, postTokens: 20, durationMs: 5 }),
+    expect.objectContaining({ kind: "compaction", trigger: "auto", preTokens: 30, postTokens: 20, durationMs: 5, preserved: false }),
     expect.objectContaining({ kind: "api_retry", attempt: 1, maxRetries: 3, retryDelayMs: 250, errorStatus: 529 }),
     expect.objectContaining({ kind: "status", status: "compacting", compactResult: "success" }),
-    expect.objectContaining({ kind: "rate_limit", status: "allowed_warning", utilization: 0.9, isUsingOverage: false, resetsAt: 1_900_000_000_000 }),
+    expect.objectContaining({
+      kind: "rate_limit",
+      status: "allowed_warning",
+      rateLimitType: "five_hour",
+      utilization: 0.9,
+      isUsingOverage: false,
+      resetsAt: 1_900_000_000_000,
+    }),
     expect.objectContaining({ kind: "auth_status", isAuthenticating: false, error: expect.stringContaining(AUTH_ERROR_TAIL) }),
   ]);
   // The record is spilled to disk, so the connection's own secret never rides it.
   expect(JSON.stringify(events)).not.toContain(SDK_ROOM_CREDENTIAL);
+});
+
+const REJECTED_FRAME = {
+  slot: "frame-1",
+  frame: { type: "rate_limit_event", ["rate_limit_info"]: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1_900_000_000, isUsingOverage: true } },
+};
+
+// The turn finished, so no error carries the limit: this notice is the only word the room gets that the account is at its plan limit.
+test("a rejected rate limit on a turn that still finished tells the room, and the outcome names the limit and its reset", async () => {
+  await using fixture = await sdkRoom({ server, policy: { frames: [REJECTED_FRAME] } });
+  expect((await fixture.turn()).aborted).toBe(false);
+  expect(await warningCodes(fixture)).toEqual(["rate_limit_rejected"]);
+  expect(await outcomeEvents(fixture)).toEqual([
+    expect.objectContaining({ kind: "rate_limit", status: "rejected", rateLimitType: "five_hour", isUsingOverage: true, resetsAt: 1_900_000_000_000 }),
+  ]);
 });

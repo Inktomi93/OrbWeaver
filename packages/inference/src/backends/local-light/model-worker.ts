@@ -81,6 +81,7 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
   const cache = createModelCache({
     kernelModule: options.kernelModule,
     cpuPercent: options.cpuPercent,
+    cpuHost: options.cpuHost,
     device: options.device,
     embedDtype: options.embedDtype,
     cacheDir: options.cacheDir,

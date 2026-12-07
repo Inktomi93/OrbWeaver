@@ -281,6 +281,12 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "The provider answered with a different model than the one this connection names. Check the connection's model.",
         title: "A different model wrote this reply",
       };
+    // The reply is safe to keep; what follows is the account's plan limit, which only waiting or another plan changes.
+    case "rate_limit_rejected":
+      return {
+        description: "The provider reports this account at its plan limit, yet this reply came through. The next turns may be refused until the limit resets.",
+        title: "The plan limit was reached",
+      };
     case "service_tier_priced_standard":
       return {
         description: "The provider served this reply on a faster or cheaper tier. Its cost is shown at the standard price, so it may be off.",
