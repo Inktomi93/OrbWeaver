@@ -21,7 +21,7 @@ import { z } from "zod";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const MODEL = "qwen2.5:0.5b";
+const MODEL = "qwen3.8:27b";
 const OLLAMA_URL = "http://127.0.0.1:11434/v1";
 // The window `generationCapability` states, which the native request sends as `num_ctx`.
 const CONTEXT_WINDOW = 200_000;
@@ -195,7 +195,7 @@ test("a reply the server cut at the output cap finishes as length, and a plain e
 });
 
 test("a refusal the server answers with its error line fails the turn in the server's words, without a retry", async () => {
-  const words = "model 'qwen2.5:0.5b' not found";
+  const words = "model 'qwen3.8:27b' not found";
   const { error } = await settledProviderError(() => turn({ status: 404, body: JSON.stringify({ error: words }) }));
   expect(error).toBeInstanceOf(ProviderError);
   expect(error).toMatchObject({ retryable: false, message: expect.stringContaining(words) });

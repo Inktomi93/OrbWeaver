@@ -237,7 +237,7 @@ const PARALLEL_CASES: { readonly [C in ParallelToolControl]: (root: Root) => Pro
     expect(accepted(plan(route, { params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { tools: undefined, parallelOff: false }, warnings: [] });
   },
   field: async (root) => {
-    const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
+    const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: {} });
     expect(route.connection.features.parallelToolControl).toBe("field");
     expect(accepted(plan(route, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { parallelOff: true }, warnings: [] });
     expect(accepted(plan(route, { tools: TOOLS, params: PARALLEL_STORED }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
@@ -265,7 +265,7 @@ const PARALLEL_CASES: { readonly [C in ParallelToolControl]: (root: Root) => Pro
     });
     // The agent runtime mounts its tools itself, so the runner asks the planner's switch directly, and any stated value is
     // named as ignored.
-    const { connection } = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+    const { connection } = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: {} });
     for (const params of [ONE_AT_A_TIME, PARALLEL_STORED]) {
       expect(planParallelControl(connection, params)).toEqual({
         off: false,

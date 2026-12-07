@@ -22,6 +22,7 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
 const OPENAI: ProviderId = providerIdSchema.parse("openai");
 const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse("custom-openai");
 const SERVICE_TIER = "flex";
+// gpt-5.4 stays: the SDK drops prompt_cache_retention from a GPT-6 body, and these cases need a model that still sends it.
 const MODEL = "gpt-5.4";
 
 const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: "24h" } as const;
@@ -89,7 +90,7 @@ test("the native route keeps the system row's role and the stream's usage reques
 // The preset's logit bias is an unmodelled sampler to `@ai-sdk/openai`'s chat model, which types no field for it, so the
 // native route writes it onto the raw body beside the typed options and the SDK's own gates never see it.
 const LOGIT_BIAS = { "42": -5, "7": 2 };
-const BIAS_MODEL = "gpt-4o";
+const BIAS_MODEL = "gpt-6-luna";
 
 test("a preset logit bias rides the native OpenAI chat body as the vendor's logit_bias", async () => {
   const chatId = makeChatId();

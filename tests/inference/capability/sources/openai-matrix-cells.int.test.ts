@@ -1,6 +1,7 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 // The OpenAI model matrix cells (`docs/law/model-matrix-openai.md`) as the real resolve reads them for a direct OpenAI
 // connection. Each case names the matrix line it closes and holds a control that the cell is specific to the ids named.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

@@ -3,6 +3,7 @@
 // per-modality split, which the ledger keeps. Read through the owner's embedding-call history.
 // @subject packages/inference/src/backends/google/embed.ts
 // @subject packages/inference/src/backends/google/usage.ts
+// Model ids: gemini-embedding-001 stays beside gemini-embedding-2: the first reports no usage and the second reports its count.
 import type { EmbeddingCallRow } from "@orb/contracts/stats";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

@@ -5,6 +5,7 @@
 // @subject packages/inference/src/capability/sources/advertised/openrouter.ts
 // @subject packages/inference/src/catalog/endpoint.ts
 // @subject packages/inference/src/plan/compose.ts
+// Model ids: the Llama 3.1 and Kimi K2 ids are the rows whose tool behaviour the router's list states per model, so they stay beside Llama 3.3 and Kimi K3.
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";

@@ -88,9 +88,9 @@ test("a keyless row is refused by name before the send, and the same row with a 
   const sent: string[] = [];
   await using root = await createRuntimeRoot({ providerFetch: relayHost(sent) });
   const row = await addRow(root, "endpoint");
-  const keyless = await turnOn(root, row, { model: "gemini-3-flash", history: ASKED });
+  const keyless = await turnOn(root, row, { model: "gemini-3.8-flash", history: ASKED });
   expect(keyless.error).toMatchObject({ kind: "invalid", retryable: false, message: "Google connection requires an API key" });
   expect(sent).toEqual([]);
-  const keyed = await turnOn(root, row, { model: "gemini-3-flash", history: ASKED, key: RUNTIME_KEY });
+  const keyed = await turnOn(root, row, { model: "gemini-3.8-flash", history: ASKED, key: RUNTIME_KEY });
   expect(keyed.error).toBeNull();
 });

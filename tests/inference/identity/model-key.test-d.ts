@@ -3,6 +3,7 @@
 // `ModelId` brand, so a bare string cannot stand in for a folded key; the route key is a record of typed members, so a
 // joined string is not one, and a scope read before a route is chosen cannot carry a member it does not know. The
 // fold's distinct pairs are runtime values: their refusals live in `model-key.test.ts`, which a type cannot evaluate.
+// Model ids: gpt-4o is the dated-snapshot spelling the key type folds.
 import type { ProviderId, RouteKey } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";

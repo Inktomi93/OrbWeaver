@@ -56,11 +56,11 @@ test("a hosted row that names audio and file keeps both, and guesses neither", a
 });
 
 test("a hosted model a curated row describes guesses nothing", async () => {
-  expect(await inputOf("google", "gemini-3.1-flash-lite")).toEqual({ input: ["text", "image", "video", "audio", "file"], guessed: [] });
+  expect(await inputOf("google", "gemini-3.5-flash-lite")).toEqual({ input: ["text", "image", "video", "audio", "file"], guessed: [] });
 });
 
 test("a direct OpenAI chat model takes the images and PDFs its docs state, and o3-mini states text only", async () => {
-  expect(await inputOf("openai", "gpt-4.1")).toEqual({ input: ["text", "image", "file"], guessed: [] });
+  expect(await inputOf("openai", "gpt-6-luna")).toEqual({ input: ["text", "image", "file"], guessed: [] });
   expect(await inputOf("openai", "o3-mini")).toEqual({ input: ["text"], guessed: [] });
 });
 

@@ -3,6 +3,7 @@
 // refusal, rate limit, dropped-thinking alarm). The prefix-bound carry is the wire half of the append-only
 // history ruling.
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
+// Model ids: the Claude 4.x and Opus 5, Sonnet 5 and Fable 5.1 ids that stay are the subject of their case (budget thinking, prefill, the 4.6 sampler line, the generation before a point release's wire change); every other case runs the current Opus, Sonnet or Fable.
 
 import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
@@ -176,7 +177,7 @@ function userContent(sent: RecordedRequest): unknown {
 }
 
 test("a thinking and tool loop sends the first leg's reasoning back with its signature, ahead of the tool call", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   const first = await drive({ model, reply: thinkingToolReply, tools: [WEATHER] });
   expect(first.turn.reasoning).toBe(THINKING);
   expect(first.turn.toolCalls?.[0]).toMatchObject({ name: "get_weather" });
@@ -220,7 +221,7 @@ function cutCallReply(model: string, before: readonly AnthropicStreamEvent[]): A
 }
 
 test("a reply the output cap cuts inside an offered tool call keeps its prose as a length-capped turn and names the dropped call", async () => {
-  const cut = await drive({ model: "claude-sonnet-4-6", reply: (model) => cutCallReply(model, textBlock(0, "Checking.")), tools: [WEATHER] });
+  const cut = await drive({ model: "claude-sonnet-5-5", reply: (model) => cutCallReply(model, textBlock(0, "Checking.")), tools: [WEATHER] });
   expect(cut.turn.finishReason).toBe("length");
   expect(cut.turn.reply).toBe("Checking.");
   expect(cut.turn.toolCalls).toBeUndefined();
@@ -230,7 +231,7 @@ test("a reply the output cap cuts inside an offered tool call keeps its prose as
 
   // A call the stream finished before the cut is still the model's call, and only the cut one is named.
   const finished = await drive({
-    model: "claude-sonnet-4-6",
+    model: "claude-sonnet-5-5",
     reply: (model) => cutCallReply(model, toolUseBlock(0, { id: "toolu_1", name: "get_weather", inputJson: '{"city":"Paris"}' })),
     tools: [WEATHER],
   });
@@ -239,6 +240,7 @@ test("a reply the output cap cuts inside an offered tool call keeps its prose as
 });
 
 test("a forced tool turn the output cap cuts inside its call is a max_output refusal naming the call, never prose", async () => {
+  // Opus 5 stays: it is a Claude that takes a forced tool choice, which Opus 5.5 downgrades to auto.
   const forced = drive({
     model: "claude-opus-5",
     reply: (model) => cutCallReply(model, textBlock(0, "Checking.")),
@@ -269,23 +271,23 @@ test("a required choice compose downgraded to auto takes the offered cut path, a
 });
 
 test("a redacted thinking block marks the turn redacted and keeps its opaque payload, and a turn with no reasoning is not marked", async () => {
-  const redacted = await drive({ model: "claude-opus-5", reply: redactedReply });
+  const redacted = await drive({ model: "claude-opus-5-5", reply: redactedReply });
   expect(redacted.turn.reasoningRedacted).toBe(true);
   expect(redacted.turn.reasoningParts?.[0]).toMatchObject({ type: "reasoning", text: "", meta: { anthropic: { redactedData: "REDACTED-PAYLOAD" } } });
 
-  const plain = await drive({ model: "claude-opus-5", reply: (name) => textReply(name, "plain") });
+  const plain = await drive({ model: "claude-opus-5-5", reply: (name) => textReply(name, "plain") });
   expect(plain.turn.reasoningRedacted).toBe(false);
   expect(plain.turn.reasoningParts ?? []).toHaveLength(0);
 });
 
 test("a replayed redacted thinking block goes back to Anthropic with its opaque payload", async () => {
-  const first = await drive({ model: "claude-opus-5", reply: redactedReply });
+  const first = await drive({ model: "claude-opus-5-5", reply: redactedReply });
   const replied: ChatHistoryMessage = {
     role: "assistant",
     content: [...(first.turn.reasoningParts ?? []).map(reasoningPart), { type: "text", text: "ok" }],
   };
   const doubt: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Are you sure?" }] };
-  const second = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, replied, doubt] });
+  const second = await drive({ model: "claude-opus-5-5", reply: textReply, history: [ASK, replied, doubt] });
   expect(assistantContent(second.sent)).toMatchObject([
     { type: "redacted_thinking", data: "REDACTED-PAYLOAD" },
     { type: "text", text: "ok" },
@@ -299,20 +301,20 @@ test("a prior turn's replayed thinking leads its assistant row, and the same row
     content: [reasoningPart({ type: "reasoning", text: THINKING, meta: { anthropic: { signature: SIGNATURE } } }), ...prose.content],
   };
   const doubt: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Are you sure?" }] };
-  const carried = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, reasoning, doubt] });
+  const carried = await drive({ model: "claude-opus-5-5", reply: textReply, history: [ASK, reasoning, doubt] });
   expect(assistantContent(carried.sent)).toMatchObject([
     { type: "thinking", thinking: THINKING, signature: SIGNATURE },
     { type: "text", text: "The map is genuine." },
   ]);
 
-  const bare = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, prose, doubt] });
+  const bare = await drive({ model: "claude-opus-5-5", reply: textReply, history: [ASK, prose, doubt] });
   expect(assistantContent(bare.sent)).toMatchObject([{ type: "text", text: "The map is genuine." }]);
   expect(JSON.stringify(assistantContent(bare.sent))).not.toContain("thinking");
 });
 
 test("a route's stated output ceiling is the body's max_tokens when the preset states none, never the SDK's own model table", async () => {
   // The SDK knows this id and would fill an absent cap from its own table (64000); the route states 8192.
-  const model = "claude-opus-4-5-20251101";
+  const model = "claude-opus-5-5";
   const capability = generationCapability({ output: { maxTokens: { min: 1, max: STATED_CEILING }, structured: ["schema"], modalities: ["text"] } });
   const unstated = await drive({ model, reply: textReply, capability, params: { effort: "high" } });
   expect(unstated.sent.body["max_tokens"]).toBe(STATED_CEILING);
@@ -324,6 +326,7 @@ test("a route's stated output ceiling is the body's max_tokens when the preset s
 // A budget-mode model whose budget range reaches past its stated ceiling: with no preset cap the budget comes out of
 // the ceiling the body states, so it may not take the whole ceiling and leave the visible reply a token.
 test("a budget-mode turn with no preset cap keeps half the stated ceiling for the visible reply, and the budget stays under max_tokens", async () => {
+  // Opus 4.5 stays: it is a budget-mode Claude, and the later ids think adaptively.
   const model = "claude-opus-4-5-20251101";
   const capability = generationCapability({
     reasoning: {
@@ -348,10 +351,10 @@ test("a budget-mode turn with no preset cap keeps half the stated ceiling for th
 });
 
 test("a minimal turn sends exactly one request body, so a provider SDK upgrade that reshapes any field fails here", async () => {
-  const { sent, ownerId } = await drive({ model: "claude-opus-5", reply: textReply });
+  const { sent, ownerId } = await drive({ model: "claude-opus-5-5", reply: textReply });
 
   expect(sent.body).toEqual({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     ["max_tokens"]: expect.any(Number),
     thinking: { type: "adaptive", display: "summarized" },
     ["output_config"]: { effort: "high" },
@@ -363,21 +366,21 @@ test("a minimal turn sends exactly one request body, so a provider SDK upgrade t
 });
 
 test("a turn's cache writes are priced at the rate of the retention its marks were sent with", async () => {
-  // Opus 5's curated price: input 5, five-minute write 6.25, one-hour write 10 and output 25 per MTok.
+  // Opus 5.5's curated price: input 4, five-minute write 5, one-hour write 8 and output 20 per MTok.
   const reply = (model: string): AnthropicStreamEvent[] => [
     messageStart(model, { input: 10, cacheWrite: 1000 }),
     ...textBlock(0, "ok"),
     ...messageEnd({ stopReason: "end_turn", outputTokens: 3 }),
   ];
-  const oneHour = await drive({ model: "claude-opus-5", reply, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: PROMPT_CACHE_LONG_TTL } });
+  const oneHour = await drive({ model: "claude-opus-5-5", reply, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: PROMPT_CACHE_LONG_TTL } });
   expect(oneHour.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "1h" } }]);
-  // 10 x 5 + 1,000 x 10 + 3 x 25.
-  expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.010_125, 12) });
+  // 10 x 4 + 1,000 x 8 + 3 x 20.
+  expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.0081, 12) });
   // The control: the same counts on a connection that stores no lifetime send the shipped five-minute marks and pay the
   // five-minute write rate.
-  const fiveMinute = await drive({ model: "claude-opus-5", reply });
+  const fiveMinute = await drive({ model: "claude-opus-5-5", reply });
   expect(fiveMinute.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "5m" } }]);
-  expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.006_375, 12) });
+  expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.0051, 12) });
 });
 
 type BilledUsage = Pick<NonNullable<Parameters<typeof messageStart>[1]>, "speed" | "inferenceGeo">;
@@ -454,10 +457,10 @@ test("a thinking turn on a Claude 4.6-or-earlier model drops temperature and top
 });
 
 test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {
-  const fallbacks = [{ model: "claude-sonnet-5" }];
+  const fallbacks = [{ model: "claude-sonnet-5-5" }];
   const contextManagement = { edits: [{ type: "compact_20260112" }] };
   const { turn, sent } = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     extras: { fallbacks, ["context_management"]: contextManagement, inferenceGeo: "us", stream: false },
   });
@@ -482,7 +485,13 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
       return new Response("", { status: 500 });
     },
   });
-  const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "anthropic",
+    model: "claude-opus-5-5",
+    baseUrl: null,
+    key: "sk-ant-not-a-real-key",
+  });
 
   const refused = await root.app.runtime.executor
     .runChatTurn({
@@ -503,8 +512,8 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
   expect(recorded).toHaveLength(0);
 
   // The control: the same model, with no trailing assistant row, is sent.
-  const control = await drive({ model: "claude-opus-5", reply: textReply });
-  expect(control.sent.body["model"]).toBe("claude-opus-5");
+  const control = await drive({ model: "claude-opus-5-5", reply: textReply });
+  expect(control.sent.body["model"]).toBe("claude-opus-5-5");
 });
 
 test("a prefill on a model that takes one goes out with thinking off and a warning, because the API refuses a prefill while thinking is on", async () => {
@@ -610,17 +619,17 @@ test("a thinking block the API dropped for a prefix mismatch is counted on the r
   const transformations = paths.map((path) => ({ type: "thinking_dropped", path, reason: "prefix_binding_mismatch" }));
   const params = { effort: "high", carryReasoning: "conversation" } satisfies UserIntent;
 
-  const dropped = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", transformations), params });
+  const dropped = await drive({ model: "claude-fable-5-2", reply: (model) => textReply(model, "ok", transformations), params });
   expect(dropped.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 2 });
-  expect(dropped.errorLog.find((line) => line["event"] === "provider.thinking_dropped")).toMatchObject({ dropped: 2, paths, model: "claude-fable-5-1" });
+  expect(dropped.errorLog.find((line) => line["event"] === "provider.thinking_dropped")).toMatchObject({ dropped: 2, paths, model: "claude-fable-5-2" });
 
-  const clean = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", []), params });
+  const clean = await drive({ model: "claude-fable-5-2", reply: (model) => textReply(model, "ok", []), params });
   expect(clean.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 0 });
   expect(clean.errorLog).toEqual([]);
 });
 
 test("the Messages arm keeps the usage frame once, in its raw usage, and the rest of the bag beside it", async () => {
-  const { turn } = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", []), params: { effort: "high" } });
+  const { turn } = await drive({ model: "claude-fable-5-2", reply: (model) => textReply(model, "ok", []), params: { effort: "high" } });
   const raw = present(turn.providerMetadata?.wire === "anthropic-messages" ? turn.providerMetadata.raw : undefined);
   expect(raw.usage).toMatchObject({ ["output_tokens"]: expect.any(Number) });
   expect(raw.metadata).toMatchObject({ inputTransformations: [] });
@@ -629,7 +638,7 @@ test("the Messages arm keeps the usage frame once, in its raw usage, and the res
 
 test("a turn-scoped system cue after a user row reaches the wire with clear_at under its beta", async () => {
   const { sent } = await drive({
-    model: "claude-fable-5-1",
+    model: "claude-fable-5-2",
     reply: textReply,
     history: [
       { role: "user", content: [{ type: "text", text: "Where to?" }] },
@@ -661,7 +670,7 @@ test("a turn-scoped system cue reaches the wire with clear_at on the models whos
 });
 
 test("the per-turn system half stays in system[] beside the cached static block, on a model with mid-conversation system rows and one without", async () => {
-  for (const model of ["claude-opus-5", "claude-haiku-4-5"]) {
+  for (const model of ["claude-opus-5-5", "claude-haiku-4-5"]) {
     const { sent } = await drive({ model, reply: textReply, systemPrompt: { static: "STATIC", dynamic: "DYNAMIC" } });
     expect(sent.body["system"], model).toMatchObject([
       { type: "text", text: "STATIC", ["cache_control"]: { type: "ephemeral" } },
@@ -673,9 +682,9 @@ test("the per-turn system half stays in system[] beside the cached static block,
 });
 
 test("the parallel-tool switch off sends disable_parallel_tool_use, and unset sends none", async () => {
-  const off = await drive({ model: "claude-opus-5", reply: textReply, tools: [WEATHER], params: { effort: "high", advanced: { parallelToolCalls: false } } });
+  const off = await drive({ model: "claude-opus-5-5", reply: textReply, tools: [WEATHER], params: { effort: "high", advanced: { parallelToolCalls: false } } });
   expect(off.sent.body["tool_choice"]).toMatchObject({ type: "auto", ["disable_parallel_tool_use"]: true });
-  const unset = await drive({ model: "claude-opus-5", reply: textReply, tools: [WEATHER] });
+  const unset = await drive({ model: "claude-opus-5-5", reply: textReply, tools: [WEATHER] });
   expect(JSON.stringify(unset.sent.body)).not.toContain("disable_parallel_tool_use");
 });
 
@@ -689,7 +698,7 @@ test("the cache marker rides the last tool alone, a tool's strict and input exam
     inputExamples: [{ input: { minutes: 30 } }],
   };
   const roll: ChatTool = { type: "function", name: "roll_dice", description: "d", inputSchema: { type: "object" } };
-  const { sent } = await drive({ model: "claude-opus-5", reply: textReply, tools: [tick, roll] });
+  const { sent } = await drive({ model: "claude-opus-5-5", reply: textReply, tools: [tick, roll] });
 
   const tools = sent.body["tools"];
   if (!Array.isArray(tools)) {
@@ -699,7 +708,7 @@ test("the cache marker rides the last tool alone, a tool's strict and input exam
   expect(tools[0]).not.toHaveProperty("cache_control");
   expect(tools[1]).toMatchObject({ name: "roll_dice", ["cache_control"]: { type: "ephemeral" } });
 
-  const none = await drive({ model: "claude-opus-5", reply: textReply });
+  const none = await drive({ model: "claude-opus-5-5", reply: textReply });
   expect(none.sent.body).not.toHaveProperty("tools");
 });
 
@@ -718,7 +727,7 @@ test("the cheap state round's tools reach the wire under a cached static system 
     };
     const tools = withStateToolExamples(buildToolRoundWireTools(refs, rpgGameConfigSchema.parse({}), {}));
     const { sent } = await drive({
-      model: "claude-opus-5",
+      model: "claude-opus-5-5",
       reply: textReply,
       tools,
       toolChoice: { type: "auto" },
@@ -754,12 +763,12 @@ test("the provider's rate-limit headers become the turn's snapshot, and the mess
     "anthropic-ratelimit-tokens-remaining": "1500000",
     "anthropic-ratelimit-tokens-reset": RESET,
   };
-  const { turn } = await drive({ model: "claude-opus-5", reply: textReply, headers });
+  const { turn } = await drive({ model: "claude-opus-5-5", reply: textReply, headers });
   expect(turn.rateLimit).toMatchObject({ status: "allowed", rateLimitType: "tokens", resetsAt: Date.parse(RESET) });
   expect(turn.rateLimit?.utilization).toBeCloseTo(0.75);
   expect(turn.generationId).toBe("msg_wire");
 
-  const bare = await drive({ model: "claude-opus-5", reply: textReply });
+  const bare = await drive({ model: "claude-opus-5-5", reply: textReply });
   expect(bare.turn.rateLimit).toBeNull();
 });
 
@@ -771,14 +780,14 @@ test("a Messages row pointed at OpenRouter asks for a response replay and reads 
     "x-openrouter-cache-ttl": "108",
     "x-openrouter-cache-source-id": "gen-source",
   };
-  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: asked, headers: hit });
+  const routed = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: asked, headers: hit });
   expect(routed.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(routed.sent.headers["x-openrouter-cache-ttl"]).toBe("120");
   expect(routed.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 12, ttlSeconds: 108, sourceGenerationId: "gen-source" });
   expect(warningCodes(routed.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
 
   // Positive control: the same request on the direct Anthropic origin has no replay to ask for, and the turn says so.
-  const direct = await drive({ model: "claude-opus-5", reply: textReply, responseCache: asked, headers: hit });
+  const direct = await drive({ model: "claude-opus-5-5", reply: textReply, responseCache: asked, headers: hit });
   expect(direct.sent.headers["x-openrouter-cache"]).toBeUndefined();
   expect(direct.turn.usage.responseCache).toBeUndefined();
   expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
@@ -786,20 +795,20 @@ test("a Messages row pointed at OpenRouter asks for a response replay and reads 
 
 test("a replay the connection's own headers configure is read as typed: the lifetime is clamped to the day, and a request's refresh choice wins over the header", async () => {
   const rowHeaders = { ["x-openrouter-cache"]: "True", ["x-openrouter-cache-ttl"]: "999999999", ["x-openrouter-cache-clear"]: "TRUE" };
-  const configured = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
+  const configured = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
   expect(configured.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(configured.sent.headers["x-openrouter-cache-ttl"]).toBe("86400");
   expect(configured.sent.headers["x-openrouter-cache-clear"]).toBe("true");
 
   // The request says not to refresh: the clear header the row carried does not go out.
-  const declined = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { refresh: false } });
+  const declined = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { refresh: false } });
   expect(declined.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(declined.sent.headers["x-openrouter-cache-clear"]).toBeUndefined();
 });
 
 test("a configured replay lifetime that is not a number is dropped with a warning, never sent as typed, and a request's own lifetime still wins over it", async () => {
   const rowHeaders = { ["x-openrouter-cache"]: "true", ["x-openrouter-cache-ttl"]: "soon" };
-  const dropped = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
+  const dropped = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders });
   expect(dropped.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(dropped.sent.headers["x-openrouter-cache-ttl"]).toBeUndefined();
   expect(dropped.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.cacheControlAdjusted)).toEqual([
@@ -807,18 +816,18 @@ test("a configured replay lifetime that is not a number is dropped with a warnin
   ]);
 
   // The request names a lifetime: it replaces the configured one, so nothing was dropped and nothing is warned.
-  const overridden = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { ttlSeconds: 90 } });
+  const overridden = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders, responseCache: { ttlSeconds: 90 } });
   expect(overridden.sent.headers["x-openrouter-cache-ttl"]).toBe("90");
   expect(warningCodes(overridden.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
 
   // A row that configures no lifetime sends none and warns of none.
-  const unset = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders: { ["x-openrouter-cache"]: "true" } });
+  const unset = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders: { ["x-openrouter-cache"]: "true" } });
   expect(unset.sent.headers["x-openrouter-cache-ttl"]).toBeUndefined();
   expect(warningCodes(unset.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
 
   // The control: a lifetime written as digits is the configured one and raises no warning.
   const typed = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     server: OPENROUTER_MESSAGES,
     rowHeaders: { ...rowHeaders, ["x-openrouter-cache-ttl"]: "120" },
@@ -828,10 +837,10 @@ test("a configured replay lifetime that is not a number is dropped with a warnin
 });
 
 test("a request that asks for a refresh clears the replay, and one that does not sends no clear header", async () => {
-  const asked = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true, refresh: true } });
+  const asked = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true, refresh: true } });
   expect(asked.sent.headers["x-openrouter-cache-clear"]).toBe("true");
 
-  const plain = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true } });
+  const plain = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true } });
   expect(plain.sent.headers["x-openrouter-cache"]).toBe("true");
   expect(plain.sent.headers["x-openrouter-cache-clear"]).toBeUndefined();
 });
@@ -839,7 +848,7 @@ test("a request that asks for a refresh clears the replay, and one that does not
 test("a replay source id that carries the connection's key is dropped from the reported verdict, and a clean one is kept", async () => {
   const hit = { "x-openrouter-cache-status": "HIT", "x-openrouter-cache-age": "3", "x-openrouter-cache-ttl": "60" };
   const leaking = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     server: OPENROUTER_MESSAGES,
     responseCache: { enabled: true },
@@ -848,7 +857,7 @@ test("a replay source id that carries the connection's key is dropped from the r
   expect(leaking.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 3, ttlSeconds: 60, sourceGenerationId: null });
 
   const clean = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     server: OPENROUTER_MESSAGES,
     responseCache: { enabled: true },
@@ -859,9 +868,9 @@ test("a replay source id that carries the connection's key is dropped from the r
 
 test("the connection's own headers ride the Messages request, beside the replay controls where the row states a replay", async () => {
   const rowHeaders = { ["x-proxy-auth"]: "local-server-token" };
-  const direct = await drive({ model: "claude-opus-5", reply: textReply, rowHeaders });
+  const direct = await drive({ model: "claude-opus-5-5", reply: textReply, rowHeaders });
   expect(direct.sent.headers["x-proxy-auth"]).toBe("local-server-token");
-  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true }, rowHeaders });
+  const routed = await drive({ model: "claude-opus-5-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true }, rowHeaders });
   expect({ auth: routed.sent.headers["x-proxy-auth"], replay: routed.sent.headers["x-openrouter-cache"] }).toEqual({
     auth: "local-server-token",
     replay: "true",
@@ -869,19 +878,19 @@ test("the connection's own headers ride the Messages request, beside the replay 
 });
 
 test("a classifier block is a filter finish with a refusal event carrying its category, and a plain end carries none", async () => {
-  const { turn } = await drive({ model: "claude-fable-5-1", reply: refusalReply });
+  const { turn } = await drive({ model: "claude-fable-5-2", reply: refusalReply });
   expect(turn.finishReason).toBe("filter");
   expect(turn.stopReason).toBe("refusal");
   expect(turn.events.find((event) => event.kind === "refusal")).toMatchObject({
     kind: "refusal",
-    model: "claude-fable-5-1",
+    model: "claude-fable-5-2",
     category: "cyber",
     explanation: "blocked under the Usage Policy",
     retried: false,
     fallbackModel: null,
   });
 
-  const plain = await drive({ model: "claude-fable-5-1", reply: textReply });
+  const plain = await drive({ model: "claude-fable-5-2", reply: textReply });
   expect(plain.turn.events).toEqual([]);
 });
 
@@ -991,14 +1000,14 @@ test("a direct turn sends the temperature and top_k the user set on a model the 
   expect(warningCodes(honoured.turn.events)).not.toContain(WARNING_CODE.samplingKnobDropped);
 
   // Positive control: a model whose API answers 400 for both carries neither, and the turn names the drop.
-  const refused = await drive({ model: "claude-opus-5", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  const refused = await drive({ model: "claude-opus-5-5", reply: textReply, params: { temperature: 0.7, topK: 40 } });
   expect(refused.sent.body["temperature"]).toBeUndefined();
   expect(refused.sent.body["top_k"]).toBeUndefined();
   expect(warningCodes(refused.turn.events)).toContain(WARNING_CODE.samplingKnobDropped);
 });
 
 test("a web search the provider ran stays out of the calls we run, and the next turn sends its call and result back verbatim ahead of the prose", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   const page = {
     type: "web_search_result",
     url: "https://weather.example/paris",
@@ -1054,7 +1063,7 @@ function warningsOf(turn: ChatResult, code: string): readonly string[] {
 
 test("request-wide automatic caching sends one top-level cache control in place of the system and history marks", async () => {
   const automatic = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     promptCache: { ...SHIPPED_PROMPT_CACHE, cacheSystem: false, requestAutomatic: true },
   });
@@ -1062,7 +1071,7 @@ test("request-wide automatic caching sends one top-level cache control in place 
   expect(JSON.stringify(automatic.sent.body["system"])).not.toContain("cache_control");
   expect(cacheReceipt(automatic.receipts)?.["breakpointsPlaced"], "the receipt counts the request-wide control").toBe(1);
   // The control: the shipped settings mark the system block and send no top-level control.
-  const marked = await drive({ model: "claude-opus-5", reply: textReply });
+  const marked = await drive({ model: "claude-opus-5-5", reply: textReply });
   expect(marked.sent.body).not.toHaveProperty("cache_control");
   expect(marked.sent.body["system"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
 });
@@ -1082,20 +1091,20 @@ test("a turn-scoped system cue on a model with no clear-at is sent without clear
 
 test("a verbosity the row states is dropped with a warning naming the wire, and a row stating none raises none", async () => {
   const stated = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     capability: generationCapability({ verbosity: ["low", "high"] }),
     params: { verbosity: "low" },
   });
   expect(warningsOf(stated.turn, WARNING_CODE.verbosityDropped)).toHaveLength(1);
   expect(JSON.stringify(stated.sent.body)).not.toContain("verbosity");
-  const unstated = await drive({ model: "claude-opus-5", reply: textReply, capability: generationCapability(), params: {} });
+  const unstated = await drive({ model: "claude-opus-5-5", reply: textReply, capability: generationCapability(), params: {} });
   expect(warningsOf(unstated.turn, WARNING_CODE.verbosityDropped)).toEqual([]);
 });
 
 test("a prior reply's picture is not re-sent inside the assistant turn, and the drop is warned", async () => {
   const { sent, turn } = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     capability: generationCapability({ input: ["text", "image"] }),
     history: [
@@ -1135,7 +1144,7 @@ test("a Haiku 4.5 budget turn with an effort sends the budget alone and drops th
 test("a text file held by a URL rides as a document block with a url source", async () => {
   const notes = "https://files.example/notes.txt";
   const { sent, turn } = await drive({
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
     reply: textReply,
     capability: generationCapability({ input: ["text", "image", "file"] }),
     history: [{ role: "user", content: [{ type: "text", text: "Summarize the notes." }, mediaPart({ kind: "file", url: notes, mediaType: PLAIN_TEXT_MIME })] }],
@@ -1168,10 +1177,16 @@ test("a chat request naming another api is refused by the Messages backend befor
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
       recorded.push(await recordRequest(input, init));
-      return anthropicSse(textReply("claude-opus-5"));
+      return anthropicSse(textReply("claude-opus-5-5"));
     },
   });
-  const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "anthropic",
+    model: "claude-opus-5-5",
+    baseUrl: null,
+    key: "sk-ant-not-a-real-key",
+  });
   await expect(
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,

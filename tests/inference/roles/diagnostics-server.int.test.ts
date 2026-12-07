@@ -50,7 +50,7 @@ test.for(OPENROUTER_APIS)("an OpenRouter connection pinned to %s reads its credi
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: OPENROUTER_PROVIDER_ID,
-    model: "anthropic/claude-opus-5",
+    model: "anthropic/claude-opus-5.5",
     api,
     key: RUNTIME_KEY,
   });
@@ -65,14 +65,14 @@ test.for(OPENROUTER_APIS)("an OpenRouter connection pinned to %s reads its credi
 
 test("two servers pinned to the Messages wire are probed by the protocol each states", async () => {
   // DeepSeek states the OpenAI-shaped protocol: its bearer models list, at its chat route's base.
-  const [deepseek, ...moreDeepseek] = await probeOn(DEEPSEEK, "anthropic-messages", "deepseek-chat");
+  const [deepseek, ...moreDeepseek] = await probeOn(DEEPSEEK, "anthropic-messages", "deepseek-flash");
   expect(moreDeepseek).toEqual([]);
   expect({ url: deepseek?.url, authorization: deepseek?.headers["authorization"] }).toEqual({
     url: "https://api.deepseek.com/v1/models",
     authorization: `Bearer ${RUNTIME_KEY}`,
   });
   // Anthropic states its own: the Messages API's models list, keyed by its own header.
-  const [anthropic, ...moreAnthropic] = await probeOn(ANTHROPIC, "anthropic-messages", "claude-opus-5");
+  const [anthropic, ...moreAnthropic] = await probeOn(ANTHROPIC, "anthropic-messages", "claude-opus-5-5");
   expect(moreAnthropic).toEqual([]);
   expect({ path: anthropic === undefined ? undefined : new URL(anthropic.url).pathname, key: anthropic?.headers["x-api-key"] }).toEqual({
     path: "/v1/models",

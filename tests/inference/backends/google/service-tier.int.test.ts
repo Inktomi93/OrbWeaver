@@ -31,7 +31,7 @@ async function tierNotes(servedTier: string | null, extras?: JsonObject): Promis
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "google",
-    model: "gemini-3.1-flash-lite",
+    model: "gemini-3.5-flash-lite",
     ...(extras === undefined ? {} : { extras }),
   });
   const turn: ChatResult = await root.app.runtime.executor.runChatTurn({

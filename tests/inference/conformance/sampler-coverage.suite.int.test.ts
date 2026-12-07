@@ -39,7 +39,8 @@ const LISTED_PARAMETERS = ["max_tokens", "temperature", "min_p"] as const;
 const LISTED_KNOBS: Knobs = ["temperature", "minP"];
 
 const SOURCES = {
-  google: { kind: "family", models: [{ model: "gemini-2.5-flash", expected: ["seed", "stop", "temperature", "topK", "topP"] }], undescribed: [] },
+  // Gemini 3.5 and later accept temperature, top-p and top-k and ignore them, so the row states seed and stop only.
+  google: { kind: "family", models: [{ model: "gemini-3.8-flash", expected: ["seed", "stop"] }], undescribed: [] },
   // OpenRouter's catalog states each model's `supported_parameters` (advertised/openrouter.ts).
   openrouter: {
     kind: "catalog",
@@ -52,18 +53,18 @@ const SOURCES = {
     kind: "family",
     models: [
       { model: "claude-sonnet-4-6", expected: ["stop", "temperature", "topK", "topP"] },
-      { model: "claude-opus-5", expected: ["stop"] },
+      { model: "claude-opus-5-5", expected: ["stop"] },
     ],
     undescribed: [],
   },
   "claude-sub": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
   "claude-api": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
-  // gpt-4.1 takes OpenAI's own set; the gpt-5 family refuses temperature and the other samplers.
+  // gpt-4.1 takes OpenAI's own set; the gpt-6 family refuses temperature and the other samplers.
   openai: {
     kind: "family",
     models: [
       { model: "gpt-4.1", expected: ["frequencyPenalty", "logitBias", "presencePenalty", "seed", "stop", "temperature", "topP"] },
-      { model: "gpt-5", expected: [] },
+      { model: "gpt-6.2-sol", expected: [] },
     ],
     undescribed: [],
   },

@@ -34,20 +34,20 @@ async function profiles(root: Root): Promise<readonly Resolved<"chat">[]> {
     wireConnection(root, { task: "chat", label, providerId: providerIdSchema.parse(providerId), model, api: "auto", declared });
   return [
     await on("tools on responses", "openai", "gpt-6.2-sol", STATED_KIND_ONLY),
-    await on("tools need reasoning off on chat", "openai", "gpt-6-sol", STATED_KIND_ONLY),
+    await on("tools need reasoning off on chat", "openai", "gpt-6-luna", STATED_KIND_ONLY),
     await on("prefix-flag continue", "deepseek", "deepseek-v4-pro", STATED_KIND_ONLY),
     await on("Claude behind a router whose native route is last", "openrouter", "anthropic/claude-sonnet-5.5", STATED_KIND_ONLY),
-    await on("thinking off under prefill", VLLM_PROVIDER_ID, "qwen3-32b", declaring({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS })),
+    await on("thinking off under prefill", VLLM_PROVIDER_ID, "qwen3.8-27b", declaring({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS })),
     await on(
       "a level only some routes spell",
       VLLM_PROVIDER_ID,
-      "qwen3-32b",
+      "qwen3.8-27b",
       declaring({ reasoning: { mode: "effort", enabled: true, effortLevels: ["minimal", "low", "medium", "high"] } }),
     ),
     await on(
       "tools need reasoning off everywhere",
       VLLM_PROVIDER_ID,
-      "qwen3-32b",
+      "qwen3.8-27b",
       declaring({ reasoning: EFFORT_REASONING, tools: { parallel: true, requiresReasoningOff: true } }),
     ),
   ];
@@ -215,7 +215,7 @@ test("a refusal no route states a structured cause for carries no schema detail"
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: providerIdSchema.parse("anthropic"),
-    model: "claude-opus-4-5-20251101",
+    model: "claude-opus-5-5",
     capability: generationCapability(),
   });
   const route: Route = { ...connection, api: "anthropic-messages" };

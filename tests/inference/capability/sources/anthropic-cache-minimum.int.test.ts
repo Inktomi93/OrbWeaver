@@ -1,6 +1,7 @@
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
 // A Claude id's prompt-cache minimum is its own published figure, on the direct route and through OpenRouter alike, so
 // a prefix between the figure and the family default is cached where it can be, never skipped.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

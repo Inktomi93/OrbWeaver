@@ -158,13 +158,13 @@ async function refused(row: Row, shape: Shape): Promise<ProviderError> {
 }
 
 const GPT_TOOLS_ON_RESPONSES: Row = { providerId: OPENAI, model: "gpt-6.2-sol" };
-const GPT_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6-sol" };
+const GPT_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6-luna" };
 const TERRA_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6.1-terra" };
 const DEEPSEEK_ROW: Row = { providerId: DEEPSEEK, model: "deepseek-v4-pro" };
 /** A vLLM model that continues a prefill and thinks: the row's chat route turns thinking off under a prefill. */
 const VLLM_THINKING: Row = {
   providerId: VLLM,
-  model: "qwen3-32b",
+  model: "qwen3.8-27b",
   declared: declaredCapabilitySchema.parse({
     ...generationCapability({
       reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
@@ -257,7 +257,7 @@ test("vLLM: a continued thinking turn stays on chat completions with thinking of
 test("a continued turn no route of the row can continue goes out on the first route and says the continuation was lost", async () => {
   // A model that takes no prefill: the row's routes all send the trailing row as a plain message.
   const noPrefill = declaredCapabilitySchema.parse({ ...generationCapability(), server: { detectServer: false } });
-  const lost = await send({ providerId: VLLM, model: "qwen3-32b", declared: noPrefill }, { endsOnAssistant: true }, "chat-completions");
+  const lost = await send({ providerId: VLLM, model: "qwen3.8-27b", declared: noPrefill }, { endsOnAssistant: true }, "chat-completions");
   expect(lost.api).toBe("chat-completions");
   expect(lost.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
   // Control: a model that takes a prefill continues it on the first route, and nothing is lost.
@@ -274,7 +274,7 @@ test("a turn no offered route carries is refused naming each route and what coll
     }),
     server: { detectServer: false },
   });
-  const error = await refused({ providerId: VLLM, model: "qwen3-32b", declared }, { tools: [LOOKUP], params: { effort: "high" } });
+  const error = await refused({ providerId: VLLM, model: "qwen3.8-27b", declared }, { tools: [LOOKUP], params: { effort: "high" } });
   expect(error.kind).toBe("uncomposable");
   // Each route is named with the row that collided there, and each route's collision carries its cause for the client.
   expect(error.message).toContain("chat-completions: ");
@@ -319,7 +319,7 @@ test("a pinned turn that gave something up names the route auto would send it on
 
 test("a pinned turn that gave something up names no route when every other route would give it up too", async () => {
   const declared = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false }, generation: { input: ["text"], tools: null } });
-  const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
+  const pinned: Row = { providerId: VLLM, model: "qwen3.8-27b", declared, api: "chat-completions" };
   const withdrawn = await send(pinned, { tools: [LOOKUP] }, "chat-completions");
   // The fallback itself is told; the offer is not, because no route of the row carries the tools.
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
@@ -328,7 +328,7 @@ test("a pinned turn that gave something up names no route when every other route
 
 test("an auto row whose every route cannot carry the tools sends on its first route without them, and cannot force a round", async () => {
   const declared = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false }, generation: { input: ["text"], tools: null } });
-  const toolless: Row = { providerId: VLLM, model: "qwen3-32b", declared };
+  const toolless: Row = { providerId: VLLM, model: "qwen3.8-27b", declared };
   const withdrawn = await send(toolless, { tools: [LOOKUP] }, "chat-completions");
   expect(withdrawn.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
@@ -354,7 +354,7 @@ test("a pinned turn no route of its row carries says auto would not carry it eit
     }),
     server: { detectServer: false },
   });
-  const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
+  const pinned: Row = { providerId: VLLM, model: "qwen3.8-27b", declared, api: "chat-completions" };
   const error = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
   expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(1);
   expect(error.violations).toEqual([{ kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" }]);

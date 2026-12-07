@@ -16,7 +16,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 
-const MODEL = modelIdSchema.parse("claude-opus-5");
+const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const REQUESTS_LIMIT = 100;
 const REQUESTS_REMAINING = 5;
 const RESET_AT = "2026-06-01T12:00:00.000Z";

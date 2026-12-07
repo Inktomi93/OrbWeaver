@@ -43,7 +43,7 @@ interface StatsReply {
 /** One reply on OpenAI's Responses stream, its usage on the terminal `response.completed` frame as the vendor sends it. */
 function responsesStatsReply({ text, usage }: StatsReply): Response {
   const frame = (type: string, payload: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
-  const response = { id: "resp-stats", ["created_at"]: 0, model: "gpt-6.1-sol" };
+  const response = { id: "resp-stats", ["created_at"]: 0, model: "gpt-6.2-sol" };
   const message = { type: "message", id: "msg-stats", content: [{ type: "output_text", text }] };
   return new Response(
     [
@@ -237,7 +237,7 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
       // The official OpenAI route reads its stream through the OpenAI SDK's chunk schema, which requires the id,
       // `created`, model and choice index every OpenAI chunk carries.
       const chunk = (fields: string): string =>
-        `data: {"id":"chatcmpl-stats","object":"chat.completion.chunk","created":0,"model":"gpt-6.1-sol",${fields}}\n\n`;
+        `data: {"id":"chatcmpl-stats","object":"chat.completion.chunk","created":0,"model":"gpt-6.2-sol",${fields}}\n\n`;
       const { promptTokens, completionTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
       return new Response(
         [
@@ -258,7 +258,7 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
     providerId: "openai",
     credentialId: credential.id,
     baseUrl: null,
-    model: "gpt-6.1-sol",
+    model: "gpt-6.2-sol",
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 } },

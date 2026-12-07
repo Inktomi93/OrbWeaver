@@ -4,6 +4,7 @@
 // every route carries reaches the native api, a turn only one route carries whole stays on that route, a model that
 // states no native api keeps row order, and a pin's offer names the route `auto` would choose by the same ranking.
 // @subject packages/inference/src/route/select.ts
+// Model ids: the Chat-only list (gpt-5-search-api, gpt-4o-search-preview, the audio ids) is the set OpenAI serves on Chat alone, so those ids stay.
 import type { ChatApi, GenerationCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -144,7 +145,7 @@ function nativeApis(connection: Resolved<"chat">): readonly (GenerationCapabilit
 test("OpenAI: a GPT id OpenAI serves on Chat only states no native api, and no local engine's gpt- id states one", async () => {
   await using root = await createRuntimeRoot();
   // Control: a GPT family id states Responses on both of the vendor's routes.
-  expect(nativeApis(await resolvedOn(root, OPENAI, "gpt-4.1"))).toEqual(["responses", "responses"]);
+  expect(nativeApis(await resolvedOn(root, OPENAI, "gpt-6-luna"))).toEqual(["responses", "responses"]);
   for (const model of ["gpt-5-search-api", "gpt-4o-search-preview", "gpt-audio-1.5", "gpt-audio", "gpt-4o-audio-preview"]) {
     const connection = await resolvedOn(root, OPENAI, model);
     expect(nativeApis(connection), model).toEqual([undefined, undefined]);

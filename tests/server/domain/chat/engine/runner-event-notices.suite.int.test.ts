@@ -11,7 +11,7 @@ import { readDebugOutcomes, SDK_ROOM_CREDENTIAL, SDK_ROOM_MODEL, sdkRoom } from 
 
 const DEBUG_TOKEN = "controlled-runner-event-debug-token";
 const server = { ids: createSeededIds(), wireCapture: true, debugToken: DEBUG_TOKEN } as const;
-const OTHER_MODEL = "claude-sonnet-5";
+const OTHER_MODEL = "claude-sonnet-5-5";
 // The executable's empty model list keeps the catalog cold, so this alias reaches the runner unresolved.
 const UNRESOLVED_ALIAS = "opus";
 

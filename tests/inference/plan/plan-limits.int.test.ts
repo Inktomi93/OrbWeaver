@@ -101,7 +101,7 @@ interface Sizing {
 }
 
 const ANTHROPIC: Route = { providerId: "anthropic", model: "claude-sonnet-5.5", mode: ANTHROPIC_MODE };
-const OPENAI: Route = { providerId: "openai", model: "gpt-5.5", mode: OPENAI_MODE };
+const OPENAI: Route = { providerId: "openai", model: "gpt-6-luna", mode: OPENAI_MODE };
 const NAME_WIDTH = 1000;
 const LONG_ENUM_VALUES = 251;
 
@@ -200,10 +200,10 @@ test("a vendor's ceilings bind where its server compiles the schema, and not whe
   const capability: Partial<GenerationCapability> = { output: { ...GENERATION_FLOOR.output, structured: ["schema"], structuredLimitsFrom: ANTHROPIC_MODE } };
   const { pastLimit } = CEILINGS["optional-props"];
   // One Claude model's capability on two servers: the Messages api compiles the grammar, the agent SDK validates the reply.
-  const compiled = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability });
+  const compiled = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability });
   expect(compiled.connection.features.structuredCarrier).toBe("compiled");
   expect(planStructuredFor(compiled.connection, pastLimit)).toMatchObject({ ok: false, violations: [{ kind: "optional-props", mode: ANTHROPIC_MODE }] });
-  const validated = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability });
+  const validated = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability });
   expect(validated.connection.features.structuredCarrier).toBe("validated");
   expect(planStructuredFor(validated.connection, pastLimit)).toMatchObject({ ok: true });
 });

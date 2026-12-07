@@ -12,8 +12,8 @@ import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const GOOGLE_MODEL = "gemini-embedding-001";
-const RELAY_MODEL = "relay/gemini-embedding-001";
+const GOOGLE_MODEL = "gemini-embedding-2";
+const RELAY_MODEL = "relay/gemini-embedding-2";
 const KEY_WORDS = "API key not valid. Please pass a valid API key.";
 const FIELD_WORDS = "Invalid value at 'content' (type.googleapis.com/google.ai.generativelanguage.v1beta.Content)";
 const KEY_REASON = "API_KEY_INVALID";

@@ -358,7 +358,7 @@ function catalogMisses(explanation: CapabilityExplanation): readonly { readonly 
 }
 
 test("a list that names the model records no catalog miss, and one that omits it does", async () => {
-  const listed = { ...RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"], id: "claude-opus-5" };
+  const listed = { ...RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"], id: "claude-opus-5-5" };
   for (const [rows, misses] of [
     [[listed], false],
     [[RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"]], true],
@@ -367,7 +367,7 @@ test("a list that names the model records no catalog miss, and one that omits it
   }
 });
 
-/** The catalog misses an explanation of a direct Anthropic row on `claude-opus-5` records under a list of `rows`. */
+/** The catalog misses an explanation of a direct Anthropic row on `claude-opus-5-5` records under a list of `rows`. */
 async function anthropicMisses(rows: readonly unknown[]): Promise<ReturnType<typeof catalogMisses>> {
   const page = anthropicModelsPage(rows);
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)) });
@@ -378,7 +378,7 @@ async function anthropicMisses(rows: readonly unknown[]): Promise<ReturnType<typ
     providerId: "anthropic",
     credentialId: credential.id,
     baseUrl: null,
-    model: "claude-opus-5",
+    model: "claude-opus-5-5",
   });
   const explanation = await root.services.connection.explain({
     principal,
@@ -448,7 +448,7 @@ test("a wrong system-row placement is explained by the curated row that folds it
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
-    model: "google/gemini-2.5-flash",
+    model: "google/gemini-3.1-pro-preview",
   });
   const explanation = await root.services.connection.explain({
     principal,

@@ -1,6 +1,7 @@
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
 // A Claude id on the direct wire states the window, output ceiling and thinking its vendor publishes for it, with no
 // model list held: the curated rows alone carry them when the list has not answered.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

@@ -11,9 +11,9 @@ import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
 
-const CLAUDE = "anthropic/claude-opus-5";
+const CLAUDE = "anthropic/claude-opus-5.5";
 const BILLED_USD = 0.0042;
-const FALLBACK = ["anthropic/claude-sonnet-5"];
+const FALLBACK = ["anthropic/claude-sonnet-5.5"];
 const USER_ROUTING = { order: ["Google"], ["allow_fallbacks"]: false };
 const USER_SESSION = "my-session";
 

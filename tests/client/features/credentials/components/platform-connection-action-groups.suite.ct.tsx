@@ -13,7 +13,7 @@ import type { ConnectionActionGroupsStory } from "./_connection-action-groups-st
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
 const LABEL = "An explicitly named connection for the long-running collaborative story and its alternate model";
-const MODEL = "gpt-6-sol";
+const MODEL = "gpt-6.2-sol";
 const PLUGIN_SLUG = "layout-provider";
 const PROVIDER_ID = `plugin:${PLUGIN_SLUG}/text`;
 const ENDPOINT_HOST = "models.example.test";

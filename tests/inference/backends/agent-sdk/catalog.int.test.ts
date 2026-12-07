@@ -35,7 +35,7 @@ const ROTATED = "rotated-synthetic-subscription-token";
 const MODELS = [
   {
     value: "sonnet",
-    resolvedModel: "claude-sonnet-4-5",
+    resolvedModel: "claude-sonnet-5-5",
     displayName: "Sonnet",
     description: "the default",
     supportsEffort: true,
@@ -66,7 +66,7 @@ test("native daemon discovery uses the caller's current saved credential and nor
   expect(edge.environments.map((env) => env[CLAUDE_OAUTH_TOKEN_ENV])).toEqual([TOKEN]);
   const row = await root.services.connection.create({ principal, providerId: "claude-sub", credentialId: key.id, baseUrl: null, model: "sonnet" });
   const { resolved } = await root.app.runtime.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
-  expect(resolved.model).toBe("claude-sonnet-4-5");
+  expect(resolved.model).toBe("claude-sonnet-5-5");
   expect(resolved.capability).toMatchObject({
     kind: "generation",
     generation: { reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "high"] } },

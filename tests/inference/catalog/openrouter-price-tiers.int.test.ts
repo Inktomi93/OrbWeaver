@@ -78,7 +78,7 @@ const WINDOWED_ROW = {
   },
 };
 const AUDIO_ROW = {
-  id: "google/gemini-3.5-flash",
+  id: "google/gemini-3.8-flash",
   architecture: { ["input_modalities"]: ["text", "image", "audio"], ["output_modalities"]: ["text"] },
   pricing: {
     prompt: "0.0000015",

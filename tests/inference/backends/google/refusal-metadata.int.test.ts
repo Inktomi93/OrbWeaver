@@ -64,7 +64,7 @@ test("a prompt block reaches the turn record with the vendor's block reason and 
   expect(turn.finishReason).toBe("filter");
   const refusal = refusalOf(turn, "prompt block");
   expect(refusal.category).toBe("SAFETY");
-  expect(refusal.model).toBe("gemini-3-flash");
+  expect(refusal.model).toBe("gemini-3.8-flash");
   expect(refusal.explanation).toBe("safety: HARM_CATEGORY_DANGEROUS_CONTENT:HIGH (blocked)");
 });
 

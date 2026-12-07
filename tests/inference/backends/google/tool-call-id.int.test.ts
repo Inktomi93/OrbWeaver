@@ -29,7 +29,7 @@ test("a Gemini tool call with no vendor id takes the next id from the runtime's 
       return Promise.resolve(new Response(`data: ${JSON.stringify(CALL_FRAME)}\n\n`, { headers: { "content-type": "text/event-stream" } }));
     },
   });
-  const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3-flash", capability: generationCapability() });
+  const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3.8-flash", capability: generationCapability() });
   const expected = createSeededIds(root.ids.snapshot()).next("");
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,

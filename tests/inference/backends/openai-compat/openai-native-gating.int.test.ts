@@ -22,6 +22,8 @@
 //   - output cap: a reasoning model's `max_tokens` is written as `max_completion_tokens`, and any other model keeps
 //     `max_tokens`.
 //
+// Every id below is a key the SDK gates on (an earlier GPT-5 generation, a GPT-4 chat model, GPT-6 sol and luna), so the
+// ids stay as written: a current id would not reach the gate a case reads.
 // The samplers are stated by a declared capability, so the funnel sends them and the SDK is the only gate in the way.
 // The compatible package's route over the same input is the control that the gate is the native factory's.
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";

@@ -7,6 +7,7 @@
 // The model-family rows as a Custom endpoint resolves them, where no list speaks over them: each family's tools,
 // thinking, window and output cap, and each open embedder's width, input cap and query handling, stated as the vendor
 // documents them.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, EmbeddingCapability, GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

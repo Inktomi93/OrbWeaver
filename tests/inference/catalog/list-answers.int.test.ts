@@ -8,7 +8,7 @@ import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const ANTHROPIC_PROVIDER = "anthropic";
-const MODEL_ROW = { type: "model", id: "claude-opus-5", ["display_name"]: "Opus", ["created_at"]: "2026-01-01T00:00:00Z" };
+const MODEL_ROW = { type: "model", id: "claude-opus-5-5", ["display_name"]: "Opus", ["created_at"]: "2026-01-01T00:00:00Z" };
 
 async function listingFor(answer: () => Response): Promise<ModelListing> {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(answer()) });
@@ -22,7 +22,7 @@ async function listingFor(answer: () => Response): Promise<ModelListing> {
 
 test("a list with models is listed, a list with none is not and judges no key, and a duplicated id keeps its first row", async () => {
   const some = await listingFor(() => Response.json({ data: [MODEL_ROW, { ...MODEL_ROW, ["display_name"]: "Second" }], ["has_more"]: false }));
-  expect(some).toMatchObject({ listed: true, models: [{ id: "claude-opus-5", name: "Opus" }] });
+  expect(some).toMatchObject({ listed: true, models: [{ id: "claude-opus-5-5", name: "Opus" }] });
   expect(some.listed && some.models).toHaveLength(1);
 
   const none = await listingFor(() => Response.json({ data: [], ["has_more"]: false }));

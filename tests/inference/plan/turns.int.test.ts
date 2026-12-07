@@ -98,14 +98,14 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     });
   },
   native: async (root) => {
-    const refusing = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
+    const refusing = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: {} });
     expect(plan(refusing, TRAILING)).toEqual({
       ok: false,
       reasons: [NATIVE_PREFILL_REFUSED],
     });
     // Control: a closed turn on the same model plans.
     expect(plan(refusing, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({ ok: true, candidates: [{ trait: "closed" }] });
-    const prefill = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { turns: PREFILL_TURNS } });
+    const prefill = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { turns: PREFILL_TURNS } });
     const proposal = plan(prefill, SEEDED);
     expect(proposal).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "native-prefill" }] });
     expect(warningCodes(proposal)).toEqual([WARNING_CODE.prefillReasoningDropped]);
@@ -117,7 +117,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
   },
   uncarried: async (root) => {
     // The responses api continues no trailing row; the seed has no row to ride, and says so under the plain fallback.
-    const responses = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: { turns: PREFILL_TURNS } });
+    const responses = await planRoute(root, { providerId: "openai", model: "gpt-6-luna", api: "responses", capability: { turns: PREFILL_TURNS } });
     expect(responses.connection.api).toBe("responses");
     const proposal = plan(responses, SEEDED);
     expect(proposal).toMatchObject({
@@ -139,7 +139,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     });
   },
   "sdk-frames": async (root) => {
-    const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+    const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: {} });
     // The table's arm and the runner's own call answer alike: the SDK owns the prompt, so a seed has no channel.
     const closed = { tag: "demanded", option: { stamp: { kind: "none" } }, trait: "closed", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] };
     expect(plan(sub, CLOSED_SEEDED)).toMatchObject({ ok: true, candidates: [closed] });

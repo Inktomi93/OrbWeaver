@@ -16,7 +16,7 @@ import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/he
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, recordRequest, textBlock, toolUseBlock, webSearchBlocks } from "@orb/testkit/node/helpers";
 
 const PROVIDER = "anthropic";
-const MODEL = modelIdSchema.parse("claude-opus-5");
+const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const PLUGIN = "provider-items-loop";
 const TOOL = pluginToolWireName(PLUGIN, "look");
 

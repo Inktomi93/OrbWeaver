@@ -15,7 +15,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const GOOGLE_MODEL = modelIdSchema.parse("gemini-3-flash");
+const GOOGLE_MODEL = modelIdSchema.parse("gemini-3.8-flash");
 const GOOGLE_STREAM_PATH = ":streamGenerateContent";
 const CUT_TEXT = "The lamp flickered and the";
 const CONTINUATION = " door swung open.";

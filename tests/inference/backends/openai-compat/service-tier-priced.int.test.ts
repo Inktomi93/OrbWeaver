@@ -67,7 +67,7 @@ const CASES: readonly TierCase[] = [
     why: "DeepSeek reports its own tier word",
     api: "chat-completions",
     reported: "on_demand",
-    row: { providerId: providerIdSchema.parse("deepseek"), model: "deepseek-chat" },
+    row: { providerId: providerIdSchema.parse("deepseek"), model: "deepseek-flash" },
     warned: null,
   },
 ];

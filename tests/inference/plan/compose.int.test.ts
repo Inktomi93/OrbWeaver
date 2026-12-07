@@ -57,6 +57,7 @@ function deepseekChat(root: Root, carriers: readonly ("schema" | "json-object")[
   });
 }
 
+// Opus 4.5 stays: the conflict rows need the Claude that takes a prefill and manual thinking, which later ids refuse.
 function claude(root: Root, capability: Parameters<typeof planRoute>[1]["capability"]): Promise<PlanRoute> {
   return planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability });
 }
@@ -340,7 +341,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   },
   "forced-choice-beside-native-format": async (root) => {
     // Google's OpenAI-compatible layer answers 400 to a forced choice beside a JSON schema format, on its curated row.
-    const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "gemini-3.1-flash-lite" });
+    const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "gemini-3.5-flash-lite" });
     const gemini: PlanRoute = { connection, generation: generationOf(connection, ROUTE_LABEL) };
     const turn = composed(
       composeTurn(

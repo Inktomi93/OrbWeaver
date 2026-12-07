@@ -16,7 +16,7 @@ import { anthropicSse, anthropicTextReply, recordRequest, warningCodes } from "@
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_ORIGIN = "http://127.0.0.1:8703";
-const MODEL = "qwen3-32b";
+const MODEL = "qwen3.8-27b";
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] };
 const WEATHER: ChatTool = {
   type: "function",

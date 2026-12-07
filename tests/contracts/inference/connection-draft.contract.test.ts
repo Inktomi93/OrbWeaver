@@ -22,7 +22,7 @@ const DRAFT = {
   label: "Home vLLM",
   providerId: "custom-openai",
   baseUrl: "http://127.0.0.1:8000/v1",
-  model: "qwen3-8b",
+  model: "qwen3.8-27b",
   api: "auto",
   declared: { kind: "generation", server: { detectServer: false } },
 } as const;

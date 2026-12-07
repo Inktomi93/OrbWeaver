@@ -11,7 +11,7 @@ import { anthropicSse, anthropicTextReply, recordRequest } from "@orb/testkit/no
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_ORIGIN = "http://127.0.0.1:8703";
-const MODEL = "qwen3-32b";
+const MODEL = "qwen3.8-27b";
 const DEEPSEEK = providerIdSchema.parse("deepseek");
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };
 

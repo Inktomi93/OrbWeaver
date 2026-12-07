@@ -2,6 +2,7 @@
 // Every image model Google's model page lists is offered by a Google connection as an image generator that edits: it
 // serves generateImage, answers with an image, and takes an init picture. The ids are the page's own
 // (https://ai.google.dev/gemini-api/docs/models), written out here because the listing is the subject.
+// Model ids: the page lists shut-down image ids (gemini-2.5-flash-image, gemini-3-pro-image) beside nano-banana-2.1, and the case is that every listed image id edits.
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";

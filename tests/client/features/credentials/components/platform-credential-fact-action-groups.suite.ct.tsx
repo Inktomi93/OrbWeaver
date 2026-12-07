@@ -31,7 +31,7 @@ const CONNECTION_STORY = "tests/client/features/credentials/components/_connecti
 const KEY_LABEL = "The shared key for the long-running collaborative story and its alternate model";
 const CONNECTION_LABEL = "The connection whose declared facts are being edited";
 const SECRET = "synthetic-layout-key-never-returned";
-const MODEL = "gpt-6-sol";
+const MODEL = "gpt-6.2-sol";
 const READS = [
   "sessions.me",
   "settings.getUserSettings",

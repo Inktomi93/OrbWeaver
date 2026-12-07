@@ -21,8 +21,8 @@ const FIRST_SECRET = "catalog-tenancy-first-secret-0123456789";
 const SECOND_SECRET = "catalog-tenancy-second-secret-0123456789";
 const SHARING_SECRET = "catalog-tenancy-sharing-secret-0123456789";
 // Each key's daemon lists a different model, so a listing names whose answer it is.
-const FIRST_MODELS = [{ value: "sonnet", resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "first key's model" }];
-const SECOND_MODELS = [{ value: "opus", resolvedModel: "claude-opus-4-1", displayName: "Opus", description: "second key's model" }];
+const FIRST_MODELS = [{ value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet", description: "first key's model" }];
+const SECOND_MODELS = [{ value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus", description: "second key's model" }];
 // Account text the runtime quotes back on a refusal: one owner's, which no other owner may read.
 const FIRST_REFUSAL = "organization catalog-tenancy-first is over its spend limit";
 const SECOND_REFUSAL = "invalid x-api-key";
@@ -109,8 +109,8 @@ export async function ownersSeeTheirOwnCatalog(rootFor: RootFor): Promise<void> 
 
   expect(await draftListing(root, firstKey)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
   expect(await draftListing(root, secondKey)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
-  expect(await resolvedModel(root, secondKey, "opus")).toBe("claude-opus-4-1");
-  expect(await resolvedModel(root, firstKey, "sonnet")).toBe("claude-sonnet-4-5");
+  expect(await resolvedModel(root, secondKey, "opus")).toBe("claude-opus-5-5");
+  expect(await resolvedModel(root, firstKey, "sonnet")).toBe("claude-sonnet-5-5");
 }
 
 /** One owner's two API keys, which may belong to two organizations: each lists its own key's answer. */
@@ -341,7 +341,7 @@ export async function replacedSharedTokenListsAfresh(rootFor: RootFor): Promise<
 
   await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId: token.credentialId, key: SECOND_SECRET });
   // A resolve warms through the held catalog, unlike a listing, so only the replace's release makes it ask the new secret.
-  expect(await resolvedModel(root, token, "opus")).toBe("claude-opus-4-1");
+  expect(await resolvedModel(root, token, "opus")).toBe("claude-opus-5-5");
   expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
 
@@ -377,7 +377,7 @@ export async function warmReadBeforeReplaceStoresNothing(rootFor: RootFor): Prom
   expect(first.environments.length).toBe(oldSecretSpawns + 1);
   expect(await storedCatalogRowsOf(root, key)).toEqual([]);
 
-  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-5-5");
   expect((await storedCatalogRowsOf(root, key)).length).toBe(1);
   expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
@@ -394,11 +394,11 @@ export async function warmWithoutReplaceStores(rootFor: RootFor): Promise<void> 
   const connection = await connectionOn(root, key, "sonnet");
   expect(await storedCatalogRowsOf(root, key)).toEqual([]);
 
-  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-4-5");
+  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-5-5");
   expect((await storedCatalogRowsOf(root, key)).length).toBe(1);
   // The held answer serves the next resolve without asking the daemon again.
   const spawns = first.environments.length;
-  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-4-5");
+  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-5-5");
   expect(first.environments.length).toBe(spawns);
 }
 
@@ -443,7 +443,7 @@ export async function replaceAfterTheWarmsRereadStoresNothing(rootFor: RootFor):
   expect(await storedCatalogRowsOf(root, key)).toEqual([]);
 
   interleave.mockRestore();
-  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-5-5");
   expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
 
@@ -482,7 +482,7 @@ export async function replaceDuringTheListingHoldsNothing(rootFor: RootFor): Pro
   expect(warned).toHaveBeenCalledWith(expect.objectContaining({ cache: expect.stringContaining(key.credentialId) }), expect.any(String));
   expect(await storedCatalogRowsOf(root, key)).toEqual([]);
 
-  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-5-5");
   expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
 

@@ -10,7 +10,7 @@ import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConn
 
 const OLLAMA_WINDOW = 8192;
 const OLLAMA_BASE = "http://127.0.0.1:11434/v1";
-const OLLAMA_REPLY = { model: "qwen2.5:0.5b", message: { role: "assistant", content: "p" }, done: true, ["done_reason"]: "length" };
+const OLLAMA_REPLY = { model: "qwen3.8:27b", message: { role: "assistant", content: "p" }, done: true, ["done_reason"]: "length" };
 const HELLO = [{ role: "user" as const, content: [{ type: "text" as const, text: "Say hello." }] }];
 
 function bodyOf(inspectedBody: string): Record<string, unknown> {
@@ -35,7 +35,7 @@ test("an Ollama row's test request takes the native route its chat turn takes, w
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "ollama",
-    model: "qwen2.5:0.5b",
+    model: "qwen3.8:27b",
     baseUrl: OLLAMA_BASE,
     capability: generationCapability({ reasoning: { mode: "none", enabled: false }, context: { window: OLLAMA_WINDOW } }),
   });

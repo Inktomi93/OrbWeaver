@@ -2,6 +2,7 @@
 // A measurement is evidence about the route it was taken on. The OpenRouter rows were probed on its chat-completions
 // route, so a route that is the same provider on another wire or api reads none of them, and the chat route still
 // reads each row through a real resolve.
+// Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 
 import type { RouteKey } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";

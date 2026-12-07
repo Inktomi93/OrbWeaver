@@ -56,17 +56,17 @@ test("(1) an OpenRouter summarize carries the connection's provider routing, dat
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const executor = root.app.runtime.executor;
-  const extras = { provider: { ["data_collection"]: "deny", only: ["Anthropic"] }, models: ["anthropic/claude-sonnet-5", "openai/gpt-5.1"] };
+  const extras = { provider: { ["data_collection"]: "deny", only: ["Anthropic"] }, models: ["anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"] };
   await executor.summarize({
     signal: new AbortController().signal,
-    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5", extras),
+    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5.5", extras),
     inputs: [ITEM],
     effort: "none",
     maxTokens: 128,
   });
   const body = recorded[0]?.body ?? {};
   expect(body["provider"]).toEqual({ ["data_collection"]: "deny", only: ["Anthropic"] });
-  expect(body["models"]).toEqual(["anthropic/claude-sonnet-5", "openai/gpt-5.1"]);
+  expect(body["models"]).toEqual(["anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"]);
   expect(body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
 });
 
@@ -77,7 +77,7 @@ test("(1) an OpenRouter Claude summarize with no routing of its own pins no upst
   const executor = root.app.runtime.executor;
   await executor.summarize({
     signal: new AbortController().signal,
-    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5"),
+    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5.5"),
     inputs: [ITEM],
     effort: "none",
     maxTokens: 128,
@@ -95,7 +95,7 @@ test("(2) an extras key on an OpenRouter connection rides the item's request bod
   const executor = root.app.runtime.executor;
   await executor.summarize({
     signal: new AbortController().signal,
-    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5", { ["top_secret_knob"]: 1 }),
+    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5.5", { ["top_secret_knob"]: 1 }),
     inputs: [ITEM],
     effort: "none",
     maxTokens: 128,
@@ -283,7 +283,7 @@ for (const providerId of ["anthropic", "google"] as const) {
     const connection = await wireConnection(root, {
       task: "chat",
       providerId,
-      model: providerId === "google" ? "gemini-2.5-flash" : "claude-sonnet-5",
+      model: providerId === "google" ? "gemini-3.8-flash" : "claude-sonnet-5-5",
       capability: NO_REASONING,
       declaredFeatures: { requestTimeoutMs: 50 },
       key: "test-key",
@@ -322,7 +322,7 @@ test("a stalled Google embed trips retryably while caller cancellation remains a
   const connection = await wireConnection(root, {
     task: "embed",
     providerId: "google",
-    model: "gemini-embedding-001",
+    model: "gemini-embedding-2",
     capability: { kind: "embedding", embedding: { dims: 3, maxInputTokens: 2048, mrl: true, input: ["text"], output: ["vector"], instructionAware: false } },
     declaredFeatures: { requestTimeoutMs: 50 },
     key: "test-key",
@@ -376,7 +376,7 @@ test("(6) a direct Anthropic summarize carries the connection's inference geogra
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({ providerFetch: anthropicServer(recorded) });
   const executor = root.app.runtime.executor;
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   const funders: readonly UserId[] = [root.ownerId, (await root.actor()).id];
   for (const owner of funders) {
     const connection = await wireConnection(root, {
@@ -420,8 +420,8 @@ function agentFrames(model: string, structuredOutput?: unknown): Record<string, 
 }
 
 test("(7) agent-sdk summarize runs a preset's effort with thinking on, and a role temperature the model does not take raises no dropped-knob warning", async () => {
-  await using edge = physicalSdkScenario({ frames: agentFrames("claude-opus-5") });
-  const model = "claude-opus-5";
+  await using edge = physicalSdkScenario({ frames: agentFrames("claude-opus-5-5") });
+  const model = "claude-opus-5-5";
   await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn });
   using warning = vi.spyOn(root.logger, "warn");
   const executor = root.app.runtime.executor;
@@ -441,7 +441,7 @@ test("(7) agent-sdk summarize runs a preset's effort with thinking on, and a rol
 });
 
 test("(7) agent-sdk structured still refuses a turn that produced no structured_output frame", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   await using root = await createRuntimeRoot({ sdkSpawn: physicalSdkScenario({ frames: agentFrames(model) }).spawn });
   const executor = root.app.runtime.executor;
   const format: ResponseFormat = {
@@ -461,7 +461,7 @@ test("(7) agent-sdk structured still refuses a turn that produced no structured_
 });
 
 test("(3) a wedged agent-sdk item with no caller signal is aborted at the row's idle ceiling and fails retryably", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   await using edge = physicalSdkScenario({ frames: agentFrames(model).slice(0, 1), hang: true });
   using timers = createControlledTimers(createFrozenClock());
   await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn, timers });
@@ -522,7 +522,7 @@ test("(3) a wedged agent-sdk item with no caller signal is aborted at the row's 
 const FAN_OUT_ITEMS = 5;
 
 test("(3) agent-sdk side generation fans out to the connection's utility calls at once, 4 when it states none", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   const run = async (declaredFeatures: { readonly concurrency?: { readonly summarize: number } }): Promise<number> => {
     await using edge = physicalSdkScenario({ frames: agentFrames(model), delayMs: 20 });
     await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn });
@@ -545,7 +545,7 @@ test("(3) agent-sdk side generation fans out to the connection's utility calls a
 const HTTP_FAN_OUT_ITEMS = WIRE_DEFAULT_FEATURES.concurrency.summarize + 1;
 
 test("(3) direct Anthropic side generation fans out to the wire default of the folded features when the row states none, and to its own cap when it does", async () => {
-  const model = "claude-opus-5";
+  const model = "claude-opus-5-5";
   const run = async (declaredFeatures: { readonly concurrency?: { readonly summarize: number } }): Promise<number> => {
     let inFlight = 0;
     let peak = 0;
@@ -707,7 +707,7 @@ test("(10) items sharing a static system prompt on an OpenRouter Claude route ea
   const shared = "You are a careful summarizer. ".repeat(40);
   await executor.summarize({
     signal: new AbortController().signal,
-    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5"),
+    connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5.5"),
     inputs: [
       { systemPrompt: shared, userPrompt: "One." },
       { systemPrompt: shared, userPrompt: "Two." },
@@ -748,7 +748,7 @@ function ollamaServer(recorded: RecordedRequest[], turns: readonly OllamaTurn[],
       {
         parameters: "",
         capabilities: ["completion"],
-        ["model_info"]: { "general.architecture": "qwen2", ...(trained === null ? {} : { "qwen2.context_length": trained }) },
+        ["model_info"]: { "general.architecture": "qwen3", ...(trained === null ? {} : { "qwen3.context_length": trained }) },
       },
     ],
   ]);
@@ -767,7 +767,7 @@ function ollamaServer(recorded: RecordedRequest[], turns: readonly OllamaTurn[],
   const fixedAnswer = (path: string): Response | undefined => {
     if (path === "/v1/models") {
       lists += 1;
-      return Response.json({ data: [{ id: "qwen2.5:0.5b" }] });
+      return Response.json({ data: [{ id: "qwen3.8:27b" }] });
     }
     if (path === "/api/extra/version" || path === "/props") {
       return new Response("404 page not found", { status: 404 });
@@ -824,7 +824,7 @@ test("(11) a Utility preset's Max context 16384 on an unpinned Ollama native row
   const row = await root.services.connection.create({
     principal,
     providerId: "ollama",
-    model: "qwen2.5:0.5b",
+    model: "qwen3.8:27b",
     baseUrl: OLLAMA_URL,
     credentialId: null,
     allowBackground: true,
@@ -852,7 +852,7 @@ test("(12) a Utility preset's Max context of 100 on an Ollama native row with no
   const row = await root.services.connection.create({
     principal,
     providerId: "ollama",
-    model: "qwen2.5:0.5b",
+    model: "qwen3.8:27b",
     baseUrl: OLLAMA_URL,
     credentialId: null,
     allowBackground: true,
@@ -890,6 +890,7 @@ test("0525: an item refused as mandatory-reasoning replays alone; an item that a
   const executor = root.app.runtime.executor;
   const result = await executor.summarize({
     signal: new AbortController().signal,
+    // Sonnet 5 stays: the case is a model whose row does not state mandatory reasoning, so the router refuses the off.
     connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5"),
     inputs: [
       { systemPrompt: "Summarize.", userPrompt: "First item." },

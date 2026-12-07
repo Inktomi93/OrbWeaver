@@ -8,7 +8,7 @@ import { ProviderError } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const MODEL = "gemini-3-flash";
+const MODEL = "gemini-3.8-flash";
 const IMAGE_MODEL = "gemini-nano-banana-2.1";
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };

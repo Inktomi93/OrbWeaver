@@ -48,7 +48,7 @@ async function turnWith(root: ServerTestHarness, asked: Asked): Promise<Awaited<
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "google",
-    model: "gemini-3-flash",
+    model: "gemini-3.8-flash",
     capability: generationCapability(),
     extras: { cachedContent: asked.reference },
   });

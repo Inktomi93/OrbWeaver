@@ -36,7 +36,7 @@ test("an own server's chat route carries every sampler its model states, each at
 
 test("a hosted route whose protocol has no field for a sampler refuses it although the model states it", async () => {
   await using root = await createRuntimeRoot();
-  const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { sampling: SAMPLERS } });
+  const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { sampling: SAMPLERS } });
   const { controls } = carriageOf(claude);
   expect(controls.temperature.status).toBe("carried");
   expect(controls.topK.status).toBe("carried");

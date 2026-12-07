@@ -31,7 +31,7 @@ test("an OpenRouter side-generation on an adaptive model sends the chosen effort
   const capability = generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5", capability }),
+    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5", capability }),
     inputs: [ITEM],
     effort: "high",
     maxTokens: 128,
@@ -46,7 +46,7 @@ test("an OpenRouter adaptive row's max effort reaches the wire although the prov
   const capability = generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high", "max"] } });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5", capability }),
+    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5", capability }),
     inputs: [ITEM],
     effort: "max",
     maxTokens: 128,
@@ -83,7 +83,7 @@ test("a replayed assistant reasoning part carries its OpenRouter reasoning_detai
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: "openrouter",
-    model: "anthropic/claude-sonnet-5",
+    model: "anthropic/claude-sonnet-5.5",
     api: "chat-completions",
     capability: generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } }),
   });

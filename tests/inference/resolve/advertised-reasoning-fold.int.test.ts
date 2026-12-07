@@ -8,6 +8,7 @@ import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER = "openrouter";
+// claude-sonnet-4.5 stays: the case is a model whose curated mode is a token budget, which no current Claude row carries.
 const BUDGET_MODEL = "anthropic/claude-sonnet-4.5";
 const PLAIN_MODEL = "vendor/plain-reasoner";
 
