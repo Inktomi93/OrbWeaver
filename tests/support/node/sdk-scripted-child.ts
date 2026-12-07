@@ -443,6 +443,18 @@ function catalogReply(scenario: SdkFrames, requestId: string | undefined): unkno
 interface FrameStream {
   readonly uuid: string;
   index: number;
+  /** How many frames outside the named kinds have taken a neutral identity so far. */
+  neutral: number;
+}
+
+// The identity a frame takes from the parent: the init frame, an assistant or result frame and a user frame by their
+// kind, every other frame (a retry notice, a rate-limit event) the next neutral name.
+function slotOf(frame: { readonly type: string; readonly subtype?: unknown }, stream: FrameStream): string {
+  if ((frame.type === "system" && frame.subtype === "init") || frame.type === "assistant" || frame.type === "result" || frame.type === "user") {
+    return frame.type === "system" ? "init" : frame.type;
+  }
+  stream.neutral += 1;
+  return `frame-${stream.neutral}`;
 }
 
 const messageBodySchema = z.looseObject({});
@@ -464,10 +476,7 @@ async function answerWithFrames(scenario: SdkFrames, input: SdkScriptInput, stre
       ...(frame.type === "result" ? { ["duration_ms"]: 1, result: "controlled reply" } : {}),
       ...statedFrame(frame, report),
       ["session_id"]: input.sdkSessionId,
-      uuid:
-        frame.type === "stream_event"
-          ? `${stream.uuid.slice(0, -12)}${stream.index.toString(16).padStart(12, "0")}`
-          : input.frameId(frame.type === "system" ? "init" : frame.type),
+      uuid: frame.type === "stream_event" ? `${stream.uuid.slice(0, -12)}${stream.index.toString(16).padStart(12, "0")}` : input.frameId(slotOf(frame, stream)),
     });
     stream.index += 1;
   }
@@ -521,7 +530,7 @@ async function serveFrames(scenario: SdkFrames, input: SdkScriptInput): Promise<
   const session: FramesSession = {
     scenario,
     input,
-    stream: { uuid: input.frameId("stream"), index: 0 },
+    stream: { uuid: input.frameId("stream"), index: 0, neutral: 0 },
     servers: [],
     probe: null,
   };

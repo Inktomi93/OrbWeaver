@@ -15,6 +15,8 @@ export const MUTATION_REPORT_JSON = "reports/mutation/mutation.json";
 export const MUTATION_REPORT_HTML = "reports/mutation/mutation.html";
 /** Stryker's CLI has no tsconfig flag, so `pnpm test:mutation` hands the checker its world through this variable. */
 export const MUTATION_WORLD_ENV = "ORB_MUTATION_WORLD";
+/** Set for a run that names a worker-thread file; the Vitest setup `stryker-worker-mutant.ts` acts only when it is present. */
+export const MUTATION_WORKER_RUN_ENV = "ORB_MUTATION_WORKER_RUN";
 
 const IGNORE_PATTERNS = [
   `${STRYKER_TEMP_DIR}/**`,

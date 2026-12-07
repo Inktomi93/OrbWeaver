@@ -56,7 +56,7 @@ import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
-import { availableClaudeExecutable, claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
+import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -743,9 +743,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     addSpanEvent,
     securityEvent: (kind, fields) => securityEvent(kind, { ...fields }, undefined, deps.logger),
     env: {
-      get claudeExecutable(): string | undefined {
-        return availableClaudeExecutable();
-      },
+      // The runtime port reads an absent executable as `undefined`; the record states it as `null`.
+      claudeExecutable: deps.env.CLAUDE_EXECUTABLE ?? undefined,
       hostEnvAllowlist: deps.hostEnvAllowlist,
       childProcessEnv: deps.childProcessEnv,
     },

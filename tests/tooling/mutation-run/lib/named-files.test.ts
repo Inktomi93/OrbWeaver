@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { planMutationRun } from "@orb/tooling/mutation-run";
@@ -20,7 +20,7 @@ const DICE_TESTS = "tests/kit/dice/**/*.test.ts";
 
 test("an exact source file runs against its mirror directory", ({ scratch }) => {
   plantSource(scratch);
-  expect(planMutationRun([DICE, join(scratch, DICE)], scratch)).toEqual({ files: [DICE, DICE], tests: [DICE_TESTS] });
+  expect(planMutationRun([DICE, join(scratch, DICE)], scratch)).toEqual({ files: [DICE, DICE], tests: [DICE_TESTS], workerThread: false });
 });
 
 test("--tests replaces the mirror, which a file with no mirror needs", ({ scratch }) => {
@@ -69,6 +69,7 @@ test("a line range limits the mutants to those lines, and one number is one line
   expect(planMutationRun([`${DICE}:12-20`, `${DICE}:30`], scratch)).toEqual({
     files: [DICE, DICE],
     tests: [DICE_TESTS],
+    workerThread: false,
     mutate: [`${DICE}:12-20`, `${DICE}:30-30`],
   });
   // The control: the same file with no range carries no `mutate`, so Stryker mutates the whole file.
@@ -88,4 +89,48 @@ test("both test flags at once, or a bare --with, is misuse", ({ scratch }) => {
   plantSource(scratch);
   expect(() => planMutationRun([DICE, "--with", "a.test.ts", "--tests", "b.test.ts"], scratch)).toThrow(UsageError);
   expect(() => planMutationRun([DICE, "--with"], scratch)).toThrow(UsageError);
+});
+
+const MODEL_CACHE = "packages/inference/src/backends/local-light/model-cache.ts";
+const COMPILE_WORKER = "packages/server/src/primitives/regex/compile-worker.ts";
+const KERNEL_TEST = "tests/inference/backends/local-light/model-cache-kernel.int.test.ts";
+
+function plantWorkers(root: string): void {
+  for (const file of [MODEL_CACHE, COMPILE_WORKER]) {
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    writeFileSync(join(root, file), "");
+  }
+}
+
+test("a file that runs in a worker thread asks for a run without per-test coverage, and one the worker never sees a mutant in is refused by name", ({
+  scratch,
+}) => {
+  plantSource(scratch);
+  plantWorkers(scratch);
+  expect(planMutationRun([MODEL_CACHE, "--tests", KERNEL_TEST], scratch)).toEqual({ files: [MODEL_CACHE], tests: [KERNEL_TEST], workerThread: true });
+  // One worker file among others asks for it too, and a run of main-thread files alone does not.
+  expect(planMutationRun([DICE, MODEL_CACHE, "--tests", KERNEL_TEST], scratch).workerThread).toBe(true);
+  expect(planMutationRun([DICE], scratch).workerThread).toBe(false);
+  expect(() => planMutationRun([COMPILE_WORKER, "--tests", KERNEL_TEST], scratch)).toThrow(
+    /compile-worker\.ts runs only in a worker thread the run cannot reach: the regex compile probe starts its worker with an empty environment/u,
+  );
+});
+
+// A worker a package adds later would read as uncovered until it is named: the guard walks every worker the packages start.
+test("every worker thread a server or inference module starts is either measured or refused by name", ({ repoRoot }) => {
+  const entries = globSync("packages/{server,inference}/src/**/*.ts", { cwd: repoRoot }).flatMap((file) =>
+    [...readFileSync(join(repoRoot, file), "utf8").matchAll(/new Worker\(\s*new URL\("([^"]+)", import\.meta\.url\)/gu)].map((match) =>
+      join(dirname(file), match[1] ?? ""),
+    ),
+  );
+  // The control: the walk finds the worker entries the tables name, so an empty answer is a broken walk.
+  expect(entries).toContain(join(dirname(MODEL_CACHE), "model-worker.ts"));
+  const unnamed = entries.filter((entry) => {
+    try {
+      return !planMutationRun([entry, "--tests", KERNEL_TEST], repoRoot).workerThread;
+    } catch (error) {
+      return !(error instanceof UsageError && error.message.includes("runs only in a worker thread"));
+    }
+  });
+  expect(unnamed).toEqual([]);
 });

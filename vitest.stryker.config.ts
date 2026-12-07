@@ -1,6 +1,8 @@
 import { SEMANTIC_CORPUS_RESOURCE, TEST_RESOURCE_NAMES, VITEST_RUNTIME_FAMILY_GROUPS } from "@orb/tooling/floor/testing/test-kinds";
 import base from "./vitest.config.ts";
 
+const WORKER_MUTANT_SETUP = "tooling/src/floor/testing/stryker-worker-mutant.ts";
+
 // Derive mutation execution from the normal config while preserving its rigor defaults. Every project is
 // classified here, so a project added to vitest.config.ts throws at config load until someone decides.
 // The repository resource stays: it holds real behavior tests, and dropping a project that imports the named
@@ -40,6 +42,7 @@ export default {
   test: {
     ...base.test,
     ...MEASURED_RUN,
+    setupFiles: [base.test?.setupFiles ?? [], WORKER_MUTANT_SETUP].flat(),
     // source-freshness compares committed bytes the sandbox has rewritten; the rest need history or a live model.
     tagsFilter: ["!source-freshness && !requires-git-history && !live && !local-model-cache"],
     projects: source.test.projects

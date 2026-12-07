@@ -545,14 +545,18 @@ interface ResolvedFields {
   readonly INSTALL_KIND: InstallKind;
   /** The machine's own name, as the process reader saw it. */
   readonly MACHINE_HOSTNAME: string;
+  /** The bundled `claude` runtime the agent-sdk wire launches, or `null` on a host without it. */
+  readonly CLAUDE_EXECUTABLE: string | null;
 }
 type ResolvedEnv = Omit<EnvObject, keyof ResolvedFields> & ResolvedFields;
 
-/** What only the machine knows. The process reader (`../index.ts`) reads both; a test root states them. */
+/** What only the machine knows. The process reader (`../index.ts`) reads each; a test root states them. */
 export interface HostFacts {
   /** A container runtime's marker file exists (`CONTAINER_MARKER_FILES`). */
   readonly containerMarker: boolean;
   readonly hostname: string;
+  /** The path of the bundled `claude` runtime, `null` on a host without it: every agent-sdk row then reads `runtime-missing`. */
+  readonly claudeExecutable: string | null;
 }
 
 /** Everything one parse reads: the raw environment, the keys a loaded `.env` FILE declared (an input with no file
@@ -763,14 +767,15 @@ function resolveEnv(val: EnvObject, host: HostFacts): ResolvedEnv {
     DATA_LAYOUT: layout,
     INSTALL_KIND: installKindOf(val, host),
     MACHINE_HOSTNAME: host.hostname,
+    CLAUDE_EXECUTABLE: host.claudeExecutable,
   };
 }
 
 /** The parsed env record: every key at its effective value, plus the resolved `DATA_LAYOUT`. */
 export type Env = Readonly<ResolvedEnv>;
 
-/** A key the env schema reads. `DATA_LAYOUT`, `INSTALL_KIND` and `MACHINE_HOSTNAME` are derived by the parse, so
- *  they are no keys. */
+/** A key the env schema reads. `DATA_LAYOUT`, `INSTALL_KIND`, `MACHINE_HOSTNAME` and `CLAUDE_EXECUTABLE` are derived by
+ *  the parse, so they are no keys. */
 export type EnvKey = keyof z.input<typeof envObjectSchema>;
 
 /** Every key the env schema reads, derived from the schema so a new key joins it. */

@@ -52,7 +52,7 @@ test("a production parse reads nothing from the walk's launcher environment", ()
     parseEnv({
       source: { ["NODE_ENV"]: "production", ...launcher },
       envFileKeys: new Set(),
-      host: { containerMarker: false, hostname: "orb-production-machine" },
+      host: { containerMarker: false, hostname: "orb-production-machine", claudeExecutable: null },
       readFile: () => "",
     });
   const launched = parseProduction({ [SURFACE_RUN_CONFIG_ENV]: "/run/native-config.json", [SURFACE_OUTPUT_ROOT_ENV]: "/run" });

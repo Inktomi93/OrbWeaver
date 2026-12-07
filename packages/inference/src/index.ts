@@ -31,7 +31,6 @@ import {
 export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
 export type { SummarizeResult } from "@orb/contracts/providers";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
-export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
