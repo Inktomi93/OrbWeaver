@@ -44,7 +44,7 @@ import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
-import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
+import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
@@ -65,8 +65,6 @@ const VIDEO_URL_TYPE = "video_url";
 const INPUT_AUDIO_TYPE = "input_audio";
 const FILE_TYPE = "file";
 const PDF_FILENAME = "document.pdf";
-/** The recordings the compatible converter spells as `input_audio`, by media type. */
-const AUDIO_FORMATS: Readonly<Record<string, string>> = { "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3" };
 const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
@@ -113,11 +111,7 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
       return { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
     case "audio": {
       const { mime, data } = dataOf(media);
-      const format = AUDIO_FORMATS[mime];
-      if (format === undefined) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `A prior reply's ${mime} recording has no spelling on this wire` });
-      }
-      return { type: INPUT_AUDIO_TYPE, input_audio: { data, format } };
+      return { type: INPUT_AUDIO_TYPE, input_audio: { data, format: AUDIO_FORMATS[mime] } };
     }
     case "file": {
       const { mime, data } = dataOf(media);

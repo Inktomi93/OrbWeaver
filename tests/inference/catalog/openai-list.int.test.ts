@@ -2,9 +2,11 @@
 // OpenAI's model list names realtime, live, transcription, speech and moderation ids beside its chat models. None serves
 // a turn this app sends on a chat route, so the list leaves each off and names why on the warn line, and a chat model
 // and an audio chat model stay. A `-pro` id lists, and resolves to the row's Responses route, the one it answers on.
-import type { CatalogUnlisted } from "@orb/contracts/inference";
+import type { CatalogUnlisted, RouteKey } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { curatedUnlisted } from "#inference/capability/sources/curated/loader.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
 
@@ -56,9 +58,17 @@ test("an OpenAI family no chat route serves is left off the list and named, and 
   const entries = unlistedEntriesOf(loggedMessages(root), OPENAI_LIST_LABEL, PAGE.data.length, unlisted.length);
   expect(unlistedReasonsOf(entries)).toEqual({ reasons: unlisted, uncited: [] });
   // Each entry carries its curated row's own cite: the realtime row's, in the vendor's words.
-  expect(entries.find((entry) => entry.startsWith("gpt-realtime-2: "))).toContain(
-    "(https://developers.openai.com/api/docs/guides/realtime: realtime sessions are served over /realtime; ",
-  );
+  const route: RouteKey = {
+    provider: providerIdSchema.parse(OPENAI_PROVIDER),
+    wire: "openai-compat",
+    api: "chat-completions",
+    path: null,
+    nativeChat: null,
+    samplerEnvelope: null,
+  };
+  const realtimeCite = curatedUnlisted({ model: modelIdSchema.parse("gpt-realtime-2"), route })?.cite;
+  expect(realtimeCite).toContain("realtime sessions are served over /realtime");
+  expect(entries.find((entry) => entry.startsWith("gpt-realtime-2: "))).toBe(`gpt-realtime-2: api-not-on-wire (${realtimeCite})`);
 });
 
 const OFFLINE = { providerFetch: (): Promise<Response> => Promise.reject(new Error("a resolve must not reach the network")) };

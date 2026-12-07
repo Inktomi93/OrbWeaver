@@ -71,8 +71,8 @@ export interface SeedLocalLightBootDeps extends SeedLocalLightDeps {
   readonly db: BootDatabaseHandle;
 }
 
-async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promise<number> {
-  return await seedLocalLightAccounts({
+async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promise<void> {
+  await seedLocalLightAccounts({
     logger: deps.logger,
     seedConnections: (userId) => seedLocalLightConnections(seedDepsFrom(deps), userId),
     onEmbedSpaceBound: (userId) => deps.onEmbedSpaceBound(userId),
@@ -91,9 +91,9 @@ export interface ComposedBootRoot {
  *  compose gets, because the seed asks the runtime which tasks a row serves. */
 export async function seedBootAccounts(
   input: Omit<SeedLocalLightBootDeps, "onEmbedSpaceBound" | "modelTasks"> & { readonly composed: ComposedBootRoot },
-): Promise<number> {
+): Promise<void> {
   const { composed, ...deps } = input;
-  return await seedLocalLightOnBoot({
+  await seedLocalLightOnBoot({
     ...deps,
     onEmbedSpaceBound: composed.detachEmbedReindex,
     modelTasks: (connection, read) => composed.runtime.modelTasks(connection, read),

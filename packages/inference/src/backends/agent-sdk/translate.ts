@@ -69,9 +69,12 @@ export function tailSystemOptions(context: string): Pick<Options, "hooks"> {
   };
 }
 
+/** The SDK's own dynamic-boundary sentinel, which a system prompt half must never carry; a suite plants it from here, not from a copy. */
+export const PROMPT_BOUNDARY_SENTINEL: string = SYSTEM_PROMPT_DYNAMIC_BOUNDARY;
+
 // Leak-proofing: user content could contain the boundary sentinel, which would ride through as prompt text.
 function stripBoundaryMarker(text: string): string {
-  return text.split(SYSTEM_PROMPT_DYNAMIC_BOUNDARY).join("");
+  return text.split(PROMPT_BOUNDARY_SENTINEL).join("");
 }
 
 /** Joins static+dynamic into ONE leak-free string (the SDK's array form is flag-gated OFF in the bundled CLI). */

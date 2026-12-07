@@ -169,7 +169,8 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
     requestedDepth: req.cacheBreakpointDepth,
     requestedRoleHandling: req.params.advanced?.roleHandling,
   });
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
+  // A marker plan splits the system prompt, as chat does, so the static half stays a row of its own for the marker.
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, splitSystem: policy.plan.prefix.action === "markers" });
   const composed = composeTurn("responses", connection, generation, {
     routeOffer: req.routeOffer,
     params: req.params,

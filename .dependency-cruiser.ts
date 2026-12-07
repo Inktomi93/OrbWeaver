@@ -454,7 +454,9 @@ const TEST_CONSTANT_HOMES = {
     "CARD_FRAME_CEILINGS and FRAME_HANDLE_TTL_MS: the card store's ceilings and lifetime, which the ceiling suite sizes its fills and expiries by",
   "packages/server/src/domain/character/contract/errors.ts": "CharacterNotFoundError: the refusal class greeting suites assert",
   "packages/inference/src/backends/agent-sdk/translate.ts":
-    "MCP_NAMESPACE, MCP_SERVER_VERSION and TERMINAL_MCP_NAMESPACE: the in-process tool servers' names and version the SDK handshake and turn suites assert, and the prefix a mounted tool's name carries",
+    "MCP_NAMESPACE, MCP_SERVER_VERSION, TERMINAL_MCP_NAMESPACE and PROMPT_BOUNDARY_SENTINEL: the in-process tool servers' names and version the SDK handshake and turn suites assert, the prefix a mounted tool's name carries, and the sentinel a system prompt half is stripped of",
+  "packages/inference/src/backends/agent-sdk/session/store.ts":
+    "MAX_SEED_SALT: the salted ids a seed walks before its turn runs fresh, which the salt ceiling suite sizes its returns to the seed by",
   "packages/inference/src/backends/agent-sdk/wire-read-copy.ts":
     "MALFORMED_EXTERNAL_MESSAGE and initFrameMissingMessage: the words the agent-sdk wire reader refuses a malformed external message and a shapeless init frame with",
   "packages/inference/src/backends/agent-sdk/seed-copy.ts":

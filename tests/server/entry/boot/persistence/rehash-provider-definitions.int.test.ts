@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/connection/persistence/provider-rows.ts
 
 import { spawn } from "node:child_process";
-import type { ProviderDefInput, Task } from "@orb/contracts/inference";
+import type { Task } from "@orb/contracts/inference";
 import { PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, RETIRED_TASKS } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -14,6 +14,7 @@ import type { Db } from "@orb/db";
 import { createDb, pluginProviderClaims, providerRows, runMigrations } from "@orb/db";
 import { createIdSource } from "@orb/kit/ids";
 import { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
+import type { ProviderDefFlatInput } from "@orb/testkit/iso";
 import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -21,9 +22,6 @@ import { createServerHarness, makePluginBundle, migrationsBefore, ownDb, SHIPPED
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { seedPriorUser } from "@orb/testkit/node/rows";
 import { eq, sql } from "drizzle-orm";
-
-/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
-type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 // Each enable starts the real sandbox child process, which outlasts the default test budget.
 const PLUGIN_LIFECYCLE_TIMEOUT_MS = 30_000;

@@ -1,11 +1,9 @@
 // An authored provider row cannot name a retired task; only the stored read-back parse admits one, to drop it.
 // @subject packages/contracts/src/inference/provider-schema.ts
-import type { ProviderDef, ProviderDefInput, ProviderRoute, RETIRED_TASKS, storedProviderDefSchema } from "@orb/contracts/inference";
+import type { ProviderDef, ProviderRoute, RETIRED_TASKS, storedProviderDefSchema } from "@orb/contracts/inference";
+import type { ProviderDefFlatInput } from "@orb/testkit/iso";
 import { expectTypeOf, test } from "vitest";
 import type { z } from "zod";
-
-/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
-type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 type RetiredTask = (typeof RETIRED_TASKS)[number];
 

@@ -584,6 +584,11 @@ function probeOf(session: FramesSession): ControlProbe | null {
   return scenario.probeMcp === true ? mcpProbe(session.servers, scenario.mcpCalls ?? []) : null;
 }
 
+// An interrupt the scenario leaves unanswered, so the teardown that sent it stays in flight.
+function holdsInterrupt(scenario: SdkFrames, message: z.infer<typeof framesInputSchema>): boolean {
+  return scenario.interruptHold === true && message.type === "control_request" && message.request?.subtype === "interrupt";
+}
+
 // One stdin line of a frames scenario. True once the scenario has answered for good.
 async function framesLine(session: FramesSession, line: string): Promise<boolean> {
   const { scenario, input, stream } = session;
@@ -595,6 +600,9 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
       return false;
     }
     writeLine({ type: "control_response", response: catalogReply(scenario, message["request_id"]) });
+    return false;
+  }
+  if (holdsInterrupt(scenario, message)) {
     return false;
   }
   if (writeSdkControlReply(parseSdkStdinMessage(line))) {

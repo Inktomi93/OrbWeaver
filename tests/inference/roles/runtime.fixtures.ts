@@ -6,7 +6,6 @@ import type {
   DeclaredRoute,
   GenerationCapability,
   ProviderDef,
-  ProviderDefInput,
   RouteBodyTransport,
   Task,
 } from "@orb/contracts/inference";
@@ -24,14 +23,11 @@ import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { ScheduleOp } from "@orb/kit/time";
-import type { ControlledTimers } from "@orb/testkit/iso";
+import type { ControlledTimers, ProviderDefFlatInput } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
-
-/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
-type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
 
@@ -118,9 +114,10 @@ async function composeRebuiltRoot(options: ServerHarnessOptions = {}): Promise<S
   });
 }
 
-/** Keep root interval/unref scheduling intact while controlling the task's injected idle window. */
-function runtimeTimers(schedule: ScheduleOp): ControlledTimers {
-  return { ...createControlledTimers(createFrozenClock()), timeout: schedule };
+/** Keep root interval/unref scheduling intact while controlling the task's injected idle window; `unref` also hands the
+ *  schedule the deadlines the runtime arms through its unref seam, such as the agent-sdk catalog's. */
+function runtimeTimers(schedule: ScheduleOp, unref: boolean): ControlledTimers {
+  return { ...createControlledTimers(createFrozenClock()), timeout: schedule, ...(unref ? { timeoutUnref: schedule } : {}) };
 }
 
 export interface RequestedWindow {
@@ -130,7 +127,7 @@ export interface RequestedWindow {
 }
 
 /** Observe the root's real scheduling asks; the test, never a global clock, chooses when each fires. */
-export function observeRuntimeTimers(): {
+export function observeRuntimeTimers(options: { readonly unref?: boolean } = {}): {
   readonly timers: ControlledTimers;
   readonly next: (select: (window: RequestedWindow) => boolean, signal: AbortSignal) => Promise<RequestedWindow>;
 } {
@@ -154,7 +151,7 @@ export function observeRuntimeTimers(): {
     };
   };
   return {
-    timers: runtimeTimers(schedule),
+    timers: runtimeTimers(schedule, options.unref === true),
     next: async (select, signal): Promise<RequestedWindow> => {
       for (;;) {
         signal.throwIfAborted();

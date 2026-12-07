@@ -107,6 +107,10 @@ export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 
 // The document types a `file` part carries: a PDF, or text of any subtype.
 export const PDF_MEDIA_TYPE = "application/pdf";
+
+/** The recordings the OpenAI-shaped converters spell as `input_audio`, by media type. The attachment fit withholds every
+ *  other recording before a body is built, so a body sees only these. */
+export const AUDIO_FORMATS: Readonly<Record<string, string>> = { "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3" };
 const TEXT_TOP_LEVEL = "text";
 
 /** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind, with the media type its

@@ -151,7 +151,7 @@ function outermost(node: Node): Node {
 }
 
 // Whether the value of an expression is thrown away: a statement of its own, a for loop's update, a `void` operand.
-function discarded(expression: Node): boolean {
+export function discarded(expression: Node): boolean {
   const at = outermost(expression);
   const { parent } = at;
   return (

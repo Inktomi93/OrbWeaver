@@ -26,6 +26,7 @@ import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from 
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
+import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -503,6 +504,44 @@ test("a prior reply's recording, PDF and text file each ride the wire as their o
     { type: "file", file: { filename: "document.pdf", ["file_data"]: "data:application/pdf;base64,JVBE" } },
     { type: "text", text: "hello there" },
   ]);
+});
+
+// A document a URL names has no spelling on this wire, so a prior reply that carries one refuses the turn by name before
+// any request leaves. The control is the case above: the same kind as inline data rides. A recording of a format the wire
+// has no name for never reaches the body: the route's attachment fit withholds it first, so no `input_audio` part is sent.
+test("a prior reply's document a URL names refuses the turn before it is sent, and a recording of an unnamed format is withheld", async () => {
+  const withReply = (media: ReturnType<typeof mediaPart>): ChatHistoryMessage[] => [
+    { role: "user", content: [{ type: "text", text: "Play it." }] },
+    { role: "assistant", content: [{ type: "text", text: "Played." }, media] },
+    { role: "user", content: [{ type: "text", text: "Again." }] },
+  ];
+  const capability = generationCapability({ input: ["text", "audio", "file"] });
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("a refused turn must not reach the endpoint")) });
+  const connection = await wireConnection(root, {
+    api: "chat-completions",
+    capability,
+    task: "chat",
+    providerId: providerIdSchema.parse("custom-openai"),
+    model: "shaping-model",
+  });
+  const linked = await settledProviderError(() =>
+    root.app.runtime.executor.runChatTurn({
+      signal: new AbortController().signal,
+      api: "chat-completions",
+      connection,
+      params: {},
+      systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+      history: withReply(mediaPart({ kind: "file", url: "https://files.example/report.pdf", mediaType: "application/pdf" })),
+    }),
+  );
+  expect(linked.error).toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: "A prior reply's file part rides this wire only as inline data, not a URL",
+  });
+  const ogg = await send({ capability }, { history: withReply(mediaPart({ kind: "audio", url: "data:audio/ogg;base64,QUJD", mediaType: "audio/ogg" })) });
+  const [, , reply] = wireRows(ogg.body);
+  expect(reply?.["content"]).toEqual("Played.");
 });
 
 // The placement floor sits below the fixture's tiny rows, so a requested depth places its breakpoint.
