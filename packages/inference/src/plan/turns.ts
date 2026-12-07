@@ -157,7 +157,7 @@ function stampedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
 
 // A model that takes no prefill refuses a trailing assistant row with a 400 (`claude-opus-5`: "This model does not
 // support assistant message prefill"), so a route that continues the row natively refuses the turn for it.
-const NATIVE_PREFILL_REFUSED = "the delivered history ends on an assistant row, and this model does not accept assistant message prefill";
+export const NATIVE_PREFILL_REFUSED = "the delivered history ends on an assistant row, and this model does not accept assistant message prefill";
 
 /** A route whose protocol continues a trailing assistant row itself, or refuses the turn where the model takes no
  *  prefill. Its prefill has no thinking channel, so a stated seed is dropped. */

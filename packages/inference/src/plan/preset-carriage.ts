@@ -6,18 +6,18 @@
 // first route in row order that carries all it states (`carriesWhole`); its offer is that route's. A control no route carries
 // is refused with the addressed route's cause, and the screen omits it (D68).
 
-import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, SamplerKnob } from "@orb/contracts/inference";
+import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlCarriage, PresetCarriage, UserIntent } from "@orb/contracts/preset";
 import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
 import type { AxisReport, PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { routesOf, statedOnConnection } from "../contract/resolved.ts";
+import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
 import { knobCarriageOf } from "./sampling.ts";
 
 /** One route and the axes a preset composes to on it. */
 interface RouteAxes {
-  readonly route: Resolved;
+  readonly generation: GenerationCapability;
   readonly report: PresetAxesReport;
 }
 
@@ -43,11 +43,7 @@ function samplerRides({ samplingPlan }: PresetAxesReport, knob: SamplerKnob): bo
 }
 
 /** One control on one route. */
-function controlOnRoute(knob: CapabilityKnob, { route, report }: RouteAxes): ControlCarriage {
-  if (route.capability.kind !== "generation") {
-    return { status: "refused", code: "model-unstated" };
-  }
-  const generation = route.capability.generation;
+function controlOnRoute(knob: CapabilityKnob, { generation, report }: RouteAxes): ControlCarriage {
   const offer = statesKnob(generation, knob) ? controlOfferOf(generation, knob) : undefined;
   if (offer === undefined) {
     return { status: "refused", code: "model-unstated" };
@@ -77,7 +73,8 @@ function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, 
 
 /** The axes a preset composes to on one route, from the params a turn on the connection carries there. */
 function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
-  return { route, report: presetAxesOf(route, intent, cacheContext) };
+  // `statedOnConnection` read every route's generation capability already, so this read never refuses.
+  return { generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };
 }
 
 /** The preset screen's read of a connection: each axis on the addressed route, and every model control carried or

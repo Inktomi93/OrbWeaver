@@ -1,10 +1,15 @@
 // A strict tool under a reshaping grammar sends each optional argument as required-nullable, so a model that leaves
 // one out answers null there. The turn's calls come back with exactly those nulls dropped, the same normalization a
-// structured payload gets; a null the tool's own schema allows stays.
+// structured payload gets; a null the tool's own schema allows stays. A structured payload is normalized at every
+// reshaped path, wherever the path runs (array items, map values, a quoted name), and an enum member the model wrote in
+// another case is restored.
 // @subject packages/inference/src/plan/reply.ts
+import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "@orb/inference";
+import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { z } from "zod";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -89,4 +94,56 @@ test("a strict tool's reshaped optional comes back absent when the model answers
   ]);
   const args: unknown = JSON.parse(turn.toolCalls?.[0]?.arguments ?? "null");
   expect(args).toStrictEqual({ city: "Paris", clear: null });
+});
+
+/** One structured reply, `content` as the model wrote it, through a strict-compatible route; the reply the turn folds to. */
+async function structuredReply(schema: z.ZodType, content: string): Promise<string> {
+  const format: ResponseFormat = { name: "payload", schema: projectJsonSchema(schema) };
+  using server = scriptedResponses([(): Response => eventResponse([chunk({ role: "assistant", content }, null), chunk({}, "stop")])], []);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "custom-openai",
+    model: "reshape-model",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    api: "chat-completions",
+    connection,
+    signal: new AbortController().signal,
+    params: {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+    responseFormat: format,
+  });
+  return turn.reply;
+}
+
+test("a structured payload loses the reshaped null inside every array item, map value and quoted name, and keeps every other value", async () => {
+  const schema = z.strictObject({
+    rows: z.array(z.strictObject({ id: z.string(), ["odd key"]: z.string().optional() })),
+    byName: z.record(z.string(), z.strictObject({ note: z.string().optional() })),
+  });
+  const reply = await structuredReply(
+    schema,
+    JSON.stringify({
+      rows: [
+        { id: "a", ["odd key"]: null },
+        { id: "b", ["odd key"]: "kept" },
+      ],
+      byName: { x: { note: null }, y: { note: "kept" } },
+    }),
+  );
+  expect(JSON.parse(reply)).toStrictEqual({ rows: [{ id: "a" }, { id: "b", ["odd key"]: "kept" }], byName: { x: {}, y: { note: "kept" } } });
+});
+
+test("an enum member the model wrote in another case is restored, through a schema reference, and an unmatched or ambiguous value stays as written", async () => {
+  const Mood = z.enum(["Happy", "Sad"]).meta({ id: "Mood" });
+  const Pair = z.enum(["Ab", "AB"]).meta({ id: "Pair" });
+  const schema = z.strictObject({ mood: Mood, other: Mood, pair: Pair, free: z.union([Mood, z.string()]), maybe: Mood.nullable() });
+  const reply = await structuredReply(schema, JSON.stringify({ mood: "happy", other: "elated", pair: "ab", free: "sad", maybe: "sad" }));
+  // `happy` is `Happy`; `elated` matches nothing; `ab` matches two members ignoring case; the free-string arm accepts `sad` as
+  // written, and the nullable arm that is not a string does not.
+  expect(JSON.parse(reply)).toStrictEqual({ mood: "Happy", other: "elated", pair: "ab", free: "sad", maybe: "Sad" });
 });

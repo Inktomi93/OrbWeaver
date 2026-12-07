@@ -930,7 +930,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/sse.ts":
     "encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE and sseFrameTransform: the SSE framing its unit suite drives over hand-cut byte chunks, whose buffer bound and malformed-frame refusals no inference door forwards",
   "packages/inference/src/backends/http/retry.ts":
-    "runWithPreCommitRetry: the pre-commit retry loop its unit suite drives over scripted attempts, whose attempt count and backoff no inference door forwards",
+    "runWithPreCommitRetry and DEFAULT_MAX_ATTEMPTS: the pre-commit retry loop its unit suite drives over scripted attempts, and the retry budget of the HTTP wires which the hosted-row suite spends turn by turn to prove a rate limit ends after it, neither of which an inference door forwards",
   "packages/inference/src/backends/http/rate-limit-headers.ts":
     "rateLimitCanaryEvent, rateLimitFromHeaders and retryAfterResetsAt: the vendor rate-limit header reader its unit suite drives over recorded header sets, which no inference door forwards",
   "packages/inference/src/catalog/joined-warm.ts":
@@ -967,6 +967,16 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
   "packages/inference/src/capability/sources/advertised/openrouter.ts":
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
+  "packages/inference/src/roles/catalog-warms.ts":
+    "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring",
+  "packages/inference/src/resolve/coherence.ts":
+    "selectRoute: the route a resolve describes for a row and a model kind, which the route-selection suite drives over stated provider rows because the incoherent pins it refuses are ones the connection write seam never stores, so no inference door reaches them",
+  "packages/inference/src/resolve/embed.ts":
+    "EMBED_INSTRUCTION_IGNORED: the warning an embed instruction earns on a model that is not instruction-aware, which the role client's log suite reads back",
+  "packages/inference/src/roles/role-clients.ts":
+    "EMBED_KNOB_DROPPED_LOG: the log message a dropped embed knob is written under, which the role client's log suite filters the ring by",
+  "packages/inference/src/backends/openai-compat/server-refusals.ts":
+    "CHAT_TEMPLATE_ROLES_FIX: the fix a chat template's role refusal is re-voiced as, which the side-generation suite reads on a summarize turn",
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
@@ -996,25 +1006,27 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/identity.ts":
     "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
-    "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
+    "endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey, endpointTokensKey, endpointTokensPrefix and agentSdkCatalogKey: the store keys a row's model list, a detecting row's server answer, a token lookup and a daemon catalog sit under, which the detect, cancellation and key-spelling suites read back",
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
-    "COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
+    "ANTHROPIC_EFFORTS, COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/route/select.ts":
     "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
+  "packages/inference/src/plan/cache.ts":
+    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING, APP_MARKERS_UNSUPPORTED_WARNING, DISABLE_IMPLICIT_UNSUPPORTED_WARNING, REPLAY_UNSUPPORTED_WARNING, CUSTOM_RETENTION_UNDOCUMENTED_WARNING, CUSTOM_RETENTION_OWNS_WARNING, RETENTION_UNDOCUMENTED_WARNING and fixedRetentionWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
   "packages/inference/src/plan/reasoning.ts":
-    "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
+    "planReasoning, MANDATORY_REPLAY_WARNING, channelRefusal and effortDroppedMessage: the reasoning planner whose suite pins each chat api's spelling, and the warning and refusal words it writes, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference/src/plan/tools.ts":
-    "planParallelControl, planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage and parallel switch, which no inference door forwards because only compose and the forced round plan tools",
+    "planParallelControl, planTools, noToolToForceReason and ToolsAsk: the tools planner whose suite pins each wire's tool carriage and parallel switch, and the refusal it writes for a forced choice with no tool, which no inference door forwards because only compose and the forced round plan tools",
   "packages/inference/src/plan/sampling.ts":
     "SamplingValues, SpelledSampling, planSampling, samplerBodyKeys and spellSampling: the sampling planner, its writer and their shapes, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference/src/plan/turns.ts":
-    "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
+    "planTurns, planItemReplay, userOwnedBodyKeys, userDecidesTemplateKwarg, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/resolve.ts":
     "ADAPTIVE_DEFAULT_EFFORT: the effort an adaptive model runs at when a turn states none, which the Claude matrix suite reads off the request a turn sends",
   "packages/inference/src/contract/runtime.ts":

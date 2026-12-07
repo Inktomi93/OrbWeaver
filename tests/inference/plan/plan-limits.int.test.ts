@@ -4,7 +4,7 @@
 // `structuredLimitsFrom`, and a connection's own `structuredLimits` merges over it field by field.
 
 import type { GenerationCapability, WireSchemaLimits, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, GENERATION_FLOOR, WIRE_SUBSETS } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, GENERATION_FLOOR, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -206,4 +206,67 @@ test("a vendor's ceilings bind where its server compiles the schema, and not whe
   const validated = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability });
   expect(validated.connection.features.structuredCarrier).toBe("validated");
   expect(planStructuredFor(validated.connection, pastLimit)).toMatchObject({ ok: true });
+});
+
+const STRICT_ASK: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look up a fact",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  strict: true,
+};
+
+test("a tool asking for strict input on a row that declares no strict JSON is sent without it and named, and rides strict where the row supports it", async () => {
+  await using root = await createRuntimeRoot();
+  const never = await wireConnection(root, {
+    task: "chat",
+    providerId: "custom-openai",
+    model: "no-strict",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "never" },
+  });
+  const refused = planStructuredFor(never, { tools: [STRICT_ASK] });
+  expect(refused).toMatchObject({
+    ok: true,
+    downgrades: [
+      {
+        code: WARNING_CODE.sdkUnsupportedTool,
+        message: 'tool "lookup" asked for strict input mode: this endpoint\'s row declares no strict JSON support, so the flag was not sent',
+      },
+    ],
+  });
+  // The flag was not sent at all: the tool carries no `strict` key, not an undefined one.
+  expect(JSON.stringify(refused)).not.toContain('"strict"');
+  const supported = await wireConnection(root, {
+    task: "chat",
+    providerId: "custom-openai",
+    model: "default-strict",
+    capability: generationCapability(),
+    declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
+  });
+  expect(planStructuredFor(supported, { tools: [STRICT_ASK] })).toMatchObject({ ok: true, tools: [{ name: "lookup", strict: true }], downgrades: [] });
+  // A tool that states nothing takes the row's default: strict where it is on by default.
+  const { strict: _stated, ...unstated } = STRICT_ASK;
+  expect(planStructuredFor(supported, { tools: [unstated] })).toMatchObject({ ok: true, tools: [{ name: "lookup", strict: true }], downgrades: [] });
+  expect(JSON.stringify(planStructuredFor(never, { tools: [unstated] }))).not.toContain('"strict"');
+});
+
+test("a strict tool whose schema the grammar cannot carry is sent non-strict and named, while the turn's other tools keep their strictness", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI.providerId, model: OPENAI.model, baseUrl: null });
+  // `not` is a keyword the strict grammar refuses, so this tool cannot ride strict.
+  const refusedKeyword: ChatTool = {
+    ...STRICT_ASK,
+    name: "negated",
+    inputSchema: { type: "object", properties: { x: { not: { type: "null" } } }, additionalProperties: false },
+  };
+  const plan = planStructuredFor(connection, { tools: [STRICT_ASK, refusedKeyword] });
+  expect(plan).toMatchObject({
+    ok: true,
+    tools: [
+      { name: "lookup", strict: true },
+      { name: "negated", strict: false },
+    ],
+    downgrades: [{ code: WARNING_CODE.sdkUnsupportedTool, message: expect.stringMatching(/^tool "negated" sent without strict input: /u) }],
+  });
 });

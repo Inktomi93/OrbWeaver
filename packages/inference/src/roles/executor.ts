@@ -61,9 +61,7 @@ async function accounted<T>(accounting: EmbeddingAccounting, run: () => Promise<
 
 function providerFailureOf(err: unknown): ProviderError | null {
   let cause: unknown = err;
-  const seen = new Set<unknown>();
-  while (cause instanceof Error && !(cause instanceof ProviderError) && cause.cause !== undefined && !seen.has(cause)) {
-    seen.add(cause);
+  while (cause instanceof Error && !(cause instanceof ProviderError) && cause.cause !== undefined) {
     cause = cause.cause;
   }
   return cause instanceof ProviderError ? cause : null;

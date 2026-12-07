@@ -21,7 +21,7 @@ import type {
 } from "@orb/contracts/inference";
 import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { QUALITY_LEVELS, QUALITY_SAMPLING } from "@orb/contracts/preset";
+import { QUALITY_SAMPLING } from "@orb/contracts/preset";
 import type { ResolveChatOptions } from "../contract/funnel.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
 import type { OutputSizing } from "./reasoning.ts";
@@ -117,19 +117,6 @@ function statedCeilingCap(capability: GenerationCapability, reasoning: ResolvedR
   return Math.max(capability.output.maxTokens.min, sizing.modelMax - added);
 }
 
-// A persisted preset can carry an unknown quality; total instead of a TypeError on the whole turn.
-function knownQuality(quality: UserIntent["quality"], warnings: ResolvedWarning[]): UserIntent["quality"] {
-  if (quality !== undefined && !QUALITY_LEVELS.includes(quality)) {
-    warnings.push({
-      code: "sampling_knob_dropped",
-      knob: "quality",
-      message: `quality "${quality}" ignored: not a known quality level (${QUALITY_LEVELS.join(", ")})`,
-    });
-    return;
-  }
-  return quality;
-}
-
 /** The count ceiling on a list knob ({@link GenerationCapability.maxStopSequences}): the first `ceiling` entries
  *  ride and the rest are named in ONE `sampling_knob_dropped` carrying `partial`. A vendor answers a 400 for the
  *  whole list past its maximum, so clipping here is the difference between a shortened request and a refusal that
@@ -189,7 +176,8 @@ function thinksThisTurn(capability: GenerationCapability, reasoning: ResolvedRea
 
 function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ResolvedWarning[]): ResolvedSampling {
   const s = capability.sampling;
-  const quality = knownQuality(params.quality, warnings);
+  // `userIntentSchema` parses `quality` as the closed level enum, so a stored preset with another level never reaches here.
+  const { quality } = params;
   const withheld = new Set(thinksThisTurn(capability, reasoning) ? (capability.reasoning.offOnlySamplers ?? []) : []);
   const flag = <T>(label: Exclude<SamplerKnob, SamplingRangeKnob>, value: T | undefined): T | undefined =>
     s[label] === true && withheld.has(label) ? dropWithheld(label, value, warnings) : resolveFlag(label, value, s[label], warnings);

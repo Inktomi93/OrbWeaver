@@ -23,6 +23,9 @@ function samplerFields(opts: SummarizeCallOptions): TaskSampling {
   return { ...rest, ...(maxOutputTokens !== undefined ? { maxTokens: maxOutputTokens } : {}) };
 }
 
+/** The log message an embed knob the model cannot honour is written under, one entry per dropped knob. */
+export const EMBED_KNOB_DROPPED_LOG = "inference: embed knob dropped";
+
 /** What the user is told per availability cause — a mapped Record, so a new `UNAVAILABLE_CAUSES` member fails
  *  `tsc` here. */
 const REFUSAL_TEXT: Record<UnavailableCause, (task: Task) => string> = {
@@ -83,7 +86,7 @@ export function createRoleClientsFor(args: {
         }
         const knobs = resolveEmbed({ inputType: opts.inputType, instruction: opts.instruction }, conn.capability.embedding);
         for (const warning of knobs.warnings) {
-          log.warn({ code: warning.code, message: warning.message }, "inference: embed knob dropped");
+          log.warn({ code: warning.code, message: warning.message }, EMBED_KNOB_DROPPED_LOG);
         }
         return executor.embed(embedRequestOf(conn, input, knobs, opts.signal));
       },

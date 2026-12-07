@@ -7,7 +7,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { composeTurn } from "#inference/plan/compose.ts";
 import type { TurnsAsk } from "#inference/plan/turns.ts";
-import { agentSdkTurn, planTurns } from "#inference/plan/turns.ts";
+import { agentSdkTurn, NATIVE_PREFILL_REFUSED, planTurns } from "#inference/plan/turns.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { askOf, PREFILL_TURNS, planRoute } from "./plan.fixtures.ts";
@@ -101,7 +101,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     const refusing = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
     expect(plan(refusing, TRAILING)).toEqual({
       ok: false,
-      reasons: ["the delivered history ends on an assistant row, and this model does not accept assistant message prefill"],
+      reasons: [NATIVE_PREFILL_REFUSED],
     });
     // Control: a closed turn on the same model plans.
     expect(plan(refusing, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({ ok: true, candidates: [{ trait: "closed" }] });

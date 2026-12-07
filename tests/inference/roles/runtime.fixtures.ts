@@ -90,8 +90,7 @@ export function anthropicOwnerDigest(ownerId: UserId): string {
   return createHash("sha256").update(`orbweaver:anthropic-metadata-user-id:v1:${ownerId}`).digest("hex");
 }
 
-/** Only the owned graph's external bytes and address resolution are scripted. */
-/** The package suites' root builder: the composed graph, ids and debug log, with this fixture's scripted DNS. */
+/** The package suites' root builder: the composed graph, ids and debug log, with this fixture's scripted DNS. Only external bytes and address resolution are scripted. */
 export function createRuntimeRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
   return composeRebuiltRoot(options);
 }

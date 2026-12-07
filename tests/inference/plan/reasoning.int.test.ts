@@ -3,13 +3,14 @@
 // each get their own spelling, and a channel the api's body has no field for refuses the turn by name. Each case pins
 // the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
-import type { ChatApi, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
+import type { ChatApi, EffortLevel, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ReasoningOption } from "#inference/contract/compose.ts";
-import { planReasoning } from "#inference/plan/reasoning.ts";
+import { ANTHROPIC_EFFORTS } from "#inference/contract/compose.ts";
+import { channelRefusal, demandedReasoningOf, effortDroppedMessage, MANDATORY_REPLAY_WARNING, planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.ts";
@@ -136,7 +137,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       channel: "openrouter-block",
       block: { effort: "none" },
       replay: {
-        warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: "reasoning is mandatory on this endpoint: the turn ran at the model's own effort" },
+        warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: MANDATORY_REPLAY_WARNING },
       },
     });
     expect(first("chat-completions", openRouter, { effort: "high" }).option.spelling).toEqual({
@@ -152,12 +153,13 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     // A level the model does not list is never sent, on either channel. The drop is warned where the knobs resolve; the
     // router block turns reasoning on at the upstream's own default, and the effort word is unsent.
-    const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: ["low", "medium"] };
+    const narrowLevels: readonly EffortLevel[] = ["low", "medium"];
+    const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: [...narrowLevels] };
     const narrowRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: narrow } });
     const narrowWord = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: narrow } });
     for (const route of [narrowRouter, narrowWord]) {
       const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
-      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
+      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
     }
     // The house default an adaptive model runs at when the preset states no effort is not the user's, so a model that
     // does not list it drops it unannounced; the same level stated is still told.
@@ -170,7 +172,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const unstated = resolveChat({}, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
     expect(unstated.warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.effortDropped }));
     const statedHigh = resolveChat({ effort: "high" }, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
-    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
+    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
     expect(first("chat-completions", narrowRouter, { effort: "high" }).option.spelling).toMatchObject({
       channel: "openrouter-block",
       block: { enabled: true },
@@ -184,9 +186,10 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       capability: { reasoning: EFFORT_REASONING },
       declaredFeatures: { reasoningChannel: "openrouter-block" },
     });
+    expect(misfit.connection.features.reasoningChannel).toBe("openrouter-block");
     expect(propose("responses", misfit, { effort: "high" })).toEqual({
       ok: false,
-      reasons: ["this route names the openrouter-block reasoning channel, which its request body has no field for"],
+      reasons: [channelRefusal(misfit.connection)],
     });
   },
   "anthropic-thinking": async (root) => {
@@ -324,6 +327,21 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
   expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
 });
 
+test("the Anthropic wire drops a stated effort it cannot spell by name, and spells every effort it can", async () => {
+  await using root = await createRuntimeRoot();
+  const levels: GenerationCapability["reasoning"] = { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] };
+  const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: levels } });
+  const [demanded] = plan("anthropic-messages", route, { effort: "minimal" });
+  expect(demanded?.option.spelling).toMatchObject({ channel: "anthropic-thinking", thinking: { type: "adaptive" }, effort: undefined });
+  expect(demanded?.warnings).toEqual([
+    { code: WARNING_CODE.effortDropped, message: 'turn effort "minimal" ignored: the anthropic wire spells low | medium | high | xhigh | max' },
+  ]);
+  // Control: each word the wire spells rides as stated and warns of nothing.
+  for (const effort of ANTHROPIC_EFFORTS) {
+    expect(first("anthropic-messages", route, { effort })).toMatchObject({ option: { spelling: { effort } }, warnings: [] });
+  }
+});
+
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {
   await using root = await createRuntimeRoot();
   const mandatory = await planRoute(root, { providerId: "vllm", capability: { reasoning: { ...EFFORT_REASONING, mandatory: true } } });
@@ -395,3 +413,70 @@ for (const { step, reasoning, params, rung, warning } of CARRY_STEPS) {
     expect(carryWarnings).toEqual(warning === null ? [] : [warning]);
   });
 }
+
+test("Ollama's think is the level the model names, true where it names none and the turn is told, and bare true for an on/off model switched on with no word", async () => {
+  await using root = await createRuntimeRoot();
+  const named = await planRoute(root, { providerId: "ollama", capability: { reasoning: EFFORT_REASONING } });
+  expect(named.connection.features.nativeChat).toBe("ollama");
+  const think = (route: PlanRoute, params: UserIntent): unknown => {
+    const { option } = first("chat-completions", route, params);
+    return option.spelling.channel === "effort-word" ? option.spelling.nativeThink : undefined;
+  };
+  expect(think(named, { effort: "medium" })).toMatchObject({ leveled: { value: "medium" } });
+  // A model whose row names no levels takes plain on, and the turn that asked for a level is told.
+  const levelless = await planRoute(root, { providerId: "ollama", capability: { reasoning: { mode: "effort", enabled: true } } });
+  expect(think(levelless, { effort: "high" })).toEqual({
+    bare: undefined,
+    leveled: {
+      value: true,
+      warning: { code: WARNING_CODE.effortDropped, message: 'effort "high" sent as on: Ollama states no thinking level for this model, so it runs its own' },
+    },
+  });
+  // A turn that states no effort stays silent: nothing was asked, so nothing was dropped.
+  expect(think(levelless, {})).toEqual({ bare: undefined, leveled: { value: true } });
+  // An on/off-only model (no levels) asked to think rides bare `true` beside the leveled one.
+  const onOff = await planRoute(root, { providerId: "ollama", capability: { reasoning: { mode: "effort", enabled: true, effortLevels: [] } } });
+  expect(think(onOff, { effort: "high" })).toMatchObject({ bare: true });
+  // Control: a route that is not Ollama's native chat carries no think plan at all.
+  const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
+  expect(think(vllm, { effort: "medium" })).toBeUndefined();
+});
+
+test("a budget on an effort-word route whose row names no budget field is dropped by name, and rides where it names one", async () => {
+  await using root = await createRuntimeRoot();
+  const unnamed = await planRoute(root, { providerId: "openai", capability: { reasoning: BUDGET_REASONING } });
+  expect(unnamed.connection.features.reasoningBudgetField).toBeUndefined();
+  const dropped = first("chat-completions", unnamed, { thinkingBudgetTokens: 2048 });
+  expect(dropped.option.spelling).toMatchObject({ channel: "effort-word", budgetBody: {} });
+  expect(dropped.warnings).toEqual([
+    {
+      code: WARNING_CODE.samplingKnobDropped,
+      knob: "thinkingBudgetTokens",
+      message: "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field",
+    },
+  ]);
+  const named = await planRoute(root, { providerId: "vllm", capability: { reasoning: BUDGET_REASONING } });
+  expect(first("chat-completions", named, { thinkingBudgetTokens: 2048 })).toMatchObject({
+    option: { spelling: { budgetBody: { ["thinking_token_budget"]: 2048 } } },
+    warnings: [],
+  });
+});
+
+test("a route whose channel its api cannot hold is refused by the demanded read with the planner's reasons", async () => {
+  await using root = await createRuntimeRoot();
+  const misfit = await planRoute(root, {
+    providerId: "openai",
+    capability: { reasoning: EFFORT_REASONING },
+    declaredFeatures: { reasoningChannel: "openrouter-block" },
+  });
+  const knobs = resolveChat({}, generationReadOf(misfit.connection), { posture: "chat", route: misfit.connection });
+  expect(() =>
+    demandedReasoningOf("anthropic-messages", misfit.connection, misfit.generation, { params: {}, posture: "chat", terminalToolsAttached: false, knobs }),
+  ).toThrow(
+    expect.objectContaining({
+      kind: "uncomposable",
+      retryable: false,
+      message: "this route names the openrouter-block reasoning channel, which its request body has no field for",
+    }),
+  );
+});

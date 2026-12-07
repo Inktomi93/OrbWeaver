@@ -8,11 +8,14 @@ import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/infere
 import type { EmbedOptions } from "../contract/funnel.ts";
 import type { ResolvedEmbedKnobs } from "../contract/resolve.ts";
 
+/** The warning for an instruction sent to a model that is not instruction-aware. */
+export const EMBED_INSTRUCTION_IGNORED = "embed instruction ignored: the model is not instruction-aware";
+
 export function resolveEmbed(opts: EmbedOptions, capability: EmbeddingCapability): ResolvedEmbedKnobs {
   const warnings: ResolvedWarning[] = [];
   const instructionAware = capability.instructionAware;
   if (opts.instruction !== undefined && !instructionAware) {
-    warnings.push({ code: "sampling_knob_dropped", message: "embed instruction ignored: the model is not instruction-aware" });
+    warnings.push({ code: "sampling_knob_dropped", message: EMBED_INSTRUCTION_IGNORED });
   }
   return {
     ...(capability.mrl ? { dimensions: capability.dims } : {}),

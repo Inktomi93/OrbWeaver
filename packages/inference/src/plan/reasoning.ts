@@ -92,9 +92,12 @@ export function effectiveEffort(params: UserIntent, capability: GenerationCapabi
 
 // The lowest-effort member of the model's list by the canonical `EFFORT_LEVELS` order (OR reports
 // `supportedEfforts` HIGHEST-first, so array position ≠ severity).
-function lowestEffort(levels: readonly EffortLevel[] | undefined): EffortLevel {
-  const pool = levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS;
-  return pool.toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b))[0] ?? EFFORT_LEVELS[0];
+function lowestEffort(levels: readonly EffortLevel[] | undefined, spelled?: readonly EffortLevel[]): EffortLevel {
+  const listed = levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS;
+  const speakable = spelled === undefined ? listed : listed.filter((level) => spelled.includes(level));
+  const pool = speakable.length > 0 ? speakable : listed;
+  // `pool` is never empty: `listed` falls back to every level, and `speakable` falls back to `listed`.
+  return pool.reduce((lowest, level) => (EFFORT_LEVELS.indexOf(level) < EFFORT_LEVELS.indexOf(lowest) ? level : lowest));
 }
 
 // An effort the turn states: the user's own, or the one the quality dial feeds. A default the model or the house supplies
@@ -103,13 +106,18 @@ function statesEffort(params: UserIntent): boolean {
   return params.effort !== undefined || params.quality !== undefined;
 }
 
+/** The warning for an effort the model's listed levels do not include. */
+export function effortDroppedMessage(effort: EffortLevel, levels: readonly EffortLevel[]): string {
+  const listed = levels.length === 0 ? "this model's thinking is on or off, at no level" : `model lists ${levels.join(", ")}`;
+  return `effort "${effort}" ignored: ${listed}`;
+}
+
 function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ResolvedWarning[]): EffortLevel | undefined {
   if (effort === undefined || effort === EFFORT_OFF) {
     return;
   }
   if (levels !== undefined && !levels.includes(effort)) {
-    const listed = levels.length === 0 ? "this model's thinking is on or off, at no level" : `model lists ${levels.join(", ")}`;
-    warnings.push({ code: "effort_dropped", message: `effort "${effort}" ignored: ${listed}` });
+    warnings.push({ code: "effort_dropped", message: effortDroppedMessage(effort, levels) });
     return;
   }
   return effort;
@@ -187,8 +195,15 @@ function defaultDisplay(r: GenerationCapability["reasoning"]): ResolvedReasoning
 }
 
 // Mandatory-reasoning clamp: a model whose descriptor says `mandatory` rejects `effort:'none'` at the wire, so a
-// CHOSEN off clamps up. An unset effort is left unset: the wire then sends no field and the model uses its default.
-function clampMandatoryEffort(r: GenerationCapability["reasoning"], effort: UserIntent["effort"], warnings: ResolvedWarning[]): UserIntent["effort"] {
+// CHOSEN off clamps up, to the lowest level the route's wire spells (`spelled`; absent means every level). A level the
+// wire cannot spell would be dropped there and the turn would run at the model's default, so the clamp never names it.
+// An unset effort is left unset: the wire then sends no field and the model uses its default.
+function clampMandatoryEffort(
+  r: GenerationCapability["reasoning"],
+  effort: UserIntent["effort"],
+  warnings: ResolvedWarning[],
+  spelled?: readonly EffortLevel[],
+): UserIntent["effort"] {
   if (r.mandatory !== true || effort !== EFFORT_OFF) {
     return effort;
   }
@@ -198,7 +213,7 @@ function clampMandatoryEffort(r: GenerationCapability["reasoning"], effort: User
     warnings.push({ code: "reasoning_mandatory_clamp", message: `reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default` });
     return;
   }
-  const lowest = lowestEffort(r.effortLevels);
+  const lowest = lowestEffort(r.effortLevels, spelled);
   warnings.push({
     appliedEffort: lowest,
     code: "reasoning_mandatory_clamp",
@@ -220,9 +235,10 @@ function reasoningEnabledFor(
   params: UserIntent,
   capability: GenerationCapability,
   warnings: ResolvedWarning[],
+  spelled?: readonly EffortLevel[],
 ): { enabled: boolean; on: boolean; effort: UserIntent["effort"] } {
   const r = capability.reasoning;
-  const effort = clampMandatoryEffort(r, effectiveEffort(params, capability), warnings);
+  const effort = clampMandatoryEffort(r, effectiveEffort(params, capability), warnings, spelled);
   const defaultOff = effort === undefined && r.mandatory !== true && r.defaultEnabled === false;
   return { enabled: r.enabled && effort !== undefined && effort !== EFFORT_OFF, on: r.enabled && effort !== EFFORT_OFF && !defaultOff, effort };
 }
@@ -335,7 +351,8 @@ export const UNSTATED_ALLOWANCE_EFFORT: EffortLevel = "high";
 // smaller than the budget the user asked for; the model's top level when none does.
 function effortForBudget(budget: number, levels: readonly EffortLevel[] | undefined, range: Range): EffortLevel {
   const pool = (levels !== undefined && levels.length > 0 ? levels : EFFORT_LEVELS).toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b));
-  return pool.find((level) => budgetForEffort(level, range) >= budget) ?? pool.at(-1) ?? EFFORT_LEVELS[0];
+  // `pool` is never empty (every level when the model lists none), so the fallback is its highest level.
+  return pool.find((level) => budgetForEffort(level, range) >= budget) ?? pool.reduce((_, level) => level);
 }
 
 // A budget with no effort: a budget-mode model runs it as given; a model that reasons by effort runs the level that
@@ -374,6 +391,8 @@ export interface OutputSizing {
   readonly grows: boolean;
   readonly adds: boolean;
   readonly requires: boolean;
+  /** The effort levels the route's reasoning channel spells; absent when it spells every level. */
+  readonly spelled?: readonly EffortLevel[] | undefined;
 }
 
 /** The sizing of one turn: its visible cap and the model's, the posture, and what the route does with a budget. */
@@ -384,6 +403,7 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
     grows: posture === "side-gen",
     adds: route.features.thinkingBudgetAddsToCap,
     requires: route.features.outputCapRequired,
+    spelled: route.features.reasoningChannel === "anthropic-thinking" ? ANTHROPIC_EFFORTS : undefined,
   };
 }
 
@@ -451,7 +471,7 @@ function offReasoning(capability: GenerationCapability, chosen: boolean): Resolv
  *  it asks for no reasoning display. */
 export function resolveReasoning(params: UserIntent, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): ResolvedReasoning {
   const r = capability.reasoning;
-  const { enabled, effort } = reasoningEnabledFor(params, capability, warnings);
+  const { enabled, effort } = reasoningEnabledFor(params, capability, warnings, sizing.spelled);
   if (!enabled) {
     return offReasoning(capability, effort === EFFORT_OFF);
   }
@@ -523,7 +543,7 @@ const OLLAMA_NATIVE = "ollama";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
-const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
+export const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
 
 /** OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
  *  effort sends no block, so the model runs at its own default rather than a hidden off.
@@ -811,7 +831,7 @@ function spellCandidate<A extends ChatApi, T extends CandidateTag>(api: A, tag: 
   return spellingRidesApi(api, spelling) ? { tag, option: { resolved: args.resolved, spelling }, trait: spelled.trait, warnings } : undefined;
 }
 
-function channelRefusal(connection: Resolved): string {
+export function channelRefusal(connection: Resolved): string {
   return `this route names the ${connection.features.reasoningChannel} reasoning channel, which its request body has no field for`;
 }
 

@@ -17,6 +17,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, SLEEP_PROBE_SUFFIX, textMessage } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
+import { CHAT_TEMPLATE_ROLES_FIX } from "#inference/backends/openai-compat/server-refusals.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
@@ -241,7 +242,7 @@ async function cancelledAtBody<T>(call: (signal: AbortSignal) => Promise<T>, edg
   return result.value;
 }
 
-test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable server failure on summarize and chat alike", { timeout: 10_000 }, async () => {
+test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable server failure on summarize and chat alike", async () => {
   const edge = stalledServer();
   const timer = observeRuntimeTimers();
   await using root = await createRuntimeRoot({ providerFetch: edge.fetch, timers: timer.timers });
@@ -272,7 +273,7 @@ test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable serv
 });
 
 for (const providerId of ["anthropic", "google"] as const) {
-  test(`a stalled ${providerId} chat and side generation trip retryably; caller cancellation does not`, { timeout: 10_000 }, async () => {
+  test(`a stalled ${providerId} chat and side generation trip retryably; caller cancellation does not`, async () => {
     const edge = stalledServer();
     const timer = observeRuntimeTimers();
     await using root = await createRuntimeRoot({ providerFetch: edge.fetch, timers: timer.timers });
@@ -342,7 +343,8 @@ test("(4) a row with shipped pricing reports the item's estimated cost", async (
     declaredFeatures: { pricing: { inputPerMTok: 3, outputPerMTok: 15 } },
   });
   const result = await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM] });
-  expect(result.items[0]?.usage.costUsd).toBeCloseTo((1000 * 3 + 500 * 15) / 1_000_000, 12);
+  // 1000 input tokens at $3 and 500 output tokens at $15 per million.
+  expect(result.items[0]?.usage.costUsd).toBeCloseTo(0.0105, 12);
 });
 
 test("(5) a role cap above the model's own output cap is clamped to it", async () => {
@@ -415,7 +417,7 @@ function agentFrames(model: string, structuredOutput?: unknown): Record<string, 
   ];
 }
 
-test("(7) agent-sdk summarize runs a preset's effort with thinking on, and a role temperature the model does not take never reaches the turn", async () => {
+test("(7) agent-sdk summarize runs a preset's effort with thinking on, and a role temperature the model does not take raises no dropped-knob warning", async () => {
   await using edge = physicalSdkScenario({ frames: agentFrames("claude-opus-5") });
   const model = "claude-opus-5";
   await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn });
@@ -576,7 +578,7 @@ test("(9) a chat template's role refusal on summarize reads as the chat turn's f
   });
   const failure = await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM] }).catch((err: unknown) => err);
   expect(failure).toMatchObject({ kind: "invalid", retryable: false });
-  expect(failure instanceof Error ? failure.message : failure).toContain("Message handling");
+  expect(failure instanceof Error ? failure.message : failure).toContain(CHAT_TEMPLATE_ROLES_FIX);
   expect(recorded).toHaveLength(1);
 });
 

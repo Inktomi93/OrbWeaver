@@ -51,7 +51,7 @@ async function sentCap(route: PostureRoute, posture: ChatPosture): Promise<unkno
 for (const route of ROUTES) {
   test(`${route.wire}/${route.api}: a side generation's cap grows to hold its reasoning, and a chat turn sends the stated cap`, async () => {
     expect(await sentCap(route, "chat")).toBe(STATED_CAP);
-    const sideGen = await sentCap(route, "side-gen");
-    expect(typeof sideGen === "number" && sideGen > STATED_CAP, `side-gen cap ${String(sideGen)}`).toBe(true);
+    // The stated cap of 1000 grows to the 8192 the conformance model can answer with, beside its high effort.
+    expect(await sentCap(route, "side-gen")).toBe(8192);
   });
 }

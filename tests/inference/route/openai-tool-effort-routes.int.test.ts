@@ -59,9 +59,13 @@ async function run(execute: typeof fetch, expected: OfferedApi, turn: Turn): Pro
   };
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI, model: turn.model, api: turn.api ?? "auto" });
-  // The api the chat engine passes: the one the connection resolved to.
+  // The api the chat engine passes: the one the connection resolved to, never a coercion of it.
+  const { api } = connection;
+  if (api !== "responses" && api !== "chat-completions") {
+    throw new Error(`the OpenAI row resolved to ${String(api)}, which is no endpoint this suite scripts`);
+  }
   await root.app.runtime.executor.runChatTurn({
-    api: connection.api === "responses" ? "responses" : "chat-completions",
+    api,
     connection,
     signal: new AbortController().signal,
     params: turn.params ?? {},

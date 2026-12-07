@@ -24,7 +24,7 @@ import type { RetryOptions } from "#src/contract/http.ts";
 
 const NO_SPAN_EVENT: AddSpanEvent = () => undefined;
 
-const DEFAULT_MAX_ATTEMPTS = 3; // total tries including the first
+export const DEFAULT_MAX_ATTEMPTS = 3; // total tries including the first
 const DEFAULT_BASE_MS = 500; // first sleep
 const DEFAULT_MAX_MS = 8000; // cap on any single sleep
 const RESETS_AT_NEAR_MS = 30_000; // honor a rate-limit `resetsAt` only when it's this near

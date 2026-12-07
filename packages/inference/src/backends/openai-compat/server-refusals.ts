@@ -27,6 +27,10 @@ const REPLY_NOTICE_LIMIT = 1000;
 // can lead a model to copy its heading.
 const LITEROUTER_MEMORY_NOTICE_PREFIX = "**Chat memory setup required for this model**\n\n[LiteRouter] Please log in to your LiteRouter dashboard";
 
+/** The fix a chat template's role refusal is re-voiced as, naming the preset control that decides where a system row may sit. */
+export const CHAT_TEMPLATE_ROLES_FIX =
+  "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level";
+
 interface ErrorWordsRefusal {
   readonly on: "error";
   /** The server's words for this refusal. */
@@ -63,8 +67,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   "chat-template-roles": {
     on: "error",
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
-    message:
-      "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level",
+    message: CHAT_TEMPLATE_ROLES_FIX,
     applies: () => true,
   },
   // At the dashboard's default memory settings, a plain or `:metered` id answers every turn with this notice, `stop`
