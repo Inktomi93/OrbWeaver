@@ -1,12 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-07
 priority: P3
 challenge: B
 scores: 2,1,2,1,2
 area: inference
-plan: unwired-code
+plan: model-facts
 ---
 
 # cacheDepthCovering reads the tool exchange its callers pass

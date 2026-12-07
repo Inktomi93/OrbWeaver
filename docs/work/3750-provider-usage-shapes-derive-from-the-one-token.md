@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-07
 priority: P3
 challenge: C
 scores: 2,1,1,0,1
 area: inference
-plan: typed-enforcers
+plan: model-facts
 ---
 
 # Provider usage shapes derive from the one token usage schema

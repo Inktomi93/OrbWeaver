@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-07
 priority: P3
 challenge: C
 scores: 1,1,1,0,0
 area: inference
-plan: typed-enforcers
+plan: model-facts
 ---
 
 # The provider turn log's terminal reason and key source are closed unions
