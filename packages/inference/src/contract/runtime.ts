@@ -1,4 +1,3 @@
-import type { SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import type { CredentialExecutionEvidence, ResolvedSecret } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
@@ -30,7 +29,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import type { SessionEntryWriter } from "./agent.ts";
-import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./agent-sdk-native.ts";
+import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, ReplaceableSessionStore } from "./agent-sdk-native.ts";
 import type { WireCaptureSink } from "./backend.ts";
 import type { ProviderErrorKind } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
@@ -338,7 +337,7 @@ export interface InferenceDeps {
     readonly query?: AgentSdkQuery;
     readonly spawnClaudeCodeProcess?: AgentSdkSpawn;
     readonly native?: AgentSdkNativeOptions;
-    readonly sessionStore?: SessionStore | undefined;
+    readonly sessionStore?: ReplaceableSessionStore | undefined;
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;

@@ -5,7 +5,8 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, SessionEntryWriter } from "#contract";
-import type { ReplaceableSessionStore, SeededSessionDecision, SeedTurn } from "#src/contract/agent-sdk-backend.ts";
+import type { SeededSessionDecision, SeedTurn } from "#src/contract/agent-sdk-backend.ts";
+import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import {
   buildSeedFrames,
@@ -25,15 +26,11 @@ const KEY_SEP = "\0";
 // deterministic session id from canon and rebuilds byte-identical frames on the next turn — never a lost conversation.
 const MAX_SESSION_LINEAGES = 256;
 // Salt ceiling for ensureSeededSession's diverged-id walk; past this the turn runs fresh rather than looping.
-const MAX_SEED_SALT = 4;
+export const MAX_SEED_SALT = 4;
 
 /** sessionId + subpath — projectKey is deliberately ignored (see file header). */
 function composite(key: SessionKey): string {
   return `${key.sessionId}${KEY_SEP}${key.subpath ?? MAIN_TRANSCRIPT_SUBPATH}`;
-}
-
-function canReplace(store: SessionStore): store is ReplaceableSessionStore {
-  return "replace" in store && typeof store.replace === "function";
 }
 
 /**
@@ -153,17 +150,17 @@ class InMemorySessionStore implements ReplaceableSessionStore {
 const INTERNAL_PROJECT_KEY = "orbweaver";
 
 /**
- * Per-chat resume cache: the SDK {@link SessionStore} plus the `chatId → sessionId` map. `record`/
+ * Per-chat resume cache: the SDK {@link SessionStore} (replaceable) plus the `chatId → sessionId` map. `record`/
  * `resolveResumeId` are the runner's raw seam; `ensureSeededSession` resumes the recorded session when its
  * stored transcript still matches the freshly-rendered seed, else seeds a fresh deterministic session.
  */
 export class SessionCache {
-  readonly store: SessionStore;
+  readonly store: ReplaceableSessionStore;
   private readonly byChatConnection = new Map<string, AgentSdkSessionId>();
   private readonly writer: SessionEntryWriter | undefined;
   private readonly log: InferenceLog;
 
-  constructor(log: InferenceLog, store: SessionStore = new InMemorySessionStore(), writer?: SessionEntryWriter) {
+  constructor(log: InferenceLog, store: ReplaceableSessionStore = new InMemorySessionStore(), writer?: SessionEntryWriter) {
     this.log = log;
     this.store = store;
     this.writer = writer;
@@ -209,11 +206,9 @@ export class SessionCache {
       }
       // Non-branch divergence (no shared prefix, e.g. window-slide): reseed in place — preserving the
       // lineage buys nothing here, so the cheapest rewrite (same id, changed suffix) wins.
-      if (canReplace(this.store)) {
-        await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId: recorded }, buildSeedFrames(turns, recorded));
-        await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: recorded });
-        return { sessionId: recorded, disposition: "reseeded" };
-      }
+      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId: recorded }, buildSeedFrames(turns, recorded));
+      await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: recorded });
+      return { sessionId: recorded, disposition: "reseeded" };
     }
     return await this.seedFresh(chatId, connectionId, turns);
   }
@@ -223,8 +218,7 @@ export class SessionCache {
    * re-adopts as-is. A lineage that has GROWN past the seed was seeded from exactly this seed and has since
    * run a turn on it, so its tail is a turn this send replaces (a regenerate, a swipe, an edit-and-resend):
    * resuming it would show the model the rejected prompt and reply. It is rewound in place to the seed, which
-   * rebuilds byte-identical seed frames under the same id and keeps its prompt-cache prefix. A store that
-   * cannot replace falls through to the caller's salt walk, which seeds a fresh lineage instead.
+   * rebuilds byte-identical seed frames under the same id and keeps its prompt-cache prefix.
    */
   private async readoptDeterministicCandidate(
     chatId: ChatId,
@@ -243,12 +237,10 @@ export class SessionCache {
         this.byChatConnection.set(cacheKey, sessionId);
         return { sessionId, disposition: "readopted" };
       }
-      if (canReplace(this.store)) {
-        await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId));
-        await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: sessionId });
-        this.byChatConnection.set(cacheKey, sessionId);
-        return { sessionId, disposition: "rewound" };
-      }
+      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId));
+      await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: sessionId });
+      this.byChatConnection.set(cacheKey, sessionId);
+      return { sessionId, disposition: "rewound" };
     }
     return null;
   }

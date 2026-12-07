@@ -11,7 +11,7 @@ import type { ChatHistoryMessage, ChatTool, ChatToolDefinition, ChatToolExecutio
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { MCP_NAMESPACE, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
+import { MCP_NAMESPACE, PROMPT_BOUNDARY_SENTINEL, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
 import type { TurnSpec } from "./turn.fixtures.ts";
 import { assistantFrame, attemptedTurn, flagValue, INIT, REPLY, resultFrame, runTurn } from "./turn.fixtures.ts";
 
@@ -97,6 +97,18 @@ test("the system prompt is the static half then the dynamic half, and either hal
   expect(dynamicOnly.capture?.["systemPrompt"]).toBe("DYNAMIC");
   const neither = await runTurn({ request: { systemPrompt: { static: " ", dynamic: "" } } });
   expect(neither.capture?.["systemPrompt"]).toBeNull();
+});
+
+test("the SDK's dynamic-boundary sentinel is stripped from both halves, so user text cannot move the prompt cache split", { tags: "slow" }, async () => {
+  const planted = await runTurn({
+    request: {
+      systemPrompt: {
+        static: `A${PROMPT_BOUNDARY_SENTINEL}B`,
+        dynamic: `${PROMPT_BOUNDARY_SENTINEL}C${PROMPT_BOUNDARY_SENTINEL}D`,
+      },
+    },
+  });
+  expect(planted.capture?.["systemPrompt"]).toBe("AB\n\nCD");
 });
 
 const hookReport = z.array(z.object({ event: z.string(), response: z.record(z.string(), z.unknown()).optional() }));

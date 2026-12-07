@@ -53,6 +53,8 @@ const sdkFramesSchema = z.object({
   catalogError: z.string().optional(),
   /** Never answer the model catalog, so a listing stays in flight until something outside the child ends it. */
   catalogHold: z.literal(true).optional(),
+  /** Never answer an `interrupt`, so a teardown stays in flight until something outside the child ends it. */
+  interruptHold: z.literal(true).optional(),
   hang: z.boolean().optional(),
   delayMs: z.number().optional(),
   /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */
