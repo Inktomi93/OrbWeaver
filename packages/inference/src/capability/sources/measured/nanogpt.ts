@@ -14,13 +14,13 @@ export const measuredNanoGptRows = [
       provider: NANOGPT,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^(moonshotai/kimi-k3|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4)",
+      model: "^(moonshotai/kimi-k(3|2\\.7)|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4)",
     },
     generation: { reasoning: { replay: "text" } },
     evidence: {
       tier: "measured",
       dated: "2026-12-07",
-      cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-kimi-replay, ng-glm-replay, ng-minimax-replay, ng-mimo-replay, ng-hy4-replay: prompt_tokens with a padded reasoning_content on the assistant tool-call row against none, 1758/257, 1685/184, 1986/484, 1624/123, 1723/222. docs/law/model-matrix-open-families-2.md, Probe log ng-minimax-m4-replay: minimax/minimax-m4 4004/483",
+      cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-kimi-replay, ng-glm-replay, ng-minimax-replay, ng-mimo-replay, ng-hy4-replay: prompt_tokens with a padded reasoning_content on the assistant tool-call row against none, 1758/257, 1685/184, 1986/484, 1624/123, 1723/222. docs/law/model-matrix-open-families-2.md, Probe log ng-minimax-m4-replay: minimax/minimax-m4 4004/483, ng-kimi27-replay: moonshotai/kimi-k2.7-code 3613/93",
     },
   },
   // Grok calls tools in parallel here, but `parallel_tool_calls: false` never reaches it.
@@ -51,6 +51,26 @@ export const measuredNanoGptRows = [
       tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-qwen37plus-schema: response_format json_schema strict -> 200, finish stop, conforming JSON",
+    },
+  },
+  // Kimi K2.7 Code reasons on a turn sent with effort none.
+  {
+    match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^moonshotai/kimi-k2\\.7-code(?![-.0-9a-z])" },
+    generation: { reasoning: { mandatory: true } },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-kimi27-none: reasoning_effort none -> 200 with 28 reasoning tokens",
+    },
+  },
+  // The list omits `max` for Muse Spark 1.3, which takes it.
+  {
+    match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^meta/muse-spark-1\\.3$" },
+    generation: { reasoning: { effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] } },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-muse-max: reasoning_effort max -> 200 with reasoning tokens; https://dev.meta.ai/docs/reasoning lists minimal to xhigh and max",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

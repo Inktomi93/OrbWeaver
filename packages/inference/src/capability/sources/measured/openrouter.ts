@@ -1,6 +1,6 @@
 // DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: OPENROUTER_PROVIDER_ID` on the
 // `openai-compat` wire and the `chat-completions` api, any model family). Every row names that route, so another
-// OpenRouter route never inherits a measurement taken on this one. WHY a tier above the advertisement exists at all:
+// OpenRouter route never inherits a measurement taken on this one, except a row whose fact is the model's own on every api. WHY a tier above the advertisement exists at all:
 // OpenRouter's `GET /models` `supported_parameters` is per-model but its upstream normalisation is per-provider, and
 // the two have disagreed: the list once advertised `temperature` for `anthropic/claude-opus-5` and `claude-opus-4.8`
 // while the body OR builds upstream carried no `temperature`/`top_p` and nothing warned. The live list (2026-12-06)
@@ -141,7 +141,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^(moonshotai/kimi-k3|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
+      model: "^(moonshotai/kimi-k(3|2\\.7)|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
     },
     generation: {
       reasoning: {
@@ -151,7 +151,26 @@ export const measuredOpenRouterRows = [
     evidence: {
       tier: "measured",
       dated: "2026-12-07",
-      cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353. docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-replay: minimax/minimax-m4 4004/483",
+      cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353. docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-replay: minimax/minimax-m4 4004/483, or-kimi27-replay: moonshotai/kimi-k2.7-code 3613/93",
+    },
+  },
+  // The list names no `parallel_tool_calls` for these, but each answered a two-tool ask with both calls in one turn.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^(qwen/qwen(4-max|3\\.8-flash|3\\.8-27b|3\\.7-plus)|mistralai/mistral-large-4([-.]0)?)$",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log or-qwen4-max-parallel, or-qwen3.8-flash-parallel, or-qwen3.7-plus-parallel (Alibaba), or-qwen3.8-27b-parallel (River), or-mistral-large-4-0-parallel (Mistral): two tool calls in one turn, finish tool_calls",
     },
   },
   // The list names no `parallel_tool_calls` for Grok, but the xAI upstream called both tools in one turn, and with the
@@ -172,6 +191,25 @@ export const measuredOpenRouterRows = [
       tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/openrouter-api-surface.md, Probe rows or-grok47-parallel, or-grok43-parallel (xAI pinned: two tool calls in one turn) and or-grok47-parallel-off, or-grok43-parallel-off (one call; echoed upstream parallel_tool_calls false)",
+    },
+  },
+  // A thinking turn runs these at the author's fixed temperature and top-p: three calls at temperature 0 gave three
+  // replies. MiMo honours both with thinking off; MiniMax M4 always thinks. The lock is the model's, so this row holds on
+  // every OpenRouter api: scoped to chat completions, it would send a stated temperature to the Responses route instead.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      model: "^(minimax/minimax-m4|xiaomi/mimo-v2\\.6-flash)$",
+    },
+    generation: {
+      reasoning: {
+        offOnlySamplers: ["temperature", "topP"],
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-temp and or-mimo-v2.6-flash-temp (effort low): temperature 0 three times gave three replies; or-mimo-v2.6-flash-off-temp (effort none) and the control or-kimi-k3-temp: one reply. top_p: the MiMo author docs and the MiniMax parameters quoted at https://aihubmix.com/blog/minimax-m3-to-m4-migration-which-api-parameters-to-change fix temperature 1.0 and top_p 0.95 while thinking",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

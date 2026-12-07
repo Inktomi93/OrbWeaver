@@ -35,9 +35,9 @@ Every family here reaches us only through the three routers or a custom endpoint
 | all | Curated family rows under the advertised tier: Qwen tools parallel `true` and schema for every id matching `(^\|/)qwen` | `packages/inference/src/capability/sources/curated/qwen.ts:25-44` |
 | all | Curated reasoning `none` for `^(meta-llama/)?llama`, `^mistralai/`, `^(x-ai/)?grok`, `^deepseek/`; the advertised reasoning object replaces it where a list states one | `packages/inference/src/capability/sources/curated/meta.ts:8-24`, `packages/inference/src/capability/sources/curated/mistral.ts:8-24`, `packages/inference/src/capability/sources/curated/xai.ts:8-24`, `packages/inference/src/capability/sources/curated/deepseek.ts:29-45` |
 | all | Grok effort levels, mandatory flag and windows by id | `packages/inference/src/capability/sources/curated/xai.ts:27-108` |
-| all | Turn cells: no row for any family here, so `TURNS_FLOOR` (strict, no prefill, no system rows in history) | `packages/contracts/src/inference/capability/generation.ts:515-521` |
-| all | Reasoning replay: no row states it, so `REASONING_REPLAY_FLOOR` (`none`) and carry turns off | `packages/contracts/src/inference/capability/generation.ts:524`, `packages/inference/src/plan/reasoning.ts:282-285` |
-| all | An unstated output cap falls to the floor's 4096, marked assumed | `packages/contracts/src/inference/capability/generation.ts:531-538` |
+| all | Turn cells: no row for any family here, so `TURNS_FLOOR` (strict, no prefill, no system rows in history) | `TURNS_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
+| OR, NG | Reasoning replay `text` where a probe saw the route forward a replayed reasoning; every other model and route keeps `REASONING_REPLAY_FLOOR` (`none`) and carry turns off | `packages/inference/src/capability/sources/measured/openrouter.ts`, `packages/inference/src/capability/sources/measured/nanogpt.ts`, `REASONING_REPLAY_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
+| all | An unstated output cap falls to the floor's 4096, marked assumed | `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
 
 ## Author sources
 
@@ -149,7 +149,7 @@ Window and output cap as `window/output` tokens (LIST). OpenRouter's model row s
 | mistral-nemo | 131072/16384 | - | - | 128K (mistral) | MATCH |
 | grok-4.7 | 500000/450000 | 500000/450000 | 500000/unstated | 500,000 (`packages/inference/src/capability/sources/curated/xai.ts:64-78`); `max_completion_tokens` default 128,000, visible tokens only (grok) | NG MISSING output (P2) |
 | grok-4.3 | 1000000/900000 | 1000000/900000 | 1000000/unstated | 1,000,000 (`packages/inference/src/capability/sources/curated/xai.ts:79-93`) | NG MISSING output (P2) |
-| grok-4.20 | 2000000/1800000 | - | 2000000/131072 | curated row states 1,000,000 for every `grok-4.20-*` id (`packages/inference/src/capability/sources/curated/xai.ts:79-93`) | ≠: lists say 2M; curated row is outranked by the lists |
+| grok-4.20 | 2000000/1800000 | - | 2000000/131072 | curated row states 1,000,000 for every `grok-4.20-*` id (`packages/inference/src/capability/sources/curated/xai.ts:79-93`) | ≠: lists say 2M; curated row is outranked by the lists; unprobeable inside a lane's budget: a prompt past 1M tokens costs more than the probe allowance |
 | hermes-4-405b | 131072/117964 | - | - | not stated | MATCH list |
 | gemma-4-31b-it | 262144/16384 | - | 262144/131072 | not read | MATCH lists |
 | gemma-4-26b-a4b-it | 262144/235929 | - | 262144/131072 | not read | MATCH lists |
@@ -200,11 +200,11 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 
 | Model | OR (LIST, fold) | LR | NG | Author (DOCS, TPL) | Mark |
 | - | - | - | - | - | - |
-| qwen4-max | tools; req ok, named ok, none ok (1 up) | tools | tools | parallel on by default with `parallel_tool_calls` control; `required` is not guaranteed with thinking off and refused with thinking on, as is a named choice: "The tool_choice parameter does not support being set to required or object in thinking mode" (qwen-fc) | OR ≠ author on the forced forms; PROBE: OR answers 200 and runs no thinking on a required turn; parallel WRONG (P3) |
-| qwen3.8-flash | tools; req no, named no, none ok (2 up) | tools | tools | as qwen4-max | MATCH on forms; PROBE: NG required and named while thinking answer 200 with one tool call, so NG MATCH; parallel WRONG (P3) |
-| qwen3.8-27b | tools; req no, named no, none no (23 up) | tools | tools | as qwen4-max | MATCH; parallel WRONG (P3) |
+| qwen4-max | tools; req ok, named ok, none ok (1 up) | tools | tools | parallel on by default with `parallel_tool_calls` control; `required` is not guaranteed with thinking off and refused with thinking on, as is a named choice: "The tool_choice parameter does not support being set to required or object in thinking mode" (qwen-fc) | OR ≠ author on the forced forms; PROBE: OR answers 200 and runs no thinking on a required turn, so ours MATCH the route; parallel MATCH on OR (PROBE: two tool calls in one turn) |
+| qwen3.8-flash | tools; req no, named no, none ok (2 up) | tools | tools | as qwen4-max | MATCH on forms; PROBE: NG required and named while thinking answer 200 with one tool call, so NG MATCH; parallel MATCH on OR (PROBE: two tool calls in one turn) |
+| qwen3.8-27b | tools; req no, named no, none no (23 up) | tools | tools | as qwen4-max | MATCH; parallel MATCH on OR (PROBE: two tool calls in one turn) |
 | qwen4-35b-a3b | tools; req no, named ok, none ok (10 up) | tools | tools | as qwen4-max | OR named ok ≠ author; PROBE: named on the Alibaba upstream answers 200 while thinking |
-| qwen3.7-plus | tools; req ok, named ok, none ok (2 up) | - | tools | as qwen4-max | OR ≠ author on forced forms; parallel WRONG (P3) |
+| qwen3.7-plus | tools; req ok, named ok, none ok (2 up) | - | tools | as qwen4-max | OR ≠ author on forced forms; PROBE: `required` with effort high answers 200 with a tool call after thinking, so ours MATCH the route; parallel MATCH on OR (PROBE: two tool calls in one turn) |
 | kimi-k3.1-pro | tools; req no, named no, none no (34 up) | tools | tools; par yes | `auto`, `none`, `required`; a named choice with thinking answers 400 `tool_choice 'specified' is incompatible with thinking enabled`; the `parallel_tool_calls` field is not supported (kimi, qwen-fc) | OR MATCH (narrower); LR, NG MISSING forms; PROBE: NG named answers 502 `required_tool_choice_unsatisfied` at a 16-token cap |
 | kimi-k3 | tools; req no, named no, none no (27 up) | tools | tools | as kimi-k3.1-pro | as above |
 | kimi-k2.7-code | tools; req no, named no, none ok (6 up) | tools | tools; par yes | `required` returns an error (kimi) | OR MATCH; LR, NG MISSING `requiredChoice: false` (P1 candidate, PROBE inconclusive: both answered 502 at a 16-token cap) |
@@ -218,9 +218,9 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | llama-3.3-70b | tools; req no, named no, none ok (4 up) | tools | tools | not read | MATCH lists |
 | muse-spark-1.3 | tools; req ok, named ok, none ok (2 up) | tools | tools | only `auto`: `none`, `required` and named answer 400 `only "auto" is supported for tool_choice` (muse) | OR ≠ author: the Meta and Google upstreams flag every form true; PROBE: OR required and none answer 400, NG required answers 400; ours WRONG on OR and MISSING on NG (P1); LR PROBE answers 200 |
 | muse-ember | tools; req no, named no, none no (2 up) | tools | tools | as muse-spark-1.3 | OR MATCH; NG MISSING forms (P1 by the same author rule, unprobed) |
-| mistral-large-4-0, medium-3-5, small-2603 | tools; all forms ok (1 up) | - | - | `auto`, `none`, `any` (forces a call); `parallel_tool_calls` default true; at most 128 tools (mistral) | forms MATCH; parallel WRONG (P3); `maxToolDefinitions` MISSING (P3); PROBE: Large 4 required while thinking answers 200 |
+| mistral-large-4-0, medium-3-5, small-2603 | tools; all forms ok (1 up) | - | - | `auto`, `none`, `any` (forces a call); `parallel_tool_calls` default true; at most 128 tools (mistral) | forms MATCH; parallel MATCH on OR (PROBE: two tool calls in one turn); `maxToolDefinitions` MISSING (P3); PROBE: Large 4 required while thinking answers 200 |
 | mistral-nemo | tools; all forms no (3 up) | - | - | as above | OR narrower; MATCH-safe |
-| grok-4.7, 4.3, 4.20 | tools; all forms ok (4-5 up) | tools | tools | `auto`, `required`, `none`, named; parallel default on with `parallel_tool_calls: false`; at most 1,000 tools; the named shape differs on Chat (`function.name`) and Responses (`name`) (grok) | forms MATCH; parallel WRONG (P3); `maxToolDefinitions` MISSING (P3) |
+| grok-4.7, 4.3, 4.20 | tools; all forms ok (4-5 up) | tools | tools | `auto`, `required`, `none`, named; parallel default on with `parallel_tool_calls: false`; at most 1,000 tools; the named shape differs on Chat (`function.name`) and Responses (`name`) (grok) | forms MATCH; parallel MATCH on OR (PROBE: two tool calls in one turn); `maxToolDefinitions` MISSING (P3) |
 | hermes-4-405b | none | - | - | tools rendered from the request's `tools` into `<tool_call>` turns (hermes) | ≠: the only upstream lists no `tools`; PROBE: OR answers 404 `No endpoints found that support tool use`; ours MATCH the route |
 | gemma-4-31b-it, 26b-a4b-it | tools; all forms no (13-15 up) | - | tools | native tool tokens (gemma) | MATCH-safe |
 | mimo-v2.6-flash | tools; all forms no (8 up) | tools | tools | not stated on the page read | MATCH lists |
@@ -249,7 +249,7 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | glm-5.3 | schema | schema | schema | as glm-5.4 | lists ≠ author; served per PROBE |
 | glm-5.3-flash | schema | unstated | schema | as glm-5.4 | PROBE: LR `json_schema` answers 200 with keys outside the schema, so LR serves none; ours MATCH: no schema on LR |
 | minimax-m4 | rf only | unstated | false | `json_schema` supported (qwen-so, MiniMax host) | lists ≠ author; PROBE: OR (Minimax upstream) and LR answer a strict `json_schema` with keys outside it, NG answers 503; ours MATCH the routes: no schema vehicle |
-| minimax-m3.1-flash | schema | unstated | schema | not stated | LR MISSING (P3) |
+| minimax-m3.1-flash | schema | unstated | schema | not stated | PROBE: LR answers a strict schema with keys outside it; ours MATCH: none on LR |
 | minimax-m3 | schema | schema | schema | not stated | MATCH lists |
 | deepseek-v4.1-flash, -1017, v4-pro, v4-flash | schema | schema | schema | `json_schema` in thinking and non-thinking mode on the Alibaba host (qwen-so) | MATCH |
 | llama models | schema | schema (3.3) | schema | no native vehicle; served by upstream guided decoding | MATCH lists |
@@ -258,6 +258,6 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | grok models | schema | schema | schema | structured output supported (grok) | MATCH |
 | hermes-4-405b | schema | - | - | not stated | MATCH list |
 | gemma 4 models | schema | - | schema | not stated | MATCH lists |
-| mimo, hy4 | schema | schema (mimo), unstated (hy4) | schema | not stated | hy4 LR MISSING (P3) |
+| mimo, hy4 | schema | schema (mimo), unstated (hy4) | schema | not stated | PROBE: LR `hy4` returns conforming JSON, `hy4-flash` breaks the schema; ours MATCH: `hy4` measured schema on LR (`packages/inference/src/capability/sources/measured/literouter.ts`), none for `hy4-flash` |
 | nemotron-3-ultra | schema | - | false | not stated | NG ≠ OR; ours: no curated row, so NG has none |
 | nemotron-3.5-super-vl, ernie, ergo | schema | - | schema (where listed) | not stated | MATCH lists |

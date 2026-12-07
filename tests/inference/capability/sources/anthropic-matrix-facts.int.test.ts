@@ -71,8 +71,8 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
 
-/** The body a direct Messages turn sends on `model` with the preset's `params`. */
-async function bodySentOn(model: string, params: UserIntent = {}): Promise<RecordedRequest["body"]> {
+/** The request a direct Messages turn sends on `model` with the preset's `params`. */
+async function requestSentOn(model: string, params: UserIntent = {}): Promise<RecordedRequest> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -93,11 +93,11 @@ async function bodySentOn(model: string, params: UserIntent = {}): Promise<Recor
   if (sent === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  return sent.body;
+  return sent;
 }
 
 test.for(["claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2"])("%s sends a preset's stop list and none of the samplers it refuses", async (model) => {
-  const body = await bodySentOn(model, { stop: ["END"], temperature: 0.5, topP: 0.9 });
+  const { body } = await requestSentOn(model, { stop: ["END"], temperature: 0.5, topP: 0.9 });
   expect(body["stop_sequences"]).toEqual(["END"]);
   expect(body).not.toHaveProperty("temperature");
   expect(body).not.toHaveProperty("top_p");
@@ -106,7 +106,7 @@ test.for(["claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2"])("%s send
 /** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
  *  preset states no effort. */
 async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
-  const body = await bodySentOn(model);
+  const { body } = await requestSentOn(model);
   const outputConfig = body["output_config"];
   const effort = typeof outputConfig === "object" && outputConfig !== null && !Array.isArray(outputConfig) ? outputConfig["effort"] : undefined;
   return { thinking: body["thinking"], effort };
@@ -120,4 +120,21 @@ test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no
     // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at `high`.
     expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: "high" });
   }
+});
+
+const UPDATES_BETA = "thinking-display-updates-2026-08-18";
+
+test.for(["claude-fable-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-1", "claude-mythos-5-2", "claude-opus-5-5"])(
+  "%s sends the progress-updates display a preset asks for, under its beta",
+  async (model) => {
+    const sent = await requestSentOn(model, { thinkingDisplay: "updates" });
+    expect(sent.body["thinking"]).toMatchObject({ type: "adaptive", display: "updates" });
+    expect(sent.headers["anthropic-beta"]).toContain(UPDATES_BETA);
+  },
+);
+
+test("Opus 5, which the docs do not name, sends no progress-updates display", async () => {
+  const sent = await requestSentOn("claude-opus-5", { thinkingDisplay: "updates" });
+  expect(sent.body["thinking"]).not.toMatchObject({ display: "updates" });
+  expect(sent.headers["anthropic-beta"] ?? "").not.toContain(UPDATES_BETA);
 });

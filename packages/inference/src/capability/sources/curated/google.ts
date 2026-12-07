@@ -145,8 +145,8 @@ export const googleRows = [
   {
     match: { model: "^(google/|models/)?gemini-(?!embedding)" },
     // Gemini keeps a system message only as the leading system instruction: no route leaves a later one in place, so
-    // a system row that ends or sits inside the history folds, on every route. The message-handling floor is not
-    // stated: adjacent same-role rows pass everywhere, but whether a history may open on a model turn is unmeasured.
+    // a system row that ends or sits inside the history folds, on every route. The message-handling floor is stated
+    // per route below, where a history that opens on a model turn was measured.
     generation: { turns: { midConversationSystem: false, historySystemRows: false } },
     evidence: {
       tier: "curated",
@@ -154,14 +154,26 @@ export const googleRows = [
       cite: "@ai-sdk/google@4.0.133 convertToGoogleMessages (re-read 2026-12-06): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). scripts/probes/hosted-families/RESULTS.md (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
     },
   },
-  // The OpenAI-compatible layer lifts a later system row into the instruction, and the model obeys it.
-  ...onCompat({
-    match: { model: "^(models/)?gemini-(?!embedding)" },
-    generation: { turns: { midConversationSystem: true, historySystemRows: true } },
+  // Native contents hold no system role, so every system row folds; adjacent same-role rows and a history that opens on
+  // a model turn are served.
+  {
+    match: { model: "^(models/)?gemini-(?!embedding)", provider: "google", wire: "google-generative-ai" },
+    generation: { turns: { roleHandlingFloor: "semi-strict" } },
     evidence: {
       tier: "curated",
-      dated: "2026-12-06",
-      cite: "docs/law/model-matrix-google-gemini.md, Turns and roles (probe): a system row inside the history on gemini-4-hydrogen through the OpenAI-compatible layer made the reply follow it; scripts/probes/hosted-families/RESULTS.md: the layer accepts a later system message and lifts it into the instruction",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-model-first-*: contents [model, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen; scripts/probes/hosted-families/RESULTS.md: user,user and model,model 200 on every route, native contents refuse role system",
+    },
+  },
+  // The OpenAI-compatible layer lifts a later system row into the instruction, and the model obeys it. It serves
+  // adjacent same-role rows and a history that opens on an assistant row, so it takes every row as sent.
+  ...onCompat({
+    match: { model: "^(models/)?gemini-(?!embedding)" },
+    generation: { turns: { midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none" } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-google-gemini.md, Turns and roles (probe): a system row inside the history on gemini-4-hydrogen through the OpenAI-compatible layer made the reply follow it; scripts/probes/hosted-families/RESULTS.md: the layer accepts a later system message and lifts it into the instruction; Probe log gm-compat-model-first-*: messages [assistant, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen",
     },
   }),
   {
@@ -608,7 +620,7 @@ export const googleRows = [
       match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
       generation: {
         input: ["text", "image"],
-        tools: { parallel: true, parallelControl: false },
+        tools: { parallel: true, parallelControl: false, forcedChoiceWithNativeFormat: false },
         reasoning: {
           mode: "effort",
           enabled: true,
@@ -621,8 +633,8 @@ export const googleRows = [
       },
       evidence: {
         tier: "curated",
-        dated: "2026-12-06",
-        cite: "docs/law/model-matrix-google-gemini.md (probe C22): auto tool calls served on the OpenAI-compatible layer. Lane probe 2026-12-06 on models/gemma-4-31b-it: the reply's content opens with the thought wrapped in <thought>...</thought>, streamed or not; reasoning_effort minimal and high answer 200, low and medium 400 'Thinking level is not supported', none 400 'Thinking budget is not supported'",
+        dated: "2026-12-07",
+        cite: "docs/law/model-matrix-google-gemini.md (probe C22): auto tool calls served on the OpenAI-compatible layer. Lane probe 2026-12-06 on models/gemma-4-31b-it: the reply's content opens with the thought wrapped in <thought>...</thought>, streamed or not; reasoning_effort minimal and high answer 200, low and medium 400 'Thinking level is not supported', none 400 'Thinking budget is not supported'. Probe log gm-compat-forced-schema: tool_choice required beside a json_schema response_format -> 400 'Forced function calling (ANY mode) with a response mime type: application/json is unsupported'; gm-compat-forced: required alone -> 200 with a tool call",
       },
     },
     { model: `^${GOOGLE_GEMMA_IDS}$` },
@@ -696,7 +708,7 @@ export const googleRows = [
     },
   }),
   // Gemma 4 honours its samplers: temperature 0 with top-k 1 repeats one reply, temperature 2 does not. Neither route
-  // takes a penalty, and the compatible layer also refuses seed and top-k.
+  // takes a penalty, and the compatible layer also refuses seed and top-k. That layer honours a JSON schema too.
   {
     match: { model: "^(models/)?gemma-4-[-.0-9a-z]+$", wire: "google-generative-ai" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
@@ -709,11 +721,11 @@ export const googleRows = [
   ...onCompat(
     {
       match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
-      generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
+      generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true }, output: { structured: ["schema"] } },
       evidence: {
         tier: "curated",
         dated: "2026-12-07",
-        cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-compat-*: on gemma-4-31b-it temperature 0.5 and 2, top_p and stop each 200, temperature 2.5 400 with the range; seed, top_k and frequency_penalty 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 gave one reply, three at temperature 2 gave three",
+        cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-compat-*: on gemma-4-31b-it temperature 0.5 and 2, top_p and stop each 200, temperature 2.5 400 with the range; seed, top_k and frequency_penalty 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 gave one reply, three at temperature 2 gave three; gm-compat-schema: a strict json_schema response_format -> 200 with the schema's keys",
       },
     },
     { model: `^${GOOGLE_GEMMA_IDS}$` },
@@ -886,6 +898,15 @@ export const googleRows = [
       tier: "curated",
       dated: "2026-10-03",
       cite: "scripts/probes/hosted-families/RESULTS.md, OpenRouter google case c5: CONTINUES on gemini-2.5-flash, 2.5-flash-lite, 2.5-pro and 3.1-pro-preview. Earlier, OpenRouter Gemini 3.1 Pro took the final assistant prefix 'The answer is' and returned only ' ORBIT.' (2026-09-30)",
+    },
+  },
+  {
+    match: { model: "^(models/)?gemini-3[-.]1-pro-preview(-customtools)?$", wire: "google-generative-ai" },
+    generation: { turns: { assistantPrefill: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-31pro-prefill: contents ending on the model turn 'one, two,' -> 200 continuing ' three, four, five' on gemini-3.1-pro-preview; the customtools id is the same model",
     },
   },
   {

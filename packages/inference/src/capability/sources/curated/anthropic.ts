@@ -793,6 +793,20 @@ export const anthropicRows = [
       cite: 'live direct claude-fable-5-2 tool_choice tool -> 400 "tool_choice: type "tool" and "any" are not supported for this model." (req_011ChkwzXMDyrVVrJ3oUL89c, docs/law/anthropic-api-surface-replies.md); control claude-haiku-5-5 -> 200 (req_011ChkwzZGKcwnYDV8NX2AXm); claude-mythos-5-2 -> 404, no access (req_011ChkwzY77tYPCGPdVyx31A). Mythos 5.2: platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools (fetched 2026-12-07) "Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1: any and tool return a 400 error"; platform.claude.com/docs/en/build-with-claude/thinking "Response prefill and forced tool use" names the same six',
     },
   },
+  // These write progress updates before a tool call under the display beta, as Sonnet 5.5 does (its own row).
+  {
+    match: {
+      model: "^claude-(fable-5([-.][12])?|mythos-5[-.][12]|opus-5[-.]5)$",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: { reasoning: { displayModes: [...REASONING_DISPLAY_MODES] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: 'platform.claude.com/docs/en/build-with-claude/thinking (fetched 2026-12-07): progress updates (display "updates", beta thinking-display-updates-2026-08-18) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. docs/law/model-matrix-anthropic.md, Probe capture: claude-fable-5-2 (req_011Chn3xSNEcAmWd5SE9fBHL) and claude-opus-5-5 (req_011Chn3xVzm9E6YLNvyQkQhC) answer 200 to adaptive thinking with display updates under the beta',
+    },
+  },
   // The direct API runs fast mode on these four only; every other model answers `speed` with a 400.
   {
     match: {

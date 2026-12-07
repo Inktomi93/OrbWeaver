@@ -97,7 +97,9 @@ const ROUTER_MODELS = [
   MISTRAL_LARGE_4,
   GROK_4_7,
   routerModel("minimax/minimax-m4", MANDATORY_HIGH),
-  ...[...QWEN_CACHED, QWEN_SNAPSHOT].map((id) => routerModel(id, HYBRID)),
+  routerModel("moonshotai/kimi-k2.7-code", MANDATORY_HIGH),
+  routerModel("xiaomi/mimo-v2.6-flash", HYBRID),
+  ...[...QWEN_CACHED, QWEN_SNAPSHOT, "qwen/qwen3.8-27b"].map((id) => routerModel(id, HYBRID)),
 ];
 
 interface Turn {
@@ -186,6 +188,7 @@ const NANO_LIST = {
     nanoRow("qwen/qwen4-35b-a3b", { output: 32_768, structured: false, efforts: ["none", "low", "medium", "high"] }),
     nanoRow("qwen/qwen3.7-plus", { output: 65_536, structured: false, efforts: ["none", "high"] }),
     nanoRow("minimax/minimax-m4", { output: 524_288, structured: false, efforts: ["low", "medium", "high", "xhigh", "max"] }),
+    nanoRow("moonshotai/kimi-k2.7-code", { output: 65_536, efforts: [] }),
   ],
 };
 
@@ -216,6 +219,10 @@ const LITE_LIST = {
     liteRow("glm-5.4:full-context", false),
     liteRow("glm-5.3-flash:full-context", false),
     liteRow("minimax-m4:full-context", false),
+    liteRow("kimi-k2.7-code:full-context", true),
+    liteRow("hy4:full-context", false),
+    liteRow("hy4-flash:full-context", false),
+    liteRow("minimax-m3.1-flash:full-context", false),
   ],
 };
 
@@ -302,6 +309,10 @@ const STRUCTURED = [
   { route: "LiteRouter", provider: LITEROUTER, model: "glm-5.3-flash:full-context", lists: liteLists, structured: [] },
   { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m4:full-context", lists: liteLists, structured: [] },
   { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m4", lists: nanoLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "hy4:full-context", lists: liteLists, structured: ["schema"] },
+  // Hy4 Flash and MiniMax M3.1 Flash answered the same strict schema with keys outside it.
+  { route: "LiteRouter", provider: LITEROUTER, model: "hy4-flash:full-context", lists: liteLists, structured: [] },
+  { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m3.1-flash:full-context", lists: liteLists, structured: [] },
 ] as const;
 
 test.for(STRUCTURED)("$model on $route offers structured output $structured", async ({ provider, model, lists, structured }) => {
@@ -330,15 +341,17 @@ test("a NanoGPT row that states its own output cap keeps it over the author's", 
   expect(generation.output.maxTokens).toEqual({ min: 1, max: 32_768 });
 });
 
-/** A padded reasoning on M4's assistant tool-call row grew the prompt on OpenRouter and NanoGPT; LiteRouter drops a
+/** A padded reasoning on the assistant tool-call row grew the prompt on OpenRouter and NanoGPT; LiteRouter drops a
  *  replayed reasoning for every family, so M4 there keeps none. */
-const M4_REPLAY = [
+const REPLAYED = [
   { route: "OpenRouter", provider: OPENROUTER, model: "minimax/minimax-m4", lists: routerLists, forwards: true },
+  { route: "OpenRouter", provider: OPENROUTER, model: "moonshotai/kimi-k2.7-code", lists: routerLists, forwards: true },
+  { route: "NanoGPT", provider: NANOGPT, model: "moonshotai/kimi-k2.7-code", lists: nanoLists, forwards: true },
   { route: "NanoGPT", provider: NANOGPT, model: "minimax/minimax-m4", lists: nanoLists, forwards: true },
   { route: "LiteRouter", provider: LITEROUTER, model: "minimax-m4:full-context", lists: liteLists, forwards: false },
 ] as const;
 
-test.for(M4_REPLAY)("MiniMax M4 on $route replays its reasoning as text: $forwards", async ({ provider, model, lists, forwards }) => {
+test.for(REPLAYED)("$model on $route replays its reasoning as text: $forwards", async ({ provider, model, lists, forwards }) => {
   const { generation } = await turnOn(provider, model, lists);
   expect(generation.reasoning.replay === "text").toBe(forwards);
 });
@@ -349,4 +362,52 @@ test.for(QWEN_CACHED)("%s on OpenRouter takes Alibaba's explicit cache breakpoin
   // Control: a snapshot id, which OpenRouter's caching page excludes, states none.
   const snapshot = await turnOn(OPENROUTER, QWEN_SNAPSHOT, routerLists);
   expect(snapshot.generation.turns?.explicitPromptCache).toBe(false);
+});
+
+/** Each answered a two-tool ask with both calls in one turn; the list names no `parallel_tool_calls` for any. */
+const PARALLEL_ON_OPENROUTER = ["qwen/qwen4-max", "qwen/qwen3.8-flash", "qwen/qwen3.8-27b", "qwen/qwen3.7-plus", "mistralai/mistral-large-4-0"] as const;
+
+test.for(PARALLEL_ON_OPENROUTER)("%s on OpenRouter calls tools in parallel", async (model) => {
+  const { generation } = await turnOn(OPENROUTER, model, routerLists);
+  expect(generation.tools?.parallel).toBe(true);
+});
+
+test("Muse Spark on OpenRouter keeps the list's serial tools, the control for the parallel rows", async () => {
+  const { generation } = await turnOn(OPENROUTER, "meta/muse-spark-1.3", routerLists);
+  expect(generation.tools?.parallel).toBe(false);
+});
+
+/** The LiteRouter models that refused or ignored an off turn, so it runs at the lowest level instead. */
+const ALWAYS_REASONS = ["kimi-k2.7-code:full-context", "minimax-m4:full-context"] as const;
+
+test.for(ALWAYS_REASONS)("%s on LiteRouter runs an off turn at its lowest level", async (model) => {
+  const { body, generation, warnings } = await turnOn(LITEROUTER, model, liteLists, { params: THINKING_OFF });
+  expect(generation.reasoning.mandatory).toBe(true);
+  expect(body["reasoning_effort"]).toBe("low");
+  expect(warnings).toContain(WARNING_CODE.reasoningMandatoryClamp);
+});
+
+test("Kimi K2.7 Code on NanoGPT states that it always reasons, over a list that names no levels", async () => {
+  const { generation } = await turnOn(NANOGPT, "moonshotai/kimi-k2.7-code", nanoLists);
+  expect(generation.reasoning.mandatory).toBe(true);
+});
+
+test("Muse Spark 1.3 on NanoGPT offers max, which its list omits", async () => {
+  const { generation } = await turnOn(NANOGPT, "meta/muse-spark-1.3", nanoLists);
+  expect(generation.reasoning.effortLevels).toContain("max");
+});
+
+// The trimmed list rows name `temperature` and no `top_p`, so temperature is the knob these cases can watch.
+const SAMPLED = { temperature: 0.3 } satisfies UserIntent;
+
+/** A thinking turn on these ran at the author's fixed temperature: three calls at 0 gave three replies. */
+test.for(["minimax/minimax-m4", "xiaomi/mimo-v2.6-flash"])("%s on OpenRouter drops temperature from a thinking turn", async (model) => {
+  const { body, warnings } = await turnOn(OPENROUTER, model, routerLists, { params: { ...SAMPLED, effort: "high" } });
+  expect(body).not.toHaveProperty("temperature");
+  expect(warnings).toContain(WARNING_CODE.samplingKnobDropped);
+});
+
+test("MiMo V2.6 Flash on OpenRouter sends temperature on a turn with thinking off", async () => {
+  const { body } = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { ...SAMPLED, effort: "none" } });
+  expect(body).toMatchObject({ temperature: 0.3 });
 });

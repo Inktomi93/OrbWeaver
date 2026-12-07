@@ -330,3 +330,32 @@ test("Gemini limits and defaults the matrix measured: Gemini 4 limits on compat,
   }
   expect((await factsOn(root, "google", "gemini-2.5-flash-lite")).reasoning.defaultEnabled).toBe(false);
 });
+
+test("Gemma 4 on the compatibility layer offers a JSON schema, and a forced tool beside one rides under auto", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  expect((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).output.structured).toEqual(["schema"]);
+  const formatted = await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { responseFormat: ANSWER }));
+  expect(formatted.newest.body).toMatchObject({ ["response_format"]: { type: "json_schema" } });
+  const both = await appendedBy(host.sent, () =>
+    turnOn(root, "custom-openai", "models/gemma-4-31b-it", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
+  );
+  expect(warningCodes(both.outcome)).toContain(WARNING_CODE.toolChoiceDowngraded);
+  expect(both.newest.body).toMatchObject({ ["tool_choice"]: "auto", ["response_format"]: { type: "json_schema" } });
+});
+
+test("Gemini 3.1 Pro Preview continues a trailing model turn natively, where 3.8 Flash refuses one", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  for (const model of ["gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools"]) {
+    expect((await factsOn(root, "google", model)).turns?.assistantPrefill, model).toBe(true);
+  }
+  expect((await factsOn(root, "google", "gemini-3.8-flash")).turns?.assistantPrefill).toBe(false);
+});
+
+test("Gemini states its message-handling floor: native folds every system row, the compatibility layer takes rows as sent", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
+    expect((await factsOn(root, "google", model)).turns?.roleHandlingFloor, model).toBe("semi-strict");
+    expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("none");
+  }
+});
