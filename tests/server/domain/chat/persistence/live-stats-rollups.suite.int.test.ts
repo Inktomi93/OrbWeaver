@@ -35,6 +35,38 @@ interface RollupSnapshot {
   readonly models: readonly Omit<typeof modelStats.$inferSelect, "id" | "computedAt">[];
 }
 
+interface StatsReply {
+  readonly text: string;
+  readonly usage: { readonly promptTokens: number; readonly completionTokens: number; readonly cacheReadTokens: number; readonly cacheWriteTokens: number };
+}
+
+/** One reply on OpenAI's Responses stream, its usage on the terminal `response.completed` frame as the vendor sends it. */
+function responsesStatsReply({ text, usage }: StatsReply): Response {
+  const frame = (type: string, payload: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
+  const response = { id: "resp-stats", ["created_at"]: 0, model: "gpt-6.1-sol" };
+  const message = { type: "message", id: "msg-stats", content: [{ type: "output_text", text }] };
+  return new Response(
+    [
+      frame("response.created", { response }),
+      frame("response.output_item.added", { ["output_index"]: 0, item: { type: "message", id: "msg-stats" } }),
+      frame("response.output_text.delta", { ["item_id"]: "msg-stats", ["output_index"]: 0, delta: text }),
+      frame("response.output_text.done", { ["item_id"]: "msg-stats", ["output_index"]: 0, text }),
+      frame("response.output_item.done", { ["output_index"]: 0, item: message }),
+      frame("response.completed", {
+        response: {
+          ...response,
+          usage: {
+            ["input_tokens"]: usage.promptTokens,
+            ["output_tokens"]: usage.completionTokens,
+            ["input_tokens_details"]: { ["cached_tokens"]: usage.cacheReadTokens, ["cache_write_tokens"]: usage.cacheWriteTokens },
+          },
+        },
+      }),
+    ].join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
 function stable<T extends { readonly computedAt: number; readonly id?: string }>(row: T): Omit<T, "id" | "computedAt"> {
   const { id: _id, computedAt: _computedAt, ...values } = row;
   return values;
@@ -192,7 +224,13 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
     },
     providerFetch: async (input, init) => {
       const request = new Request(input, init);
-      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/chat/completions")) {
+      const path = new URL(request.url).pathname;
+      // A GPT turn goes to Responses, the model's native api, when that route carries it whole; a turn Responses
+      // cannot carry goes to chat completions. Each answers the next reply with the same usage.
+      if (request.method === "POST" && path.endsWith("/responses")) {
+        return responsesStatsReply(plan.take());
+      }
+      if (request.method !== "POST" || !path.endsWith("/chat/completions")) {
         return await corpus.execute(request);
       }
       const reply = plan.take();
@@ -228,6 +266,10 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
       routes: [
         {
           route: { wire: "openai-compat", api: "chat-completions", path: null },
+          features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+        },
+        {
+          route: { wire: "openai-compat", api: "responses", path: null },
           features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
         },
         {

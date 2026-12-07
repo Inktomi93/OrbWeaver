@@ -5,6 +5,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
+import { chatApiSchema } from "../apis.ts";
 import type { Modality } from "../modalities.ts";
 import { modalitySchema } from "../modalities.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "../prompt-cache.ts";
@@ -338,9 +339,6 @@ const turnsCapabilitySchema = z
     cacheMinTokens: z.int().positive().optional(),
     /** The route fixes cache retention; a different requested TTL is reported and clamped. */
     fixedCacheTtl: z.enum(PROMPT_CACHE_TTLS).optional(),
-    /** The upstream a router must keep this model on for its prompt cache to hit, in the router's own name for it
-     *  (OpenRouter's `Anthropic`); read only on a route that states `features.upstreamRouting`. */
-    cacheUpstream: z.string().min(1).optional(),
     /** A marker on a block under the cacheable minimum is ignored rather than refused, so the system block is marked
      *  whatever its size (Anthropic's cache_control). Absent ⇒ the system block is marked only past `cacheMinTokens`. */
     marksUnderCacheMinimum: z.boolean().optional(),
@@ -433,6 +431,9 @@ const logprobsCapabilitySchema = z
   })
   .strip();
 
+// An api that carries a history; the Agent SDK carries a prompt, so no turn ever weighs it against a history route.
+const historyApiSchema = chatApiSchema.exclude(["agent-sdk"]);
+
 const imageCapabilitySchema = z
   .object({
     edit: z.boolean().optional(),
@@ -477,6 +478,16 @@ export const generationCapabilitySchema = z
     /** Whether the model runs a fast mode a turn can ask for (Anthropic's `speed: "fast"`). Absent ⇒ not stated, and a
      *  connection's fast-mode extra is dropped with a warning: the vendor answers a 400 for a model without one. */
     fastMode: z.boolean().optional(),
+    /** The api the model's own vendor serves it on (Claude on Messages, GPT on Responses, Gemini on its native API). Among
+     *  offered routes that each carry a turn whole, the route selector sends it on the one that speaks this api. Absent ⇒
+     *  the model states none, and row order decides. */
+    nativeApi: historyApiSchema.optional(),
+    /** The samplers the route's AI SDK sends nothing for on this model, though the model may take them (`@ai-sdk/google`
+     *  drops both penalties on the Gemini API for the models its own table marks Vertex-only). The sampling plan carries
+     *  none of them, so the route selector never ranks the route as carrying a turn that states one, and a turn that stays
+     *  there names each in `sampling_knob_dropped`. Absent ⇒ the route sends every sampler its carriage names. Kept outside
+     *  `sampling` for the same reason as `maxStopSequences`: a tier that restates the sampler set would erase it. */
+    unsentSamplers: z.array(z.enum(SAMPLER_KNOBS)).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

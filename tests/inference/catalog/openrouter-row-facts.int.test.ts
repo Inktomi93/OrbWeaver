@@ -2,9 +2,11 @@
 // What the OpenRouter reader keeps of a row. A modality word the closed tuple lacks is named on the catalog's warn
 // line with its row, and the row's known words still apply. A vendor flag no reader consumes is not parsed into the entry.
 import { expect, test } from "@orb/testkit/node";
+import { refusedLimitsLine, unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";
+const LIST_LABEL = "OpenRouter models";
 
 function host(rows: readonly Record<string, unknown>[]): typeof fetch {
   const emptyKindLists = (url: URL): boolean => url.searchParams.has("output_modalities");
@@ -34,13 +36,12 @@ function chatRow(id: string, input: readonly string[], output: readonly string[]
   return { id, architecture: { ["input_modalities"]: input, ["output_modalities"]: output } };
 }
 
-test("an unknown input modality is named on the warn line with its row, and the known ones still apply", async () => {
+test("an unknown input modality is named on the warn line with its row, and the entry keeps the words as stated", async () => {
   const { entries, warnings } = await read([chatRow("vendor/plain", ["text", "image"]), chatRow("vendor/holo", ["text", "hologram", "image"])]);
 
-  // The control: the row with only known words reports nothing, and the unknown word's row keeps every known one.
-  expect(warnings).toEqual([
-    expect.stringMatching(/^inference: OpenRouter models: 1 rows state a modality the app does not know and ignores — vendor\/holo: hologram$/u),
-  ]);
+  // The control: the row with only known words is not named, so the line names the one unknown word's row alone. The
+  // entry stores the row's words as stated; the closed tuple filters them where a capability reads them.
+  expect(warnings).toEqual([unknownModalitiesLine(LIST_LABEL, 1, "vendor/holo: hologram")]);
   expect(entries.find((entry) => entry["id"] === "vendor/holo")?.["inputModalities"]).toEqual(["text", "hologram", "image"]);
 });
 
@@ -50,7 +51,7 @@ test("an unknown output modality is named, and the output words that mark a kind
     chatRow("vendor/embedder", ["text"], ["embeddings"]),
     chatRow("vendor/ranker", ["text"], ["rerank"]),
   ]);
-  expect(warnings).toEqual([expect.stringMatching(/ — vendor\/odd-output: smell$/u)]);
+  expect(warnings).toEqual([unknownModalitiesLine(LIST_LABEL, 1, "vendor/odd-output: smell")]);
 });
 
 test("a row stating is_moderated reads as the same entry without it", async () => {
@@ -83,8 +84,6 @@ test("a window that is not a positive whole number, or an output cap above the w
     ["vendor/sound", 8192, 4096],
   ]);
   expect(warnings).toEqual([
-    expect.stringMatching(
-      /3 stated limits .* — vendor\/fraction: context_length; vendor\/negative: context_length; vendor\/cap-above: top_provider\.max_completion_tokens$/u,
-    ),
+    refusedLimitsLine(LIST_LABEL, 3, "vendor/fraction: context_length; vendor/negative: context_length; vendor/cap-above: top_provider.max_completion_tokens"),
   ]);
 });

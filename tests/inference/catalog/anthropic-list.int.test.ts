@@ -5,6 +5,7 @@
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { namedItems, refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "./anthropic-models.fixtures.ts";
 
@@ -169,4 +170,54 @@ test("a list that names the same next page twice is refused, not followed foreve
     signal: new AbortController().signal,
   });
   expect(listing).toMatchObject({ listed: false, reason: expect.stringContaining("repeated") });
+});
+
+/** The draft list `listed` over a page that is these rows, and what the catalog's warn line said. */
+async function draftListOver(
+  rows: readonly unknown[],
+): Promise<{ readonly listing: Awaited<ReturnType<ServerTestHarness["services"]["connection"]["draftCatalogModels"]>>; readonly log: string }> {
+  const host: typeof fetch = (input, init) =>
+    new URL(new Request(input, init).url).pathname === "/v1/models"
+      ? Promise.resolve(Response.json(anthropicModelsPage(rows)))
+      : Promise.reject(new Error("unscripted request"));
+  await using root = await createRuntimeRoot({ providerFetch: host, logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: ANTHROPIC,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+  return { listing, log: root.observability.logLines(LOG_SCAN_LIMIT).join("\n") };
+}
+
+const GOOD_ROW = RECORDED_ANTHROPIC_ROWS["claude-haiku-5-5"];
+const LOG_SCAN_LIMIT = 200;
+const LIST_LABEL = "Anthropic models";
+
+test("an output cap above its own window lists the row without the cap and is named on the warn line, and the row beside it keeps its cap", async () => {
+  const overCap = { ...GOOD_ROW, id: "claude-over-cap", ["max_input_tokens"]: 200_000, ["max_tokens"]: 300_000 };
+  const { listing, log } = await draftListOver([GOOD_ROW, overCap]);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.maxCompletionTokens]) : listing).toEqual([
+    [GOOD_ROW.id, 1_000_000, 128_000],
+    ["claude-over-cap", 200_000, null],
+  ]);
+  expect(log).toContain(refusedLimitsLine(LIST_LABEL, 1, "claude-over-cap: max_tokens"));
+});
+
+test("a limit that is not a positive whole number is named beside an over-window cap, each once", async () => {
+  const zeroWindow = { ...GOOD_ROW, id: "claude-zero-window", ["max_input_tokens"]: 0 };
+  const overCap = { ...GOOD_ROW, id: "claude-over-cap", ["max_input_tokens"]: 200_000, ["max_tokens"]: 300_000 };
+  const { log } = await draftListOver([GOOD_ROW, zeroWindow, overCap]);
+  expect(log).toContain(refusedLimitsLine(LIST_LABEL, 2, namedItems(["claude-zero-window: max_input_tokens", "claude-over-cap: max_tokens"])));
+});
+
+test("a row that states no capabilities lists with its window and no input words, and a row the schema cannot read is skipped and named", async () => {
+  const { capabilities: _capabilities, ...bare } = { ...GOOD_ROW, id: "claude-bare" };
+  const unreadable = { id: 7 };
+  const { listing, log } = await draftListOver([GOOD_ROW, bare, unreadable]);
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength, model.inputModalities]) : listing).toEqual([
+    [GOOD_ROW.id, 1_000_000, ["text", "image", "file"]],
+    ["claude-bare", 1_000_000, []],
+  ]);
+  expect(log).toContain(skippedRowsLine(LIST_LABEL, 1, 3, "row 3: id: Invalid input: expected string, received number"));
 });

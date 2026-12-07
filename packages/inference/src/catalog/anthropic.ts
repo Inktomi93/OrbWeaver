@@ -13,13 +13,14 @@ import { ProviderError } from "../contract/errors.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
 import type { LimitField } from "./rows.ts";
-import { refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { overWindowCaps, refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
 
 const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
 const LIST_LABEL = "Anthropic models";
-const LISTED_LIMIT_FIELDS: readonly LimitField[] = [["max_input_tokens"], ["max_tokens"]];
+const WINDOW_FIELD: LimitField = ["max_input_tokens"];
+const OUTPUT_FIELD: LimitField = ["max_tokens"];
 
 /** A `{ supported }` flag; any other shape states nothing. */
 const FLAG = z.object({ supported: z.boolean() }).strip().optional().catch(undefined);
@@ -135,7 +136,7 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
   } while (afterId !== undefined);
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
-  reportRefusedLimits(dial.warn, LIST_LABEL, refusedLimits(listed, LISTED_LIMIT_FIELDS));
+  reportRefusedLimits(dial.warn, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
   return rows.map(endpointModelOf);
 }
 

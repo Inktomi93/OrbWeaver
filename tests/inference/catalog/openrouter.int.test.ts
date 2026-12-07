@@ -8,6 +8,7 @@ import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { refusedLimitsLine, skippedRowsLine, unservedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -17,6 +18,7 @@ const EMBEDDING_MODEL = "vendor/embedding-model";
 const RERANK_MODEL = "vendor/rerank-model";
 const KIND_QUERY_KEY = "output_modalities";
 const RERANK_WINDOW = 8192;
+const LIST_LABEL = "OpenRouter models";
 
 const LIST_NAMES = ["chat", "embeddings", "rerank"] as const;
 type ListName = (typeof LIST_NAMES)[number];
@@ -99,9 +101,8 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
   // The same read names the skip on the catalog's warn line: the count, and the field that could not be read.
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
-  expect(warnings).toEqual([
-    expect.stringMatching(/^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/unreadable-model: supported_parameters: /u),
-  ]);
+  // The line ends in the schema's own words for the field, so the case pins everything before them.
+  expect(warnings).toEqual([expect.stringContaining(skippedRowsLine(LIST_LABEL, 1, 2, "vendor/unreadable-model: supported_parameters: "))]);
 });
 
 test("a chat row stating a window of zero lists with its window assumed, and the warn line names it", async () => {
@@ -117,7 +118,7 @@ test("a chat row stating a window of zero lists with its window assumed, and the
 
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
-  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: 1 stated limits .* — vendor\/zero-window-model: context_length$/u)]);
+  expect(warnings).toEqual([refusedLimitsLine(LIST_LABEL, 1, "vendor/zero-window-model: context_length")]);
 });
 
 /** The kind of model each list apart from the chat list carries, as a listing names a missing one. */
@@ -223,5 +224,20 @@ test("a row served on no route the provider dials is left out of the list, and t
 
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
-  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: left out 1 rows .* — openai\/gpt-oss-20b:batch$/u)]);
+  expect(warnings).toEqual([unservedRowsLine(LIST_LABEL, 1, "openai/gpt-oss-20b:batch")]);
+});
+
+test("a warn line names the first three rows it reports and counts the rest", async () => {
+  const zeroWindowRows = ["vendor/zero-a", "vendor/zero-b", "vendor/zero-c", "vendor/zero-d", "vendor/zero-e"].map((id) => ({ id, ["context_length"]: 0 }));
+  const host: typeof fetch = (input, init) => {
+    const list = listNameOf(new URL(new Request(input, init).url));
+    return Promise.resolve(Response.json({ data: list === "chat" ? zeroWindowRows : [ROWS[list]] }));
+  };
+  const warnings: string[] = [];
+  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  expect(warnings).toHaveLength(1);
+  const [line] = warnings;
+  expect(line).toContain("5 stated limits");
+  expect(line).toContain("vendor/zero-a: context_length; vendor/zero-b: context_length; vendor/zero-c: context_length (+2 more)");
+  expect(line).not.toContain("vendor/zero-d");
 });

@@ -24,7 +24,6 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
-import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -77,7 +76,13 @@ async function send(
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: vllmEdge(server, options.tokenized ?? [], options.tokenizer), logLevel: "debug" });
-  const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? "custom-openai", model: row.model ?? "shaping-model" });
+  const connection = await wireConnection(root, {
+    api: "chat-completions",
+    ...row,
+    task: "chat",
+    providerId: row.providerId ?? "custom-openai",
+    model: row.model ?? "shaping-model",
+  });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",
@@ -131,7 +136,6 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
     ],
     reasoning: { effort: "high" },
     stream: true,
-    provider: { order: ["Anthropic"], ["allow_fallbacks"]: false },
     plugins: [{ id: "context-compression", enabled: false }],
   });
 });
@@ -182,11 +186,12 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
   expect(sent.body["plugins"]).toEqual(ROUTER_PLUGINS);
 });
 
-test("on a route that pins its cache upstream, the user's own provider block replaces the pin whole", async () => {
+test("an OpenRouter Claude turn pins no upstream of its own, and the user's own provider block goes out whole", async () => {
   const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5" };
-  // The control: with no provider block of the user's, the route sends its pin.
+  // The control: with no provider block of the user's, the route sends none, so sticky routing stays on.
   const control = await send(pinned);
-  expect(control.body["provider"]).toEqual({ order: [OPENROUTER_ANTHROPIC_UPSTREAM], ["allow_fallbacks"]: false });
+  expect(control.body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
+  expect(control.body["provider"]).toBeUndefined();
 
   const own = { order: ["Google"], zdr: true };
   const sent = await send({ ...pinned, extras: { provider: own } });
@@ -537,10 +542,8 @@ function lastReceipt(lines: readonly string[], event: string): JsonObject {
   return jsonObjectSchema.parse(JSON.parse(last));
 }
 
-// The `provider.cache` receipt used to be gated on `dialect === "openrouter"` while the PLACER is gated on
-// the resolved plan — so exactly the rows the curator spells `prompt_cache_breakpoint` themselves (the
-// curated openai rows) placed real breakpoints, had the span count them, and emitted no log line. The
-// gate is now the placement; this is the pin that keeps it there.
+// The `provider.cache` receipt follows the placement, which is gated on the resolved plan, not on the dialect: a row
+// whose curated spelling is `prompt_cache_breakpoint` places real breakpoints and so emits the line.
 test("the provider.cache receipt fires on placement, not dialect: a plain openai-compatible row that spells the breakpoint format gets the line", async () => {
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },

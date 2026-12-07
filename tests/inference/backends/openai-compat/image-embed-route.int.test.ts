@@ -74,22 +74,25 @@ test.for([
     model: "cohere/embed-5-fast",
     input: { kind: "image", input: IMAGE_URL },
     sent: [{ model: "cohere/embed-5-fast", input: [{ content: [IMAGE_PART] }], ["input_type"]: "image" }],
+    refusal: null,
   },
   {
     model: "cohere/embed-5-fast",
     input: { kind: "text", input: "a lake at dusk" },
     sent: [{ model: "cohere/embed-5-fast", input: ["a lake at dusk"], ["input_type"]: "search_query" }],
+    refusal: null,
   },
   {
     model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
     input: { kind: "multimodal", input: { image: IMAGE_URL, text: "a red square" } },
     sent: [{ model: "nvidia/Nemotron-3.5-Embed-1B-BF16", input: [[IMAGE_PART, { type: "text", text: "a red square" }]], ["input_type"]: "document" }],
+    refusal: null,
   },
   // The list states image input for this model, but no row states its item form.
-  { model: "perplexity/pplx-embed-v2-context-9b", input: { kind: "image", input: IMAGE_URL }, sent: [] },
-] satisfies readonly { model: string; input: ImageEmbedInput; sent: readonly Record<string, unknown>[] }[])(
+  { model: "perplexity/pplx-embed-v2-context-9b", input: { kind: "image", input: IMAGE_URL }, sent: [], refusal: "invalid" },
+] satisfies readonly { model: string; input: ImageEmbedInput; sent: readonly Record<string, unknown>[]; refusal: "invalid" | null }[])(
   "a NanoGPT $model $input.kind embed sends the model's own item form",
-  async ({ model, input, sent }) => {
+  async ({ model, input, sent, refusal }) => {
     const server = embeddingServer();
     await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
     const connection = await wireConnection(root, {
@@ -98,11 +101,13 @@ test.for([
       model,
       declared: { kind: "embedding", embedding: { dims: 2, maxInputTokens: 2048, mrl: false, ...(sent.length === 0 ? { input: ["text", "image"] } : {}) } },
     });
-    const vectors = await root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input }).then(
-      (result) => result.vectors.length,
-      () => 0,
-    );
+    let vectors = 0;
+    const { error } = await settledProviderError(async () => {
+      vectors = (await root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input })).vectors.length;
+    });
     expect(server.bodies).toEqual(sent);
+    // A model whose row states no item form is refused as invalid before any dial; every other row returns the server's one vector.
+    expect(error?.kind ?? null).toBe(refusal);
     expect(vectors).toBe(sent.length);
   },
 );

@@ -26,7 +26,13 @@ async function sendRecorded(row: Connection, usage: OpenAiReply["usage"]): Promi
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => (usage === undefined ? {} : { usage }));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? "custom-openai", model: row.model ?? "usage-model" });
+  const connection = await wireConnection(root, {
+    api: "chat-completions",
+    ...row,
+    task: "chat",
+    providerId: row.providerId ?? "custom-openai",
+    model: row.model ?? "usage-model",
+  });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",

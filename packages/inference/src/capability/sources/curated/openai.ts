@@ -3,7 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
 // generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
@@ -178,6 +178,21 @@ function exactModel(model: string): string {
 }
 
 export const openaiRows = [
+  // Only the hosts that serve OpenAI's own GPT families under their ids state it: a local engine's `gpt-` id is another
+  // model. gpt-oss is open-weight and gpt-image draws pictures, and the audio and search models are Chat only
+  // (docs/law/model-matrix-openai.md), so none of those has Responses as its vendor api.
+  ...(["openai", OPENROUTER_PROVIDER_ID, LITEROUTER_PROVIDER_ID] as const).map(
+    (provider) =>
+      ({
+        match: { provider, model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}gpt-(?!oss|image)(?!.*(audio|search))` },
+        generation: { nativeApi: "responses" },
+        evidence: {
+          tier: "curated",
+          dated: "2026-12-07",
+          cite: 'https://developers.openai.com/api/docs/guides/migrate-to-responses: "While Chat Completions remains supported, Responses is recommended for all new projects"',
+        },
+      }) as const satisfies CapabilityOverrideInput,
+  ),
   ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({

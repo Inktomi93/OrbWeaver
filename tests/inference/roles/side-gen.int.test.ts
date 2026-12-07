@@ -18,7 +18,6 @@ import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, SLEEP_PR
 import { vi } from "vitest";
 import { z } from "zod";
 import { CHAT_TEMPLATE_ROLES_FIX } from "#inference/backends/openai-compat/server-refusals.ts";
-import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
@@ -69,7 +68,7 @@ test("(1) an OpenRouter summarize carries the connection's provider routing, dat
   expect(body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
 });
 
-test("(1) an OpenRouter Claude summarize with no routing of its own is pinned to Anthropic, as a chat turn is", async () => {
+test("(1) an OpenRouter Claude summarize with no routing of its own pins no upstream, as a chat turn does not", async () => {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
@@ -81,8 +80,9 @@ test("(1) an OpenRouter Claude summarize with no routing of its own is pinned to
     effort: "none",
     maxTokens: 128,
   });
-  // `order` alone leaves fallbacks on, so both halves of the pin are read.
-  expect(recorded[0]?.body["provider"]).toEqual({ order: [OPENROUTER_ANTHROPIC_UPSTREAM], ["allow_fallbacks"]: false });
+  // The router's own body fields rode, so the missing routing block is the route's choice, not a dropped body.
+  expect(recorded[0]?.body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
+  expect(recorded[0]?.body["provider"]).toBeUndefined();
 });
 
 test("(2) an extras key on an OpenRouter connection rides the item's request body, and nothing is logged as dropped", async () => {

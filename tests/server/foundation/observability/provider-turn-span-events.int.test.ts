@@ -3,7 +3,8 @@
 // @subject packages/server/src/foundation/observability/tracing.ts
 import { createObservabilityRings, initTracing, withRequestSpan } from "@orb/server/foundation/observability";
 import { expect, test } from "@orb/testkit/node";
-import { anthropicSse, anthropicTextReply, openAiServer } from "@orb/testkit/node/helpers";
+import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiServer, toolUseBlock } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../../inference/roles/runtime.fixtures.ts";
 
 const MODEL = "claude-opus-5";
@@ -13,9 +14,9 @@ const rings = createObservabilityRings();
 type SpanEvents = NonNullable<ReturnType<typeof rings.traces.get>>["spans"][number]["events"];
 
 /** One Anthropic turn run inside a request span; the events that span recorded. */
-async function turnSpanEvents(requestId: string): Promise<SpanEvents> {
+async function turnSpanEvents(requestId: string, reply: readonly AnthropicStreamEvent[] = anthropicTextReply(MODEL, "ok")): Promise<SpanEvents> {
   initTracing();
-  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(anthropicSse(anthropicTextReply(MODEL, "ok"))) });
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(anthropicSse(reply)) });
   const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model: MODEL, baseUrl: null, key: "sk-ant-not-a-real-key" });
   const runTurn = (): Promise<unknown> =>
     root.app.runtime.executor.runChatTurn({
@@ -25,6 +26,14 @@ async function turnSpanEvents(requestId: string): Promise<SpanEvents> {
       params: { effort: "high" },
       systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+      tools: [
+        {
+          type: "function",
+          name: "get_weather",
+          description: "Weather for a city.",
+          inputSchema: { type: "object", properties: { city: { type: "string" } } },
+        },
+      ],
     });
   await withRequestSpan({ traces: rings.traces, requestId }, "turn.request", {}, runTurn);
   return rings.traces.get(requestId)?.spans.flatMap((entry) => entry.events) ?? [];
@@ -54,6 +63,28 @@ test("a turn adds its first delta, finish and cache events to the active span, t
   const names = events.map((event) => event.name);
   expect(names).toEqual(expect.arrayContaining(["provider.first_delta", "provider.finish", "provider.cache"]));
   expect(events.find((event) => event.name === "provider.finish")?.attributes).toMatchObject({ finishReason: "stop", stopReason: "end_turn" });
+});
+
+test("a tool-calling turn counts its calls on the finish event and states the cache hit ratio, the cold turn's zero included", async ({ ids }) => {
+  const toolTurn = (cache: { readonly cacheRead?: number; readonly cacheWrite?: number }): AnthropicStreamEvent[] => [
+    messageStart(MODEL, { input: 5, ...cache }),
+    ...toolUseBlock(0, { id: "toolu_1", name: "get_weather", inputJson: '{"city":"Paris"}' }),
+    ...messageEnd({ stopReason: "tool_use" }),
+  ];
+  const warm = await turnSpanEvents(`turn-span-warm:${ids.uuid()}`, toolTurn({ cacheRead: 300, cacheWrite: 100 }));
+  expect(warm.find((event) => event.name === "provider.finish")?.attributes).toMatchObject({
+    finishReason: "tool",
+    stopReason: "tool_use",
+    toolCalls: 1,
+  });
+  expect(warm.find((event) => event.name === "provider.cache")?.attributes).toMatchObject({ readTokens: 300, writeTokens: 100, hitRatio: 0.75 });
+
+  const cold = await turnSpanEvents(`turn-span-cold:${ids.uuid()}`, toolTurn({ cacheRead: 0, cacheWrite: 0 }));
+  expect(cold.find((event) => event.name === "provider.cache")?.attributes).toMatchObject({ readTokens: 0, writeTokens: 0, hitRatio: 0 });
+  // A turn that streamed no text has no first delta; one that did reaches the span with a non-negative time to it.
+  expect(cold.map((event) => event.name)).not.toContain("provider.first_delta");
+  const text = await turnSpanEvents(`turn-span-text:${ids.uuid()}`);
+  expect(text.find((event) => event.name === "provider.first_delta")?.attributes?.["ttftMs"]).toBeGreaterThanOrEqual(0);
 });
 
 test("the finish event names the fingerprint the wire reported, so a trace tells a changed backend from a stable one", async ({ ids }) => {

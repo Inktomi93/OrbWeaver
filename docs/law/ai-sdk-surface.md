@@ -27,7 +27,7 @@ Runtime counts are the root entry's `Object.keys`. Type-only counts are the root
 | Package | Pin | Runtime | Type-only | Subpaths (runtime) | Imported (runtime + type) | Where |
 | - | - | - | - | - | - | - |
 | `ai` | 7.0.189 (patched) | 186 | 356 | `internal` 42, `test` 27 | 2 + 1 | `packages/inference/src/backends/openai-compat/think-tags.ts`, `packages/inference/src/backends/openai-compat/model.ts` |
-| `@ai-sdk/provider` | 4.0.40 (patched) | 24 | 280 | none | 2 + 26 | `packages/inference/src/contract/`, `packages/inference/src/backends/` (v4, openai-compat, anthropic-messages, google, http), `tests/inference/backends/http/error-classify.int.test.ts` |
+| `@ai-sdk/provider` | 4.0.40 (patched) | 24 | 280 | none | 2 + 26 | `packages/inference/src/contract/`, `packages/inference/src/backends/` (v4, openai-compat, anthropic-messages, google, http), `tests/inference/backends/http/error-classify.test.ts` |
 | `@ai-sdk/provider-utils` | 5.0.88 (patched) | 133 | 105 | `test` 8, `experimental-decision` 1, `experimental-evaluation` 1, `experimental-extraction` 1 | 0 | transitive only |
 | `@ai-sdk/openai` | 4.0.130 | 9 | 40 | `internal` 63 | 1 + 2 | `packages/inference/src/backends/openai-compat/model.ts`, `packages/inference/src/backends/wire/vendor-metadata-witness.ts` |
 | `@ai-sdk/openai-compatible` | 3.0.100 | 6 | 15 | `internal` 5 | 1 + 1 | `packages/inference/src/backends/openai-compat/model.ts`, `packages/inference/src/backends/openai-compat/system-fingerprint.ts` |

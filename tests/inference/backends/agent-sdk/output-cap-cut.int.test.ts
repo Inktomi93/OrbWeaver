@@ -62,7 +62,8 @@ const FAILED_RESULT = {
 
 /** One native turn whose every model call the cap ended inside thinking: the notice frame, then the failed result. */
 async function cutInThinking(): Promise<ChatResult> {
-  await using root = await conformanceRoot({ sdkSpawn: physicalSdkScenario({ frames: [INIT, NOTICE_FRAME, FAILED_RESULT] }).spawn });
+  await using edge = physicalSdkScenario({ frames: [INIT, NOTICE_FRAME, FAILED_RESULT] });
+  await using root = await conformanceRoot({ sdkSpawn: edge.spawn });
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   return await root.app.runtime.executor.runChatTurn(
     toChatRequest({

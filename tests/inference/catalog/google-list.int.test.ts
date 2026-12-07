@@ -9,7 +9,7 @@ import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/cont
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
-import { unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
+import { skippedRowsLine, unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/google.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
@@ -66,35 +66,53 @@ test("a Google row the schema cannot read is skipped and reported, and never cos
       baseUrl: googleBaseUrl(),
       secret: RUNTIME_KEY,
       secrets: NO_PROVIDER_SECRETS,
-      label: "Google models",
+      label: GOOGLE_LIST_LABEL,
       signal: new AbortController().signal,
       warn: (message) => warnings.push(message),
     },
     host,
     providerIdSchema.parse(GOOGLE_PROVIDER),
   );
-  expect(warnings).toEqual([
-    expect.stringMatching(/^inference: Google models: skipped 1 of 2 rows the schema cannot read — models\/gemini-unreadable: supportedGenerationMethods: /u),
-  ]);
+  // The line ends in the schema's own words for the field, so the case pins everything before them.
+  expect(warnings).toEqual([expect.stringContaining(skippedRowsLine(GOOGLE_LIST_LABEL, 1, 2, "models/gemini-unreadable: supportedGenerationMethods: "))]);
 });
 
 test("a Google speech model lists with audio output, and a chat model beside it with none stated", async () => {
   const speech = "gemini-3.8-flash-tts";
-  const page = { models: [GOOD_ROW, { ["name"]: `models/${speech}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] }] };
-  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
-  const listing = await root.services.connection.draftCatalogModels({
-    principal: await root.principalFor(root.ownerId),
-    providerId: GOOGLE_PROVIDER,
-    key: RUNTIME_KEY,
-    signal: new AbortController().signal,
-  });
+  const retired = "gemini-2.5-pro";
+  const pages = {
+    speech: { models: [GOOD_ROW, { ["name"]: `models/${speech}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] }] },
+    withRetired: {
+      models: [
+        GOOD_ROW,
+        { ["name"]: `models/${speech}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] },
+        { ["name"]: `models/${retired}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] },
+      ],
+    },
+  };
+  let served: typeof pages.speech = pages.speech;
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(served)), logLevel: "warn" });
+  const draft = async (): Promise<ModelListing> =>
+    await root.services.connection.draftCatalogModels({
+      principal: await root.principalFor(root.ownerId),
+      providerId: GOOGLE_PROVIDER,
+      key: RUNTIME_KEY,
+      signal: new AbortController().signal,
+    });
+  const listing = await draft();
   const outputs = listing.listed ? listing.models.map((model) => [model.id, model.outputModalities]) : listing;
   expect(outputs).toEqual([
     [GOOD_MODEL, []],
     [speech, ["audio"]],
   ]);
-  // A list that leaves nothing off names nothing left off.
-  expect(loggedMessages(root)).not.toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, []));
+  // A list that leaves nothing off writes nothing about the models it left off.
+  expect(loggedMessages(root)).toEqual([]);
+
+  // The control: the same root and key, with a retired family added to the list, writes the line, so the empty log above
+  // is a list that left nothing off and not a log that never reads warnings.
+  served = pages.withRetired;
+  await draft();
+  expect(loggedMessages(root)).toEqual([unlistedModelsLine(GOOGLE_LIST_LABEL, pages.withRetired.models.length, [`${retired}: retired`])]);
 });
 
 test("the ids Google's list still names but answers 404 for are left off the list and named, and a served id beside them stays", async () => {
@@ -150,4 +168,70 @@ test("a Google family no task this app sends can use is left off the list and na
   expect(loggedMessages(root)).toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, unlisted));
   // Every reason a curated row can give is one this case lists a family for.
   expect(new Set(LISTED_FAMILIES.flatMap(([, reason]) => (reason === null ? [] : [reason])))).toEqual(new Set(UNLISTED_REASONS));
+});
+
+const PROVIDER_ID = providerIdSchema.parse(GOOGLE_PROVIDER);
+
+/** Read Google's list over `host` with `secret`, naming the page tokens the reader asked for. */
+function readList(host: typeof fetch, secret: string | null): ReturnType<typeof fetchGoogleModels> {
+  return fetchGoogleModels(
+    { baseUrl: googleBaseUrl(), secret, secrets: NO_PROVIDER_SECRETS, label: GOOGLE_LIST_LABEL, signal: new AbortController().signal, warn: () => undefined },
+    host,
+    PROVIDER_ID,
+  );
+}
+
+test.each([
+  { why: "no key", secret: null },
+  { why: "an empty key", secret: "" },
+])("Google's list is refused with $why before any request is sent, and the same page lists under a key", async ({ secret }) => {
+  const asked: string[] = [];
+  const host: typeof fetch = (input) => {
+    asked.push(String(input instanceof Request ? input.url : input));
+    return Promise.resolve(Response.json(PAGE));
+  };
+  await expect(readList(host, secret)).rejects.toMatchObject({ kind: "invalid", retryable: false });
+  expect(asked).toEqual([]);
+  expect((await readList(host, RUNTIME_KEY)).map((entry) => entry.id)).toEqual([GOOD_MODEL]);
+  expect(asked).toHaveLength(1);
+});
+
+test("a list longer than one page is read through its page tokens, and a repeated token is refused, not followed forever", async () => {
+  const tokens: (string | null)[] = [];
+  const paged: typeof fetch = (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const token = url.searchParams.get("pageToken");
+    tokens.push(token);
+    return Promise.resolve(
+      Response.json(
+        token === null
+          ? { models: [GOOD_ROW], nextPageToken: "page-2" }
+          : { models: [{ ["name"]: "models/gemini-second", ["supportedGenerationMethods"]: [GENERATE_CONTENT] }] },
+      ),
+    );
+  };
+  expect((await readList(paged, RUNTIME_KEY)).map((entry) => entry.id)).toEqual([GOOD_MODEL, "gemini-second"]);
+  expect(tokens).toEqual([null, "page-2"]);
+
+  const stuck: typeof fetch = () => Promise.resolve(Response.json({ models: [GOOD_ROW], nextPageToken: "same" }));
+  await expect(readList(stuck, RUNTIME_KEY)).rejects.toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: expect.stringContaining("repeated a page token"),
+  });
+});
+
+test("a row that takes embedContent lists as an embedder, one that takes neither method is left off, and a chat row beside them stays", async () => {
+  const page = {
+    models: [
+      GOOD_ROW,
+      { ["name"]: "models/gemini-embed", ["supportedGenerationMethods"]: ["embedContent"] },
+      { ["name"]: "models/gemini-batch-only", ["supportedGenerationMethods"]: ["batchGenerateContent"] },
+    ],
+  };
+  const entries = await readList(() => Promise.resolve(Response.json(page)), RUNTIME_KEY);
+  expect(entries.map((entry) => [entry.id, entry.kind])).toEqual([
+    [GOOD_MODEL, "generation"],
+    ["gemini-embed", "embedding"],
+  ]);
 });

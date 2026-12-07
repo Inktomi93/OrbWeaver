@@ -3,7 +3,7 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
+import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 import type { ServerDiagnostics } from "./wires.ts";
 
@@ -23,9 +23,9 @@ export const BUILTIN_PROVIDER_ROWS = [
     // packages/inference/src/backends/http/error-classify.ts, so no `features` key states it.
     // The model list is the native `GET /v1beta/models`, which names every model both routes serve.
     features: { diagnostics: "google", catalogReader: "google" },
-    // The native route leads, so auto keeps it; the OpenAI-compatible layer serves a pinned connection and a turn native
-    // cannot carry whole (a later system row, which native folds). Per-model facts for each route live in
-    // `curated/google.ts` (docs/law/model-matrix-google-gemini.md).
+    // The native route leads, and Gemini states it as its native api, so auto keeps a turn both routes carry there; the
+    // OpenAI-compatible layer serves a pinned connection and a turn native cannot carry whole. Per-model facts for each
+    // route live in `curated/google.ts` (docs/law/model-matrix-google-gemini.md).
     routes: [
       {
         wire: "google-generative-ai",
@@ -78,9 +78,9 @@ export const BUILTIN_PROVIDER_ROWS = [
       // https://openrouter.ai/docs/api-reference/overview: `debug.echo_upstream_body` returns the upstream request.
       upstreamEcho: "openrouter-debug",
     },
-    // Every text model serves all three protocols, and each takes the `provider` routing block, the `models` fallback
-    // and reports its billed cost (D288). Auto takes them in this order, so chat completions carries every turn it
-    // composes; the other routes serve a pinned connection and the turns chat refuses.
+    // Every text model serves all three protocols, and each takes the routing fields, the `models` fallback and reports
+    // its billed cost (D288). Auto sends a turn every route carries whole on the model's native api (Claude on Messages,
+    // GPT on Responses), and row order decides the rest.
     routes: [
       {
         wire: "openai-compat",
@@ -119,6 +119,9 @@ export const BUILTIN_PROVIDER_ROWS = [
           // The OpenAPI `responses` request takes `top_k`, both penalties and `stop` beside `temperature` and `top_p`; a
           // live call echoed both penalties, and a Claude call stopped at its `stop` word (docs/law/openrouter-api-surface.md).
           samplerCarriage: "options-with-body-penalties",
+          // Every OpenRouter inference route takes `plugins` (docs/law/openrouter-api-surface.md), the `middle-out`
+          // transform among them.
+          contextCompression: true,
           // A Claude upstream streams its thinking as raw `response.reasoning_text.delta/done` frames, never the summary
           // spelling (docs/law/openrouter-api-surface.md, Responses route); an OpenAI upstream's summary frames still pass.
           responsesReasoningStream: "text",
@@ -131,7 +134,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["anthropic-messages"],
         path: "/api",
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { upstreamRouting: "openrouter-provider" },
+        // Every OpenRouter inference route takes `plugins` (docs/law/openrouter-api-surface.md), the `middle-out`
+        // transform among them.
+        features: { upstreamRouting: "openrouter-provider", contextCompression: true },
       },
     ],
     catalog: "url",
@@ -260,7 +265,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://docs.nano-gpt.com",
   },
   {
-    id: "literouter",
+    id: LITEROUTER_PROVIDER_ID,
     label: "LiteRouter",
     auth: "apiKey",
     baseUrl: "https://api.literouter.com/v1",
@@ -277,7 +282,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     },
     // Every route answers every model, but only a route the list marks `supported` serves it natively; the others
     // translate, and a Claude id translated off Messages loses its thinking blocks. So Messages, Responses and Gemini are
-    // list-gated, and auto takes them in this order: a Claude id on Messages, every other id on chat completions. Both
+    // list-gated, and auto sends a turn every offered route carries on the model's native api, else in this order. Both
     // `x-api-key` and a bearer key answer on Messages and Gemini (`docs/law/literouter-api-surface.md`, Probe log).
     routes: [
       {

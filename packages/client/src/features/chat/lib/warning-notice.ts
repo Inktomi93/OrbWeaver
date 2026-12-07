@@ -542,6 +542,8 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
       return "No token scores were saved for this reply. Either this model doesn't return them, or only does with thinking off.";
     case "parallelToolCalls":
       return "This connection's runtime has no parallel tool call setting, so it decided on its own how to call tools.";
+    case "providerContextCompression":
+      return "This reply went out on a route that can't ask the provider to shorten the chat, so the whole chat was sent.";
     case "bannedStrings":
       return bannedPhrasesDropDescription(cause);
     case "slopList":

@@ -4,6 +4,7 @@
 // embedding fold never reads it, and a property holds that no stated value from any tier above ever loses to it.
 import type { Capability, EvidenceTier, GenerationCapability, ModelCatalogEntry } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, EMBEDDING_FLOOR, GENERATION_FLOOR } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { generationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
@@ -107,8 +108,10 @@ test("the output cap is never taken from the router's upstream, and no maximum i
   expect(attemptsAt(record, ["output", "maxTokens"]).map(({ source, outcome }) => ({ source, outcome }))).toEqual([
     { source: "kind-floor", outcome: "estimated" },
   ]);
-  // The control: the row did carry an upstream cap, and the same window reached the record.
+  // The control: the row did carry an upstream cap, the sibling's patch carries the window and no output, and the same
+  // window reached the record.
   expect(routerRow().maxCompletionTokens).toBe(ROUTER_CAP);
+  expect(present(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).patch).not.toHaveProperty("output");
   expect(generation.context.window).toBe(WINDOW);
 });
 

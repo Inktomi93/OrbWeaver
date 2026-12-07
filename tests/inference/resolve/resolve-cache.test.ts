@@ -28,7 +28,6 @@ const OPENROUTER_ROUTE = { provider: "openrouter", wire: "openai-compat", api: "
 test("unsupported replay retains configured retention while the producer clears effective controls", () => {
   const context = cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
-    upstreamRouting: null,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: false },
     responseReplaySupported: false,
     configuredReplay: { enabled: true, refresh: true, ttlSeconds: 300 },
@@ -44,7 +43,6 @@ test("unsupported replay retains configured retention while the producer clears 
     cacheSystem: false,
     historyDepth: null,
     preservesBlockEnds: false,
-    upstreamPin: null,
   });
   expect(resolved.plan.implicit).toEqual({ supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: "24h" });
   expect(resolved.plan.replay).toEqual({ supported: false, enabled: false, ttlSeconds: 300, refresh: false, provenance: "connection" });
@@ -53,7 +51,6 @@ test("unsupported replay retains configured retention while the producer clears 
 test("supported automatic placement replaces saved manual controls and an unsupported route applies none", () => {
   const context = cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
-    upstreamRouting: null,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, requestAutomatic: true, historyDepth: 4, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
@@ -72,7 +69,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
     cacheSystem: false,
     historyDepth: null,
     preservesBlockEnds: true,
-    upstreamPin: null,
   });
   expect(automatic.warnings).toEqual([
     {
@@ -89,7 +85,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
     cacheSystem: false,
     historyDepth: null,
     preservesBlockEnds: false,
-    upstreamPin: null,
   });
   expect(unsupported.warnings).toEqual([
     {
@@ -102,7 +97,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
 test("manual placement respects the saved depth floor, absent safe depth and fixed route retention", () => {
   const context = cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
-    upstreamRouting: null,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, historyDepth: 5, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
@@ -121,42 +115,18 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
     cacheSystem: true,
     historyDepth: 5,
     preservesBlockEnds: true,
-    upstreamPin: null,
   });
   expect(manual.warnings).toEqual([{ code: WARNING_CODE.cacheControlAdjusted, message: fixedRetentionWarning("5m", "1h") }]);
   const withoutSafeDepth = resolveCachePolicy({ context, generation: makeGenerationRead(generation) });
   expect(cachePolicySchema.parse(withoutSafeDepth.plan)).toEqual(withoutSafeDepth.plan);
   expect(withoutSafeDepth.plan.prefix).toEqual({ ...manual.plan.prefix, historyDepth: null });
 });
-
-test("a model's cache upstream is pinned on a route that takes an upstream preference, and on no route that does not", () => {
-  const generation = generationCapabilitySchema.parse({
-    ...GENERATION_FLOOR,
-    turns: { ...GENERATION_FLOOR.turns, explicitPromptCache: true, promptCacheFormat: "cache-control", cacheUpstream: "Anthropic" },
-  });
-  const contextOn = (route: typeof OPENROUTER_ROUTE | typeof ANTHROPIC_ROUTE, upstreamRouting: CachePolicyContext["upstreamRouting"]): CachePolicyContext =>
-    cachePolicyContextSchema.parse({
-      route,
-      upstreamRouting,
-      promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: true },
-      responseReplaySupported: false,
-      configuredReplay: {},
-      configuredRetention: { owned: false, value: null },
-    });
-  // Two servers, one model: the router's route states the preference; the vendor's own route has no upstream to pick.
-  const router = resolveCachePolicy({ context: contextOn(OPENROUTER_ROUTE, "openrouter-provider"), generation: makeGenerationRead(generation) });
-  expect(router.plan.prefix).toMatchObject({ action: "markers", upstreamPin: ["Anthropic"] });
-  const direct = resolveCachePolicy({ context: contextOn(ANTHROPIC_ROUTE, null), generation: makeGenerationRead(generation) });
-  expect(direct.plan.prefix).toMatchObject({ action: "markers", upstreamPin: null });
-});
-
 const REPLAY_TTL_ABOVE_BOUND = 86_401;
 
 /** A route that keeps replay on request, over a stated prompt-cache setting; `replay` is the connection's own saved replay. */
 function replayContext(replay: CachePolicyContext["configuredReplay"], supported = true): CachePolicyContext {
   return cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
-    upstreamRouting: null,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: false },
     responseReplaySupported: supported,
     configuredReplay: replay,
@@ -245,7 +215,6 @@ function settingsContext(
 ): CachePolicyContext {
   return cachePolicyContextSchema.parse({
     route: OPENROUTER_ROUTE,
-    upstreamRouting: null,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: true, ...settings },
     responseReplaySupported: false,
     configuredReplay: {},

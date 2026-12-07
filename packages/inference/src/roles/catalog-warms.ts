@@ -23,7 +23,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps, MirrorWarm, SpawnIdentity } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
-import { catalogUrl, detectionUrl, endpointMirrorTenant, modelInfoApiOf, serverDetectUrl } from "../resolve/index.ts";
+import { endpointMirrorTenant, modelInfoApiOf, modelServerUrl, serverDetectUrl } from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 
@@ -103,7 +103,7 @@ async function fillStatedLane(args: {
   try {
     lane = await fetchProxyLane({ ...args.probe, model: args.model });
   } catch (error) {
-    args.warn(`the engine's lane list did not answer: ${error instanceof Error ? error.message : String(error)}`);
+    args.warn(`the engine's lane list did not answer: ${errorMessage(error)}`);
     return;
   }
   if (lane !== undefined) {
@@ -208,7 +208,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     try {
       return (await proxyModelReady(args, model)) ? "ready" : "stopped";
     } catch (error) {
-      warn(`${proxySilentLine(model)}: ${error instanceof Error ? error.message : String(error)}`);
+      warn(`${proxySilentLine(model)}: ${errorMessage(error)}`);
       return "silent";
     }
   };
@@ -238,7 +238,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const secrets = resolvedScrubSet({ credential: { secret }, transport: connection.transport });
     const modelInfoApi = modelInfoApiOf({ detectedServer }, provider, connection);
     const tenant = endpointMirrorTenant(connection);
-    const listUrl = catalogUrl({ detectedServer }, provider, connection) ?? baseUrl;
+    const listUrl = modelServerUrl({ detectedServer }, provider, connection) ?? baseUrl;
     const warn = (message: string): void => {
       deps.log.warn({ providerId: provider.id }, message);
     };
@@ -348,11 +348,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId: identity.credential.credentialId })?.invalidate();
     return await warmAgentSdkCatalog(identity, signal);
   };
-  const warmDetect: ResolverContext["warmDetect"] = async (connection, provider, secret, signal) => {
-    const baseUrl = detectionUrl(provider, connection);
-    if (baseUrl === null) {
-      return true;
-    }
+  const warmDetect: ResolverContext["warmDetect"] = async (connection, provider, { baseUrl, secret }, signal) => {
     const secrets = resolvedScrubSet({ credential: { secret }, transport: connection.transport });
     const args = { fetch: fetchImpl, secret, headers: connection.transport?.headers, scheduleTimeout: deps.scheduleTimeout };
     const own = detectedServer(baseUrl);

@@ -1,5 +1,6 @@
 // An `auto` connection's chat route is chosen per turn: the executor composes the turn on each route the row offers, in
-// row order, and sends it on the first that yields a plan. Each case runs a shipped multi-route row through the real
+// row order, and sends it on a route that carries it whole, the model's native api first
+// (`tests/inference/route/native-wire-route.int.test.ts` owns that ranking), else on the first that yields a plan. Each case runs a shipped multi-route row through the real
 // resolver and the real executor, and reads which endpoint the turn reached; the other endpoint is unscripted, so a turn
 // sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
 // auto would carry the turn, and a pin that sent with a fallback names the route auto would send it on whole.
@@ -173,10 +174,10 @@ const VLLM_THINKING: Row = {
   }),
 };
 
-test("OpenAI 6.2: a plain turn stays on chat completions, and a turn with tools moves to the Responses route that carries them", async () => {
-  const plain = await send(GPT_TOOLS_ON_RESPONSES, {}, "chat-completions");
-  expect(plain.api).toBe("chat-completions");
-  // The resolve offers both routes; the selector, not the resolve, moved the tool turn.
+test("OpenAI 6.2: a plain turn and a turn with tools both go to Responses, the model's native api", async () => {
+  const plain = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
+  expect(plain.api).toBe("responses");
+  // The resolve offers both routes with chat completions first; the selector, not the resolve, moved the turn.
   expect(plain.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses"]);
   expect(plain.connection.api).toBe("chat-completions");
 
@@ -184,18 +185,26 @@ test("OpenAI 6.2: a plain turn stays on chat completions, and a turn with tools 
   expect(tools.api).toBe("responses");
 });
 
-test("OpenAI 6: tools with thinking move to Responses, and the same tools with thinking off stay on chat completions", async () => {
+test("OpenAI 6: tools with thinking go to Responses, and the same tools with thinking off carry on a chat completions pin", async () => {
   expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "high" } }, "responses")).api).toBe("responses");
-  expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
+  const pinned: Row = { ...GPT_TOOLS_NEED_REASONING_OFF, api: "chat-completions" };
+  const off = await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions");
+  expect(off.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  // Control: the same pin with thinking on is refused, naming Responses as the route auto would send it on.
+  const on = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
+  expect(on.uncomposable).toMatchObject({ pinned: "chat-completions", auto: "responses" });
 });
 
-test("OpenAI 6.1 Terra: a tool turn at its default or any stated effort moves to Responses, and only effort none stays on chat completions", async () => {
+test("OpenAI 6.1 Terra: a tool turn at its default or any stated effort goes to Responses, and only effort none carries on a chat pin", async () => {
   // The default effort is `medium`, which the chat route answers 400, so no unstated effort may reach it.
   expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP] }, "responses")).api).toBe("responses");
   expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "low" } }, "responses")).api).toBe("responses");
-  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
-  // Control: a turn with no tools has no restriction, so it keeps the first route.
-  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, {}, "chat-completions")).api).toBe("chat-completions");
+  const pinned: Row = { ...TERRA_TOOLS_NEED_REASONING_OFF, api: "chat-completions" };
+  const off = await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions");
+  expect(off.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  // Control: the pin at the default effort is refused, naming Responses as the route auto would send it on.
+  const unset = await refused(pinned, { tools: [LOOKUP] });
+  expect(unset.uncomposable).toMatchObject({ pinned: "chat-completions", auto: "responses" });
 });
 
 test("DeepSeek: a continued turn the plain chat route cannot continue goes to the /beta chat route by its data alone", async () => {
@@ -328,7 +337,7 @@ test("an auto row whose every route cannot carry the tools sends on its first ro
 
 test("a forced round is judged on the route the selector sends it on, not the row's first route", async () => {
   // The row's first route cannot carry tools, so its turn moves to Responses, which does: the round goes out forced.
-  const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "chat-completions");
+  const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
   expect(sent.connection.api).toBe("chat-completions");
   expect(forcesToolRound(sent.connection, [LOOKUP])).toBe(true);
   // Control: a pin is never moved, so the same row pinned to the route that cannot carry tools cannot force a round.
@@ -385,7 +394,7 @@ test("a value only a later route's model takes rides the turn, which the selecto
   // `parallelToolCalls` is a control only a model that takes tools states: gpt-6.2-sol takes none on chat completions
   // and does on Responses. Stated over the connection's routes, the value stays, because the Responses route takes it.
   const intent: UserIntent = { advanced: { parallelToolCalls: false } };
-  const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "chat-completions");
+  const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
   const stated = statedOnConnection(intent, sent.connection);
   expect(stated).toEqual(intent);
   const asked: ChatRequest = {
@@ -398,8 +407,9 @@ test("a value only a later route's model takes rides the turn, which the selecto
     tools: [LOOKUP],
   };
   expect(routedChatRequest(asked)).toMatchObject({ api: "responses", params: intent });
-  // Control: a turn with no tools asks nothing of the switch, so nothing is given up and it stays on the first route.
-  expect(routedChatRequest({ ...asked, tools: undefined })).toMatchObject({ api: "chat-completions", params: intent });
+  // Control: pinned to chat completions, the tool turn gives the switch up there, so the pin names Responses.
+  const pinned = await send({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, {}, "chat-completions");
+  expect(routedChatRequest({ ...asked, connection: pinned.connection, params: intent }).routeOffer).toBe("responses");
   // A value no route's model takes is gone before any route sees it (D68).
   expect(statedOnConnection({ minP: 0.1 }, sent.connection)).toEqual({});
 });

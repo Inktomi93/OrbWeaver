@@ -96,8 +96,8 @@ test.for(REASONING_OFF_ON_CHAT)("a tool turn at effort medium on %s goes to Resp
   expect({ effort: responsesEffort(body), tools: toolNames(body) }).toEqual({ effort: "medium", tools: [LOOKUP.name] });
 });
 
-test("the control: the same tool turn at effort none stays on Chat with its tools", async () => {
-  const body = await sentTo("chat-completions", { model: "gpt-5.5", params: { effort: "none" }, tools: true });
+test("the control: the same tool turn at effort none, pinned to Chat, carries its tools there", async () => {
+  const body = await sentTo("chat-completions", { model: "gpt-5.5", params: { effort: "none" }, tools: true, api: "chat-completions" });
   expect({ effort: body["reasoning_effort"], tools: toolNames(body) }).toEqual({ effort: "none", tools: [LOOKUP.name] });
 });
 

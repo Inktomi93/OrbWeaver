@@ -2,7 +2,7 @@ import { cachePolicySchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 const POLICY = cachePolicySchema.parse({
-  prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false, upstreamPin: null },
+  prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false },
   implicit: { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null },
   replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false, provenance: "default" },
 });
@@ -10,8 +10,8 @@ const POLICY = cachePolicySchema.parse({
 test("prefix variants admit their exact applied controls without changing nullable facts", () => {
   for (const prefix of [
     POLICY.prefix,
-    { action: "automatic-request", format: null, ttl: "1h", cacheSystem: false, historyDepth: null, preservesBlockEnds: true, upstreamPin: null },
-    { action: "markers", format: "cache-control", ttl: "5m", cacheSystem: true, historyDepth: 4, preservesBlockEnds: true, upstreamPin: null },
+    { action: "automatic-request", format: null, ttl: "1h", cacheSystem: false, historyDepth: null, preservesBlockEnds: true },
+    { action: "markers", format: "cache-control", ttl: "5m", cacheSystem: true, historyDepth: 4, preservesBlockEnds: true },
   ]) {
     expect(cachePolicySchema.parse({ ...POLICY, prefix }).prefix).toEqual(prefix);
   }

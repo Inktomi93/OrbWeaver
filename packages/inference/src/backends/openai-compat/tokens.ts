@@ -6,6 +6,7 @@ import type { BannedPhraseCause } from "@orb/contracts/chat";
 import type { ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import type { Resolved, ResolvedSampling } from "#contract";
 import { ProviderError } from "#contract";
@@ -128,7 +129,7 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
       return hit;
     }
     const raw = await deps.snapshotStore.read(key);
-    const parsed = raw === null ? null : persistedSchema.safeParse(JSON.parse(raw));
+    const parsed = raw === null ? null : persistedSchema.safeParse(parseJsonText(raw));
     const cached: Cached = new Map(parsed?.success === true ? parsed.data : []);
     held.set(key, cached);
     return cached;

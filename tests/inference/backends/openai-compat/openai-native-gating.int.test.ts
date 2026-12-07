@@ -78,7 +78,7 @@ async function chatTurn(
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const { params, tools, ...row } = options;
-  const connection = await wireConnection(root, { ...row, task: "chat", providerId, model });
+  const connection = await wireConnection(root, { api: "chat-completions", ...row, task: "chat", providerId, model });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",
@@ -207,7 +207,13 @@ async function structuredSchema(providerId: ProviderId): Promise<string> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: JSON.stringify({ labels: {}, slug: "a" }) }));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { task: "structured", providerId, model: "gpt-5.4", capability: generationCapability() });
+  const connection = await wireConnection(root, {
+    task: "structured",
+    providerId,
+    model: "gpt-5.4",
+    api: "chat-completions",
+    capability: generationCapability(),
+  });
   await root.app.runtime.executor.structured({
     signal: new AbortController().signal,
     connection,

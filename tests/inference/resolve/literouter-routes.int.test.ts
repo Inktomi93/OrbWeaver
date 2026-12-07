@@ -1,7 +1,8 @@
 // LiteRouter answers every model on every route, but serves a model natively only where its list marks the route
 // `supported`; elsewhere it translates. Messages, Responses and Gemini are list-gated: a model the list does not mark
-// never takes one, and with the list unread none is offered. Auto leads with Messages, so a Claude id the list serves
-// there goes out on it, and every other id stays on chat completions.
+// never takes one, and with the list unread none is offered. Auto sends a turn every offered route carries on the
+// model's native api, so a Claude id the list serves on Messages goes out there, a GPT id it serves on Responses goes
+// out there, and an id served natively on no other route stays on chat completions.
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 // @subject packages/inference/src/catalog/endpoint.ts
@@ -10,7 +11,7 @@ import { BUILTIN_PROVIDERS, catalogWire, providerIdSchema, providerWire } from "
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
-import { anthropicSse, anthropicTextReply } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiResponsesServer } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
@@ -146,6 +147,7 @@ test("every shipped row but LiteRouter reads its list over its leading wire, so 
 /** A chat turn sent through the real chat engine: the path it went out on. */
 async function sentPath(model: string): Promise<string> {
   const posted: string[] = [];
+  using responses = openAiResponsesServer([], () => ({ kind: "text", text: "Kept." }));
   await using h = await createChatRoot({
     promptConfig: makePromptConfig(),
     memoryEnabled: false,
@@ -160,6 +162,9 @@ async function sentPath(model: string): Promise<string> {
       if (pathname.endsWith("/messages")) {
         return Promise.resolve(anthropicSse(anthropicTextReply(model, "Kept.")));
       }
+      if (pathname.endsWith("/responses")) {
+        return responses.execute(request);
+      }
       const frame = `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "Kept." }, ["finish_reason"]: "stop" }] })}\n\n`;
       return Promise.resolve(new Response(`${frame}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }));
     },
@@ -173,7 +178,8 @@ async function sentPath(model: string): Promise<string> {
 
 const SENT = [
   { model: CLAUDE, path: "/v1/messages" },
-  { model: GPT, path: "/v1/chat/completions" },
+  { model: GPT, path: "/v1/responses" },
+  { model: CLAUDE_CONVERTED, path: "/v1/chat/completions" },
 ] as const;
 
 test.for(SENT)("a chat turn on $model goes out on $path", { tags: ["slow"] }, async ({ model, path }) => {

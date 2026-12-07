@@ -40,6 +40,7 @@ import {
 const VERBOSITY_DROPPED_WARNING = "verbosity ignored: model does not expose a verbosity level";
 const REPLY_MEDIA_DROPPED_WARNING = "reply pictures ignored: this model produces text only";
 const LOGPROBS_UNOFFERED_WARNING = "logprobs ignored: this route returns no token logprobs";
+const CONTEXT_COMPRESSION_DROPPED_WARNING = "provider chat shortening ignored: this route sends no context-compression plugin";
 const LOGPROBS_REASONING_WARNING = "logprobs ignored: this model returns token logprobs only with reasoning off";
 
 // A log correlation id only, so a fresh random one per call needs no state shared across roots.
@@ -263,6 +264,19 @@ function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verb
   return wanted;
 }
 
+/** The provider's context compression rides only on a route that sends its plugin; an ask on any other route is a
+ *  stated drop, so the route selector never counts that route as carrying the turn. */
+function resolveContextCompression(wanted: UserIntent["providerContextCompression"], capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
+  if (wanted !== true) {
+    return false;
+  }
+  if (capability.contextCompression !== true) {
+    warnings.push({ code: "sampling_knob_dropped", knob: "providerContextCompression", message: CONTEXT_COMPRESSION_DROPPED_WARNING });
+    return false;
+  }
+  return true;
+}
+
 /** `modalities: ["text","image"]` rides the wire only when the preset asks AND the model produces images
  *  (§6.7); a knob on a text-only model drops like every other unsupported knob. */
 function resolveReplyImages(params: UserIntent, capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
@@ -317,6 +331,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const sampling = resolveSampling(intent, capability, reasoning, warnings);
   const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);
+  const contextCompression = resolveContextCompression(intent.providerContextCompression, capability, warnings);
   const carryReasoning = resolveCarryReasoning(intent, capability, warnings);
   const logprobs = resolveLogprobs(intent.logprobs, capability, reasoning, warnings);
   return {
@@ -329,6 +344,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
     ...(verbosity !== undefined ? { verbosity } : {}),
     ...(logprobs !== undefined ? { logprobs } : {}),
     replyImages,
+    ...(contextCompression ? { contextCompression } : {}),
     warnings,
   };
 }

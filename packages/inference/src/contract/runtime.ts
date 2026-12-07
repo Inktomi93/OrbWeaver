@@ -229,7 +229,8 @@ type CatalogSecret = { readonly credentialId: UserCredentialId | null } | { read
  *  wins over it. */
 export interface CatalogDraft {
   readonly principal: Principal;
-  readonly providerId: ProviderId;
+  /** The row the caller may use, already judged by the door that built the draft. */
+  readonly provider: ProviderDef;
   readonly secret: CatalogSecret;
   readonly baseUrl: string | null;
   readonly headers?: Readonly<Record<string, string>> | undefined;

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { responseCacheControlSchema, responseCacheTtlSchema } from "../preset/response-cache.ts";
 import type { ResolvedRouteFeatures } from "./features.ts";
-import { UPSTREAM_ROUTINGS } from "./features.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS, promptCacheSettingsSchema } from "./prompt-cache.ts";
 import type { ResolvedConnectionView } from "./resolved.ts";
 import { routeKeySchema } from "./route-key.ts";
@@ -13,8 +12,6 @@ const CACHE_POLICY_PROVENANCES = ["fresh", "request", "preset", "connection", "d
 /** Secret-free connection input shared by execution and effective editor reads. */
 export const cachePolicyContextSchema = z.strictObject({
   route: routeKeySchema,
-  /** How the route takes an upstream preference, which a cache pin rides; `null` where it takes none. */
-  upstreamRouting: z.enum(UPSTREAM_ROUTINGS).nullable(),
   promptSettings: promptCacheSettingsSchema,
   responseReplaySupported: z.boolean(),
   configuredReplay: responseCacheControlSchema,
@@ -29,10 +26,6 @@ export interface ResolvedCacheConnectionView extends ResolvedConnectionView {
   readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired">;
 }
 
-/** The upstreams a router is asked to keep the turn on, in order, so a cached prefix is read where it was written; `null`
- *  where the route states no upstream routing or the model names no cache upstream. */
-const upstreamPinSchema = z.array(z.string().min(1)).readonly().nullable();
-
 const prefixCacheSchemas = {
   none: z.strictObject({
     action: z.literal(PREFIX_CACHE_ACTIONS[0]),
@@ -41,7 +34,6 @@ const prefixCacheSchemas = {
     cacheSystem: z.literal(false),
     historyDepth: z.null(),
     preservesBlockEnds: z.literal(false),
-    upstreamPin: upstreamPinSchema,
   }),
   "automatic-request": z.strictObject({
     action: z.literal(PREFIX_CACHE_ACTIONS[2]),
@@ -50,7 +42,6 @@ const prefixCacheSchemas = {
     cacheSystem: z.literal(false),
     historyDepth: z.null(),
     preservesBlockEnds: z.boolean(),
-    upstreamPin: upstreamPinSchema,
   }),
   markers: z.strictObject({
     action: z.literal(PREFIX_CACHE_ACTIONS[1]),
@@ -59,7 +50,6 @@ const prefixCacheSchemas = {
     cacheSystem: z.boolean(),
     historyDepth: z.int().nonnegative().nullable(),
     preservesBlockEnds: z.boolean(),
-    upstreamPin: upstreamPinSchema,
   }),
 } satisfies { [K in (typeof PREFIX_CACHE_ACTIONS)[number]]: z.ZodType<{ readonly action: K }> };
 const { none: noPrefixCacheSchema, ...activePrefixCacheSchemas } = prefixCacheSchemas;

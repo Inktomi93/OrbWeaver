@@ -5,7 +5,7 @@ import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { makeAssetBytes } from "@orb/testkit/node/composed";
+import { makeSizedImageBytes } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const IMAGE_MODEL = "edit-turbo";
@@ -60,8 +60,10 @@ test("an edit with one reference uploads the source and the reference to the edi
   const posts: EditPost[] = [];
   await using root = await createRuntimeRoot({ providerFetch: service(posts) });
   const connection = await editConnection(root);
-  const source = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const reference = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
+  // Two pictures of different sizes, so the byte counts name which upload is which.
+  const source = makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), 1, 1);
+  const reference = makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), 32, 32);
+  expect(reference.byteLength).toBeGreaterThan(source.byteLength);
   const run = (edit: { readonly image: Uint8Array; readonly references?: readonly Uint8Array[] }): Promise<unknown> =>
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "the same person, in the rain", edit });
 
@@ -70,8 +72,7 @@ test("an edit with one reference uploads the source and the reference to the edi
 
   const [alone, referenced] = posts;
   expect(alone?.path).toBe("/v1/images/edits");
-  expect(alone?.files).toHaveLength(1);
+  expect(alone?.files.map(({ bytes }) => bytes)).toEqual([source.byteLength]);
   expect(referenced?.path).toBe("/v1/images/edits");
-  expect(referenced?.files).toHaveLength(2);
   expect(referenced?.files.map(({ bytes }) => bytes)).toEqual([source.byteLength, reference.byteLength]);
 });
