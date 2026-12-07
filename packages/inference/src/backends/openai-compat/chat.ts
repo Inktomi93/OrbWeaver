@@ -29,7 +29,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
-import { spellSampling } from "#src/plan/sampling.ts";
+import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -573,6 +573,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           handling: transport.deltaHandling,
           fingerprint: transport.fingerprint,
           reasoningKeys: connection.features.reasoningKeys,
+          samplerKnobOfKey: (key) => samplerKnobOfKey(connection.features, key),
         });
         attempt.tap = tap;
         const logprobs = logprobTap("chat-completions", knobs.logprobs);

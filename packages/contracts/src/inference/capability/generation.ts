@@ -336,6 +336,9 @@ const turnsCapabilitySchema = z
     marksUnderCacheMinimum: z.boolean().optional(),
     /** Whether explicit markers default on when the connection stores no preference. Automatic caching is independent. */
     promptCacheDefaultEnabled: z.boolean().optional(),
+    /** A request that carries explicit cache markers is billed pay-as-you-go, outside any subscription the account
+     *  holds (NanoGPT's Prompt Caching page), so turning markers on is a billing choice the user is told about. */
+    cacheMarkersBillPayAsYouGo: z.boolean().optional(),
     /** The wire honours a per-row `clearAt: "next_user_message"` on a mid-conversation system row
      *  (`@ai-sdk/anthropic`'s beta) — advertised by the curated row, forwarded by the wire converter. */
     clearAt: z.boolean().optional(),

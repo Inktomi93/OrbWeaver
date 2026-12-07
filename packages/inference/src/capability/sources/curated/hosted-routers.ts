@@ -1,12 +1,12 @@
 // Curated capability rows: the sampler set each hosted router's chat route documents, whatever model it routes to,
 // composed FIRST so a model family's own stated set replaces it, and the advertised tier (a list that states a
-// model's parameters, LiteRouter's `supported_parameters`) replaces both. Without a row here a router's turns fall to
-// the floor's empty set and every sampler is dropped. Each knob is one the provider's page names; a span the page does
-// not state is the slider span the other curated rows use. Both routers forward a sampler to the model they route
-// to, so whether the model honours it is the upstream model's, not the router's. The last rows state the token
-// logprobs neither router returns.
+// model's parameters, LiteRouter's `supported_parameters`, NanoGPT's declared `sampling_parameters`) replaces both.
+// Without a row here a router's turns fall to the floor's empty set and every sampler is dropped. Each knob is one the
+// provider's page names; a span the page does not state is the slider span the other curated rows use. Both routers
+// forward a sampler to the model they route to, so whether the model honours it is the upstream model's, not the
+// router's. The last rows state the token logprobs neither router returns.
 
-import type { CapabilityOverrideInput, Range } from "@orb/contracts/inference";
+import type { CapabilityOverrideInput, Range, SamplingCapability } from "@orb/contracts/inference";
 
 const ANY_MODEL = ".*";
 const DATED = "2026-11-15";
@@ -21,30 +21,33 @@ const MIROSTAT_MODE: Range = { min: 0, max: 2 };
 // NanoGPT states no span for Mirostat's tau or eta; these are the local-server rows' spans.
 const MIROSTAT_TAU: Range = { min: 0, max: 10 };
 
+/** Every sampler NanoGPT's chat page names, with its span. The row offers all of them on a model the list does not
+ *  declare; a declared model takes the ones its `sampling_parameters` names, each at this span unless the list states
+ *  its own (`catalog/endpoint.ts`). */
+export const NANOGPT_SAMPLER_SPANS = {
+  temperature: TEMPERATURE,
+  topP: PROBABILITY,
+  topK: NANOGPT_TOP_K,
+  // The page gives `top_a` no span; OpenRouter's catalog reader offers the same 0 to 1.
+  topA: PROBABILITY,
+  minP: PROBABILITY,
+  typicalP: PROBABILITY,
+  mirostatMode: MIROSTAT_MODE,
+  mirostatTau: MIROSTAT_TAU,
+  mirostatEta: PROBABILITY,
+  frequencyPenalty: PENALTY,
+  presencePenalty: PENALTY,
+  repetitionPenalty: NANOGPT_REPETITION,
+  banEos: true,
+  seed: true,
+  stop: true,
+  logitBias: true,
+} as const satisfies SamplingCapability;
+
 export const hostedRouterRows = [
   {
     match: { model: ANY_MODEL, provider: "nanogpt" },
-    generation: {
-      sampling: {
-        temperature: TEMPERATURE,
-        topP: PROBABILITY,
-        topK: NANOGPT_TOP_K,
-        // The page gives `top_a` no span; OpenRouter's catalog reader offers the same 0 to 1.
-        topA: PROBABILITY,
-        minP: PROBABILITY,
-        typicalP: PROBABILITY,
-        mirostatMode: MIROSTAT_MODE,
-        mirostatTau: MIROSTAT_TAU,
-        mirostatEta: PROBABILITY,
-        frequencyPenalty: PENALTY,
-        presencePenalty: PENALTY,
-        repetitionPenalty: NANOGPT_REPETITION,
-        banEos: true,
-        seed: true,
-        stop: true,
-        logitBias: true,
-      },
-    },
+    generation: { sampling: NANOGPT_SAMPLER_SPANS },
     evidence: {
       tier: "curated",
       dated: DATED,

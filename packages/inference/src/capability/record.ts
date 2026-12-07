@@ -162,6 +162,7 @@ type TurnsValues = LevelValues<
   | "cacheUpstream"
   | "marksUnderCacheMinimum"
   | "promptCacheDefaultEnabled"
+  | "cacheMarkersBillPayAsYouGo"
   | "clearAt"
 >;
 
@@ -188,7 +189,7 @@ export type GenerationValues = LevelValues<
 /** The embedding block a record projects to. */
 export type EmbeddingValues = LevelValues<
   EmbeddingFacts,
-  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType" | "inputTypes"
+  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType" | "inputTypes" | "imageItem"
 >;
 
 /** The rerank block a record projects to. */

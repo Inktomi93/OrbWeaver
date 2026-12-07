@@ -18,6 +18,7 @@ import {
   modalitySchema,
   modelCatalogEntrySchema,
   PREFILL_MODES,
+  samplingCapabilitySchema,
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
@@ -124,6 +125,9 @@ const endpointModelSchema = z
     /** The request fields a hosted list says the model takes (`supported_parameters`), in OpenRouter's vocabulary.
      *  Absent ⇒ not stated. */
     supportedParameters: z.array(z.string()).optional(),
+    /** The samplers a hosted list declares the model takes, in our knob vocabulary with their spans (NanoGPT's
+     *  `sampling_parameters`). Absent ⇒ not stated. */
+    sampling: samplingCapabilitySchema.optional(),
     /** The server states the model takes `tools[]`; `parallel` only where it states that too. `false`: the list carries the
      *  model and states it takes none. Absent ⇒ not stated. */
     tools: z.union([z.object({ parallel: z.boolean() }).strip(), z.literal(false)]).optional(),

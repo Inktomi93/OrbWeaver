@@ -34,6 +34,8 @@ export interface OpenAiReply {
     readonly cached?: number;
     readonly cacheWrite?: number;
     readonly reasoning?: number;
+    /** Vendor usage keys beyond the axes above, sent at the usage frame's top level exactly as written. */
+    readonly vendor?: Readonly<Record<string, JsonValue>>;
   };
 }
 
@@ -74,6 +76,7 @@ function usageFrame(tokens: NonNullable<OpenAiReply["usage"]>): Record<string, u
           },
         }),
     ...(tokens.reasoning === undefined ? {} : { ["completion_tokens_details"]: { ["reasoning_tokens"]: tokens.reasoning } }),
+    ...tokens.vendor,
   };
 }
 

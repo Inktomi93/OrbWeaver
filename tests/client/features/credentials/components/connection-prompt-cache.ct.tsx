@@ -1,4 +1,11 @@
-import { factRowId, itemSwitchName, PROMPT_CACHE_AUTOMATIC_SETTING, PROMPT_CACHE_DISABLE_IMPLICIT_SETTING, PROMPT_CACHE_SYSTEM_SETTING } from "@orb/client/lib";
+import {
+  factRowId,
+  itemSwitchName,
+  PROMPT_CACHE_AUTOMATIC_SETTING,
+  PROMPT_CACHE_DISABLE_IMPLICIT_SETTING,
+  PROMPT_CACHE_REQUEST_SETTING,
+  PROMPT_CACHE_SYSTEM_SETTING,
+} from "@orb/client/lib";
 import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
@@ -313,6 +320,35 @@ for (const { who, header, setByConnection } of REPLAY_OFF_CASES) {
     await expect(tier.getByText(replayLine(false, !setByConnection), { exact: false })).toHaveCount(0);
   });
 }
+
+// NanoGPT bills a request that carries cache markers pay-as-you-go, outside a subscription, so the tier warns beside the
+// switch that turns them on. A route whose markers bill as any other request carries no such warning.
+const BILLING_NOTE = '[data-slot="prompt-cache-billing-note"]';
+
+test("a NanoGPT Claude connection warns beside the caching switch that cached requests bill pay-as-you-go", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("nanogpt"), "anthropic/claude-haiku-5.5");
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  const request = tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true });
+  // Nothing stored turns the markers on: the connection has not said it pays as it goes.
+  await expect(request).toHaveAttribute("aria-checked", "false");
+  await expect(tier.locator(BILLING_NOTE)).toBeVisible();
+  await expect(tier.locator(BILLING_NOTE)).toHaveAttribute("role", "note");
+});
+
+test("a Claude connection on Anthropic shows its caching switch with no pay-as-you-go warning", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5");
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true })).toBeVisible();
+  await expect(tier.locator(BILLING_NOTE)).toHaveCount(0);
+});
 
 for (const width of [870, 486]) {
   test(`cache explanations retain their own prose typography and reading cap at ${width}`, async ({ page, mount }, testInfo) => {

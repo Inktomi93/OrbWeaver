@@ -118,6 +118,7 @@ export function advertisedFromOpenAiCompat(
     | "prefill"
     | "serverDefaults"
     | "supportedParameters"
+    | "sampling"
     | "thinks"
     | "thinking"
   >,
@@ -144,9 +145,16 @@ function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompa
     // The server rendered a trailing assistant row and left it open: a delivered prefill is continued.
     ...(entry.prefill === undefined ? {} : { turns: { assistantPrefill: entry.prefill === "deliver" } }),
     ...(samplingDefaults === undefined ? {} : { samplingDefaults }),
-    // A stated parameter list is the set of samplers the model honours; it replaces the tiers beneath.
-    ...(entry.supportedParameters === undefined ? {} : { sampling: samplingFromOr(new Set(entry.supportedParameters)) }),
+    // A stated parameter list or sampler set is the set of samplers the model honours; it replaces the tiers beneath.
+    ...advertisedSampling(entry),
   };
+}
+
+function advertisedSampling(entry: Pick<EndpointModel, "supportedParameters" | "sampling">): Pick<GenerationPatch, "sampling"> {
+  if (entry.supportedParameters !== undefined) {
+    return { sampling: samplingFromOr(new Set(entry.supportedParameters)) };
+  }
+  return entry.sampling === undefined ? {} : { sampling: { ...entry.sampling } };
 }
 
 /** Whether the advertised tier states what a turn may carry — the D292 bit the endpoint posture reads. */

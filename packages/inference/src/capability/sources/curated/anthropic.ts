@@ -215,6 +215,19 @@ export const anthropicRows = [
     },
   },
   {
+    // Markers stay off until the connection turns caching on: NanoGPT bills a request that carries one pay-as-you-go,
+    // outside a subscription, and a connection states no billing mode of its own. Turning caching on is that choice.
+    match: { model: "^(anthropic/)?claude[-/]", provider: "nanogpt" },
+    generation: {
+      turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true, promptCacheDefaultEnabled: false, cacheMarkersBillPayAsYouGo: true },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://docs.nano-gpt.com/api-reference/miscellaneous/prompt-caching: Claude caches only with explicit intent, inline cache_control parts included; a prefix under the route minimum succeeds and caches nothing; explicit cache controls on Chat Completions select pay-as-you-go billing and bypass subscription coverage. Probe 2026-12-06 on anthropic/claude-haiku-5.5: a marked 6,191-token prompt wrote 6,187 tokens and the repeat read 6,187 (docs/law/nanogpt-api-surface.md)",
+    },
+  },
+  {
     match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
     generation: REQUEST_CACHE,
     evidence: {

@@ -52,8 +52,13 @@ const reportedUsageSchema = z
       .nullish()
       .catch(null),
     is_byok: z.boolean().nullish().catch(null),
+    // NanoGPT states the charge's currency: `XNO` when a Nano balance paid (`docs/law/nanogpt-api-surface.md`).
+    currency: z.string().nullish().catch(null),
   })
   .strip();
+
+/** The one currency a reported charge is recorded in. A frame that names no currency reports dollars. */
+const RECORDED_CURRENCY = "USD";
 
 function measuredCostWithDetails(args: {
   readonly cost: number;
@@ -78,11 +83,15 @@ function measuredCostWithDetails(args: {
 /** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its
  *  per-phase split (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
  *  GATEWAY FEE and `cost_details.upstream_inference_cost` the provider's charge, so the spend is their sum and both
- *  ride the record, and a BYOK frame without the upstream figure states no spend. `null` when the frame reports no
- *  cost (the `estimated`/`unrecorded` arms follow). */
+ *  ride the record, and a BYOK frame without the upstream figure states no spend. A charge in another currency states
+ *  no dollar spend. `null` when the frame reports no dollar cost (the `estimated`/`unrecorded` arms follow). */
 export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
   const raw = reportedUsageSchema.safeParse(rawUsage);
   if (!raw.success || raw.data.cost === null || raw.data.cost === undefined) {
+    return null;
+  }
+  const currency = raw.data.currency ?? RECORDED_CURRENCY;
+  if (currency.toUpperCase() !== RECORDED_CURRENCY) {
     return null;
   }
   const details = raw.data.cost_details;

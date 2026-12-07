@@ -140,6 +140,8 @@ The resolved encoder configuration defines vector compatibility. Embeddings reta
 
 Connection writes compare the same concrete fingerprint used by generation identity, plus the stated width. Changes trigger reindexing even when a native MRL setting changes but the width does not. A matching model name on another backend does not bypass this comparison. Preserve fingerprint serialization and unchanged stored generation identities.
 
+Of the resolved server and route features, only those that define a vector space join the fingerprint, each only for the task whose requests it shapes: the image route joins the image space and never a text one. The list and the reason for each key live in `packages/server/src/primitives/embedding-generation/index.ts`. Price never joins it. A feature that only says how a request is sent, priced or diagnosed moves no generation. A generation stored while the fingerprint hashed every feature stays its owner's generation when nothing that defines its space changed. Search accepts its old fingerprint, and the next resolve or boot scan rewrites it to the current one, so its vectors are kept and nothing is re-embedded.
+
 The embed and imageEmbed surfaces carry model and dimensions through to storage. Caption requests may explicitly permit same-encoder text fallback through `allowTextFallback`; generic multimodal requests remain strict. This package does not compare vectors. Cluster ownership lives in [`Knowledge-Cluster.md`](Knowledge-Cluster.md).
 
 A multimodal pooling request spells vLLM's chat content parts. An image embed posts `messages` of `role` and `content`, each part a `type` with its `text` or `image_url.url` ([Embedding Usages](https://docs.vllm.ai/en/stable/models/pooling_models/embed/)).
