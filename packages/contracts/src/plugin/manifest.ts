@@ -13,7 +13,7 @@ import { SEMVER_RE } from "@orb/kit/semver";
 import { z } from "zod";
 import { isPluginProviderId, pluginNameOfProviderId } from "../inference/provider-id.ts";
 import type { ProviderDef } from "../inference/provider-schema.ts";
-import { providerDefSchema, withoutRetiredTasks } from "../inference/provider-schema.ts";
+import { authoredProviderDefSchema, providerDefSchema, withoutRetiredTasks } from "../inference/provider-schema.ts";
 import { PLUGIN_SURFACES_MAX, pluginSurfaceDeclarationSchema } from "./surface-declaration.ts";
 
 /** The closed capability axis. A manifest declares a SUBSET; a new capability is a member here + a
@@ -390,8 +390,8 @@ export const pluginManifestSchema = z
      *  inside `providerDefSchema`; a plugin can select a shipped backend, never add one. IDs are additionally
      *  pinned to this manifest's own slug below, before bundle bytes can persist. A fixed `baseUrl` is egress
      *  outside the guest membrane, so the cross-field checks below require the same declared capability and
-     *  exact-host consent as guest fetch. */
-    providers: z.array(providerDefSchema).max(PLUGIN_PROVIDERS_MAX).optional(),
+     *  exact-host consent as guest fetch. A feature key this build does not know is refused with its path. */
+    providers: z.array(authoredProviderDefSchema).max(PLUGIN_PROVIDERS_MAX).optional(),
     netHosts: z.array(pluginNetHostSchema).max(NET_HOSTS_MAX).optional(),
     /** The cascade opt-in — mirrors an automation rule's `matchAutomationEvents` column.
      *  `false`/absent (fail-closed default) ⇒ the plugin's `events.on` handlers receive ONLY human-plane
@@ -441,15 +441,22 @@ export const pluginManifestSchema = z
   });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
+// A stored provider read through the strip-mode row parse, so a key or task this build retired is dropped; a row that
+// parse refuses passes through for the manifest parse to refuse with its path.
+function storedProvider(raw: unknown): unknown {
+  const read = providerDefSchema.safeParse(withoutRetiredTasks(raw));
+  return read.success ? read.data : raw;
+}
+
 function manifestWithoutRetiredTasks(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null || !("providers" in raw) || !Array.isArray(raw.providers)) {
     return raw;
   }
   const providers: readonly unknown[] = raw.providers;
-  return { ...raw, providers: providers.map(withoutRetiredTasks) };
+  return { ...raw, providers: providers.map(storedProvider) };
 }
 
 /** The read-back parse of an installed manifest: a stored row or the stored bundle of an installed plugin. A
- *  provider there may name a task retired since its install, which this drops; a new upload stays on
- *  {@link pluginManifestSchema}, which refuses it. */
+ *  provider there may name a task or a feature key retired since its install, which this drops; a new upload stays on
+ *  {@link pluginManifestSchema}, which refuses both. */
 export const storedPluginManifestSchema = z.preprocess(manifestWithoutRetiredTasks, pluginManifestSchema);

@@ -1,12 +1,14 @@
 // @subject packages/client/src/features/preset/components/readout/prompt-readout.tsx
 // The Presets readout shows each value whole: a budget row's section name and the connection picker of the active-preset readout wrap between
-// their words at the phone's default and enlarged text, and none ends in an ellipsis.
+// their words at the phone's default and enlarged text, and none ends in an ellipsis. The picker names the role it shows
+// once; the line under it and the profile's gloss do not repeat it.
 import type { ChatId } from "@orb/kit/ids";
 import { enlargedTextGeometry, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { PRESET_CAPABILITY_CONNECTION_NAME, PRESET_READOUT_BUDGET_LABEL } from "#client/features/preset/lib/preset-names.ts";
+import { CONNECTION_ROLE_LABELS } from "#client/lib/index.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
@@ -63,3 +65,20 @@ for (const scale of TEXT_SCALES) {
     expect(shown.overflow).not.toBe("ellipsis");
   });
 }
+
+test("the effective readout names the role it shows once, in its picker", async ({ mount, page }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const preset = await host.preset.create({ name: "Readout witness", kind: "generation" });
+  await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
+  await routeTrpc(page, serveCorpusProcedures(host, READOUT_READS));
+  await mount<typeof PresetReadoutStory>(STORY, { presetId: preset.id, view: "params", chatId: null });
+
+  // The line under the picker and the profile signature are both drawn, so neither absence is a silent pass.
+  await expect(page.locator('[data-slot="capability-in-view"]')).toBeVisible();
+  await expect(page.locator('[data-slot="effective-profile-signature"]')).toBeVisible();
+  const picker = page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true });
+  const role = new RegExp(`${RegExp.escape(CONNECTION_ROLE_LABELS.chat)} role`, "iu");
+  await expect(picker).toHaveText(role);
+  await expect(page.locator("#root").getByText(role)).toHaveCount(1);
+});

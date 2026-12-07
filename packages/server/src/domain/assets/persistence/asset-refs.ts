@@ -29,7 +29,7 @@ import {
   plugins,
   userSettings,
 } from "@orb/db";
-import { readableJson } from "@orb/db/query";
+import { chunkBoundValues, readableJson } from "@orb/db/query";
 import { ASSET_SCHEME } from "@orb/kit/content";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, MessageVariantId, UserId } from "@orb/kit/ids";
@@ -338,11 +338,6 @@ async function selectFkReferencedAssetIds(db: Db, ownerId: UserId | null): Promi
   return live;
 }
 
-/** SQLite's bound-parameter ceiling is per statement, and the JSON live-sources are cross-user by design
- *  (any user's settings/card/chat may pin any asset), so the owner narrowing runs in bounded batches rather
- *  than one unbounded `IN (…)`. */
-const OWNER_FILTER_BATCH = 500;
-
 /** The ids among `candidates` whose `assets` row belongs to `ownerId`. The JSON live-sources cannot express
  *  the owner filter in their own SQL (they read a foreign table's JSON column, and the library array is
  *  parsed in JS precisely so a corrupt value FAILS instead of silently reading empty — see
@@ -350,13 +345,13 @@ const OWNER_FILTER_BATCH = 500;
 async function narrowToOwner(db: Db, candidates: ReadonlySet<AssetId>, ownerId: UserId): Promise<Set<AssetId>> {
   // query-local accumulator for the reference live-set. Ends if it outlives the call.
   const owned = new Set<AssetId>();
-  const ids = [...candidates];
-  for (let i = 0; i < ids.length; i += OWNER_FILTER_BATCH) {
-    // deliberate chunking: the loop steps by OWNER_FILTER_BATCH because the id set exceeds the SQLite bound-variable cap, so one round trip per chunk IS the batching. Ends if the driver lifts the cap.
+  // The JSON live-sources are cross-user by design (any user's settings, card or chat may pin any asset), so the
+  // candidates are unbounded and bind in chunks under the variable cap, leaving one bind for the owner.
+  for (const chunk of chunkBoundValues([...candidates], 1)) {
     const rows = await db
       .select({ id: assets.id })
       .from(assets)
-      .where(and(eq(assets.ownerId, ownerId), inArray(assets.id, ids.slice(i, i + OWNER_FILTER_BATCH))));
+      .where(and(eq(assets.ownerId, ownerId), inArray(assets.id, chunk)));
     for (const row of rows) {
       owned.add(row.id);
     }

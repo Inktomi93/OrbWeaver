@@ -29,10 +29,10 @@ import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
-  CORPUS_PROVIDER_ENDPOINT,
   casOf,
   exportLibrary,
   extractZip,
+  generateOwnerPicture,
   imageProvider,
   makeAssetBytes,
   restoreBundle,
@@ -614,44 +614,6 @@ const documentFileSchema = z.object({ sourceAssetId: typeIdSchema(ID_PREFIX.asse
 
 const IMAGE_MODEL = modelIdSchema.parse("ledger-image-v1");
 
-/** A provider that answers each image generation with the next of `pictures`, over the loopback corpus endpoint. */
-/** Generate one picture through the owner's own image binding, so the box holds native imagery history. */
-async function generateOnePicture(root: ServerTestHarness): Promise<AssetId> {
-  const owner = await root.principalFor(root.ownerId);
-  await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
-  const connection = await root.services.connection.create({
-    principal: owner,
-    providerId: "custom-openai",
-    credentialId: null,
-    baseUrl: CORPUS_PROVIDER_ENDPOINT,
-    model: IMAGE_MODEL,
-    allowBackground: true,
-    declared: {
-      kind: "generation",
-      generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-      server: { detectServer: false },
-      routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
-      ],
-    },
-  });
-  await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: connection.id });
-  const picture = await root.services.imagery.generatePicture({
-    automationDepth: 0,
-    signal: new AbortController().signal,
-    caller: owner,
-    mode: "free",
-    prompt: "A keeper at the ledger.",
-    n: 1,
-  });
-  const [image] = picture.images;
-  if (image === undefined) {
-    throw new Error("the image generation returned no picture");
-  }
-  return image.assetId;
-}
-
 /** The bytes each of the owner's databank source blobs and imagery outputs names, read off the owner's own export. */
 async function referrerHashes(
   root: ServerTestHarness,
@@ -705,7 +667,7 @@ test("databank documents and imagery history restore onto bytes the owner holds 
   const documentBytes = new TextEncoder().encode(DOCUMENT_TEXT);
   await source.services.databank.upload({ signal: new AbortController().signal, principal: owner, bytes: documentBytes, mime: TEXT_MIME, name: "Ledger" });
   const [sourceDocument] = await source.services.assets.listOwned({ principal: owner, kinds: ["document"], limit: 1 });
-  const generated = await generateOnePicture(source);
+  const generated = await generateOwnerPicture(source, IMAGE_MODEL);
   const image = await source.services.assets.assetCasRefById(generated);
   const imageBytes = await source.services.assets.loadAssetBytes(generated);
   if (sourceDocument === undefined || image === undefined || imageBytes === null) {

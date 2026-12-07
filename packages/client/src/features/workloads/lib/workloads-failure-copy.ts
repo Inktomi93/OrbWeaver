@@ -3,7 +3,7 @@
 // keeps the raw string one disclosure away for support.
 
 import type { ImportRunFailure } from "@orb/contracts/import";
-import { IMPORT_STORAGE_FAILED, importRunFailureOf } from "@orb/contracts/import";
+import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED, importRunFailureOf } from "@orb/contracts/import";
 import { groupThousands } from "@orb/kit/strings";
 
 /** What a delegated admin reads when the account list fails: without it no row can be told from the box owner's, so
@@ -82,6 +82,8 @@ function widthMismatchCopy(raw: string): string | null {
 export const IMPORT_RUN_FAILURE_COPY: Readonly<Record<ImportRunFailure, string>> = {
   [IMPORT_STORAGE_FAILED]:
     "The library database could not save part of this import, so the import stopped. Files imported before that point are kept. Try the import again.",
+  [IMPORT_BACKUP_NEWER]: "This backup was made by a newer version of Orbweaver, so nothing was imported. Update this install, then restore it.",
+  [IMPORT_BACKUP_UNREADABLE]: "This backup's format file cannot be read, so nothing was imported. Download a new backup from the install that made it.",
 };
 
 /** The user-actionable line for a raw failure string, or `null` when nothing maps. */

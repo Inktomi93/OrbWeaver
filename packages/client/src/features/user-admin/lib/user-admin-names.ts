@@ -96,9 +96,16 @@ export const ADMIN_PROVIDER_QUIRKS_NAME = "Server quirks";
 /** The quirks of one route's protocol: how it spells its request body and stream. */
 export const ADMIN_PROVIDER_ROUTE_QUIRKS_NAME = "Protocol quirks";
 export const ADMIN_PROVIDER_ROUTE_QUIRKS_NOTE = "How this route spells its requests and replies. Leave a quirk unset to use the protocol's default.";
-/** A route's group name in a provider with several: its place in the row and, when it has one, its path. */
-export function adminProviderRouteLegend(at: number, path: string): string {
-  return path === "" ? `Route ${String(at + 1)}` : `Route ${String(at + 1)} at ${path}`;
+/** A route's group name in a provider with several: its place in the row, the service its wire speaks to in plain words
+ *  and, when it has one, its path. */
+export function adminProviderRouteLegend(at: number, wire: string, path: string): string {
+  const place = `Route ${String(at + 1)}: ${wire}`;
+  return path === "" ? place : `${place} at ${path}`;
+}
+
+/** One route's control in a provider with several, named with its route, so no two routes' controls share a name. */
+export function adminProviderRouteControlName(control: string, at: number): string {
+  return `${control} for route ${String(at + 1)}`;
 }
 
 /** What the quirks do, and what they cannot do: a path stays on the base URL's own server. */

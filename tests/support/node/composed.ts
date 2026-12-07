@@ -136,6 +136,7 @@ export { servePhysicalPeer } from "./physical-peer.ts";
 export type { LibraryExport } from "./portability-box.ts";
 export {
   exportLibrary,
+  generateOwnerPicture,
   imageProvider,
   readLibraryExport,
   restoreBundle,

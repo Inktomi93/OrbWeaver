@@ -12,7 +12,7 @@ import type { WorkloadRunScope } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import { digestThemeAssignments, messages } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany } from "@orb/db/query";
+import { batchMany, chunkBoundValues } from "@orb/db/query";
 import type { ChatDigestId, ChatId } from "@orb/kit/ids";
 import type { SeqSpan } from "@orb/kit/recall";
 import { asc, eq, inArray } from "drizzle-orm";
@@ -29,20 +29,21 @@ interface Stamp {
 
 async function readMessagesByChat(db: Db, chatIds: readonly ChatId[]): Promise<Map<ChatId, { seq: number; createdAt: number }[]>> {
   const byChat = new Map<ChatId, { seq: number; createdAt: number }[]>();
-  if (chatIds.length === 0) {
-    return byChat;
-  }
-  const rows = await db
-    .select({ chatId: messages.chatId, seq: messages.seq, createdAt: messages.createdAt })
-    .from(messages)
-    .where(inArray(messages.chatId, [...chatIds]))
-    .orderBy(asc(messages.seq));
-  for (const r of rows) {
-    const bucket = byChat.get(r.chatId);
-    if (bucket === undefined) {
-      byChat.set(r.chatId, [{ seq: r.seq, createdAt: r.createdAt }]);
-    } else {
-      bucket.push({ seq: r.seq, createdAt: r.createdAt });
+  // An owner's rooms are as many as they made, so the ids bind in chunks under the variable cap; a room's messages all
+  // arrive in one chunk, still in seq order.
+  for (const chunk of chunkBoundValues(chatIds, 0)) {
+    const rows = await db
+      .select({ chatId: messages.chatId, seq: messages.seq, createdAt: messages.createdAt })
+      .from(messages)
+      .where(inArray(messages.chatId, chunk))
+      .orderBy(asc(messages.seq));
+    for (const r of rows) {
+      const bucket = byChat.get(r.chatId);
+      if (bucket === undefined) {
+        byChat.set(r.chatId, [{ seq: r.seq, createdAt: r.createdAt }]);
+      } else {
+        bucket.push({ seq: r.seq, createdAt: r.createdAt });
+      }
     }
   }
   return byChat;
