@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 # DeepSeek API surface — vendor facts for every route
@@ -295,6 +295,24 @@ The probe sends the prompt `Explain why the sky is blue.` to `deepseek-flash` wi
 {"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"low"},"status":200,"requestId":"309c4e11-321f-4386-8d0e-7f757c18dc43","error":null,"usage":{"prompt_tokens":37,"completion_tokens":327,"total_tokens":364,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":96},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":1131}
 {"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"high"},"status":200,"requestId":"b06b2bb0-81e4-447d-a59a-87546f8b6197","error":null,"usage":{"prompt_tokens":37,"completion_tokens":327,"total_tokens":364,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":81},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":1214}
 {"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"bogus"},"status":200,"requestId":"f2ba2b84-d840-4c9e-a0b7-ac1691fbf3fa","error":null,"usage":{"prompt_tokens":37,"completion_tokens":324,"total_tokens":361,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":120},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":950}
+```
+
+## Preset-dialed state round
+
+A tool round dialed from a preset sends the preset's effort and output cap, and no thinking budget. Probe.
+
+- Effort `low` rides as `reasoning_effort: low` and the round thinks (307 reasoning tokens of 784). The tool choice stays `auto`.
+- Effort `none` rides as `reasoning_effort: none`, the reply carries no reasoning tokens, and the plan forces `tool_choice: required`, which holds with thinking off.
+- `max_tokens` carries the preset's output cap. A cap of 8 ends the reply with `finish_reason: length` and no tool call, and the round flushes as failed.
+- DeepSeek states no thinking-budget field, so a preset's budget has nowhere to ride and the wire never carries it.
+
+The probe sends one state round per row from a preset that sets `effort`, `maxOutputTokens` and `thinkingBudgetTokens: 1500` to `deepseek-flash` on the chat route, with the full lite tool surface. The capture holds each request body without its messages and tools, the status, the response id, the finish reason, the usage and whether the round flushed as failed. The run spent under one cent.
+
+```jsonl
+{"dated":"2026-12-07","case":"tests/server/domain/rpg/tools/deepseek-state-round.suite.int.test.ts"}
+{"request":{"model":"deepseek-flash","max_tokens":4000,"reasoning_effort":"low","tool_choice":"auto","stream":true,"stream_options":{"include_usage":true}},"status":200,"responseId":"8c91e050-18a8-435e-ae1f-76fbf94a1909","finishReason":"tool_calls","usage":{"prompt_tokens":4699,"completion_tokens":784,"completion_tokens_details":{"reasoning_tokens":307},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":4699},"flushedFailed":false}
+{"request":{"model":"deepseek-flash","max_tokens":4000,"reasoning_effort":"none","tool_choice":"required","stream":true,"stream_options":{"include_usage":true}},"status":200,"responseId":"ff66a5bb-cebf-4b6f-b990-6ac042d5a92a","finishReason":"tool_calls","usage":{"prompt_tokens":4679,"completion_tokens":482,"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":4679},"flushedFailed":false}
+{"request":{"model":"deepseek-flash","max_tokens":8,"reasoning_effort":"low","tool_choice":"auto","stream":true,"stream_options":{"include_usage":true}},"status":200,"responseId":"3cee8138-97a1-420b-a1c1-e393f0f0942f","finishReason":"length","usage":{"prompt_tokens":4699,"completion_tokens":8,"completion_tokens_details":{"reasoning_tokens":8},"prompt_cache_hit_tokens":4480,"prompt_cache_miss_tokens":219},"flushedFailed":true}
 ```
 
 ## Errors and in-band signals
