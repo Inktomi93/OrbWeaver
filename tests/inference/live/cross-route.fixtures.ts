@@ -24,6 +24,7 @@
 //
 // Every send carries a deadline, so a turn that never settles fails its case instead of holding the run, and asks for
 // no response-cache replay, so the second send of the cache turn reaches the vendor.
+import { readFileSync } from "node:fs";
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inference";
 import {
@@ -46,7 +47,6 @@ import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
 import { conformanceRoot, hostedScript } from "../conformance/runtime.fixtures.ts";
 import { eventResponse } from "../conformance/transport.fixtures.ts";
-import recordedListings from "./cross-route-listings.json" with { type: "json" };
 import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
 /** Every turn a route runs, in the order the item lists them. */
@@ -528,6 +528,13 @@ export function crossRouteRoot(options: ServerHarnessOptions = {}): Promise<Serv
 
 /** The providers whose facts for a route are the router's own model listing. */
 const LISTING_FACT_PROVIDERS: ReadonlySet<string> = new Set([OPENROUTER_PROVIDER_ID, "nanogpt", "literouter"]);
+
+/** The recorded vendor listing rows the replay serves, held as the vendor sent them. */
+const recordedListingsSchema = z.object({
+  openrouter: z.object({ row: z.looseObject({ id: z.string() }), endpoints: z.array(z.unknown()) }),
+  nanogpt: z.object({ row: z.looseObject({}) }),
+});
+const recordedListings = recordedListingsSchema.parse(JSON.parse(readFileSync(new URL("./cross-route-listings.json", import.meta.url), "utf8")));
 
 /** The routers whose model list the replay answers: the recorded rows of `cross-route-listings.json`, read keyless from
  *  each vendor's public models endpoint. LiteRouter's list answers 401 without a key, so none is recorded. */
