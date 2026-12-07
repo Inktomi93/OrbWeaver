@@ -24,7 +24,9 @@ const METHODS = ["undoContinue", "revertContinue"] as const;
 const CACHE_KINDS = ["miss", "hit"] as const;
 const SOURCE_IDS = ["gen-cache-base", "gen-cache-a", "gen-cache-b"] as const;
 
-function nativeCacheReply(physicalIndex: number, kind: (typeof CACHE_KINDS)[number]): Response {
+type Route = "chat-completions" | "responses";
+
+function nativeCacheReply(physicalIndex: number, kind: (typeof CACHE_KINDS)[number], route: Route): Response {
   const index = kind === "hit" && physicalIndex > 0 ? physicalIndex - 1 : physicalIndex;
   const source = SOURCE_IDS[index];
   const content = ["Base.", "A.", "B."][index];
@@ -32,26 +34,60 @@ function nativeCacheReply(physicalIndex: number, kind: (typeof CACHE_KINDS)[numb
     throw new Error(`no cache-economics reply exists at physical index ${physicalIndex}`);
   }
   const hit = physicalIndex === 0 && kind === "hit";
+  const tokens = { input: index === 2 ? 0 : 12, output: index === 2 ? 0 : 3 };
+  const cost = hit ? {} : { cost: index === 2 ? 0 : 0.25 };
+  const headers = {
+    "content-type": "text/event-stream",
+    "x-openrouter-cache-status": hit ? "hit" : "miss",
+    "x-openrouter-cache-age": String(index),
+    "x-openrouter-cache-ttl": "300",
+    "x-openrouter-cache-source-id": source,
+  };
+  if (route === "responses") {
+    return new Response(responsesStream(source, content, { ...tokens, cost }), { headers });
+  }
   const usage = {
-    ["prompt_tokens"]: index === 2 ? 0 : 12,
-    ["completion_tokens"]: index === 2 ? 0 : 3,
-    ["total_tokens"]: index === 2 ? 0 : 15,
+    ["prompt_tokens"]: tokens.input,
+    ["completion_tokens"]: tokens.output,
+    ["total_tokens"]: tokens.input + tokens.output,
     ["prompt_tokens_details"]: { ["cached_tokens"]: 0, ["cache_write_tokens"]: 0 },
     ["completion_tokens_details"]: { ["reasoning_tokens"]: 0 },
-    ...(hit ? {} : { cost: index === 2 ? 0 : 0.25 }),
+    ...cost,
   };
   return new Response(
     `data: ${JSON.stringify({ id: source, model: "openai/gpt-4.1-mini", choices: [{ index: 0, delta: { content }, ["finish_reason"]: "stop" }], usage })}\n\ndata: [DONE]\n\n`,
-    {
-      headers: {
-        "content-type": "text/event-stream",
-        "x-openrouter-cache-status": hit ? "hit" : "miss",
-        "x-openrouter-cache-age": String(index),
-        "x-openrouter-cache-ttl": "300",
-        "x-openrouter-cache-source-id": source,
-      },
-    },
+    { headers },
   );
+}
+
+/** The same reply on OpenRouter's Responses stream: its usage, the router's charge included, on the terminal frame. */
+function responsesStream(
+  id: string,
+  text: string,
+  usage: { readonly input: number; readonly output: number; readonly cost: { readonly cost?: number } },
+): string {
+  const frame = (type: string, payload: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
+  const response = { id, ["created_at"]: 0, model: "openai/gpt-4.1-mini" };
+  return [
+    frame("response.created", { response }),
+    frame("response.output_item.added", { ["output_index"]: 0, item: { type: "message", id: "msg-cache" } }),
+    frame("response.output_text.delta", { ["item_id"]: "msg-cache", ["output_index"]: 0, delta: text }),
+    frame("response.output_text.done", { ["item_id"]: "msg-cache", ["output_index"]: 0, text }),
+    frame("response.output_item.done", { ["output_index"]: 0, item: { type: "message", id: "msg-cache", content: [{ type: "output_text", text }] } }),
+    frame("response.completed", {
+      response: {
+        ...response,
+        usage: {
+          ["input_tokens"]: usage.input,
+          ["output_tokens"]: usage.output,
+          ["total_tokens"]: usage.input + usage.output,
+          ["input_tokens_details"]: { ["cached_tokens"]: 0 },
+          ["output_tokens_details"]: { ["reasoning_tokens"]: 0 },
+          ...usage.cost,
+        },
+      },
+    }),
+  ].join("");
 }
 
 async function cacheRoom(
@@ -61,7 +97,11 @@ async function cacheRoom(
   if (official === undefined) {
     throw new Error("the canonical OpenRouter provider has no hosted endpoint");
   }
-  const endpoint = `${official.replace(/\/$/u, "")}/chat/completions`;
+  const base = official.replace(/\/$/u, "");
+  // A GPT turn goes to Responses, the model's native api, when that route carries it whole, and to chat completions
+  // otherwise; both answer the next scripted reply with the same economics.
+  const endpoints: Readonly<Record<string, Route>> = { [`${base}/chat/completions`]: "chat-completions", [`${base}/responses`]: "responses" };
+  const endpoint = `${base}/chat/completions`;
   const host = new URL(endpoint).hostname;
   const corpusOrigin = new URL(CORPUS_PROVIDER_ENDPOINT).origin;
   const replayHeaders: (string | null)[] = [];
@@ -90,11 +130,12 @@ async function cacheRoom(
         if (new URL(request.url).origin === corpusOrigin) {
           return await corpus.execute(request);
         }
-        if (request.method !== "POST" || request.url !== endpoint) {
+        const route = endpoints[request.url];
+        if (request.method !== "POST" || route === undefined) {
           throw new Error(`unscripted cache-economics URL: ${request.url}`);
         }
         replayHeaders.push(request.headers.get("x-openrouter-cache"));
-        return nativeCacheReply(nextIndex(), kind);
+        return nativeCacheReply(nextIndex(), kind, route);
       },
     }),
   );
