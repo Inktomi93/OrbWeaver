@@ -24,6 +24,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import { jsonObjectSchema } from "@orb/kit/json";
 import type { LanguageModelMiddleware } from "ai";
 import { z } from "zod";
+import type { RouterFramesBag } from "#src/contract/wire.ts";
 import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { WitnessKind } from "../wire/unmodelled-witness.ts";
 import { unmodelledWarnings, witnessBook } from "../wire/unmodelled-witness.ts";
@@ -121,11 +122,22 @@ function stringOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function withRouterBag(metadata: SharedV4ProviderMetadata | undefined, bag: JSONObject): SharedV4ProviderMetadata {
+/** The reader of the bag these frames file under the router's key, which every producer below types as
+ *  {@link RouterFramesBag}. A member added to the bag type fails `tsc` here until the reader states it. */
+const routerFramesBagSchema = z.looseObject({
+  [DETAILS_KEY]: z.array(detailSchema).optional(),
+  provider: z.string().optional(),
+} satisfies Record<keyof RouterFramesBag, z.ZodType>);
+
+function routerMetadata(bag: RouterFramesBag): SharedV4ProviderMetadata {
+  return { [ROUTER_KEY]: { ...bag } };
+}
+
+function withRouterBag(metadata: SharedV4ProviderMetadata | undefined, bag: RouterFramesBag): SharedV4ProviderMetadata {
   return { ...metadata, [ROUTER_KEY]: { ...metadata?.[ROUTER_KEY], ...bag } };
 }
 
-function detailsBag(details: readonly Detail[]): JSONObject {
+function detailsBag(details: readonly Detail[]): RouterFramesBag {
   return { [DETAILS_KEY]: details.map(asJson) };
 }
 
@@ -229,7 +241,7 @@ function generatedWitnesses(body: unknown, route: RouteKey): ResolvedWarning[] {
   return unmodelledWarnings(book.report(), route);
 }
 
-function upstreamBag(provider: string | null | undefined): JSONObject {
+function upstreamBag(provider: string | null | undefined): RouterFramesBag {
   return provider === null || provider === undefined ? {} : { provider };
 }
 
@@ -263,7 +275,7 @@ function finishFrames(state: StreamState, part: Extract<LanguageModelV4StreamPar
     state.details.length > 0 && !state.carried
       ? [
           { type: "reasoning-start", id: DETAILS_BLOCK_ID },
-          { type: "reasoning-end", id: DETAILS_BLOCK_ID, providerMetadata: { [ROUTER_KEY]: detailsBag(state.details) } },
+          { type: "reasoning-end", id: DETAILS_BLOCK_ID, providerMetadata: routerMetadata(detailsBag(state.details)) },
         ]
       : [];
   return [...opened, { ...part, providerMetadata: withRouterBag(part.providerMetadata, upstreamBag(state.provider)) }];
@@ -317,20 +329,19 @@ function routerContent(
   );
   const opened =
     details.length > 0 && !content.some((part) => part.type === "reasoning")
-      ? [{ type: "reasoning" as const, text: "", providerMetadata: { [ROUTER_KEY]: bag } }]
+      ? [{ type: "reasoning" as const, text: "", providerMetadata: routerMetadata(bag) }]
       : [];
   return { content: [...opened, ...carried, ...contentOf(message, 0)], provider: parsed.success ? parsed.data.provider : undefined };
 }
-
-const replayDetailsSchema = z.array(detailSchema);
 
 /** The details a stored assistant message replays: its first reasoning part's, else its first tool call's. */
 function replayedDetails(content: Extract<LanguageModelV4Prompt[number], { readonly role: "assistant" }>["content"]): readonly Detail[] | undefined {
   for (const kind of ["reasoning", "tool-call"] as const) {
     for (const part of content) {
-      const parsed = part.type === kind ? replayDetailsSchema.safeParse(part.providerOptions?.[ROUTER_KEY]?.[DETAILS_KEY]) : undefined;
-      if (parsed?.success === true && parsed.data.length > 0) {
-        return parsed.data;
+      const parsed = part.type === kind ? routerFramesBagSchema.safeParse(part.providerOptions?.[ROUTER_KEY]) : undefined;
+      const stored = parsed?.success === true ? parsed.data[DETAILS_KEY] : undefined;
+      if (stored !== undefined && stored.length > 0) {
+        return stored;
       }
     }
   }

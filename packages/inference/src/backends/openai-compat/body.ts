@@ -8,7 +8,8 @@
 //   2. `transport.includeBody` / `excludeBody` — the endpoint's final word, applied AFTER extras.
 //   2b. a sampler the row spells several ways (`features.samplerAliases`): where the user's body set or excluded one
 //      spelling, ours on the others are removed, since the server keeps the largest and would outvote theirs.
-//   3. the assistant-image re-attachment: both converters drop an assistant `file` part.
+//   3. the assistant-media re-attachment (a picture, motion, a recording, a PDF or a text file, each in its own part
+//      kind): both converters drop an assistant `file` part.
 //   4. the per-participant `name` (neither converter forwards it).
 //   5. the prefill pair (`continue_final_message` + `add_generation_prompt: false`) when the planned turn stamps
 //      `continue-final-message` (`plan/turns.ts` decides; the vLLM thinking interlock is a conflict row in
@@ -42,9 +43,12 @@ import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { OutboundMedia } from "#contract";
+import { ProviderError } from "#contract";
+import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
+import { assertNever } from "#src/contract/errors.ts";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
-import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";
@@ -58,6 +62,11 @@ const MODALITIES_KEY = "modalities";
 const REPLY_MODALITIES = ["text", "image"] as const;
 const IMAGE_URL_TYPE = "image_url";
 const VIDEO_URL_TYPE = "video_url";
+const INPUT_AUDIO_TYPE = "input_audio";
+const FILE_TYPE = "file";
+const PDF_FILENAME = "document.pdf";
+/** The recordings the compatible converter spells as `input_audio`, by media type. */
+const AUDIO_FORMATS: Readonly<Record<string, string>> = { "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3" };
 const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
@@ -80,8 +89,45 @@ function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeAr
   return out;
 }
 
+/** The base64 payload and media type of a media's data URL. A recording, a PDF and a text file ride as bytes, as the
+ *  compatible converter spells them for a user row, so a URL reference has no spelling on this wire. */
+function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: string } {
+  const groups = DATA_URL_RE.exec(media.url)?.groups;
+  if (groups?.["mime"] === undefined || groups["data"] === undefined) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `A prior reply's ${media.kind} part rides this wire only as inline data, not a URL`,
+    });
+  }
+  return { mime: groups["mime"].toLowerCase(), data: groups["data"] };
+}
+
+/** A prior reply's media as the part its kind has on this wire: both converters drop an assistant `file` part, so
+ *  `reattachRows` spells it here the way the compatible converter spells the same attachment on a user row. */
 function mediaPart(media: OutboundMedia): Record<string, unknown> {
-  return media.kind === "image" ? { type: IMAGE_URL_TYPE, image_url: { url: media.url } } : { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
+  switch (media.kind) {
+    case "image":
+      return { type: IMAGE_URL_TYPE, image_url: { url: media.url } };
+    case "video":
+      return { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
+    case "audio": {
+      const { mime, data } = dataOf(media);
+      const format = AUDIO_FORMATS[mime];
+      if (format === undefined) {
+        throw new ProviderError({ kind: "invalid", retryable: false, message: `A prior reply's ${mime} recording has no spelling on this wire` });
+      }
+      return { type: INPUT_AUDIO_TYPE, input_audio: { data, format } };
+    }
+    case "file": {
+      const { mime, data } = dataOf(media);
+      return mime === PDF_MEDIA_TYPE
+        ? { type: FILE_TYPE, file: { filename: PDF_FILENAME, file_data: media.url } }
+        : { type: TEXT_TYPE, text: Buffer.from(data, "base64").toString("utf8") };
+    }
+    default:
+      return assertNever(media, "mediaPart");
+  }
 }
 
 /** The converted row's content as a parts array so media can be appended: a non-empty string becomes one

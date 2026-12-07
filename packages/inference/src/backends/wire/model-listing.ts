@@ -61,7 +61,7 @@ export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoo
   for (const model of models) {
     const off = curatedUnlisted({ model: model.id, route: door.route });
     if (off !== undefined) {
-      unlisted.push(`${model.id}: ${off.reason}`);
+      unlisted.push(`${model.id}: ${off.reason} (${off.cite})`);
     } else if (!byId.has(model.id)) {
       byId.set(model.id, model);
     }

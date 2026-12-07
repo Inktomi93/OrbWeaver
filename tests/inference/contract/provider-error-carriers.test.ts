@@ -23,6 +23,7 @@ const FULL = {
   requestId: "req_carrier_1",
   width: { stated: 1024, measured: 768 },
   violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
+  imageRefusals: [{ cause: "ratio-unlisted", message: "carrier-model takes no 7:3 aspect ratio" }],
   partialItems: [FINISHED_ITEM, undefined],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
   cause: new Error("the transport failure"),

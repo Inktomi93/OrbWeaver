@@ -9,10 +9,11 @@ import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/cont
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
-import { skippedRowsLine, unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
+import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/google.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
+import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
 
 const GOOGLE_PROVIDER = "google";
 const GOOD_MODEL = "gemini-good";
@@ -112,7 +113,10 @@ test("a Google speech model lists with audio output, and a chat model beside it 
   // is a list that left nothing off and not a log that never reads warnings.
   served = pages.withRetired;
   await draft();
-  expect(loggedMessages(root)).toEqual([unlistedModelsLine(GOOGLE_LIST_LABEL, pages.withRetired.models.length, [`${retired}: retired`])]);
+  const [only, ...rest] = loggedMessages(root);
+  expect(rest).toEqual([]);
+  const entries = unlistedEntriesOf(only === undefined ? [] : [only], GOOGLE_LIST_LABEL, pages.withRetired.models.length, 1);
+  expect(unlistedReasonsOf(entries)).toEqual({ reasons: [`${retired}: retired`], uncited: [] });
 });
 
 test("the ids Google's list still names but answers 404 for are left off the list and named, and a served id beside them stays", async () => {
@@ -128,14 +132,8 @@ test("the ids Google's list still names but answers 404 for are left off the lis
   });
 
   expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["gemini-3.1-flash-lite", "gemini-4-carbon"]);
-  expect(loggedMessages(root)).toContain(
-    unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, [
-      "gemini-2.5-pro: retired",
-      "gemini-2.5-flash: retired",
-      "gemini-2.5-flash-lite: retired",
-      "gemini-4-argon: retired",
-    ]),
-  );
+  const entries = unlistedEntriesOf(loggedMessages(root), GOOGLE_LIST_LABEL, page.models.length, retired.length);
+  expect(unlistedReasonsOf(entries)).toEqual({ reasons: retired.map((id) => `${id}: retired`), uncited: [] });
 });
 
 /** One id of each family Google's list names with a chat model's method, as its model pages spell them, and why no list
@@ -165,7 +163,8 @@ test("a Google family no task this app sends can use is left off the list and na
     ...LISTED_FAMILIES.flatMap(([id, reason]) => (reason === null ? [id] : [])),
   ]);
   const unlisted = LISTED_FAMILIES.flatMap(([id, reason]) => (reason === null ? [] : [`${id}: ${reason}`]));
-  expect(loggedMessages(root)).toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, unlisted));
+  const entries = unlistedEntriesOf(loggedMessages(root), GOOGLE_LIST_LABEL, page.models.length, unlisted.length);
+  expect(unlistedReasonsOf(entries)).toEqual({ reasons: unlisted, uncited: [] });
   // Every reason a curated row can give is one this case lists a family for.
   expect(new Set(LISTED_FAMILIES.flatMap(([, reason]) => (reason === null ? [] : [reason])))).toEqual(new Set(UNLISTED_REASONS));
 });

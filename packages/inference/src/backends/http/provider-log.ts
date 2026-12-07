@@ -18,6 +18,8 @@ export const PROVIDER_UNMODELLED_EVENT = "provider.unmodelled";
 export const PROVIDER_TASK_WARNING_EVENT = "provider.task-warning";
 /** The explicit-cache placement line; the turn span's event shares this name deliberately (`turn-span.ts`). */
 export const PROVIDER_CACHE_EVENT = "provider.cache";
+/** The system block a route asked to cache could not be marked, because the per-turn half is joined into the same row. */
+export const PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT = "provider.cache_system_dynamic";
 
 /** Log each distinct warning a channel-less task's sends collected; a batched task repeats one per send, so it logs once. */
 export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ResolvedWarning[]): void {

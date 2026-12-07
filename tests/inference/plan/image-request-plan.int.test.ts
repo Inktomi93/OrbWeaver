@@ -7,6 +7,7 @@ import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { GOOGLE_IMAGES, OPENAI_COMPAT_IMAGES, planImageRequest } from "#inference/plan/media.ts";
@@ -250,4 +251,25 @@ test("an empty negative prompt leaves the prompt bare, and the edit's references
     prompt: PROMPT,
     sources: references.slice(0, IMAGE_EDIT_REFERENCES_MAX),
   });
+});
+
+// The executor's image verb refuses with the planner's reasons as data, so a caller reads which rule refused instead of parsing the joined sentence.
+test("an image request the planner refuses reaches the caller with each refusing rule as its cause, and a different refusal carries its own", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: listing });
+  const signal = new AbortController().signal;
+  const refusalOf = async (connection: Resolved<"generateImage">, ask: ImageAsk): Promise<ProviderError> => {
+    const failure = await root.app.runtime.executor.generateImage({ ...ask, connection, signal }).catch((error: unknown) => error);
+    if (!(failure instanceof ProviderError)) {
+      throw new Error("the refused image request did not reject with a ProviderError", { cause: failure });
+    }
+    return failure;
+  };
+
+  const google = await wireConnection(root, { task: "generateImage", providerId: "google", model: NANO_BANANA });
+  const maskAndRatio = await refusalOf(google, { prompt: PROMPT, aspectRatio: "7:3", edit: { image: INIT, mask: MASK } });
+  expect(maskAndRatio.kind).toBe("invalid");
+  expect(maskAndRatio.imageRefusals?.map(({ cause }) => cause)).toEqual(["feature-refused", "ratio-unlisted"]);
+
+  const chatOnly = await wireConnection(root, { task: "generateImage", providerId: "custom-openai", model: IMAGE_MODEL, capability: generationCapability() });
+  expect((await refusalOf(chatOnly, { prompt: PROMPT })).imageRefusals?.map(({ cause }) => cause)).toEqual(["no-image-output", "no-image-wire"]);
 });

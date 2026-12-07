@@ -57,6 +57,16 @@ export type ProviderErrorKind = (typeof PROVIDER_ERROR_KINDS)[number];
 /** The `invalid` detail of a structured schema the planner or the provider refused; `violations` say why. */
 export const SCHEMA_REJECTED_DETAIL = "schema_rejected";
 
+const IMAGE_REFUSAL_CAUSES = ["no-image-wire", "no-image-output", "feature-refused", "ratio-unlisted"] as const;
+/** Which planner rule refused an image request. */
+export type ImageRefusalCause = (typeof IMAGE_REFUSAL_CAUSES)[number];
+
+/** One reason the image planner refused a request: the rule, and its sentence. */
+export interface ImageRefusalReason {
+  readonly cause: ImageRefusalCause;
+  readonly message: string;
+}
+
 export interface ProviderErrorInit {
   readonly kind: ProviderErrorKind;
   /** Whether a retry could plausibly succeed (rate_limit/server → true; forbidden/invalid → false). */
@@ -80,6 +90,9 @@ export interface ProviderErrorInit {
   readonly width?: VectorWidthMismatch;
   /** A structured request the plan or the provider refused (`detail: "schema_rejected"`): every reason, as data. */
   readonly violations?: readonly WireSchemaViolation[];
+  /** An image request the planner refused (`invalid`): every rule that refused it, so a caller reads which one
+   *  instead of parsing the joined message. */
+  readonly imageRefusals?: readonly ImageRefusalReason[];
   /** A failed summarize or structured batch: the items that finished before it stopped, by input index. A hole
    *  is an item that failed or never started, so a caller re-sends only those. */
   readonly partialItems?: readonly (SummarizeResultItem | undefined)[];
@@ -107,6 +120,7 @@ export class ProviderError extends Error {
   readonly requestId: string | undefined;
   readonly width: VectorWidthMismatch | undefined;
   readonly violations: readonly WireSchemaViolation[] | undefined;
+  readonly imageRefusals: readonly ImageRefusalReason[] | undefined;
   readonly uncomposable: UncomposableTurn | undefined;
   // A private field, never an own enumerable property: an error serializer copies every enumerable field, and an
   // item's text is model output that must not reach a log line.
@@ -126,6 +140,7 @@ export class ProviderError extends Error {
     this.requestId = init.requestId;
     this.width = init.width;
     this.violations = init.violations;
+    this.imageRefusals = init.imageRefusals;
     this.uncomposable = init.uncomposable;
     this.#partialItems = init.partialItems;
   }
@@ -151,6 +166,7 @@ export class ProviderError extends Error {
       ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
       ...(this.width !== undefined ? { width: this.width } : {}),
       ...(this.violations !== undefined ? { violations: this.violations } : {}),
+      ...(this.imageRefusals !== undefined ? { imageRefusals: this.imageRefusals } : {}),
       ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
       // The count only: an item's text is model output, never a log field.
       ...(this.partialItems !== undefined ? { partialItems: this.partialItems.filter((item) => item !== undefined).length } : {}),
@@ -195,6 +211,7 @@ export class ProviderError extends Error {
       ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
       ...(this.width !== undefined ? { width: this.width } : {}),
       ...(this.violations !== undefined ? { violations: this.violations } : {}),
+      ...(this.imageRefusals !== undefined ? { imageRefusals: this.imageRefusals } : {}),
       ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
     };
   }

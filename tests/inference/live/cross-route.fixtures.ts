@@ -6,8 +6,10 @@
 //
 // What a turn's thinking and tool choice reach the vendor as is stated per route and turn (`StatedTurns`), never derived
 // from the route's facts: deriving it would restate the conflict rows of `packages/inference/src/plan/compose.ts`, and a
-// wrong row would agree with itself. A route with no stated turns (a router's, whose facts are its own listing) runs no
-// turn that would need one. `cross-route-replay.int.test.ts` runs the replayable routes offline against the same table.
+// wrong row would agree with itself. A router route's values are read from its vendor's own model list, recorded in
+// `cross-route-listings.json` from the keyless public endpoints; a route with no stated turns runs no turn that would
+// need one. `cross-route-replay.int.test.ts` runs the replayable routes offline against the same table, the routers'
+// lists answered from that recording.
 //
 // A route is reached by pinning its api on the connection and addressing the resolved connection to the offered route
 // with that api and path. The addressed connection drops the row's other offered routes, because the selector otherwise
@@ -44,6 +46,7 @@ import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
 import { conformanceRoot, hostedScript } from "../conformance/runtime.fixtures.ts";
 import { eventResponse } from "../conformance/transport.fixtures.ts";
+import recordedListings from "./cross-route-listings.json" with { type: "json" };
 import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
 /** Every turn a route runs, in the order the item lists them. */
@@ -254,6 +257,15 @@ const DEEPSEEK_MESSAGES: StatedTurns = {
   "structured-with-tools": { refused: true },
 };
 
+/** Kimi K3.1 Pro on OpenRouter's chat route. OpenRouter's list states thinking can be turned off (`none` among its
+ *  `supported_efforts`, `mandatory: false`), so the off turns send it off. Its upstream list states `required` refused by
+ *  two of the model's 34 upstreams (`supports_tool_choice.required: false`), so a turn that is not pinned to one rides a
+ *  forced choice as `auto` (docs/law/model-matrix-open-families.md, Tools; recorded in `cross-route-listings.json`). */
+const KIMI_OPENROUTER: StatedTurns = {
+  ...OFF_AND_FORCE,
+  "tools-forced": { choice: "auto", reasoning: "off" },
+};
+
 const GPT_NO_CHAT_TOOLS = { chat: OPENAI_CHAT_NO_TOOLS, responses: MANDATORY_FORCE_HOLDS } as const;
 const GPT_CHAT_TOOLS_WHEN_OFF = { chat: OPENAI_CHAT_TOOLS_WHEN_OFF, responses: OFF_AND_FORCE } as const;
 
@@ -396,8 +408,26 @@ export const LIVE_MODELS: readonly LiveModel[] = [
     name: "kimi-k3.1-pro",
     tier: "full",
     routes: [
-      { label: "OpenRouter chat", providerId: OPENROUTER_PROVIDER_ID, model: KIMI_ROUTED, api: "chat-completions", path: null, keyNames: OPENROUTER_KEYS },
-      { label: "NanoGPT", providerId: "nanogpt", model: KIMI_ROUTED, api: "chat-completions", path: null, keyNames: NANOGPT_KEYS },
+      {
+        label: "OpenRouter chat",
+        providerId: OPENROUTER_PROVIDER_ID,
+        model: KIMI_ROUTED,
+        api: "chat-completions",
+        path: null,
+        keyNames: OPENROUTER_KEYS,
+        stated: KIMI_OPENROUTER,
+      },
+      // NanoGPT's list states `reasoning_efforts` of low, high and max with no `none`: thinking is always on, and every
+      // tool-choice form is accepted (its list states none, docs/law/model-matrix-open-families-2.md, Thinking).
+      {
+        label: "NanoGPT",
+        providerId: "nanogpt",
+        model: KIMI_ROUTED,
+        api: "chat-completions",
+        path: null,
+        keyNames: NANOGPT_KEYS,
+        stated: MANDATORY_FORCE_HOLDS,
+      },
       // A context-variant id: a plain one answers LiteRouter's chat-memory notice (docs/law/literouter-api-surface.md).
       {
         label: "LiteRouter",
@@ -496,26 +526,47 @@ export function crossRouteRoot(options: ServerHarnessOptions = {}): Promise<Serv
   return conformanceRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost }, ...options });
 }
 
-/** The providers whose facts for a route are the router's own model listing, which an offline root does not read. */
+/** The providers whose facts for a route are the router's own model listing. */
 const LISTING_FACT_PROVIDERS: ReadonlySet<string> = new Set([OPENROUTER_PROVIDER_ID, "nanogpt", "literouter"]);
 
-/** Why the offline replay does not run a route, or undefined when it does. */
+/** The routers whose model list the replay answers: the recorded rows of `cross-route-listings.json`, read keyless from
+ *  each vendor's public models endpoint. LiteRouter's list answers 401 without a key, so none is recorded. */
+const RECORDED_LISTING_HOSTS: Readonly<Record<string, (path: string) => unknown>> = {
+  "openrouter.ai": (path) => {
+    const { row, endpoints } = recordedListings.openrouter;
+    if (path === "/api/v1/models") {
+      return { data: [row] };
+    }
+    return path === `/api/v1/models/${row.id}/endpoints` ? { data: { endpoints } } : undefined;
+  },
+  "api.nano-gpt.com": (path) => (path === "/api/v1/models" ? { object: "list", data: [recordedListings.nanogpt.row] } : undefined),
+};
+
+/** Why the offline replay does not run a route, or undefined when it does. A router's route runs once its facts are the
+ *  recorded list's and its per-turn values are stated. */
 export function unreplayedReason(route: LiveRoute): string | undefined {
   if (route.api === "agent-sdk") {
     return "the Agent SDK capture is the runtime's query input, which needs the runtime";
   }
-  return LISTING_FACT_PROVIDERS.has(route.providerId) ? "the route's facts are the router's own listing, which an offline root does not read" : undefined;
+  if (!LISTING_FACT_PROVIDERS.has(route.providerId)) {
+    return undefined;
+  }
+  if (route.providerId === "literouter") {
+    return "LiteRouter's model list answers 401 without a key, so no list is recorded for the route's facts";
+  }
+  return route.stated === undefined ? "the route's facts are the router's own listing, and no list row of this model is recorded" : undefined;
 }
 
 const REPLAY_SCRIPT = { deltas: ["Sunny."], tokensIn: 12, tokensOut: 2 } as const;
 
 /** The scripted vendor of the offline replay: one short text reply to every turn, in the protocol the request's path
- *  names, and a 404 to every read, so a model listing states nothing. */
+ *  names. A read answers the recorded list of a router that has one and 404 otherwise, so a model listing states nothing. */
 function replayResponse(request: Request): Response {
+  const { host, pathname: path } = new URL(request.url);
   if (request.method === "GET") {
-    return Response.json({ error: { message: "the replay scripts no read" } }, { status: 404 });
+    const recorded = RECORDED_LISTING_HOSTS[host]?.(path);
+    return recorded === undefined ? Response.json({ error: { message: "the replay scripts no read" } }, { status: 404 }) : Response.json(recorded);
   }
-  const path = new URL(request.url).pathname;
   if (path.endsWith("/responses")) {
     return eventResponse(hostedScript({ wire: "openai-compat", api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
   }

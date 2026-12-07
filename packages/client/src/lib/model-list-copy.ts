@@ -28,7 +28,7 @@ export function catalogRefreshSentence(outcome: CatalogRefreshOutcome): string {
     case "complete":
       return `Refreshed: ${String(outcome.models)} models listed.`;
     case "partial":
-      return `Refreshed in part: ${String(outcome.models)} models listed, and the ${modelKindsPhrase(outcome.missingKinds)} models are missing. The earlier catalog stays in use.`;
+      return `Refreshed in part: ${String(outcome.models)} models listed, and the ${modelKindsPhrase(outcome.missingKinds)} models are missing: ${outcome.reason}. The earlier catalog stays in use.`;
     case "failed":
       return `The refresh failed: ${outcome.reason}. The earlier catalog stays in use.`;
     case "cleared":
