@@ -31,6 +31,7 @@
 // Every KnobRow MUST be mounted inside a KnobGrid; the two are exported together from this module so the
 // pairing has one home.
 
+import type { Range } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { Button } from "@orb/ui/button";
 import { HintTrigger } from "@orb/ui/hint-trigger";
@@ -74,6 +75,12 @@ function pastRailValueText(value: number | undefined, max: number, storesPastRai
   return storesPastRail && value !== undefined && value > max ? presetPastGuessValueText(groupThousands(value), groupThousands(max)) : undefined;
 }
 
+/** A value the knob holds as a meaning rather than a point on its rail ("the whole context"), shown by its name. */
+export interface KnobSpecial {
+  readonly value: number;
+  readonly label: string;
+}
+
 export interface KnobRowProps {
   readonly form: AppFormInstance<PresetEditorValues>;
   /** The `params.*` path both controls bind (§16 row 12 — ONE field, two modalities). */
@@ -84,6 +91,11 @@ export interface KnobRowProps {
   readonly hint?: string;
   readonly min: number;
   readonly max: number;
+  /** The bounds a typed value keeps to, where they are wider than the rail (a server's hard range around the span its
+   *  useful values sit in). Absent ⇒ the rail's `min` and `max`. */
+  readonly bounds?: Range | undefined;
+  /** A value the knob stores as a meaning; the row shows its label, never the number. */
+  readonly special?: KnobSpecial | undefined;
   readonly step: number;
   /** Keyboard paging step for a large integer range (PageUp/PageDown) — the §4.1 integer arm. */
   readonly largeStep?: number;
@@ -116,7 +128,7 @@ export function KnobGrid({ children }: { readonly children: ReactNode }): ReactE
 }
 
 export function KnobRow(props: KnobRowProps): ReactElement {
-  const { form, name, label, hint, min, max, step, largeStep, effective, quality, note, noteTone, storesPastRail, lands } = props;
+  const { form, name, label, hint, min, max, bounds, special, step, largeStep, effective, quality, note, noteTone, storesPastRail, lands } = props;
   const numberBox = useRef<HTMLInputElement>(null);
   useKnobLanding(lands, numberBox);
   // ONE id per row for the provenance line. Both modalities point at it (§4.1's gloss belongs to the
@@ -146,6 +158,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
           <>
             <KnobLabel hint={hint} label={label} />
             <KnobControls
+              bounds={bounds ?? { min, max }}
               describedBy={describedBy}
               explicit={explicit}
               ghost={ghost}
@@ -155,6 +168,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
               min={min}
               numberBox={numberBox}
               onChange={(next): void => field.handleChange(next)}
+              special={special !== undefined && value === special.value ? special : undefined}
               step={step}
               storesPastRail={storesPastRail === true}
               value={value}
@@ -165,6 +179,15 @@ export function KnobRow(props: KnobRowProps): ReactElement {
       }}
     </form.AppField>
   );
+}
+
+/** Where the thumb sits for a stored value: on it, at the rail's end past the rail, and at the end for a meaning, which
+ *  has no point on the rail. */
+function railValueOf(value: number | undefined, max: number, special: KnobSpecial | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return special === undefined ? Math.min(value, max) : max;
 }
 
 /** The row's datum controls — track, editable twin, reset — all bound to the SAME value, which is what
@@ -180,6 +203,8 @@ function KnobControls({
   label,
   min,
   max,
+  bounds,
+  special,
   step,
   largeStep,
   describedBy,
@@ -195,6 +220,9 @@ function KnobControls({
   readonly label: string;
   readonly min: number;
   readonly max: number;
+  readonly bounds: Range;
+  /** The stored value is this meaning: the thumb parks at the rail's end and both modalities name it. */
+  readonly special: KnobSpecial | undefined;
   readonly step: number;
   readonly largeStep: number | undefined;
   readonly describedBy: string | undefined;
@@ -202,7 +230,7 @@ function KnobControls({
 }): ReactElement {
   // A stored value past the rail shows the thumb at the rail's end; the rail never writes it back, so the box and the
   // rail cannot fight over the stored number.
-  const railValue = value === undefined ? undefined : Math.min(value, max);
+  const railValue = railValueOf(value, max, special);
   return (
     <>
       <Slider
@@ -230,7 +258,7 @@ function KnobControls({
         // funnel reports nothing the thumb sits at `min`, so the native range announced a bare `0` for eight
         // knobs at once ("everything at minimum", the opposite of the truth). The visible arm already said it
         // (bare rail + muted thumb, `tone="ghost"`); this is the same sentence in the a11y tree.
-        thumbValueText={explicit ? pastRailValueText(value, max, storesPastRail) : inheritedValueText(ghost)}
+        thumbValueText={special?.label ?? (explicit ? pastRailValueText(value, max, storesPastRail) : inheritedValueText(ghost))}
         // EXPLICIT is the EMBER (owner ruling, 2026-08-02: "sliders WHITE, off-palette too" — one control
         // color grammar with the amber-ON switches beside them). This REVERSES side-eye F-09's `neutral`
         // arm: that call rationed the accent per CD3, but rendered it produced a deck whose set knobs were
@@ -270,13 +298,13 @@ function KnobControls({
           aria-label={`${label} value`}
           format={PRESET_NUMBER_FORMAT}
           inputRef={numberBox}
-          max={storesPastRail ? undefined : max}
-          min={min}
+          max={storesPastRail ? undefined : bounds.max}
+          min={bounds.min}
           onValueChange={(next): void => onChange(next ?? undefined)}
-          placeholder={ghost === null ? UNKNOWN_DEFAULT_PLACEHOLDER : String(ghost.value)}
+          placeholder={special?.label ?? (ghost === null ? UNKNOWN_DEFAULT_PLACEHOLDER : String(ghost.value))}
           layout="inline"
           step={step}
-          value={value ?? null}
+          value={special === undefined ? (value ?? null) : null}
         />
 
         <Button

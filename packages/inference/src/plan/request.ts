@@ -19,7 +19,7 @@ import type {
   SamplingRangeKnob,
   Verbosity,
 } from "@orb/contracts/inference";
-import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
+import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { QUALITY_SAMPLING } from "@orb/contracts/preset";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
@@ -48,7 +48,14 @@ function mintTurnId(): string {
   return `turn_${randomUUID()}`;
 }
 
-function resolveNumeric(label: AdjustedKnob, value: number | undefined, range: Range | undefined, warnings: ResolvedWarning[]): number | undefined {
+/** Whether `value` is one of the knob's off or special values, which hold a meaning rather than a point on the range,
+ *  so the clamp leaves them for the sampling plan to spell. */
+function holdsMeaning(knob: SamplingRangeKnob, value: number): boolean {
+  const { off, special } = SAMPLER_MEANINGS[knob];
+  return value === off || Object.values(special ?? {}).includes(value);
+}
+
+function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, range: Range | undefined, warnings: ResolvedWarning[]): number | undefined {
   if (value === undefined) {
     return;
   }
@@ -56,7 +63,19 @@ function resolveNumeric(label: AdjustedKnob, value: number | undefined, range: R
     warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: model does not expose a ${label} range` });
     return;
   }
-  return clampRange(value, range);
+  if (holdsMeaning(label, value)) {
+    return value;
+  }
+  const clamped = clampRange(value, range);
+  if (clamped !== value) {
+    warnings.push({
+      code: "sampling_knob_clamped",
+      knob: label,
+      value: clamped,
+      message: `${label} ${String(value)} sent as ${String(clamped)}: the server takes ${String(range.min)} to ${String(range.max)}`,
+    });
+  }
+  return clamped;
 }
 
 function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: boolean | undefined, warnings: ResolvedWarning[]): T | undefined {

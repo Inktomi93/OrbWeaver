@@ -173,6 +173,7 @@ export type GenerationValues = LevelValues<
   Omit<GenerationFacts, "reasoning" | "output" | "context" | "turns">,
   | "samplingDefaults"
   | "routeSamplingDefaults"
+  | "samplerSpellings"
   | "maxStopSequences"
   | "maxToolDefinitions"
   | "verbosity"

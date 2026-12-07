@@ -2,7 +2,7 @@
 // it, with that route's offer, and refused with the addressed route's cause where none does.
 // @subject packages/inference/src/plan/preset-carriage.ts
 import type { ProviderDefInput } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, presetCarriageOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -15,19 +15,21 @@ const MIN_P = { min: 0, max: 1 };
 const TOP_K = { min: 0, max: 500 };
 const SAMPLERS = { temperature: TEMPERATURE, minP: MIN_P, topK: TOP_K };
 const HIGH = { effort: "high" } satisfies UserIntent;
+/** The vLLM row's chat route, which a "sent as" edit is declared on. */
+const VLLM_CHAT = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 
 function carriageOf(route: PlanRoute, params: UserIntent = {}): ReturnType<typeof presetCarriageOf>["carriage"] {
   return presetCarriageOf(route.connection, params, cachePolicyContextOf(route.connection, false)).carriage;
 }
 
-test("an own server's chat route carries every sampler its model states, each at the model's range", async () => {
+test("an own server's chat route carries every sampler its model states, each at the model's range and under the key it rides", async () => {
   await using root = await createRuntimeRoot();
   const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
   const { controls, axes } = carriageOf(vllm, HIGH);
   expect([controls.temperature, controls.minP, controls.topK]).toEqual([
-    { status: "carried", offer: { kind: "range", range: TEMPERATURE } },
-    { status: "carried", offer: { kind: "range", range: MIN_P } },
-    { status: "carried", offer: { kind: "range", range: TOP_K } },
+    { status: "carried", offer: { kind: "range", range: TEMPERATURE, server: { sentAs: DEFAULT_SAMPLER_KEYS.temperature, route: VLLM_CHAT } } },
+    { status: "carried", offer: { kind: "range", range: MIN_P, server: { sentAs: DEFAULT_SAMPLER_KEYS.minP, route: VLLM_CHAT } } },
+    { status: "carried", offer: { kind: "range", range: TOP_K, server: { sentAs: DEFAULT_SAMPLER_KEYS.topK, route: VLLM_CHAT } } },
   ]);
   // A sampler the model does not state is refused for that, not for the route.
   expect(controls.typicalP).toEqual({ status: "refused", code: "model-unstated" });

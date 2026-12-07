@@ -3,7 +3,7 @@
 // it may proxy a hosted family, whose own stated set must win, and it is the OpenAI chat standard, since an unknown
 // server is never given one server's extras. Body spellings live on the provider rows.
 
-import type { Range } from "@orb/contracts/inference";
+import type { Range, SamplerSpellings } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -11,6 +11,7 @@ const ANY_MODEL = ".*";
 /** Each set below is a chat-completions body's; a server's `/responses` body is a row of its own where one is read. */
 const CHAT_BODY = "chat-completions";
 const DATED = "2026-10-03";
+const SPELLINGS_DATED = "2026-12-07";
 
 // Shared spans. A server that clamps nothing still needs a slider span; these are the spans the clamp holds.
 const PROBABILITY: Range = { min: 0, max: 1 };
@@ -38,6 +39,36 @@ const KOBOLD_ADAPTIVE_DECAY: Range = { min: 0.01, max: 0.99 };
 const MIN_KEEP: Range = { min: 0, max: 100 };
 // vLLM refuses `top_p` 0 (`(0, 1]`), so its span starts just above.
 const VLLM_TOP_P: Range = { min: 0.01, max: 1 };
+// llama.cpp's request schema refuses a token count past a 32-bit int; the span a slider shows is the window above.
+const LLAMA_TOKEN_COUNT: Range = { min: 0, max: 2_147_483_647 };
+
+/** llama.cpp's token windows and DRY length: the schema's hard limits are 0 to the int maximum, so `-1` is refused and
+ *  "the whole context" has no spelling; the slider spans the useful window. */
+const LLAMA_SPELLINGS = {
+  repetitionPenaltyRange: { special: { wholeContext: null }, suggested: TOKEN_WINDOW },
+  dryPenaltyLastN: { special: { wholeContext: null }, suggested: TOKEN_WINDOW },
+  dryAllowedLength: { suggested: DRY_ALLOWED_LENGTH },
+} as const satisfies SamplerSpellings;
+
+/** KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each knob below defaults off,
+ *  so a preset's off is left out. Its DRY window reads 0 or less as the whole context and has no off; its repetition
+ *  window is clamped to the context, so the largest count is the whole context. A server launched with `--gendefaults`
+ *  runs other defaults; its connection states its own spellings, which outrank this row. */
+const KOBOLD_SPELLINGS = {
+  topA: { defaultOff: true },
+  minP: { defaultOff: true },
+  typicalP: { defaultOff: true },
+  topNSigma: { defaultOff: true },
+  repetitionPenalty: { defaultOff: true },
+  presencePenalty: { defaultOff: true },
+  mirostatMode: { defaultOff: true },
+  dryMultiplier: { defaultOff: true },
+  xtcProbability: { defaultOff: true },
+  dynatempRange: { defaultOff: true },
+  smoothingFactor: { defaultOff: true },
+  repetitionPenaltyRange: { special: { wholeContext: LLAMA_TOKEN_COUNT.max } },
+  dryPenaltyLastN: { off: null, special: { wholeContext: 0 } },
+} as const satisfies SamplerSpellings;
 
 /** The DRY, XTC, Mirostat and dynamic-temperature samplers both llama.cpp and KoboldCpp take. */
 const SHARED_LOCAL_SAMPLERS = {
@@ -125,6 +156,9 @@ export const localServerRows = [
     generation: {
       sampling: {
         ...SHARED_LOCAL_SAMPLERS,
+        repetitionPenaltyRange: LLAMA_TOKEN_COUNT,
+        dryPenaltyLastN: LLAMA_TOKEN_COUNT,
+        dryAllowedLength: LLAMA_TOKEN_COUNT,
         frequencyPenalty: PENALTY,
         adaptiveDecay: LLAMA_ADAPTIVE_DECAY,
         minKeep: MIN_KEEP,
@@ -159,7 +193,15 @@ export const localServerRows = [
     },
     evidence: {
       dated: DATED,
-      cite: "llama.cpp a55e952b tools/server/server-schema.cpp make_llama_cmpl_schema (89-176, 434-503); the OAI chat route copies every remaining body key through (server-common.cpp:1443-1448); no top_a / smoothing field",
+      cite: "llama.cpp a55e952b tools/server/server-schema.cpp make_llama_cmpl_schema (89-176, 434-503); the OAI chat route copies every remaining body key through (server-common.cpp:1443-1448); no top_a / smoothing field; llama.cpp 0e4e925 server-schema.cpp:128-157 hard-limits repeat_last_n, dry_allowed_length and dry_penalty_last_n to 0..INT32_MAX",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, provider: "llama-cpp", api: CHAT_BODY },
+    generation: { samplerSpellings: LLAMA_SPELLINGS },
+    evidence: {
+      dated: SPELLINGS_DATED,
+      cite: "llama.cpp 0e4e925 tools/server/server-schema.cpp:128-130,155-157 set_hard_limits(0, INT32_MAX) on repeat_last_n and dry_penalty_last_n (0 = disabled; -1 refused); its defaults are the launch flags' (common/common.h:236-257), read from /props rather than stated here",
     },
   },
   {
@@ -196,6 +238,14 @@ export const localServerRows = [
     evidence: {
       dated: DATED,
       cite: "koboldcpp f9a32456 koboldcpp.py generate() (2226-2289) reads each key by name off the raw body; transform_genparams (4650-4690) aliases repetition penalties, maps stop/seed, takes mirostat only as mirostat_mode",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, provider: "koboldcpp", api: CHAT_BODY },
+    generation: { samplerSpellings: KOBOLD_SPELLINGS },
+    evidence: {
+      dated: SPELLINGS_DATED,
+      cite: "koboldcpp 69dedbe koboldcpp.py:2470-2514 generate() defaults (top_a 0, min_p 0, typical 1, nsigma 0, rep_pen 1, presence_penalty 0, mirostat 0, dry_multiplier 0, xtc_probability 0, dynatemp_range 0, smoothing_factor 0); :2555 clamps rep_pen_range to max_context_length; kcpp_src/gpttype_adapter.cpp:1555 sample_dry reads dry_penalty_last_n <= 0 as n_ctx",
     },
   },
   {

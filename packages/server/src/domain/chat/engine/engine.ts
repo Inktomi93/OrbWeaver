@@ -2891,6 +2891,10 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     // funnel's own drop, so it carries the chat vocabulary's existing class with `knob` riding through.
     case "sdk_unsupported_setting":
       return { adjustment: "sampling_knob_dropped", code: "settings_adjusted", knob: warning.knob };
+    // The value rode at the server's range end: the room names the knob and the number that rode.
+    case "sampling_knob_clamped":
+      // `code` is read off the warning before the switch, so the arm does not narrow `value` to the clamped number.
+      return { adjustment: code, code: "settings_adjusted", knob: warning.knob, appliedValue: typeof warning.value === "number" ? warning.value : undefined };
     // The compatibility half: the provider SUBSTITUTED a value rather than dropping one, which is a
     // different sentence ("it ran, but not as asked") and therefore its own chat kind.
     case "sdk_compatibility":

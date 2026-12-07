@@ -29,9 +29,10 @@ export function corpusRecomputeReads(trpc: Trpc): readonly InvalidateQueryFilter
 /** What a connection write moves: the `connection.*` reads, the job list and search's paused state, because a write
  *  that changes the owner's embed space pauses search and enqueues a rebuild the vector role rows only start polling
  *  once they see it. The rebuild is queued detached, so `workloadsChanged` is what reliably lands it; this read is the
- *  same-tab try. */
+ *  same-tab try. A preset's Params read the Chat connection's samplers through `preset.resolveEffective`, so a
+ *  connection's stated samplers move it too. */
 export function connectionWriteReads(trpc: Trpc): readonly InvalidateQueryFilters[] {
-  return [trpc.connection.pathFilter(), trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter()];
+  return [trpc.connection.pathFilter(), trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter(), trpc.preset.resolveEffective.pathFilter()];
 }
 
 /** A room persona change rewrites the seat/card identity, inherited lore and next-turn prompt previews. */

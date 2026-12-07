@@ -43,10 +43,10 @@
 // (`--width-label-col`), and the two tokens are deliberately different widths (see their descriptions).
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { EffortLevel, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
+import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
 import type { ControlsCarriage, Quality } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
-import type { PresetId } from "@orb/kit/ids";
+import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { Field } from "@orb/ui/field";
 import { Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
@@ -54,6 +54,7 @@ import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { Fragment } from "react";
 import { EditorPage, QueryBoundary, SettingRowGroup, SettingTrackRow } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
@@ -62,6 +63,7 @@ import {
   carries,
   displayModesFor,
   effortLevelsFor,
+  knobSpecialOf,
   pageStep,
   QUALITY_SELECT_ITEMS,
   qualityFromSelect,
@@ -77,6 +79,7 @@ import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, think
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
+import { KnobSentAs } from "./knob-sent-as.tsx";
 import type { ParamsLimitsProps } from "./params-limits.tsx";
 import { ParamsLimits } from "./params-limits.tsx";
 import { SamplerOrder } from "./sampler-order.tsx";
@@ -124,7 +127,7 @@ export function ParamsDeck({ form, read, chatConnectionId, effective, presetId }
           fallback={<CapabilityGatePending />}
           renderError={(error, retry): ReactElement => <CapabilityGate error={error} onRetry={retry} />}
         >
-          <ModelFedClusters form={form} mirostatSkips={read?.generation.sampling.mirostatSkips} presetId={presetId} />
+          <ModelFedClusters chatConnectionId={chatConnectionId} form={form} generation={read?.generation} presetId={presetId} />
         </QueryBoundary>
         <ParamsLimits chatConnectionId={chatConnectionId} effective={effective} form={form} read={read} />
       </EditorPage>
@@ -137,12 +140,14 @@ export function ParamsDeck({ form, read, chatConnectionId, effective, presetId }
 function ModelFedClusters({
   form,
   presetId,
-  mirostatSkips,
+  chatConnectionId,
+  generation,
 }: {
   readonly form: AppForm;
   readonly presetId: PresetId;
-  /** The knobs this server's Mirostat branch does not run, a fact of the Chat connection's capability. */
-  readonly mirostatSkips: readonly string[] | undefined;
+  readonly chatConnectionId: UserConnectionId | undefined;
+  /** The Chat connection's capability: what its Mirostat branch skips, and the sampler set a slider's server edit keeps. */
+  readonly generation: GenerationCapability | undefined;
 }): ReactElement {
   const trpc = useTRPC();
   const { data: effective } = useSuspenseQuery(trpc.preset.resolveEffective.queryOptions({ id: presetId }));
@@ -150,7 +155,7 @@ function ModelFedClusters({
   return (
     <>
       {carries(controls, "quality") ? <QualityCluster effective={effective} form={form} /> : null}
-      <SamplingCluster controls={controls} effective={effective} form={form} mirostatSkips={mirostatSkips} />
+      <SamplingCluster chatConnectionId={chatConnectionId} controls={controls} effective={effective} form={form} generation={generation} />
       <ReasoningCluster controls={controls} effective={effective} form={form} />
     </>
   );
@@ -208,13 +213,16 @@ function SamplingCluster({
   form,
   controls,
   effective,
-  mirostatSkips,
+  chatConnectionId,
+  generation,
 }: {
   readonly form: AppForm;
   readonly controls: ControlsCarriage;
   readonly effective: EffectiveProfileRow;
-  readonly mirostatSkips: readonly string[] | undefined;
+  readonly chatConnectionId: UserConnectionId | undefined;
+  readonly generation: GenerationCapability | undefined;
 }): ReactElement | null {
+  const mirostatSkips = generation?.sampling.mirostatSkips;
   const knobs = samplingKnobsFor(controls);
   const stages = samplerStagesFor(controls);
   const seed = carries(controls, "seed");
@@ -232,22 +240,40 @@ function SamplingCluster({
             // gives the column its single x (`KnobGrid`'s own note carries why the track keeps the token as a
             // floor rather than sizing purely to content).
             <KnobGrid>
-              {knobs.map((knob) => (
-                <KnobRow
-                  effective={effective.knobs[knob.key]}
-                  form={form}
-                  hint={knob.description}
-                  key={knob.field}
-                  label={knob.label}
-                  max={knob.range.max}
-                  min={knob.range.min}
-                  name={knob.field}
-                  note={skipped.has(knob.key) ? MIROSTAT_SKIPPED_GLOSS : undefined}
-                  quality={quality}
-                  step={knob.step}
-                  {...(knob.step === INTEGER_STEP ? { largeStep: pageStep(knob.range.min, knob.range.max) } : {})}
-                />
-              ))}
+              {knobs.map((knob) => {
+                // The rail spans where the server's useful values sit; a typed value keeps to its hard range.
+                const rail = knob.server?.suggested ?? knob.range;
+                return (
+                  <Fragment key={knob.field}>
+                    <KnobRow
+                      bounds={knob.range}
+                      effective={effective.knobs[knob.key]}
+                      form={form}
+                      hint={knob.description}
+                      label={knob.label}
+                      max={rail.max}
+                      min={rail.min}
+                      name={knob.field}
+                      note={skipped.has(knob.key) ? MIROSTAT_SKIPPED_GLOSS : undefined}
+                      quality={quality}
+                      special={knobSpecialOf(knob)}
+                      step={knob.step}
+                      {...(knob.step === INTEGER_STEP ? { largeStep: pageStep(rail.min, rail.max) } : {})}
+                    />
+                    {knob.server === undefined || chatConnectionId === undefined || generation === undefined ? null : (
+                      <KnobSentAs
+                        connectionId={chatConnectionId}
+                        form={form}
+                        generation={generation}
+                        knob={knob.key}
+                        label={knob.label}
+                        name={knob.field}
+                        server={knob.server}
+                      />
+                    )}
+                  </Fragment>
+                );
+              })}
             </KnobGrid>
           )}
         </form.Subscribe>
