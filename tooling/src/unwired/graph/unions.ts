@@ -686,8 +686,8 @@ const enumerates = (references: Iterable<Node>, names: LibraryNames): boolean =>
 // through its key parameter in a value slot and through `keyof` of the type, so either keeps the tuple a vocabulary; a
 // key set held by a plain alias waits on that alias's `keyof` uses.
 type MemberPlace =
-  | { readonly to: "key" }
-  | { readonly to: "mapped-alias"; readonly alias: Node }
+  | { readonly to: "key"; readonly lookups: readonly Node[] }
+  | { readonly to: "mapped-alias"; readonly alias: Node; readonly lookups: readonly Node[] }
   | { readonly to: "alias"; readonly alias: Node; readonly name: string }
   | { readonly to: "other" };
 
@@ -702,48 +702,74 @@ function outerType(node: Node): Node {
   return at;
 }
 
-// Whether the mapped type's value slot names its key parameter, which hands each key on as a value. The index of a lookup,
-// `Shape[K]`, reads the property type the key names and hands no key on.
-function namesKeyParameter(mapped: MappedTypeNode): boolean {
+// The object types the mapped type's value slot indexes by its key parameter, `Shape[K]`, or `null` when the slot names
+// the parameter anywhere else, which hands each key on as a value. A lookup hands no key on only where its object type has
+// fixed members, which the checker settles after the walk ({@link fixedMembers}).
+function keyLookups(mapped: MappedTypeNode): readonly Node[] | null {
   const { type } = mapped;
   if (type === undefined) {
-    return false;
+    return [];
   }
   const parameter = mapped.typeParameter.name.text;
+  const lookups: Node[] = [];
   const passesKey = (node: Node): boolean => {
     if (!(isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === parameter)) {
       return false;
     }
     const lookup = outerType(node).parent;
-    return !(isIndexedAccessTypeNode(lookup) && sameNode(unparenType(lookup.indexType), node));
+    if (isIndexedAccessTypeNode(lookup) && sameNode(unparenType(lookup.indexType), node)) {
+      lookups.push(unparenType(lookup.objectType));
+      return false;
+    }
+    return true;
   };
   // The walk visits below its root, so the slot itself is read first.
-  let named = passesKey(type);
+  let handedOn = passesKey(type);
   eachDescendant([type], (node) => {
-    named ||= passesKey(node);
+    handedOn = passesKey(node) || handedOn;
   });
-  return named;
+  return handedOn ? null : lookups;
+}
+
+// Whether a lookup's object type has fixed members none of which is typed by its own key, so indexing it by a tuple
+// member reads a declared property's type. An index signature, a non-object type such as a type parameter, and an
+// identity mapped type (`{ [P in T]: P }`) hand the key back as a value.
+function* fixedMembers(world: NativeWorld, type: Type, texts: readonly string[]): APIRequestGenerator<boolean> {
+  if (!(hasFlag(type.flags, TypeFlags.Object) || type.isIntersectionType())) {
+    return false;
+  }
+  if ((yield* world.checker.getIndexInfosOfType.gen(type)).length > 0) {
+    return false;
+  }
+  for (const text of texts) {
+    const property = yield* propertyNamed(world.checker, type, text);
+    if (property !== undefined && (yield* holdsText(yield* world.checker.getTypeOfSymbol.gen(property), text))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Where a mapped type's keys go once its value slot is read: `keyof` the mapped type itself hands them on, a plain alias
 // holding it waits on that alias's `keyof` uses, and any other home keeps them keys.
-function mappedPlace(mapped: MappedTypeNode): MemberPlace {
+function mappedPlace(mapped: MappedTypeNode, lookups: readonly Node[]): MemberPlace {
   const at = outerType(mapped);
   const { parent } = at;
   if (isTypeOperatorNode(parent) && parent.operator === SyntaxKind.KeyOfKeyword) {
     return { to: "other" };
   }
   if (isTypeAliasDeclaration(parent) && sameNode(parent.type, at) && parent.typeParameters === undefined) {
-    return { to: "mapped-alias", alias: parent };
+    return { to: "mapped-alias", alias: parent, lookups };
   }
-  return { to: "key" };
+  return { to: "key", lookups };
 }
 
 function memberPlace(node: Node): MemberPlace {
   const at = outerType(node);
   const { parent } = at;
   if (isTypeParameterDeclaration(parent) && sameNode(parent.constraint, at) && isMappedTypeNode(parent.parent)) {
-    return namesKeyParameter(parent.parent) ? { to: "other" } : mappedPlace(parent.parent);
+    const lookups = keyLookups(parent.parent);
+    return lookups === null ? { to: "other" } : mappedPlace(parent.parent, lookups);
   }
   if (isTypeAliasDeclaration(parent) && sameNode(parent.type, at) && parent.typeParameters === undefined) {
     return { to: "alias", alias: parent, name: parent.name.text };
@@ -773,6 +799,8 @@ class KeyTally {
   aliases = new Map<string, PendingAlias>();
   /** The plain aliases that hold a key-set mapped type, by declaration key, with the tuples whose keys they hold. */
   readonly mappedAliases = new Map<string, Set<string>>();
+  /** The object types a key-set mapped type indexes by its key, with the tuple whose keys index them. */
+  readonly lookups: { readonly tuple: string; readonly node: Node }[] = [];
   readonly #resolver: Resolver;
 
   constructor(resolver: Resolver) {
@@ -783,8 +811,10 @@ class KeyTally {
     const found: MemberPlace = node === null ? { to: "other" } : memberPlace(node);
     if (found.to === "key") {
       this.keyUses.add(tuple);
+      this.lookups.push(...found.lookups.map((lookup) => ({ tuple, node: lookup })));
     } else if (found.to === "mapped-alias") {
       this.keyUses.add(tuple);
+      this.lookups.push(...found.lookups.map((lookup) => ({ tuple, node: lookup })));
       const key = this.#resolver.keyOf(found.alias);
       this.mappedAliases.set(key, (this.mappedAliases.get(key) ?? new Set()).add(tuple));
     } else if (found.to === "alias") {
@@ -851,6 +881,15 @@ function keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly U
   const mappedKeyofs = tally.mappedAliases.size === 0 ? [] : resolver.declarations(world.symbolsAt(keyofNames));
   for (const tuple of mappedKeyofs.flat().flatMap((key) => [...(tally.mappedAliases.get(key) ?? [])])) {
     tally.otherUses.add(tuple);
+  }
+  // A lookup whose object type hands the key back keeps the tuple a vocabulary.
+  const texts = new Map(local.map((tuple) => [tuple.key, tuple.members.map(({ text }) => text)]));
+  const typed = world.typedAt(tally.lookups, ({ node }) => node);
+  const fixed = world.batch(typed.map(({ item, type }) => fixedMembers(world, type, texts.get(item.tuple) ?? [])));
+  for (const [at, { item }] of typed.entries()) {
+    if (fixed[at] !== true) {
+      tally.otherUses.add(item.tuple);
+    }
   }
   return tally.keyOnly();
 }

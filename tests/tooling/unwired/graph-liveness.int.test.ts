@@ -36,9 +36,9 @@ test("an entry reaches what it runs; a typeof-only unit is type-only, a tagged o
   expect(labels(scan, "kept-by-ruling")).toContain(`${LIB}:tagged`);
 });
 
-// An out-of-scope link to a name one declaration carries is a valid cite and no row. A name two holders declare is
-// ambiguous: `twin` bare, and `Pair.left`, whose qualifier two functions declare. `Box.size` names one `Box`, though two
-// types declare `size`.
+// An out-of-scope link that resolves to one declaration is a valid cite and no row: `inner`, and `Box.size`, though two
+// types declare `size`. A qualified link resolves through its whole path. `twin` bare and `Pair.left` are ambiguous, since
+// two holders declare each. `Box.depth` resolves to nothing, because only `Crate` declares `depth`.
 test("a doc link to a name nothing declares is stale; one out of scope is cross-scope only when two holders declare its name", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {
@@ -46,7 +46,7 @@ test("a doc link to a name nothing declares is stale; one out of scope is cross-
     plantedTree,
     {
       [MAIN]: [
-        "/** Calls {@link Gone}, {@link inner}, {@link twin}, {@link Box.size} and {@link Pair.left}. */",
+        "/** Calls {@link Gone}, {@link inner}, {@link twin}, {@link Box.size}, {@link Box.depth} and {@link Pair.left}. */",
         "export const run = (): number => 1;",
         "run();",
       ].join("\n"),
@@ -62,6 +62,7 @@ test("a doc link to a name nothing declares is stale; one out of scope is cross-
         "};",
         "export interface Box { readonly size: number }",
         "export interface Shelf { readonly size: number }",
+        "export interface Crate { readonly depth: number }",
         "export const first = (): number => {",
         "  interface Pair { readonly left: number }",
         "  const pair: Pair = { left: 1 };",
@@ -77,5 +78,5 @@ test("a doc link to a name nothing declares is stale; one out of scope is cross-
     { entries: [MAIN] },
   );
   expect(labels(scan, "doc-link-stale")).toEqual([`${MAIN}:1 Gone`]);
-  expect(labels(scan, "doc-link-cross-scope")).toEqual([`${MAIN}:1 twin`, `${MAIN}:1 left`]);
+  expect(labels(scan, "doc-link-cross-scope")).toEqual([`${MAIN}:1 twin`, `${MAIN}:1 depth`, `${MAIN}:1 left`]);
 });

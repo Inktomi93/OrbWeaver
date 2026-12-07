@@ -521,8 +521,10 @@ const KEY_ONLY_TREE = {
     "export type Handlers = { readonly [K in EventName]: (name: K) => string };",
     'const SIDES = ["left", "right"] as const;',
     "export type Side = keyof { readonly [K in (typeof SIDES)[number]]: true };",
-    // A key parameter that only indexes a lookup (`Shape[K]`) reads a property type and hands no key on, so `STATED`
-    // lists keys. `TAGGED` also places its key parameter in a tuple, which hands each key on as a value.
+    // A key parameter that only indexes a lookup on a type with fixed members (`Shape[K]`) reads a property type and
+    // hands no key on, so `STATED` lists keys. `TAGGED` also places its key parameter in a tuple, which hands each key on.
+    // An identity mapped type hands the key back: `Echo<string>[K]` through its index signature, `Echo<"east" | "west">[K]`
+    // through a fixed member typed by its own key.
     "interface Shape { readonly fill?: string; readonly stroke?: number; readonly tag?: string; readonly kind?: string }",
     'const STATED = ["fill", "stroke"] as const;',
     "type Stated = (typeof STATED)[number];",
@@ -530,6 +532,13 @@ const KEY_ONLY_TREE = {
     'const TAGGED = ["tag", "kind"] as const;',
     "type Tagged = (typeof TAGGED)[number];",
     "export type TaggedPairs = { readonly [K in Tagged]: readonly [K, Shape[K]] };",
+    "type Echo<T extends string> = { readonly [P in T]: P };",
+    'const ECHOED = ["up", "down"] as const;',
+    "type Echoed = (typeof ECHOED)[number];",
+    "export type EchoTable = { readonly [K in Echoed]: Echo<string>[K] };",
+    'const MIRRORED = ["east", "west"] as const;',
+    "type Mirrored = (typeof MIRRORED)[number];",
+    'export type MirrorTable = { readonly [K in Mirrored]: Echo<"east" | "west">[K] };',
   ].join("\n"),
 };
 
@@ -543,8 +552,12 @@ test("the unions scan lists a tuple only a product mapped type's key set names a
     "unbuilt ASKED.near",
     "unbuilt DELTAS.content",
     "unbuilt DELTAS.role",
+    "unbuilt ECHOED.down",
+    "unbuilt ECHOED.up",
     "unbuilt EVENTS.close",
     "unbuilt EVENTS.open",
+    "unbuilt MIRRORED.east",
+    "unbuilt MIRRORED.west",
     "unbuilt MODES.fast",
     "unbuilt MODES.slow",
     "unbuilt SIDES.left",
