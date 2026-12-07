@@ -229,12 +229,22 @@ export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
 
 /** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
  *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`;
- *  `options-with-body-penalties` = the call options without the two penalties and `stop`, and `top_k`, both penalties
- *  and `stop` in the body, for a Responses route whose server takes them where the SDK drops them; `none` = no sampler
- *  rides.
+ *  `options-temperature-top-p` = `temperature` and `top_p` alone, all a Responses route's SDK sends;
+ *  `options-with-top-k-without-penalties` = the call options with `top_k` and without the penalties and the seed, all a
+ *  Messages route's SDK sends; `options-with-body-penalties` = `temperature` and `top_p` as options, and `top_k`, both
+ *  penalties and `stop` in the body, for a Responses route whose server takes them where the SDK drops them; `none` = no
+ *  sampler rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
-export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "options-with-body-penalties", "none"] as const;
+export const SAMPLER_CARRIAGES = [
+  "body",
+  "options",
+  "options-with-top-k",
+  "options-temperature-top-p",
+  "options-with-top-k-without-penalties",
+  "options-with-body-penalties",
+  "none",
+] as const;
 export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
 
 /** What a route does with a request for one tool call at a time. `field` = it always carries the switch;
@@ -361,8 +371,8 @@ export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
  *  embedding capability states (`imageItem`). */
 export const IMAGE_EMBED_APIS = ["vllm-messages", "embedding-items"] as const;
 
-/** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
- *  (`order`, `allow_fallbacks`). */
+/** How a router takes its routing fields on this route: `openrouter-provider` = OpenRouter's sticky session key
+ *  (`session_id`) beside its `provider` block. */
 export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
 export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 
@@ -741,7 +751,7 @@ const ANTHROPIC_SHAPED_DEFAULTS = {
   prefillWithTools: "honored",
   structuredMode: "anthropic-format",
   reasoningChannel: "anthropic-thinking",
-  samplerCarriage: "options-with-top-k",
+  samplerCarriage: "options-with-top-k-without-penalties",
   parallelToolControl: "field",
   providerItemReplay: "verbatim",
   forcedToolRefusedByManualThinking: true,
@@ -760,7 +770,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
   // The Responses body has no field that continues a trailing assistant item (`docs/law/deepseek-api-surface.md`), and
   // `@ai-sdk/openai`'s responses request carries only `temperature` and `top_p` among the samplers. Its effort is the
   // protocol's own `reasoning.effort` member, so a route that states nothing still spells it.
-  responses: { ...OPENAI_SHAPED_DEFAULTS, prefill: "uncarried", samplerCarriage: "options", effort: "reasoning_effort" },
+  responses: { ...OPENAI_SHAPED_DEFAULTS, prefill: "uncarried", samplerCarriage: "options-temperature-top-p", effort: "reasoning_effort" },
   "anthropic-messages": ANTHROPIC_SHAPED_DEFAULTS,
   // Gemini continues a trailing model turn and calls functions in parallel with no switch to turn it off.
   "google-generative-ai": {

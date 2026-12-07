@@ -189,6 +189,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   verbosity: NONE,
   logprobs: NONE,
   fastMode: NONE,
+  nativeApi: NONE,
   image: NONE,
   contextCompression: NONE,
   turns: {
@@ -208,7 +209,6 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     longCacheRetentionSeconds: NONE,
     cacheMinTokens: NONE,
     fixedCacheTtl: NONE,
-    cacheUpstream: NONE,
     marksUnderCacheMinimum: NONE,
     promptCacheDefaultEnabled: NONE,
     cacheMarkersBillPayAsYouGo: NONE,

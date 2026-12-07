@@ -329,6 +329,8 @@ export function modelForWire(wire: Wire): string {
 }
 
 export interface ChatArmResult {
+  /** The room the turn ran in, which keys its session where a route sends one. */
+  readonly chatId: ChatId;
   readonly deltas: readonly string[];
   /** Every delta verbatim: the provider-level chunk, which names no room. */
   readonly rawDeltas: readonly ModelDelta[];
@@ -501,6 +503,7 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
     throw new Error("the real root's wire capture was not installed");
   }
   return {
+    chatId,
     deltas: sink.deltas,
     rawDeltas: sink.rawDeltas,
     events: sink.events,

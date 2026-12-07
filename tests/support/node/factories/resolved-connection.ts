@@ -121,7 +121,6 @@ export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnection
     features: features ?? { thinkingBudgetAddsToCap, outputCapRequired },
     cacheContext: cacheContext ?? {
       route: view.route,
-      upstreamRouting: null,
       promptSettings: SHIPPED_PROMPT_CACHE,
       responseReplaySupported: false,
       configuredReplay: {},
@@ -133,7 +132,7 @@ export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnection
 /** Neutral applied-control fixture; no provider hit or upstream disable is fabricated. */
 export function makeCachePolicy(overrides: Partial<CachePolicy> = {}): CachePolicy {
   return {
-    prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false, upstreamPin: null },
+    prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false },
     implicit: { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null },
     replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false, provenance: "default" },
     ...overrides,

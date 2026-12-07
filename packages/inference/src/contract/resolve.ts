@@ -91,6 +91,9 @@ export interface ResolvedChatKnobs {
   /** Emit `modalities: ["text","image"]` on the wire — the preset asked (`replyMedia: text+image`) AND the
    *  model's `output.modalities ∋ image` (§6.7). */
   readonly replyImages: boolean;
+  /** Send the router's context-compression plugin: the preset asked and the route sends it
+   *  (`generation.contextCompression`). */
+  readonly contextCompression?: boolean | undefined;
   readonly warnings: readonly ResolvedWarning[];
 }
 

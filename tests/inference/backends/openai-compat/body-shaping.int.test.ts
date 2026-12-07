@@ -24,7 +24,6 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
-import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -77,7 +76,13 @@ async function send(
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: vllmEdge(server, options.tokenized ?? [], options.tokenizer), logLevel: "debug" });
-  const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? "custom-openai", model: row.model ?? "shaping-model" });
+  const connection = await wireConnection(root, {
+    api: "chat-completions",
+    ...row,
+    task: "chat",
+    providerId: row.providerId ?? "custom-openai",
+    model: row.model ?? "shaping-model",
+  });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",
@@ -131,7 +136,6 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
     ],
     reasoning: { effort: "high" },
     stream: true,
-    provider: { order: ["Anthropic"], ["allow_fallbacks"]: false },
     plugins: [{ id: "context-compression", enabled: false }],
   });
 });
@@ -182,11 +186,12 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
   expect(sent.body["plugins"]).toEqual(ROUTER_PLUGINS);
 });
 
-test("on a route that pins its cache upstream, the user's own provider block replaces the pin whole", async () => {
+test("an OpenRouter Claude turn pins no upstream of its own, and the user's own provider block goes out whole", async () => {
   const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5" };
-  // The control: with no provider block of the user's, the route sends its pin.
+  // The control: with no provider block of the user's, the route sends none, so sticky routing stays on.
   const control = await send(pinned);
-  expect(control.body["provider"]).toEqual({ order: [OPENROUTER_ANTHROPIC_UPSTREAM], ["allow_fallbacks"]: false });
+  expect(control.body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
+  expect(control.body["provider"]).toBeUndefined();
 
   const own = { order: ["Google"], zdr: true };
   const sent = await send({ ...pinned, extras: { provider: own } });

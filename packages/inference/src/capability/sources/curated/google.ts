@@ -76,6 +76,15 @@ const GOOGLE_GEMMA_IDS = "(models/)?gemma-4-[-.0-9a-z]+";
 
 export const googleRows = [
   {
+    match: { model: "^(google/|models/)?gemini-(?!embedding)" },
+    generation: { nativeApi: "google-generative-ai" },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: "https://aistudio.google.com/docs/openai: a caller not already on the OpenAI libraries is told to call the Gemini API directly; the compatible layer is a translation of it",
+    },
+  },
+  {
     match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|gemma-4-[-.0-9a-z]+)$`, provider: "google", wire: "google-generative-ai" },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {

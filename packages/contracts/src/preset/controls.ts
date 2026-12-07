@@ -152,7 +152,7 @@ export const PRESET_CONTROLS = controlTable({
     kind: "intent",
     carriedBy: "capability",
     scope: "chat",
-    reportsDrop: false,
+    reportsDrop: true,
     states: (capability) => capability.contextCompression === true,
   },
   responseCache: { kind: "ours", scope: "role" },

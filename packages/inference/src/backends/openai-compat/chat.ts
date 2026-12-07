@@ -49,11 +49,11 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { contextCompressionBody } from "../wire/context-compression.ts";
 import type { LogprobTap } from "../wire/logprobs.ts";
 import { chatLogprobsBody, logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
-import { ownedBodyKeysOf } from "./body.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
@@ -62,10 +62,7 @@ import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts"
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
-const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
-const MIDDLE_OUT_ENGINE = "middle-out";
 const OLLAMA_THINK_KEY = "think";
-const SESSION_ID_HEADER = "x-session-id";
 
 // ── cache placement (explicit-cache routes) ────────────────────────────────────────────────────────────────────
 
@@ -107,8 +104,6 @@ type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly c
 /** The turn's composed knobs and spellings, computed once per turn (never per attempt). */
 interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
   readonly automaticCache: ExplicitCachePlan | null;
-  /** The upstream the cache plan keeps the turn on (`turns.cacheUpstream`), on a route that takes one. */
-  readonly upstreamPin: CachePolicy["prefix"]["upstreamPin"];
   readonly knobs: ResolvedChatKnobs;
   /** The samplers as the planned spelling writes them: the V4 options and the row's own body fields. */
   readonly sampling: SpelledSampling;
@@ -204,33 +199,14 @@ function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
   return turn.parallelOff ? { parallel_tool_calls: false } : {};
 }
 
-const PLUGINS_KEY = "plugins";
-const SESSION_ID_KEY = "session_id";
-const PROMPT_CACHE_KEY = "prompt_cache_key";
-
-/** The router's session id: the chat's, unless the user's own body or headers name a session or a cache key. */
-function routerSession(req: OpenAiCompatChatRequest, owned: ReadonlySet<string>): Record<string, unknown> {
-  const headerSession = new Headers(req.connection.transport?.headers).get(SESSION_ID_HEADER);
-  if (req.chatId === undefined || headerSession !== null || owned.has(SESSION_ID_KEY) || owned.has(PROMPT_CACHE_KEY)) {
-    return {};
-  }
-  return { [SESSION_ID_KEY]: req.chatId };
-}
-
 /** The router transport: the compatible package with the router's reasoning block, the managed context-compression
- *  plugin, its session id and the upstream pin the cache needs, as body fields. Verbosity rides the body too: the
- *  router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
+ *  plugin and its sticky session key, as body fields. Verbosity rides the body too: the router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
  *  upstream Responses body as `text.verbosity`). The user's own body merges last and wins every key it states, so a
  *  computed field it owns is not written at all. */
 function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRouterSpelling>, key: string, includeReasoning: boolean): TurnShape {
   const { connection } = req;
   const { knobs, sampling } = turn;
-  const owned = ownedBodyKeysOf(connection);
   const strict = plannedStrict(turn.plan);
-  const compression =
-    req.params.providerContextCompression === true
-      ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
-      : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
     [key]: { ...(strict !== undefined ? { strictJsonSchema: strict } : {}) } satisfies OpenAICompatibleLanguageModelChatOptions,
   };
@@ -242,13 +218,12 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
     },
     extraBody: {
       ...sampling.body,
-      ...routerSession(req, owned),
       // The reasoning block stays outside the SDK's options: it sends `max`, which no typed effort set holds (`openRouterBlock`).
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
       ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
-      ...upstreamRoutingBody(connection, turn.upstreamPin),
-      [PLUGINS_KEY]: [compression],
+      ...upstreamRoutingBody(connection, req.chatId),
+      ...contextCompressionBody(connection, knobs),
       ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
     },
   };
@@ -538,7 +513,6 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const sampling = await resolveBannedPhrases({ sampling: biased, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const turnKnobs: TurnKnobs = {
     automaticCache,
-    upstreamPin: policy.plan.prefix.upstreamPin,
     knobs,
     sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
     reasoning: composed.reasoning.spelling,

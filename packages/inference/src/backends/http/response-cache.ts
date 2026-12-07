@@ -81,7 +81,6 @@ export function cachePolicyContextOf(
 ): CachePolicyContext {
   return {
     route: connection.route,
-    upstreamRouting: connection.features.upstreamRouting ?? null,
     promptSettings: connection.promptCache,
     responseReplaySupported,
     configuredReplay: configuredResponseCache(connection.transport?.headers),

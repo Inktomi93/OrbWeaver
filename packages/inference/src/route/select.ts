@@ -1,12 +1,15 @@
 // The route selector: compose one level up. An `auto` connection offers its routes in row order, and each chat turn is
 // composed on them in that order, through the planner each route's own runner sends with, from the turn's whole intent.
-// The first route whose plan carries all of it (`carriesWhole`: every axis at its demanded candidate and no stated value
-// dropped) carries the turn; only when no route manages that does the first route that composed carry it, with the
-// warnings for what it gave up. That is compose's own ordering one level up: a fallback or a drop is a demand given up,
-// so a later route that gives up nothing beats it, and among routes that all give something up, row order decides. The
-// caller states the intent over every offered route (`statedOnConnection`), never over one, so a value only a later
-// route's model takes still reaches the selector. The preset readout asks the same question of a preset's own turn
-// (`presetRouteOf`), so it previews the route a send would take.
+// A route whose plan carries all of it (`carriesWhole`: every axis at its demanded candidate and no stated value
+// dropped) carries the turn: the one on the api the model's vendor serves it on (`generation.nativeApi`, a curated fact)
+// when that route carries it whole, else the first in row order. Only when no route manages that does the first route
+// that composed carry it, with the warnings for what it gave up. That is compose's own ordering one level up: a fallback
+// or a drop is a demand given up, so a later route that gives up nothing beats it, and among routes that all give
+// something up, row order decides. A system row a route folds into user text is not given up: the fold keeps it in
+// place as a framed note, so it weighs nothing here. The caller states the intent over every offered
+// route (`statedOnConnection`), never over one, so a value only a later route's model takes still reaches the selector.
+// The preset readout asks the same question of a preset's own turn (`presetRouteOf`), so it previews the route a send
+// would take.
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a one-route row offers no routes, so its
 // request is sent as it is. A pin names an api, and its connection offers only that api's routes, chosen among in the
@@ -41,25 +44,38 @@ export type RouteChoice<R> =
   | { readonly ok: true; readonly route: R; readonly composed: ComposedTurn<ChatApi> }
   | { readonly ok: false; readonly refusals: readonly RouteRefusal[] };
 
-/** The first route, in the order given, whose plan gives nothing up; else the first whose plan composed; else every
- *  route's refusal in that order. */
-export function chooseRoute<R extends { readonly api: ChatApi }>(
-  routes: readonly R[],
-  compose: (route: R) => ComposedTurn<ChatApi> | ComposeRefusal,
-): RouteChoice<R> {
+type RankedRoute = Pick<OfferedRoute, "api" | "capability"> & { readonly api: ChatApi };
+
+/** Does this route speak the api its model's vendor serves it on (`generation.nativeApi`)? */
+function onNativeApi(route: RankedRoute): boolean {
+  return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
+}
+
+/** The first route, in the order given, whose plan gives nothing up, a route on its model's native api ahead of the
+ *  rest; else the first whose plan composed; else every route's refusal in that order. */
+export function chooseRoute<R extends RankedRoute>(routes: readonly R[], compose: (route: R) => ComposedTurn<ChatApi> | ComposeRefusal): RouteChoice<R> {
   const refusals: RouteRefusal[] = [];
+  let whole: RouteChoice<R> | undefined;
   let gaveUp: RouteChoice<R> | undefined;
   for (const route of routes) {
+    const native = onNativeApi(route);
+    // Once a route carries the turn whole, only a native route can still win it, so no other route is composed.
+    if (whole !== undefined && !native) {
+      continue;
+    }
     const composed = compose(route);
     if (!composed.ok) {
       refusals.push({ api: route.api, refusal: composed });
     } else if (carriesWhole(composed)) {
-      return { ok: true, route, composed };
+      if (native) {
+        return { ok: true, route, composed };
+      }
+      whole = { ok: true, route, composed };
     } else {
       gaveUp ??= { ok: true, route, composed };
     }
   }
-  return gaveUp ?? { ok: false, refusals };
+  return whole ?? gaveUp ?? { ok: false, refusals };
 }
 
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */
@@ -118,10 +134,10 @@ function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<Chat
   }
 }
 
-// A pinned turn on its api's routes, chosen among in row order as `auto` chooses. A pin that composes sends, whatever it
-// gives up; when it gave something up, the first route of another api, in row order, that would carry the turn with
-// nothing given up rides on the request as its offer. A pin that cannot compose is refused with its routes' collisions
-// and the first unpinned route that would carry the turn.
+// A pinned turn on its api's routes, chosen among as `auto` chooses. A pin that composes sends, whatever it gives up;
+// when it gave something up, the route of another api that `auto` would choose to carry the turn with nothing given up
+// rides on the request as its offer. A pin that cannot compose is refused with its routes' collisions and the unpinned
+// route `auto` would send the turn on.
 function pinnedSelection(
   req: HistoryRequest,
   { own, others }: { readonly own: readonly HistoryRoute[]; readonly others: readonly HistoryRoute[] },
@@ -136,14 +152,11 @@ function pinnedSelection(
   if (carriesWhole(choice.composed)) {
     return { ok: true, request };
   }
-  const clean = others.find((route) => {
-    if (route.api === req.api) {
-      return false;
-    }
-    const composed = composedOn(req, route);
-    return composed.ok && carriesWhole(composed);
-  });
-  return { ok: true, request: clean === undefined ? request : { ...request, routeOffer: clean.api } };
+  const offer = chooseRoute(
+    others.filter((route) => route.api !== req.api),
+    (route) => composedOn(req, route),
+  );
+  return { ok: true, request: offer.ok && carriesWhole(offer.composed) ? { ...request, routeOffer: offer.route.api } : request };
 }
 
 /** The request addressed to the route the turn is sent on, or the refusal when the connection offers none that carries it. */

@@ -1,0 +1,206 @@
+// Among the routes that each carry a turn whole, an `auto` connection sends it on the api the model's vendor serves it on
+// (`generation.nativeApi`, stated on the model's curated row), and row order decides the rest. Each case resolves a
+// shipped multi-route row through the production resolver and asks the production selector where the turn goes: a turn
+// every route carries reaches the native api, a turn only one route carries whole stays on that route, a model that
+// states no native api keeps row order, and a pin's offer names the route `auto` would choose by the same ranking.
+// @subject packages/inference/src/route/select.ts
+import type { ChatApi, GenerationCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
+import { statedOnConnection } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { routedChatRequest } from "#inference/route/select.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
+
+const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
+const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
+const GOOGLE: ProviderId = providerIdSchema.parse("google");
+const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
+const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const VLLM: ProviderId = providerIdSchema.parse("vllm");
+
+const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };
+const DISPLAY: UserIntent = { thinkingDisplay: "summarized" };
+const SEED: UserIntent = { seed: 4 };
+const EFFORT_MAX: UserIntent = { effort: "max" };
+
+/** The route a turn with `intent` is sent on, as the executor's selector chooses it: addressed by the api the resolve
+ *  put first, which on a pin is the pinned api. */
+function routed(connection: Resolved<"chat">, intent: UserIntent = {}): ChatRequest {
+  const { api } = connection;
+  if (api === null || api === "agent-sdk") {
+    throw new Error(`the connection resolved no history api: ${String(api)}`);
+  }
+  return routedChatRequest({
+    api,
+    connection,
+    signal: new AbortController().signal,
+    params: statedOnConnection(intent, connection),
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+}
+
+/** A stored connection on a shipped row, resolved through the connection door as a turn resolves it. */
+async function resolvedOn(root: ServerTestHarness, provider: ProviderId, model: string, api: ChatApi | "auto" = "auto"): Promise<Resolved<"chat">> {
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider, key: RUNTIME_KEY });
+  const declared = declaredCapabilitySchema.parse({ kind: "generation" });
+  const row = await root.services.connection.create({ principal, providerId: provider, credentialId: credential.id, baseUrl: null, model, api, declared });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
+  return { ...resolved, task: "chat" };
+}
+
+/** LiteRouter's list rows in the live shape, trimmed: each marks the routes that serve the model natively. */
+function liteRow(id: string, endpoints: readonly string[]): Readonly<Record<string, unknown>> {
+  return {
+    id,
+    object: "model",
+    type: "chat",
+    variant: "full-context",
+    ["context_window"]: 1_048_576,
+    ["max_output_tokens"]: 131_072,
+    capabilities: { tools: true, reasoning: true, ["structured_output"]: true },
+    ["capability_details"]: { reasoning: { status: "supported" } },
+    ["supported_parameters"]: ["max_tokens", "reasoning_effort", "tool_choice", "tools"],
+    endpoints: Object.fromEntries(endpoints.map((endpoint) => [endpoint, { status: "supported" }])),
+  };
+}
+
+const LITE_GPT = "gpt-6.2-sol:full-context";
+const LITE_GEMINI = "gemini-4-hydrogen:full-context";
+const LITE_LIST = {
+  object: "list",
+  data: [liteRow(LITE_GPT, ["chat_completions", "responses"]), liteRow(LITE_GEMINI, ["chat_completions", "generate_content"])],
+};
+
+/** A LiteRouter root whose model list answers with {@link LITE_LIST}; nothing is sent. */
+function liteRouterRoot(): ReturnType<typeof createRuntimeRoot> {
+  return createRuntimeRoot({
+    providerFetch: (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      return Promise.resolve(Response.json(pathname.endsWith("/models") ? LITE_LIST : { object: "list", data: [] }));
+    },
+  });
+}
+
+test("OpenRouter: a turn every route carries whole goes on the model's native api, and a model with none offered keeps row order", async () => {
+  await using root = await createRuntimeRoot();
+  const claude = await resolvedOn(root, OPENROUTER, "anthropic/claude-sonnet-5.5");
+  // The row leads with chat completions; Claude's native Messages route is its last.
+  expect(claude.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
+  expect(routed(claude).api).toBe("anthropic-messages");
+  const gpt = await resolvedOn(root, OPENROUTER, "openai/gpt-6.2-sol");
+  expect(routed(gpt).api).toBe("responses");
+  // The tie is real: pinned to chat completions, the same turn gives nothing up, so the pin names no other route.
+  const pinned = await resolvedOn(root, OPENROUTER, "anthropic/claude-sonnet-5.5", "chat-completions");
+  const tied = routed(pinned);
+  expect(tied.api).toBe("chat-completions");
+  expect(tied.routeOffer).toBeUndefined();
+  // Control: a thinking display only Messages carries makes the same pin name it.
+  expect(routed(pinned, DISPLAY).routeOffer).toBe("anthropic-messages");
+  // OpenRouter offers no Gemini api, so a Gemini model's tie falls to row order.
+  expect(routed(await resolvedOn(root, OPENROUTER, "google/gemini-4-hydrogen")).api).toBe("chat-completions");
+});
+
+test("LiteRouter: GPT ties go to Responses and Gemini ties to the native API, while a turn only chat carries whole stays there", async () => {
+  await using root = await liteRouterRoot();
+  const gpt = await resolvedOn(root, LITEROUTER, LITE_GPT);
+  expect(gpt.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses"]);
+  expect(routed(gpt).api).toBe("responses");
+  const gemini = await resolvedOn(root, LITEROUTER, LITE_GEMINI);
+  expect(gemini.routes?.map((route) => route.api)).toEqual(["chat-completions", "google-generative-ai"]);
+  expect(routed(gemini).api).toBe("google-generative-ai");
+  // Only chat completions takes effort max for these ids: the native route gives it up, so the tie no longer holds and
+  // the turn stays where it went before.
+  expect(statedOnConnection(EFFORT_MAX, gemini)).toEqual(EFFORT_MAX);
+  expect(routed(gemini, EFFORT_MAX).api).toBe("chat-completions");
+  expect(routed(gpt, EFFORT_MAX).api).toBe("chat-completions");
+});
+
+test("Google: a tied turn and a seed only the native route carries both go native", async () => {
+  await using root = await createRuntimeRoot();
+  const gemini = await resolvedOn(root, GOOGLE, "gemini-4-hydrogen");
+  expect(routed(gemini).api).toBe("google-generative-ai");
+  // The compatible layer drops the seed, so only the native route carries this turn whole.
+  expect(statedOnConnection(SEED, gemini)).toEqual(SEED);
+  expect(routed(gemini, SEED).api).toBe("google-generative-ai");
+});
+
+/** The native api each offered route's folded capability states, in row order. */
+function nativeApis(connection: Resolved<"chat">): readonly (GenerationCapability["nativeApi"] | "none")[] {
+  return (connection.routes ?? [connection]).map((route) => (route.capability.kind === "generation" ? route.capability.generation.nativeApi : "none"));
+}
+
+test("OpenAI: a GPT id OpenAI serves on Chat only states no native api, and no local engine's gpt- id states one", async () => {
+  await using root = await createRuntimeRoot();
+  // Control: a GPT family id states Responses on both of the vendor's routes.
+  expect(nativeApis(await resolvedOn(root, OPENAI, "gpt-4.1"))).toEqual(["responses", "responses"]);
+  for (const model of ["gpt-5-search-api", "gpt-4o-search-preview", "gpt-audio-1.5", "gpt-audio", "gpt-4o-audio-preview"]) {
+    const connection = await resolvedOn(root, OPENAI, model);
+    expect(nativeApis(connection), model).toEqual([undefined, undefined]);
+    expect(routed(connection).api, model).toBe("chat-completions");
+  }
+  const local = await wireConnection(root, { task: "chat", providerId: VLLM, model: "gpt-j-6b", api: "auto" });
+  expect(local.routes?.map((route) => route.api)).toContain("responses");
+  expect(nonEmpty(nativeApis(local)).every((api) => api === undefined)).toBe(true);
+});
+
+test("DeepSeek: a model that states no native api keeps row order on a tie", async () => {
+  await using root = await createRuntimeRoot();
+  const deepseek = await resolvedOn(root, DEEPSEEK, "deepseek-v4-pro");
+  expect(deepseek.routes?.map((route) => (route.capability.kind === "generation" ? route.capability.generation.nativeApi : route.capability.kind))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  const plain = routed(deepseek);
+  expect([plain.api, plain.connection.route.path]).toEqual(["chat-completions", null]);
+});
+
+/** A server whose chat route spells no effort field, and whose Responses and Messages routes each carry one. */
+const EFFORT_ON_LATER_ROUTES: ProviderDefInput = {
+  id: "effort-on-later-routes",
+  label: "Effort on later routes",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"], features: { effort: "reasoning_effort" } },
+    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+  ],
+};
+
+test("auto and a pin's offer both rank a whole native route ahead of an earlier whole one", async () => {
+  await using root = await createRuntimeRoot();
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: EFFORT_ON_LATER_ROUTES });
+  const on = (api: ChatApi | "auto", nativeApi?: GenerationCapability["nativeApi"]): Promise<Resolved<"chat">> =>
+    wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse(EFFORT_ON_LATER_ROUTES.id),
+      model: "effort-model",
+      api,
+      capability: generationCapability(nativeApi === undefined ? {} : { nativeApi }),
+    });
+  const effort: UserIntent = { effort: "high" };
+  // Chat completions drops the stated effort; Responses and Messages carry it whole, and Messages is the native api.
+  expect(routed(await on("auto", "anthropic-messages"), effort).api).toBe("anthropic-messages");
+  expect(routed(await on("chat-completions", "anthropic-messages"), effort).routeOffer).toBe("anthropic-messages");
+  // Control: the same model stating no native api takes the first whole route, and the pin names it.
+  expect(routed(await on("auto"), effort).api).toBe("responses");
+  expect(routed(await on("chat-completions"), effort).routeOffer).toBe("responses");
+  // A native api whose route gives the effort up does not win: the first whole route carries the turn.
+  expect(routed(await on("auto", "chat-completions"), effort).api).toBe("responses");
+});
