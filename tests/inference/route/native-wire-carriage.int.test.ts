@@ -6,7 +6,7 @@
 // @subject packages/inference/src/plan/sampling.ts
 // @subject packages/inference/src/plan/request.ts
 // Model ids: gpt-4.1 stays: the cases need a model that takes seed, stop and both penalties, which no GPT-6 id does.
-import type { ChatApi, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { ProviderId, ResolvedWarning, TranscriptChatApi } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
@@ -41,7 +41,7 @@ function chatReply(model: string): Response {
 
 /** A chat turn stating `params` on a `model` connection of `providerId` addressed by `api`, run by the real executor:
  *  the path its one request reached, the body it sent and the warnings the turn raised. */
-async function sentOn(providerId: ProviderId, model: string, api: Exclude<ChatApi, "agent-sdk"> | "auto", params: UserIntent): Promise<Sent> {
+async function sentOn(providerId: ProviderId, model: string, api: TranscriptChatApi | "auto", params: UserIntent): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using responses = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Hi." }));
   const providerFetch: typeof fetch = async (input, init) => {

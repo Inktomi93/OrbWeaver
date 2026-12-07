@@ -675,7 +675,11 @@ export interface ForcedToolRoundInput {
   readonly signal: AbortSignal;
 }
 
-export type AgentSdkChatRequest = ChatRequest & { readonly api: "agent-sdk" };
+/** The request arm whose runtime holds the session and takes a prompt. */
+export type SessionChatRequest = Extract<ChatRequest, { readonly api: SessionChatApi }>;
+/** The Agent SDK backend's arm: the session arm addressed to its own protocol, so the backend stops compiling if its
+ *  protocol's {@link CHAT_API_TRANSCRIPT} row stops saying `session`. */
+export type AgentSdkChatRequest = SessionChatRequest & { readonly api: "agent-sdk" };
 export type OpenAiCompatChatRequest = ChatRequest & { readonly api: "chat-completions" };
 /** The `/responses` protocol arm of the same wire (`responses.ts` is its runner). */
 export type ResponsesChatRequest = ChatRequest & { readonly api: "responses" };

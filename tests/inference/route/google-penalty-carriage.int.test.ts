@@ -5,7 +5,7 @@
 // @subject packages/inference/src/plan/sampling.ts
 // @subject packages/inference/src/capability/sources/curated/google.ts
 // Model ids: the roster is every Gemini id the matrix lists (shut-down 2.5, preview, alias and current), because the carriage rule is read per listed id.
-import type { ChatApi, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { ProviderId, ResolvedWarning, TranscriptChatApi } from "@orb/contracts/inference";
 import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
@@ -14,8 +14,7 @@ import { recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
-type HistoryApi = Exclude<ChatApi, "agent-sdk">;
-const NATIVE: HistoryApi = "google-generative-ai";
+const NATIVE: TranscriptChatApi = "google-generative-ai";
 // A temperature beside the penalties: only the penalties are withheld, every other stated sampler still rides.
 const STATED: UserIntent = { temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 };
 const PENALTY_KNOBS = ["frequencyPenalty", "presencePenalty"];
@@ -67,7 +66,7 @@ function chatCompletionsReply(model: string): Response {
 
 /** A chat turn stating `STATED` on a Google `model` connection addressed by `api`, run by the real executor. The
  *  connection declares both penalties, as a connection does for a model it knows takes them. */
-async function sentOn(model: string, api: HistoryApi | "auto"): Promise<Sent> {
+async function sentOn(model: string, api: TranscriptChatApi | "auto"): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {

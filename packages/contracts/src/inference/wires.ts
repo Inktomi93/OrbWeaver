@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
+import { CHAT_APIS } from "./apis.ts";
 import type { Task } from "./tasks.ts";
 
 export const WIRES = ["openai-compat", "anthropic-messages", "google-generative-ai", "agent-sdk", "local-light"] as const;
@@ -56,6 +57,9 @@ export type TranscriptChatApi = Exclude<ChatApi, SessionChatApi>;
 export function carriesTranscript(api: ChatApi): api is TranscriptChatApi {
   return CHAT_API_TRANSCRIPT[api] === "request";
 }
+
+/** The {@link SessionChatApi} members as a list, for a schema that admits only the transcript protocols. */
+export const SESSION_CHAT_APIS: readonly SessionChatApi[] = CHAT_APIS.filter((api): api is SessionChatApi => !carriesTranscript(api));
 
 /** Where a wire's backend runs a request: over HTTP to a server, in a child process the app spawns, or inside the app's
  *  own process. */

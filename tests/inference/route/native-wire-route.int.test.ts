@@ -6,7 +6,7 @@
 // @subject packages/inference/src/route/select.ts
 // Model ids: the Chat-only list (gpt-5-search-api, gpt-4o-search-preview, the audio ids) is the set OpenAI serves on Chat alone, so those ids stay.
 import type { ChatApi, GenerationCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { carriesTranscript, declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
 import { statedOnConnection } from "@orb/inference";
@@ -32,7 +32,7 @@ const EFFORT_MAX: UserIntent = { effort: "max" };
  *  put first, which on a pin is the pinned api. */
 function routed(connection: Resolved<"chat">, intent: UserIntent = {}): ChatRequest {
   const { api } = connection;
-  if (api === null || api === "agent-sdk") {
+  if (api === null || !carriesTranscript(api)) {
     throw new Error(`the connection resolved no history api: ${String(api)}`);
   }
   return routedChatRequest({
