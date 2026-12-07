@@ -9,6 +9,7 @@ import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } fr
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
 import { statedOnConnection } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { routedChatRequest } from "#inference/route/select.ts";
@@ -18,6 +19,8 @@ const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
+const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const VLLM: ProviderId = providerIdSchema.parse("vllm");
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };
 const DISPLAY: UserIntent = { thinkingDisplay: "summarized" };
@@ -131,6 +134,25 @@ test("Google: a tied turn and a seed only the native route carries both go nativ
   // The compatible layer drops the seed, so only the native route carries this turn whole.
   expect(statedOnConnection(SEED, gemini)).toEqual(SEED);
   expect(routed(gemini, SEED).api).toBe("google-generative-ai");
+});
+
+/** The native api each offered route's folded capability states, in row order. */
+function nativeApis(connection: Resolved<"chat">): readonly (GenerationCapability["nativeApi"] | "none")[] {
+  return (connection.routes ?? [connection]).map((route) => (route.capability.kind === "generation" ? route.capability.generation.nativeApi : "none"));
+}
+
+test("OpenAI: a GPT id OpenAI serves on Chat only states no native api, and no local engine's gpt- id states one", async () => {
+  await using root = await createRuntimeRoot();
+  // Control: a GPT family id states Responses on both of the vendor's routes.
+  expect(nativeApis(await resolvedOn(root, OPENAI, "gpt-4.1"))).toEqual(["responses", "responses"]);
+  for (const model of ["gpt-5-search-api", "gpt-4o-search-preview", "gpt-audio-1.5", "gpt-audio", "gpt-4o-audio-preview"]) {
+    const connection = await resolvedOn(root, OPENAI, model);
+    expect(nativeApis(connection), model).toEqual([undefined, undefined]);
+    expect(routed(connection).api, model).toBe("chat-completions");
+  }
+  const local = await wireConnection(root, { task: "chat", providerId: VLLM, model: "gpt-j-6b", api: "auto" });
+  expect(local.routes?.map((route) => route.api)).toContain("responses");
+  expect(nonEmpty(nativeApis(local)).every((api) => api === undefined)).toBe(true);
 });
 
 test("DeepSeek: a model that states no native api keeps row order on a tie", async () => {

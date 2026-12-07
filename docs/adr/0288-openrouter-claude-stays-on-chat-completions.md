@@ -19,6 +19,8 @@ A live run of turns that sends one `session_id` and no `provider.order` stayed o
 - The measured mandatory row for Sonnet 5.5 stays scoped to the chat completions route as a clamp (`packages/inference/src/capability/sources/measured/openrouter.ts`). An auto Claude turn rides Messages, so a reasoning-off turn reaches between_tools there; a connection pinned to chat completions keeps the clamp.
 - Each route states `upstreamRouting: "openrouter-provider"`. One writer sends the chat id as `session_id` on every route that states it, so OpenRouter's sticky routing keeps a conversation on one upstream (`packages/inference/src/backends/wire/upstream-routing.ts`). No upstream is pinned. The user's own `provider` key, stated or excluded, goes out as written, and a session or cache key the user names replaces the chat's.
 - The user's extras, the `models` fallback among them, merge into the body on every route.
+- Every route sends the context-compression plugin the preset asks for (`packages/inference/src/backends/wire/context-compression.ts`), because every OpenRouter inference route takes `plugins`.
+- A route carries a turn whole only when its runner sends every stated value. The Responses and Messages runners drop some samplers from the call options (`packages/inference/src/plan/sampling.ts`), so a turn that states one stays on a route that sends it.
 - Every route reads the billed cost OpenRouter reports on its own usage frame (`reportedCostOf` in `packages/inference/src/backends/v4/result.ts`).
 - Diagnostics read the server, not the route: the row states `diagnostics: "openai"`, so credits, the key check and the endpoint test go through the chat completions route whatever api the connection pins (`packages/inference/src/roles/diagnostics.ts`).
 

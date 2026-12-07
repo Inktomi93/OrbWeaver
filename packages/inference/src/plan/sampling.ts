@@ -3,7 +3,8 @@
 // samplers the turn sends and at what value; this file decides only where each one goes and under which name. The
 // carriage is a total table over the route's `features.samplerCarriage`, so two servers on one api that carry samplers
 // differently each get their own plan. A sampler envelope the route states rides on every carriage. A sampler a route
-// carries nowhere is named in a drop warning, never sent and never silently lost (D41).
+// carries nowhere is named in a drop warning, never sent and never silently lost (D41). An option set holds only the
+// samplers its runner's AI SDK provider sends, so the route selector never ranks a route as carrying one it drops.
 //
 // The writer runs after the backend's tokenizer has turned a word-keyed bias into ids, so it reads the turn's values
 // at send time while the plan, fixed at compose time, holds every decision.
@@ -40,21 +41,27 @@ const STANDARD_OPTION_KNOBS: readonly SamplerKnob[] = SAMPLER_KNOBS.filter((knob
  *  the body. */
 const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty", "stop"] as const satisfies readonly SamplerKnob[];
 
-/** The samplers each option set carries. */
+/** The modelled samplers the `@ai-sdk/anthropic` Messages converter warns off and drops; the Messages API takes none of
+ *  them (docs/law/anthropic-api-surface.md, Request fields). */
+const MESSAGES_DROPPED_KNOBS = ["frequencyPenalty", "presencePenalty", "seed"] as const satisfies readonly SamplerKnob[];
+
+/** The samplers each option set carries: the ones its runner's AI SDK provider sends, never one it warns off. */
 const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] } = {
   none: [],
   standard: STANDARD_OPTION_KNOBS,
   "standard-with-top-k": [...STANDARD_OPTION_KNOBS, TOP_K],
-  "standard-without-responses-body": STANDARD_OPTION_KNOBS.filter((knob) => !RESPONSES_BODY_KNOBS.some((body) => body === knob)),
+  "temperature-top-p": ["temperature", "topP"],
+  "with-top-k-without-penalties": [...STANDARD_OPTION_KNOBS, TOP_K].filter((knob) => !MESSAGES_DROPPED_KNOBS.some((dropped) => dropped === knob)),
 };
 
-/** The sampling the V4 options builder reads for each option set. It reads only the modelled fields, so the keys a set
- *  withholds are `topK` and the penalties. */
+/** The sampling the V4 options builder reads for each option set: the set's own samplers, so the SDK is never handed one
+ *  it would warn off. */
 const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSampling) => ResolvedSampling } = {
   none: () => ({}),
   standard: ({ topK: _bodySpelled, ...standard }) => standard,
   "standard-with-top-k": (sampling) => sampling,
-  "standard-without-responses-body": ({ topK: _topK, frequencyPenalty: _frequency, presencePenalty: _presence, stop: _stop, ...rest }) => rest,
+  "temperature-top-p": ({ temperature, topP }) => ({ ...(temperature === undefined ? {} : { temperature }), ...(topP === undefined ? {} : { topP }) }),
+  "with-top-k-without-penalties": ({ frequencyPenalty: _frequency, presencePenalty: _presence, seed: _seed, ...rest }) => rest,
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
@@ -85,11 +92,13 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
   body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
   options: (connection) => optionsOnly("standard", connection),
   "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
+  "options-temperature-top-p": (connection) => optionsOnly("temperature-top-p", connection),
+  "options-with-top-k-without-penalties": (connection) => optionsOnly("with-top-k-without-penalties", connection),
   "options-with-body-penalties": (connection) => {
     const envelope = connection.features.samplerEnvelope;
     const enveloped = envelope === undefined ? [] : SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs;
     return {
-      options: "standard-without-responses-body",
+      options: "temperature-top-p",
       body: { knobs: [...RESPONSES_BODY_KNOBS, ...enveloped], features: samplerFeaturesOf(connection.features) },
       dropped: UNCARRIED,
     };

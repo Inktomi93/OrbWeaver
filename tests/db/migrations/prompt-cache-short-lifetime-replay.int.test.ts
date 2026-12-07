@@ -1,7 +1,7 @@
 // A stored long prompt-cache lifetime resets to the short one: autosave wrote the whole settings document, so a
 // connection whose owner never picked a lifetime may hold the long one from when it was the default. Every other setting
-// on the row stays, a row with the short lifetime or no settings is untouched, and a long lifetime picked after the
-// migration ran stays long. Each row reads back through the production parse.
+// on the row stays, a row with the short lifetime or no settings is untouched, and a long lifetime the owner saves through
+// the connection update verb after the migration ran stays long. Each row reads back through the production parse.
 // Red: before the migration lands, the long lifetime reads back long.
 // @subject packages/db/src/schema/connection.ts
 
@@ -13,13 +13,15 @@ import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids"
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { createServerHarness, migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
 import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 // Main generates the migration and prefixes its number at merge.
 const MIGRATION = "0057_prompt-cache-short-lifetime";
 const STAMP = 1_797_300_000_000;
+// Any 32-byte key turns on per-user credential storage, so the re-pick case saves through the product.
+const SECRET_BOX_KEY = Buffer.alloc(32, 7);
 
 /** Settings an older autosave stored: the long lifetime beside choices the owner did make. */
 const AUTOSAVED_LONG: PromptCacheSettings = { enabled: true, cacheSystem: false, historyDepth: 6, ttl: PROMPT_CACHE_LONG_TTL, retention: "24h" };
@@ -62,13 +64,22 @@ test("a stored long lifetime resets to the short one and keeps every other setti
   expect(await storedOf(owned.db, unset)).toBeNull();
 });
 
-test("a long lifetime picked after the migration ran stays long", async () => {
-  const ids = createIdSource(createSeededIds().next);
+test("a long lifetime the owner saves after the migration ran stays long", async () => {
   using owned = ownDb(await createDb(":memory:"));
   await runMigrations(owned.db, SHIPPED_MIGRATIONS);
-  const picked = await seedConnection(owned.db, ids, AUTOSAVED_LONG);
+  await using root = await createServerHarness({ db: owned.db, logLevel: "error", secretBoxKey: SECRET_BOX_KEY });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "anthropic", key: "prompt-cache-repick-key" });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "anthropic",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "claude-sonnet-5-5",
+  });
+  await root.services.connection.update({ principal, connectionId: connection.id, patch: { promptCache: AUTOSAVED_LONG } });
 
   await runMigrations(owned.db, SHIPPED_MIGRATIONS);
 
-  expect((await storedOf(owned.db, picked))?.ttl).toBe(PROMPT_CACHE_LONG_TTL);
+  expect(await storedOf(owned.db, connection.id)).toEqual(AUTOSAVED_LONG);
 });

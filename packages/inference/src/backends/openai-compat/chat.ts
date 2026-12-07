@@ -49,6 +49,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { contextCompressionBody } from "../wire/context-compression.ts";
 import type { LogprobTap } from "../wire/logprobs.ts";
 import { chatLogprobsBody, logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
@@ -61,8 +62,6 @@ import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts"
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
-const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
-const MIDDLE_OUT_ENGINE = "middle-out";
 const OLLAMA_THINK_KEY = "think";
 
 // ── cache placement (explicit-cache routes) ────────────────────────────────────────────────────────────────────
@@ -200,8 +199,6 @@ function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
   return turn.parallelOff ? { parallel_tool_calls: false } : {};
 }
 
-const PLUGINS_KEY = "plugins";
-
 /** The router transport: the compatible package with the router's reasoning block, the managed context-compression
  *  plugin and its sticky session key, as body fields. Verbosity rides the body too: the router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
  *  upstream Responses body as `text.verbosity`). The user's own body merges last and wins every key it states, so a
@@ -210,10 +207,6 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   const { connection } = req;
   const { knobs, sampling } = turn;
   const strict = plannedStrict(turn.plan);
-  const compression =
-    req.params.providerContextCompression === true
-      ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
-      : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
     [key]: { ...(strict !== undefined ? { strictJsonSchema: strict } : {}) } satisfies OpenAICompatibleLanguageModelChatOptions,
   };
@@ -230,7 +223,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
       ...upstreamRoutingBody(connection, req.chatId),
-      [PLUGINS_KEY]: [compression],
+      ...contextCompressionBody(connection, knobs),
       ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
     },
   };
