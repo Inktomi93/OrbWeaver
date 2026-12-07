@@ -27,7 +27,6 @@ import {
 } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { GENERATION_REDERIVED_EVENT } from "#server/domain/embeddings/verbs/embedding-reindex-triggers.ts";
 import { executeAdmitted } from "../../../domain/workloads/funding.fixtures.ts";
 
 const CARD_INDEX = { kind: "index", params: { source: "text" } } satisfies StartWorkloadInput;
@@ -111,11 +110,12 @@ async function indexUnderPreviousHash(root: ServerTestHarness, ownerId: UserId, 
   return current.fingerprint;
 }
 
+// The re-derived-spaces record is the only log record carrying a `spaces` count; its event name stays inside the embeddings domain.
 const rederivedLogs = (root: ServerTestHarness): readonly z.infer<typeof logRecordSchema>[] =>
   root.observability
     .logLines(LOG_SCAN_LIMIT)
     .map((line) => logRecordSchema.parse(JSON.parse(line)))
-    .filter((record) => record.event === GENERATION_REDERIVED_EVENT);
+    .filter((record) => record.spaces !== undefined);
 
 test("a root opened over an owner whose embed target was minted under the previous identity raises the re-index", async () => {
   using held = await freshDb();
