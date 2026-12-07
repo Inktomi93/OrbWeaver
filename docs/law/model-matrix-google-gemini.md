@@ -13,7 +13,7 @@ One row per current Gemini chat model, one table per axis group, with the vendor
 | Route | What dials it | Rows that match it |
 | - | - | - |
 | Native | the shipped `google` provider row, `POST /v1beta/models/{id}:generateContent` through `@ai-sdk/google` | rows with no `provider` or with `provider: "google"` / `wire: "google-generative-ai"` |
-| Compat | the shipped `google` row's second route, `POST /v1beta/openai/chat/completions`, reached by a `chat-completions` pin; a user's `custom-openai` row pointed at the same layer keeps the same facts | rows with no `provider`, or written once through `onCompat` in `curated/google.ts` for both `provider: "google"` + `api: "chat-completions"` and `provider: "custom-openai"` |
+| Compat | the shipped `google` row's second route, `POST /v1beta/openai/chat/completions`, reached by a `chat-completions` pin; a user's `custom-openai` row pointed at the same layer keeps the same facts | rows with no `provider`, or written once through `onCompat` in `curated/google.ts` for both `provider: "google"` + `api: "chat-completions"` and `provider: "custom-openai"`; a Gemma row needs the `models/` prefix only on `custom-openai`, since the built-in catalog stores bare ids |
 
 The native route leads the row, so an `auto` connection sends native; the selector moves a turn to compat only when native cannot compose it whole. A later system row is not such a case today: native folds it as a witnessed drop, which route choice does not weigh. The compat route states `reasoning_effort` for effort and off, and `prefill: "native"`, so a continue on a model that takes no prefill is refused before the send on both routes.
 

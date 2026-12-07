@@ -7,6 +7,7 @@
 import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { forcesToolRound, ProviderError, statedOnConnection } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -534,6 +535,56 @@ test("an effort the preset does not state is no loss where a route cannot send i
   // Pinned: the same default raises no offer; the stated effort names the route that would send it.
   expect((await routed("chat-completions", {})).routeOffer).toBeUndefined();
   expect((await routed("chat-completions", stated)).routeOffer).toBe("anthropic-messages");
+});
+
+/** The Google chat ids, bare as the built-in row's catalog stores them (`googleModelId`). */
+const GOOGLE_CHAT_IDS = [
+  "gemini-4-carbon",
+  "gemini-4-neon",
+  "gemini-4-hydrogen",
+  "gemini-4-argon",
+  "gemini-3.8-flash",
+  "gemini-3.7-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-pro",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemma-4-31b-it",
+  "gemma-4-26b-a4b-it",
+] as const;
+
+test("every Google chat id on auto stays on the native route at no effort, off and every level", async () => {
+  await using root = await createRuntimeRoot();
+  const efforts: readonly UserIntent[] = [{}, ...INTENT_EFFORT_LEVELS.map((effort) => ({ effort }))];
+  const moved: string[] = [];
+  for (const model of GOOGLE_CHAT_IDS) {
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse("google"),
+      model,
+      api: "auto",
+      declared: declaredCapabilitySchema.parse({ kind: "generation" }),
+    });
+    for (const intent of efforts) {
+      const routed = routedChatRequest({
+        api: "google-generative-ai",
+        connection,
+        signal: new AbortController().signal,
+        params: statedOnConnection(intent, connection),
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        history: [USER_LINE],
+      });
+      if (routed.api !== "google-generative-ai") {
+        moved.push(`${model} ${intent.effort ?? "unset"} -> ${routed.api}`);
+      }
+    }
+  }
+  expect(moved).toEqual([]);
 });
 
 test("Gemini on auto keeps the native route, and a pin on chat completions reaches Google's OpenAI-compatible layer", async () => {

@@ -238,6 +238,20 @@ test("a forced tool turn the output cap cuts inside its call is a max_output ref
   });
 });
 
+// A required choice the route cannot keep was already given up at compose, with its own warning, so the turn is an
+// offered-tool turn when the cap cuts its call.
+test("a required choice compose downgraded to auto takes the offered cut path, after the downgrade's own warning", async () => {
+  const downgraded = await drive({
+    model: "claude-opus-5-5",
+    reply: (model) => cutCallReply(model, textBlock(0, "Checking.")),
+    tools: [WEATHER],
+    toolChoice: { type: "required" },
+  });
+  expect(downgraded.turn.finishReason).toBe("length");
+  expect(downgraded.turn.reply).toBe("Checking.");
+  expect(warningCodes(downgraded.turn.events)).toEqual(expect.arrayContaining([WARNING_CODE.toolChoiceDowngraded, WARNING_CODE.toolCallCutByOutputCap]));
+});
+
 test("a redacted thinking block marks the turn redacted and keeps its opaque payload, and a turn with no reasoning is not marked", async () => {
   const redacted = await drive({ model: "claude-opus-5", reply: redactedReply });
   expect(redacted.turn.reasoningRedacted).toBe(true);

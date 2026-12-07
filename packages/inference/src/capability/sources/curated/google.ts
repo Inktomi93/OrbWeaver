@@ -58,9 +58,21 @@ const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inp
  *  pointed at it. Each compat fact holds on both. */
 const COMPAT_SCOPES = [{ provider: "google", api: "chat-completions" }, { provider: "custom-openai" }] as const;
 
-function onCompat(row: CapabilityOverrideInput & { readonly match: { readonly model: string } }): readonly CapabilityOverrideInput[] {
-  return COMPAT_SCOPES.map((scope) => ({ ...row, match: { ...row.match, ...scope } }));
+/** `row` on both compat scopes. `onGoogle` replaces the model pattern on the built-in row, whose catalog stores bare ids
+ *  (`googleModelId`): a Gemma pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server
+ *  has no such clash there. */
+function onCompat(
+  row: CapabilityOverrideInput & { readonly match: { readonly model: string } },
+  onGoogle: { readonly model?: string } = {},
+): readonly CapabilityOverrideInput[] {
+  return COMPAT_SCOPES.map((scope) => ({
+    ...row,
+    match: { ...row.match, ...(scope.provider === "google" && onGoogle.model !== undefined ? { model: onGoogle.model } : {}), ...scope },
+  }));
 }
+
+/** A Gemma 4 id on the built-in row, bare as its catalog stores it or with the list's `models/` prefix. */
+const GOOGLE_GEMMA_IDS = "(models/)?gemma-4-[-.0-9a-z]+";
 
 export const googleRows = [
   {
@@ -72,17 +84,20 @@ export const googleRows = [
       cite: "https://aistudio.google.com/docs/caching?generate-content=true: implicit caching automatically enabled on Gemini 2.5 and newer, no hit/savings guarantee and no request opt-in; Gemini 4 takes no explicit cache; an alias caches as the model serving it. This row covers current native text models only; managed cachedContents resource creation is owner-parked, not an app marker control. docs/law/google-gemini-api-surface.md probe: gemini-4-hydrogen read 14,721 of 16,770 prompt tokens from cache on the second call",
     },
   },
-  // Google's OpenAI-compatible layer lists every id with a `models/` prefix, so the prefix is required here: a bare
-  // Gemma id on a user's own server is that server's model, not Google's.
-  ...onCompat({
-    match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/gemma-4-[-.0-9a-z]+)$` },
-    generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
-    evidence: {
-      tier: "curated",
-      dated: "2026-12-06",
-      cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
+  // Google's OpenAI-compatible layer lists every id with a `models/` prefix, so the prefix is required on a `custom-openai`
+  // row: a bare Gemma id on a user's own server is that server's model, not Google's.
+  ...onCompat(
+    {
+      match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/gemma-4-[-.0-9a-z]+)$` },
+      generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-06",
+        cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
+      },
     },
-  }),
+    { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|${GOOGLE_GEMMA_IDS})$` },
+  ),
   {
     match: {
       model: "^(google/|models/)?gemini-(?!embedding)",
@@ -336,15 +351,18 @@ export const googleRows = [
       cite: "docs/law/model-matrix-google-gemini.md, Limits (list): gemini-robotics-er-2-preview states inputTokenLimit 131072 and outputTokenLimit 65536",
     },
   },
-  ...onCompat({
-    match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
-    generation: { context: { window: 262_144, maxInputTokens: 262_144 }, output: { maxTokens: { min: 1, max: 32_768 } } },
-    evidence: {
-      tier: "curated",
-      dated: "2026-12-06",
-      cite: "docs/law/model-matrix-google-gemini.md, Limits (list): gemma-4-26b-a4b-it and gemma-4-31b-it state inputTokenLimit 262144 and outputTokenLimit 32768; the OpenAI-compatible list states no limits",
+  ...onCompat(
+    {
+      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      generation: { context: { window: 262_144, maxInputTokens: 262_144 }, output: { maxTokens: { min: 1, max: 32_768 } } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-06",
+        cite: "docs/law/model-matrix-google-gemini.md, Limits (list): gemma-4-26b-a4b-it and gemma-4-31b-it state inputTokenLimit 262144 and outputTokenLimit 32768; the OpenAI-compatible list states no limits",
+      },
     },
-  }),
+    { model: `^${GOOGLE_GEMMA_IDS}$` },
+  ),
   {
     match: {
       model: "^(google/|models/)?gemini-(3[-.]1-flash-image|nano-banana-2[-.]1)(-preview)?$",
@@ -576,27 +594,30 @@ export const googleRows = [
       cite: "docs/law/model-matrix-google-gemini.md (probes GM1-GM9): AUTO and ANY tool calls, responseJsonSchema honoured, a PNG read back, thinkingBudget 400 'Thinking budget is not supported for this model'. Lane probe 2026-12-06 on gemma-4-31b-it: thinkingLevel MINIMAL and HIGH answer 200, LOW and MEDIUM 400 'Thinking level is not supported for this model'; with no config it thinks; ANY with allowedFunctionNames returns the named call with a thoughtSignature; NONE answers in text",
     },
   },
-  ...onCompat({
-    match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
-    generation: {
-      input: ["text", "image"],
-      tools: { parallel: true, parallelControl: false },
-      reasoning: {
-        mode: "effort",
-        enabled: true,
-        mandatory: true,
-        effortLevels: ["minimal", "high"],
-        defaultEffort: "high",
-        replay: "none",
-        inlineTags: { prefix: "<thought>", suffix: "</thought>" },
+  ...onCompat(
+    {
+      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      generation: {
+        input: ["text", "image"],
+        tools: { parallel: true, parallelControl: false },
+        reasoning: {
+          mode: "effort",
+          enabled: true,
+          mandatory: true,
+          effortLevels: ["minimal", "high"],
+          defaultEffort: "high",
+          replay: "none",
+          inlineTags: { prefix: "<thought>", suffix: "</thought>" },
+        },
+      },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-06",
+        cite: "docs/law/model-matrix-google-gemini.md (probe C22): auto tool calls served on the OpenAI-compatible layer. Lane probe 2026-12-06 on models/gemma-4-31b-it: the reply's content opens with the thought wrapped in <thought>...</thought>, streamed or not; reasoning_effort minimal and high answer 200, low and medium 400 'Thinking level is not supported', none 400 'Thinking budget is not supported'",
       },
     },
-    evidence: {
-      tier: "curated",
-      dated: "2026-12-06",
-      cite: "docs/law/model-matrix-google-gemini.md (probe C22): auto tool calls served on the OpenAI-compatible layer. Lane probe 2026-12-06 on models/gemma-4-31b-it: the reply's content opens with the thought wrapped in <thought>...</thought>, streamed or not; reasoning_effort minimal and high answer 200, low and medium 400 'Thinking level is not supported', none 400 'Thinking budget is not supported'",
-    },
-  }),
+    { model: `^${GOOGLE_GEMMA_IDS}$` },
+  ),
   {
     match: { model: "^(google/|models/)?gemini-3(?!.*-image)" },
     generation: {
