@@ -46,7 +46,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { BindingStore, ConnectionStore, InferenceRuntime, ProviderStore, ResolveOutcome, SnapshotStore } from "@orb/inference";
 import type { ConnectionBindingId, PluginId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import type { AuditEntry } from "#foundation/observability";
+import type { AuditEntry, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
 import type {
   AgentConnectionCatalogParams,
@@ -82,6 +82,8 @@ import type { ConnectionCapabilityView } from "./results.ts";
 export interface ConnectionContext {
   readonly db: Db;
   readonly now: Clock;
+  /** The operator's log: a preset preview names each axis the planner refused there, with its reasons. */
+  readonly logger: Logger;
   readonly newConnectionId: () => UserConnectionId;
   readonly newBindingId: () => ConnectionBindingId;
   /** THE runtime (`createInferenceRuntime`) — resolution, catalogs, diagnostics and the registry execute there. */

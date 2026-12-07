@@ -7,7 +7,8 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
-  AxesCarriage,
+  AxisCarriage,
+  AxisRefusalCode,
   AxisTraits,
   CachePolicy,
   CandidateTag,
@@ -374,7 +375,24 @@ export interface ComposeRefusal {
 
 // ── the preset screen's per-axis report ───────────────────────────────────────────────────────────────────────────
 
+/** One axis of a preset on a route: the wire's {@link AxisCarriage}, with the planner's own reasons beside a refusal's
+ *  codes for the operator's log. */
+export type AxisReport<A extends ComposeAxis> =
+  | Extract<AxisCarriage<A>, { readonly status: "carried" | "blocked" }>
+  | { readonly status: "refused"; readonly codes: readonly AxisRefusalCode[]; readonly reasons: readonly string[] };
+
 /** What a preset does on one route, axis by axis: the preset screen's read of the composed plan, so the screen shows what
  *  a turn will send without composing one itself. `samplingPlan` is the composed sampling plan, so a reader can ask whether
- *  any sampler would ride; `null` where the turn did not compose. */
-export type PresetAxesReport = AxesCarriage & { readonly samplingPlan: SamplingPlan | null };
+ *  any sampler would ride; `null` where the turn did not compose. `warnings` are the composed turn's own, except the cache
+ *  policy's, which the preset screen reads from its own cache resolve. */
+export type PresetAxesReport = { readonly [A in ComposeAxis]: AxisReport<A> } & {
+  readonly samplingPlan: SamplingPlan | null;
+  readonly warnings: readonly ResolvedWarning[];
+};
+
+/** A refused axis on the route a preset's turn is addressed by, with the planner's reasons, for the operator's log. */
+export interface AxisRefusalNote {
+  readonly axis: ComposeAxis;
+  readonly codes: readonly AxisRefusalCode[];
+  readonly reasons: readonly string[];
+}

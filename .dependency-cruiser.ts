@@ -463,6 +463,8 @@ const TEST_CONSTANT_HOMES = {
     "turnFailedLabel and futileRetryMessage: the words a failed agent-sdk turn carries when the runtime wrote none, which the turn-failure suite asserts",
   "packages/server/src/domain/connection/contract/stored-copy.ts":
     "STORED_CONNECTION_UNREADABLE_MESSAGE: the words a corrupt stored connection row refuses a read with",
+  "packages/server/src/domain/connection/verbs/resolve.ts":
+    "PRESET_AXIS_REFUSED_EVENT: the log event a preset preview writes for each axis the planner refuses, which the preview suite reads back",
   "packages/server/src/transport/trpc/fault-copy.ts": "UNCLASSIFIED_FAULT_MESSAGE: the words the error formatter sends for every unclassified throw",
   "packages/server/src/domain/imagery/substrate/size.ts": "SIZE_PRESETS: the dimensions a size preset puts on the provider request",
   "packages/server/src/domain/chat/contract/errors.ts": "CHAT_OP_CODES and ChatNotFoundError: the refusal codes and class chat suites assert",

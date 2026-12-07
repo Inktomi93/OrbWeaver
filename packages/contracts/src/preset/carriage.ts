@@ -27,6 +27,8 @@ import {
 } from "../inference/capability/generation.ts";
 import type { AxesCarriage } from "../inference/compose-axes.ts";
 import { axesCarriageSchema } from "../inference/compose-axes.ts";
+import type { ResolvedWarning } from "../inference/warnings.ts";
+import { emittedWarningSchema } from "../inference/warnings.ts";
 import type { CapabilityKnob } from "./controls.ts";
 import { isSamplerControl } from "./controls.ts";
 
@@ -55,6 +57,9 @@ export interface PresetCarriage {
   /** Each axis on the route a turn is addressed by: the first offered route, as the selector tries it first. */
   readonly axes: AxesCarriage;
   readonly controls: ControlsCarriage;
+  /** What a turn on the addressed route would warn about, such as a dropped sampler or an effort whose thinking can fill
+   *  the reply cap. The cache policy's warnings ride `EffectivePreset.cacheWarnings` instead. */
+  readonly warnings: readonly ResolvedWarning[];
 }
 
 const PLAIN: ControlOffer = { kind: "plain" };
@@ -201,4 +206,5 @@ const controlCarriageSchema = z.discriminatedUnion("status", [
 export const presetCarriageSchema: z.ZodType<PresetCarriage> = z.strictObject({
   axes: axesCarriageSchema,
   controls: z.strictObject(byCapabilityKnob(() => controlCarriageSchema)),
+  warnings: z.array(emittedWarningSchema).readonly(),
 });

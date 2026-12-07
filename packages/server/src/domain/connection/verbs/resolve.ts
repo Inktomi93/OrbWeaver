@@ -22,6 +22,7 @@ import {
   responseReplaySupportedFor,
   statedOnConnection,
 } from "@orb/inference";
+import { getLog } from "#foundation/observability";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
 import type { TokenizeWordsParams } from "../contract/params.ts";
 import type { ConnectionCapabilityView } from "../contract/results.ts";
@@ -70,6 +71,9 @@ export function createResolveChatCapability(ctx: ConnectionContext): ConnectionS
   return async (params): Promise<ResolvedConnectionView> => toResolvedView(await resolveChatTarget(ctx, params));
 }
 
+/** The log event of an axis the addressed route refuses for a previewed preset. */
+export const PRESET_AXIS_REFUSED_EVENT = "connection.presetPreview.axisRefused";
+
 function cacheContextOf(resolved: Resolved): CachePolicyContext {
   return cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved));
 }
@@ -82,10 +86,19 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
     const cacheContext = cacheContextOf(resolved);
     const route = presetRouteOf(resolved, params.params, cacheContext);
     const { thinkingBudgetAddsToCap, outputCapRequired } = route.features;
+    const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext);
+    // The readout names a refused axis by its code alone; the planner's sentences say which setting the route cannot
+    // spell, and they are operator copy.
+    for (const { axis, codes, reasons } of refused) {
+      getLog(ctx.logger).info(
+        { event: PRESET_AXIS_REFUSED_EVENT, connectionId: resolved.connectionId, route: resolved.route, axis, codes, reasons },
+        "preset preview: the route refuses an axis of this preset",
+      );
+    }
     return {
       route: { ...toResolvedView(route), cacheContext: cacheContextOf(route), features: { thinkingBudgetAddsToCap, outputCapRequired } },
       intent: statedOnConnection(params.params, resolved),
-      carriage: presetCarriageOf(resolved, params.params, cacheContext),
+      carriage,
     };
   };
 }

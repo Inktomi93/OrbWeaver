@@ -5,7 +5,7 @@
 // constructs messages from the task/wire/provider vocabulary only; the wire-level secret scrub
 // (`backends/http/sanitize.ts`) is a backend concern.
 
-import type { UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
+import type { ImageRefusalCause, UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
 import type { SummarizeResultItem } from "@orb/contracts/providers";
 import type { ModelId } from "@orb/kit/ids";
 import type { AgentSdkSessionId } from "./identity.ts";
@@ -56,10 +56,6 @@ export type ProviderErrorKind = (typeof PROVIDER_ERROR_KINDS)[number];
 
 /** The `invalid` detail of a structured schema the planner or the provider refused; `violations` say why. */
 export const SCHEMA_REJECTED_DETAIL = "schema_rejected";
-
-const IMAGE_REFUSAL_CAUSES = ["no-image-wire", "no-image-output", "feature-refused", "ratio-unlisted"] as const;
-/** Which planner rule refused an image request. */
-export type ImageRefusalCause = (typeof IMAGE_REFUSAL_CAUSES)[number];
 
 /** One reason the image planner refused a request: the rule, and its sentence. */
 export interface ImageRefusalReason {

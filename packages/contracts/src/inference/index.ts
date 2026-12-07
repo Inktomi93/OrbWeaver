@@ -18,6 +18,7 @@ export * from "./embed-space-change-preview.ts";
 export * from "./evidence.ts";
 export * from "./features.ts";
 export * from "./finish-reasons.ts";
+export * from "./image-refusal.ts";
 export * from "./kinds.ts";
 export * from "./local-light-config.ts";
 export * from "./media-quality.ts";
