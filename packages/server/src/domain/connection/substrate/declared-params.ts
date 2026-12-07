@@ -1,13 +1,25 @@
 // The write-seam refusals for the body keys a connection's declaration names. A declared server parameter and a knob's
-// sent-as name each claim a request body key, and neither may take one another owner holds (`paramKeyOwner`,
-// `samplerKeyOwner`): a knob's key would give it a second control, and a key the planner or the wire writes would
-// override what they compute. The refusal names the owner, so the editor can point at it.
+// sent-as name or extra spelling each claim a request body key, and none may take one another owner holds
+// (`paramKeyOwner`, `samplerKeyOwner`): a knob's key would give it a second control, and a key the planner or the wire
+// writes would override what they compute. None may be a name every object already has (`FORBIDDEN_KEYS`), which the
+// request merge drops without a word. The refusal names the owner, so the editor can point at it.
+//
+// Only a connection on the user's own server (`auth: endpoint`) declares parameters: a hosted row's server is the vendor's.
 //
 // A service caller hands the declaration over unparsed, so the shape rules run here as well as at the wire's parse.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { BodyKeyOwner, DeclaredCapability } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, declaredCapabilitySchema, paramKeyOwner, SAMPLER_KNOBS, samplerKeyOwner } from "@orb/contracts/inference";
+import type { BodyKeyOwner, DeclaredCapability, ProviderDef, SamplerKnob } from "@orb/contracts/inference";
+import {
+  CONNECTION_OP_CODES,
+  declaredCapabilitySchema,
+  forbiddenBodyKeyText,
+  hostedServerParamsText,
+  paramKeyOwner,
+  SAMPLER_KNOBS,
+  samplerKeyOwner,
+} from "@orb/contracts/inference";
+import { isForbiddenKey } from "@orb/kit/custom-parameters";
 import { DomainOperationError } from "@orb/kit/errors";
 
 function ownerText(owner: BodyKeyOwner): string {
@@ -25,10 +37,13 @@ function ownerText(owner: BodyKeyOwner): string {
   }
 }
 
-export function requireDeclaredParams(declared: DeclaredCapability | null | undefined): void {
+export function requireDeclaredParams(provider: Pick<ProviderDef, "auth" | "label">, declared: DeclaredCapability | null | undefined): void {
   const shape = declaredCapabilitySchema.shape.params.safeParse(declared?.params);
   if (!shape.success) {
     throw new DomainOperationError(CONNECTION_OP_CODES.declaredParamRefused, shape.error.issues.map((issue) => issue.message).join("; "));
+  }
+  if (shape.data !== undefined && shape.data.length > 0 && provider.auth !== "endpoint") {
+    throw new DomainOperationError(CONNECTION_OP_CODES.declaredParamRefused, hostedServerParamsText(provider.label));
   }
   for (const param of shape.data ?? []) {
     const owner = paramKeyOwner(param.key, declared);
@@ -43,18 +58,29 @@ export function requireDeclaredParams(declared: DeclaredCapability | null | unde
   }
 }
 
-/** Each knob a route renames is sent under a key no other owner holds. */
+function requireSamplerKey(knob: SamplerKnob, key: string, declared: DeclaredCapability | null | undefined): void {
+  const label = ADJUSTED_KNOB_NAMES[knob].label;
+  if (isForbiddenKey(key)) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.samplerKeyRefused, `${label} cannot be sent as "${key}": ${forbiddenBodyKeyText(key)}.`, { knob, key });
+  }
+  const owner = samplerKeyOwner(knob, key, declared);
+  if (owner !== undefined) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.samplerKeyRefused, `${label} cannot be sent as "${key}": that is ${ownerText(owner)}.`, {
+      knob,
+      key,
+      owner: owner.kind,
+      ...(owner.kind === "knob" ? { ownerKnob: owner.knob } : {}),
+    });
+  }
+}
+
+/** Each key a route sends a knob under, its own and its extra spellings, is one no other owner holds. */
 export function requireSamplerKeys(declared: DeclaredCapability | null | undefined): void {
   for (const { features } of declared?.routes ?? []) {
     for (const knob of SAMPLER_KNOBS) {
-      const key = features?.samplerKeys?.[knob];
-      const owner = key === undefined ? undefined : samplerKeyOwner(knob, key, declared);
-      if (key !== undefined && owner !== undefined) {
-        throw new DomainOperationError(
-          CONNECTION_OP_CODES.samplerKeyRefused,
-          `${ADJUSTED_KNOB_NAMES[knob].label} cannot be sent as "${key}": that is ${ownerText(owner)}.`,
-          { knob, key, owner: owner.kind, ...(owner.kind === "knob" ? { ownerKnob: owner.knob } : {}) },
-        );
+      const own = features?.samplerKeys?.[knob];
+      for (const key of [...(own === undefined ? [] : [own]), ...(features?.samplerAliases?.[knob] ?? [])]) {
+        requireSamplerKey(knob, key, declared);
       }
     }
   }

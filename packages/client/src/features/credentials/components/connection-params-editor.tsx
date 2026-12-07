@@ -1,6 +1,8 @@
 // The connection editor's "Server parameters": the fields this server takes that the preset has no control for. Each
 // parameter is one row; a form below adds one or edits the row it was opened from. A body key that is a spelling of a knob
 // the preset already draws is refused here, as the server refuses it, and the refusal points at that knob's own control.
+// Only a connection on the user's own server shows the section: a hosted row's server is the vendor's, and the write
+// refuses parameters there.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredCapability, DeclaredParam, DeclaredParamType } from "@orb/contracts/inference";
@@ -70,15 +72,23 @@ function describe(param: DeclaredParam): string {
   return `${param.key} · ${PARAM_TYPE_ITEMS.find((item) => item.value === param.type)?.label ?? param.type}`;
 }
 
-export function ConnectionParamsBlock({
-  stored,
-  busy,
-  onPatch,
-}: {
+interface ParamsBlockProps {
   readonly stored: DeclaredCapability | null;
   readonly busy: boolean;
   readonly onPatch: (part: { readonly declared: DeclaredCapability | null }) => void;
-}): ReactElement {
+}
+
+export function ConnectionParamsBlock({
+  ownServer,
+  ...props
+}: ParamsBlockProps & {
+  /** The connection's provider is the user's own server (`auth: endpoint`). */
+  readonly ownServer: boolean;
+}): ReactElement | null {
+  return ownServer ? <ParamsBlock {...props} /> : null;
+}
+
+function ParamsBlock({ stored, busy, onPatch }: ParamsBlockProps): ReactElement {
   const params = stored?.params ?? [];
   const [draft, setDraft] = useState<ParamDraft>(EMPTY_PARAM_DRAFT);
   // The key of the row the form edits; `null` adds a new one.

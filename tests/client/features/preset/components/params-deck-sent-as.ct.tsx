@@ -4,10 +4,20 @@
 // it held. A token window the server can span whole offers "Whole context", which the row shows by name, never as -1.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import { DEFAULT_SAMPLER_KEYS, declaredRouteOf, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import type { DeclaredRouteKey } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  DEFAULT_SAMPLER_KEYS,
+  declaredRouteKeyOf,
+  declaredRouteOf,
+  leadingRouteKey,
+  VLLM_PROVIDER_ID,
+  WHOLE_CONTEXT_WINDOW,
+} from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { noticeToast, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -22,6 +32,7 @@ import {
   wholeContextName,
 } from "#client/features/preset/lib/sent-as-names.ts";
 import { sentAsTakenText } from "#client/lib/body-key-owner-names.ts";
+import { SAMPLER_KEY_REFUSAL_REASON, SAMPLER_KEY_REFUSAL_STEP } from "#client/lib/connection-refusal-words.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -40,13 +51,24 @@ const PROCEDURES = [
 const WIDTH = 1280;
 const VLLM_LABEL = "vLLM box";
 const KOBOLD_LABEL = "Kobold box";
-const VLLM_CHAT = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 const MIN_P = ADJUSTED_KNOB_NAMES.minP.label;
 const WINDOW = ADJUSTED_KNOB_NAMES.repetitionPenaltyRange.label;
 const SAMPLING = { temperature: { min: 0, max: 2 }, minP: { min: 0, max: 1 } };
 const OWN_MIN_P_KEY = "minp";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+/** The declared key of `id`'s leading route: the chat route a knob's sent-as name is saved on. */
+function chatRouteOf(id: string): DeclaredRouteKey {
+  const row = builtinProvider(id);
+  if (row === undefined) {
+    throw new Error(`${id} is a built-in row`);
+  }
+  const { wire, api, path } = leadingRouteKey(row);
+  return declaredRouteKeyOf({ wire, ...(path === null ? {} : { path }) }, api);
+}
+
+const VLLM_CHAT = chatRouteOf(VLLM_PROVIDER_ID);
 
 test.use({ viewport: { width: WIDTH, height: 900 } });
 
@@ -66,7 +88,7 @@ test("a slider names the field its server reads, and a changed field and range a
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 41) });
   const caller = await root.internalCallerFor(root.ownerId);
   const own = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "witness-model",
@@ -87,6 +109,10 @@ test("a slider names the field its server reads, and a changed field and range a
   await field.fill(DEFAULT_SAMPLER_KEYS.temperature);
   await expect(page.getByText(sentAsTakenText(DEFAULT_SAMPLER_KEYS.temperature, { kind: "knob", knob: "temperature" }), { exact: true })).toBeVisible();
   await expect(save).toBeDisabled();
+  // A name no request can carry passes the editor's owner check, and the server's refusal is said in plain words.
+  await field.fill(FORBIDDEN_KEYS[0]);
+  await save.click();
+  await expect(noticeToast(page, { title: `${SAMPLER_KEY_REFUSAL_REASON}. ${SAMPLER_KEY_REFUSAL_STEP}` })).toBeVisible();
   await field.fill(OWN_MIN_P_KEY);
   await page.getByRole("textbox", { name: SENT_AS_FIELD_LABELS.max, exact: true }).fill("0.5");
   await page.getByRole("button", { name: sentAsSaveName(VLLM_LABEL), exact: true }).click();

@@ -11,6 +11,7 @@
 // it).
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import { isForbiddenKey } from "@orb/kit/custom-parameters";
 import type { LookupText } from "@orb/kit/ids";
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
@@ -176,8 +177,26 @@ const MAX_DECLARED_PARAMS = 32;
 const MAX_PARAM_KEY_LENGTH = 64;
 const MAX_PARAM_LABEL_LENGTH = 80;
 
+/** Why `key` cannot be a request body key: it is one of {@link FORBIDDEN_KEYS}, a name every object already answers, so
+ *  the request merge would drop it. */
+export function forbiddenBodyKeyText(key: string): string {
+  return `"${key}" is a name every object already has, so no request field can use it`;
+}
+
+/** Why a connection on the hosted service `providerLabel` declares no server parameters: its server is the vendor's, not
+ *  the user's, so only the fields the app sends reach it. */
+export function hostedServerParamsText(providerLabel: string): string {
+  return `${providerLabel} is a hosted service, so it takes no server parameters. Only your own server does`;
+}
+
 const declaredParamBase = {
-  key: z.string().trim().min(1).max(MAX_PARAM_KEY_LENGTH).regex(DECLARED_PARAM_KEY_PATTERN, { error: "a body key is one name: letters, digits, `_` and `-`" }),
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_PARAM_KEY_LENGTH)
+    .regex(DECLARED_PARAM_KEY_PATTERN, { error: "a body key is one name: letters, digits, `_` and `-`" })
+    .refine((key) => !isForbiddenKey(key), { error: (issue) => forbiddenBodyKeyText(String(issue.input)) }),
   label: z.string().trim().min(1).max(MAX_PARAM_LABEL_LENGTH),
 };
 
@@ -253,6 +272,11 @@ export function declaredParamKeyName(key: string): string {
   return key.toLowerCase().replaceAll(/[-_]/g, "");
 }
 
+/** Why a parameter under `key` is refused: another parameter already holds the same name under some spelling. */
+export function declaredTwiceText(key: string): string {
+  return `"${key}" is declared twice`;
+}
+
 /** A connection's declared parameters, each under a body key no other of them reads as its own. */
 export const declaredParamsSchema = z
   .array(declaredParamSchema)
@@ -262,7 +286,7 @@ export const declaredParamsSchema = z
     params.forEach((param, index) => {
       const name = declaredParamKeyName(param.key);
       if (seen.has(name)) {
-        ctx.addIssue({ code: "custom", path: [index, "key"], message: `"${param.key}" is declared twice` });
+        ctx.addIssue({ code: "custom", path: [index, "key"], message: declaredTwiceText(param.key) });
       }
       seen.add(name);
     });

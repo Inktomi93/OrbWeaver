@@ -1,11 +1,10 @@
 // @subject packages/kit/src/custom-parameters/index.ts
 // A request body merged with user-authored extras never carries a `__proto__`, `constructor` or `prototype` key, at any
 // depth, from either side, and the merge never writes through to Object.prototype (Layer 2 of the prototype-pollution
-// defense; the preset schema is Layer 1).
-import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
+// defense; the connection write that refuses a declared body key is Layer 1).
+import { deepMergeRequestBody, FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { expect, test } from "@orb/testkit/node";
 
-const FORBIDDEN_KEYS = ["__proto__", "constructor", "prototype"] as const;
 const POLLUTED = "polluted";
 
 // The extras as the user authored them: JSON text, so a `__proto__` key is an own property, as it is on the wire.

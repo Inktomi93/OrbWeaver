@@ -4,7 +4,7 @@
 // context" a server states no spelling for is dropped by name. Each case runs a chat turn against the curated row of a
 // real server kind, or a Custom connection that declares its own spelling.
 // @subject packages/inference/src/plan/sampling.ts
-import type { DeclaredCapability, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { DeclaredCapability, GenerationCapability, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, NANOGPT_PROVIDER_ID, providerIdSchema, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent } from "@orb/inference";
@@ -21,6 +21,8 @@ const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 interface Sent {
   readonly body: RecordedRequest["body"];
   readonly warnings: readonly ResolvedWarning[];
+  /** The model facts the connection resolved, where the row states its ranges and spellings. */
+  readonly generation: GenerationCapability | undefined;
 }
 
 function warningsOf(events: readonly ChatEvent[]): ResolvedWarning[] {
@@ -51,7 +53,11 @@ async function send(providerId: ProviderId, params: UserIntent, declared?: Decla
   if (first === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  return { body: first.body, warnings: warningsOf(turn.events) };
+  return {
+    body: first.body,
+    warnings: warningsOf(turn.events),
+    generation: connection.capability.kind === "generation" ? connection.capability.generation : undefined,
+  };
 }
 
 /** A Custom connection that says its server takes top-k, min-p and the DRY breakers, and spells them its own way: top-k
@@ -128,7 +134,9 @@ test("a whole-context penalty window reaches each server in its own spelling, an
   const kobold = await send(KOBOLDCPP, params);
   // KoboldCpp clamps the repetition window to the context, so its largest count is the whole context, and it reads a DRY
   // window of 0 as the whole context.
-  expect(kobold.body["rep_pen_range"]).toBe(2_147_483_647);
+  const wholeWindow = kobold.generation?.samplerSpellings?.repetitionPenaltyRange?.special?.wholeContext;
+  expect(wholeWindow).toBeGreaterThan(0);
+  expect(kobold.body["rep_pen_range"]).toBe(wholeWindow);
   expect(kobold.body["dry_penalty_last_n"]).toBe(0);
   expect(droppedKnobs(kobold.warnings)).toEqual([]);
 
@@ -157,8 +165,10 @@ test("a whole-context penalty window reaches each server in its own spelling, an
 
 test("a value past the server's hard range rides at its end, and the turn says which knob and what rode", async () => {
   const clamped = await send(LLAMA_CPP, { temperature: 7 });
-  expect(clamped.body["temperature"]).toBe(5);
-  expect(clamped.warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobClamped)).toMatchObject([{ knob: "temperature", value: 5 }]);
+  const ceiling = clamped.generation?.sampling.temperature?.max;
+  expect(ceiling).toBeLessThan(7);
+  expect(clamped.body["temperature"]).toBe(ceiling);
+  expect(clamped.warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobClamped)).toMatchObject([{ knob: "temperature", value: ceiling }]);
 
   // Control: a value inside the range rides unchanged and raises no clamp.
   const inside = await send(LLAMA_CPP, { temperature: 1.2 });

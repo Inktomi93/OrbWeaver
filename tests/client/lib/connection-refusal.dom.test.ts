@@ -5,6 +5,12 @@
 import { connectionEditorRefusalLine, connectionFieldRefusalOf } from "@orb/client/lib";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import {
+  DECLARED_PARAM_REFUSAL_REASON,
+  DECLARED_PARAM_REFUSAL_STEP,
+  SAMPLER_KEY_REFUSAL_REASON,
+  SAMPLER_KEY_REFUSAL_STEP,
+} from "#client/lib/connection-refusal-words.ts";
 
 const PICKS = /\bpick\b/iu;
 
@@ -40,5 +46,18 @@ test("a refused field quotes the draft it dropped and gives the reason, with no 
     // The add form says what to do; the editor has put the saved value back, so its line holds only the reason.
     expect(refusal.copy).not.toBe(`${refusal.reason}.`);
     expect(line).not.toContain(refusal.copy);
+  }
+});
+
+test("a refused server parameter and a refused sent-as name read in plain words, never as the generic save failure", () => {
+  const stated = [
+    { reason: CONNECTION_OP_CODES.declaredParamRefused, copy: `${DECLARED_PARAM_REFUSAL_REASON}. ${DECLARED_PARAM_REFUSAL_STEP}` },
+    { reason: CONNECTION_OP_CODES.samplerKeyRefused, copy: `${SAMPLER_KEY_REFUSAL_REASON}. ${SAMPLER_KEY_REFUSAL_STEP}` },
+  ] as const;
+  for (const { reason, copy } of stated) {
+    const refusal = refusalOf(reason);
+    expect(refusal.copy).toBe(copy);
+    // No field of the editor holds a declaration, so the editor says the whole line with its step.
+    expect(connectionEditorRefusalLine(refusal, null)).toBe(copy);
   }
 });

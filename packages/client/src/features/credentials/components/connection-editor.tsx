@@ -601,7 +601,7 @@ function AvailableConnectionEditorBody({
         >
           <Stack gap="block">
             {routeField}
-            <ConnectionParamsBlock busy={busy} onPatch={patch} stored={stored} />
+            <ConnectionParamsBlock busy={busy} onPatch={patch} ownServer={provider.auth === "endpoint"} stored={stored} />
             <ConnectionExtrasBlock
               busy={busy}
               extras={extras}
