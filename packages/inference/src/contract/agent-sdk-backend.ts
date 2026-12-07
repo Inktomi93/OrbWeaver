@@ -7,24 +7,14 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
 import { z } from "zod";
-import type {
-  AgentSdkExecution,
-  AgentSdkLifetime,
-  AgentSdkSessionId,
-  AgentSdkSessionTotals,
-  AgentSeedTurn,
-  ChatResult,
-  ProviderBackend,
-  ProviderError,
-  ProviderScrubSet,
-  SpawnIdentity,
-  WireCaptureScope,
-  WireCaptureSink,
-} from "#contract";
-import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
-import type { ChatDeltaSubscription, ChatRequestBase } from "./chat.ts";
+import type { AgentSdkSessionTotals } from "./agent.ts";
+import type { AgentSdkExecution, AgentSdkLifetime, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
+import type { ProviderBackend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
+import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "./chat.ts";
+import type { ProviderError, ProviderScrubSet } from "./errors.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { AgentSdkSessionId } from "./identity.ts";
+import type { InferenceDeps, InferenceLog, SpawnIdentity } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 import type { PlannedResponseFormat } from "./structured.ts";
 import type { NormalizeImageBytes } from "./wire.ts";

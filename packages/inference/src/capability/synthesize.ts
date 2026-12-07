@@ -31,18 +31,9 @@ type FoldTier = Exclude<EvidenceTier, "kind-floor">;
 /** The tiers a connection's evidence rows fill; `sibling-route` is read from another route's listing, generation only. */
 type RowTier = Exclude<FoldTier, "sibling-route">;
 
-/** Which tiers the fold applies, highest first; the kind floor is seeded, never folded. */
-const LADDER_PLACES = {
-  declared: ["declared"],
-  measured: ["measured"],
-  advertised: ["advertised"],
-  curated: ["curated"],
-  "sibling-route": ["sibling-route"],
-  "kind-floor": [],
-} as const satisfies Record<EvidenceTier, readonly FoldTier[]>;
-
-/** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder. */
-const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.flatMap((tier): readonly FoldTier[] => LADDER_PLACES[tier]).toReversed();
+/** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder, without the kind floor
+ *  that is seeded, never folded. */
+const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.filter((tier): tier is FoldTier => tier !== "kind-floor").toReversed();
 
 /** The generation leaves a model list's row never states, so a missing row is no miss about them. */
 const CATALOG_SILENT_GENERATION = [["turns"]] as const;

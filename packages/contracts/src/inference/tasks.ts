@@ -38,6 +38,9 @@ interface TaskDefFields {
   readonly requires?: CapabilityRequirement | undefined;
   readonly scope: "actor" | "owner";
   readonly spend: "foreground" | "background";
+  /** Whether a turn of this task is addressed by a chat api. Every other task resolves on its route with no api: an
+   *  embedding, a rerank, an image. */
+  readonly chatApi: boolean;
 }
 
 export type TaskDef = TaskDefFields & ({ readonly routable: true; readonly ridesOn?: never } | { readonly routable: false; readonly ridesOn: RoutableTask });
@@ -75,8 +78,8 @@ export type LocalLightSeedSlot = (typeof LOCAL_LIGHT_SEED_ROWS)[number]["task"];
 // non-text output (an image model) leaves them.
 const TEXT_OUT = { output: ["text"] } as const;
 const taskDefinitions = {
-  chat: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "foreground", routable: true },
-  summarize: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "background", routable: true },
+  chat: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "foreground", chatApi: true, routable: true },
+  summarize: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "background", chatApi: true, routable: true },
   // The one-shot schema-constrained primitive (owner ruling) — its OWN task on the wire, riding
   // the summarize binding in the pane (one Utility slot, three requirement badges).
   structured: {
@@ -84,15 +87,16 @@ const taskDefinitions = {
     requires: { ...TEXT_OUT, structured: ["schema"] },
     scope: "actor",
     spend: "background",
+    chatApi: true,
     routable: false,
     ridesOn: "summarize",
   },
-  generateImage: { kind: "generation", requires: { output: ["image"] }, scope: "actor", spend: "foreground", routable: true },
-  embed: { kind: "embedding", scope: "owner", spend: "background", routable: true },
-  imageEmbed: { kind: "embedding", requires: { input: ["image"] }, scope: "owner", spend: "background", routable: true },
-  rerank: { kind: "rerank", scope: "owner", spend: "background", routable: true },
+  generateImage: { kind: "generation", requires: { output: ["image"] }, scope: "actor", spend: "foreground", chatApi: false, routable: true },
+  embed: { kind: "embedding", scope: "owner", spend: "background", chatApi: false, routable: true },
+  imageEmbed: { kind: "embedding", requires: { input: ["image"] }, scope: "owner", spend: "background", chatApi: false, routable: true },
+  rerank: { kind: "rerank", scope: "owner", spend: "background", chatApi: false, routable: true },
   // The buddy's build loop (D364): every step is a tool call, and a build keeps running after the tab closes.
-  buddy: { kind: "generation", requires: { ...TEXT_OUT, tools: true }, scope: "actor", spend: "background", routable: true },
+  buddy: { kind: "generation", requires: { ...TEXT_OUT, tools: true }, scope: "actor", spend: "background", chatApi: true, routable: true },
 } as const;
 
 export const TASK_DEFS = taskDefinitions satisfies Record<Task, TaskDef>;

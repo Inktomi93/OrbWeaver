@@ -36,7 +36,7 @@ import {
   TURNS_FLOOR,
   USER_ROLE_HANDLING,
 } from "./generation.ts";
-import type { RerankCapability } from "./rerank.ts";
+import { sameKeys } from "./granularity.ts";
 
 /** The GENERATION half of a kind-discriminated `Capability`, or a throw: a chat-shaped read (the preset panel,
  *  the rpg lite gate) over a row that resolved an embedding/rerank model is a program error, not a user one. */
@@ -166,7 +166,7 @@ export function windowForPreset(read: GenerationRead, maxContextTokens: number |
 type WindowFact = Extract<LeafFact<"generation">, { readonly keys: typeof WINDOW_KEYS }>;
 
 function isWindowFact(leaf: LeafFact<"generation">): leaf is WindowFact {
-  return leaf.keys.length === WINDOW_KEYS.length && leaf.keys.every((key, index) => key === WINDOW_KEYS[index]);
+  return sameKeys(leaf.keys, WINDOW_KEYS);
 }
 
 /** The read with the preset's window in effect: the value, and a winning `preset-window` attempt in a step after every
@@ -425,9 +425,9 @@ function missingClauses(capability: Capability, requires: CapabilityRequirement)
     return missingForGeneration(capability.generation, requires);
   }
   if (capability.kind === "embedding") {
-    return missingForEmbedding(capability.embedding, requires);
+    return missingForVectors(capability.embedding, requires);
   }
-  return missingForRerank(capability.rerank, requires);
+  return missingForVectors(capability.rerank, requires);
 }
 
 function missingModalities(have: readonly Modality[], want: readonly Modality[] | undefined, side: "input" | "output"): RequirementClause[] {
@@ -456,15 +456,8 @@ function missingForGeneration(cap: GenerationCapability, requires: CapabilityReq
   return missing;
 }
 
-function missingForEmbedding(cap: EmbeddingCapability, requires: CapabilityRequirement): RequirementClause[] {
-  const missing = missingModalities(cap.input, requires.input, "input");
-  if (wantsGeneration(requires)) {
-    missing.push("kind:generation");
-  }
-  return missing;
-}
-
-function missingForRerank(cap: RerankCapability, requires: CapabilityRequirement): RequirementClause[] {
+// An embedding and a rerank model state their input alike, and neither can generate.
+function missingForVectors(cap: { readonly input: readonly Modality[] }, requires: CapabilityRequirement): RequirementClause[] {
   const missing = missingModalities(cap.input, requires.input, "input");
   if (wantsGeneration(requires)) {
     missing.push("kind:generation");

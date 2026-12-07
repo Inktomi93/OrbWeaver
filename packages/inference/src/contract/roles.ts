@@ -3,7 +3,7 @@
 // `connection` + `signal`. RESULT shapes live in `@orb/contracts/providers`, not redeclared here.
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
-import type { EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task } from "@orb/contracts/inference";
+import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RerankResult, SummarizeResult } from "@orb/contracts/providers";
 import type {
@@ -54,7 +54,7 @@ export interface EmbedRequest extends TaskRequestCommon<"embed"> {
   readonly input: string | readonly string[];
   /** Output dimensionality an MRL model is asked for; the funnel decides it from the capability. */
   readonly dimensions?: number | undefined;
-  readonly inputType?: "query" | "document" | undefined;
+  readonly inputType?: EmbedInputType | undefined;
   readonly instruction?: string | undefined;
 }
 

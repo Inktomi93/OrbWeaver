@@ -1,8 +1,10 @@
-import type { ProviderId, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, ConnectionTransport, ProviderError, ProviderErrorKind, ProviderScrubSet } from "#contract";
+import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
+import type { ConnectionTransport } from "./resolved.ts";
+import type { AddSpanEvent, InferenceLog } from "./runtime.ts";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
  *  settle so a long-lived caller signal doesn't accumulate listeners across calls. */
@@ -158,7 +160,7 @@ export interface TurnCacheSpan {
 }
 
 interface ProviderCapabilityDrop {
-  readonly code: string;
+  readonly code: ResolvedWarning["code"];
   readonly message: string;
 }
 
@@ -182,7 +184,7 @@ interface ProviderSamplingLog {
 /** The per-ITEM batch turn for the `summarize` + `structured` tasks, TAGGED BY task (owner ruling) so a
  *  diagnosis of an rpg extraction never greps "summarize". Metadata only. */
 interface ProviderSummarizeItemLog {
-  readonly task: "summarize" | "structured";
+  readonly task: Extract<Task, "summarize" | "structured">;
   readonly model: string;
   readonly index: number;
   readonly durationMs: number;
@@ -195,11 +197,9 @@ interface ProviderSummarizeItemLog {
   readonly errorKind?: ProviderErrorKind;
 }
 
-type ProviderLogLevel = (typeof PROVIDER_LOG_LEVELS)[number];
+type ProviderLogLevel = keyof InferenceLog;
 
 interface ProviderSamplingDrop {
   readonly knob: string;
   readonly reason: string;
 }
-
-const PROVIDER_LOG_LEVELS = ["debug", "info", "warn", "error"] as const;

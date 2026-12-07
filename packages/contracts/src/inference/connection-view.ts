@@ -1,9 +1,9 @@
 // The secret-free connection row enriched for the Connections pane and its tRPC output boundary.
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { requirementClauseSchema } from "./capability/index.ts";
 import { modelRetirementSchema } from "./catalog.ts";
 import { connectionBindingSchema, userConnectionSchema } from "./connection.ts";
+import { bindingActorSchema } from "./connection-ref.ts";
 import { resolvedConnectionViewSchema, unavailableCauseSchema } from "./resolved.ts";
 import { routableTaskSchema, taskSchema } from "./tasks.ts";
 
@@ -30,9 +30,4 @@ const bindingViewObjectSchema = z.strictObject({
 export interface BindingView extends z.output<typeof bindingViewObjectSchema> {}
 export const bindingViewSchema: z.ZodType<BindingView> = bindingViewObjectSchema;
 
-/** The actor a binding belongs to, from the caller's side; absent means the caller's own `user` bindings. */
-export const bindingActorSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("automation-rule"), ruleId: typeIdSchema(ID_PREFIX.automationRule) }),
-  z.strictObject({ kind: z.literal("plugin-grant"), pluginId: typeIdSchema(ID_PREFIX.plugin) }),
-]);
 export const listBindingsInputSchema = z.strictObject({ actor: bindingActorSchema.optional() }).optional();

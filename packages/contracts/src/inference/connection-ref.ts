@@ -25,12 +25,19 @@ export type CapabilityTarget = z.output<typeof capabilityTargetSchema>;
 export const BINDING_ACTOR_KINDS = ["user", "automation-rule", "plugin-grant"] as const;
 export type BindingActorKind = (typeof BINDING_ACTOR_KINDS)[number];
 
-/** One binding actor as the store keys it: the kind with the id that kind carries, so no arm reads another's id. */
-export type BindingActorKey =
-  | { readonly actorKind: (typeof BINDING_ACTOR_KINDS)[0]; readonly actorId: UserId }
-  | { readonly actorKind: (typeof BINDING_ACTOR_KINDS)[1]; readonly actorId: AutomationRuleId }
-  | { readonly actorKind: (typeof BINDING_ACTOR_KINDS)[2]; readonly actorId: PluginId };
+/** The id each actor kind carries. A kind with no entry here fails the key type below. */
+interface BindingActorIds {
+  readonly user: UserId;
+  readonly "automation-rule": AutomationRuleId;
+  readonly "plugin-grant": PluginId;
+}
 
-export type BindingActor =
-  | { readonly kind: "automation-rule"; readonly ruleId: AutomationRuleId }
-  | { readonly kind: "plugin-grant"; readonly pluginId: PluginId };
+/** One binding actor as the store keys it: the kind with the id that kind carries, so no arm reads another's id. */
+export type BindingActorKey = { [Kind in BindingActorKind]: { readonly actorKind: Kind; readonly actorId: BindingActorIds[Kind] } }[BindingActorKind];
+
+/** The actor a binding belongs to, from the caller's side; absent means the caller's own `user` bindings. */
+export const bindingActorSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("automation-rule"), ruleId: typeIdSchema(ID_PREFIX.automationRule) }),
+  z.strictObject({ kind: z.literal("plugin-grant"), pluginId: typeIdSchema(ID_PREFIX.plugin) }),
+]);
+export type BindingActor = z.output<typeof bindingActorSchema>;

@@ -1,7 +1,7 @@
 // The PROVIDER axis — registry ROWS, data. OpenRouter, Anthropic, OpenAI, vLLM, LM Studio, Ollama, the BYO
 // row: each is a `ProviderDef` parsed through ONE schema — the built-ins from `builtin-providers.ts`, a plugin's
 // from its manifest, an admin's from `provider_rows`. Most rows are `wire: openai-compat` + a `features`
-// block and need ZERO code; adding a provider is a JSON edit + the table test, never a `Record` entry.
+// block and need ZERO code; adding a provider is a row edit + the table test, never a `Record` entry.
 //
 // The id is HALF OF THE CREDENTIAL AAD (`${userId}|${provider}`), which is why built-ins are bare and
 // runtime rows are namespaced (`plugin:<name>/<id>`): a plugin row can never shadow a built-in id and
@@ -16,22 +16,26 @@ import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_RO
 import type { DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
 import { foldFeatures } from "./features.ts";
 import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
-import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
+import { isPluginProviderId, PLUGIN_PROVIDER_ID_PREFIX, pluginNameOfProviderId } from "./provider-id.ts";
 import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
 import type { DeclaredRouteKey, RouteKey } from "./route-key.ts";
 import { declaredRouteKeyOf, routeKeyOf, sameDeclaredRoute } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
+import { parseUrl } from "./url-parse.ts";
 import type { CatalogReader, ServerDiagnostics, Wire } from "./wires.ts";
 import { DIAGNOSTICS_ROUTES, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
 //  place so the two populations can never cross (§5.9).
 const builtinProviderDefSchema = providerDefSchema.refine((row) => !isPluginProviderId(row.id), {
-  message: "a built-in provider id is bare, never plugin:-namespaced",
+  message: `a built-in provider id is bare, never ${PLUGIN_PROVIDER_ID_PREFIX}-namespaced`,
   path: ["id"],
 }) satisfies z.ZodType<ProviderDef, ProviderDefInput>;
+
+/** The id of a shipped row. A reader keyed by built-in row takes this, so a renamed row fails where it is named. */
+export type BuiltinProviderId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
 
 /** The shipped rows, parsed ONCE at module load through the same schema a plugin or admin row goes
  *  through. A malformed row is a boot failure, not a runtime surprise. */
@@ -49,10 +53,10 @@ export function providerOriginOf(id: LookupText<ProviderId>): ProviderOrigin {
   return builtinProvider(id) === undefined ? "authored" : "builtin";
 }
 
-// The WHATWG URL parser, a global in both the browser and Node. Contracts declares no host types, so the one member
-// read here is declared locally. A hand-split host would disagree with the parser `fetch` dials through on a crafted URL, and
-// the label would name a host the key never goes to.
-declare const URL: { readonly parse: (url: string, base?: string) => { readonly host: string; readonly href: string } | null };
+/** The separator inside a minted connection label, between the provider's name and the model or the qualifier. The server
+ *  mints labels with it, the client splits them on it to tell whether a label already names the connection's model, and the
+ *  admin label refusal guards it. */
+export const CONNECTION_LABEL_SEPARATOR = " \u00B7 ";
 
 /** What a row with no fixed server of its own says after its label, once an admin added it: the one word that keeps it apart from the built-in row of that name. */
 export const ADMIN_PROVIDER_LABEL_MARKER = "added by an admin";
@@ -76,19 +80,22 @@ export function providerConnectionName(provider: Pick<ProviderDef, "id" | "label
 function qualifiedLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">, noServer: string | null): string {
   const plugin = pluginNameOfProviderId(provider.id);
   if (plugin !== undefined) {
-    return `${provider.label} · plugin ${plugin}`;
+    return `${provider.label}${CONNECTION_LABEL_SEPARATOR}plugin ${plugin}`;
   }
   if (BUILTIN_BY_ID.has(provider.id)) {
     return provider.label;
   }
-  const host = provider.baseUrl === undefined ? undefined : URL.parse(provider.baseUrl)?.host;
+  // The parser `fetch` dials through names the host, so the label never names one the key does not go to.
+  const host = provider.baseUrl === undefined ? undefined : parseUrl(provider.baseUrl)?.host;
   const qualifier = host ?? noServer;
-  return qualifier === null ? provider.label : `${provider.label} · ${qualifier}`;
+  return qualifier === null ? provider.label : `${provider.label}${CONNECTION_LABEL_SEPARATOR}${qualifier}`;
 }
+
+const EXAMPLE_BASE_BY_ID: ReadonlyMap<string, string> = new Map(Object.entries(BUILTIN_EXAMPLE_BASE_URLS));
 
 /** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */
 export function exampleBaseUrl(providerId: ProviderId): string | undefined {
-  return BUILTIN_EXAMPLE_BASE_URLS[providerId];
+  return EXAMPLE_BASE_BY_ID.get(providerId);
 }
 
 const IMAGE_BASE_BY_ID: ReadonlyMap<string, string> = new Map(Object.entries(BUILTIN_IMAGE_BASE_URLS));
@@ -102,7 +109,7 @@ export function builtinImageBaseUrl(providerId: LookupText<ProviderId>): string 
 /** The base URL one route dials: the server's base, with the route's own path resolved against its ORIGIN, so
  *  `/beta` on `https://api.deepseek.com` reads `https://api.deepseek.com/beta`. No base stays none. */
 export function routeBaseUrl(base: string | null, path: DeclaredPath | undefined): string | null {
-  return base === null || path === undefined ? base : (URL.parse(path, base)?.href ?? base);
+  return base === null || path === undefined ? base : (parseUrl(path, base)?.href ?? base);
 }
 
 /** The route a row leads with, in authored order. A row-wide reader (a picker's example label, the catalog's
@@ -191,10 +198,9 @@ export function routeKeysOf(provider: Pick<ProviderDef, "id" | "routes">): reado
   );
 }
 
-/** Whether a task's turn is addressed by a chat api. Every other task resolves on its route with no api: an embedding,
- *  a rerank, an image. */
+/** Whether a task's turn is addressed by a chat api ({@link TaskDef}'s `chatApi`). */
 export function taskSpeaksChatApi(task: Task): boolean {
-  return taskDef(task).kind === "generation" && task !== "generateImage";
+  return taskDef(task).chatApi;
 }
 
 /** Every key a connection's declaration can hold an entry under, once each, in row order: each api of a route that carries a chat

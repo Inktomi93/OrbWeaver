@@ -5,6 +5,7 @@ import type {
   CachePolicy,
   CachePolicyContext,
   EffortLevel,
+  EmbedInputType,
   GenerationRead,
   ReasoningDisplayMode,
   ReasoningMode,
@@ -103,7 +104,7 @@ export interface ResolvedChatKnobs {
 export interface ResolvedEmbedKnobs {
   readonly dimensions?: number | undefined;
   readonly instruction?: string | undefined;
-  readonly inputType?: "query" | "document" | undefined;
+  readonly inputType?: EmbedInputType | undefined;
   readonly warnings: readonly ResolvedWarning[];
 }
 

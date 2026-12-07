@@ -130,23 +130,29 @@ function baseUrlIssues(row: { readonly auth: ProviderAuth; readonly baseUrl?: st
   return [];
 }
 
-/** ONE route: a protocol the server speaks, its dialect when the wire is `openai-compat`, the apis it answers
- *  on that wire and the api-level quirks of its request body and stream. */
+/** The fields of ONE route: a protocol the server speaks, its dialect when the wire is `openai-compat`, the apis it
+ *  answers on that wire and the api-level quirks of its request body and stream. Both route schemas are built from it. */
+const routeShape = {
+  wire: z.enum(WIRES),
+  dialect: z.enum(DIALECTS).optional(),
+  /** ⊆ `WIRE_DEFS[wire].apis`, checked on the parsed route. */
+  apis: z.array(z.enum(CHAT_APIS)),
+  /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. Hosted rows NARROW it (OpenAI has no
+   *  `/rerank`). Never widens the wire — pinned. */
+  serves: z.array(taskSchema).optional(),
+  /** The path this route's protocol hangs off, resolved against the base URL's ORIGIN (DeepSeek's `/beta` and
+   *  `/anthropic`); ABSENT ⇒ the base URL as stated. Part of the route's key: two routes of one api differ by it. */
+  path: declaredPathSchema.optional(),
+  /** The api-level block: how THIS route spells its request body and stream. */
+  features: apiFeaturesSchema.optional(),
+};
+
+/** The authored spelling of one route. Strip mode, because this schema also reads rows stored by an older release: a
+ *  key that is not this block's own is dropped here, never refused. */
+const providerRouteInputSchema = z.object(routeShape).strip();
+
 const providerRouteSchema = z
-  .object({
-    wire: z.enum(WIRES),
-    dialect: z.enum(DIALECTS).optional(),
-    /** ⊆ `WIRE_DEFS[wire].apis`, checked below. */
-    apis: z.array(z.enum(CHAT_APIS)),
-    /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. Hosted rows NARROW it (OpenAI has no
-     *  `/rerank`). Never widens the wire — pinned. */
-    serves: z.array(taskSchema).optional(),
-    /** The path this route's protocol hangs off, resolved against the base URL's ORIGIN (DeepSeek's `/beta` and
-     *  `/anthropic`); ABSENT ⇒ the base URL as stated. Part of the route's key: two routes of one api differ by it. */
-    path: declaredPathSchema.optional(),
-    /** The api-level block: how THIS route spells its request body and stream. */
-    features: apiFeaturesSchema.optional(),
-  })
+  .object(routeShape)
   .strip()
   .superRefine((route, ctx) => {
     for (const issue of [...wireIssues(route), ...dialectIssues(route)]) {
@@ -155,40 +161,30 @@ const providerRouteSchema = z
   });
 export type ProviderRoute = z.infer<typeof providerRouteSchema>;
 
-/** The authored spelling of one route. Strip mode, because this schema also reads rows stored by an older release: a
- *  key that is not this block's own is dropped here, never refused. */
-const providerRouteInputSchema = z
-  .object({
-    wire: z.enum(WIRES),
-    dialect: z.enum(DIALECTS).optional(),
-    apis: z.array(z.enum(CHAT_APIS)),
-    serves: z.array(taskSchema).optional(),
-    path: declaredPathSchema.optional(),
-    features: apiFeaturesSchema.optional(),
-  })
-  .strip();
+/** The fields every spelling of a row carries. The authored document states them as a branded field's INPUT spelling (a
+ *  plain string id, branded by the parse). */
+const rowShape = {
+  id: providerIdSchema,
+  label: z.string().min(1),
+  auth: z.enum(PROVIDER_AUTHS),
+  /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
+  baseUrl: z.url().optional(),
+  catalog: z.enum(CATALOG_STRATEGIES),
+  metered: z.boolean(),
+  docsUrl: z.url().optional(),
+};
 
 /** The authored FLAT spelling of a row: one wire, one dialect, one api set, one combined `features` block. It is
  *  what every shipped row and every installed plugin manifest writes. */
 export const providerDefFlatInputSchema = z.strictObject({
-  // The authored document: a branded field's INPUT spelling (a plain string id, branded by the parse).
-  id: providerIdSchema,
-  label: z.string().min(1),
-  wire: z.enum(WIRES),
-  dialect: z.enum(DIALECTS).optional(),
+  ...rowShape,
+  wire: routeShape.wire,
+  dialect: routeShape.dialect,
   /** Shipped defaults for this provider's servers; a connection overrides a field in `declared.server` or on a route entry. An
    *  authored flat block may state either level; the transform splits it. */
   features: endpointFeaturesSchema.optional(),
-  auth: z.enum(PROVIDER_AUTHS),
-  /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
-  baseUrl: z.url().optional(),
-  /** ⊆ `WIRE_DEFS[wire].apis`, checked on the routed document. */
-  apis: z.array(z.enum(CHAT_APIS)),
-  /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. */
-  serves: z.array(taskSchema).optional(),
-  catalog: z.enum(CATALOG_STRATEGIES),
-  metered: z.boolean(),
-  docsUrl: z.url().optional(),
+  apis: routeShape.apis,
+  serves: routeShape.serves,
 });
 
 /** An authored row that already carries its routes: the canonical spelling. Strict at the DOCUMENT level: a routed
@@ -196,13 +192,7 @@ export const providerDefFlatInputSchema = z.strictObject({
  *  plugin installs a row whose declared wire was never read. The blocks inside stay strip mode, because this schema is
  *  also the stored-row read and an older release's row may carry a field this one retires. */
 const providerDefRoutedInputSchema = z.strictObject({
-  id: providerIdSchema,
-  label: z.string().min(1),
-  auth: z.enum(PROVIDER_AUTHS),
-  baseUrl: z.url().optional(),
-  catalog: z.enum(CATALOG_STRATEGIES),
-  metered: z.boolean(),
-  docsUrl: z.url().optional(),
+  ...rowShape,
   /** The server-level block: one copy, shared by every route. */
   features: serverFeaturesSchema.optional(),
   routes: z.array(providerRouteInputSchema).min(1),
@@ -218,14 +208,7 @@ const providerDefInputSchema = z.union([providerDefRoutedInputSchema, providerDe
 /** The canonical row: a server, its server-level block and at least one route. */
 export const providerDefDocumentSchema = z
   .object({
-    id: providerIdSchema,
-    label: z.string().min(1),
-    auth: z.enum(PROVIDER_AUTHS),
-    /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
-    baseUrl: z.url().optional(),
-    catalog: z.enum(CATALOG_STRATEGIES),
-    metered: z.boolean(),
-    docsUrl: z.url().optional(),
+    ...rowShape,
     /** The server-level features: one copy, because they describe the server every route dials. */
     features: serverFeaturesSchema.optional(),
     routes: z.array(providerRouteSchema).min(1),

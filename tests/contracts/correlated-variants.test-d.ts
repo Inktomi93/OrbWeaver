@@ -27,7 +27,7 @@ test("extraction metadata and task routing require their actual witnesses", () =
   expectTypeOf<Meta & { format: "pdf"; pageCount: number }>().toExtend<ExtractionMeta>();
   expectTypeOf<Meta & { format: "pdf" }>().not.toExtend<ExtractionMeta>();
   expectTypeOf<Meta & { format: "text"; pageCount: number }>().not.toExtend<ExtractionMeta>();
-  type TaskFields = Pick<TaskDef, "kind" | "scope" | "spend">;
+  type TaskFields = Pick<TaskDef, "kind" | "scope" | "spend" | "chatApi">;
   expectTypeOf<TaskFields & { routable: false }>().not.toExtend<TaskDef>();
   expectTypeOf<TaskFields & { routable: false; ridesOn: "structured" }>().not.toExtend<TaskDef>();
   expectTypeOf<TaskFields & { routable: false; ridesOn: "chat" }>().toExtend<TaskDef>();

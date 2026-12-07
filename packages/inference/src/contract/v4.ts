@@ -27,16 +27,12 @@ import type {
 } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
-import type {
-  ChatHistoryMessage,
-  GeneratedImage,
-  OutboundMedia,
-  ProviderScrubSet,
-  RateLimitSnapshot,
-  ResponseMap,
-  ToolCallInput,
-  WireCaptureSink,
-} from "#contract";
+import type { WireCaptureSink } from "./backend.ts";
+import type { ChatHistoryMessage, OutboundMedia, ToolCallInput } from "./chat.ts";
+import type { ProviderScrubSet } from "./errors.ts";
+import type { RateLimitSnapshot } from "./events.ts";
+import type { GeneratedImage } from "./generation.ts";
+import type { ResponseMap } from "./resolved.ts";
 import type { CacheMarkerRow } from "./wire.ts";
 
 /** The per-call context the wrapper closes over. Built PER CALL (a transport instance is cheap), so the

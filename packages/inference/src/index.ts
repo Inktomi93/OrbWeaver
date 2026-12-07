@@ -103,11 +103,11 @@ export type { ProviderRegistry } from "./contract/registry.ts";
 export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
+export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";
+export { presetCarriageOf } from "./plan/preset-carriage.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";
-export { presetCarriageOf } from "./plan/preset-carriage.ts";
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";
 export { planStructuredFor } from "./plan/structured.ts";

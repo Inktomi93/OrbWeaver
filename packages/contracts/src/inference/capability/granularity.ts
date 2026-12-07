@@ -64,10 +64,13 @@ export type GranularityOf<Name extends CapabilityBlockName, Keys extends readonl
   ? "atomic"
   : Extract<DeclaredRow, { readonly block: Name; readonly keys: Keys }>["mode"];
 
+/** Two key tuples name the same leaf. */
+export function sameKeys(left: readonly (string | number)[], right: readonly (string | number)[]): boolean {
+  return left.length === right.length && left.every((key, index) => key === right[index]);
+}
+
 /** The runtime half of {@link GranularityOf}. */
 export function granularityOf(block: CapabilityBlockName, keys: readonly string[]): GranularityMode {
-  const row = LEAF_GRANULARITY.find(
-    (candidate) => candidate.block === block && candidate.keys.length === keys.length && candidate.keys.every((key, index) => key === keys[index]),
-  );
+  const row = LEAF_GRANULARITY.find((candidate) => candidate.block === block && sameKeys(candidate.keys, keys));
   return row?.mode ?? "atomic";
 }

@@ -2,6 +2,7 @@
 // Keyed by `TOKEN_COUNT_MECHANISMS` (`@orb/kit/tokens`), so a new mechanism fails `tsc` until it has an arm here.
 
 import type { PassageCounter, TokenizeApi } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** Why a route cannot measure its tokens, each a fact the route states or lacks. */
@@ -13,7 +14,7 @@ export type UnmeasuredCause = (typeof UNMEASURED_CAUSES)[number];
 export interface TokenizeEndpoint {
   readonly api: TokenizeApi;
   readonly serverUrl: string;
-  readonly model: string;
+  readonly model: ModelId;
 }
 
 interface TokenCountArms {

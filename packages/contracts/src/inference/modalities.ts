@@ -10,6 +10,11 @@ export const modalitySchema = z.enum(MODALITIES) satisfies z.ZodType<Modality>;
 
 const MODALITY_SET: ReadonlySet<string> = new Set<string>(MODALITIES);
 
+/** Whether a catalog's free word is a modality member. */
+export function isModality(value: string): value is Modality {
+  return MODALITY_SET.has(value);
+}
+
 /** Parse a catalog's free modality strings into members, DROPPING what it does not know and saying so.
  *  A catalog (OpenRouter stores `architecture.inputModalities.map(String)`) can grow a word tomorrow; the
  *  unknown-value rule is a parse OUTCOME — the dropped words in `unknown` — never a throw and
@@ -24,8 +29,8 @@ export function parseModalities(raw: readonly string[] | undefined): {
   const known: Modality[] = [];
   const unknown: string[] = [];
   for (const value of raw) {
-    if (MODALITY_SET.has(value)) {
-      known.push(value as Modality);
+    if (isModality(value)) {
+      known.push(value);
     } else {
       unknown.push(value);
     }

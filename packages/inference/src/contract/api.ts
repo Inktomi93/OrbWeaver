@@ -6,6 +6,7 @@ import type {
   CapabilityFacts,
   CatalogRefreshOutcome,
   EmbeddingCapability,
+  EmbedInputType,
   FactsReach,
   ModelCatalogEntry,
   ModelKind,
@@ -23,6 +24,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
+import type { AgentSdkLifetime } from "./agent-sdk-execution.ts";
 import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
@@ -35,7 +37,7 @@ import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
 
 /** What an embed request asks beside its input, which the embed knobs resolve against the encoder's capability. */
 export interface EmbedOptions {
-  readonly inputType?: "query" | "document" | undefined;
+  readonly inputType?: EmbedInputType | undefined;
   readonly instruction?: string | undefined;
 }
 
@@ -157,5 +159,5 @@ export interface InferenceRuntime {
    *  actually resolved), the readiness a search asks before it embeds, the active embed-space tag, and the
    *  bounded close of its inference worker that shutdown runs. */
   readonly localLight: Pick<LocalLightBackend, "prefetch" | "readiness" | "embedSpace" | "close" | "settle">;
-  readonly agentSdk: import("./agent-sdk-execution.ts").AgentSdkLifetime;
+  readonly agentSdk: AgentSdkLifetime;
 }

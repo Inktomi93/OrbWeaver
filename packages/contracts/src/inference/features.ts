@@ -18,7 +18,7 @@ import type { Branded } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
-import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
+import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
@@ -127,7 +127,12 @@ export const SAMPLER_ENVELOPE_SPELLINGS: Readonly<
 
 /** The top-level fields an antislop proxy reads ({@link EndpointFeatures.antislop}): the phrase ban, the slop list's
  *  name and strength (the preset's `slopList` and `slopStrength`), and the words the list must never push down. */
-export const ANTISLOP_FIELDS = { bannedStrings: "banned_strings", slopList: "slop_list", slopStrength: "slop_strength", slopAllow: "slop_allow" } as const;
+export const ANTISLOP_FIELDS = {
+  bannedStrings: DEFAULT_SAMPLER_KEYS.bannedStrings,
+  slopList: "slop_list",
+  slopStrength: "slop_strength",
+  slopAllow: "slop_allow",
+} as const;
 
 /** The features that drive a user's own server's samplers. A metered provider row never takes them: they would send
  *  fields a paid service does not define, so the resolver drops them there with a warning. */
@@ -258,6 +263,12 @@ export type ParallelToolControl = (typeof PARALLEL_TOOL_CONTROLS)[number];
  *  capability states it refused and the turn says so. */
 export const TOOL_CHOICE_FORMS = ["required", "named", "none"] as const;
 export type ToolChoiceForm = (typeof TOOL_CHOICE_FORMS)[number];
+
+/** The `capability.tools` cell that states each form refused (`false`). Total over {@link TOOL_CHOICE_FORMS}, so a form
+ *  added to the tuple fails `tsc` here until it names its cell. */
+export const TOOL_CHOICE_CELLS = { required: "requiredChoice", named: "namedChoice", none: "noneChoice" } as const satisfies {
+  readonly [Form in ToolChoiceForm]: keyof NonNullable<GenerationCapability["tools"]>;
+};
 
 /** What of the Messages API's reasoning fields a route hands its model: `budget` = an enabled `thinking` block's
  *  `budget_tokens`, `off` = a disabled block turns thinking off, `effort` = `output_config.effort`. A server that
@@ -399,7 +410,7 @@ export const NATIVE_CHAT_DEFS: Readonly<Record<NativeChatApi, NativeChatDef>> = 
 /** The `/responses` route's reasoning-stream spelling. `summary` (absent ⇒ this) = the OpenAI summary events
  *  the SDK folds into reasoning parts; `text` = raw `response.reasoning_text.delta` frames, which the SDK's
  *  chunk union silently DROPS as unknown chunks — the runner then rewrites them onto the summary spelling at
- *  the fetch seam (`responses-dialect.ts`; MEASURED DeepSeek 2026-11-17: reasoning streams as
+ *  the fetch seam (`responses-dialect.ts`; DeepSeek streams reasoning as
  *  `reasoning_text.delta/done` and no summary events arrive at all). */
 export const RESPONSES_REASONING_STREAMS = ["summary", "text"] as const;
 
@@ -442,15 +453,7 @@ export type DocumentUpload = z.infer<typeof documentUploadSchema>;
  *  server shares it. These leaves also set the catalog mirror key, so they cannot differ per route. */
 export const serverFeaturesSchema = z
   .object({
-    /** A server's native model-info API, read beside `/v1/models` for facts that list lacks: the window the
-     *  server runs, an embedder's width, and what each model takes (tools, image input, its kind). `ollama` =
-     *  `GET /api/version` + `GET /api/ps` + `POST /api/show`; `llama-cpp` = `GET /props` + the list's `meta`;
-     *  `koboldcpp` = `GET /api/extra/version` + `GET /props`; `lm-studio` = the v0 REST list, whose rows state the
-     *  model's own `max_context_length` and `type`; `nanogpt` = the hosted list's own `?detailed=true` mode,
-     *  read in place of the bare list; `literouter` = the hosted list's own per-model fields, read from the same list;
-     *  `deepseek` = the hosted list's own per-model fields (`context_window`, `max_output_tokens`, `input_modalities`,
-     *  `effort.supported_levels`), read from the same list; `openai` = OpenAI's own list, whose rows state `shutdown_date`. The
-     *  readers live in `@orb/inference`'s endpoint catalog. */
+    /** The native model-info API this server's facts read beside its list ({@link MODEL_INFO_APIS}). */
     modelInfoApi: z.enum(MODEL_INFO_APIS).optional(),
     /** The model list this server's facts read ({@link CATALOG_READERS}); absent, the one its routes' wires imply
      *  (`catalogReaderOf`). */
@@ -478,7 +481,7 @@ export const serverFeaturesSchema = z
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
     sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),
-    /** Fan-out caps — THREE, one per surface that takes a `concurrency` dep. Wire default 4/8. NO env key. */
+    /** Fan-out caps, one per surface that takes a `concurrency` dep; absent ⇒ {@link WIRE_DEFAULT_FEATURES}. NO env key. */
     concurrency: z
       .object({
         embed: z.int().positive().optional(),
@@ -542,7 +545,7 @@ export const apiFeaturesSchema = z
      *  token, so both names are read. Applied by the transport's chunk reshaper. */
     reasoningKeys: z.array(z.string().min(1)).optional(),
     /** A generic effort level rides this server's effort field verbatim, including our `max`: the wire's own
-     *  vocabulary spells that word (`reasoning_effort: "max"`, measured on DeepSeek 2026-11-16 — its `/models`
+     *  vocabulary spells that word (`reasoning_effort: "max"`; DeepSeek's `/models`
      *  `effort.supported_levels` names `max` and the field accepts it). Absent ⇒ the V4 mapping holds and our
      *  `max` rides as the wire's `xhigh`. */
     effortMaxLiteral: z.boolean().optional(),
@@ -911,8 +914,8 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
 }
 
 // The request-body keys the wire OWNS on every endpoint we build the body for — a key here in a
-//  connection's `extras` is DROPPED with `custom_parameters_ignored{key}`, never merged (D311). EIGHT keys,
-//  each with its failure written down:
+//  connection's `extras` is DROPPED with `custom_parameters_ignored{key}`, never merged (D311). Each key has
+//  its failure written down:
 //    `truncate_prompt_tokens` / `truncation_side` — the engine-side truncation measured as an
 //      unbounded hang; the belt clamps client-side instead.
 //    `stream` / `stream_options` — the stream reducer's contract with the wire.

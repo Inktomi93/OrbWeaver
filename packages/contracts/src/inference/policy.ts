@@ -6,6 +6,7 @@
 // built-in hosted row does — so the derivation and the data cannot disagree.
 
 import type { ConnectionApi } from "./connection.ts";
+import { CONNECTION_API_AUTO } from "./connection.ts";
 import type { ModelKind } from "./kinds.ts";
 import type { ProviderDef } from "./provider-schema.ts";
 import { coherentApis, providerTasks } from "./providers.ts";
@@ -27,7 +28,7 @@ export function canFund(connection: { readonly allowBackground: boolean }, task:
 
 /** The write and resolve seams share the provider's admitted protocol set. */
 export function connectionApiAllowed(provider: ProviderDef, api: ConnectionApi): boolean {
-  return api === "auto" || coherentApis(provider).includes(api);
+  return api === CONNECTION_API_AUTO || coherentApis(provider).includes(api);
 }
 
 export const DIAGNOSTIC_TASK_BY_KIND = { generation: "chat", embedding: "embed", rerank: "rerank" } as const satisfies Record<ModelKind, Task>;

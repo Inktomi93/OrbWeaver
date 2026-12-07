@@ -34,7 +34,7 @@ import { ProviderError } from "./errors.ts";
 
 /** Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
  *  sampler body for the envelope to ride. */
-export const OWN_SERVER_REFUSAL_CAUSES = ["metered", "uncarried"] as const;
+const OWN_SERVER_REFUSAL_CAUSES = ["metered", "uncarried"] as const;
 export type OwnServerRefusalCause = (typeof OWN_SERVER_REFUSAL_CAUSES)[number];
 
 /** The own-server features one route refused, and the one cause. */

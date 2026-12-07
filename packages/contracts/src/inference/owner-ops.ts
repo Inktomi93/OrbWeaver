@@ -18,7 +18,6 @@ export type FactsReach = (typeof FACTS_REACHES)[number];
 
 /** `resolve` / `availability` — the runtime's fold for ONE task under the caller (the funder), optionally in the
  *  context of an actor (a rule, a plugin grant) or against an explicit row, reaching the server as far as `reach`. */
-
 export type ResolveTaskParams = {
   readonly principal: Principal;
   readonly task: Task;

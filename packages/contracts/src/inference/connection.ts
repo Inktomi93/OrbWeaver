@@ -16,7 +16,7 @@ import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderDef } from "./provider-schema.ts";
-import { providerConnectionName } from "./providers.ts";
+import { CONNECTION_LABEL_SEPARATOR, providerConnectionName } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
 /** A custom endpoint's REQUEST/RESPONSE transforms that hold for every route of its server — a CLOSED object, one
@@ -43,8 +43,11 @@ export const connectionTransportSchema = z
   .strip();
 export type ConnectionTransportDoc = z.infer<typeof connectionTransportSchema>;
 
-/** `"auto"` ⇒ the provider's first api; anything else must be ∈ `PROVIDER.apis` (validated at the domain). */
-export const connectionApiSchema = z.union([chatApiSchema, z.literal("auto")]);
+/** The connection api that defers to the provider's first api. */
+export const CONNECTION_API_AUTO = "auto";
+
+/** {@link CONNECTION_API_AUTO} ⇒ the provider's first api; anything else must be ∈ `PROVIDER.apis` (validated at the domain). */
+export const connectionApiSchema = z.union([chatApiSchema, z.literal(CONNECTION_API_AUTO)]);
 export type ConnectionApi = z.infer<typeof connectionApiSchema>;
 
 /** What the provider's list says about a connection's `model`. `listed` and `unlisted` are the answer of a list
@@ -52,10 +55,6 @@ export type ConnectionApi = z.infer<typeof connectionApiSchema>;
 export const MODEL_CHECKS = ["listed", "unlisted", "unchecked"] as const;
 export type ModelCheck = (typeof MODEL_CHECKS)[number];
 export const modelCheckSchema = z.enum(MODEL_CHECKS) satisfies z.ZodType<ModelCheck>;
-
-/** The separator of a minted connection label, `<provider label> · <model>`. The server mints labels with it and
- *  the client splits them on it to tell whether a label already names the connection's model. */
-export const CONNECTION_LABEL_SEPARATOR = " · ";
 
 /** The label a new connection is filed under: the typed one, else `<provider label> · <model>`, suffixed ` (2)`,
  *  ` (3)`… until it collides with none of the owner's `taken` labels. */
@@ -167,7 +166,7 @@ export const CONNECTION_OP_CODES = {
   buddyNotHatched: "connection_buddy_not_hatched",
   /** The buddy role's model has no context window that its server or the connection states, so the resolver's fallback
    *  guess would size the familiar's whole run. */
-  windowGuessed: "connection_window_estimated",
+  windowGuessed: "connection_window_guessed",
   /** The embedder does not make vectors as wide as its connection states; the write that would rebuild the index
    *  on it is undone. The refusal's detail carries {@link EmbedWidthRefusalDetail}. */
   embedWidthUnmakeable: "connection_embed_width_unmakeable",

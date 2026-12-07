@@ -26,17 +26,19 @@ import type {
   SamplingCapability,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, LOGPROB_DEPTH_MAX, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import {
+  EFFORT_LEVELS,
+  generationInputOf,
+  LOGPROB_DEPTH_MAX,
+  parseModalities,
+  TOOL_CHOICE_CELLS,
+  TOOL_CHOICE_FORMS,
+  TOOLS_PARAMETER,
+} from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
+import { LEAF_PICKS } from "#src/contract/capability.ts";
+import { isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
-const TEMP_RANGE = { min: 0, max: 2 };
-const TOP_P_RANGE = { min: 0, max: 1 };
-const TOP_K_RANGE = { min: 0, max: 200 };
-const PENALTY_RANGE = { min: -2, max: 2 };
-const REPETITION_RANGE = { min: 0, max: 2 };
-const MIN_P_RANGE = { min: 0, max: 1 };
-const TOP_A_RANGE = { min: 0, max: 1 };
-const MIN_OUTPUT = 1;
 /** The `supported_parameters` member that says a model takes the parallel tool-call switch. */
 const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 /** The `supported_parameters` member without which an upstream ignores every `tool_choice` form. */
@@ -80,12 +82,13 @@ function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatc
   }
   const refuses = (form: ToolChoiceForm): boolean =>
     reachable.some((upstream) => !upstream.supportedParameters.includes(TOOL_CHOICE_PARAMETER) || upstream.toolChoice?.[form] === false);
-  return {
-    parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_PARAMETER)),
-    ...(refuses("required") ? { requiredChoice: false } : {}),
-    ...(refuses("named") ? { namedChoice: false } : {}),
-    ...(refuses("none") ? { noneChoice: false } : {}),
-  };
+  const refused: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm], false>> = {};
+  for (const form of TOOL_CHOICE_FORMS) {
+    if (refuses(form)) {
+      refused[TOOL_CHOICE_CELLS[form]] = false;
+    }
+  }
+  return { parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_PARAMETER)), ...refused };
 }
 
 /** Implicit caching where every upstream states it alike, else unstated. */
@@ -94,12 +97,6 @@ function implicitCachingOf(upstreams: readonly Upstream[]): boolean | undefined 
     return false;
   }
   return upstreams.every((upstream) => upstream.implicitCaching === true) ? true : undefined;
-}
-
-/** Whether a catalog's effort word is one of the model effort levels (`EFFORT_LEVELS`). A server's thinking descriptor also
- *  states `true`/`false`, which are switches, never levels. */
-export function isModelEffortLevel(value: boolean | string): value is EffortLevel {
-  return typeof value === "string" && EFFORT_LEVELS.includes(value);
 }
 
 /** OR's allowlist in OUR order. `null`/absent (no allowlist ⇒ all gateway efforts) or an all-unknown list
@@ -130,35 +127,12 @@ function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>)
   };
 }
 
-/** A cold/empty `supported` set yields the permissive baseline (temperature + top_p). The names are OpenRouter's
- *  `supported_parameters`, which LiteRouter's list states in the same vocabulary. */
-export function samplingFromOr(supported: ReadonlySet<string>): SamplingCapability {
-  return supported.size === 0 ? { temperature: TEMP_RANGE, topP: TOP_P_RANGE } : listedKnobs(supported);
-}
-
-/** The knobs a parameter list names, and no others: an empty list names none. */
-function listedKnobs(supported: ReadonlySet<string>): SamplingCapability {
-  return {
-    ...(supported.has("temperature") ? { temperature: TEMP_RANGE } : {}),
-    ...(supported.has("top_p") ? { topP: TOP_P_RANGE } : {}),
-    ...(supported.has("top_k") ? { topK: TOP_K_RANGE } : {}),
-    ...(supported.has("frequency_penalty") ? { frequencyPenalty: PENALTY_RANGE } : {}),
-    ...(supported.has("presence_penalty") ? { presencePenalty: PENALTY_RANGE } : {}),
-    ...(supported.has("repetition_penalty") ? { repetitionPenalty: REPETITION_RANGE } : {}),
-    ...(supported.has("min_p") ? { minP: MIN_P_RANGE } : {}),
-    ...(supported.has("top_a") ? { topA: TOP_A_RANGE } : {}),
-    ...(supported.has("seed") ? { seed: true } : {}),
-    ...(supported.has("logit_bias") ? { logitBias: true } : {}),
-    ...(supported.has("stop") ? { stop: true } : {}),
-  };
-}
-
 /** The REAL per-model output cap when OR advertises it; `undefined` when it states none (D68: absence-degrades,
- *  never a guessed cap). The fold then leaves the kind floor's cap marked assumed. Floored at MIN_OUTPUT so a bogus
+ *  never a guessed cap). The fold then leaves the kind floor's cap marked assumed. Floored at `MIN_OUTPUT_TOKENS` so a bogus
  *  0 cannot zero the range. */
 function outputCapOf(entry: ModelCatalogEntry): number | undefined {
   const advertisedMax = entry.maxCompletionTokens;
-  return advertisedMax === undefined || advertisedMax === null ? undefined : Math.max(MIN_OUTPUT, advertisedMax);
+  return advertisedMax === undefined || advertisedMax === null ? undefined : Math.max(MIN_OUTPUT_TOKENS, advertisedMax);
 }
 
 /** The advertised partial for a NON-CHAT row: the catalog states the window (the per-pair context) and the
@@ -174,13 +148,16 @@ function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<Pick<
 /** The advertised PARTIAL, shaped by the row's KIND: only what the catalog states. An unstated window leaves the kind
  *  floor's guess standing (a cold snapshot is the norm on a fresh install). */
 export function advertisedFromOpenRouter(entry: ModelCatalogEntry): AdvertisedStatement {
-  if (entry.kind === "embedding") {
-    return { kind: "embedding", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
+  switch (entry.kind) {
+    case "embedding":
+      return { kind: "embedding", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
+    case "rerank":
+      return { kind: "rerank", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
+    // Only OpenRouter's catalog carries a kind; a kindless row is a generation model.
+    case "generation":
+    case undefined:
+      return { kind: "generation", ...advertisedGenerationFromOpenRouter(entry) };
   }
-  if (entry.kind === "rerank") {
-    return { kind: "rerank", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
-  }
-  return { kind: "generation", ...advertisedGenerationFromOpenRouter(entry) };
 }
 
 function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<GenerationPatch> {
@@ -195,7 +172,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   const cap = outputCapOf(entry);
   const routed = new Set(entry.supportedParameters);
   const patch = generationPatchOf(entry, { routed, sampling: samplingFromOr(routed), inputModalities, outputModalities, cap });
-  const guesses = statedInput.length === 0 ? [{ keys: ["input"], member: "text" } as const] : [];
+  const guesses = statedInput.length === 0 ? [LEAF_PICKS.inputText] : [];
   if (entry.upstreams === undefined) {
     return { patch, guesses };
   }
@@ -261,8 +238,8 @@ function generationPatchOf(
     input: inputModalities,
     ...listedTools(routed),
     output: {
-      ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
-      ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: ["schema"] } : {}),
+      ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap } }),
+      ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: schemaShapes(true) } : {}),
       modalities: outputModalities,
     },
     ...(entry.contextLength !== null ? { context: { window: entry.contextLength } } : {}),

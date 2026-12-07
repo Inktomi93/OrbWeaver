@@ -13,6 +13,7 @@ import type {
   CachePolicy,
   CandidateTag,
   ChatApi,
+  ClaudeDisplayMode,
   ComposeAxis,
   ConflictRowId,
   EffortLevel,
@@ -39,8 +40,7 @@ export const EFFORT_OFF = "none" satisfies ReasoningWord;
 /** OpenRouter's `reasoning` block key for a token budget. */
 export const OPENROUTER_BUDGET_KEY = "max_tokens";
 
-/** OpenRouter's nested `reasoning` block. */
-/** OpenRouter's `reasoning` block: an effort word, a budget, or `enabled` alone, which runs the model's own default
+/** OpenRouter's nested `reasoning` block: an effort word, a budget, or `enabled` alone, which runs the model's own default
  *  effort. */
 export type OpenRouterReasoningBlock = { readonly effort: ReasoningWord } | { readonly [OPENROUTER_BUDGET_KEY]: number } | { readonly enabled: true };
 
@@ -147,8 +147,8 @@ export interface GoogleReasoningSpelling {
 /** The Agent SDK's `thinking` option. */
 export type AgentSdkThinking =
   | { readonly type: "disabled" }
-  | { readonly type: "adaptive"; readonly display?: "summarized" | "omitted" }
-  | { readonly type: "enabled"; readonly budgetTokens?: number; readonly display?: "summarized" | "omitted" };
+  | { readonly type: "adaptive"; readonly display?: ClaudeDisplayMode }
+  | { readonly type: "enabled"; readonly budgetTokens?: number; readonly display?: ClaudeDisplayMode };
 
 export interface AgentSdkReasoningSpelling {
   readonly channel: "agent-sdk-thinking";
