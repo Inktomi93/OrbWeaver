@@ -2,7 +2,7 @@
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
 import type { ModelDelta, PromptCacheSettings, SamplerKnob } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, primaryRoute, SAMPLER_KNOBS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -10,6 +10,7 @@ import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { DEFAULT_MAX_ATTEMPTS } from "#inference/backends/http/retry.ts";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
@@ -35,8 +36,6 @@ const TOKENS_IN = 41;
 const TOKENS_OUT = 7;
 const REQUEST_TIMEOUT_MS = 50;
 const RETRY_AFTER_SECONDS = 2;
-// The HTTP wires' pre-commit retry budget: the first try and two retries.
-const RETRY_ATTEMPTS = 3;
 
 const EFFORT_CAPABILITY = generationCapability({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } });
 const USER_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Hello." }] };
@@ -605,7 +604,7 @@ test("a NanoGPT 429 is retried before anything streams, and a limit that holds f
     { ["retry-after"]: String(RETRY_AFTER_SECONDS) },
   );
   using server = scriptedResponses(
-    Array.from({ length: RETRY_ATTEMPTS }, () => limited),
+    Array.from({ length: DEFAULT_MAX_ATTEMPTS }, () => limited),
     recorded,
   );
   await using root = await createRuntimeRoot({ providerFetch: server.execute, timers: timer.timers });
@@ -633,7 +632,7 @@ test("a NanoGPT 429 is retried before anything streams, and a limit that holds f
       await outcome;
     },
   };
-  for (let sent = 1; sent < RETRY_ATTEMPTS; sent += 1) {
+  for (let sent = 1; sent < DEFAULT_MAX_ATTEMPTS; sent += 1) {
     const backoff = await Promise.race([
       timer.next((window) => recorded.length === sent && window.ms !== REQUEST_TIMEOUT_MS, cancel.signal),
       outcome.then((): never => {
@@ -644,7 +643,7 @@ test("a NanoGPT 429 is retried before anything streams, and a limit that holds f
   }
   const settled = await outcome;
   expect(settled.error?.kind).toBe("rate_limit");
-  expect(recorded).toHaveLength(RETRY_ATTEMPTS);
+  expect(recorded).toHaveLength(DEFAULT_MAX_ATTEMPTS);
 });
 
 // NanoGPT's Rate Limits page: a limit 429 carries `Retry-After` in seconds; its Request Billing page: "`Retry-After`
@@ -703,12 +702,6 @@ type TurnParams = Parameters<Awaited<ReturnType<typeof createRuntimeRoot>>["app"
 /** A sampler the user set, with the value the request should carry when the provider takes it. */
 type SetSampler = { readonly [K in SamplerKnob]?: NonNullable<TurnParams[K & keyof TurnParams]> };
 
-/** The key a sampler rides under on this row: its own spelling, else the shared one. */
-function wireKey(providerId: HostedRow, knob: SamplerKnob): string {
-  const row = BUILTIN_PROVIDERS.find((provider) => provider.id === providerId);
-  return (row === undefined ? undefined : primaryRoute(row).features?.samplerKeys?.[knob]) ?? DEFAULT_SAMPLER_KEYS[knob];
-}
-
 interface SamplerTurn {
   readonly body: Record<string, unknown>;
   readonly dropped: readonly (string | undefined)[];
@@ -751,8 +744,9 @@ async function samplerTurn(providerId: HostedRow, listed: Record<string, unknown
   return { body, dropped: turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : [])) };
 }
 
-function sentSamplers(providerId: HostedRow, turn: SamplerTurn, set: SetSampler): Record<string, unknown> {
-  return Object.fromEntries(SAMPLER_KNOBS.filter((knob) => set[knob] !== undefined).map((knob) => [knob, turn.body[wireKey(providerId, knob)]]));
+/** The samplers the request body carries under the given wire keys, absent ones as `undefined`. */
+function wireSamplers(turn: SamplerTurn, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.map((key) => [key, turn.body[key]]));
 }
 
 // Every sampler NanoGPT's chat-completion page names, each inside its stated span.
@@ -773,13 +767,31 @@ const NANOGPT_SAMPLERS: SetSampler = {
   seed: 42,
   stop: ["###"],
 };
+// The same samplers as NanoGPT's chat-completion page spells them on the wire (docs/law/nanogpt-api-surface.md, Samplers).
+const NANOGPT_WIRE = {
+  temperature: 0.7,
+  ["top_p"]: 0.9,
+  ["top_k"]: 40,
+  ["top_a"]: 0.2,
+  ["min_p"]: 0.05,
+  ["typical_p"]: 0.95,
+  ["mirostat_mode"]: 2,
+  ["mirostat_tau"]: 5,
+  ["mirostat_eta"]: 0.1,
+  ["frequency_penalty"]: 0.3,
+  ["presence_penalty"]: 0.1,
+  ["repetition_penalty"]: 1.1,
+  ["ignore_eos"]: true,
+  seed: 42,
+  stop: ["###"],
+};
 // A local-server sampler NanoGPT's page does not name.
 const UNNAMED_SAMPLER: SetSampler = { xtcProbability: 0.5 };
 
 test("a NanoGPT turn sends every sampler its docs name with the user's value, and leaves out and reports one they do not", async () => {
   const turn = await samplerTurn("nanogpt", { id: "vendor/routed-model", object: "model" }, { ...NANOGPT_SAMPLERS, ...UNNAMED_SAMPLER });
-  expect(sentSamplers("nanogpt", turn, NANOGPT_SAMPLERS)).toEqual(NANOGPT_SAMPLERS);
-  expect(turn.body[wireKey("nanogpt", "xtcProbability")]).toBeUndefined();
+  expect(wireSamplers(turn, Object.keys(NANOGPT_WIRE))).toEqual(NANOGPT_WIRE);
+  expect(turn.body["xtc_probability"]).toBeUndefined();
   expect(turn.dropped).toEqual(["xtcProbability"]);
 });
 
@@ -788,8 +800,8 @@ const LITEROUTER_ROW = { id: "lr/routed-model", object: "model", type: "chat", v
 test("a LiteRouter turn on a model its list leaves undescribed sends temperature, and leaves out and reports top_p", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9 };
   const turn = await samplerTurn("literouter", LITEROUTER_ROW, set);
-  expect(turn.body[wireKey("literouter", "temperature")]).toBe(0.7);
-  expect(turn.body[wireKey("literouter", "topP")]).toBeUndefined();
+  expect(turn.body["temperature"]).toBe(0.7);
+  expect(turn.body["top_p"]).toBeUndefined();
   expect(turn.dropped).toEqual(["topP"]);
 });
 
@@ -832,7 +844,8 @@ test("a LiteRouter turn on a model its list describes sends the samplers the lis
   const set: SetSampler = { temperature: 0.7, topP: 0.9, minP: 0.05, repetitionPenalty: 1.1 };
   const listed = { ...LITEROUTER_ROW, ["supported_parameters"]: ["max_tokens", "temperature", "top_p", "min_p"] };
   const turn = await samplerTurn("literouter", listed, set);
-  expect(sentSamplers("literouter", turn, { temperature: 0.7, topP: 0.9, minP: 0.05 })).toEqual({ temperature: 0.7, topP: 0.9, minP: 0.05 });
+  expect(wireSamplers(turn, ["temperature", "top_p", "min_p"])).toEqual({ temperature: 0.7, ["top_p"]: 0.9, ["min_p"]: 0.05 });
+  expect(turn.body["repetition_penalty"]).toBeUndefined();
   expect(turn.dropped).toEqual(["repetitionPenalty"]);
 });
 
@@ -848,14 +861,14 @@ const DECLARED_SAMPLERS = {
 test("a NanoGPT turn on a model whose list declares its samplers sends those and leaves out and reports top_k", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9, topK: 40, minP: 0.05, mirostatMode: 2 };
   const turn = await samplerTurn("nanogpt", { id: "vendor/declared-samplers", ["sampling_parameters"]: DECLARED_SAMPLERS }, set);
-  expect(sentSamplers("nanogpt", turn, { temperature: 0.7, topP: 0.9, minP: 0.05 })).toEqual({ temperature: 0.7, topP: 0.9, minP: 0.05 });
-  expect(turn.body[wireKey("nanogpt", "topK")]).toBeUndefined();
+  expect(wireSamplers(turn, ["temperature", "top_p", "min_p"])).toEqual({ temperature: 0.7, ["top_p"]: 0.9, ["min_p"]: 0.05 });
+  expect(turn.body["top_k"]).toBeUndefined();
   expect(turn.dropped).toEqual(["topK", "mirostatMode"]);
 });
 
 test("a NanoGPT turn on a model whose list status is unknown keeps every sampler the chat page names", async () => {
   const turn = await samplerTurn("nanogpt", { id: "vendor/unknown-samplers", ["sampling_parameters"]: { status: "unknown" } }, { topK: 40, mirostatMode: 2 });
-  expect(sentSamplers("nanogpt", turn, { topK: 40, mirostatMode: 2 })).toEqual({ topK: 40, mirostatMode: 2 });
+  expect(wireSamplers(turn, ["top_k", "mirostat_mode"])).toEqual({ ["top_k"]: 40, ["mirostat_mode"]: 2 });
   expect(turn.dropped).toEqual([]);
 });
 
@@ -880,7 +893,7 @@ test("a NanoGPT reply that names dropped samplers shows a warning for each, and 
   const left = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting ? [event.knob] : []));
   expect(left).toEqual(["topA", "typicalP", "mirostatMode", "mirostatTau"]);
   const ranOtherwise = turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkCompatibility);
-  expect(ranOtherwise).toHaveLength(1);
+  expect(ranOtherwise).toEqual([expect.objectContaining({ message: expect.stringContaining('"top_p" at 0.01 where 0 was asked') })]);
   // Positive control: a reply that names none shows none.
   const quiet = await chatTurn("nanogpt", () => streamOf([{ role: "assistant", content: "Hi" }]));
   expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);

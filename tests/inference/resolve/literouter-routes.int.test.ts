@@ -5,7 +5,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 // @subject packages/inference/src/catalog/endpoint.ts
-import type { ChatApi, ProviderId } from "@orb/contracts/inference";
+import type { ChatApi, ProviderId, RequirementClause } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, catalogWire, providerIdSchema, providerWire } from "@orb/contracts/inference";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -20,7 +20,7 @@ const CLAUDE_CONVERTED = "claude-haiku-5.5:payg";
 const GPT = "gpt-4o-mini:payg";
 const GEMINI = "gemini-3.1-flash-lite:payg";
 
-// The route statuses the live list states.
+// The route statuses the live list states: the vendor's spelling, so a scripted answer never reads it from the reader under test.
 const STATUSES = ["supported", "converted", "unknown"] as const;
 type Status = (typeof STATUSES)[number];
 
@@ -65,7 +65,7 @@ function listFetch(read: ListRead): typeof fetch {
 interface Routing {
   readonly api: ChatApi | null;
   readonly offered: readonly (ChatApi | null)[];
-  readonly unmet: readonly string[];
+  readonly unmet: readonly RequirementClause[];
 }
 
 /** A LiteRouter connection to `model` resolved for chat through the production resolver: the api it is addressed by,

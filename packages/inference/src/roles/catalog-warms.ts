@@ -27,6 +27,16 @@ import { catalogUrl, detectionUrl, endpointMirrorTenant, modelInfoApiOf, serverD
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 
+/** The warn line for a model whose per-upstream list names no upstream. */
+export function upstreamListEmptyLine(model: string): string {
+  return `${model}: the per-upstream list names no upstream, so its model-level facts stand`;
+}
+
+/** The start of the warn line for a model whose per-upstream list did not answer; the failure's reason follows it. */
+export function upstreamListUnansweredLine(model: string): string {
+  return `${model}: the per-upstream list did not answer, so its model-level facts stand`;
+}
+
 // What a caller that stops waiting on the daemon catalog is told.
 const AGENT_SDK_WARM_CANCELLED = "the Claude runtime model listing was cancelled";
 // What a caller that stops waiting on a server's model list, its detect answer or the OpenRouter catalog is told.
@@ -150,12 +160,12 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const run = fetchOpenRouterUpstreams(args, model).then(
       async (upstreams) => {
         if (upstreams.endpoints.length === 0) {
-          warn(`${model}: the per-upstream list names no upstream, so its model-level facts stand`);
+          warn(upstreamListEmptyLine(model));
         }
         await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));
       },
       (error: unknown) => {
-        warn(`${model}: the per-upstream list did not answer, so its model-level facts stand: ${errorMessage(error)}`);
+        warn(`${upstreamListUnansweredLine(model)}: ${errorMessage(error)}`);
       },
     );
     upstreamReads.set(row, run);

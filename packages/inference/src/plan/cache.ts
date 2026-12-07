@@ -11,6 +11,15 @@ function warn(warnings: ResolvedWarning[], message: string): void {
   warnings.push({ code: "cache_control_adjusted", message });
 }
 
+export const AUTOMATIC_UNSUPPORTED_WARNING = "Request-wide automatic prefix caching is unsupported on this route; no automatic request control was applied";
+export const AUTOMATIC_REPLACES_MANUAL_WARNING =
+  "Request-wide automatic prefix caching replaces manual system/history breakpoints; their saved settings are not applied";
+
+/** The warning for a saved retention the route's fixed retention replaces. */
+export function fixedRetentionWarning(fixed: string, saved: string): string {
+  return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
+}
+
 function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["prefix"] {
   const { context, requestedDepth: depth } = args;
   const generation = args.generation?.generation;
@@ -27,11 +36,11 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   }
   if (settings.requestAutomatic === true) {
     if (facts?.requestAutomaticPromptCache !== true) {
-      warn(warnings, "Request-wide automatic prefix caching is unsupported on this route; no automatic request control was applied");
+      warn(warnings, AUTOMATIC_UNSUPPORTED_WARNING);
       return none;
     }
     if (settings.cacheSystem || settings.historyDepth !== null) {
-      warn(warnings, "Request-wide automatic prefix caching replaces manual system/history breakpoints; their saved settings are not applied");
+      warn(warnings, AUTOMATIC_REPLACES_MANUAL_WARNING);
     }
     return { ...none, action: "automatic-request", ttl: prefixTtl(settings, generation, warnings), preservesBlockEnds };
   }
@@ -65,7 +74,7 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
   const fixed = generation?.turns?.fixedCacheTtl;
   if (fixed !== undefined) {
     if (settings.ttl !== fixed) {
-      warn(warnings, `This route applies ${fixed} prefix retention; the saved ${settings.ttl} setting was not applied`);
+      warn(warnings, fixedRetentionWarning(fixed, settings.ttl));
     }
     return fixed;
   }

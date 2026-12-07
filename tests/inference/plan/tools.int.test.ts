@@ -9,9 +9,9 @@ import { forcesToolRound, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ToolsOption, ToolsProposal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
-import { composeRefusalError, composeTurn } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn } from "#inference/plan/compose.ts";
 import type { ToolsAsk } from "#inference/plan/tools.ts";
-import { planParallelControl, planTools } from "#inference/plan/tools.ts";
+import { noToolToForceReason, planParallelControl, planTools } from "#inference/plan/tools.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { askOf, BUDGET_REASONING, FORCED, LOOKUP_TOOL, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
@@ -30,6 +30,14 @@ function accepted(proposal: ToolsProposal): Extract<ToolsProposal, { readonly ok
     throw new Error(`the tools planner refused: ${proposal.reasons.join("; ")}`);
   }
   return proposal.candidates;
+}
+
+/** The forced choice an ask states; an ask that names none cannot reach the refusal this reads. */
+function forcedChoice(choice: ToolsAsk["toolChoice"]): Parameters<typeof noToolToForceReason>[0] {
+  if (choice?.type === "required" || choice?.type === "tool") {
+    return choice;
+  }
+  throw new Error("the ask states no forced choice");
 }
 
 function plan(route: PlanRoute, ask: ToolsAsk): ToolsProposal {
@@ -73,7 +81,11 @@ test.for(WIRE_NAMES)("on the %s wire an offered set its route cannot carry is wi
     fallbacks: [{ axis: "tools", row: "tools-uncarried-offered", warning: WARNING_CODE.sdkUnsupportedTool, demanded: "offered", chosen: "absent" }],
   });
   expect(turn.ok ? turn.structured.tools : "refused").toBeUndefined();
-  expect(turn.ok ? turn.warnings : []).toContainEqual({ code: WARNING_CODE.sdkUnsupportedTool, message: expect.stringContaining("function tools") });
+  const withdrawn = CONFLICT_ROWS.find((row) => row.id === "tools-uncarried-offered");
+  expect(turn.ok ? turn.warnings : []).toContainEqual({
+    code: WARNING_CODE.sdkUnsupportedTool,
+    message: expect.stringContaining(withdrawn?.reason ?? "no row"),
+  });
   // An offered set under `none` asks for no call at all, so it goes the same way.
   expect(composeTurn(api, route.connection, route.generation, askOf(route, { tools: TOOLS, toolChoice: { type: "none" } })).ok).toBe(true);
   // Control: the same turn with no tools gives nothing up.
@@ -159,7 +171,7 @@ test("a forced choice with no tool to force is refused with its reason, on every
     const route = await planRoute(root, { providerId: CHAT_WIRES[wire].provider, capability: {} });
     for (const ask of [{ toolChoice: FORCED }, { tools: [], toolChoice: FORCED }, { tools: [], toolChoice: NAMED }]) {
       const refused = plan(route, ask);
-      expect(refused).toMatchObject({ ok: false, reasons: [expect.stringContaining("names no tool to call")] });
+      expect(refused).toEqual({ ok: false, reasons: [noToolToForceReason(forcedChoice(ask.toolChoice))] });
       const turn = composeTurn(CHAT_WIRES[wire].api, route.connection, route.generation, askOf(route, ask));
       expect(turn).toMatchObject({ ok: false, refused: [{ axis: "tools" }] });
     }
@@ -277,28 +289,6 @@ test("a withdrawn set carries no parallel warning: the switch governs only tools
   const route = await planRoute(root, { providerId: "google", capability: { tools: undefined } });
   const turn = composeTurn("google-generative-ai", route.connection, route.generation, askOf(route, { tools: TOOLS, params: ONE_AT_A_TIME }));
   expect(turn.ok ? turn.warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped) : "refused").toEqual([]);
-});
-
-test("a tools refusal reaches the turn as the structured violation the client maps", async () => {
-  await using root = await createRuntimeRoot();
-  const toollessRoute = await planRoute(root, { providerId: "vllm", capability: { tools: undefined } });
-  const refused = composeTurn(
-    "chat-completions",
-    toollessRoute.connection,
-    toollessRoute.generation,
-    askOf(toollessRoute, { tools: TOOLS, toolChoice: FORCED }),
-  );
-  expect(refused).toMatchObject({
-    ok: false,
-    collisions: expect.arrayContaining([expect.objectContaining({ row: "tools-uncarried-required" })]),
-    violations: [{ cause: "tools-unsupported" }],
-  });
-  if (refused.ok) {
-    throw new Error("the toolless route composed a forced tools turn");
-  }
-  const error = composeRefusalError(refused, toollessRoute.connection, ROUTE_LABEL);
-  expect(error).toBeInstanceOf(ProviderError);
-  expect(error).toMatchObject({ kind: "uncomposable", detail: SCHEMA_REJECTED_DETAIL });
 });
 
 test("a forced round asks the tools planner: a toolless route and a model that refuses forcing both say no", async () => {

@@ -957,6 +957,16 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
   "packages/inference/src/capability/sources/advertised/openrouter.ts":
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
+  "packages/inference/src/roles/catalog-warms.ts":
+    "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring",
+  "packages/inference/src/backends/http/retry.ts":
+    "DEFAULT_MAX_ATTEMPTS: the pre-commit retry budget of the HTTP wires, which the hosted-row suite spends turn by turn to prove a rate limit ends after it",
+  "packages/inference/src/resolve/embed.ts":
+    "EMBED_INSTRUCTION_IGNORED: the warning an embed instruction earns on a model that is not instruction-aware, which the role client's log suite reads back",
+  "packages/inference/src/roles/role-clients.ts":
+    "EMBED_KNOB_DROPPED_LOG: the log message a dropped embed knob is written under, which the role client's log suite filters the ring by",
+  "packages/inference/src/backends/openai-compat/server-refusals.ts":
+    "CHAT_TEMPLATE_ROLES_FIX: the fix a chat template's role refusal is re-voiced as, which the side-generation suite reads on a summarize turn",
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
@@ -986,7 +996,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/identity.ts":
     "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
-    "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
+    "endpointCatalogKey and endpointDetectKey: the store keys a row's model list and a detecting row's server answer sit under, which the detect and cancellation suites read back",
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
@@ -997,14 +1007,16 @@ const TEST_CONSTANT_HOMES = {
     "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
+  "packages/inference/src/plan/cache.ts":
+    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING and fixedRetentionWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
   "packages/inference/src/plan/reasoning.ts":
-    "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
+    "planReasoning, MANDATORY_REPLAY_WARNING, channelRefusal and effortDroppedMessage: the reasoning planner whose suite pins each chat api's spelling, and the warning and refusal words it writes, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference/src/plan/tools.ts":
-    "planParallelControl, planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage and parallel switch, which no inference door forwards because only compose and the forced round plan tools",
+    "planParallelControl, planTools, noToolToForceReason and ToolsAsk: the tools planner whose suite pins each wire's tool carriage and parallel switch, and the refusal it writes for a forced choice with no tool, which no inference door forwards because only compose and the forced round plan tools",
   "packages/inference/src/plan/sampling.ts":
     "SamplingValues, SpelledSampling, planSampling, samplerBodyKeys and spellSampling: the sampling planner, its writer and their shapes, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference/src/plan/turns.ts":
-    "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
+    "planTurns, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",

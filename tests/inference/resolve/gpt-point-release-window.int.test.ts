@@ -161,4 +161,8 @@ test("the widened generation pattern stops at the documented point releases", as
     expect(read.generation.context.window).toBe(8192);
     expect(contextLimitSource(read)).toBe("guessed");
   }
+  // Control: a documented point release on the same root, read the same way, takes the widened window.
+  const documented = await directRead(root, "gpt-6.2-sol");
+  expect(documented.generation.context.window).toBe(1_050_000);
+  expect(contextLimitSource(documented)).toBe("reported");
 });

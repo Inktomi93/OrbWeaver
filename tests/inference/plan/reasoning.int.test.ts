@@ -3,13 +3,13 @@
 // each get their own spelling, and a channel the api's body has no field for refuses the turn by name. Each case pins
 // the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
-import type { ChatApi, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
+import type { ChatApi, EffortLevel, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ReasoningOption } from "#inference/contract/compose.ts";
-import { planReasoning } from "#inference/plan/reasoning.ts";
+import { channelRefusal, effortDroppedMessage, MANDATORY_REPLAY_WARNING, planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.ts";
@@ -136,7 +136,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       channel: "openrouter-block",
       block: { effort: "none" },
       replay: {
-        warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: "reasoning is mandatory on this endpoint: the turn ran at the model's own effort" },
+        warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: MANDATORY_REPLAY_WARNING },
       },
     });
     expect(first("chat-completions", openRouter, { effort: "high" }).option.spelling).toEqual({
@@ -152,12 +152,13 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     // A level the model does not list is never sent, on either channel. The drop is warned where the knobs resolve; the
     // router block turns reasoning on at the upstream's own default, and the effort word is unsent.
-    const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: ["low", "medium"] };
+    const narrowLevels: readonly EffortLevel[] = ["low", "medium"];
+    const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: [...narrowLevels] };
     const narrowRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: narrow } });
     const narrowWord = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: narrow } });
     for (const route of [narrowRouter, narrowWord]) {
       const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
-      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
+      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
     }
     // The house default an adaptive model runs at when the preset states no effort is not the user's, so a model that
     // does not list it drops it unannounced; the same level stated is still told.
@@ -170,7 +171,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const unstated = resolveChat({}, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
     expect(unstated.warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.effortDropped }));
     const statedHigh = resolveChat({ effort: "high" }, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
-    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
+    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
     expect(first("chat-completions", narrowRouter, { effort: "high" }).option.spelling).toMatchObject({
       channel: "openrouter-block",
       block: { enabled: true },
@@ -184,9 +185,10 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       capability: { reasoning: EFFORT_REASONING },
       declaredFeatures: { reasoningChannel: "openrouter-block" },
     });
+    expect(misfit.connection.features.reasoningChannel).toBe("openrouter-block");
     expect(propose("responses", misfit, { effort: "high" })).toEqual({
       ok: false,
-      reasons: ["this route names the openrouter-block reasoning channel, which its request body has no field for"],
+      reasons: [channelRefusal(misfit.connection)],
     });
   },
   "anthropic-thinking": async (root) => {

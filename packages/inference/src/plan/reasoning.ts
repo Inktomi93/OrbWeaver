@@ -103,13 +103,18 @@ function statesEffort(params: UserIntent): boolean {
   return params.effort !== undefined || params.quality !== undefined;
 }
 
+/** The warning for an effort the model's listed levels do not include. */
+export function effortDroppedMessage(effort: EffortLevel, levels: readonly EffortLevel[]): string {
+  const listed = levels.length === 0 ? "this model's thinking is on or off, at no level" : `model lists ${levels.join(", ")}`;
+  return `effort "${effort}" ignored: ${listed}`;
+}
+
 function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ResolvedWarning[]): EffortLevel | undefined {
   if (effort === undefined || effort === EFFORT_OFF) {
     return;
   }
   if (levels !== undefined && !levels.includes(effort)) {
-    const listed = levels.length === 0 ? "this model's thinking is on or off, at no level" : `model lists ${levels.join(", ")}`;
-    warnings.push({ code: "effort_dropped", message: `effort "${effort}" ignored: ${listed}` });
+    warnings.push({ code: "effort_dropped", message: effortDroppedMessage(effort, levels) });
     return;
   }
   return effort;
@@ -523,7 +528,7 @@ const OLLAMA_NATIVE = "ollama";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
-const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
+export const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
 
 /** OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
  *  effort sends no block, so the model runs at its own default rather than a hidden off.
@@ -811,7 +816,7 @@ function spellCandidate<A extends ChatApi, T extends CandidateTag>(api: A, tag: 
   return spellingRidesApi(api, spelling) ? { tag, option: { resolved: args.resolved, spelling }, trait: spelled.trait, warnings } : undefined;
 }
 
-function channelRefusal(connection: Resolved): string {
+export function channelRefusal(connection: Resolved): string {
   return `this route names the ${connection.features.reasoningChannel} reasoning channel, which its request body has no field for`;
 }
 

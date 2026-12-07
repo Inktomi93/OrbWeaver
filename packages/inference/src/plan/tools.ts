@@ -116,6 +116,11 @@ function forcedLabel(choice: ForcedChoice): string {
   return choice.type === "tool" ? `tool:${choice.toolName}` : choice.type;
 }
 
+/** The refusal for a forced choice on a turn that carries no tools. */
+export function noToolToForceReason(choice: ForcedChoice): string {
+  return `tool choice "${forcedLabel(choice)}" names no tool to call: the turn carries no tools`;
+}
+
 /** The tools as they ride: the caller's, under `choice`, with the parallel switch the wire carries. */
 interface Ride {
   readonly tools: readonly ChatTool[];
@@ -169,9 +174,7 @@ export function planTools(connection: Resolved, ask: ToolsAsk): ToolsProposal {
   const tools = ask.tools ?? [];
   const choice = ask.toolChoice ?? MODEL_DECIDES;
   if (tools.length === 0) {
-    return isForced(choice)
-      ? { ok: false, reasons: [`tool choice "${forcedLabel(choice)}" names no tool to call: the turn carries no tools`] }
-      : only(NO_TOOLS, "absent");
+    return isForced(choice) ? { ok: false, reasons: [noToolToForceReason(choice)] } : only(NO_TOOLS, "absent");
   }
   const target = structuredTargetOf(connection);
   const ride: Ride = { tools, terminal: ask.terminal === true, parallel: planParallelControl(connection, ask.params) };

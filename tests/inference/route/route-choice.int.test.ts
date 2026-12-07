@@ -9,7 +9,6 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import type { OfferedRoute } from "#inference/contract/resolved.ts";
@@ -153,13 +152,8 @@ test("every turn over the offered routes and request shapes rides the first rout
       chooseRoute(routes, (route) => composedOn(connection, route, shape)),
     );
   };
-  fc.assert(
-    fc.property(fc.integer({ min: 0, max: connections.length - 1 }), fc.constantFrom(...SHAPES), (profile, shape) => {
-      expect(check(profile, shape).broken).toEqual([]);
-    }),
-  );
-  // The exhaustive walk over the same product: no cell breaks, and the walk reaches all three outcomes, so the
-  // property's space crosses both boundaries of the choice.
+  // The exhaustive walk over the product: no cell breaks, and the walk reaches all three outcomes, so the space crosses
+  // both boundaries of the choice.
   const walked = connections.flatMap((_, profile) => SHAPES.map((shape) => check(profile, shape)));
   expect(walked.flatMap((checked) => checked.broken)).toEqual([]);
   expect(OUTCOMES.filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);

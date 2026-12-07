@@ -10,6 +10,7 @@ import {
 import { resolveCachePolicy } from "@orb/inference";
 import { makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { AUTOMATIC_REPLACES_MANUAL_WARNING, AUTOMATIC_UNSUPPORTED_WARNING, fixedRetentionWarning } from "#inference/plan/cache.ts";
 
 const ANTHROPIC_ROUTE = { provider: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", path: null, nativeChat: null, samplerEnvelope: null };
 const OPENROUTER_ROUTE = { provider: "openrouter", wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
@@ -66,7 +67,7 @@ test("supported automatic placement replaces saved manual controls and an unsupp
   expect(automatic.warnings).toEqual([
     {
       code: WARNING_CODE.cacheControlAdjusted,
-      message: "Request-wide automatic prefix caching replaces manual system/history breakpoints; their saved settings are not applied",
+      message: AUTOMATIC_REPLACES_MANUAL_WARNING,
     },
   ]);
   const unsupported = resolveCachePolicy({ context, generation: makeGenerationRead(GENERATION_FLOOR) });
@@ -83,7 +84,7 @@ test("supported automatic placement replaces saved manual controls and an unsupp
   expect(unsupported.warnings).toEqual([
     {
       code: WARNING_CODE.cacheControlAdjusted,
-      message: "Request-wide automatic prefix caching is unsupported on this route; no automatic request control was applied",
+      message: AUTOMATIC_UNSUPPORTED_WARNING,
     },
   ]);
 });
@@ -112,9 +113,7 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
     preservesBlockEnds: true,
     upstreamPin: null,
   });
-  expect(manual.warnings).toEqual([
-    { code: WARNING_CODE.cacheControlAdjusted, message: "This route applies 5m prefix retention; the saved 1h setting was not applied" },
-  ]);
+  expect(manual.warnings).toEqual([{ code: WARNING_CODE.cacheControlAdjusted, message: fixedRetentionWarning("5m", "1h") }]);
   const withoutSafeDepth = resolveCachePolicy({ context, generation: makeGenerationRead(generation) });
   expect(cachePolicySchema.parse(withoutSafeDepth.plan)).toEqual(withoutSafeDepth.plan);
   expect(withoutSafeDepth.plan.prefix).toEqual({ ...manual.plan.prefix, historyDepth: null });

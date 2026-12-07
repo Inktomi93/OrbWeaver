@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { endpointCatalogKey } from "#inference/contract/catalog-keys.ts";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 test("cancelling one connection waiter leaves the shared catalog and another caller alive", async () => {
@@ -47,7 +48,7 @@ test("already-aborted resolve and availability refuse before catalog requests or
   await using root = await createServerHarness({
     providerFetch: () => {
       requests += 1;
-      return Promise.resolve(Response.json({ data: [] }));
+      return Promise.resolve(Response.json({ data: [{ id: "owned-model" }] }));
     },
   });
   const principal = await root.principalFor(root.ownerId);
@@ -63,5 +64,10 @@ test("already-aborted resolve and availability refuse before catalog requests or
   await expect(root.services.connection.resolve(params)).rejects.toMatchObject({ kind: "aborted" });
   await expect(root.services.connection.availability(params)).rejects.toMatchObject({ kind: "aborted" });
   expect(requests).toBe(0);
-  expect(await root.services.settings.getGlobalSetting("catalog:endpoint:http://127.0.0.1:9999/v1#list")).toBeNull();
+  // The control: the same row, not aborted, writes the snapshot under the key the aborted calls left empty.
+  const catalogKey = endpointCatalogKey("http://127.0.0.1:9999/v1", undefined, null);
+  expect(await root.services.settings.getGlobalSetting(catalogKey)).toBeNull();
+  await root.services.connection.resolve({ ...params, signal: new AbortController().signal });
+  expect(requests).toBe(1);
+  expect(await root.services.settings.getGlobalSetting(catalogKey)).not.toBeNull();
 });

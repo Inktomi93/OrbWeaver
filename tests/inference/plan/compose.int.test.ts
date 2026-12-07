@@ -13,6 +13,7 @@ import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
 import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, presetAxesOf, rowMatches, rowsFor } from "#inference/plan/compose.ts";
+import { NATIVE_PREFILL_REFUSED } from "#inference/plan/turns.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { ANSWER_FORMAT, askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
@@ -381,14 +382,14 @@ test("a route whose model takes no prefill refuses a trailing assistant row befo
   const refused = composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { endsOnAssistant: true }));
   expect(refused).toEqual({
     ok: false,
-    refused: [{ axis: "turns", reasons: ["the delivered history ends on an assistant row, and this model does not accept assistant message prefill"] }],
+    refused: [{ axis: "turns", reasons: [NATIVE_PREFILL_REFUSED] }],
     collisions: [],
     violations: [],
   });
   // A planner's own refusal carries its reasons and no schema detail: nothing about the payload was refused.
   const error = composeRefusalError(refusal(refused), route.connection, ROUTE_LABEL);
   expect(error).toMatchObject({ kind: "uncomposable", retryable: false, model: route.connection.model, detail: undefined });
-  expect(error.message).toContain("this model does not accept assistant message prefill");
+  expect(error.message).toContain(NATIVE_PREFILL_REFUSED);
 });
 
 test("the vLLM interlock holds only where the server would be told off: a mandatory model and a thinking switch the user's body owns keep thinking on a prefill", async () => {

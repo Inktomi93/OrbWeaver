@@ -9,6 +9,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { RESOLUTION_ABORTED_MESSAGE } from "#inference/backends/http/abort-wait.ts";
 import { SERVER_READ_TIMEOUT_MS } from "#inference/backends/http/fetch-json.ts";
+import { upstreamListEmptyLine, upstreamListUnansweredLine } from "#inference/roles/catalog-warms.ts";
 import type { RecordedModel, UpstreamFault } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { DEEPSEEK_V3_2, MYTHOS_5, routerHost, SONNET_5_5 } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, observeRuntimeTimers, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -59,7 +60,7 @@ function logOf(root: ServerTestHarness): string {
 
 test("a full read folds the knobs every upstream takes, amends only its own row, and asks for each list once", async () => {
   // DeepSeek is listed second, so a read that amends the first row, or every row, loses Sonnet's row or DeepSeek's facts.
-  await using router = await routerRoot([SONNET_5_5, DEEPSEEK_V3_2]);
+  await using router = await routerRoot([SONNET_5_5, DEEPSEEK_V3_2, MYTHOS_5]);
   const first = await router.read(DEEPSEEK_V3_2.row.id);
   const second = await router.read(DEEPSEEK_V3_2.row.id);
   const sonnet = await router.read(SONNET_5_5.row.id);
@@ -73,8 +74,12 @@ test("a full read folds the knobs every upstream takes, amends only its own row,
   expect(router.dialed[1]).toContain(SONNET_5_5.row.id);
   expect(samplingCite(sonnet.leaves)).toContain(router.dialed[1]);
   expect(router.asked).toEqual([DEEPSEEK_V3_2.row.id, SONNET_5_5.row.id]);
-  // Lists that name upstreams raise no warn line.
-  expect(logOf(router.root)).not.toMatch(/per-upstream list/u);
+  // Lists that name upstreams raise no warn line, and the same root's log does take one for a list that names none.
+  const warned = (model: string): boolean =>
+    [upstreamListEmptyLine(model), upstreamListUnansweredLine(model)].some((line) => logOf(router.root).includes(line));
+  expect([DEEPSEEK_V3_2.row.id, SONNET_5_5.row.id].map(warned)).toEqual([false, false]);
+  await router.read(MYTHOS_5.row.id);
+  expect(warned(MYTHOS_5.row.id)).toBe(true);
 });
 
 test("an upstream list that fails leaves the model row's union, named on a warn line, cited on no fact, and not asked again", async () => {
@@ -84,7 +89,10 @@ test("an upstream list that fails leaves the model row's union, named on a warn 
   expect(first.generation.sampling).toMatchObject({ topK: expect.any(Object), minP: expect.any(Object), seed: true, stop: true });
   // No provider list was read, so no fact names one.
   expect(citedAdvertisedLeaves(first.leaves)).toEqual([]);
-  expect(logOf(router.root)).toMatch(/deepseek\/deepseek-v3\.2: the per-upstream list did not answer, so its model-level facts stand: .*HTTP 503/u);
+  const failureLine = logOf(router.root)
+    .split("\n")
+    .find((line) => line.includes(upstreamListUnansweredLine(DEEPSEEK_V3_2.row.id)));
+  expect(failureLine).toContain("HTTP 503");
   expect(second.generation.sampling).toEqual(first.generation.sampling);
   expect(router.asked).toEqual([DEEPSEEK_V3_2.row.id]);
 });
@@ -96,7 +104,7 @@ test("a list that names no upstream leaves the model row's union and says so on 
   // The list decided only the knobs, so its cite sits on them and on no other fact.
   expect(citedAdvertisedLeaves(read.leaves)).toEqual(["sampling"]);
   expect(samplingCite(read.leaves)).toContain(router.dialed[0]);
-  expect(logOf(router.root)).toMatch(/anthropic\/claude-mythos-5: the per-upstream list names no upstream, so its model-level facts stand/u);
+  expect(logOf(router.root)).toContain(upstreamListEmptyLine(MYTHOS_5.row.id));
   expect(router.asked).toEqual([MYTHOS_5.row.id]);
 });
 
@@ -109,7 +117,7 @@ test("a list that does not answer ends at the read deadline, and the read resolv
   deadline.fire();
   const read = await pending;
   expect(read.generation.sampling).toMatchObject({ topK: expect.any(Object), seed: true });
-  expect(logOf(router.root)).toMatch(/deepseek\/deepseek-v3\.2: the per-upstream list did not answer/u);
+  expect(logOf(router.root)).toContain(upstreamListUnansweredLine(DEEPSEEK_V3_2.row.id));
 });
 
 test("a caller's abort releases its wait on a list that does not answer", async () => {
