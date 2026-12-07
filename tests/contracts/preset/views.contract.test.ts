@@ -28,6 +28,7 @@ test("effective output keeps partial knobs and nullable mapping while refusing u
     carriage: {
       axes: Object.fromEntries(COMPOSE_AXES.map((axis) => [axis, { status: "blocked" }])),
       controls: byCapabilityKnob(() => ({ status: "refused", code: "model-unstated" })),
+      warnings: [],
     },
     route: { provider: "deepseek", wire: "openai-compat", api: "chat-completions", path: "/beta", nativeChat: null, samplerEnvelope: null },
     outputCoversThinking: false,

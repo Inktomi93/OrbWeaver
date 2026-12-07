@@ -115,7 +115,7 @@ function DescribedProfile({
         effective={effective}
         skipped={mirostatSkipped(effective, generation?.sampling.mirostatSkips)}
       />
-      <CapabilityCard axes={effective.carriage.axes} model={effective.model} read={read} />
+      <CapabilityCard axes={effective.carriage.axes} model={effective.model} read={read} warnings={effective.carriage.warnings} />
       {footer?.(effective)}
     </>
   );

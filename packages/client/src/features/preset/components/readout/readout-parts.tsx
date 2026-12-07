@@ -10,7 +10,7 @@
 // interactions the whole readout carries are the sanctioned SELECTION echoes, and those live on the
 // panels that own a list.
 
-import type { AxesCarriage, GenerationRead } from "@orb/contracts/inference";
+import type { AxesCarriage, GenerationRead, ResolvedWarning } from "@orb/contracts/inference";
 import { COMPOSE_AXES, contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
@@ -219,11 +219,14 @@ export function CapabilityCard({
   read,
   model,
   axes,
+  warnings,
 }: {
   readonly read: GenerationRead | undefined;
   readonly model: string | undefined;
   /** The preset's axes on this connection, as the turn's planners answer them. */
   readonly axes: AxesCarriage;
+  /** What the preset's turn on this connection would warn about. */
+  readonly warnings: readonly ResolvedWarning[];
 }): ReactElement | null {
   if (read === undefined) {
     return null;
@@ -257,6 +260,11 @@ export function CapabilityCard({
       {axisRefusalLines(axes).map((line) => (
         <Text data-slot="capability-axis-refused" key={line} voice="gloss">
           {line}
+        </Text>
+      ))}
+      {warnings.map((warning) => (
+        <Text cap="prose" data-slot="capability-turn-warning" key={warning.message} prose={true} voice="gloss">
+          {warning.message}
         </Text>
       ))}
     </Section>

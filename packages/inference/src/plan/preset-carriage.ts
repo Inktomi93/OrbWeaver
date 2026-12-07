@@ -6,10 +6,11 @@
 // first route in row order that carries all it states (`carriesWhole`); its offer is that route's. A control no route carries
 // is refused with the addressed route's cause, and the screen omits it (D68).
 
-import type { AxesCarriage, CachePolicyContext, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
+import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
+import { COMPOSE_AXES } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlCarriage, PresetCarriage, UserIntent } from "@orb/contracts/preset";
 import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
-import type { PresetAxesReport } from "../contract/compose.ts";
+import type { AxisRefusalNote, AxisReport, PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
@@ -21,9 +22,28 @@ interface RouteAxes {
   readonly report: PresetAxesReport;
 }
 
-/** The wire's answer for every axis: the report without its sampling plan. */
-function axesCarriageOf({ samplingPlan: _plan, ...axes }: PresetAxesReport): AxesCarriage {
-  return axes;
+/** The wire's answer for one axis: the planner's own reasons stay on the server. */
+function axisCarriageOf<A extends ComposeAxis>(report: AxisReport<A>): AxisCarriage<A> {
+  return report.status === "refused" ? { status: "refused", codes: report.codes } : report;
+}
+
+function axesCarriageOf(report: PresetAxesReport): AxesCarriage {
+  return {
+    turns: axisCarriageOf(report.turns),
+    reasoning: axisCarriageOf(report.reasoning),
+    structured: axisCarriageOf(report.structured),
+    tools: axisCarriageOf(report.tools),
+    sampling: axisCarriageOf(report.sampling),
+    cache: axisCarriageOf(report.cache),
+  };
+}
+
+/** Each refused axis with its planner's reasons, for the operator's log. */
+function refusalNotesOf(report: PresetAxesReport): readonly AxisRefusalNote[] {
+  return COMPOSE_AXES.flatMap((axis) => {
+    const answer = report[axis];
+    return answer.status === "refused" ? [{ axis, codes: answer.codes, reasons: answer.reasons }] : [];
+  });
 }
 
 /** Does the route's composed sampling plan spell this sampler? A turn that did not compose has no plan to spell it. */
@@ -66,12 +86,24 @@ function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyCo
   return { generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };
 }
 
-/** The preset screen's read of a connection: each axis on the addressed route, and every model control carried or
- *  refused across the offered routes. */
-export function presetCarriageOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): PresetCarriage {
+/** The preset screen's read of a connection: each axis on the addressed route, every model control carried or refused
+ *  across the offered routes, and the warnings the addressed route's turn names. `refused` holds the planner's reasons
+ *  for each refused axis there; they never cross the wire, so the caller logs them. */
+export function presetCarriageOf(
+  connection: Resolved,
+  params: UserIntent,
+  cacheContext: CachePolicyContext,
+): { readonly carriage: PresetCarriage; readonly refused: readonly AxisRefusalNote[] } {
   const intent = statedOnConnection(params, connection);
   const [first, ...rest] = routesOf(connection);
   const addressed = axesOn(first, intent, cacheContext);
   const routes: readonly [RouteAxes, ...RouteAxes[]] = [addressed, ...rest.map((route) => axesOn(route, intent, cacheContext))];
-  return { axes: axesCarriageOf(addressed.report), controls: byCapabilityKnob((knob) => controlOnConnection(knob, routes)) };
+  return {
+    carriage: {
+      axes: axesCarriageOf(addressed.report),
+      controls: byCapabilityKnob((knob) => controlOnConnection(knob, routes)),
+      warnings: addressed.report.warnings,
+    },
+    refused: refusalNotesOf(addressed.report),
+  };
 }

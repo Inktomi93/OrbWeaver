@@ -85,3 +85,6 @@ export function imagineAvatarReferenceName(characterName: string): string {
 
 /** The toasts for a picture or a prompt read the host's switch refused. */
 export const IMAGINE_SUBJECTS_WITHHELD_TOAST = "The host turned off members' pictures of their characters.";
+
+/** The generate toast when the request failed for a reason no refusal names. */
+export const GENERATE_FAILED_TOAST = "Couldn't generate the image.";

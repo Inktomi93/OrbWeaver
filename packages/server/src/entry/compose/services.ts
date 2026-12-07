@@ -826,6 +826,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   const connectionCtx: ConnectionAssemblyContext = {
     db,
     now,
+    logger: deps.logger,
     newConnectionId: minter(ID_PREFIX.userConnection, idSource),
     newBindingId: minter(ID_PREFIX.connectionBinding, idSource),
     runtime,

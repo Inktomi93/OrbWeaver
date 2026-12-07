@@ -8,15 +8,23 @@
 // THE WIRE (`trpc.imagery.*` / `trpc.chat.*`) — the sanctioned §12 channel, never a `#features` import.
 
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
+import { imageRefusalCausesOf } from "@orb/contracts/inference";
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
-import { trpcErrorReason } from "#lib";
-import { IMAGINE_SUBJECTS_WITHHELD_TOAST } from "../lib/imagine-names.ts";
+import { trpcErrorDetailString, trpcErrorReason } from "#lib";
+import { imageRefusalToast } from "../lib/image-refusal-copy.ts";
+import { GENERATE_FAILED_TOAST, IMAGINE_SUBJECTS_WITHHELD_TOAST } from "../lib/imagine-names.ts";
 
 // The host can turn the switch off while a member's dialog is open, so a refused subject names that reason.
 function subjectRefusalOr(fallback: string): (error: unknown) => string {
   return (error) => (trpcErrorReason(error) === MEMBER_CHARACTER_PICTURES_OFF_OP_CODE ? IMAGINE_SUBJECTS_WITHHELD_TOAST : fallback);
+}
+
+// A request the image planner refused names the rule it broke, such as a ratio the model does not take, before any spend.
+function generateRefusalToast(error: unknown): string {
+  const causes = imageRefusalCausesOf((key) => trpcErrorDetailString(error, key));
+  return causes.length > 0 ? imageRefusalToast(causes) : subjectRefusalOr(GENERATE_FAILED_TOAST)(error);
 }
 
 /** `chat.generateImage` — posts ONE message into the room carrying the generated asset refs (D51); the image
@@ -26,7 +34,7 @@ function subjectRefusalOr(fallback: string): (error: unknown) => string {
 export const useGeneratePicture = createEntityMutation<inferInput<Trpc["chat"]["generateImage"]>, unknown>({
   options: (trpc) => trpc.chat.generateImage.mutationOptions(),
   busDriven: true,
-  errorToast: subjectRefusalOr("Couldn't generate the image."),
+  errorToast: generateRefusalToast,
 });
 
 /** `imagery.extractPrompt` — the preview-before-spend surface: resolve the prompt for an extraction mode

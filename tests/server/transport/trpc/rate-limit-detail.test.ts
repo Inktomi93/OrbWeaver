@@ -5,7 +5,7 @@
 // @subject packages/server/src/transport/trpc/trpc.ts
 
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
-import { UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
@@ -69,4 +69,19 @@ test("an uncomposable turn rides its routes and rows as data, under a fixed line
   expect(wire.message).not.toContain("pinned to");
   // An absent route and an empty row list ride no key at all.
   expect(wireDataOf(nowhere).detail).toEqual({ [UNCOMPOSABLE_DETAIL_KEYS.pinned]: "chat-completions" });
+});
+
+test("a refused image request rides the rules it broke as data, each once, and an invalid failure with none rides no detail", () => {
+  const refused = new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: "image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9. the route cannot carry a mask",
+    imageRefusals: [
+      { cause: "ratio-unlisted", message: "image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9" },
+      { cause: "feature-refused", message: "the route cannot carry a mask" },
+      { cause: "feature-refused", message: "the route cannot carry a seed" },
+    ],
+  });
+  expect(wireDataOf(refused).detail).toEqual({ [IMAGE_REFUSAL_DETAIL_KEY]: "ratio-unlisted,feature-refused" });
+  expect(wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "bad body" })).detail).toBeUndefined();
 });

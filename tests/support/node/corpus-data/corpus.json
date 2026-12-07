@@ -5300,7 +5300,8 @@
             "replyMedia": { "status": "refused", "code": "model-unstated" },
             "logprobs": { "status": "refused", "code": "model-unstated" },
             "parallelToolCalls": { "status": "carried", "offer": { "kind": "plain" } }
-          }
+          },
+          "warnings": []
         },
         "route": {
           "provider": "custom-openai",
