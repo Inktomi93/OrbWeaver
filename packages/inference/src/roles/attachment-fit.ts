@@ -7,9 +7,9 @@
 import type { LanguageModelV4FilePart, LanguageModelV4TextPart } from "@ai-sdk/provider";
 import type { CarriedOnlyAttachmentType } from "@orb/contracts/assets";
 import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, NativeChatApi } from "@orb/contracts/inference";
 import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
-import { mediaKindOf, mediaKindOfType } from "#contract";
+import { carriesHistory, mediaKindOf, mediaKindOfType } from "#contract";
 import { AUDIO_FORMATS } from "#src/contract/chat.ts";
 import { transportFactsOf } from "../backends/openai-compat/model.ts";
 
@@ -76,6 +76,12 @@ const CONVERTER_TAKES = {
   "agent-runtime": (_type, kind) => (kind === "image" ? "carried" : "withheld"),
 } as const satisfies Readonly<Record<MediaConverter, (type: string, kind: HistoryMediaKind) => AttachmentVerdict>>;
 
+// The converter that reads a native chat route's parts after the compatible one; `null` leaves the transport's own.
+const NATIVE_CHAT_CONVERTER = {
+  ollama: "ollama-native",
+  none: null,
+} as const satisfies Readonly<Record<NativeChatApi, MediaConverter | null>>;
+
 /** The converter a route's history parts go through. */
 function converterOf(route: Pick<Resolved, "wire" | "dialect" | "features">, api: ChatApi): MediaConverter | null {
   switch (route.wire) {
@@ -83,11 +89,8 @@ function converterOf(route: Pick<Resolved, "wire" | "dialect" | "features">, api
       if (api === "responses") {
         return "openai-responses";
       }
-      if (route.features.nativeChat === "ollama") {
-        return "ollama-native";
-      }
-      // The transport package that models the chat turn is the one whose converter reads its parts.
-      return transportFactsOf(route).chatOptions === "openai" ? "openai-chat" : "openai-compatible";
+      // Else the transport package that models the chat turn is the one whose converter reads its parts.
+      return NATIVE_CHAT_CONVERTER[route.features.nativeChat] ?? (transportFactsOf(route).chatOptions === "openai" ? "openai-chat" : "openai-compatible");
     case "anthropic-messages":
       return "anthropic";
     case "google-generative-ai":
@@ -165,7 +168,7 @@ function partText(part: LanguageModelV4FilePart): string | null {
  *  recorded on `withheldAttachments` so the runner reports it. A route the selector moved the turn to can take less than
  *  the leading route the chat domain admitted for, and a refused part must never fail the turn. */
 export function fitAttachmentsToRoute(req: ChatRequest): ChatRequest {
-  if (req.api === "agent-sdk") {
+  if (!carriesHistory(req)) {
     return req;
   }
   const converter = converterOf(req.connection, req.api);

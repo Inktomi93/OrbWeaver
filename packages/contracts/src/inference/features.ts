@@ -381,6 +381,21 @@ export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 export const NATIVE_CHAT_APIS = ["ollama", "none"] as const;
 export type NativeChatApi = (typeof NATIVE_CHAT_APIS)[number];
 
+export interface NativeChatDef {
+  /** The route sends the window the model runs (`options.num_ctx`), so the server's own default never cuts it; a route
+   *  that sends none runs the window the server reads for the model. */
+  readonly sendsWindow: boolean;
+  /** The route takes the server's own thinking switch (`think`), a level or an on/off. */
+  readonly takesThink: boolean;
+}
+
+/** What each native chat route does that the `/v1` route does not. The transport that speaks it is
+ *  `NATIVE_CHAT_TRANSPORTS` in `packages/inference/src/backends/openai-compat/model.ts`. */
+export const NATIVE_CHAT_DEFS: Readonly<Record<NativeChatApi, NativeChatDef>> = {
+  ollama: { sendsWindow: true, takesThink: true },
+  none: { sendsWindow: false, takesThink: false },
+};
+
 /** The `/responses` route's reasoning-stream spelling. `summary` (absent ⇒ this) = the OpenAI summary events
  *  the SDK folds into reasoning parts; `text` = raw `response.reasoning_text.delta` frames, which the SDK's
  *  chunk union silently DROPS as unknown chunks — the runner then rewrites them onto the summary spelling at

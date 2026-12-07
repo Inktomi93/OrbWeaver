@@ -11,6 +11,7 @@ import { judgesTheKey } from "#backends/http";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
+import { carriesHistory } from "../contract/chat.ts";
 import type { ProviderErrorKind } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -26,8 +27,8 @@ import { unavailableRefusal } from "./role-clients.ts";
  *  and a turn that was paid for and sent. Refused rather than trimmed: unlike a stop list, dropping a definition
  *  changes what the model can call. Null when the turn is inside the ceiling, or the route states none. */
 function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
-  // The agent-sdk arm carries a tool SERVER rather than a declarations array, so a count is not its shape.
-  if (req.api === "agent-sdk") {
+  // A session runtime's arm carries a tool SERVER rather than a declarations array, so a count is not its shape.
+  if (!carriesHistory(req)) {
     return null;
   }
   const ceiling = generationOf(req.connection).maxToolDefinitions;

@@ -14,6 +14,7 @@ import type {
   ModelKind,
   ProviderDef,
   RequirementVerdict,
+  ResolvedRouteFeatures,
   ResolvedWarning,
   RouteKey,
   Task,
@@ -25,6 +26,7 @@ import {
   declaredRouteKeyOf,
   declaredRouteOf,
   modelIdSchema,
+  NATIVE_CHAT_DEFS,
   requirementMet,
   routeBaseUrl,
   routeKeyOf,
@@ -126,8 +128,12 @@ function advertisedFor(ctx: ResolverContext, read: AdvertisedRead): AdvertisedAr
 /** The window the server runs where the row's chat route sends none (`nativeChat: none` turns a native route that sends
  *  one off, D310): the one its reader states, or its default floor, which stays an estimate. A floor is only a lower
  *  bound on what the server runs, so a window the user declared beats it; a stated window beats the declaration. */
-function servedWindowOf(features: EndpointFeatures, entry: EndpointModel | undefined, windowIsDeclared: boolean): ServedWindow | undefined {
-  if (features.nativeChat !== "none" || entry === undefined) {
+function servedWindowOf(
+  features: Pick<ResolvedRouteFeatures, "nativeChat">,
+  entry: EndpointModel | undefined,
+  windowIsDeclared: boolean,
+): ServedWindow | undefined {
+  if (NATIVE_CHAT_DEFS[features.nativeChat].sendsWindow || entry === undefined) {
     return;
   }
   if (entry.contextLength !== null) {
@@ -300,7 +306,7 @@ export function connectionCapability(
       clampToTrainedWindow(capability, entry?.contextTrained, before.kind === "generation" && winnerAt(before, ["context", "window"])?.outcome === "estimated"),
     );
     const served = stage(trained, "served-window", (capability) => clampToServedWindow(capability, servedWindowOf(features, entry, windowIsDeclared)));
-    const sent = stage(served, "route", (capability) => markSentWindow(capability, features.nativeChat === "ollama"));
+    const sent = stage(served, "route", (capability) => markSentWindow(capability, NATIVE_CHAT_DEFS[features.nativeChat].sendsWindow));
     return stage(sent, "route", (capability, before) => {
       const facts = explainOf(before);
       return markRouteFacts(capability, route, facts.kind === "generation" ? facts.leaves : undefined);

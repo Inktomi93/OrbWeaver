@@ -1,7 +1,7 @@
 import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
 import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind } from "#contract";
-import { historyCarriesImage } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind, TranscriptChatRequest } from "#contract";
+import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
@@ -171,8 +171,6 @@ export const CHAT_REQUEST_WITNESS = {
 // and this table says what each route does with each row's own fields. Total over `ChatHistoryMessage` the same way.
 
 type HistoryMessageKey = keyof ChatHistoryMessage;
-/** The arms that carry the history rows; the agent-sdk projection applies its route's verdicts before its runner. */
-type HistoryChatRequestArm = Exclude<ChatRequest, { readonly api: "agent-sdk" }>;
 
 /** The row keys that are the row itself, or a marker for this package, each with what it is instead. */
 const HISTORY_MESSAGE_PLUMBING = {
@@ -245,7 +243,7 @@ const HISTORY_STATES: Readonly<Record<HistoryMessageField, (row: ChatHistoryMess
 
 /** One `request_field_dropped` warning per history row field the request states on any row and the route has no
  *  channel for, as `history.<field>`. */
-function historyFieldWarnings(req: HistoryChatRequestArm, route: RouteKey): ResolvedWarning[] {
+function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): ResolvedWarning[] {
   const rows: Readonly<Partial<Record<ChatApi, HistoryWitness>>> = HISTORY_MESSAGE_WITNESS[req.connection.wire];
   const witness = rows[req.api];
   if (witness === undefined) {
@@ -288,10 +286,7 @@ export function ownDropCode(field: ChatRequestField, api: ChatApi): WarningCode 
 }
 
 function carriesImage(req: ChatRequest): boolean {
-  if (req.api === "agent-sdk") {
-    return (req.promptImages?.length ?? 0) > 0;
-  }
-  return historyCarriesImage(req.history);
+  return carriesHistory(req) ? historyCarriesImage(req.history) : (req.promptImages?.length ?? 0) > 0;
 }
 
 function present(field: ChatRequestField): (req: ChatRequest) => boolean {
@@ -339,7 +334,7 @@ export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial
       ? []
       : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
   });
-  return req.api === "agent-sdk" ? fields : [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req)];
+  return carriesHistory(req) ? [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req)] : fields;
 }
 
 /** The code each withheld attachment kind is reported under. */
@@ -351,7 +346,7 @@ const ATTACHMENT_DROP_CODES = {
 } as const satisfies Readonly<Record<HistoryMediaKind, WarningCode>>;
 
 // One warning per attachment kind the executor withheld for this route.
-function attachmentWarnings(req: Exclude<ChatRequest, { readonly api: "agent-sdk" }>): ResolvedWarning[] {
+function attachmentWarnings(req: TranscriptChatRequest): ResolvedWarning[] {
   return (req.withheldAttachments ?? []).map((kind) => ({
     code: ATTACHMENT_DROP_CODES[kind],
     message: `${describeRoute(req.connection.route)}: the ${kind} attachment was left out: this route has no part for its type`,

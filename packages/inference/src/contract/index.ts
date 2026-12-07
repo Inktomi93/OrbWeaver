@@ -34,12 +34,14 @@ export type {
   OutboundMedia,
   ResponsesChatRequest,
   ToolCallInput,
+  TranscriptChatRequest,
   UserContentPart,
   WireMeta,
 } from "./chat.ts";
 export {
   AGENT_CONTINUATION_PROMPT_STUB,
   AGENT_PROMPT_TAIL_JOINER,
+  carriesHistory,
   finishReasonOfV4,
   GenerationObservationPersistenceError,
   historyCarriesImage,

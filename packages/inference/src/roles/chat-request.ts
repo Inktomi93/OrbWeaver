@@ -5,7 +5,7 @@
 // (D177). `ChatRequest` and every backend are unchanged: this sits in front
 // of them.
 
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, TranscriptChatApi } from "@orb/contracts/inference";
 import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
 import type { ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput, ChatTurnTools } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -37,7 +37,7 @@ function arrayWireTools(tools: ChatTurnTools | undefined): readonly ChatTool[] |
 /** The HISTORY-ARRAY wires (chat-completions / anthropic-messages): the transcript travels as real rows, the
  *  tools as declarations the caller's own loop answers (`execute` is never called — the calls come back on
  *  `ChatResult.toolCalls` with `finishReason: "tool"`), and the array-only knobs ride as-is. */
-function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "agent-sdk">): ChatRequest {
+function toArrayWireChatRequest(input: ChatTurnInput, api: TranscriptChatApi): ChatRequest {
   const tools = arrayWireTools(input.tools);
   return {
     api,

@@ -3,7 +3,8 @@
 // per connection: the `transformRequestBody` / `wrapFetch` hooks close over THIS call's plan, warnings sink,
 // chat id and capture context, and an SDK provider object is a handful of closures — there is nothing to
 // cache. The dialect `Record` is the exhaustive map (a new dialect is a compile error here). A row
-// whose folded `features.nativeChat` names a server's own chat route keeps the transport and translates its
+// whose folded `features.nativeChat` names a server's own chat route takes that route's chat model from the native
+// `Record` (also exhaustive), which keeps the transport package and translates its
 // chat calls (`ollama-native.ts`).
 //
 // FORBIDDEN: a factory `name` other than the connection's exact registry id. It is not a label — the SDK
@@ -18,7 +19,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/provider";
 
-import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference";
+import type { CachePolicy, Dialect, NativeChatApi, ProviderId } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
@@ -391,11 +392,15 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   },
 };
 
+/** The chat model each native chat route sends through in place of the dialect's; `null` keeps the dialect's. */
+const NATIVE_CHAT_TRANSPORTS: Readonly<Record<NativeChatApi, Transport["language"] | null>> = {
+  ollama: (call) => ollamaNativeProvider(call).chatModel(call.connection.model),
+  none: null,
+};
+
 export function languageModelFor(call: ModelCall): LanguageModelV4 {
-  const model =
-    call.connection.features.nativeChat === "ollama"
-      ? ollamaNativeProvider(call).chatModel(call.connection.model)
-      : TRANSPORTS[call.connection.dialect].language(call);
+  const language = NATIVE_CHAT_TRANSPORTS[call.connection.features.nativeChat] ?? TRANSPORTS[call.connection.dialect].language;
+  const model = language(call);
   // A server with NO native reasoning field and an XML-shaped preset tag pair gets the SDK's stream-time
   // splitter. Empty list ⇒ the bare model, so every other row is byte-identical and
   // pays no wrapper (`wrapLanguageModel` with no middleware would still be a layer on every turn).

@@ -4,6 +4,7 @@
 // no wire body.
 
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
+import { carriesTranscript } from "@orb/contracts/inference";
 import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
 import { rolePresetParamsOf, splittableTagPair, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
@@ -59,7 +60,7 @@ export function sideGenChatRequest(args: {
     ...(args.responseFormat !== undefined ? { responseFormat: args.responseFormat } : {}),
     signal: args.signal,
   } as const;
-  if (api === "agent-sdk") {
+  if (!carriesTranscript(api)) {
     return { ...common, api, prompt: item.userPrompt, ...(images.length > 0 ? { promptImages: images } : {}) };
   }
   const row: ChatHistoryMessage = {

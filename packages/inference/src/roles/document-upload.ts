@@ -23,7 +23,7 @@ import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, resolvedScrubSet } from "#backends/http";
 import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, UserContentPart } from "#contract";
-import { ProviderError } from "#contract";
+import { carriesHistory, ProviderError } from "#contract";
 import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
@@ -214,7 +214,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
   return {
     attach: async (req): Promise<AttachedDocuments> => {
       const upload = req.connection.features.documentUpload;
-      if (req.api === "agent-sdk" || upload === undefined) {
+      if (!carriesHistory(req) || upload === undefined) {
         return { request: req, reused: [] };
       }
       const referenceKey = fileReferenceKeyOf(req.connection, req.api);
