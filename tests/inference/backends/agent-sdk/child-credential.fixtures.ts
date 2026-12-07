@@ -222,6 +222,19 @@ export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth):
   expect(edge.children).toHaveLength(0);
 }
 
+/** A subscription or key row whose connection saved no secret is refused as a failed sign-in before any child starts. */
+export async function noSavedSecretIsRefused(rootFor: RootFor, auth: AgentSdkAuth): Promise<void> {
+  await using edge = physicalSdkScenario({ models: MODELS });
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: edge.spawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const connectionId = await savedConnection(root, builtinAgentSdkRow(auth).id, null);
+  await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toMatchObject({
+    kind: "auth_failed",
+    retryable: false,
+  });
+  expect(edge.children).toHaveLength(0);
+}
+
 // A value planted under every pinned name, in the host env and in a preset's hatch alike.
 const PLANTED_PIN = "child-credential-planted-pin";
 // The hatch's positive control: knobs the child must still receive beside the pins. A context cap is left out, because

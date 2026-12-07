@@ -111,9 +111,9 @@ test("a file that runs in a worker thread asks for a run without per-test covera
   // One worker file among others asks for it too, and a run of main-thread files alone does not.
   expect(planMutationRun([DICE, MODEL_CACHE, "--tests", KERNEL_TEST], scratch).workerThread).toBe(true);
   expect(planMutationRun([DICE], scratch).workerThread).toBe(false);
-  expect(() => planMutationRun([COMPILE_WORKER, "--tests", KERNEL_TEST], scratch)).toThrow(
-    /compile-worker\.ts runs only in a worker thread the run cannot reach: the regex compile probe starts its worker with an empty environment/u,
-  );
+  // The refusal is a usage error that names the file. Its reason is the table's own words, which this case does not restate.
+  expect(() => planMutationRun([COMPILE_WORKER, "--tests", KERNEL_TEST], scratch)).toThrow(UsageError);
+  expect(() => planMutationRun([COMPILE_WORKER, "--tests", KERNEL_TEST], scratch)).toThrow(COMPILE_WORKER);
 });
 
 // A worker a package adds later would read as uncovered until it is named: the guard walks every worker the packages start.
@@ -129,7 +129,8 @@ test("every worker thread a server or inference module starts is either measured
     try {
       return !planMutationRun([entry, "--tests", KERNEL_TEST], repoRoot).workerThread;
     } catch (error) {
-      return !(error instanceof UsageError && error.message.includes("runs only in a worker thread"));
+      // Every entry here is an existing package source file, so a usage error that names it is the worker refusal.
+      return !(error instanceof UsageError && error.message.includes(entry));
     }
   });
   expect(unnamed).toEqual([]);

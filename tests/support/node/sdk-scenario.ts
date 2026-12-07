@@ -57,6 +57,15 @@ const sdkFramesSchema = z.object({
   delayMs: z.number().optional(),
   /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */
   probeMcp: z.boolean().optional(),
+  /** With `probeMcp`, call these tools as the runtime does, and state each result as the assistant's text instead of the listing. */
+  mcpCalls: z.array(z.object({ server: z.string(), tool: z.string(), arguments: z.record(z.string(), z.json()) })).optional(),
+  /** Fire these hooks as the runtime does around a tool call, and state each registered callback's answer as the assistant's text. */
+  hookCalls: z.array(z.object({ event: z.string(), input: z.record(z.string(), z.json()) })).optional(),
+  /** Frame types written without `session_id`, as the runtime can omit it. */
+  omitSessionIdOn: z.array(z.string()).optional(),
+  /** With `reportImport`, the directory the query materialized for this spawn; the child reports the transcript it was seeded with. */
+  runtime: z.string().optional(),
+  reportImport: z.literal(true).optional(),
 });
 export type SdkFrames = z.infer<typeof sdkFramesSchema>;
 
@@ -93,3 +102,17 @@ export const sdkReceiptSchema = z.discriminatedUnion("kind", [
   importReceiptSchema.extend({ kind: z.literal("import") }),
 ]);
 export type SdkReceipt = z.infer<typeof sdkReceiptSchema>;
+
+/** Read each complete receipt line a child wrote to stderr, whole or split across chunks. */
+export function receiptReader(onReceipt: (receipt: SdkReceipt) => void): (bytes: Buffer) => void {
+  let pending = "";
+  return (bytes) => {
+    const lines = `${pending}${bytes.toString("utf8")}`.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.startsWith(SDK_CHILD_RECEIPT)) {
+        onReceipt(sdkReceiptSchema.parse(JSON.parse(line.slice(SDK_CHILD_RECEIPT.length))));
+      }
+    }
+  };
+}

@@ -4,6 +4,7 @@ import type { LocalTextEncoding } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { ProviderError } from "#contract";
 import type { LocalLightModelCache } from "#src/contract/local-light.ts";
+import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
 const MAX_PENDING = 64;
 const MAX_TEXT_BATCH = 4;
@@ -112,7 +113,7 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
 
   function admit<T>(run: () => Promise<T>): Promise<T> {
     if (pending >= MAX_PENDING) {
-      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: "local-light: the inference queue is full" }));
+      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
     }
     pending += 1;
     return run().finally(() => {

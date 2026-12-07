@@ -20,12 +20,11 @@ import type { TranscriptLine } from "./factories/chat.ts";
 import type { ImportReceipt, ReplyReceipt, SdkPolicy, SdkReceipt, SdkScenario, SdkScriptedReply, TurnReceipt } from "./sdk-scenario.ts";
 import {
   importReceiptSchema,
+  receiptReader,
   replyReceiptSchema,
-  SDK_CHILD_RECEIPT,
   SDK_ROOM_CREDENTIAL,
   SDK_ROOM_MODEL,
   sdkPolicySchema,
-  sdkReceiptSchema,
   sdkScriptedReplySchema,
   turnReceiptSchema,
 } from "./sdk-scenario.ts";
@@ -111,20 +110,6 @@ interface OpenRoom {
   readonly h: ChatRoot;
   readonly connection: SdkRoomBase["connection"];
   readonly childCounts: SdkRoomBase["childCounts"];
-}
-
-// Read each complete stderr line the child wrote, whole or split across chunks.
-function receiptReader(onReceipt: (receipt: SdkReceipt) => void): (bytes: Buffer) => void {
-  let pending = "";
-  return (bytes) => {
-    const lines = `${pending}${bytes.toString("utf8")}`.split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) {
-      if (line.startsWith(SDK_CHILD_RECEIPT)) {
-        onReceipt(sdkReceiptSchema.parse(JSON.parse(line.slice(SDK_CHILD_RECEIPT.length))));
-      }
-    }
-  };
 }
 
 // A child the root left running after it closed is a leak in the product, so it fails the case that owns the room.

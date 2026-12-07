@@ -22,7 +22,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightModelCache, ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "#src/contract/local-light.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import type { InferenceLog, LocalLightModelSlot } from "#src/contract/runtime.ts";
-import { localLightCpuThreads } from "./cpu-budget.ts";
+import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
 import { CACHE_DIR_NOT_CREATABLE_MESSAGE } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
@@ -527,7 +527,11 @@ function servingKey(modelId: ModelId, onnx: RerankOnnx): string {
 export function createModelCache(config: ModelCacheConfig): LocalLightModelCache {
   // Idle per-session pools must release CPUs instead of competing with the server and other cached models.
   const sessionOptions = {
-    intraOpNumThreads: localLightCpuThreads(undefined, undefined, config.cpuPercent),
+    intraOpNumThreads: localLightCpuThreads(
+      config.cpuHost?.affinity,
+      config.cpuHost?.fsRoot === undefined ? undefined : readsUnder(config.cpuHost.fsRoot),
+      config.cpuPercent,
+    ),
     interOpNumThreads: 1,
     executionMode: "sequential" as const,
     extra: { session: { intra_op: { allow_spinning: "0" }, inter_op: { allow_spinning: "0" } } },

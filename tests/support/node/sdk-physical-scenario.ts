@@ -5,9 +5,11 @@ import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CLAUDE_CONFIG_DIR_ENV } from "@orb/contracts/preset";
 import { onTestFinished } from "vitest";
 import type { SdkScriptSpawn } from "./contract/sdk-process.ts";
-import type { SdkFrames } from "./sdk-scenario.ts";
+import type { ImportReceipt, SdkFrames } from "./sdk-scenario.ts";
+import { importReceiptSchema, receiptReader } from "./sdk-scenario.ts";
 import { scriptedSdkSpawner } from "./sdk-spawner.ts";
 
 interface PhysicalSdkScenario extends AsyncDisposable {
@@ -15,6 +17,8 @@ interface PhysicalSdkScenario extends AsyncDisposable {
   readonly children: readonly ChildProcessWithoutNullStreams[];
   readonly args: readonly (readonly string[])[];
   readonly environments: readonly Readonly<Record<string, string | undefined>>[];
+  /** The transcript each resumed spawn was seeded with, when the scenario asks the child to report it. */
+  readonly imports: readonly ImportReceipt[];
   readonly initialized: Promise<void>;
   readonly peak: () => number;
   readonly spawn: SdkScriptSpawn;
@@ -54,22 +58,33 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
   const closedChildren = new Set<ChildProcessWithoutNullStreams>();
   const args: string[][] = [];
   const environments: Record<string, string | undefined>[] = [];
+  const imports: ImportReceipt[] = [];
   let active = 0;
   let peak = 0;
   const initialized = Promise.withResolvers<void>();
-  const spawn = scriptedSdkSpawner({ kind: "frames", ...options });
+  // The query materializes each resume into a directory of its own, which only the spawn's own environment names.
+  const spawn = scriptedSdkSpawner((input) => ({ kind: "frames", ...options, runtime: input.env[CLAUDE_CONFIG_DIR_ENV] }));
   // biome-ignore lint/nursery/useDisposables: ownership transfers to the returned scenario and the test-scope lease below, which disposes it when the test ends.
   const result = {
     directory,
     children,
     args,
     environments,
+    imports,
     initialized: initialized.promise,
     peak: (): number => peak,
     spawn: ((input): ChildProcessWithoutNullStreams => {
       args.push([...input.args]);
       environments.push({ ...input.env });
       const child = spawn(input);
+      child.stderr.on(
+        "data",
+        receiptReader((receipt) => {
+          if (receipt.kind === "import") {
+            imports.push(importReceiptSchema.parse(receipt));
+          }
+        }),
+      );
       let output = "";
       child.stdout.on("data", (chunk: Buffer) => {
         output += chunk.toString("utf8");

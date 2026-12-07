@@ -8,3 +8,6 @@ export const IMAGE_NOT_BYTES_MESSAGE = "local-light: an image must be bytes, nev
 /** Names the env var to set and never the resolved path, which only the operator's log line carries. */
 export const CACHE_DIR_NOT_CREATABLE_MESSAGE =
   "local-light: the model cache directory is not creatable — set LOCAL_LIGHT_CACHE_DIR to a writable path under the data root";
+
+/** Raised, retryable, when a worker already holds its full queue of calls. */
+export const INFERENCE_QUEUE_FULL_MESSAGE = "local-light: the inference queue is full";

@@ -9,6 +9,8 @@ import type { ChatResult, ProviderErrorKind } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { scriptedSdkSpawner, seedRecallRoom } from "@orb/testkit/node/composed";
+import { futileRetryMessage, turnFailedLabel } from "#inference/backends/agent-sdk/turn-failure-copy.ts";
+import { initFrameMissingMessage } from "#inference/backends/agent-sdk/wire-read-copy.ts";
 import { conformanceRoot, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -238,7 +240,7 @@ test("a runtime retry of a non-retryable failure aborts the turn at once, and a 
     retryable: false,
     detail: "authentication_failed",
     apiErrorStatus: 401,
-    message: "agent-sdk: backend returned a non-retryable error (auth_failed); aborting futile retry",
+    message: futileRetryMessage("auth_failed"),
   });
   const waited = await runTurn([INIT, RETRY("overloaded"), assistant(), result({ subtype: "success", result: "scripted reply" })]);
   expect(waited.reply).toBe("scripted reply");
@@ -255,12 +257,12 @@ test("a failed result carries its own words, or the turn's label when the runtim
   const worded = await failureOf([INIT, assistant(), ERRORED("error_during_execution", { errors: ["the tool server fell over", "twice"] })]);
   expect(worded.message).toBe("the tool server fell over; twice");
   const silent = await failureOf([INIT, assistant(), ERRORED("error_during_execution")]);
-  expect(silent.message).toBe("agent-sdk: turn failed (error_during_execution)");
+  expect(silent.message).toBe(turnFailedLabel("error_during_execution"));
   // An empty part is no words: it neither joins the others nor counts as the runtime having written something.
   const gapped = await failureOf([INIT, assistant(), ERRORED("error_during_execution", { errors: ["", "the tool server fell over"] })]);
   expect(gapped.message).toBe("the tool server fell over");
   const blank = await failureOf([INIT, assistant(), FLAGGED({ result: "" })]);
-  expect(blank.message).toBe("agent-sdk: turn failed (is_error)");
+  expect(blank.message).toBe(turnFailedLabel("is_error"));
 });
 
 test("a failed turn names the session it ran in, whether a result or a futile retry ended it", { tags: "slow" }, async () => {
@@ -319,7 +321,7 @@ test("a finished turn that reports neither a stop reason nor a terminal reason r
 test("an init frame with no key source is refused before the turn reads anything else", { tags: "slow" }, async () => {
   const { apiKeySource: _dropped, ...withoutSource } = INIT;
   await expect(runTurn([withoutSource, assistant(), result({ subtype: "success", result: "scripted reply" })])).rejects.toThrow(
-    /init frame is missing apiKeySource/u,
+    initFrameMissingMessage("apiKeySource"),
   );
   // The control: the same frames with the key source stated run the turn.
   await expect(runTurn([INIT, assistant(), result({ subtype: "success", result: "scripted reply" })])).resolves.toMatchObject({ reply: "scripted reply" });

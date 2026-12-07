@@ -11,10 +11,11 @@ import { z } from "zod";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock } from "#contract";
 import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
 import type { SeedTurn } from "#src/contract/agent-sdk-backend.ts";
+import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must
 // start user-first to resume cleanly.
-const GREETING_USER_STUB = "*The scene begins.*";
+const GREETING_USER_STUB = GREETING_USER_COPY;
 
 const SEED_VERSION = "2.0.0";
 const SEED_CWD = "/";
@@ -59,7 +60,7 @@ interface FrameArgs {
 
 /** A tool result with no bytes still has to be a VALID block: the wire rejects an empty content body, and the
  *  honest stand-in is a host marker saying the tool returned nothing — never a fabricated result. */
-const EMPTY_TOOL_RESULT = "[no output]";
+const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 
 /**
  * One seed block in the SDK's own spelling. The Anthropic vocabulary (`tool_use` / `tool_result`, `input`,

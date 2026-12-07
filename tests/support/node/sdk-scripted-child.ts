@@ -373,27 +373,45 @@ async function serveScript(scriptPath: string, input: ChildInput): Promise<void>
   await serveTurns(input, (message) => scriptedTurn(scriptPath, message, writer, { file: imported.file, input }));
 }
 
+// The hook callbacks the runtime registered at initialize, by event: the ids a hook_callback request may name.
+const hookRegistrySchema = z.record(z.string(), z.array(z.looseObject({ hookCallbackIds: z.array(z.string()) })));
+type HookRegistry = z.infer<typeof hookRegistrySchema>;
+
 const framesInputSchema = z.looseObject({
   type: z.string(),
   ["request_id"]: z.string().optional(),
-  request: z.looseObject({ subtype: z.string(), sdkMcpServers: z.array(z.string()).optional() }).optional(),
-  response: z.looseObject({ response: z.looseObject({ ["mcp_response"]: z.json() }).optional() }).optional(),
+  request: z.looseObject({ subtype: z.string(), sdkMcpServers: z.array(z.string()).optional(), hooks: hookRegistrySchema.optional() }).optional(),
+  response: z.looseObject({ response: z.json().optional() }).optional(),
 });
+const mcpReplySchema = z.looseObject({ ["mcp_response"]: z.json() });
 
-// `answer` returns the report once the last reply is in, and null while a step is still outstanding.
-interface McpProbe {
-  readonly begin: () => void;
+// `begin` returns the report when there is nothing to ask. `answer` takes the control reply's body and returns the report
+// once the last reply is in, and null while a step is still outstanding.
+interface ControlProbe {
+  readonly begin: () => string | null;
   readonly answer: (reply: unknown) => string | null;
 }
 const toolsListSchema = z.object({ result: z.object({ tools: z.array(z.looseObject({ name: z.string(), description: z.string().optional() })) }) });
+const toolsCallSchema = z.object({ result: z.json() });
+
+type McpCalls = NonNullable<SdkFrames["mcpCalls"]>;
+
+const MCP_INITIALIZE = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "regression-edge", version: "0" } };
 
 // The runtime's half of the in-process MCP handshake, for a scenario that reads what each mounted server offers: the
-// SDK-owned server answers these exactly as it answers the runtime. The report names every tool with its description.
-function mcpProbe(names: readonly string[]): McpProbe {
-  const steps = names.flatMap((server) => [
-    { server, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "regression-edge", version: "0" } } },
-    { server, method: "tools/list", params: {} },
-  ]);
+// SDK-owned server answers these exactly as it answers the runtime. The report names every tool with its description,
+// or, when the scenario names calls, each call's own result.
+function mcpProbe(names: readonly string[], calls: McpCalls): ControlProbe {
+  const steps: { server: string; method: string; params: unknown; tool?: string }[] =
+    calls.length > 0
+      ? [
+          ...names.map((server) => ({ server, method: "initialize", params: MCP_INITIALIZE })),
+          ...calls.map(({ server, tool, arguments: args }) => ({ server, method: "tools/call", params: { name: tool, arguments: args }, tool })),
+        ]
+      : names.flatMap((server) => [
+          { server, method: "initialize", params: MCP_INITIALIZE },
+          { server, method: "tools/list", params: {} },
+        ]);
   const replies: unknown[] = [];
   const send = (): void => {
     const step = steps[replies.length];
@@ -411,12 +429,22 @@ function mcpProbe(names: readonly string[]): McpProbe {
     });
   };
   return {
-    begin: send,
+    begin: (): string | null => {
+      send();
+      return null;
+    },
     answer: (reply): string | null => {
-      replies.push(reply);
+      replies.push(mcpReplySchema.parse(reply)["mcp_response"]);
       if (replies.length < steps.length) {
         send();
         return null;
+      }
+      if (calls.length > 0) {
+        return JSON.stringify(
+          steps.flatMap((step, index) =>
+            step.method === "tools/call" ? [{ server: step.server, tool: step.tool, result: toolsCallSchema.parse(replies[index]).result }] : [],
+          ),
+        );
       }
       const offered = steps.flatMap((step, index) =>
         step.method === "tools/list"
@@ -424,6 +452,42 @@ function mcpProbe(names: readonly string[]): McpProbe {
           : [],
       );
       return JSON.stringify(offered);
+    },
+  };
+}
+
+// The runtime's hook calls around a tool: one hook_callback request per callback id registered for the event, in order. The
+// report states each callback's own answer, so a case reads what the product's hook decided.
+function hookProbe(registry: HookRegistry, calls: NonNullable<SdkFrames["hookCalls"]>): ControlProbe {
+  const steps = calls.flatMap(({ event, input }) => (registry[event] ?? []).flatMap((matcher) => matcher.hookCallbackIds).map((id) => ({ event, id, input })));
+  const replies: unknown[] = [];
+  const send = (): void => {
+    const step = steps[replies.length];
+    if (step === undefined) {
+      throw new Error("the hook probe has no step left to send");
+    }
+    writeLine({
+      type: "control_request",
+      ["request_id"]: `hook-${String(replies.length)}`,
+      request: { subtype: "hook_callback", ["callback_id"]: step.id, input: step.input, ["tool_use_id"]: "toolu_hook_probe" },
+    });
+  };
+  const report = (): string => JSON.stringify(steps.map((step, index) => ({ event: step.event, response: replies[index] })));
+  return {
+    begin: (): string | null => {
+      if (steps.length === 0) {
+        return report();
+      }
+      send();
+      return null;
+    },
+    answer: (reply): string | null => {
+      replies.push(reply);
+      if (replies.length < steps.length) {
+        send();
+        return null;
+      }
+      return report();
     },
   };
 }
@@ -475,7 +539,8 @@ async function answerWithFrames(scenario: SdkFrames, input: SdkScriptInput, stre
     writeLine({
       ...(frame.type === "result" ? { ["duration_ms"]: 1, result: "controlled reply" } : {}),
       ...statedFrame(frame, report),
-      ["session_id"]: input.sdkSessionId,
+      // Undefined drops out of the JSON line, so an omitted frame carries no `session_id` even when the scripted frame named one.
+      ["session_id"]: scenario.omitSessionIdOn?.includes(frame.type) === true ? undefined : input.sdkSessionId,
       uuid: frame.type === "stream_event" ? `${stream.uuid.slice(0, -12)}${stream.index.toString(16).padStart(12, "0")}` : input.frameId(slotOf(frame, stream)),
     });
     stream.index += 1;
@@ -493,7 +558,30 @@ interface FramesSession {
   readonly input: SdkScriptInput;
   readonly stream: FrameStream;
   readonly servers: string[];
-  probe: McpProbe | null;
+  hooks: HookRegistry;
+  probe: ControlProbe | null;
+  seedReported: boolean;
+}
+
+// The transcript the query seeded this spawn with, as the child reads it back from the materialized resume directory.
+async function reportSeed(session: FramesSession): Promise<void> {
+  const { scenario, input } = session;
+  session.seedReported = true;
+  const resume = process.argv.find((argument) => argument.startsWith("--resume="))?.slice("--resume=".length);
+  if (scenario.reportImport !== true || resume === undefined) {
+    return;
+  }
+  const imported = await readSdkResumeTranscript(scenario.runtime, input.sdkSessionId);
+  receipt({ kind: "import", sessionId: input.sdkSessionId, resume, frames: imported.frames.map((frame) => z.json().parse(frame)) });
+}
+
+// The probe a scenario asks for, or null when it asks for none.
+function probeOf(session: FramesSession): ControlProbe | null {
+  const { scenario } = session;
+  if (scenario.hookCalls !== undefined) {
+    return hookProbe(session.hooks, scenario.hookCalls);
+  }
+  return scenario.probeMcp === true ? mcpProbe(session.servers, scenario.mcpCalls ?? []) : null;
 }
 
 // One stdin line of a frames scenario. True once the scenario has answered for good.
@@ -502,6 +590,7 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
   const message = framesInputSchema.parse(JSON.parse(line));
   if (message.type === "control_request" && message.request?.subtype === "initialize") {
     session.servers.push(...(message.request.sdkMcpServers ?? []));
+    session.hooks = message.request.hooks ?? {};
     if (scenario.catalogHold === true) {
       return false;
     }
@@ -512,16 +601,19 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
     return false;
   }
   if (message.type === "control_response" && session.probe !== null) {
-    const report = session.probe.answer(message.response?.response?.["mcp_response"]);
+    const report = session.probe.answer(message.response?.response);
     return report !== null && (await answerWithFrames(scenario, input, stream, report));
   }
   if (message.type !== "user") {
     throw new Error("unscripted physical SDK scenario input");
   }
-  if (scenario.probeMcp === true) {
-    session.probe = mcpProbe(session.servers);
-    session.probe.begin();
-    return false;
+  if (!session.seedReported) {
+    await reportSeed(session);
+  }
+  session.probe = probeOf(session);
+  if (session.probe !== null) {
+    const report = session.probe.begin();
+    return report !== null && (await answerWithFrames(scenario, input, stream, report));
   }
   return await answerWithFrames(scenario, input, stream, undefined);
 }
@@ -532,7 +624,9 @@ async function serveFrames(scenario: SdkFrames, input: SdkScriptInput): Promise<
     input,
     stream: { uuid: input.frameId("stream"), index: 0, neutral: 0 },
     servers: [],
+    hooks: {},
     probe: null,
+    seedReported: false,
   };
   for await (const line of input.lines) {
     if (await framesLine(session, line)) {

@@ -102,6 +102,10 @@ export interface ServerHarnessOptions
   readonly runtimeSpan?: NonNullable<ServicesDeps["providerSeams"]>["span"];
   readonly modelKernelModule?: NonNullable<NonNullable<ServicesDeps["providerSeams"]>["localLight"]>["kernelModule"];
   readonly allowRemoteModels?: NonNullable<NonNullable<ServicesDeps["providerSeams"]>["localLight"]>["allowRemoteModels"];
+  /** The execution device the model worker loads on; the CPU when unstated, as a production boot without a GPU runs. */
+  readonly localLightDevice?: NonNullable<NonNullable<ServicesDeps["providerSeams"]>["localLight"]>["device"];
+  /** The CPUs and the cgroup tree the model worker's thread budget reads, for a host the test states instead of the one it runs on. */
+  readonly localLightCpuHost?: NonNullable<NonNullable<ServicesDeps["providerSeams"]>["localLight"]>["cpuHost"];
   /** Scripts the physical model calls of the local-light backend, replacing its worker; the backend's scheduling and task code stay production. */
   readonly localLightCache?: LocalLightModelCache;
   /** The production sessions crypto both the boot-owner step and the graph receive; a test passes one to spy on it. */
@@ -410,7 +414,18 @@ function networkExecutionOf(options: Pick<ServerHarnessOptions, "networkExecutio
 // The local-light cache directory stays the record's `LOCAL_LIGHT_CACHE_DIR`, which compose reads itself; the cache object
 // itself can be injected through `localLightCache`.
 function providerExecutionOf(
-  options: Pick<ServerHarnessOptions, "sdkQuery" | "sdkSpawn" | "sdkNative" | "modelKernelModule" | "allowRemoteModels" | "localLightCache" | "runtimeSpan">,
+  options: Pick<
+    ServerHarnessOptions,
+    | "sdkQuery"
+    | "sdkSpawn"
+    | "sdkNative"
+    | "modelKernelModule"
+    | "allowRemoteModels"
+    | "localLightCache"
+    | "localLightDevice"
+    | "localLightCpuHost"
+    | "runtimeSpan"
+  >,
 ): NonNullable<ServicesDeps["providerSeams"]> {
   return {
     agentSdk: {
@@ -426,6 +441,8 @@ function providerExecutionOf(
       allowRemoteModels: options.allowRemoteModels ?? false,
       kernelModule: options.modelKernelModule ?? new URL("./refuse-model-kernel.ts", import.meta.url).href,
       ...(options.localLightCache === undefined ? {} : { cache: options.localLightCache }),
+      ...(options.localLightDevice === undefined ? {} : { device: options.localLightDevice }),
+      ...(options.localLightCpuHost === undefined ? {} : { cpuHost: options.localLightCpuHost }),
     },
   };
 }

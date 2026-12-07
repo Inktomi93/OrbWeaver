@@ -18,7 +18,7 @@ import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { resolvedScrubSet } from "../backends/http/sanitize.ts";
-import { needsServerUrlReason, savedCredentialOnlyReason } from "../backends/wire/list-copy.ts";
+import { needsServerUrlReason, runtimeAbsentReason, savedCredentialOnlyReason } from "../backends/wire/list-copy.ts";
 import type { ListingDoor } from "../backends/wire/model-listing.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
 import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
@@ -139,7 +139,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       return savedCredentialOnly(provider);
     }
     if (deps.listAgentSdk === undefined) {
-      return { listed: false, reason: `${provider.label} needs the bundled Claude runtime, which this server does not have` };
+      return { listed: false, reason: runtimeAbsentReason(provider.label) };
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     // The daemon's listing is a joined warm: this caller's abort stops its wait, and ends the warm when no one else waits.

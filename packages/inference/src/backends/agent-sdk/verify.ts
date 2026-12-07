@@ -8,6 +8,7 @@ import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, Ter
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ErrorClassification } from "#src/contract/http.ts";
+import { initFrameMissingMessage } from "./wire-read-copy.ts";
 
 /**
  * The init-frame SHAPE GUARD (Tier-3b-Providers.md Esoteric §3). The SDK's `system/init` frame carries the
@@ -19,10 +20,10 @@ import type { ErrorClassification } from "#src/contract/http.ts";
 export function assertInitFrameShape(message: unknown): void {
   const init = isPlainObject(message) ? message : {};
   if (typeof init["session_id"] !== "string" || init["session_id"].length === 0) {
-    throw new Error("agent-sdk: init frame is missing session_id (SDK shape changed?). Pin or upgrade carefully.");
+    throw new Error(initFrameMissingMessage("session_id"));
   }
   if (typeof init["apiKeySource"] !== "string") {
-    throw new Error("agent-sdk: init frame is missing apiKeySource (SDK shape changed?). Pin or upgrade carefully.");
+    throw new Error(initFrameMissingMessage("apiKeySource"));
   }
 }
 

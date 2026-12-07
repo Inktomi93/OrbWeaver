@@ -7,6 +7,7 @@ import type {
   BindingActorKey,
   ConnectionBinding,
   DeclaredPath,
+  LocalLightCpuHost,
   LocalLightCpuPercent,
   ProviderDef,
   ProviderId,
@@ -345,6 +346,7 @@ export interface InferenceDeps {
     | {
         readonly kernelModule?: string | undefined;
         readonly cpuPercent?: LocalLightCpuPercent | undefined;
+        readonly cpuHost?: LocalLightCpuHost | undefined;
         readonly cacheDir?: string | undefined;
         readonly embedDtype?: string | undefined;
         readonly device?: string | undefined;

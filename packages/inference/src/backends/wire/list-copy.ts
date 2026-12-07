@@ -60,3 +60,8 @@ export function savedCredentialOnlyReason(label: string): string {
 export function needsServerUrlReason(label: string): string {
   return `${label} needs a server URL to list its models`;
 }
+
+/** Why an agent-sdk provider lists nothing on a host that has no bundled Claude runtime. */
+export function runtimeAbsentReason(label: string): string {
+  return `${label} needs the bundled Claude runtime, which this server does not have`;
+}
