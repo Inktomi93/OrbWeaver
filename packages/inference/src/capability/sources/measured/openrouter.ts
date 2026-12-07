@@ -193,6 +193,26 @@ export const measuredOpenRouterRows = [
       cite: "docs/law/openrouter-api-surface.md, Probe rows or-grok47-parallel, or-grok43-parallel (xAI pinned: two tool calls in one turn) and or-grok47-parallel-off, or-grok43-parallel-off (one call; echoed upstream parallel_tool_calls false)",
     },
   },
+  // Hermes 4 405B's one upstream strips the think tags: a reasoning turn returns its reasoning as plain reply text, with no
+  // field and no delimiter to split it on. The route therefore offers no reasoning, and an unset turn answers directly.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^nousresearch/hermes-4-405b$",
+    },
+    generation: {
+      reasoning: {
+        enabled: false,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-07",
+      cite: "docs/law/model-matrix-open-families-2.md, Probe log or-hermes-4-405b-effort and or-hermes-4-405b-tags (Nebius, the only upstream): reasoning on, generated and streamed, returns the reasoning as content prose with no <think> pair, no reasoning field and 0 reasoning tokens; or-hermes-4-405b-off and or-hermes-4-405b-unset: reasoning off or unset answers directly",
+    },
+  },
   // A thinking turn runs these at the author's fixed temperature and top-p: three calls at temperature 0 gave three
   // replies. MiMo honours both with thinking off; MiniMax M4 always thinks. The lock is the model's, so this row holds on
   // every OpenRouter api: scoped to chat completions, it would send a stated temperature to the Responses route instead.

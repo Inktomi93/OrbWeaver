@@ -3,7 +3,8 @@
 // Mistral Large 4 refuses effort none there, so its off turn runs at the lowest level it takes. Grok calls tools in
 // parallel on each router. A NanoGPT or LiteRouter list row whose structured_output is false offers no schema output
 // unless a probe measured the route serving one, and a NanoGPT row with no output cap takes the author's. MiniMax M4
-// replays its reasoning where the route forwards it, and three Qwen ids take Alibaba's explicit cache on OpenRouter.
+// replays its reasoning where the route forwards it, three Qwen ids take Alibaba's explicit cache on OpenRouter, and Hermes 4
+// 405B reasons there only as untagged reply text, so the route never turns its reasoning on.
 // @subject packages/inference/src/capability/sources/measured/openrouter.ts
 // @subject packages/inference/src/capability/sources/curated/qwen.ts
 // @subject packages/inference/src/capability/sources/measured/nanogpt.ts
@@ -87,6 +88,7 @@ const GROK_4_7 = routerModel("x-ai/grok-4.7", {
 
 const MANDATORY_HIGH = { mandatory: true, ["supported_efforts"]: ["high"], ["default_effort"]: "high" };
 const HYBRID = { mandatory: false, ["supported_efforts"]: null };
+const HERMES = { mandatory: false, ["supported_efforts"]: ["xhigh", "high", "medium", "low", "minimal", "none"], ["default_effort"]: "medium" };
 
 /** The three Qwen ids Alibaba serves explicit caching for, and a snapshot OpenRouter's caching page excludes. */
 const QWEN_CACHED = ["qwen/qwen4-max", "qwen/qwen3.7-plus", "qwen/qwen3.8-flash"] as const;
@@ -99,6 +101,7 @@ const ROUTER_MODELS = [
   routerModel("minimax/minimax-m4", MANDATORY_HIGH),
   routerModel("moonshotai/kimi-k2.7-code", MANDATORY_HIGH),
   routerModel("xiaomi/mimo-v2.6-flash", HYBRID),
+  routerModel("nousresearch/hermes-4-405b", HERMES),
   ...[...QWEN_CACHED, QWEN_SNAPSHOT, "qwen/qwen3.8-27b"].map((id) => routerModel(id, HYBRID)),
 ];
 
@@ -410,4 +413,14 @@ test.for(["minimax/minimax-m4", "xiaomi/mimo-v2.6-flash"])("%s on OpenRouter dro
 test("MiMo V2.6 Flash on OpenRouter sends temperature on a turn with thinking off", async () => {
   const { body } = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { ...SAMPLED, effort: "none" } });
   expect(body).toMatchObject({ temperature: 0.3 });
+});
+
+/** Hermes 4 405B's upstream returns a reasoning turn's thought as untagged reply text, so the route never turns it on. */
+test("Hermes 4 405B on OpenRouter sends no reasoning, so its reply holds none", async () => {
+  const { body, generation } = await turnOn(OPENROUTER, "nousresearch/hermes-4-405b", routerLists, { params: { effort: "high" } });
+  expect(generation.reasoning.enabled).toBe(false);
+  expect(body).not.toHaveProperty("reasoning");
+  // The control: a hybrid model on the same lists sends the effort the turn asked for.
+  const mimo = await turnOn(OPENROUTER, "xiaomi/mimo-v2.6-flash", routerLists, { params: { effort: "high" } });
+  expect(mimo.body).toMatchObject({ reasoning: { effort: "high" } });
 });
