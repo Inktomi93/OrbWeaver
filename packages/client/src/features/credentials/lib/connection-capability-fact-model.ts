@@ -61,6 +61,7 @@ import {
   STRUCTURED_SHAPE_LABELS,
   structuredShapesInOrder,
   structuredShapesLabel,
+  turnSuggestedSource,
   VECTOR_WIDTH_FACT_NAME,
 } from "./credentials-names.ts";
 
@@ -77,10 +78,6 @@ const DERIVED_SOURCES: Readonly<Record<DerivationSource, string>> = {
  *  evidence rather than as a prior reading. */
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
-/** A turn rule only a shipped row stated: it describes the model on its vendor's own API, which a server the user declares
- *  may not match, so it is offered and never applied. */
-export const turnSuggestedSource = (value: string): string =>
-  `A shipped row for this model says ${value}, for its vendor's own API, so it is not in effect here. Override opens with it, and saving states it for this server.`;
 const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: ${MAX_CONTEXT_NAME} (up to ${max})`;
 /** A sent window nobody stated: a chat preset still sets it, and everything that runs without one runs the guess. */
 const PRESET_GUESSED_WINDOW_SOURCE = (max: string): string =>
