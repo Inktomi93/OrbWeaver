@@ -136,6 +136,20 @@ test.each([
   expect(generation(capability).context.window).toBe(window);
 });
 
+const OLLAMA_INFO_UNAVAILABLE = "ollama model info unavailable";
+
+test.each([
+  { reading: "an /api/ps route the server does not serve", ps: (): Response => new Response("not found", { status: 404 }) },
+  { reading: "an /api/ps body that is not a model list", ps: (): Response => Response.json({ models: "none" }) },
+])("a loaded runner Ollama cannot report leaves the default window and warns, for $reading", async ({ ps }) => {
+  const routes = { ...ollamaRoutes("0.16.0", { "ps/loaded": CHAT_SHOW }), "GET /api/ps": ps };
+  const { capability, log } = await resolveOne("ollama", routes, "ps/loaded");
+
+  // The same model with a readable runner at 2048 lowers the window (the case above), so 4096 is the unread-runner answer.
+  expect(generation(capability).context.window).toBe(4096);
+  expect(log).toContain(OLLAMA_INFO_UNAVAILABLE);
+});
+
 test("a pinned num_ctx is the window, clamped to the architecture's own trained maximum over a vision tower's", async () => {
   const show = {
     capabilities: ["completion", "vision"],
