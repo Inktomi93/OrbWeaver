@@ -927,6 +927,14 @@ const TEST_CONSTANT_HOMES = {
     "providerErrorFromHttp, OPENAI_SPEND_CODES and ANTHROPIC_SPEND_CODES: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, and the billing codes the retry suite sends one refusal for, which no inference door forwards",
   "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
+  "packages/inference/src/backends/http/sse.ts":
+    "encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE and sseFrameTransform: the SSE framing its unit suite drives over hand-cut byte chunks, whose buffer bound and malformed-frame refusals no inference door forwards",
+  "packages/inference/src/backends/http/retry.ts":
+    "runWithPreCommitRetry: the pre-commit retry loop its unit suite drives over scripted attempts, whose attempt count and backoff no inference door forwards",
+  "packages/inference/src/backends/http/rate-limit-headers.ts":
+    "rateLimitCanaryEvent, rateLimitFromHeaders and retryAfterResetsAt: the vendor rate-limit header reader its unit suite drives over recorded header sets, which no inference door forwards",
+  "packages/inference/src/catalog/joined-warm.ts":
+    "joinedWarms: the join of concurrent warm reads its suite drives over scripted warms, whose shared-failure refusal no inference door forwards",
   "packages/inference/src/backends/http/provider-log.ts":
     "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
