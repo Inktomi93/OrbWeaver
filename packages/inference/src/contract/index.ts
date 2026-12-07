@@ -89,6 +89,8 @@ export type {
   AnthImageBlock,
   AnthImageMediaType,
   ClaudeRuntimeScope,
+  DocumentUploadKey,
+  DocumentUploadStore,
   EndpointModel,
   LocalLightModelSlot,
   Reachability,

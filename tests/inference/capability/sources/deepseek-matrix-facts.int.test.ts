@@ -186,7 +186,7 @@ test("the direct aliases resolve as the Flash model, V4 Pro takes text only, and
       input: cell.input,
     };
   }
-  const flash = { window: 1_048_576, output: 393_216, levels: ["low", "high", "max"], effort: "high", input: ["text", "image"] };
+  const flash = { window: 1_048_576, output: 393_216, levels: ["low", "high", "max"], effort: "high", input: ["text", "image", "file"] };
   expect(facts).toEqual({ ["deepseek-chat"]: flash, ["deepseek-reasoner"]: flash, ["deepseek-v4-pro"]: { ...flash, input: ["text"] } });
   const elsewhere = generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "deepseek/deepseek-v4-pro" })).capability);
   expect({ mode: elsewhere.reasoning.mode, enabled: elsewhere.reasoning.enabled }).toEqual({ mode: "none", enabled: false });

@@ -91,7 +91,7 @@ import {
   loadPresentJoinedAt,
 } from "#domain/chat";
 import type { ConnectionAssemblyContext } from "#domain/connection";
-import { createConnectionPorts, createConnectionService, createSessionEntryWriter } from "#domain/connection";
+import { createConnectionPorts, createConnectionService, createDocumentUploadStore, createSessionEntryWriter } from "#domain/connection";
 import { createCredentialHealthThrottle, createCredentialsService, createOwnedCredentialProvider, createProviderKeysHeld } from "#domain/credentials";
 import type { DatabankIngest } from "#domain/databank";
 import { createGatherDatabankForTurn } from "#domain/databank";
@@ -573,7 +573,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   const audit = deps.audit.log;
   const newUserId = (): UserId => idSource.userId();
-  const { applyStatsDelta, bumpStatsCanonVersion } = createStatsBatchWiring(idSource, now);
+  const { applyStatsDelta, bumpStatsCanonVersion, recordLedgerSpend } = createStatsBatchWiring(idSource, now);
   // biome-ignore lint/nursery/useDisposables: resources adopts this owner through the moved graph stack; local using would close it before the graph starts.
   const eventBus = resources.use(createDomainEventBus(background.supervise, newOpaqueId));
 
@@ -757,6 +757,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     app: { name: APP_NAME, url: APP_URL },
     snapshotStore: ports.snapshotStore,
+    documentUploads: createDocumentUploadStore(db, now, recordLedgerSpend),
     connections: ports.connections,
     bindings: ports.bindings,
     providerStore: ports.providerStore,

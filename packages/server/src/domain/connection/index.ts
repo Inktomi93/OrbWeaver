@@ -8,6 +8,8 @@ export type {
   ConnectionService,
   ConnectionWorkloadDeps,
 } from "./contract/service.ts";
+// The parsed-document ids a chat turn reuses, injected into the inference runtime at the composition root.
+export { createDocumentUploadStore } from "./persistence/document-uploads.ts";
 export { seedLocalLightConnections } from "./persistence/local-light-seed.ts";
 export { createConnectionPorts } from "./persistence/ports.ts";
 // Serves the `entry/boot` rehash step; connection owns the provider tables.

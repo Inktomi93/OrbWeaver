@@ -49,7 +49,7 @@ The list names only the two current ids. D:13 matches all six, and D:14 gives th
 
 | Model | Vendor | Ours |
 | - | - | - |
-| `deepseek-flash` and its legacy names | input text, image (LIST); documents only as an uploaded `file_id` on all three protocols, never inline (DOCS \[/guides/document_parsing]); Anthropic route takes a `document` block with a `text` source inline (DOCS \[/guides/anthropic_api]); output text | image MATCH, D:95; documents MISSING with no home: we upload no files (recommended as its own item: a `file_id` upload path) |
+| `deepseek-flash` and its legacy names | input text, image (LIST); documents only as an uploaded `file_id` on all three protocols, never inline (DOCS \[/guides/document_parsing]); Anthropic route takes a `document` block with a `text` source inline (DOCS \[/guides/anthropic_api]); output text | image MATCH, D:95; documents MATCH: `file` in the same row, and the provider row's `documentUpload` sends each PDF as a parsed upload's `file_id` on all three protocols (`packages/inference/src/roles/document-upload.ts`) |
 | `deepseek-v4-pro` | input text; an image is accepted and dropped (LIST, surface doc PROBE); the Anthropic route replaces it with `[Unsupported Image]` (DOCS) | MATCH, D:109 |
 
 ## Tools

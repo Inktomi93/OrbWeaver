@@ -17,6 +17,8 @@ import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
 import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
+import type { DocumentUploadDeps } from "./document-upload.ts";
+import { withUploadedDocuments } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
 /** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
@@ -85,6 +87,7 @@ export function createProviderExecutor(args: {
   readonly resolveCredential: InferenceDeps["resolveCredential"];
   readonly log: InferenceDeps["log"];
   readonly onAuthFailed?: InferenceDeps["onAuthFailed"];
+  readonly documents: DocumentUploadDeps;
 }): ProviderExecutor {
   const { registry, span, beginEmbeddingAccounting } = args;
   const begin = (connection: Resolved, task: EmbeddingCallTask): EmbeddingAccounting =>
@@ -166,9 +169,12 @@ export function createProviderExecutor(args: {
         throw refusal;
       }
       req.onRouteChosen?.(req.connection);
-      return await execute(req.connection, req.connection.task, req.signal, (connection) =>
-        runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: { ...req, connection } }),
-      );
+      // A document the server reads only by upload goes up here, on the resolved key, so a failed upload judges that
+      // key as the turn's own call would.
+      return await execute(req.connection, req.connection.task, req.signal, async (connection) => {
+        const sent = await withUploadedDocuments({ ...req, connection }, args.documents);
+        return await runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: sent });
+      });
     },
     embed: (req): Promise<EmbedResult> =>
       execute(req.connection, "embed", req.signal, (connection) => {

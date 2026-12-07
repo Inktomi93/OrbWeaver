@@ -100,6 +100,26 @@ function converterOf(route: Pick<Resolved, "wire" | "dialect" | "features">, api
   }
 }
 
+// The key each converter reads a file reference's id under (`resolveProviderReference` on the converter's provider
+// name): the compatible package names it by the factory's `name`, the connection's provider id; the OpenAI, Anthropic
+// and Google factories keep their default names. The native Ollama body keeps no file part, and the runtime's prompt
+// holds text and pictures, so neither carries a reference.
+const REFERENCE_KEY = {
+  "openai-compatible": (route) => route.providerId,
+  "openai-chat": () => "openai",
+  "openai-responses": () => "openai",
+  "ollama-native": () => null,
+  anthropic: () => "anthropic",
+  google: () => "google",
+  "agent-runtime": () => null,
+} as const satisfies Readonly<Record<MediaConverter, (route: Pick<Resolved, "providerId">) => string | null>>;
+
+/** The key a file reference's id rides under on this route's converter; `null` where the converter reads none. */
+export function fileReferenceKeyOf(route: Pick<Resolved, "wire" | "dialect" | "features" | "providerId">, api: ChatApi): string | null {
+  const converter = converterOf(route, api);
+  return converter === null ? null : REFERENCE_KEY[converter](route);
+}
+
 function baseTypeOf(mediaType: string): string {
   return mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }

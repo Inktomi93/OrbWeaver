@@ -7,6 +7,7 @@ import type {
   BindingActorKey,
   ConnectionBinding,
   DeclaredPath,
+  DocumentUpload,
   LocalLightCpuHost,
   LocalLightCpuPercent,
   ProviderDef,
@@ -289,6 +290,22 @@ export interface ProviderStore {
   readonly removePlugin: (pluginId: PluginId) => Promise<void>;
 }
 
+/** One parsed document on one key: the bytes' sha-256 hex and how the server parsed them. */
+export interface DocumentUploadKey {
+  readonly credentialId: UserCredentialId;
+  readonly contentHash: string;
+  readonly purpose: DocumentUpload["purpose"];
+}
+
+/** The file ids a server's document upload returned, kept so a document is uploaded, and billed, once per key. */
+export interface DocumentUploadStore {
+  readonly find: (key: DocumentUploadKey) => Promise<string | null>;
+  /** Keep the id, and land the upload's charge on its owner's spend in the same write. */
+  readonly record: (
+    upload: DocumentUploadKey & { readonly ownerId: UserId; readonly fileId: string; readonly costUsd: number; readonly estimated: boolean },
+  ) => Promise<void>;
+}
+
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleTimeoutUnref: ScheduleOp;
@@ -308,6 +325,7 @@ export interface InferenceDeps {
   };
   readonly app: { readonly name: string; readonly url: string };
   readonly snapshotStore: SnapshotStore;
+  readonly documentUploads: DocumentUploadStore;
   readonly resolveCredential: (args: {
     readonly credentialId: UserCredentialId | null;
     readonly ownerId: UserId;

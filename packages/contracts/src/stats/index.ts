@@ -214,7 +214,7 @@ export function imageGenerationSpendDelta(args: {
 
 /** What a `spend_ledger` row records: priced model spend that leaves no canon row of its own. A consumer that
  *  handles each kind maps over this tuple, so a new kind fails `tsc` where it is missing. */
-export const SPEND_LEDGER_KINDS = ["compaction", "image-extraction", "image-caption", "retired-canon", "buddy"] as const;
+export const SPEND_LEDGER_KINDS = ["compaction", "image-extraction", "image-caption", "retired-canon", "buddy", "document-parse"] as const;
 export type SpendLedgerKind = (typeof SPEND_LEDGER_KINDS)[number];
 
 /** The kind a canon retirement writes. Its spend is already on the live rollups, so it never rides a live delta. */

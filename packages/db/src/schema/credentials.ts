@@ -1,5 +1,6 @@
-// schema/credentials — the per-user encrypted credential store (producer: domain/credentials). A row is a sealed
-// secret with a label; which key a turn uses is the connection's `credentialId`, so a row carries no active flag.
+// schema/credentials — the per-user encrypted credential store (producer: domain/credentials), and the documents a
+// server parsed under each key. A row is a sealed secret with a label; which key a turn uses is the connection's
+// `credentialId`, so a row carries no active flag.
 //
 // AES-256-GCM AAD invariant (load-bearing): the at-rest ciphertext is bound to `${userId}|${provider}`, byte-identical.
 // The AAD is a domain concern (`packages/server/src/domain/credentials/persistence/aad.ts`, never a column), but the
@@ -8,9 +9,10 @@
 
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
+import { DOCUMENT_PARSE_PURPOSES } from "@orb/contracts/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
 import { users } from "./users.ts";
@@ -59,5 +61,31 @@ export const userCredentials = sqliteTable(
     // The tuple is CHECK-bound like every other closed enum column (D34 form); the TS
     // `enum:` alone never reached SQLite, and the schema pin that asserted a refusal passed on nothing.
     check("user_credentials_revoked_reason_check", sql.raw(`revoked_reason is null or revoked_reason in (${checkList(CRED_REVOKED_REASONS)})`)),
+  ],
+);
+
+// document_uploads — one document a server parsed at upload, under the key that uploaded it (producer: domain/connection,
+// injected into the inference runtime). The server bills the parse once per upload and serves the parsed text to any
+// request that names the returned file id, so a turn that sends the same bytes on the same key reads the stored id
+// instead of paying again, after a restart too. CASCADE with the credential: the file belongs to the key's account, and
+// a deleted key leaves no id anything can send.
+export const documentUploads = sqliteTable(
+  "document_uploads",
+  {
+    credentialId: nulFreeText("credential_id")
+      .$type<UserCredentialId>()
+      .notNull()
+      .references(() => userCredentials.id, { onDelete: "cascade" }),
+    // The sha-256 hex of the document's bytes.
+    contentHash: nulFreeText("content_hash").notNull(),
+    // How the server parsed it: one document parsed two ways is two files.
+    purpose: text("purpose", { enum: DOCUMENT_PARSE_PURPOSES }).notNull(),
+    // The server's own id for the parsed file, which a chat part references.
+    fileId: nulFreeText("file_id").notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.credentialId, table.contentHash, table.purpose] }),
+    check("document_uploads_purpose_check", sql.raw(`purpose in (${checkList(DOCUMENT_PARSE_PURPOSES)})`)),
   ],
 );
