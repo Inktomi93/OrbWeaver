@@ -2,8 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
-import { CLAUDE_DISPLAY_MODES, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
  *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
@@ -217,7 +217,7 @@ export const anthropicRows = [
   {
     // Markers stay off until the connection turns caching on: NanoGPT bills a request that carries one pay-as-you-go,
     // outside a subscription, and a connection states no billing mode of its own. Turning caching on is that choice.
-    match: { model: "^(anthropic/)?claude[-/]", provider: "nanogpt" },
+    match: { model: "^(anthropic/)?claude[-/]", provider: NANOGPT_PROVIDER_ID },
     generation: {
       turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true, promptCacheDefaultEnabled: false, cacheMarkersBillPayAsYouGo: true },
     },
@@ -1105,7 +1105,7 @@ export const anthropicRows = [
     },
   },
   ...FLAT_PRICES.map(
-    ({ model, ...rates }): CapabilityOverrideInput => ({
+    ({ model, ...rates }): ShippedRowInput => ({
       match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: "anthropic-messages" },
       features: { pricing: rates },
       evidence: {
@@ -1116,7 +1116,7 @@ export const anthropicRows = [
   ),
   // Neither the Messages API nor the Agent SDK returns token logprobs, on any Claude model.
   ...(["anthropic", "claude-sub", "claude-api"] as const).map(
-    (provider): CapabilityOverrideInput => ({
+    (provider): ShippedRowInput => ({
       match: { model: ".*", provider },
       generation: { logprobs: null },
       evidence: {
@@ -1125,4 +1125,4 @@ export const anthropicRows = [
       },
     }),
   ),
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

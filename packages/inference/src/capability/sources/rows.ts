@@ -6,12 +6,19 @@
 // row's `match.model` regex is compiled; both tiers match per model,
 // never per family, or a per-model measurement is unrepresentable.
 
-import type { CapabilityOverride } from "@orb/contracts/inference";
+import type { BuiltinProviderId, CapabilityOverride, CapabilityOverrideInput } from "@orb/contracts/inference";
 import { capabilityOverrideSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import { modelKeyOf, routeMatches } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
+
+type WithBuiltinProvider<Match> = Match extends unknown ? Omit<Match, "provider"> & { readonly provider?: BuiltinProviderId } : never;
+
+/** The authoring shape of a curated or measured row: `CapabilityOverrideInput` with `match.provider` narrowed to a shipped
+ *  row's id, so a misspelt provider fails `tsc` where a plain string would parse and match nothing. A connection's declared
+ *  rows and a plugin's keep the open shape, because their providers are not shipped. */
+export type ShippedRowInput = Omit<CapabilityOverrideInput, "match"> & { readonly match?: WithBuiltinProvider<NonNullable<CapabilityOverrideInput["match"]>> };
 
 const rowsSchema = z.array(capabilityOverrideSchema);
 

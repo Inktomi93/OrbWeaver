@@ -2,8 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 const JINA_EMBED_IDS = [LOCAL_LIGHT_SEED_ROWS[0].model] as const;
 
@@ -16,7 +16,7 @@ export const localLightExecutionRows = [
       cite: "backends/local-light/text-windows.ts serves declared compatible encoders with the same tokenizer-checked native windows",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];
 
 export const localLightRows = [
   {
@@ -107,4 +107,4 @@ export const localLightRows = [
       cite: "the earlier default, still selectable and served exactly as before (fp32 model.onnx); the window is its tokenizer's model_max_length",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

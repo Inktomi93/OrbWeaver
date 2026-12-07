@@ -6,7 +6,9 @@
 // forward a sampler to the model they route to, so whether the model honours it is the upstream model's, not the
 // router's. The last rows state the token logprobs neither router returns.
 
-import type { CapabilityOverrideInput, Range, SamplingCapability } from "@orb/contracts/inference";
+import type { Range, SamplingCapability } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
 const DATED = "2026-11-15";
@@ -46,7 +48,7 @@ export const NANOGPT_SAMPLER_SPANS = {
 
 export const hostedRouterRows = [
   {
-    match: { model: ANY_MODEL, provider: "nanogpt" },
+    match: { model: ANY_MODEL, provider: NANOGPT_PROVIDER_ID },
     generation: { sampling: NANOGPT_SAMPLER_SPANS },
     evidence: {
       dated: DATED,
@@ -54,7 +56,7 @@ export const hostedRouterRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, provider: "literouter" },
+    match: { model: ANY_MODEL, provider: LITEROUTER_PROVIDER_ID },
     // The Making Requests page names one sampler; a model whose list row states its parameters takes those instead.
     generation: { sampling: { temperature: TEMPERATURE } },
     evidence: {
@@ -64,7 +66,7 @@ export const hostedRouterRows = [
   },
   // Both routers take `logprobs` and `top_logprobs` without an error and return no token scores, whatever the model.
   {
-    match: { model: ANY_MODEL, provider: "nanogpt" },
+    match: { model: ANY_MODEL, provider: NANOGPT_PROVIDER_ID },
     generation: { logprobs: null },
     evidence: {
       dated: "2026-12-06",
@@ -72,11 +74,11 @@ export const hostedRouterRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, provider: "literouter" },
+    match: { model: ANY_MODEL, provider: LITEROUTER_PROVIDER_ID },
     generation: { logprobs: null },
     evidence: {
       dated: "2026-12-06",
       cite: "docs.literouter.com/making-requests names no logprobs field; live 2026-12-06 logprobs true, top_logprobs 2 on gpt-4o-mini:full-context, deepseek-v3.2, deepseek-v4-flash and deepseek-v4-flash-0731 (the last two list logprobs in their model rows): 200 with no logprobs, streamed and not",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

@@ -1,8 +1,7 @@
+import type { ShippedRowInput } from "../rows.ts";
 // Curated capability rows — xai. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
-
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
 export const xaiRows = [
   {
@@ -136,4 +135,4 @@ export const xaiRows = [
       cite: "docs.x.ai/developers/tools/function-calling: 'A request can include up to a maximum of 1,000 tools'",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

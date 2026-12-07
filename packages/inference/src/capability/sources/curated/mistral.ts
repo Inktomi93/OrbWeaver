@@ -1,8 +1,7 @@
+import type { ShippedRowInput } from "../rows.ts";
 // Curated capability rows — mistral. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
-
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
 export const mistralRows = [
   {
@@ -39,4 +38,4 @@ export const mistralRows = [
       cite: "docs.mistral.ai/resources/known-limitations: 'Maximum number of tools per request: 128'. docs.mistral.ai/inference/conversations/function-calling: function calling capable models Mistral Large, Medium, Small, Small Creative, Ministral 3, Devstral, Voxtral Small, Codestral and Magistral; tool_choice auto, any, none; 'parallel_tool_calls ... true: default mode'. docs.vllm.ai/en/latest/features/tool_calling `mistral` parser: mistralai/Mistral-7B-Instruct-v0.3 confirmed, other Mistral function-calling models compatible. No probe key: the cite is the docs",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

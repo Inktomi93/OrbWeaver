@@ -2,7 +2,7 @@
 // includeBody, excludeBody) is the last word, and every computed key leaves a key they settled alone.
 // @subject packages/inference/src/backends/openai-compat/body.ts
 import { responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
-import type { EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import {
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
@@ -129,7 +129,6 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
     ],
     stream: true,
     ["stream_options"]: { ["include_usage"]: true },
-    ["chat_template_kwargs"]: { ["enable_thinking"]: true, ["preserve_reasoning"]: false },
   });
 
   const openRouter = await send(
@@ -146,6 +145,43 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
     stream: true,
     plugins: [{ id: "context-compression", enabled: false }],
   });
+});
+
+// An undetected Custom endpoint is an unknown server: it gets the OpenAI chat standard and nothing one server adds
+// (docs/plans/custom-endpoints/design.md, Unbake Custom). The vLLM row is the control that the same preset does carry
+// those keys where the server is known to read them.
+test("an undetected Custom endpoint sends the OpenAI standard knobs and none of vLLM's", async () => {
+  // States the thinking switch and nothing about sampling, so the sampler set each row folds is what the turn reads.
+  const declared = {
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } },
+  } satisfies DeclaredCapability;
+  const params = {
+    effort: "high",
+    temperature: 0.7,
+    topP: 0.9,
+    frequencyPenalty: 0.3,
+    presencePenalty: 0.2,
+    topK: 40,
+    minP: 0.05,
+    repetitionPenalty: 1.1,
+  } satisfies UserIntent;
+  const standard = ["temperature", "top_p", "frequency_penalty", "presence_penalty"] as const;
+  const vllmOnly = ["top_k", "min_p", "repetition_penalty", "chat_template_kwargs"] as const;
+
+  const vllm = await send({ providerId: providerIdSchema.parse("vllm"), declared }, { params });
+  for (const key of [...standard, ...vllmOnly]) {
+    expect(vllm.body, `vllm control sends ${key}`).toHaveProperty([key]);
+  }
+
+  const custom = await send({ declared }, { params });
+  for (const key of standard) {
+    expect(custom.body, `custom sends ${key}`).toHaveProperty([key]);
+  }
+  for (const key of vllmOnly) {
+    expect(custom.body, `custom must not send ${key}`).not.toHaveProperty([key]);
+  }
 });
 
 test("the connection's own body beats the preset knob and a computed key, a belt-owned key is dropped by name, and a fresh key rides", async () => {
@@ -982,6 +1018,24 @@ test("a vLLM row that declares the envelope sends the extended samplers, min-p a
   for (const key of ["min_p", "logit_bias", "dry_multiplier", "xtc_probability", "top_n_sigma"]) {
     expect(sent.body).not.toHaveProperty(key);
   }
+});
+
+// The unbake takes away what a Custom row assumed, never what the connection says: a declared envelope or a declared
+// sampler set is the user's word and still reaches the wire.
+test("a Custom connection that declares the vLLM envelope, or its own sampler set, still sends those knobs", async () => {
+  const enveloped = await send({ declaredFeatures: ENVELOPE }, { params: { minP: 0.05, dryMultiplier: 0.8, dryBase: 1.75 } });
+  expect(enveloped.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["dry_multiplier"]: 0.8, ["dry_base"]: 1.75 });
+  expect(enveloped.body).not.toHaveProperty("min_p");
+
+  const declared = declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { sampling: { topK: { min: 0, max: 100 }, minP: { min: 0, max: 1 } } },
+  });
+  const own = await send({ declared }, { params: { topK: 40, minP: 0.05 } });
+  expect(own.body["top_k"]).toBe(40);
+  expect(own.body["min_p"]).toBe(0.05);
+  expect(own.body).not.toHaveProperty("vllm_xargs");
 });
 
 test("on the envelope a repetition range moves the penalty in beside the window, and without one the penalty stays native", async () => {

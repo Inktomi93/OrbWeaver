@@ -7,8 +7,8 @@
 // `VLLM_SERVER_DEV_MODE`, which vLLM's security page says never to run in production. So each row states tools from
 // the family and names the parser a server must run. `parallel` is claimed only where the vendor or vLLM documents it.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const openWeightRows = [
   {
@@ -191,4 +191,4 @@ export const openWeightRows = [
       cite: "huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B 'Prompt Format for Function Calling': 'You may call one or more functions'; docs.vllm.ai/en/latest/features/tool_calling `hermes` parser: 'All Nous Research Hermes-series models newer than Hermes 2 Pro should be supported'",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

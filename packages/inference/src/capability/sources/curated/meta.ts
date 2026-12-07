@@ -1,8 +1,7 @@
+import type { ShippedRowInput } from "../rows.ts";
 // Curated capability rows — meta. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
-
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
 export const metaRows = [
   {
@@ -115,4 +114,4 @@ export const metaRows = [
       cite: "GET openrouter.ai/api/v1/models meta/muse-ember top_provider.max_completion_tokens 524288; GET api.literouter.com/v1/models muse-ember max_output_tokens 524288 (docs/law/model-matrix-open-families.md, Limits)",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];

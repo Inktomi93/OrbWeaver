@@ -190,7 +190,7 @@ const SOURCES = {
   },
   "custom-openai": {
     kind: "provider-row",
-    expected: ["frequencyPenalty", "logitBias", "minP", "presencePenalty", "repetitionPenalty", "seed", "stop", "temperature", "topK", "topP"],
+    expected: ["frequencyPenalty", "logitBias", "presencePenalty", "seed", "stop", "temperature", "topP"],
   },
   "local-light": { kind: "no-chat" },
 } as const satisfies Record<BuiltinProviderId, SamplerSource>;

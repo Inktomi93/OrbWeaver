@@ -1,10 +1,12 @@
 // @subject packages/client/src/features/preset/components/params-deck.tsx
 // The Params deck renders a control only on a Chat model whose descriptor takes it (D68): the same stored preset
-// shows Top-K and Reply pictures on a server that takes them, and neither on gpt-4o. A stored value the model does
+// shows Top-K and Reply pictures on a server that takes them, and neither on gpt-4o; an undetected Custom server takes
+// the OpenAI standard knobs only. A stored value the model does
 // not take is kept through an edit of another knob, and shows again once the chat moves back to a model that takes it.
 // An adaptive-reasoning model takes an effort level, so its Effort select renders; gpt-4o reasons not at all.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
+import type { SamplingRangeKnob } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -12,7 +14,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import type { Page, PlaywrightTestArgs } from "@playwright/test";
+import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_EDITOR_VIEW_LABELS, PRESET_EFFORT_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
@@ -28,6 +30,8 @@ const PROCEDURES = [
   "connection.list",
 ] as const;
 const STORED_TOP_K = 42;
+const STANDARD = ["temperature", "topP"] as const satisfies readonly SamplingRangeKnob[];
+const VLLM_ONLY = ["topK", "minP", "repetitionPenalty"] as const satisfies readonly SamplingRangeKnob[];
 const EDITED_TEMPERATURE = 0.5;
 const WIDTH = 1280;
 
@@ -35,20 +39,32 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 test.use({ viewport: { width: WIDTH, height: 900 } });
 
-/** Two real Chat connections: a local server whose saved declaration says it draws pictures (local servers take the
- *  full sampler set), and OpenAI's gpt-4o, whose curated row takes neither Top-K nor picture output. */
-async function seedConnections(caller: Caller): Promise<{ readonly takes: UserConnectionId; readonly lacks: UserConnectionId }> {
+/** Three real Chat connections: a vLLM server whose saved declaration says it draws pictures (vLLM takes Top-K), an
+ *  undetected Custom server with the same declaration, which is offered the OpenAI chat standard only, and OpenAI's
+ *  gpt-4o, whose curated row takes neither Top-K nor picture output. */
+async function seedConnections(
+  caller: Caller,
+): Promise<{ readonly takes: UserConnectionId; readonly custom: UserConnectionId; readonly lacks: UserConnectionId }> {
+  const declared = { kind: "generation", generation: { output: { modalities: ["text", "image"] } }, server: { detectServer: false } } as const;
   const local = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: "vllm",
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",
     label: "Local server",
-    declared: { kind: "generation", generation: { output: { modalities: ["text", "image"] } }, server: { detectServer: false } },
+    declared,
+  });
+  const custom = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8081/v1",
+    model: "witness-model",
+    label: "Custom server",
+    declared,
   });
   const credential = await caller.credentials.add({ provider: "openai", key: "synthetic-applies-key" });
   const hosted = await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model: "gpt-4o", label: "gpt-4o" });
-  return { takes: local.id, lacks: hosted.id };
+  return { takes: local.id, custom: custom.id, lacks: hosted.id };
 }
 
 /** Bind the Chat role and read back the descriptor the deck will render from. */
@@ -89,6 +105,35 @@ test("Top-K and Reply pictures render on a model that takes them and are absent 
   await expect(page.getByRole("textbox", { name: "Top-K value", exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: ADJUSTED_KNOB_NAMES.replyMedia.label, exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Reasoning display", exact: true })).toHaveCount(0);
+});
+
+test("an undetected Custom server's deck holds the OpenAI standard knobs and none of vLLM's", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const connections = await seedConnections(caller);
+  const preset = await caller.preset.create({
+    name: "Stored on a Custom server",
+    kind: "generation",
+    config: { ...DEFAULT_PROMPT_CONFIG, params: { topK: STORED_TOP_K } },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  const knobValue = (knob: SamplingRangeKnob): Locator => page.getByRole("textbox", { name: `${ADJUSTED_KNOB_NAMES[knob].label} value`, exact: true });
+
+  // The control: a vLLM connection with the same stored preset renders every knob the Custom one lacks.
+  await bindChat(caller, connections.takes);
+  await openParams(page, mount, preset.id);
+  for (const knob of VLLM_ONLY) {
+    await expect(knobValue(knob)).toBeVisible();
+  }
+
+  expect(await bindChat(caller, connections.custom)).toEqual({ topK: false, pictures: true });
+  await openParams(page, mount, preset.id);
+  for (const knob of STANDARD) {
+    await expect(knobValue(knob)).toBeVisible();
+  }
+  for (const knob of VLLM_ONLY) {
+    await expect(knobValue(knob)).toHaveCount(0);
+  }
 });
 
 test("a stored knob the model does not take survives an edit of another knob and shows again on a model that takes it", async ({ mount, page }) => {

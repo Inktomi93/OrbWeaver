@@ -9,8 +9,8 @@
 // `sampling_knob_dropped` instead of the record claiming it applied.
 // Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
-import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredOpenRouterRows = [
   {
@@ -241,4 +241,4 @@ export const measuredOpenRouterRows = [
       cite: "docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-temp and or-mimo-v2.6-flash-temp (effort low): temperature 0 three times gave three replies; or-mimo-v2.6-flash-off-temp (effort none) and the control or-kimi-k3-temp: one reply. top_p: the MiMo author docs and the MiniMax parameters quoted at https://aihubmix.com/blog/minimax-m3-to-m4-migration-which-api-parameters-to-change fix temperature 1.0 and top_p 0.95 while thinking",
     },
   },
-] as const satisfies readonly CapabilityOverrideInput[];
+] as const satisfies readonly ShippedRowInput[];
