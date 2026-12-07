@@ -474,6 +474,37 @@ test("a moving picture on a user row and on a prior reply both ride the wire as 
   }
 });
 
+// A prior reply's recording, document and text file ride the wire in the spelling the compatible converter gives the same
+// attachment on a user row: `input_audio` with a base64 payload and its format, a `file` part holding the PDF's data
+// URL, and a text file as the text it holds. None of them is a `video_url`.
+test("a prior reply's recording, PDF and text file each ride the wire as their own part kind", async () => {
+  const hello = Buffer.from("hello there").toString("base64");
+  const history: ChatHistoryMessage[] = [
+    { role: "user", content: [{ type: "text", text: "Play it." }] },
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Played." },
+        mediaPart({ kind: "audio", url: "data:audio/wav;base64,QUJD", mediaType: "audio/wav" }),
+        mediaPart({ kind: "audio", url: "data:audio/mpeg;base64,REVG", mediaType: "audio/mpeg" }),
+        mediaPart({ kind: "file", url: "data:application/pdf;base64,JVBE", mediaType: "application/pdf" }),
+        mediaPart({ kind: "file", url: `data:text/plain;base64,${hello}`, mediaType: "text/plain" }),
+      ],
+    },
+    { role: "user", content: [{ type: "text", text: "Again." }] },
+  ];
+  const sent = await send({ capability: generationCapability({ input: ["text", "audio", "file"] }) }, { history });
+  const [, , reply] = wireRows(sent.body);
+  const parts = Array.isArray(reply?.["content"]) ? reply["content"] : [];
+  expect(parts).toEqual([
+    { type: "text", text: "Played." },
+    { type: "input_audio", ["input_audio"]: { data: "QUJD", format: "wav" } },
+    { type: "input_audio", ["input_audio"]: { data: "REVG", format: "mp3" } },
+    { type: "file", file: { filename: "document.pdf", ["file_data"]: "data:application/pdf;base64,JVBE" } },
+    { type: "text", text: "hello there" },
+  ]);
+});
+
 // The placement floor sits below the fixture's tiny rows, so a requested depth places its breakpoint.
 const CACHEABLE = generationCapability({
   turns: {

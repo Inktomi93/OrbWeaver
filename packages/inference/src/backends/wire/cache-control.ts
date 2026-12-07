@@ -11,6 +11,7 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
+import { PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "../http/provider-log.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {
@@ -209,7 +210,7 @@ export function placeExplicitCacheMarkers(args: {
   const patches = new Map<number, JSONObject>();
   let systemBlocks = 0;
   if (plan.cacheSystem && staticSystem.length > 0 && rows[0]?.role === SYSTEM_ROLE && rows[0].text !== staticSystem) {
-    args.log?.emit("warn", "provider.cache_system_dynamic", {
+    args.log?.emit("warn", PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, {
       applied: false,
       reason: "The joined system instruction contains dynamic content; its static prefix cannot be cached separately",
     });

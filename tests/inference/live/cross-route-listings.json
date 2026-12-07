@@ -1,0 +1,1376 @@
+{
+  "openrouter": {
+    "row": {
+      "id": "moonshotai/kimi-k3.1-pro",
+      "canonical_slug": "moonshotai/kimi-k3.1-pro-20261023",
+      "hugging_face_id": "moonshotai/Kimi-K3.1-Pro",
+      "is_open_weight": true,
+      "name": "MoonshotAI: Kimi K3.1 Pro",
+      "created": 1792778188,
+      "context_length": 1048576,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": ["text", "image", "video"],
+        "output_modalities": ["text"],
+        "tokenizer": "Other",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000000253",
+        "completion": "0.0000081",
+        "input_cache_read": "0.00000018"
+      },
+      "top_provider": {
+        "context_length": 1048576,
+        "max_completion_tokens": 943718,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_parameters": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logit_bias",
+        "logprobs",
+        "max_tokens",
+        "min_p",
+        "parallel_tool_calls",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_logprobs",
+        "top_p"
+      ],
+      "default_parameters": {
+        "top_p": 0.95
+      },
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null,
+      "endpoints": ["/api/v1/chat/completions", "/api/v1/completions", "/api/v1/messages", "/api/v1/responses"],
+      "reasoning": {
+        "mandatory": false,
+        "default_enabled": true,
+        "supported_efforts": ["max", "high", "low", "none"],
+        "default_effort": "max"
+      }
+    },
+    "endpoints": [
+      {
+        "provider_name": "Relace",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "stop",
+          "max_tokens",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "response_format",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": false,
+          "function": false
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Wafer",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "min_p",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "stop",
+          "seed",
+          "max_tokens",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Sail Research",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "frequency_penalty",
+          "max_tokens",
+          "presence_penalty",
+          "seed",
+          "stop",
+          "temperature",
+          "top_k",
+          "top_p",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "logprobs",
+          "top_logprobs",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Sail Research",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "frequency_penalty",
+          "max_tokens",
+          "presence_penalty",
+          "seed",
+          "stop",
+          "temperature",
+          "top_k",
+          "top_p",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "logprobs",
+          "top_logprobs",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Morph",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "stop",
+          "top_p",
+          "top_k",
+          "min_p",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "seed",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Doubleword",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "frequency_penalty",
+          "logit_bias",
+          "max_tokens",
+          "min_p",
+          "presence_penalty",
+          "repetition_penalty",
+          "seed",
+          "stop",
+          "temperature",
+          "top_k",
+          "top_p",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Nex AGI",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "frequency_penalty",
+          "max_tokens",
+          "presence_penalty",
+          "stop",
+          "temperature",
+          "top_p",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": false
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Pareto Inference",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "frequency_penalty",
+          "max_tokens",
+          "parallel_tool_calls",
+          "presence_penalty",
+          "repetition_penalty",
+          "seed",
+          "stop",
+          "temperature",
+          "top_k",
+          "top_p",
+          "response_format",
+          "structured_outputs",
+          "logprobs",
+          "top_logprobs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "AkashML",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "repetition_penalty",
+          "frequency_penalty",
+          "presence_penalty",
+          "stop",
+          "seed",
+          "max_tokens",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Particle AI",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "min_p",
+          "max_tokens",
+          "stop",
+          "seed",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Wafer",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "min_p",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "stop",
+          "seed",
+          "max_tokens",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "InferenceNet",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "seed",
+          "top_k",
+          "min_p",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "repetition_penalty",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "InferenceNet",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "seed",
+          "top_k",
+          "min_p",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "repetition_penalty",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "DeepInfra",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "top_k",
+          "seed",
+          "min_p",
+          "logit_bias",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "response_format",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "DigitalOcean",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "max_tokens",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Makora",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "stop",
+          "max_tokens",
+          "seed",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Reka",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "top_k",
+          "max_tokens",
+          "stop",
+          "seed",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "min_p",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": false,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Nebius",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "seed",
+          "top_k",
+          "logit_bias",
+          "logprobs",
+          "top_logprobs",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "River",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "logprobs",
+          "top_logprobs",
+          "tool_choice",
+          "temperature",
+          "top_p",
+          "top_k",
+          "seed",
+          "max_tokens",
+          "stop",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": false,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Fireworks",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "top_k",
+          "repetition_penalty",
+          "logit_bias",
+          "logprobs",
+          "top_logprobs",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "PrimaLabs",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "frequency_penalty",
+          "presence_penalty",
+          "stop",
+          "seed",
+          "max_tokens",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Parasail",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "frequency_penalty",
+          "presence_penalty",
+          "repetition_penalty",
+          "seed",
+          "stop",
+          "top_k",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": false,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Modal",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "temperature",
+          "top_p",
+          "stop",
+          "max_tokens",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": false,
+          "auto": false,
+          "required": false,
+          "function": false
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "BaseTen",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": false,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Together",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "top_k",
+          "repetition_penalty",
+          "logit_bias",
+          "min_p",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Moonshot AI",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "structured_outputs",
+          "response_format",
+          "tool_choice",
+          "tools",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": false
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Alibaba",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "seed",
+          "presence_penalty",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Fireworks",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "top_k",
+          "repetition_penalty",
+          "logit_bias",
+          "logprobs",
+          "top_logprobs",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "InferenceNet",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "seed",
+          "top_k",
+          "min_p",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "repetition_penalty",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "InferenceNet",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "seed",
+          "top_k",
+          "min_p",
+          "logit_bias",
+          "response_format",
+          "structured_outputs",
+          "repetition_penalty",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Amazon Bedrock",
+        "supported_parameters": ["reasoning", "include_reasoning", "max_tokens", "top_k", "stop", "seed", "tools", "reasoning_effort"],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": false
+        },
+        "supports_implicit_caching": false
+      },
+      {
+        "provider_name": "Moonshot AI",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "frequency_penalty",
+          "presence_penalty",
+          "structured_outputs",
+          "response_format",
+          "tool_choice",
+          "tools",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": false
+        },
+        "supports_implicit_caching": true
+      },
+      {
+        "provider_name": "Amazon Bedrock",
+        "supported_parameters": ["reasoning", "include_reasoning", "max_tokens", "top_k", "stop", "seed", "tools", "reasoning_effort"],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": false
+        },
+        "supports_implicit_caching": false
+      },
+      {
+        "provider_name": "Alibaba",
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "seed",
+          "presence_penalty",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "logprobs",
+          "top_logprobs",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "supports_implicit_caching": true
+      }
+    ]
+  },
+  "nanogpt": {
+    "row": {
+      "id": "moonshotai/kimi-k3.1-pro",
+      "object": "model",
+      "created": 1792800000,
+      "owned_by": "moonshot",
+      "name": "Kimi K3.1 Pro",
+      "description": "Kimi K3.1 Pro is a multimodal reasoning model for coding, 3D creation, document analysis and multi-step tool use. It supports a 1M-token context window and text, image and video inputs. Reasoning is always enabled, with low, high and max effort levels.",
+      "context_length": 1048576,
+      "max_output_tokens": null,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": ["text", "image", "video"],
+        "output_modalities": ["text"]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": true,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": false
+      },
+      "open_weights": false,
+      "reasoning_efforts": ["low", "high", "max"],
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [],
+      "pricing": {
+        "prompt": 1.4,
+        "completion": 7,
+        "cacheReadInputPer1kTokens": 0.00014,
+        "cacheWriteInputPer1kTokens": 0.0014,
+        "cacheWriteInputPer1kTokens1h": 0.0028,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.007,
+      "icon_url": "/icons/MoonshotAI.svg",
+      "icon_invert_dark": true,
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "providers": ["neuralwatt", "streamlake", "siliconflow", "parasail", "baseten", "alibaba", "scx", "ollama", "pareto", "reka", "primaera", "engy"],
+      "sampling_parameters": {
+        "status": "partial",
+        "scope": "automatic_routes",
+        "providers": [
+          {
+            "provider": "neuralwatt",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop",
+              "logit_bias",
+              "seed"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              }
+            }
+          },
+          {
+            "provider": "streamlake",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 131072
+              },
+              "max_completion_tokens": {
+                "maximum": 131072
+              },
+              "max_output_tokens": {
+                "maximum": 131072
+              }
+            }
+          },
+          {
+            "provider": "siliconflow",
+            "status": "declared",
+            "supported_parameters": ["temperature", "top_p", "max_tokens", "top_k", "frequency_penalty", "presence_penalty", "stop", "logit_bias", "seed"],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 262144
+              }
+            }
+          },
+          {
+            "provider": "parasail",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "top_k",
+              "frequency_penalty",
+              "presence_penalty",
+              "repetition_penalty",
+              "min_p",
+              "top_a",
+              "stop",
+              "logit_bias",
+              "seed",
+              "tfs",
+              "eta_cutoff",
+              "epsilon_cutoff",
+              "typical_p",
+              "stop_token_ids",
+              "include_stop_str_in_output",
+              "ignore_eos",
+              "logprobs",
+              "prompt_logprobs"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 943718
+              }
+            }
+          },
+          {
+            "provider": "baseten",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop",
+              "logit_bias",
+              "seed"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 4
+              },
+              "max_tokens": {
+                "maximum": 1048576
+              },
+              "max_completion_tokens": {
+                "maximum": 1048576
+              },
+              "max_output_tokens": {
+                "maximum": 1048576
+              }
+            }
+          },
+          {
+            "provider": "alibaba",
+            "status": "declared",
+            "supported_parameters": ["temperature", "top_p", "max_tokens", "frequency_penalty", "presence_penalty", "stop", "logit_bias", "seed"],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 1048576
+              }
+            }
+          },
+          {
+            "provider": "scx",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "top_k",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop",
+              "logit_bias",
+              "seed"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 1048576
+              },
+              "max_completion_tokens": {
+                "maximum": 1048576
+              },
+              "max_output_tokens": {
+                "maximum": 1048576
+              }
+            }
+          },
+          {
+            "provider": "ollama",
+            "status": "declared",
+            "supported_parameters": ["temperature", "top_p", "max_tokens", "frequency_penalty", "presence_penalty", "stop", "seed"],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              }
+            }
+          },
+          {
+            "provider": "pareto",
+            "status": "unknown"
+          },
+          {
+            "provider": "reka",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop",
+              "logit_bias",
+              "seed"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_tokens": {
+                "maximum": 1048576
+              },
+              "max_completion_tokens": {
+                "maximum": 1048576
+              },
+              "max_output_tokens": {
+                "maximum": 1048576
+              }
+            }
+          },
+          {
+            "provider": "primaera",
+            "status": "declared",
+            "supported_parameters": [
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "stop",
+              "seed",
+              "min_tokens",
+              "tfs",
+              "eta_cutoff",
+              "epsilon_cutoff",
+              "typical_p",
+              "mirostat_mode",
+              "mirostat_tau",
+              "mirostat_eta",
+              "no_repeat_ngram_size",
+              "stop_token_ids",
+              "include_stop_str_in_output",
+              "ignore_eos",
+              "logprobs",
+              "prompt_logprobs"
+            ],
+            "constraints": {
+              "max_tokens": {
+                "maximum": 32768
+              },
+              "max_completion_tokens": {
+                "maximum": 32768
+              },
+              "max_output_tokens": {
+                "maximum": 32768
+              }
+            }
+          },
+          {
+            "provider": "engy",
+            "status": "declared",
+            "supported_parameters": [
+              "temperature",
+              "top_p",
+              "max_tokens",
+              "max_completion_tokens",
+              "max_output_tokens",
+              "frequency_penalty",
+              "presence_penalty",
+              "stop",
+              "logit_bias",
+              "seed"
+            ],
+            "constraints": {
+              "temperature": {
+                "minimum": 0,
+                "maximum": 2
+              }
+            }
+          }
+        ]
+      },
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": [
+          {
+            "provider": "neuralwatt",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "reka",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "primaera",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          }
+        ]
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
+    }
+  }
+}

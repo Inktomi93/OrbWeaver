@@ -14,6 +14,7 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { z } from "zod";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
+import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
@@ -187,12 +188,9 @@ export type ImagePlan = {
   readonly [W in ImageWire]: { readonly ok: true; readonly wire: W } & PlanCommon & WireSpellings[(typeof SPELLING_OF)[W]];
 }[ImageWire];
 
-const IMAGE_REFUSAL_CAUSES = ["no-image-wire", "no-image-output", "feature-refused", "ratio-unlisted"] as const;
-type ImageRefusalCause = (typeof IMAGE_REFUSAL_CAUSES)[number];
-
 interface ImageRefusal {
   readonly ok: false;
-  readonly refusals: readonly { readonly cause: ImageRefusalCause; readonly message: string }[];
+  readonly refusals: readonly ImageRefusalReason[];
 }
 
 /** The image wire each openai-compat arm speaks, by the vocabulary the route spells image requests in. */
@@ -250,7 +248,7 @@ export const GOOGLE_IMAGES: ImageBackend<GoogleImagePlan> = {
   spell: (wire, common, input) => ({ ok: true, wire, ...common, ...googleSpelling(input, common.warnings) }),
 };
 
-type Refusals = { cause: ImageRefusalCause; message: string }[];
+type Refusals = ImageRefusalReason[];
 
 function foldNegative(prompt: string, negativePrompt: string | undefined): string {
   return negativePrompt !== undefined && negativePrompt.length > 0 ? `${prompt}${NEGATIVE_LINE_PREFIX}${negativePrompt}` : prompt;
@@ -423,11 +421,17 @@ function googleSpelling({ req, ratio, tiers }: SpellingInput, warnings: readonly
   return { imageConfig: imageSize === undefined ? { aspectRatio: ratio } : { aspectRatio: ratio, imageSize }, warnings };
 }
 
-/** The plan a backend sends, or a typed refusal naming every reason before any byte goes out. */
+/** The plan a backend sends, or a typed refusal naming every reason before any byte goes out. The refusal carries each
+ *  reason as data (`imageRefusals`); its message is those reasons' sentences joined, for the reader of a log line. */
 export function requireImagePlan<P extends ImagePlan>(req: ImageGenerateRequest, backend: ImageBackend<P>): P {
   const plan = planImageRequest(req, backend);
   if (!plan.ok) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: plan.refusals.map((refusal) => refusal.message).join("; ") });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: plan.refusals.map((refusal) => refusal.message).join("; "),
+      imageRefusals: plan.refusals,
+    });
   }
   return plan;
 }

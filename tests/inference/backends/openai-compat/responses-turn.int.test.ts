@@ -13,11 +13,12 @@ import { ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
+import { PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -99,6 +100,8 @@ async function send(
     readonly tools?: ChatTool[];
     readonly fetch?: typeof fetch;
     readonly prefillReasoning?: string;
+    /** The per-turn half of the system prompt; the static half is {@link SYSTEM_TEXT}. */
+    readonly dynamicSystem?: string;
   } = {},
 ): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
@@ -128,7 +131,7 @@ async function send(
     api: "responses",
     connection,
     params: options.params ?? {},
-    systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+    systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
     ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { type: "auto" as const } }),
@@ -244,6 +247,20 @@ test("Claude on OpenRouter's Responses route marks its cached system prefix with
   const input = rolesArray.parse(sent.body["input"]);
   expect(JSON.stringify(input[0])).toContain('"prompt_cache_breakpoint"');
   expect(JSON.stringify(sent.body)).not.toContain('"cache_control"');
+});
+
+// This protocol sends the joined system prompt as one `input` row (the chat body splits the halves for a marking route),
+// so a per-turn half leaves no row that holds the static text alone for the marker to land on.
+test("Claude on OpenRouter's Responses route with a per-turn system half logs that its system block was not marked, and a turn without one marks it", async () => {
+  const dynamic = await send(OPENROUTER_CLAUDE, { dynamicSystem: "It is dusk." });
+  const joined = rolesArray.parse(dynamic.body["input"]);
+  expect(joined.filter((item) => item.role === "system")).toHaveLength(1);
+  expect(JSON.stringify(joined[0])).not.toContain('"prompt_cache_breakpoint"');
+  expect(lastReceipt(dynamic.receipts, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT)).toMatchObject({ applied: false, provider: true, wire: "openai-compat" });
+
+  const plain = await send(OPENROUTER_CLAUDE);
+  expect(JSON.stringify(rolesArray.parse(plain.body["input"])[0])).toContain('"prompt_cache_breakpoint"');
+  expect(nonEmpty(plain.receipts).some((line) => line.includes(PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT))).toBe(false);
 });
 
 test("Claude's raw reasoning frames on OpenRouter's Responses route fold onto reasoning deltas, beside its upstream echo frame", async () => {

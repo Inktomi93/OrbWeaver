@@ -11,9 +11,18 @@ export function namedItems(items: readonly string[]): string {
   return `${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`;
 }
 
-/** The models one list left off because a curated row says no task this app sends serves them, each with its reason. */
+/** Between two unlisted models: a cite holds `;` itself, so the entries join on `|`. */
+export const UNLISTED_ENTRY_JOINER = " | ";
+
+/** The words of {@link unlistedModelsLine} before its first entry. */
+export function unlistedModelsHead(label: string, total: number, count: number): string {
+  return `inference: ${label}: left ${count} of ${total} models off the list, which no task this app sends serves — `;
+}
+
+/** The models one list left off because a curated row says no task this app sends serves them, each with its reason and
+ *  the cite that row gives. */
 export function unlistedModelsLine(label: string, total: number, unlisted: readonly string[]): string {
-  return `inference: ${label}: left ${unlisted.length} of ${total} models off the list, which no task this app sends serves — ${unlisted.join("; ")}`;
+  return `${unlistedModelsHead(label, total, unlisted.length)}${unlisted.join(UNLISTED_ENTRY_JOINER)}`;
 }
 
 /** The rows one list's schema could not read, `detail` being {@link namedItems} of each row and its reason. */

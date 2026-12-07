@@ -106,7 +106,7 @@ const HISTORY_MEDIA_KINDS = ["image", "video", "audio", "file"] as const satisfi
 export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 
 // The document types a `file` part carries: a PDF, or text of any subtype.
-const PDF_MEDIA_TYPE = "application/pdf";
+export const PDF_MEDIA_TYPE = "application/pdf";
 const TEXT_TOP_LEVEL = "text";
 
 /** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind, with the media type its

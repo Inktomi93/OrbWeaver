@@ -5,8 +5,8 @@
 import type { CatalogUnlisted } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
+import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
 
 const OPENAI_PROVIDER = "openai";
 const OPENAI_LIST_LABEL = `${OPENAI_PROVIDER} models`;
@@ -53,7 +53,12 @@ test("an OpenAI family no chat route serves is left off the list and named, and 
 
   expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["gpt-6-luna", "gpt-5.5-pro", "gpt-audio-1.5"]);
   const unlisted = LISTED_IDS.flatMap(([id, reason]) => (reason === null ? [] : [`${id}: ${reason}`]));
-  expect(loggedMessages(root)).toContain(unlistedModelsLine(OPENAI_LIST_LABEL, PAGE.data.length, unlisted));
+  const entries = unlistedEntriesOf(loggedMessages(root), OPENAI_LIST_LABEL, PAGE.data.length, unlisted.length);
+  expect(unlistedReasonsOf(entries)).toEqual({ reasons: unlisted, uncited: [] });
+  // Each entry carries its curated row's own cite: the realtime row's, in the vendor's words.
+  expect(entries.find((entry) => entry.startsWith("gpt-realtime-2: "))).toContain(
+    "(https://developers.openai.com/api/docs/guides/realtime: realtime sessions are served over /realtime; ",
+  );
 });
 
 const OFFLINE = { providerFetch: (): Promise<Response> => Promise.reject(new Error("a resolve must not reach the network")) };
