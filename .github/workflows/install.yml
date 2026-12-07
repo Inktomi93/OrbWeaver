@@ -2,8 +2,10 @@ name: Install proof
 run-name: Install proof · ${{ github.event_name == 'schedule' && 'nightly' || github.ref_name }}
 
 # Source jobs exercise the README install, launch and stop on fresh runners.
-# The installer jobs run install.sh or install.cmd in a scratch directory without starting the app, rewind the shallow
-# clone to the previous release, and prove update.sh or update.cmd fast-forwards it to the newest one.
+# The installer jobs run install.sh or install.cmd in a scratch directory without starting the app, rebuild the install
+# as a depth-1 clone of the previous release, and prove update.sh or update.cmd fast-forwards it to the newest one.
+# A scheduled run reads this file from the default branch, `release`, so a change here reaches the nightly only with
+# the next release.
 # Docker uses the published release tag so compose runs the immutable image.
 # pnpm downloads package.json's pinned Node; scheduled and manual jobs run the same install checks.
 on:
@@ -271,9 +273,11 @@ jobs:
           git clone --quiet --depth 1 --branch "$previous" "$url" orbweaver
           cd orbweaver
           git checkout --quiet -B release "$previous"
-          git config --add remote.origin.fetch "+refs/heads/release:refs/remotes/origin/release"
-          git fetch --quiet origin release
-          git branch --set-upstream-to=origin/release release
+          # The config `git clone --branch release` writes, and no fetch: a fetch here would bring the newer release in
+          # and connect the history before the update runs, so the proof would never exercise the update's own fetch.
+          git config --replace-all remote.origin.fetch "+refs/heads/release:refs/remotes/origin/release"
+          git config branch.release.remote origin
+          git config branch.release.merge refs/heads/release
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
       - name: Run update.sh --no-start in the install
         if: runner.os != 'Windows'
