@@ -174,25 +174,32 @@ function specialMeaningOf(knob: SamplerKnob, value: number): SamplerSpecialMeani
   return SAMPLER_SPECIAL_MEANINGS.find((meaning) => special?.[meaning] === value);
 }
 
-/** What one preset value becomes on this server: its own spelling, nothing where the server's off is unstated or the
- *  server runs the knob off already, or the meaning it cannot ride under where the server states no spelling for it. */
-type SpelledValue = { readonly value: number } | { readonly omit: true } | { readonly unspelled: string };
+/** What one preset value becomes on this server: its own spelling, nothing where the server runs the knob off already, or
+ *  the meaning it cannot ride under where the server states no spelling for it. */
+type SpelledValue = { readonly value: number } | { readonly omit: true } | { readonly unspelled: UnspelledMeaning };
 
-// Off is the user asking for the knob to do nothing, not a value to clamp: where the server never said how it spells
-// off, the field is left out and the server's own default runs, with no warning.
-function spellOff(spelling: SamplerSpelling | undefined, serverDefault: number | undefined): SpelledValue {
+const OFF_MEANING = "off";
+/** The meaning a value has no spelling for: a special meaning, or the off of a knob whose default is not known to be off. */
+type UnspelledMeaning = SamplerSpecialMeaning | typeof OFF_MEANING;
+
+// Off is the user asking for the knob to do nothing, not a value to clamp. A default the connection or the server states
+// outranks the row's `defaultOff` flag, which only says what a stock launch runs: a server that runs the knob at its
+// off already is left alone, one that runs it on is sent its off. Where the server states no off, the field is left out
+// and its own default runs, and the turn says so unless that default is known to be off.
+function spellOff(spelling: SamplerSpelling | undefined, off: number, serverDefault: number | undefined): SpelledValue {
   const own = spelling?.off;
-  if (own === undefined || spelling?.defaultOff === true || serverDefault === own) {
+  const runsOff = serverDefault === undefined ? spelling?.defaultOff === true : serverDefault === (own ?? off);
+  if (runsOff) {
     return { omit: true };
   }
-  return { value: own };
+  return own === undefined ? { unspelled: OFF_MEANING } : { value: own };
 }
 
 function spellNumber(knob: SamplingRangeKnob, value: number, values: SamplerValueSpelling): SpelledValue {
   const spelling = values.spellings[knob];
   const { off } = SAMPLER_MEANINGS[knob];
   if (off !== undefined && value === off) {
-    return spellOff(spelling, values.defaults[knob]);
+    return spellOff(spelling, off, values.defaults[knob]);
   }
   const meaning = specialMeaningOf(knob, value);
   if (meaning === undefined) {
@@ -202,10 +209,13 @@ function spellNumber(knob: SamplingRangeKnob, value: number, values: SamplerValu
   return own === undefined ? { unspelled: meaning } : { value: own };
 }
 
+function unspelledReason(meaning: UnspelledMeaning): string {
+  return meaning === OFF_MEANING ? "this server has no spelling for off, so its own default runs" : `this server has no spelling for ${meaning}`;
+}
+
 /** The turn's samplers in the server's own spelling ({@link SAMPLER_MEANINGS} into `samplerSpellings`): an off the
- *  server states no spelling for, or already runs, is left out; an off or special value takes the server's spelling; a
- *  value on the scale takes its unit; and a special meaning the server states no spelling for is named in a drop
- *  warning. */
+ *  server already runs is left out; an off or special value takes the server's spelling; a value on the scale takes its
+ *  unit; and an off or special meaning the server states no spelling for is named in a drop warning. */
 function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | undefined, warnings: ResolvedWarning[]): ResolvedSampling {
   if (values === undefined) {
     return sampling;
@@ -219,7 +229,7 @@ function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | 
     const result = spellNumber(knob, value, values);
     spelled[knob] = "value" in result ? result.value : undefined;
     if ("unspelled" in result) {
-      warnings.push(droppedWarning(knob, `this server has no spelling for ${result.unspelled}`));
+      warnings.push(droppedWarning(knob, unspelledReason(result.unspelled)));
     }
   }
   return spelled;

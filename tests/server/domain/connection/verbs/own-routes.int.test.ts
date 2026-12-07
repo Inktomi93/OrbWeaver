@@ -261,3 +261,18 @@ test("a fact stated for an own Responses route is admitted and stays on that rou
     }),
   ).rejects.toMatchObject(refusal);
 });
+
+test("inspect runs on the first own route whose wire inspects, so a Messages-first server that also ticks chat completions is tested through chat", async () => {
+  await using root = await newRoot([]);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const create = (ownRoutes: ConnectionRoute[]): ReturnType<typeof caller.connection.create> =>
+    caller.connection.create({ providerId: CUSTOM, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared: owning({ ownRoutes }) });
+
+  const both = await create([MESSAGES, CHAT]);
+  const inspection = await caller.connection.inspectEndpoint({ connectionId: both.id });
+  expect(inspection.request.url).toContain("/chat/completions");
+
+  // The control: a server that answers Messages alone has no route whose wire inspects.
+  const messagesOnly = await create([MESSAGES]);
+  await expect(caller.connection.inspectEndpoint({ connectionId: messagesOnly.id })).rejects.toMatchObject({ cause: { kind: "invalid", retryable: false } });
+});

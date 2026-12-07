@@ -2,6 +2,8 @@
 // request a turn would send with this row's shaping applied, and what the server answered. The server
 // redacts the key and every key-shaped header before the request reaches this view.
 
+import type { ProviderRoute } from "@orb/contracts/inference";
+import { inspectsOnRoutes } from "@orb/contracts/inference";
 import type { EndpointInspection } from "@orb/contracts/providers";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -15,13 +17,19 @@ import { useInspectEndpoint } from "../hooks/use-connections-mutations.ts";
 
 export interface ConnectionInspectorProps {
   readonly connectionId: UserConnectionId;
+  /** The routes the connection answers on: the test request runs on the first whose wire implements it, so a connection
+   *  with none is offered no control. */
+  readonly routes: readonly Pick<ProviderRoute, "wire" | "apis">[];
   readonly trpc: Trpc;
   readonly invalidation: Invalidation;
 }
 
-export function ConnectionInspector({ connectionId, trpc, invalidation }: ConnectionInspectorProps): ReactElement {
+export function ConnectionInspector({ connectionId, routes, trpc, invalidation }: ConnectionInspectorProps): ReactElement | null {
   const inspect = useInspectEndpoint({ trpc, invalidation });
   const [inspection, setInspection] = useState<EndpointInspection | null>(null);
+  if (!inspectsOnRoutes(routes)) {
+    return null;
+  }
   return (
     <Stack data-slot="connection-inspector" gap="tight">
       <Row gap="field">
