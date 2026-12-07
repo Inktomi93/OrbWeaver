@@ -8201,7 +8201,7 @@
               "catalogReader": "openai-models",
               "diagnostics": "openai",
               "forbiddenIsNotCredentialVerdict": true,
-              "errorSpellings": ["literouter-memory-notice"]
+              "errorSpellings": ["literouter-memory-notice", "literouter-reasoning-cap"]
             },
             "routes": [
               {
