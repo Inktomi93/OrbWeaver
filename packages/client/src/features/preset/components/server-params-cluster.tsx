@@ -77,6 +77,7 @@ function SliderParamRow({ form, param }: { readonly form: AppForm; readonly para
           <>
             <KnobLabel hint={undefined} label={param.label} />
             <KnobControls
+              bounds={{ min: param.min, max: param.max }}
               describedBy={undefined}
               explicit={value !== undefined}
               ghost={{ value: param.default, gloss: null, modelDecides: false }}
@@ -86,6 +87,7 @@ function SliderParamRow({ form, param }: { readonly form: AppForm; readonly para
               min={param.min}
               numberBox={numberBox}
               onChange={(next): void => field.handleChange(next)}
+              special={undefined}
               step={param.step ?? (param.max - param.min) / SLIDER_POSITIONS}
               storesPastRail={false}
               value={value}
