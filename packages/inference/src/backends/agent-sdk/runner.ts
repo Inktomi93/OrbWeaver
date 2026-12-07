@@ -8,8 +8,8 @@
 // OUTPUT CAP: a reply that reaches `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is continued by the bundled runtime up to three
 // times (a hard-coded recovery limit, measured in 0.3.280, with no env or option to change it), each call
 // re-reading the prompt. A reply that ends inside those calls completes normally, longer than the cap; one that
-// does not fails the turn, and the runner returns the text the calls wrote as a truncated reply, like every other
-// wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
+// does not fails the turn, and the runner returns the text the calls wrote (none, when the cap went to thinking) as a
+// truncated reply, like every other wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
 
 import type { HookCallback, Options, SDKAssistantMessageError, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
@@ -1052,8 +1052,9 @@ function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {
     if (!message.is_error) {
       return;
     }
-    if (acc.assistantError === OUTPUT_CAP_ERROR && acc.reply.trim().length > 0) {
-      // The reply reached the cap and the runtime gave up continuing it: keep what it wrote, truncated.
+    if (acc.assistantError === OUTPUT_CAP_ERROR) {
+      // The reply reached the cap and the runtime gave up continuing it: keep what it wrote, truncated. A cap spent
+      // inside thinking wrote no text, and that is a length reply too.
       acc.outputCapReached = true;
       acc.stopReason = OUTPUT_CAP_STOP_REASON;
       return;

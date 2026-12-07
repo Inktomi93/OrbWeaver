@@ -24,7 +24,7 @@ import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backe
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
-import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -264,6 +264,7 @@ function appliedEffortOf(
   shape: TurnShape | undefined,
   channel: ChatCompletionsReasoningSpelling["channel"],
   nativeBody: Readonly<Record<string, unknown>> | undefined,
+  sentBody: unknown,
 ): IntentEffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
@@ -275,6 +276,12 @@ function appliedEffortOf(
   if (channel === "openrouter-block") {
     const reasoning = shape.extraBody["reasoning"];
     return isPlainObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
+  }
+  // The SDK's own model table can rewrite the planned word (it sends `none` for a tools turn it knows the route refuses
+  // thinking on), so the body it built is what the turn applied.
+  const sent = isPlainObject(sentBody) ? effortWordOf(sentBody[CHAT_BODY_KEY.reasoningEffort]) : null;
+  if (sent !== null) {
+    return sent;
   }
   return shape.templateOff === true ? EFFORT_OFF : effortWordOf(shape.options.reasoning);
 }
@@ -295,6 +302,8 @@ interface StreamOnceArgs {
   readonly onFirstDelta: (at: number) => void;
   /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
+  /** The body the SDK built for the attempt, before the wire. */
+  readonly onRequest: (body: unknown) => void;
 }
 
 async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
@@ -311,7 +320,8 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
   };
   try {
     const model = languageModelFor(call);
-    const { stream, response } = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal: idle.signal });
+    const { stream, response, request } = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal: idle.signal });
+    args.onRequest(request?.body);
     args.onResponse(response?.headers);
     return await drainStream(stream, {
       label,
@@ -457,6 +467,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const attempt: {
     shape: TurnShape | undefined;
     nativeBody: Readonly<Record<string, unknown>> | undefined;
+    sentBody: unknown;
     rateLimit: RateLimitSnapshot | null;
     requestIds: RequestIds | null;
     responseCache: ResponseCache | undefined;
@@ -465,6 +476,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   } = {
     shape: undefined,
     nativeBody: undefined,
+    sentBody: undefined,
     rateLimit: null,
     requestIds: null,
     responseCache: undefined,
@@ -598,6 +610,9 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           onFirstDelta: (at) => {
             firstDeltaAt = at;
           },
+          onRequest: (body) => {
+            attempt.sentBody = body;
+          },
           onResponse: (headers) => {
             attempt.rateLimit = rateLimitFromHeaders(headers, deps.now());
             attempt.requestIds = requestIdsFromHeaders(headers);
@@ -663,7 +678,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     // The provider's response id: OpenRouter's `gen-…` (the cost-settlement key) or an endpoint's own
     // `chatcmpl-…` — both opaque provenance on the row.
     generationId: drain.responseId ?? null,
-    appliedEffort: appliedEffortOf(attempt.shape, spelling.channel, attempt.nativeBody),
+    appliedEffort: appliedEffortOf(attempt.shape, spelling.channel, attempt.nativeBody, attempt.sentBody),
     rateLimit: attempt.rateLimit,
     requestIds: attempt.requestIds,
     warnings,

@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # OpenRouter API surface — vendor facts for every route
@@ -136,6 +136,7 @@ Field list from Spec `ChatRequest`. Ranges are the Spec descriptions.
 - Probe: a stream carries one `reasoning.text` entry across many deltas, each with the same `index`, `type` and `format`; only the last carries the `signature`. See the `or-details-stream` line in "Probe log".
 - Probe: a `reasoning` on an assistant tool-call row reaches the upstream as `reasoning_content` for Kimi K3, GLM 5.4, MiniMax M3.1 Flash, MiMo V2.6 Flash, Hy4 Flash and DeepSeek V4.1 Flash. See the `or-*-replay` lines in "Probe log".
 - Mid-conversation effort: a content-less `system` or `developer` message with `configuration_update.reasoning.effort` on chat and Messages, or a `configuration_update` input item on Responses. It keeps the cache for earlier turns. Two adjacent updates are refused. Spec, Docs \[/guides/best-practices/reasoning-tokens]
+- Probe: `anthropic/claude-sonnet-5.5` pinned to Anthropic answers `400` `Reasoning is mandatory for this endpoint and cannot be disabled` to both `reasoning: {effort: "none"}` and `reasoning: {enabled: false}`. The echoed upstream body of every chat call on Sonnet 5.5, Opus 5.5 and Fable 5.2 carries `thinking: {type: "adaptive", display: "summarized"}` with `output_config.effort`. Haiku 5.5 and Opus 4.8 take `effort: "none"` and forward `thinking: {type: "disabled"}`. See `or-chat-claude-off` in "Probe log".
 - Each catalog row's `reasoning` object states `mandatory`, `supported_efforts` (null means every gateway value), `default_effort`, `default_enabled` and `supports_max_tokens`. `mandatory: true` refuses effort `none`. Spec `ModelReasoning`
 
 ## Prompt caching
@@ -160,6 +161,7 @@ Docs \[/guides/best-practices/prompt-caching]
 
 - Minimum cacheable Claude prompt: 512 tokens (Fable 5 and 5.1, Opus 5 and 5.5, Sonnet 5.5, Haiku 5.5); 1024 (Opus 4.8, Sonnet 5, 4.6, 4.5 and 4, Opus 4.1 and 4); 2048 (Opus 4.7, Haiku 3.5); 4096 (Opus 4.6 and 4.5, Haiku 4.5). Docs \[/guides/best-practices/prompt-caching]
 - `usage.prompt_tokens_details.cache_write_tokens` appears only for models with explicit caching and a write price. Spec
+- Probe: `prompt_cache_options` reaches OpenAI although the echoed upstream body omits it: `mode: "explicit"` on a GPT-6 Luna chat call wrote and read nothing on two identical requests, while the same request with no options, and with `{mode: "implicit", ttl: "30m"}`, wrote on the first and read the same count on the second. See `or-gpt6luna-cache-options` in "Probe log".
 - Each endpoint row states `supports_implicit_caching`. Spec `PublicEndpoint`
 
 ## Response caching
@@ -238,6 +240,7 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 - Messages streams use the Anthropic events: `message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`, `ping`, `error`. Spec `MessagesStreamEvents`
 - `debug.echo_upstream_body: true` returns the body sent upstream once per attempted provider: a first chat chunk with a `debug` field, or a `response.debug` event. Spec, Docs \[/api_reference/debugging]
 - OpenRouter retries another provider only before any output reaches the client. Docs \[/api_reference/errors-and-debugging]
+- Probe: the echoed upstream body is not the whole forwarded request. It carries `<included to upstream but not in debug info>` for `user`, `safety_identifier` and `prompt_cache_key`, and omits `prompt_cache_options` entirely though that field is forwarded. A field missing from the echo is not proof that it was dropped.
 
 ## Responses route
 
@@ -370,6 +373,10 @@ Each line is one live call made with an operator inference key; values are the r
 {"id":"or-grok43-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.3","provider.order":["xAI"],"status":200,"tool_calls":2}
 {"id":"or-grok43-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.3","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3,"upstream.parallel_tool_calls":false}
 {"id":"or-details-stream","request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","stream":true,"reasoning.max_tokens":1024,"status":200,"detail_deltas":10,"types":["reasoning.text"],"indexes":[0],"formats":["anthropic-claude-v1"],"signature_deltas":1,"signature_on_last":true}
+{"id":"or-gpt6luna-cache-options","request":"POST /chat/completions","model":"openai/gpt-6-luna","prompt_tokens":"about 5000","pair":"two identical requests 5 s apart","none":{"first":{"cached":0,"written":4974},"second":{"cached":4974,"written":0}},"explicit":{"first":{"cached":0,"written":0},"second":{"cached":0,"written":0}},"implicit_30m":{"first":{"cached":0,"written":5294},"second":{"cached":5294,"written":0}}}
+{"id":"or-chat-claude-off","request":"POST /chat/completions","reasoning":{"effort":"none"},"debug.echo_upstream_body":true,"provider.order":["Anthropic"],"models":{"claude-haiku-5.5":"upstream thinking disabled","claude-opus-4.8":"upstream thinking disabled","claude-sonnet-5.5":"400 mandatory; the clamped effort low goes upstream as thinking adaptive and output_config.effort low","claude-opus-5.5":"effort low clamp, upstream adaptive","claude-fable-5.2":"effort low clamp, upstream adaptive"}}
+{"id":"or-sonnet55-off","request":"POST /chat/completions","model":"anthropic/claude-sonnet-5.5","reasoning":["{effort: none}","{enabled: false}"],"status":400,"message":"Reasoning is mandatory for this endpoint and cannot be disabled."}
+{"id":"or-chat-claude-tools","request":"POST /chat/completions","model":"anthropic/claude-sonnet-5.5","tools":1,"note":"the chat body carries no cache_control on a tool and the upstream tool carries none; the Messages body to Anthropic marks its last tool"}
 ```
 
 ## Endpoints not modelled

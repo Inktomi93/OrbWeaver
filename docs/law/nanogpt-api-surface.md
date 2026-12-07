@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # NanoGPT API surface — vendor facts for every route
@@ -153,6 +153,7 @@ Docs \[/api-reference/endpoint/chat-completion] ("Sampling & Decoding Controls")
 - Replay: the DeepSeek routes pass a replayed `reasoning_content` back to the model more often than a replayed `reasoning`. Docs \[/integrations/deepseek-harness]
 - Probe: a `reasoning_content` on an assistant tool-call row reaches Kimi K3, GLM 5.4, MiniMax M3.1 Flash, MiMo V2.6 Flash and Hy4 Flash. DeepSeek V4.1 Flash drops it. See the `ng-*-replay` lines in "Probe log".
 - Probe: Grok 4.7 ignores `parallel_tool_calls: false` here and still calls two tools in one turn. Grok 4.3 calls two tools in one turn and honours `parallel_tool_calls: false` with one call.
+- Probe: a forced `tool_choice: "required"` turn on Kimi K3.1 Pro ends with no tool call when `max_tokens` runs out inside the model's always-on thinking: 3 of 8 requests at 64 tokens answered `200`, `finish_reason: "length"` and no call, and 8 of 8 at 1024 called the tool. The earlier answer was a `502` `required_tool_choice_unsatisfied` on the same cause. The vendor does not ignore the choice; the cap cut the turn before the call. See `ng-kimi-forced-cap` in "Probe log".
 - GPT-6 Astra and Claude Fable 5.1 take mid-conversation `configuration_update` rows; adjacent updates are refused. Docs \[/api-reference/miscellaneous/inline-reasoning-effort]
 
 ## Model suffixes
@@ -319,4 +320,5 @@ Each line is one live call made with an operator key; values are the recorded an
 {"id":"ng-grok43-parallel","request":"POST /chat/completions","model":"x-ai/grok-4.3","status":200,"tool_calls":2}
 {"id":"ng-grok43-parallel-off","request":"POST /chat/completions","model":"x-ai/grok-4.3","parallel_tool_calls":false,"status":200,"tool_calls":1,"runs":3}
 {"id":"ng-model-providers","request":"GET /models/{id}/providers","models":["moonshotai/kimi-k3","moonshotai/kimi-k3.1-pro","meta/muse-spark-1.3","meta/muse-ember","x-ai/grok-4.7","x-ai/grok-4.3"],"status":404,"code":"route_not_available","note":"the detailed list states max_output_tokens null for all six"}
+{"id":"ng-kimi-forced-cap","request":"POST /chat/completions","model":"moonshotai/kimi-k3.1-pro","tool_choice":"required","tools":1,"runs":8,"max_tokens":{"64":{"status":200,"tool_calls":[1,1,0,1,1,0,0,1],"finish_reason":["length","tool_calls","length","length","length","length","length","tool_calls"],"reasoning_tokens":"19-35"},"1024":{"status":200,"tool_calls":[1,1,1,1,1,1,1,1],"finish_reason":"tool_calls","reasoning_tokens":"17-45"}}}
 ```

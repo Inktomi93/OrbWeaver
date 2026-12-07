@@ -890,7 +890,7 @@ function refusalView(shape: TurnShape, generation: GenerationCapability): Judged
  *  top-level system block), so a send here would prove nothing about the route. */
 export function factSkip(turn: CrossRouteTurn, connection: Resolved<"chat">): string | undefined {
   return turn === "system-row-mid-chat" && !acceptsMidConversationSystem(generationOf(connection))
-    ? "the route's facts take no mid-chat system row, so the chat assembly folds it before the executor"
+    ? "the route's facts take no tail system row (the model accepts it and does not obey it), so the chat assembly folds it before the executor"
     : undefined;
 }
 
@@ -967,11 +967,17 @@ export interface BodyDiff {
   readonly direct: string | null;
 }
 
-/** The leaves the two bodies disagree on. */
+/** Top-level fields OpenRouter forwards but its echoed upstream body never shows, each proved by its effect on the
+ *  vendor's reply (`or-gpt6luna-cache-options` in docs/law/openrouter-api-surface.md). A diff on one says nothing about
+ *  forwarding. */
+const ECHO_OMITS: ReadonlySet<string> = new Set(["prompt_cache_options"]);
+
+/** The leaves the two bodies disagree on, less the fields the echo is known to omit. */
 export function diffBodies(upstream: Record<string, unknown>, direct: Record<string, unknown>): readonly BodyDiff[] {
   const ours = leaves(upstream, "", new Map());
   const theirs = leaves(direct, "", new Map());
   return [...new Set([...ours.keys(), ...theirs.keys()])]
     .toSorted()
+    .filter((path) => !(ECHO_OMITS.has(path.split(".")[0] ?? "") && !ours.has(path)))
     .flatMap((path) => (ours.get(path) === theirs.get(path) ? [] : [{ path, upstream: ours.get(path) ?? null, direct: theirs.get(path) ?? null }]));
 }
