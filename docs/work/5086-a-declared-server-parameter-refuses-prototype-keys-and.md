@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-07
 priority: P2
 challenge: B
 scores: 1,1,2,1,1
 area: inference
+lane: wt/agent-afadae1b303843d04
 plan: custom-endpoints
 ---
 
