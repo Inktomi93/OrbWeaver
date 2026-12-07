@@ -13,7 +13,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionTasks, providerWire } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionTasks, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
 import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.ts";
@@ -216,6 +216,7 @@ export function providersAvailable(registry: ProviderRegistry, built: BuiltBacke
       if (skipped === undefined) {
         return { provider, available: true };
       }
-      return { provider, available: false, cause: wire === "agent-sdk" ? "runtime-missing" : "unavailable" };
+      // A wire whose runtime is a subprocess is unbuilt exactly when its executable is absent, the actionable cause.
+      return { provider, available: false, cause: WIRE_DEFS[wire].runtime === "subprocess" ? "runtime-missing" : "unavailable" };
     });
 }

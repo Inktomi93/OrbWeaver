@@ -32,6 +32,31 @@ export const DIAGNOSTICS_ROUTES: Readonly<Record<ServerDiagnostics, { readonly w
   none: null,
 };
 
+/** Where a chat protocol keeps the conversation: the request carries the whole transcript as a history array, or the
+ *  runtime holds a session and the request carries the next prompt beside a seed. */
+export const TRANSCRIPT_HOMES = ["request", "session"] as const;
+export type TranscriptHome = (typeof TRANSCRIPT_HOMES)[number];
+
+/** Each chat protocol's {@link TranscriptHome}. The request arm a protocol takes, and every route decision that reads a
+ *  history or a tools array, derive from this row, so a protocol added to `CHAT_APIS` fails `tsc` here first. */
+export const CHAT_API_TRANSCRIPT = {
+  "chat-completions": "request",
+  responses: "request",
+  "anthropic-messages": "request",
+  "google-generative-ai": "request",
+  "agent-sdk": "session",
+} as const satisfies Readonly<Record<ChatApi, TranscriptHome>>;
+
+/** The protocols whose runtime holds the session: the request carries a prompt, not a history. */
+export type SessionChatApi = { [A in ChatApi]: (typeof CHAT_API_TRANSCRIPT)[A] extends "session" ? A : never }[ChatApi];
+/** The protocols whose request carries the whole transcript and a tools array. */
+export type TranscriptChatApi = Exclude<ChatApi, SessionChatApi>;
+
+/** Whether the protocol's request carries the transcript as a history array. */
+export function carriesTranscript(api: ChatApi): api is TranscriptChatApi {
+  return CHAT_API_TRANSCRIPT[api] === "request";
+}
+
 /** Where a wire's backend runs a request: over HTTP to a server, in a child process the app spawns, or inside the app's
  *  own process. */
 export const WIRE_RUNTIMES = ["http", "subprocess", "in-process"] as const;

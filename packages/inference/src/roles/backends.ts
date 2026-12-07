@@ -125,15 +125,16 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       skipped.delete("agent-sdk");
     }
   };
-  const built: [Wire, ProviderBackend | undefined][] = [
-    ["openai-compat", openAiCompat.backend],
-    ["anthropic-messages", anthropic],
-    ["google-generative-ai", createGoogleBackend(shared)],
-    ["agent-sdk", agentSdk?.backend],
-    ["local-light", localLight.backend],
-  ];
+  const built: Readonly<Record<Wire, ProviderBackend | undefined>> = {
+    "openai-compat": openAiCompat.backend,
+    "anthropic-messages": anthropic,
+    "google-generative-ai": createGoogleBackend(shared),
+    "agent-sdk": agentSdk?.backend,
+    "local-light": localLight.backend,
+  };
   const registry = new RefreshingBackendRegistry(refreshAgent);
-  for (const [wire, backend] of built) {
+  for (const wire of WIRES) {
+    const backend = built[wire];
     if (backend !== undefined) {
       registry.set(wire, backend);
     }

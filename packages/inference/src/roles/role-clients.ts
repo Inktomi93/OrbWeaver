@@ -127,7 +127,7 @@ export function createRoleClientsFor(args: {
         try {
           return await live(task, signal);
         } catch (err) {
-          if (err instanceof ProviderError && err.name === "NoConnectionError") {
+          if (err instanceof NoConnectionError) {
             return null;
           }
           throw err;

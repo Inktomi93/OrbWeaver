@@ -47,9 +47,11 @@ import type {
   ReasoningReplayMode,
   ResolvedWarning,
   RouteOrigin,
+  SessionChatApi,
   StructuredVehicle,
+  TranscriptChatApi,
 } from "@orb/contracts/inference";
-import { reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { carriesTranscript, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
@@ -578,7 +580,7 @@ type HistoryChatRequest = ChatRequestCommon & {
  */
 export type ChatRequest =
   | (ChatRequestCommon & {
-      readonly api: "agent-sdk";
+      readonly api: SessionChatApi;
       readonly prompt: string;
       /** Images on the prompt's user turn, as URLs or data URLs; they ride beside the prompt text. Absent ⇒ none. */
       readonly promptImages?: readonly string[] | undefined;
@@ -605,7 +607,16 @@ export type ChatRequest =
       readonly cacheBreakpointDepth?: number | undefined;
       readonly speakerNames?: readonly string[] | undefined;
     })
-  | (HistoryChatRequest & { readonly api: Exclude<ChatApi, "agent-sdk"> });
+  | (HistoryChatRequest & { readonly api: TranscriptChatApi });
+
+/** The request arm whose route carries the whole transcript: a history array and a tools array. */
+export type TranscriptChatRequest = Extract<ChatRequest, { readonly api: TranscriptChatApi }>;
+
+/** Whether the request carries its transcript as a history array, read from its protocol's {@link CHAT_API_TRANSCRIPT}
+ *  row; the other arm's runtime holds the session and takes a prompt. */
+export function carriesHistory(req: ChatRequest): req is TranscriptChatRequest {
+  return carriesTranscript(req.api);
+}
 
 /**
  * The BACKEND-NEUTRAL chat turn: one shape whatever the connection's wire, projected onto the {@link ChatRequest}

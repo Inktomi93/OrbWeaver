@@ -17,16 +17,19 @@
 // other apis are composed only to say what `auto` would do: on a pin that gave something up (a fallback or a dropped
 // stated value), the route that would give up nothing rides on the request and the turn names it in a warning; on a pin
 // that cannot compose the turn, the `uncomposable` refusal carries, as data, whether `auto` would carry it. A pin on a
-// row whose every route speaks its api has no other api to name, so it is chosen and refused as `auto` is. The Agent SDK
-// arm carries a prompt rather than a history, so a turn never moves between it and a history route.
+// row whose every route speaks its api has no other api to name, so it is chosen and refused as `auto` is. A session
+// protocol's arm (`CHAT_API_TRANSCRIPT`) carries a prompt rather than a history, so a turn never moves between it and a
+// history route.
 
-import type { CachePolicyContext, ChatApi, Task } from "@orb/contracts/inference";
+import type { CachePolicyContext, ChatApi, Task, TranscriptChatApi } from "@orb/contracts/inference";
+import { carriesTranscript } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
 import { planGoogleTurn } from "../backends/google/chat.ts";
 import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
 import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
-import type { ChatRequest } from "../contract/chat.ts";
+import type { ChatRequest, TranscriptChatRequest } from "../contract/chat.ts";
+import { carriesHistory } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
 import { assertNever } from "../contract/errors.ts";
@@ -109,16 +112,14 @@ function pinnedRefusalError(
   });
 }
 
-type HistoryApi = Exclude<ChatApi, "agent-sdk">;
-type HistoryRequest = Extract<ChatRequest, { readonly history: unknown }>;
-type HistoryRoute = OfferedRoute & { readonly api: HistoryApi };
+type HistoryRoute = OfferedRoute & { readonly api: TranscriptChatApi };
 
 function isHistoryRoute(route: OfferedRoute): route is HistoryRoute {
-  return route.api !== null && route.api !== "agent-sdk";
+  return route.api !== null && carriesTranscript(route.api);
 }
 
 /** The turn composed on `route` by the planner that route's runner sends with. */
-function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<ChatApi> | ComposeRefusal {
+function composedOn(req: TranscriptChatRequest, route: HistoryRoute): ComposedTurn<ChatApi> | ComposeRefusal {
   const connection = onRoute(req.connection, route);
   switch (route.api) {
     case "chat-completions":
@@ -139,7 +140,7 @@ function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<Chat
 // rides on the request as its offer. A pin that cannot compose is refused with its routes' collisions and the unpinned
 // route `auto` would send the turn on.
 function pinnedSelection(
-  req: HistoryRequest,
+  req: TranscriptChatRequest,
   { own, others }: { readonly own: readonly HistoryRoute[]; readonly others: readonly HistoryRoute[] },
 ): SelectedRequest {
   const sole: HistoryRoute = { ...req.connection, api: req.api };
@@ -169,7 +170,7 @@ export type SelectedRequest = { readonly ok: true; readonly request: ChatRequest
  * answer.
  */
 export function selectChatRequest(req: ChatRequest, reaches: (route: OfferedRoute) => boolean = () => true): SelectedRequest {
-  if (req.api === "agent-sdk") {
+  if (!carriesHistory(req)) {
     return { ok: true, request: req };
   }
   const { routes, unpinnedRoutes } = req.connection;
@@ -202,7 +203,7 @@ export function routedChatRequest(req: ChatRequest, reaches?: (route: OfferedRou
  *  send is refused. */
 export function presetRouteOf<T extends Task>(connection: Resolved<T>, params: UserIntent, cacheContext: CachePolicyContext): Resolved<T> {
   const { routes } = connection;
-  if (routes === undefined || connection.api === "agent-sdk") {
+  if (routes === undefined || (connection.api !== null && !carriesTranscript(connection.api))) {
     return connection;
   }
   const intent = statedOnConnection(params, connection);

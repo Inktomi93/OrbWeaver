@@ -4,7 +4,8 @@
 // is decided here; what to ask for and when to ask stays with the caller.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ChatApi, StructuredVehicle } from "@orb/contracts/inference";
+import type { StructuredVehicle, TranscriptChatApi } from "@orb/contracts/inference";
+import { carriesTranscript } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
 import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput } from "../contract/chat.ts";
@@ -24,14 +25,11 @@ const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 /** The api a forced round rides on this route, or `null` where none: a route whose tools ride a `tools[]` array takes a
  *  forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced
  *  to call one. */
-function forcedRoundApi(connection: Pick<Resolved, "api" | "features">): HistoryApi | null {
+function forcedRoundApi(connection: Pick<Resolved, "api" | "features">): TranscriptChatApi | null {
   const { api } = connection;
   // The route data decides; the arm's type also needs the history-shaped api, which an `array` carriage always is.
-  return connection.features.toolCarriage === "array" && api !== null && api !== "agent-sdk" ? api : null;
+  return connection.features.toolCarriage === "array" && api !== null && carriesTranscript(api) ? api : null;
 }
-
-/** The apis whose request arm carries a history and a tools array. */
-type HistoryApi = Exclude<ChatApi, "agent-sdk">;
 
 /** Can this connection's backend carry a forced tool round? A caller asks before building one, and takes its
  *  own fallback when the answer is no. */
@@ -95,7 +93,7 @@ export function carriesStructured(connection: Resolved, { withheld = [] }: { rea
 }
 
 /** The arm of `api` that carries a forced round: the tools under the forced choice, with the caller's params. */
-function forcedRoundRequest(api: HistoryApi, input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined }): ChatRequest {
+function forcedRoundRequest(api: TranscriptChatApi, input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined }): ChatRequest {
   return {
     api,
     onObservedResult: input.onObservedResult,
