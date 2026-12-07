@@ -534,7 +534,11 @@ interface AttachmentTurn {
   readonly verdict: AttachmentVerdict;
 }
 
-async function observeAttachment(route: MediaRoute, attachment: Attachment): Promise<AttachmentTurn> {
+async function observeAttachment(
+  route: MediaRoute,
+  attachment: Attachment,
+  options: { readonly capability?: typeof TAKES_EVERY_KIND; readonly role?: "user" | "assistant" } = {},
+): Promise<AttachmentTurn> {
   let verdict: AttachmentVerdict = "withheld";
   const observed = await driveRouteTurn(
     { wire: route.wire, api: route.api },
@@ -545,12 +549,18 @@ async function observeAttachment(route: MediaRoute, attachment: Attachment): Pro
         providerId: route.providerId,
         model: modelForWire(route.wire),
         api: route.api,
-        capability: TAKES_EVERY_KIND,
+        capability: options.capability ?? TAKES_EVERY_KIND,
       });
       verdict = attachmentVerdictOf(connection, attachment.type);
-      const history: readonly ChatHistoryMessage[] = [
-        { role: "user", content: [{ type: "text", text: PROMPT_MARK }, mediaPart({ kind: attachment.kind, url: attachment.url })] },
-      ];
+      const part = mediaPart({ kind: attachment.kind, url: attachment.url });
+      const history: readonly ChatHistoryMessage[] =
+        options.role === "assistant"
+          ? [
+              { role: "user", content: [{ type: "text", text: PROMPT_MARK }] },
+              { role: "assistant", content: [{ type: "text", text: "assistant-said" }, part] },
+              { role: "user", content: [{ type: "text", text: "and then?" }] },
+            ]
+          : [{ role: "user", content: [{ type: "text", text: PROMPT_MARK }, part] }];
       return toChatRequest({
         connection,
         params: {},
@@ -578,3 +588,21 @@ forEachNonEmpty(MEDIA_ROUTES, "history attachment routes", (route) => {
     expect(verdicts).toEqual(verdicts.map(({ type, verdict }) => ({ type, verdict, seen: verdict !== "withheld", dropped: verdict === "withheld" ? 1 : 0 })));
   });
 });
+
+// A model that states no `file` input still reads a text file, as the turn's own text, and nothing else of that kind:
+// the same on a user row and on an assistant row, which a history can carry.
+const TEXT_ONLY_MODEL = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text"] });
+const TEXT_FILE = ATTACHMENTS[4];
+const PDF_FILE = ATTACHMENTS[3];
+
+for (const role of ["user", "assistant"] as const) {
+  test(`a model with no file input reads a text file as text and loses a PDF, named, on a ${role} row`, async () => {
+    const route = MEDIA_ROUTES.find((candidate) => candidate.wire === "anthropic-messages");
+    if (route === undefined) {
+      throw new Error("no built-in anthropic-messages route");
+    }
+    const options = { capability: TEXT_ONLY_MODEL, role };
+    expect(await observeAttachment(route, TEXT_FILE, options)).toMatchObject({ seen: true, dropped: 0 });
+    expect(await observeAttachment(route, PDF_FILE, options)).toMatchObject({ seen: false, dropped: 1 });
+  });
+}

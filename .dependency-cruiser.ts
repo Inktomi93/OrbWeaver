@@ -996,11 +996,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/identity.ts":
     "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
-    "endpointCatalogKey and endpointDetectKey: the store keys a row's model list and a detecting row's server answer sit under, which the detect and cancellation suites read back",
+    "endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey, endpointTokensKey, endpointTokensPrefix and agentSdkCatalogKey: the store keys a row's model list, a detecting row's server answer, a token lookup and a daemon catalog sit under, which the detect, cancellation and key-spelling suites read back",
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
-    "COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
+    "ANTHROPIC_EFFORTS, COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/route/select.ts":
@@ -1008,7 +1008,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
   "packages/inference/src/plan/cache.ts":
-    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING and fixedRetentionWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
+    "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING, APP_MARKERS_UNSUPPORTED_WARNING, DISABLE_IMPLICIT_UNSUPPORTED_WARNING, REPLAY_UNSUPPORTED_WARNING, CUSTOM_RETENTION_UNDOCUMENTED_WARNING, CUSTOM_RETENTION_OWNS_WARNING, RETENTION_UNDOCUMENTED_WARNING and fixedRetentionWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
   "packages/inference/src/plan/reasoning.ts":
     "planReasoning, MANDATORY_REPLAY_WARNING, channelRefusal and effortDroppedMessage: the reasoning planner whose suite pins each chat api's spelling, and the warning and refusal words it writes, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference/src/plan/tools.ts":

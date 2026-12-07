@@ -9,6 +9,7 @@ import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ReasoningOption } from "#inference/contract/compose.ts";
+import { ANTHROPIC_EFFORTS } from "#inference/contract/compose.ts";
 import { channelRefusal, effortDroppedMessage, MANDATORY_REPLAY_WARNING, planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
@@ -324,6 +325,21 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
   expect(codes(carried)).not.toContain(WARNING_CODE.displayDropped);
   // The control: a turn that asks no display is told nothing on the route that has no field for one.
   expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
+});
+
+test("the Anthropic wire drops a stated effort it cannot spell by name, and spells every effort it can", async () => {
+  await using root = await createRuntimeRoot();
+  const levels: GenerationCapability["reasoning"] = { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] };
+  const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: levels } });
+  const [demanded] = plan("anthropic-messages", route, { effort: "minimal" });
+  expect(demanded?.option.spelling).toMatchObject({ channel: "anthropic-thinking", thinking: { type: "adaptive" }, effort: undefined });
+  expect(demanded?.warnings).toEqual([
+    { code: WARNING_CODE.effortDropped, message: 'turn effort "minimal" ignored: the anthropic wire spells low | medium | high | xhigh | max' },
+  ]);
+  // Control: each word the wire spells rides as stated and warns of nothing.
+  for (const effort of ANTHROPIC_EFFORTS) {
+    expect(first("anthropic-messages", route, { effort })).toMatchObject({ option: { spelling: { effort } }, warnings: [] });
+  }
 });
 
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {

@@ -15,6 +15,15 @@ export const AUTOMATIC_UNSUPPORTED_WARNING = "Request-wide automatic prefix cach
 export const AUTOMATIC_REPLACES_MANUAL_WARNING =
   "Request-wide automatic prefix caching replaces manual system/history breakpoints; their saved settings are not applied";
 
+export const APP_MARKERS_UNSUPPORTED_WARNING =
+  "App-authored prefix markers are unsupported on this route; provider implicit caching, if available, is unchanged";
+export const DISABLE_IMPLICIT_UNSUPPORTED_WARNING = "This route cannot disable provider implicit caching; no implicit-disable control was applied";
+export const REPLAY_UNSUPPORTED_WARNING = "Complete response replay controls are unsupported on this endpoint; no replay control was applied";
+export const CUSTOM_RETENTION_UNDOCUMENTED_WARNING =
+  "The connection's custom body sets prompt cache retention without documented support on this route; provider acceptance is unknown";
+export const CUSTOM_RETENTION_OWNS_WARNING = "The connection's custom body owns prompt cache retention; the saved retention setting was not applied";
+export const RETENTION_UNDOCUMENTED_WARNING = "This route does not document the requested prompt cache retention; no retention control was applied";
+
 /** The warning for a saved retention the route's fixed retention replaces. */
 export function fixedRetentionWarning(fixed: string, saved: string): string {
   return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
@@ -45,7 +54,7 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
     return { ...none, action: "automatic-request", ttl: prefixTtl(settings, generation, warnings), preservesBlockEnds };
   }
   if (facts?.explicitPromptCache !== true || format === null) {
-    warn(warnings, "App-authored prefix markers are unsupported on this route; provider implicit caching, if available, is unchanged");
+    warn(warnings, APP_MARKERS_UNSUPPORTED_WARNING);
     return none;
   }
   return {
@@ -103,7 +112,7 @@ function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   const ttlSeconds = request?.ttlSeconds ?? preset?.ttlSeconds ?? configured.ttlSeconds ?? null;
   const refresh = args.fresh !== true && enabled && (request?.refresh ?? configured.refresh ?? false);
   if (!context.responseReplaySupported && (enabled || request?.ttlSeconds !== undefined || request?.refresh === true || preset?.ttlSeconds !== undefined)) {
-    warn(warnings, "Complete response replay controls are unsupported on this endpoint; no replay control was applied");
+    warn(warnings, REPLAY_UNSUPPORTED_WARNING);
   }
   return context.responseReplaySupported
     ? { supported: true, enabled, ttlSeconds, refresh, provenance }
@@ -128,10 +137,10 @@ function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarn
   const configured = args.context.configuredRetention;
   if (configured.owned) {
     if (configured.value !== null && args.generation?.generation.turns?.promptCacheRetentions?.includes(configured.value) !== true) {
-      warn(warnings, "The connection's custom body sets prompt cache retention without documented support on this route; provider acceptance is unknown");
+      warn(warnings, CUSTOM_RETENTION_UNDOCUMENTED_WARNING);
     }
     if (requested !== undefined && requested !== configured.value) {
-      warn(warnings, "The connection's custom body owns prompt cache retention; the saved retention setting was not applied");
+      warn(warnings, CUSTOM_RETENTION_OWNS_WARNING);
     }
     return configured.value;
   }
@@ -139,7 +148,7 @@ function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarn
     return null;
   }
   if (args.generation?.generation.turns?.promptCacheRetentions?.includes(requested) !== true) {
-    warn(warnings, "This route does not document the requested prompt cache retention; no retention control was applied");
+    warn(warnings, RETENTION_UNDOCUMENTED_WARNING);
     return null;
   }
   return requested;
@@ -162,7 +171,7 @@ export function resolveCachePolicy(args: ResolveCachePolicyInput): ResolvedCache
   const facts = args.generation?.generation.turns;
   const disableApplied = settings.disableImplicit === true && facts?.disablesImplicitPromptCache === true;
   if (settings.disableImplicit === true && !disableApplied) {
-    warn(warnings, "This route cannot disable provider implicit caching; no implicit-disable control was applied");
+    warn(warnings, DISABLE_IMPLICIT_UNSUPPORTED_WARNING);
   }
   return {
     plan: {
