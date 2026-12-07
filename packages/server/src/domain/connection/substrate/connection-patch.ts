@@ -97,7 +97,7 @@ export function withPickedRoutes(declared: DeclaredCapability | null | undefined
  *  removal. */
 export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
   requireOwnServer(provider, declared);
-  requireDeclaredParams(declared);
+  requireDeclaredParams(provider, declared);
   requireSamplerKeys(declared);
   const entries = declared?.routes ?? [];
   const keys = declaredRouteKeysOf(provider, declared);

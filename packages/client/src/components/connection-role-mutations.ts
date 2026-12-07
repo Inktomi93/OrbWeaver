@@ -5,11 +5,11 @@
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { connectionWriteReads, createEntityMutation } from "#data";
-import { connectionBindingRefusalOf, connectionFieldRefusalOf, embedRefusalOf } from "#lib";
+import { connectionBindingRefusalOf, connectionFieldRefusalOf, editorPlacesRefusal, embedRefusalOf } from "#lib";
 
 /** The toast for a failed connection edit, except a refusal the editor says on its own field: an embedder refusal under
- *  the row that made it, any other field refusal under the field that holds the fix. A refusal no one field holds (the
- *  connection is gone) says so in the toast. */
+ *  the row that made it, a name, Server URL or model refusal under that field. A refusal no editor field holds (the
+ *  connection is gone, a declaration the preset's sent-as editor wrote) says its words in the toast. */
 function unlessSaidOnField(toast: string): (error: unknown) => string | null {
   return (error) => {
     if (embedRefusalOf(error) !== null) {
@@ -19,7 +19,7 @@ function unlessSaidOnField(toast: string): (error: unknown) => string | null {
     if (refusal === null) {
       return toast;
     }
-    return refusal.target === "connection" ? refusal.copy : null;
+    return editorPlacesRefusal(refusal.target) ? null : refusal.copy;
   };
 }
 

@@ -15,7 +15,14 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME, MODEL_FIELD_NAME } from "#client/features/credentials/lib/credentials-names.ts";
-import { DECLARED_ROUTE_REFUSAL_REASON, DECLARED_ROUTE_REFUSAL_STEP } from "#client/lib/connection-refusal-words.ts";
+import {
+  DECLARED_PARAM_REFUSAL_REASON,
+  DECLARED_PARAM_REFUSAL_STEP,
+  DECLARED_ROUTE_REFUSAL_REASON,
+  DECLARED_ROUTE_REFUSAL_STEP,
+  SAMPLER_KEY_REFUSAL_REASON,
+  SAMPLER_KEY_REFUSAL_STEP,
+} from "#client/lib/connection-refusal-words.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -46,12 +53,16 @@ const WRITE_REFUSALS = [
   CONNECTION_OP_CODES.apiIncoherent,
   CONNECTION_OP_CODES.credentialForeign,
   CONNECTION_OP_CODES.declaredRouteIncoherent,
+  CONNECTION_OP_CODES.declaredParamRefused,
+  CONNECTION_OP_CODES.samplerKeyRefused,
   CONNECTION_OP_CODES.notFound,
 ] as const;
 
 // The line a code is said in when its words live in the zero-import module, by code.
 const STATED_LINES: ReadonlyMap<string, readonly string[]> = new Map([
   [CONNECTION_OP_CODES.declaredRouteIncoherent, [`${DECLARED_ROUTE_REFUSAL_REASON}. ${DECLARED_ROUTE_REFUSAL_STEP}`]],
+  [CONNECTION_OP_CODES.declaredParamRefused, [`${DECLARED_PARAM_REFUSAL_REASON}. ${DECLARED_PARAM_REFUSAL_STEP}`]],
+  [CONNECTION_OP_CODES.samplerKeyRefused, [`${SAMPLER_KEY_REFUSAL_REASON}. ${SAMPLER_KEY_REFUSAL_STEP}`]],
 ]);
 
 // The editor's three refusal-bearing fields, by the label each wears.

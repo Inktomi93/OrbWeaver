@@ -4,7 +4,8 @@
 // off spelling in the connection's sampler spellings. A hosted connection shows no grid.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import { declaredRouteOf, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import type { DeclaredRouteKey } from "@orb/contracts/inference";
+import { builtinProvider, declaredRouteKeyOf, declaredRouteOf, leadingRouteKey, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -30,12 +31,24 @@ const READS = [
   "connection.embedSpaceChangePreview",
 ] as const;
 const WIDTH = 1280;
+const CUSTOM = "custom-openai";
 const CUSTOM_LABEL = "Custom box";
 const VLLM_LABEL = "vLLM box";
-const CUSTOM_CHAT = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 const TOP_K = ADJUSTED_KNOB_NAMES.topK.label;
 const OWN_TOP_K_KEY = "k";
 const OWN_TOP_K_OFF = -1;
+
+/** The declared key of `id`'s leading route: the chat route a knob's sent-as name is saved on. */
+function chatRouteOf(id: string): DeclaredRouteKey {
+  const row = builtinProvider(id);
+  if (row === undefined) {
+    throw new Error(`${id} is a built-in row`);
+  }
+  const { wire, api, path } = leadingRouteKey(row);
+  return declaredRouteKeyOf({ wire, ...(path === null ? {} : { path }) }, api);
+}
+
+const CUSTOM_CHAT = chatRouteOf(CUSTOM);
 
 test.use({ viewport: { width: WIDTH, height: 900 } });
 
@@ -48,7 +61,7 @@ test("a custom server's grid has a row for every sampler knob, and an edited row
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 47) });
   const caller = await root.internalCallerFor(root.ownerId);
   const custom = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "own-model",

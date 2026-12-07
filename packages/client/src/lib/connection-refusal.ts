@@ -1,21 +1,27 @@
 // Where a connection write's refusal lands and what it says, keyed on the refusal code the connection verbs send
 // (`CONNECTION_OP_CODES`). A field refusal goes on the field that holds the fix; a binding refusal goes on the role or
-// plugin row that asked. The URL pair and the embedder codes have their own surfaces and are not read here.
+// plugin row that asked. A code another surface says (the URL pair, the embedder, the admin provider form) is named in the
+// write table with that surface, so every code is placed somewhere.
 
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import {
   BUDDY_DISABLED_REFUSAL,
   BUDDY_NOT_HATCHED_REFUSAL,
   BUDDY_OFF_REFUSAL,
+  DECLARED_PARAM_REFUSAL_REASON,
+  DECLARED_PARAM_REFUSAL_STEP,
   DECLARED_ROUTE_REFUSAL_REASON,
   DECLARED_ROUTE_REFUSAL_STEP,
+  SAMPLER_KEY_REFUSAL_REASON,
+  SAMPLER_KEY_REFUSAL_STEP,
 } from "./connection-refusal-words.ts";
 import { trpcErrorReason } from "./trpc-error-reason.ts";
 
 const CONNECTION_REFUSAL_TARGETS = ["label", "provider", "api", "baseUrl", "model", "credential", "route", "connection"] as const;
 
-/** The field of a connection form or editor a refusal belongs on; `route` for a route statement only the editor writes;
- *  `connection` when no one field holds the fix. */
+/** The field of a connection form or editor a refusal belongs on; `route` for a statement in the connection's declaration
+ *  only the editor writes (a route, a server parameter, a sampler's sent-as name); `connection` when no one field holds the
+ *  fix. */
 export type ConnectionRefusalTarget = (typeof CONNECTION_REFUSAL_TARGETS)[number];
 
 export interface ConnectionFieldRefusal {
@@ -36,49 +42,69 @@ interface ConnectionRefusalContext {
   readonly ownServer: boolean;
 }
 
-/** A refused connection create or update, or `null` for any other failure. With the provider's kind known, a refused
- *  Server URL names the one case that applies. */
-export function connectionFieldRefusalOf(error: unknown, context?: ConnectionRefusalContext): ConnectionFieldRefusal | null {
-  const reason = trpcErrorReason(error);
-  if (reason === CONNECTION_OP_CODES.notFound) {
-    return fieldRefusal("connection", "That connection is gone", "Pick another one from Connections");
-  }
-  if (reason === CONNECTION_OP_CODES.labelEmpty) {
-    return fieldRefusal("label", "A connection needs a name", "Type one");
-  }
-  if (reason === CONNECTION_OP_CODES.providerUnknown) {
-    return fieldRefusal("provider", "That provider isn't available", "Pick another one");
-  }
-  if (reason === CONNECTION_OP_CODES.apiIncoherent) {
-    return fieldRefusal("api", "This provider doesn't speak that protocol", "Pick one from its list, or leave it on Auto");
-  }
-  if (reason === CONNECTION_OP_CODES.baseUrlShape) {
+type ConnectionOpCodeName = keyof typeof CONNECTION_OP_CODES;
+
+/** The reader that says a code this one leaves alone: a role or plugin binding's (`connectionBindingRefusalOf`), the
+ *  Server URL check's (the add form and the admin provider form), the embedder's (`embedRefusalOf`), the admin provider
+ *  form's, or the preset's role read. */
+const SAID_ELSEWHERE = ["binding", "server-url", "embedder", "admin-provider", "role-read"] as const;
+type SaidElsewhere = (typeof SAID_ELSEWHERE)[number];
+
+/** Every connection refusal code: what a connection write's refusal says, or the reader that says it instead. Total, so a
+ *  new code is a compile error here until someone decides where it is said. */
+const CONNECTION_WRITE_REFUSALS = {
+  notFound: () => fieldRefusal("connection", "That connection is gone", "Pick another one from Connections"),
+  labelEmpty: () => fieldRefusal("label", "A connection needs a name", "Type one"),
+  providerUnknown: () => fieldRefusal("provider", "That provider isn't available", "Pick another one"),
+  apiIncoherent: () => fieldRefusal("api", "This provider doesn't speak that protocol", "Pick one from its list, or leave it on Auto"),
+  declaredRouteIncoherent: () => fieldRefusal("route", DECLARED_ROUTE_REFUSAL_REASON, DECLARED_ROUTE_REFUSAL_STEP),
+  declaredParamRefused: () => fieldRefusal("route", DECLARED_PARAM_REFUSAL_REASON, DECLARED_PARAM_REFUSAL_STEP),
+  samplerKeyRefused: () => fieldRefusal("route", SAMPLER_KEY_REFUSAL_REASON, SAMPLER_KEY_REFUSAL_STEP),
+  baseUrlShape: (context) => {
     if (context === undefined) {
       return fieldRefusal("baseUrl", "The Server URL doesn't fit this provider. A hosted provider takes none, and your own server needs one");
     }
     return context.ownServer
       ? fieldRefusal("baseUrl", "Your own server needs a Server URL", "Type the address it listens on")
       : fieldRefusal("baseUrl", "A hosted provider takes no Server URL", "Leave it empty");
-  }
-  if (reason === CONNECTION_OP_CODES.modelNotInCatalog) {
-    return fieldRefusal("model", "This provider doesn't run that model", "Pick one from its list");
-  }
-  if (reason === CONNECTION_OP_CODES.modelIdShape) {
-    return fieldRefusal("model", "This provider loads Hugging Face models by their owner/repo id, not a path or a link", "Type that id");
-  }
-  if (reason === CONNECTION_OP_CODES.taskUnservable) {
-    return fieldRefusal("model", "A connection needs a model", "Pick one from the list or type its id");
-  }
-  if (reason === CONNECTION_OP_CODES.credentialForeign) {
-    return fieldRefusal("credential", "That saved key is no longer available", "Pick another key, or paste a new one");
-  }
-  if (reason === CONNECTION_OP_CODES.credentialProviderMismatch) {
-    return fieldRefusal("credential", "That saved key belongs to another provider", "Pick a key saved for this one, or paste a new one");
-  }
-  if (reason === CONNECTION_OP_CODES.declaredRouteIncoherent) {
-    return fieldRefusal("route", DECLARED_ROUTE_REFUSAL_REASON, DECLARED_ROUTE_REFUSAL_STEP);
-  }
-  return null;
+  },
+  baseUrlInvalid: "server-url",
+  baseUrlRefused: "server-url",
+  modelNotInCatalog: () => fieldRefusal("model", "This provider doesn't run that model", "Pick one from its list"),
+  modelIdShape: () => fieldRefusal("model", "This provider loads Hugging Face models by their owner/repo id, not a path or a link", "Type that id"),
+  credentialForeign: () => fieldRefusal("credential", "That saved key is no longer available", "Pick another key, or paste a new one"),
+  credentialProviderMismatch: () =>
+    fieldRefusal("credential", "That saved key belongs to another provider", "Pick a key saved for this one, or paste a new one"),
+  backgroundRefused: "binding",
+  actorForeign: "binding",
+  actorTaskUnrouted: "binding",
+  taskUnservable: () => fieldRefusal("model", "A connection needs a model", "Pick one from the list or type its id"),
+  buddyDisabled: "binding",
+  buddyOff: "binding",
+  buddyNotHatched: "binding",
+  windowGuessed: "binding",
+  embedWidthUnmakeable: "embedder",
+  embedUnreachable: "embedder",
+  embedAuth: "embedder",
+  roleModelUnset: "role-read",
+  providerIdReserved: "admin-provider",
+  providerIdTaken: "admin-provider",
+  providerIdInUse: "admin-provider",
+  providerNotAdminRow: "admin-provider",
+  providerRowInvalid: "admin-provider",
+  providerRouteMissing: "admin-provider",
+  providerLabelSeparator: "admin-provider",
+} as const satisfies Record<ConnectionOpCodeName, ((context: ConnectionRefusalContext | undefined) => ConnectionFieldRefusal) | SaidElsewhere>;
+
+const CONNECTION_OP_CODE_NAMES = Object.keys(CONNECTION_OP_CODES).filter((name): name is ConnectionOpCodeName => Object.hasOwn(CONNECTION_OP_CODES, name));
+
+/** A refused connection create or update, or `null` for any other failure. With the provider's kind known, a refused
+ *  Server URL names the one case that applies. */
+export function connectionFieldRefusalOf(error: unknown, context?: ConnectionRefusalContext): ConnectionFieldRefusal | null {
+  const reason = trpcErrorReason(error);
+  const name = CONNECTION_OP_CODE_NAMES.find((code) => CONNECTION_OP_CODES[code] === reason);
+  const said = name === undefined ? undefined : CONNECTION_WRITE_REFUSALS[name];
+  return typeof said === "function" ? said(context) : null;
 }
 
 /** What the editor calls each field it restores, in the sentence that says the saved value was kept. */

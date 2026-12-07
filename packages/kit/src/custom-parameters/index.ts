@@ -1,13 +1,21 @@
-// The Layer-2 prototype-pollution defense: `deepMergeRequestBody`. Layer 1 (contracts/preset schema
-// superRefine) rejects `constructor`/`prototype` at the boundary; this is the runtime merge-time check
-// every runner overlay must route through — the two-layer invariant is only real once both sides exist.
-// A caller that skips this and spreads customParameters directly is back to Layer-1-only.
+// The Layer-2 prototype-pollution defense: `deepMergeRequestBody`. Layer 1 is each connection write that names a body key
+// (a declared server parameter, a knob's sent-as name) refusing `FORBIDDEN_KEYS` out loud; this is the runtime merge-time
+// check every runner overlay must route through, because a key Layer 1 does not see (a user's own extras) still arrives
+// here. A caller that skips this and spreads user-authored keys directly has no defense left.
 
 import { isPlainObject } from "#guards";
 
-// A literal copy of contracts/preset's forbidden-key set, not an import — avoids coupling Layer 2 to
-// Layer 1's internal constant. The sole prototype-pollution attack surface in a plain-object merge.
-const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+/** The keys a plain-object merge never copies: assigning `__proto__` re-parents the target, and `constructor` and
+ *  `prototype` are the two other names every object already answers. A request body cannot carry any of them. */
+export const FORBIDDEN_KEYS = ["__proto__", "constructor", "prototype"] as const;
+export type ForbiddenKey = (typeof FORBIDDEN_KEYS)[number];
+
+const FORBIDDEN_KEY_SET: ReadonlySet<string> = new Set(FORBIDDEN_KEYS);
+
+/** Whether `key` is one of {@link FORBIDDEN_KEYS}. */
+export function isForbiddenKey(key: string): key is ForbiddenKey {
+  return FORBIDDEN_KEY_SET.has(key);
+}
 
 // Deep-strip FORBIDDEN_KEYS from a value copied wholesale (present on only one side, or winning a type
 // mismatch) — a subtree that skips the key-by-key merge loop still needs its own poison keys scrubbed.
@@ -20,7 +28,7 @@ function sanitize(value: unknown): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(value)) {
-    if (!FORBIDDEN_KEYS.has(key)) {
+    if (!isForbiddenKey(key)) {
       out[key] = sanitize(value[key]);
     }
   }
@@ -37,7 +45,7 @@ function sanitize(value: unknown): unknown {
 export function deepMergeRequestBody(base: Readonly<Record<string, unknown>>, patch: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const merged: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(base), ...Object.keys(patch)])) {
-    if (FORBIDDEN_KEYS.has(key)) {
+    if (isForbiddenKey(key)) {
       continue;
     }
     if (!(key in patch)) {
