@@ -73,6 +73,7 @@ export const OWNER_CSS_SLOTS = [
   "capability-axis-refused",
   "capability-in-view",
   "capability-target-removed",
+  "capability-turn-warning",
   "card-root",
   "character-bar",
   "character-bar-humans",
