@@ -1,6 +1,6 @@
 // A connection row tells apart what its model can serve, which roles it holds now, and whether background work is on,
 // so a capability never reads as an assignment.
-import { CONNECTION_ROLE_LABELS, connectionSummary } from "@orb/client/lib";
+import { connectionSummary, PROVIDER_TASK_LABELS } from "@orb/client/lib";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -36,10 +36,10 @@ test("a connection that can serve Utility but does not hold it shows Utility as 
   const name = connectionSummary(target);
   const canServe = page.getByRole("group", { name: connectionRailGroupName(CAN_SERVE_LABEL, name), exact: true });
   const usedFor = page.getByRole("group", { name: connectionRailGroupName(USED_FOR_LABEL, name), exact: true });
-  await expect(canServe.getByText(CONNECTION_ROLE_LABELS.summarize, { exact: true })).toBeVisible();
-  await expect(canServe.getByText(CONNECTION_ROLE_LABELS.chat, { exact: true })).toBeVisible();
-  await expect(usedFor).toContainText(CONNECTION_ROLE_LABELS.chat);
-  await expect(usedFor).not.toContainText(CONNECTION_ROLE_LABELS.summarize);
+  await expect(canServe.getByText(PROVIDER_TASK_LABELS.summarize, { exact: true })).toBeVisible();
+  await expect(canServe.getByText(PROVIDER_TASK_LABELS.chat, { exact: true })).toBeVisible();
+  await expect(usedFor).toContainText(PROVIDER_TASK_LABELS.chat);
+  await expect(usedFor).not.toContainText(PROVIDER_TASK_LABELS.summarize);
   // The background state is its own line, outside both role groups.
   await expect(page.getByText(backgroundStateLabel(false), { exact: true }).first()).toBeVisible();
   await expect(canServe).not.toContainText(backgroundStateLabel(false));

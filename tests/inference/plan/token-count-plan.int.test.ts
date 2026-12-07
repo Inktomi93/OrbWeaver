@@ -67,7 +67,7 @@ test.for([
   expect(planTokenCount(connection)).toEqual({ mechanism: MEASURED, endpoint: { api, serverUrl: BOX, model: MODEL } });
   const counter = root.app.runtime.catalogs.passageCounter(connection, "turn");
   expect(counter.mechanism).toBe(MEASURED);
-  expect(await counter.count(PASSAGE, new AbortController().signal)).toEqual({ tokens: 4, mechanism: MEASURED });
+  expect(await counter.count(PASSAGE, new AbortController().signal)).toEqual({ tokens: 4 });
   expect(asked).toEqual([path]);
   expect(await explained(root, connection)).toBe(MEASURED);
 });
@@ -79,7 +79,8 @@ test("a compatible route with no tokenize endpoint takes the labelled estimate, 
 
   expect(planTokenCount(connection)).toEqual({ mechanism: ESTIMATED, unmeasured: ["no-tokenize-endpoint"] });
   const counter = root.app.runtime.catalogs.passageCounter(connection, "turn");
-  expect(await counter.count(PASSAGE, new AbortController().signal)).toEqual({ tokens: 5, mechanism: ESTIMATED });
+  expect(counter.mechanism).toBe(ESTIMATED);
+  expect(await counter.count(PASSAGE, new AbortController().signal)).toEqual({ tokens: 5 });
   expect(asked).toEqual([]);
   expect(await explained(root, connection)).toBe(ESTIMATED);
 });

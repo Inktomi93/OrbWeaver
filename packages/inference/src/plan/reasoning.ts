@@ -729,7 +729,6 @@ function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
     word,
     budgetBody: budgetBody(args),
     templateOff,
-    templateThinking: args.templateThinking,
     ...templateSwitches(args),
     nativeThink: nativeThinkOf(args),
   };

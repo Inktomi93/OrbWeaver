@@ -24,9 +24,6 @@ import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 
-// Never applied: the folded features always carry the wire default's summarize cap (`WIRE_DEFAULT_FEATURES`), so a
-// row that states none runs at that cap. The fallback only satisfies the optional type.
-const DEFAULT_CONCURRENCY = 4;
 const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 
 function isAnthropicChatRequest(req: ChatRequest): req is AnthropicChatRequest {
@@ -73,7 +70,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
     deps.runSideGen(req, {
       runChatTurn,
-      concurrency: req.connection.features.concurrency?.summarize ?? DEFAULT_CONCURRENCY,
+      concurrency: req.connection.features.concurrency.summarize,
       normalize,
       log: deps.log,
       now: deps.now,

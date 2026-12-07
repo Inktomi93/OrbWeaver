@@ -542,7 +542,7 @@ test("(3) agent-sdk side generation fans out to the connection's utility calls a
 });
 
 // One item past the wire default's cap, so a peak at the cap reads as the cap and not as the item count.
-const HTTP_FAN_OUT_ITEMS = (WIRE_DEFAULT_FEATURES.concurrency?.summarize ?? 0) + 1;
+const HTTP_FAN_OUT_ITEMS = WIRE_DEFAULT_FEATURES.concurrency.summarize + 1;
 
 test("(3) direct Anthropic side generation fans out to the wire default of the folded features when the row states none, and to its own cap when it does", async () => {
   const model = "claude-opus-5";
@@ -580,7 +580,7 @@ test("(3) direct Anthropic side generation fans out to the wire default of the f
     });
     return peak;
   };
-  expect(await run({})).toBe(WIRE_DEFAULT_FEATURES.concurrency?.summarize);
+  expect(await run({})).toBe(WIRE_DEFAULT_FEATURES.concurrency.summarize);
   expect(await run({ concurrency: { summarize: 2 } })).toBe(2);
 });
 

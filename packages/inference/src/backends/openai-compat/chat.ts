@@ -635,7 +635,6 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
     model: connection.model,
-    providerId: connection.providerId,
     wire: connection.wire,
     route: connection.route,
     connectionId: connection.connectionId,

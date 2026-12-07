@@ -68,7 +68,6 @@ export const deepseekRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "resolve-model-capability.ts FAMILY_REASONING.deepseek (no reasoning by family; OR advertises the reasoner variants)",
     },
@@ -88,7 +87,6 @@ export const deepseekRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "live GET https://api.deepseek.com/v1/models (2026-11-16): context_window 1048576, max_output_tokens 393216 per row; deepseek-chat answered 200 served as deepseek-flash (live 2026-12-05), deepseek-reasoner answered 200 on /responses (live 2026-11-17)",
     },
@@ -109,7 +107,6 @@ export const deepseekRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-11-17",
       cite: "api-docs.deepseek.com /api/list-models + /guides/thinking_mode and live probes 2026-11-16: effort levels low|high|max default high (/models effort); reasoning_effort none = no reasoning_content",
     },
@@ -125,7 +122,6 @@ export const deepseekRows = [
       input: ["text", "image"],
     },
     evidence: {
-      tier: "curated",
       dated: "2026-11-17",
       cite: "live GET /v1/models input_modalities [text, image] on the flash rows; measured 2026-11-17: solid 600×600 PNGs answered 'Black' and 'white' correctly (thinking off) — real reading, both controls; a corrupt-PNG data URL 400s 'unsupported image', so flash validates image content it is sent",
     },
@@ -139,7 +135,6 @@ export const deepseekRows = [
       input: ["text"],
     },
     evidence: {
-      tier: "curated",
       dated: "2026-11-17",
       cite: "live GET /v1/models input_modalities [text] on deepseek-v4-pro; measured 2026-11-17: an image part is accepted with 200 and the content is dropped — solid black answered 'White', solid white answered 'Red', no validation of the bytes (the list's own claim that nothing reads it, confirmed by wrong answers on both controls)",
     },
@@ -183,7 +178,6 @@ export const deepseekRows = [
       maxStopSequences: MAX_STOP_SEQUENCES,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: 'api-docs.deepseek.com /api/create-chat-completion + /guides/tool_calls + /guides/kv_cache + /quick_start/error_codes and live probes 2026-11-16/17 and 2026-12-05 on deepseek-flash and deepseek-v4-pro: response_format json_schema strict enforced thinking on and off (an off-prompt schema answered {"zeta":1,"qux":true}); tool_choice none answers in prose (both modes); required and a named function force the call with thinking off, and a named function under thinking answers 200 with the model replying in text; two calls in one turn measured, parallel_tool_calls:false answers 200 and is ignored; system rows mid-history and trailing 200 on both models (the basis for roleHandlingFloor merge; a system row directly above a prefix continue row also continued 3/3); prefix continue works on /beta; server range errors state temperature [0, 2] and top_p (0, 1.0] verbatim; stop [\' 3\'] cut the reply at the sequence; assistant tool_calls+tool history answers 200 with a fresh call even in thinking mode with no replayed reasoning_content, and an inserted mid-history call+result pair is accepted and folded (measured 2026-11-17, outranking the two doc claims to the contrary); wrong key 401 on chat and /models, unknown model 400 invalid_request_error; live 2026-12-06: a 17-entry stop answers 400 "Stop string array too long: 17"; a repeat of an identical prompt hit nothing at 256 prompt tokens and below and hit 124 of 258, 128 of 276, 256 of 420 and 384 of 624, so cacheMinTokens is 257 (docs/law/deepseek-api-surface.md, Cache hit sizes)',
     },
@@ -223,7 +217,6 @@ export const deepseekRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "/api/create-response (text.format json_schema documented; parallel_tool_calls ignored; stateless, no previous_response_id or store) and live probes on https://api.deepseek.com/v1/responses 2026-11-17 and 2026-12-05: all four ids answer 200 (plus the chat/reasoner aliases); json_schema strict:true compiles the projected RPG schema (optional-props and type-array rules measured verbatim) and is enforced at effort none, strict omitted answers the unprojected schema advisory-only; tool strict:true accepted, suggestive at best (n=4); system row mid-input 200; function_call+output replay 200 with the reasoning item kept-id, stripped-id and omitted; effort none + tool_choice required forces the call (required/named under thinking 400 'Thinking mode does not support this tool_choice'); temperature 2.5 and top_p 0 400 with the chat route's range words, stop:[' 3'] silently ignored on a '1 2 3 4 5' count; second identical prompt reports input_tokens_details.cached_tokens 384",
     },
@@ -260,7 +253,6 @@ export const deepseekRows = [
       output: { structured: [] },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "/guides/anthropic_api + /api/create-message: forced and named tool non-thinking only, disable_parallel_tool_use ignored; live 2026-11-17: thinking+tool_use blocks interleave, omitted thinking blocks tolerated on replay (one sample); live 2026-12-05 (coordinator probe ds-probe4): a trailing assistant row is continued natively (200), deepseek-flash and deepseek-v4-pro answer by their own ids; live 2026-12-06 on deepseek-flash (docs/law/deepseek-api-surface.md, Anthropic-compatible route): tool_choice any with thinking on and a client tool answers 200 and the model replies in text, with thinking off it forces the call; temperature 2 answers 200 and 2.5 answers 400 'valid range of temperature is [0, 2]' with thinking on and off; top_p 0 and 1.5 answer 400 'valid range of top_p is (0, 1.0]'; top_k 5 answers 200; stop_sequences 16 answers 200 and 17 answers 400 'Stop string array too long: 17'; an output_config.format json_schema answers 200 with plain text",
     },
@@ -270,7 +262,6 @@ export const deepseekRows = [
     match: { provider: "deepseek", model: DIRECT_MODELS, wire: "openai-compat" },
     generation: { logprobs: { maxDepth: 20 } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "/api/create-chat-completion and /api/create-response: logprobs and top_logprobs 0 to 20; live 2026-12-06: deepseek-flash and deepseek-v4-pro chat 200 with alternatives streamed and not, thinking on and off; deepseek-flash /v1/responses 200 with output_text logprobs; top_logprobs 21 answers 400 'the valid range of top_logprobs is [0, 20]'",
     },
@@ -280,7 +271,6 @@ export const deepseekRows = [
       match: { provider: "deepseek", ...match },
       features: { pricing: { ...offPeak, windows: PEAK_WINDOWS.map((window) => ({ ...window, ...peak })) } },
       evidence: {
-        tier: "curated",
         dated: "2026-12-05",
         cite: "https://api-docs.deepseek.com/quick_start/pricing per 1M tokens: off-peak is half the peak price, peak 01:00-04:00 and 06:00-10:00 UTC Monday to Friday except Chinese public holidays. The holidays are not computed, so a holiday turn in those hours is estimated at the peak price.",
       },

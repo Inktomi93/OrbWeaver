@@ -99,7 +99,6 @@ function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   const { context, request, preset } = args;
   const configured = context.configuredReplay;
   const enabled = args.fresh === true ? false : (request?.enabled ?? preset?.enabled ?? configured.enabled ?? false);
-  const provenance = replayProvenance(args);
   const ttlSeconds = request?.ttlSeconds ?? preset?.ttlSeconds ?? configured.ttlSeconds ?? null;
   const refresh = args.fresh !== true && enabled && (request?.refresh ?? configured.refresh ?? false);
   if (context.responseReplaySupported && ttlSeconds === null && configured.unusableTtl !== undefined) {
@@ -109,11 +108,11 @@ function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
     warn(warnings, REPLAY_UNSUPPORTED_WARNING);
   }
   return context.responseReplaySupported
-    ? { supported: true, enabled, ttlSeconds, refresh, provenance }
-    : { supported: false, enabled: false, ttlSeconds, refresh: false, provenance };
+    ? { supported: true, enabled, ttlSeconds, refresh, provenance: replayProvenance(args) }
+    : { supported: false, enabled: false, ttlSeconds, refresh: false };
 }
 
-function replayProvenance(args: ResolveCachePolicyInput): CachePolicy["replay"]["provenance"] {
+function replayProvenance(args: ResolveCachePolicyInput): Extract<CachePolicy["replay"], { readonly supported: true }>["provenance"] {
   if (args.fresh === true) {
     return "fresh";
   }

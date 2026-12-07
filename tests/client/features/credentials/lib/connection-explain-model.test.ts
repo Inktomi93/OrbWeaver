@@ -18,7 +18,6 @@ const STATED: FactSource = "advertised";
 function explanationOf(overrides: Parameters<typeof makeGenerationCapability>[0], options: MakeFactsOptions): CapabilityExplanation {
   const capability = makeCapability(makeGenerationCapability(overrides));
   return {
-    task: "chat",
     model: modelIdSchema.parse("own-model"),
     capability,
     countMechanism: "quad-chars",

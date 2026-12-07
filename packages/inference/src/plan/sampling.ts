@@ -21,7 +21,7 @@ import {
   SAMPLER_ORDER_TOKENS,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import type { Candidates, KnobCarriage } from "../contract/compose.ts";
+import type { Candidates } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contract/sampling.ts";
@@ -117,30 +117,10 @@ export function planSampling(connection: SampledRoute, sampling: ResolvedSamplin
   return [{ tag: "demanded", option, trait: stated ? "stated" : "stock", warnings: [] }];
 }
 
-/** Where `knob` rides under `plan`, mirroring the writer: an option the set carries, else the envelope the row states,
- *  else the body field, else the plan's drop reason. A repetition penalty enters the envelope only beside its window. */
-export function knobCarriageOf(plan: SamplingPlan, sampling: ResolvedSampling, knob: SamplerKnob): KnobCarriage {
-  if (plan.unsent?.includes(knob) === true) {
-    return { knob, dropped: UNSENT };
-  }
-  if (OPTION_KNOBS[plan.options].includes(knob)) {
-    return { knob, rides: "option" };
-  }
-  const body = plan.body;
-  const envelope = body?.features.samplerEnvelope;
-  if (body !== undefined && envelope !== undefined) {
-    const spelling = SAMPLER_ENVELOPE_SPELLINGS[envelope];
-    const windowed = spelling.repetitionWindow && sampling.repetitionPenaltyRange !== undefined;
-    const enveloped =
-      spelling.knobs.includes(knob) || knob === "logitBias" || (windowed && (knob === "repetitionPenaltyRange" || knob === "repetitionPenalty"));
-    if (enveloped) {
-      return { knob, rides: "envelope" };
-    }
-  }
-  if (body?.knobs.includes(knob) === true) {
-    return { knob, rides: "body" };
-  }
-  return { knob, dropped: plan.dropped ?? UNCARRIED };
+/** Whether `plan` sends `knob`: the writer's own test ({@link spellSampling}), an option the set carries or a body knob,
+ *  and never a knob the model is sent none of. The envelope writes only body knobs, so it adds none. */
+export function knobRides(plan: SamplingPlan, knob: SamplerKnob): boolean {
+  return plan.unsent?.includes(knob) !== true && (OPTION_KNOBS[plan.options].includes(knob) || plan.body?.knobs.includes(knob) === true);
 }
 
 /** The key the row spells `knob` under: its own, else the default vocabulary's. */

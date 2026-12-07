@@ -6,7 +6,7 @@ import type {
   DeclaredRoute,
   GenerationCapability,
   ProviderDef,
-  ProviderDefFlatInput,
+  ProviderDefInput,
   RouteBodyTransport,
   Task,
 } from "@orb/contracts/inference";
@@ -29,6 +29,9 @@ import { createControlledTimers, createFrozenClock, makeCapability, makeGenerati
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+
+/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
+type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
 

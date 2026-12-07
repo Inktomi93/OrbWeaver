@@ -10,18 +10,15 @@ import { z } from "zod";
 import { modelIdSchema } from "../model-schema.ts";
 import type { RouteKey } from "../route-key.ts";
 import { routeKeySchema } from "../route-key.ts";
-import type { Task } from "../tasks.ts";
-import { taskSchema } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
 import { capabilitySchema } from "./capability.ts";
 import type { CapabilityFacts } from "./facts.ts";
 import { capabilityFactsSchema } from "./facts.ts";
 
-/** What `resolveExplain` (and the connection page's read-only block) hands back: the task it answered for, the row's
- *  model, the same final capability a resolve returns, the route it was folded for (its api among the route's members)
- *  and its facts. */
+/** What `resolveExplain` (and the connection page's read-only block) hands back for the task the caller asked: the
+ *  row's model, the same final capability a resolve returns, the route it was folded for (its api among the route's
+ *  members) and its facts. */
 export interface CapabilityExplanation {
-  readonly task: Task;
   readonly model: ModelId;
   readonly capability: Capability;
   /** How a token count on THIS route is produced: `endpoint` when it answers a tokenize endpoint, `quad-chars` when
@@ -33,7 +30,6 @@ export interface CapabilityExplanation {
 }
 
 export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.strictObject({
-  task: taskSchema,
   model: modelIdSchema,
   capability: capabilitySchema,
   countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),

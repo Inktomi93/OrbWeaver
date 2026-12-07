@@ -18,7 +18,6 @@ export const measuredLocalServerRows = [
     match: { provider: VLLM_PROVIDER_ID, model: QWEN38_27B },
     generation: { tools: { parallel: true, silencesProse: false } },
     evidence: {
-      tier: "measured",
       dated: "2026-10-03",
       cite: `${PROBE}: vLLM 0.29.0, W8A8 checkpoint, served template, --tool-call-parser qwen3_coder; folded turns co-emitted 16/30 streaming and 12/30 non-streaming, 0 empty, 0 leaked calls`,
     },
@@ -27,7 +26,6 @@ export const measuredLocalServerRows = [
     match: { provider: "llama-cpp", model: QWEN38_27B },
     generation: { tools: { parallel: true, silencesProse: false } },
     evidence: {
-      tier: "measured",
       dated: "2026-10-03",
       cite: `${PROBE}: llama.cpp server-cuda, UD-Q4_K_M GGUF, --jinja; served template co-emitted 6/10 streaming and 3/10 non-streaming, Qwen's stock template 3/10 and 7/10, 0 empty, 0 leaked calls`,
     },
@@ -36,7 +34,6 @@ export const measuredLocalServerRows = [
     match: { provider: "ollama", model: QWEN38_27B },
     generation: { tools: { parallel: true, silencesProse: false } },
     evidence: {
-      tier: "measured",
       dated: "2026-10-03",
       cite: `${PROBE}: Ollama 0.35.1, UD-Q4_K_M GGUF imported FROM the file (rendered with the GGUF's embedded template), think off; co-emitted 4/10 streaming and 3/10 non-streaming, 0 empty, 0 leaked calls`,
     },

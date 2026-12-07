@@ -3,7 +3,6 @@ import { responseCacheControlSchema, responseCacheTtlSchema } from "../preset/re
 import type { ResolvedRouteFeatures } from "./features.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS, promptCacheSettingsSchema } from "./prompt-cache.ts";
 import type { ResolvedConnectionView } from "./resolved.ts";
-import { routeKeySchema } from "./route-key.ts";
 
 /** What a turn does with its prompt prefix cache: nothing, markers at chosen positions, or a request-wide key. */
 export const PREFIX_CACHE_ACTIONS = ["none", "markers", "automatic-request"] as const;
@@ -11,7 +10,6 @@ const CACHE_POLICY_PROVENANCES = ["fresh", "request", "preset", "connection", "d
 
 /** Secret-free connection input shared by execution and effective editor reads. */
 export const cachePolicyContextSchema = z.strictObject({
-  route: routeKeySchema,
   promptSettings: promptCacheSettingsSchema,
   responseReplaySupported: z.boolean(),
   // `unusableTtl` is the connection's own lifetime header when it is not a number of seconds, so the policy can name
@@ -72,7 +70,6 @@ export const cachePolicySchema = z.strictObject({
       enabled: z.literal(false),
       ttlSeconds: responseCacheTtlSchema.nullable(),
       refresh: z.literal(false),
-      provenance: z.enum(CACHE_POLICY_PROVENANCES),
     }),
     z.strictObject({
       supported: z.literal(true),

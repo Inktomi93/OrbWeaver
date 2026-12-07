@@ -104,7 +104,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   };
   // The server is woken once per batch; each item is a chat turn on it.
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { runChatTurn: chatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
+    deps.runSideGen(req, { runChatTurn: chatTurn, concurrency: req.connection.features.concurrency.summarize, normalize, log: deps.log, now: deps.now });
   return {
     reachability,
     tokens,

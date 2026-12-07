@@ -76,7 +76,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     return runChatTurn(req, resolved, sessions, logFor(req.connection));
   };
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> => {
-    const concurrency = req.connection.features.concurrency?.summarize ?? 1;
+    const concurrency = req.connection.features.concurrency.summarize;
     return deps.runSideGen(req, { runChatTurn: chatTurn, concurrency, normalize: normalizeImageBytes, log: deps.log, now: deps.now });
   };
   const backend: ProviderBackend = {

@@ -219,7 +219,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
       }
     }
   };
-  const workerCount = Math.min(connection.features.concurrency?.imageEmbed ?? 1, bodies.length);
+  const workerCount = Math.min(connection.features.concurrency.imageEmbed, bodies.length);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
   logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, call.warnings);
   return { vectors, model: connection.model };

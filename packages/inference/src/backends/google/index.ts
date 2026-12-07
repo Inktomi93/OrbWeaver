@@ -50,7 +50,7 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     return runGoogleChat(req, deps, logged);
   };
   const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
+    deps.runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency.summarize, normalize, log: deps.log, now: deps.now });
   return {
     wire: "google-generative-ai",
     runChatTurn,

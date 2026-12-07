@@ -17,7 +17,6 @@ export const mistralRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "resolve-model-capability.ts FAMILY_REASONING.mistral (no reasoning)",
     },
@@ -36,7 +35,6 @@ export const mistralRows = [
       maxToolDefinitions: 128,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.mistral.ai/resources/known-limitations: 'Maximum number of tools per request: 128'. docs.mistral.ai/inference/conversations/function-calling: function calling capable models Mistral Large, Medium, Small, Small Creative, Ministral 3, Devstral, Voxtral Small, Codestral and Magistral; tool_choice auto, any, none; 'parallel_tool_calls ... true: default mode'. docs.vllm.ai/en/latest/features/tool_calling `mistral` parser: mistralai/Mistral-7B-Instruct-v0.3 confirmed, other Mistral function-calling models compatible. No probe key: the cite is the docs",
     },

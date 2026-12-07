@@ -1,9 +1,12 @@
 // @subject packages/contracts/src/inference/features.ts
 // Every path a row declares rides its key and is joined to or resolved against the base URL, so the parse admits a
 // plain path and refuses every shape that names another host or leaves the path the row names.
-import type { ProviderDefFlatInput } from "@orb/contracts/inference";
+import type { ProviderDefInput } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+
+/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
+type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 const TAB = String.fromCodePoint(0x09);
 const NEWLINE = String.fromCodePoint(0x0a);

@@ -4,7 +4,7 @@
 
 import { connectionBindings } from "@orb/db";
 import { castId } from "@orb/kit/ids";
-import { seedBootAccounts } from "@orb/server/entry/boot";
+import { runPostComposeBoot } from "@orb/server/entry/boot";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
@@ -27,13 +27,13 @@ test("boot continues across a real binding refusal, and the composed post-boot a
     now: (): number => clock.now(),
     idSource: harness.idSource,
     composed: {
-      runtime: app.runtime,
+      ...app,
       detachEmbedReindex: (id: string): void => {
         bound.push(id);
       },
     },
   };
-  expect(await seedBootAccounts(boot)).toBe(0);
+  await runPostComposeBoot(boot);
   for (const user of [first, second]) {
     expect(await app.services.connection.list({ principal: await harness.principalFor(user.id) })).toHaveLength(2);
   }
@@ -52,7 +52,8 @@ test("boot continues across a real binding refusal, and the composed post-boot a
   const repaired = await bindingsOf();
   expect(new Set(repaired.map((row) => row.task))).toEqual(new Set(["embed", "imageEmbed", "rerank"]));
   expect(nonEmpty(repaired).every((row) => row.actorKind === "user" && row.userId === minted)).toBe(true);
-  expect(await seedBootAccounts(boot)).toBe(0);
+  await runPostComposeBoot(boot);
+  expect(await app.services.connection.list({ principal: mintedPrincipal })).toHaveLength(2);
   expect(new Set(bound)).toEqual(new Set([first.id, second.id]));
 });
 
@@ -74,18 +75,18 @@ test("the owner boot mints before compose gets its floor once, from the post-com
   expect(bindings.find((row) => row.task === "imageEmbed")?.connectionId).toBe(encoder);
   // A second sweep over the same accounts finds every row and binding in place.
   const rebound: string[] = [];
-  const again = await seedBootAccounts({
+  await runPostComposeBoot({
     db: bootGrantFor(db),
     logger: harness.logger,
     now: (): number => clock.now(),
     idSource: harness.idSource,
     composed: {
-      runtime: app.runtime,
+      ...app,
       detachEmbedReindex: (id: string): void => {
         rebound.push(id);
       },
     },
   });
-  expect(again).toBe(0);
+  expect(await app.services.connection.list({ principal })).toEqual(rows);
   expect(rebound).toEqual([]);
 });

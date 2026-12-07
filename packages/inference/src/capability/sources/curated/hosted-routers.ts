@@ -49,7 +49,6 @@ export const hostedRouterRows = [
     match: { model: ANY_MODEL, provider: "nanogpt" },
     generation: { sampling: NANOGPT_SAMPLER_SPANS },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "docs.nano-gpt.com api-reference/endpoint/chat-completion, Sampling & Decoding Controls: every field optional, omitted ones take the provider default; invalid ranges 400 before the provider",
     },
@@ -59,7 +58,6 @@ export const hostedRouterRows = [
     // The Making Requests page names one sampler; a model whose list row states its parameters takes those instead.
     generation: { sampling: { temperature: TEMPERATURE } },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "docs.literouter.com/making-requests, Request body: temperature, 0-2, optional (default 1)",
     },
@@ -69,7 +67,6 @@ export const hostedRouterRows = [
     match: { model: ANY_MODEL, provider: "nanogpt" },
     generation: { logprobs: null },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.nano-gpt.com chat-completion names logprobs (boolean or integer); live 2026-12-06 logprobs true, top_logprobs 2 on meta-llama/llama-3.1-8b-instruct, openai/gpt-4.1-mini, deepseek-chat and deepseek/deepseek-v4-flash: 200 with no logprobs, streamed and not",
     },
@@ -78,7 +75,6 @@ export const hostedRouterRows = [
     match: { model: ANY_MODEL, provider: "literouter" },
     generation: { logprobs: null },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.literouter.com/making-requests names no logprobs field; live 2026-12-06 logprobs true, top_logprobs 2 on gpt-4o-mini:full-context, deepseek-v3.2, deepseek-v4-flash and deepseek-v4-flash-0731 (the last two list logprobs in their model rows): 200 with no logprobs, streamed and not",
     },

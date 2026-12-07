@@ -5,8 +5,8 @@
 import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
 import { reasoningItemOriginOf, routeOriginOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
-import { REPLAY_DROP_FIELD } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { planItemReplay } from "#inference/plan/turns.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import { EFFORT_REASONING, planRoute } from "./plan.fixtures.ts";

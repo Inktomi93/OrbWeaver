@@ -177,7 +177,7 @@ test("a turn's passage counter counts at the model's own server, even after the 
   subject.stop();
   const counter = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "turn");
 
-  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length, mechanism: MEASURED });
+  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length });
   expect(subject.asked).toContain(`${UPSTREAM}${TOKENIZE_PATH}`);
   expect(subject.asked).not.toContain(TOKENIZE_PATH);
 });
@@ -188,7 +188,7 @@ test("a preview's passage counter counts at a loaded model's own server, and for
   const counter = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "preview");
 
   // Positive control: while the proxy reports the model loaded, the preview counts at its server.
-  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length, mechanism: MEASURED });
+  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length });
   subject.stop();
   const before = subject.asked.length;
   // The refusal carries the proxy's answer: this model is not one it has loaded.

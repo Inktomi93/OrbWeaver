@@ -211,7 +211,6 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   });
   const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
-    providerId: connection.providerId,
     wire: connection.wire,
     route: connection.route,
     connectionId: connection.connectionId,

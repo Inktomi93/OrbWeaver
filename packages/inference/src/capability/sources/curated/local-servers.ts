@@ -145,7 +145,6 @@ export const localServerRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "llama.cpp a55e952b tools/server/server-schema.cpp make_llama_cmpl_schema (89-176, 434-503); the OAI chat route copies every remaining body key through (server-common.cpp:1443-1448); no top_a / smoothing field",
     },
@@ -182,7 +181,6 @@ export const localServerRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "koboldcpp f9a32456 koboldcpp.py generate() (2226-2289) reads each key by name off the raw body; transform_genparams (4650-4690) aliases repetition penalties, maps stop/seed, takes mirostat only as mirostat_mode",
     },
@@ -208,7 +206,6 @@ export const localServerRows = [
     // `typical_p` is left out: Ollama deprecated it (api/types.go:578) and only warns while passing it on.
     // The common decoder gates what this row can send. A connection does not identify the runner that consumes it.
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "Ollama 42e911bc api/types.go:568-596,1022-1040 defines the accepted option keys. llm/llama_server.go:2259-2275 forwards these sampling options to llama-server. mlxrunner/server.go:130-141 binds temperature, top_p, min_p, top_k, penalty settings and seed for MLX. Orbweaver has no observation of the deployed runner or of an option's effect on its output.",
     },
@@ -229,7 +226,6 @@ export const localServerRows = [
       routeSamplingDefaults: { temperature: 1, topP: 1 },
     },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "ollama 42e911bc openai/openai.go ChatCompletionRequest (118-144) and fromChatRequest (604-816); fromChatRequest sets options temperature and top_p to 1.0 when the request omits them (ollama main openai/openai.go, read 2026-10-04)",
     },
@@ -250,7 +246,6 @@ export const localServerRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "lmstudio.ai/docs/developer/openai-compat/chat-completions 'Supported payload parameters' (top_p, top_k, temperature, stop, presence/frequency_penalty, logit_bias, repeat_penalty, seed)",
     },
@@ -260,7 +255,6 @@ export const localServerRows = [
     // Beyond the Custom default: `bad_words` and `ignore_eos` (chat_completion/protocol.py), spelled on its row.
     generation: { sampling: { ...VLLM_SAMPLING, bannedStrings: true, banEos: true } },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "vllm main entrypoints/openai/chat_completion/protocol.py ChatCompletionRequest (temperature, top_p, top_k, min_p, repetition_penalty, penalties, seed, stop, logit_bias); sampling_params.py _verify_args bounds",
     },
@@ -270,7 +264,6 @@ export const localServerRows = [
     match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: "responses" },
     generation: { sampling: { ...VLLM_SAMPLING, banEos: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest (temperature, top_p, top_k, min_p, repetition_penalty, presence/frequency_penalty, seed, stop, logit_bias, ignore_eos; no bad_words), read 2026-12-05",
     },
@@ -303,7 +296,6 @@ export const localServerRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-11-26",
       cite: "vllm v0.33.0 chat_completion/protocol.py vllm_xargs reaches SamplingParams.extra_args, read by a deployment's logits processors; key names and spans follow llama.cpp tools/server/server-schema.cpp",
     },
@@ -315,7 +307,6 @@ export const localServerRows = [
     match: { model: ANY_MODEL, api, samplerEnvelope: "vllm-xargs" } as const,
     generation: { sampling: VLLM_XARGS_SAMPLING },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest and entrypoints/anthropic/protocol.py AnthropicMessagesRequest carry vllm_xargs into SamplingParams.extra_args",
     } as const,
@@ -329,7 +320,6 @@ export const customEndpointRows = [
     match: { model: ANY_MODEL, provider: "custom-openai", api: CHAT_BODY },
     generation: { sampling: VLLM_SAMPLING },
     evidence: {
-      tier: "curated",
       dated: DATED,
       cite: "an unknown OpenAI-compatible server is offered the vLLM set; a family row states its own, and the connection's declared sampling replaces both",
     },
@@ -338,7 +328,6 @@ export const customEndpointRows = [
     match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat", api: CHAT_BODY },
     generation: { sampling: VLLM_SAMPLING },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "an admin or plugin row on the OpenAI-compatible wire is an unknown server, offered the Custom endpoint's vLLM set; a family row states its own, and the connection's declared sampling replaces both",
     },

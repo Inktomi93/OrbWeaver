@@ -320,7 +320,6 @@ test("a hosted model list's window is the advertised source, above the floor it 
     { source: "kind-floor", outcome: "estimated", won: false },
     { source: "advertised", outcome: "stated", won: true },
   ]);
-  expect(explanation.task).toBe("chat");
   expect(explanation.model).toBe(HOSTED_MODEL);
   expect(explanation.capability).toMatchObject({ kind: "generation" });
   // The explanation names the route its facts were folded for.

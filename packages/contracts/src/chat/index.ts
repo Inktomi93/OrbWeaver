@@ -210,7 +210,6 @@ export type {
   MessageRateLimitStatus,
   MessageView,
   ProviderExecutedItem,
-  ProviderItemMetadata,
   ReasoningPartMeta,
   ReattributeScope,
   ReportedContextFill,

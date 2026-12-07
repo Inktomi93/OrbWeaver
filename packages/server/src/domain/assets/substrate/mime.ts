@@ -17,7 +17,7 @@
 // verification point `storeBlob` calls when `enforceMagic` is set, and the one a bundle restore runs on its claims.
 
 import type { AssetKind, AssetMedia, AssetUploadRefusalCode } from "@orb/contracts/assets";
-import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
+import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, STORED_AUDIO_MIMES, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
 import { APNG_MIME, sniffMime } from "@orb/kit/image-sniff";
 import { AssetContentRejectedError } from "../contract/errors.ts";
 
@@ -190,7 +190,7 @@ function videoContainerOf(bytes: Uint8Array): typeof MP4_MIME | typeof WEBM_MIME
 }
 
 // The recording type the bytes are, by their leading magic; null for bytes that are neither.
-function audioFormatOf(bytes: Uint8Array): typeof WAV_MIME | typeof MP3_MIME | null {
+function audioFormatOf(bytes: Uint8Array): (typeof STORED_AUDIO_MIMES)[number] | null {
   if (startsWith(bytes, RIFF_SIGNATURE) && matchesAt(bytes, WAVE_OFFSET, WAVE_SIGNATURE)) {
     return WAV_MIME;
   }
@@ -202,7 +202,7 @@ function audioFormatOf(bytes: Uint8Array): typeof WAV_MIME | typeof MP3_MIME | n
 /** The `audio/*` arm — the two recording types we accept (chat attachments), by their leading magic. */
 function assertAudioMagic(bytes: Uint8Array, base: string, claimedMime: string): void {
   const format = audioFormatOf(bytes);
-  if (base !== WAV_MIME && base !== MP3_MIME) {
+  if (!STORED_AUDIO_MIMES.some((stored) => stored === base)) {
     refuse("that audio type is not accepted; use WAV or MP3", `cannot enforce magic for unsupported audio mime ${claimedMime}`);
   }
   if (format !== base) {

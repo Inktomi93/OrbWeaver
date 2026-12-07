@@ -3,10 +3,10 @@
 // route data, so two servers on one api that state different carriages each get their own plan.
 // @subject packages/inference/src/plan/sampling.ts
 import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplingRangeKnob } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
-import { knobCarriageOf, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
+import { knobRides, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { planRoute } from "./plan.fixtures.ts";
@@ -151,28 +151,35 @@ for (const [carriage, drive] of Object.entries(CARRIAGE_CASES)) {
   });
 }
 
-test("each knob's reported carriage is where the writer sends it", async () => {
+test("a knob rides exactly where the writer sends it, and is dropped exactly where the writer names the drop", async () => {
   await using root = await createRuntimeRoot();
   const enveloped = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
   const sampling: ResolvedSampling = { ...MIXED, repetitionPenalty: 1.1 };
   const [planned] = planSampling(enveloped.connection, sampling);
-  const carriage = (["temperature", "topK", "minP", "repetitionPenalty"] as const satisfies readonly SamplingRangeKnob[]).map((knob) =>
-    knobCarriageOf(planned.option, sampling, knob),
-  );
-  expect(carriage).toEqual([
-    { knob: "temperature", rides: "option" },
-    { knob: "topK", rides: "body" },
-    { knob: "minP", rides: "envelope" },
-    { knob: "repetitionPenalty", rides: "body" },
-  ]);
+  const knobs = ["temperature", "topK", "minP", "repetitionPenalty"] as const satisfies readonly SamplingRangeKnob[];
+  expect(knobs.map((knob) => knobRides(planned.option, knob))).toEqual([true, true, true, true]);
+  const sent = spell(enveloped, { sampling });
+  expect(sent.options).toMatchObject({ temperature: 0.7 });
+  expect(sent.body).toStrictEqual({ ["top_k"]: 40, ["repetition_penalty"]: 1.1, ["vllm_xargs"]: { ["min_p"]: 0.05 } });
+  expect(dropped(sent.warnings)).toEqual([]);
   // With its window set, the penalty moves into the envelope, exactly as the writer moves it.
   const windowed: ResolvedSampling = { repetitionPenalty: 1.1, repetitionPenaltyRange: 64 };
   const [withWindow] = planSampling(enveloped.connection, windowed);
-  expect(knobCarriageOf(withWindow.option, windowed, "repetitionPenalty")).toEqual({ knob: "repetitionPenalty", rides: "envelope" });
-  // An options-only route reports the drop with the writer's reason.
+  expect(knobRides(withWindow.option, "repetitionPenalty")).toBe(true);
+  expect(spell(enveloped, { sampling: windowed }).body).toStrictEqual({
+    ["vllm_xargs"]: { [DEFAULT_SAMPLER_KEYS.repetitionPenaltyRange]: 64, [DEFAULT_SAMPLER_KEYS.repetitionPenalty]: 1.1 },
+  });
+  // A route that takes no sampler rides none, and the writer names each drop.
   const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
   const [none] = planSampling(sub.connection, MIXED);
-  expect(knobCarriageOf(none.option, MIXED, "temperature")).toMatchObject({ knob: "temperature", dropped: expect.stringMatching(/\S/u) });
+  expect(knobRides(none.option, "temperature")).toBe(false);
+  expect(dropped(spell(sub, { sampling: MIXED }).warnings)).toContain("temperature");
+  // A sampler the model is sent none of rides nowhere, even on a carriage whose options carry it.
+  const withheld = await planRoute(root, { providerId: "vllm", capability: { unsentSamplers: ["temperature"] } });
+  const [held] = planSampling(withheld.connection, MIXED);
+  expect(knobRides(held.option, "temperature")).toBe(false);
+  expect(knobRides(held.option, "topP")).toBe(true);
+  expect(dropped(spell(withheld, { sampling: MIXED }).warnings)).toEqual(["temperature"]);
 });
 
 test("the sampling candidate is the one demanded plan, stated only where the turn states a sampler", async () => {

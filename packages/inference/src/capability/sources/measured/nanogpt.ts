@@ -18,7 +18,6 @@ export const measuredNanoGptRows = [
     },
     generation: { reasoning: { replay: "text" } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-kimi-replay, ng-glm-replay, ng-minimax-replay, ng-mimo-replay, ng-hy4-replay: prompt_tokens with a padded reasoning_content on the assistant tool-call row against none, 1758/257, 1685/184, 1986/484, 1624/123, 1723/222. docs/law/model-matrix-open-families-2.md, Probe log ng-minimax-m4-replay: minimax/minimax-m4 4004/483, ng-kimi27-replay: moonshotai/kimi-k2.7-code 3613/93",
     },
@@ -28,7 +27,6 @@ export const measuredNanoGptRows = [
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^x-ai/grok-4\\.7(?![0-9])" },
     generation: { tools: { parallel: true, parallelControl: false } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-grok47-parallel (two tool calls in one turn) and ng-grok47-parallel-off (parallel_tool_calls false, still two calls, three runs)",
     },
@@ -38,7 +36,6 @@ export const measuredNanoGptRows = [
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^x-ai/grok-4\\.3(?![0-9])" },
     generation: { tools: { parallel: true, parallelControl: true } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/nanogpt-api-surface.md, Probe rows ng-grok43-parallel (two tool calls in one turn) and ng-grok43-parallel-off (parallel_tool_calls false, one call, three runs)",
     },
@@ -48,7 +45,6 @@ export const measuredNanoGptRows = [
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^qwen/qwen3\\.7-plus$" },
     generation: { output: { structured: ["schema"] } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-qwen37plus-schema: response_format json_schema strict -> 200, finish stop, conforming JSON",
     },
@@ -58,7 +54,6 @@ export const measuredNanoGptRows = [
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^moonshotai/kimi-k2\\.7-code(?![-.0-9a-z])" },
     generation: { reasoning: { mandatory: true } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-kimi27-none: reasoning_effort none -> 200 with 28 reasoning tokens",
     },
@@ -68,7 +63,6 @@ export const measuredNanoGptRows = [
     match: { provider: NANOGPT, wire: "openai-compat", api: "chat-completions", model: "^meta/muse-spark-1\\.3$" },
     generation: { reasoning: { effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] } },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log ng-muse-max: reasoning_effort max -> 200 with reasoning tokens; https://dev.meta.ai/docs/reasoning lists minimal to xhigh and max",
     },

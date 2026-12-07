@@ -10,6 +10,7 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
+  AxisCarriage,
   AxisRefusalCode,
   AxisTraits,
   CachePolicy,
@@ -34,7 +35,6 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, ReplayCensus } from "../contract/chat.ts";
 import type {
-  AxisReport,
   Candidates,
   ChosenAxes,
   Collision,
@@ -64,7 +64,7 @@ import type { StructuredFit } from "../contract/structured-turn.ts";
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
-import { knobCarriageOf, planSampling } from "./sampling.ts";
+import { knobRides, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
 import { planTools } from "./tools.ts";
@@ -650,7 +650,7 @@ function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
     }
     return [warning.code === WARNING_CODE.samplingKnobDropped && warning.knob !== undefined ? warning.knob : named];
   });
-  const unspelled = SAMPLER_KNOBS.filter((knob) => values[knob] !== undefined && "dropped" in knobCarriageOf(composed.sampling, values, knob));
+  const unspelled = SAMPLER_KNOBS.filter((knob) => values[knob] !== undefined && !knobRides(composed.sampling, knob));
   return [...new Set([...composed.fallbacks.map((fallback) => fallback.axis), ...dropped, ...unspelled])];
 }
 
@@ -802,8 +802,8 @@ export function structuredFitFor(connection: Resolved, format: Pick<ResponseForm
 const NO_CHAT_API = "no-chat-api" satisfies AxisRefusalCode;
 
 /** Every axis refused because the route composes no turn: it has no chat api, or its model generates no text. */
-function refusedEverywhere(reason: string): PresetAxesReport {
-  const refused = { status: "refused", codes: [NO_CHAT_API], reasons: [reason] } as const;
+function refusedEverywhere(): PresetAxesReport {
+  const refused = { status: "refused", codes: [NO_CHAT_API] } as const;
   return {
     turns: refused,
     reasoning: refused,
@@ -811,15 +811,13 @@ function refusedEverywhere(reason: string): PresetAxesReport {
     tools: refused,
     sampling: refused,
     cache: refused,
-    samplers: [],
     samplingPlan: null,
-    warnings: [],
   };
 }
 
-/** One axis's answer from a refused compose: refused with its planner's reasons or the rows it collided on, else
- *  blocked behind another axis's cause. */
-function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): AxisReport<A> {
+/** One axis's answer from a refused compose: refused by its planner or the rows it collided on, else blocked behind
+ *  another axis's cause. */
+function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): AxisCarriage<A> {
   const planner = refusal.refused.filter((entry) => entry.axis === axis);
   const rows = refusal.collisions.filter((collision) => collision.axes.includes(axis));
   if (planner.length === 0 && rows.length === 0) {
@@ -828,7 +826,6 @@ function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): A
   return {
     status: "refused",
     codes: [...(planner.length > 0 ? ["planner-refused" as const] : []), ...rows.map((collision) => collision.row)],
-    reasons: [...planner.flatMap((entry) => entry.reasons), ...rows.map((collision) => collision.reason)],
   };
 }
 
@@ -848,15 +845,15 @@ export function presetTurnOn<A extends ChatApi>(
   return composeTurn(api, connection, read.generation, { params, endsOnAssistant: false, replayItems: NO_REPLAY_ITEMS, cache });
 }
 
-/** What a preset does on this route, axis by axis ({@link presetTurnOn}), and where each stated sampler rides. The
- *  preset screen reads it to show each axis carried, given up for a named row, or refused. */
+/** What a preset does on this route, axis by axis ({@link presetTurnOn}), beside the sampling plan. The preset screen
+ *  reads it to show each axis carried, given up for a named row, or refused. */
 export function presetAxesOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): PresetAxesReport {
   const { api } = connection;
   if (api === null) {
-    return refusedEverywhere("this route carries no chat api");
+    return refusedEverywhere();
   }
   if (connection.capability.kind !== "generation") {
-    return refusedEverywhere("this route's model does not generate text");
+    return refusedEverywhere();
   }
   const composed = presetTurnOn(api, connection, params, cacheContext);
   if (!composed.ok) {
@@ -867,13 +864,10 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
       tools: refusedAxis("tools", composed),
       sampling: refusedAxis("sampling", composed),
       cache: refusedAxis("cache", composed),
-      samplers: [],
       samplingPlan: null,
-      warnings: [],
     };
   }
-  const carried = <A extends ComposeAxis>(axis: A): AxisReport<A> => ({ status: "carried", ...composed.chosen[axis] });
-  const { sampling } = composed.knobs;
+  const carried = <A extends ComposeAxis>(axis: A): AxisCarriage<A> => ({ status: "carried", ...composed.chosen[axis] });
   return {
     turns: carried("turns"),
     reasoning: carried("reasoning"),
@@ -881,8 +875,6 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
     tools: carried("tools"),
     sampling: carried("sampling"),
     cache: carried("cache"),
-    samplers: SAMPLER_KNOBS.filter((knob) => sampling[knob] !== undefined).map((knob) => knobCarriageOf(composed.sampling, sampling, knob)),
-    samplingPlan: { plan: composed.sampling, values: sampling },
-    warnings: composed.warnings,
+    samplingPlan: composed.sampling,
   };
 }
