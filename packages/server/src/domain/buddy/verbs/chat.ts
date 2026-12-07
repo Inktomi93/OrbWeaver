@@ -18,9 +18,10 @@
 //
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
+import { reasoningReplayOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
-import { generationOf, generationReadOf, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -111,7 +112,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     promptRoomOf(round.size, generationReadOf(round.resolved), round.params.maxOutputTokens),
     prefix,
   );
-  const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []));
+  const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []), reasoningReplayOf(generation));
   const backendCalls: ToolEntry[] = [];
   // A backend that owns the tool loop counts its rounds here: past the ceiling the runtime would end the turn as its
   // own max-turns error, dropping every round's record and spend. The gate stops the turn while it is still a success
@@ -157,7 +158,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
       {
         kind: "assistant",
         text: result.reply,
-        reasoning: result.reasoningParts ?? [],
+        reasoning: replayableReasoningParts(result.reasoningParts ?? [], result.reasoning, reasoningReplayOf(generation)),
         calls: [
           ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
           ...calls.map((call) => ({

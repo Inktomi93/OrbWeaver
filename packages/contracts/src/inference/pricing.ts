@@ -33,8 +33,12 @@ const priceRates = {
 const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
 const pricingTiersSchema = z.array(pricingTierSchema).min(1);
 
-/** A price in force from `from` on, a calendar date read as UTC midnight: the whole price, prompt tiers included, so
- *  a step never inherits a rate from the price it replaces. */
+/** A price in force from `from` on, a calendar date read as UTC midnight. It restates the rates and prompt tiers a
+ *  vendor re-prices, whole, so a step never inherits a rate or a tier from the price it replaces. It states no `windows`,
+ *  so the base price's windows apply only before the first step. It states no `fast` or `regionMultipliers`: those are
+ *  the base price's account of how a call ran, and they apply over whatever rates are in force. The order is step, then
+ *  an open window, then the prompt tier; fast mode then replaces the rates it states, and a region's factor scales every
+ *  token rate last. */
 const priceStepSchema = z.strictObject({ from: z.iso.date(), ...priceRates, tiers: pricingTiersSchema.optional() });
 
 /** The UTC weekdays, in the vendors' own spelling, Sunday first as `Date.prototype.getUTCDay` numbers them. */

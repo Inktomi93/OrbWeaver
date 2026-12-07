@@ -159,7 +159,7 @@ const OPENAI_ROUTES = [
 ] as const satisfies readonly (typeof ROWS)[number][];
 const ANTHROPIC_ROW = { providerId: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", stop: "end_turn" } as const;
 
-/** OpenAI's error body (`docs/law/openai-api-surface.md`, Errors and rate limits). */
+/** OpenAI's error body (`docs/law/openai-api-surface-replies.md`, Errors and rate limits). */
 function openAiRefusal(code: string | null, type: string): () => Response {
   return () => Response.json({ error: { message: "refused", type, param: null, code } }, { status: STATUS_RATE_LIMITED });
 }

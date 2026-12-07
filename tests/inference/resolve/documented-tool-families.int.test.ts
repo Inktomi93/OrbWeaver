@@ -2,7 +2,8 @@
 // its own: a Custom endpoint at the vendor's API, and a vLLM server, which states no tools on any production route.
 // LM Studio states them where its v0 list names `tool_use`. A model the vendor documents without tools, or that LM
 // Studio does not mark, still drops them with the warning.
-// A forced or "none" choice the vendor's own API refuses rides as `auto`, or as no tools for "none".
+// A forced or "none" choice the vendor's own API refuses rides as `auto`, or as no tools for "none". LM Studio's MLX engine
+// forces no call on any route, its Messages route included.
 // @subject packages/inference/src/capability/sources/curated/xai.ts
 // @subject packages/inference/src/capability/sources/curated/mistral.ts
 // @subject packages/inference/src/capability/sources/curated/meta.ts
@@ -16,7 +17,7 @@ import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } 
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, createServerHarness, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const CUSTOM: ProviderId = providerIdSchema.parse("custom-openai");
@@ -230,4 +231,93 @@ test.for(LM_STUDIO_ENGINES)("LM Studio sends a required choice on its $engine en
   const { body } = await sendOnLmStudio(model, { toolChoice: REQUIRED });
   expect(body["tool_choice"]).toBe(sent);
   expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+});
+
+/** A local server as its catalog reads it: the row, the lists it answers, and the capability the connection declares. */
+interface LocalServer {
+  readonly providerId: ProviderId;
+  readonly lists: Readonly<Record<string, unknown>>;
+  readonly declared: DeclaredCapability;
+}
+
+const LM_STUDIO_SERVER: LocalServer = {
+  providerId: LM_STUDIO,
+  lists: { "/v1/models": LISTED, "/api/v0/models": LM_STUDIO_MODELS },
+  declared: declaredCapabilitySchema.parse({ kind: "generation" }),
+};
+
+/** The body a Messages turn on `model` sent to `server` under `toolChoice`. */
+async function messagesBodyOn(server: LocalServer, model: string, toolChoice: ToolChoice): Promise<RecordedRequest["body"]> {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createServerHarness({
+    providerFetch: async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname.endsWith("/messages")) {
+        recorded.push(await recordRequest(request));
+        return anthropicSse(anthropicTextReply(model, "Found it."));
+      }
+      const list = server.lists[pathname];
+      return list === undefined ? new Response(null, { status: 404 }) : Response.json(list);
+    },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: server.providerId,
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model,
+    api: "anthropic-messages",
+    declared: server.declared,
+  });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
+  await root.app.runtime.executor.runChatTurn({
+    api: "anthropic-messages",
+    connection: { ...resolved, task: "chat" },
+    signal: new AbortController().signal,
+    params: {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+    tools: [LOOKUP],
+    toolChoice,
+  });
+  const [sent] = recorded;
+  if (sent === undefined || recorded.length !== 1) {
+    throw new Error(`expected one Messages request, got ${String(recorded.length)}`);
+  }
+  return sent.body;
+}
+
+/** The Messages route forces a call where the engine does: `any` on llama.cpp, and `auto` on MLX, which forces none. */
+const LM_STUDIO_MESSAGES = [
+  { engine: "MLX", model: MLX_TOOLS, sent: { type: "auto" } },
+  { engine: "llama.cpp", model: NATIVE_TOOLS, sent: { type: "any" } },
+] as const;
+
+test.for(LM_STUDIO_MESSAGES)("LM Studio's Messages route sends a required choice on its $engine engine as $sent.type", async ({ model, sent }) => {
+  expect((await messagesBodyOn(LM_STUDIO_SERVER, model, REQUIRED))["tool_choice"]).toEqual(sent);
+});
+
+/** KoboldCpp's list states `none` as not carried for its chat route, while its Messages route empties the tools for
+ *  `none` on every launch: a chat-route fact, not the engine's, so the Messages route keeps its own form. */
+const KOBOLDCPP_SERVER: LocalServer = {
+  providerId: providerIdSchema.parse("koboldcpp"),
+  lists: {
+    "/v1/models": { object: "list", data: [{ id: "koboldcpp/witness", object: "model" }] },
+    "/api/extra/version": { result: "KoboldCpp", version: "1.100", llm: true },
+  },
+  declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { tools: { parallel: false } } }),
+};
+
+test("KoboldCpp's Messages route sends a none choice as none over the chat route's refusal of it", async () => {
+  const body = await messagesBodyOn(KOBOLDCPP_SERVER, "koboldcpp/witness", NO_CALL);
+  expect(body["tool_choice"]).toEqual({ type: "none" });
+  expect(body["tools"]).toEqual([expect.objectContaining({ name: LOOKUP.name })]);
 });

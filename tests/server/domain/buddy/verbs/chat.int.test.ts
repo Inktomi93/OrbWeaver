@@ -370,6 +370,73 @@ test("a chat turn on OpenRouter keeps the details a call carried and the next ro
   expect(assistant?.["reasoning_details"]).toStrictEqual([OPENROUTER_CHAT_DETAIL]);
 });
 
+const NANOGPT_CHAT_THOUGHT = "The rule reads true; check it before answering.";
+const nanoGptChatBodySchema = z.object({
+  messages: z.array(
+    z.looseObject({ role: z.string(), ["reasoning_content"]: z.string().optional(), ["tool_calls"]: z.array(z.object({ id: z.string() })).optional() }),
+  ),
+});
+
+test("a chat turn on NanoGPT sends a call's plain thinking back on the round that answers it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const hostedUrl = `${(builtinProvider("nanogpt")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const callArguments = JSON.stringify({ condition: "true", global: false });
+  const bodies: z.infer<typeof nanoGptChatBodySchema>[] = [];
+  const nanoGpt: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "GET") {
+      return Response.json({ object: "list", data: [] });
+    }
+    if (request.url !== hostedUrl) {
+      throw new Error(`unscripted provider URL: ${request.url}`);
+    }
+    bodies.push(nanoGptChatBodySchema.parse(await request.json()));
+    if (bodies.length === 1) {
+      return openRouterChatSse(
+        { role: "assistant", ["reasoning_content"]: NANOGPT_CHAT_THOUGHT },
+        { ["tool_calls"]: [{ index: 0, id: "chat-nanogpt-call", type: "function", function: { name: "check_condition", arguments: callArguments } }] },
+      );
+    }
+    return openRouterChatSse({ role: "assistant", content: "Done." });
+  };
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: nanoGpt,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    startJobs: false,
+  });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  const credential = await root.services.credentials.add({ principal, provider: "nanogpt", key: "controlled-chat-nanogpt-key" });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "nanogpt",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "controlled-chat-nanogpt-model",
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: true },
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], replay: "text" },
+      },
+      server: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+
+  await expect(caller.buddy.chat({ text: "Check that rule." })).resolves.toStrictEqual({ reply: "Done." });
+  expect(bodies).toHaveLength(2);
+  const call = present(bodies[1]).messages.find((message) => message.tool_calls?.[0]?.id === "chat-nanogpt-call");
+  expect(call?.["reasoning_content"]).toBe(NANOGPT_CHAT_THOUGHT);
+});
+
 test("a chat turn cancelled mid-round ends on the caller's signal and stores no reply", { tags: ["slow"], timeout: 120_000 }, async () => {
   // The round never reaches a completion: the edge holds the request open, so the plan is spent before the abort.
   using replies = finiteReplies("chat-cancel", []);

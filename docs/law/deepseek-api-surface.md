@@ -285,7 +285,7 @@ Per 1M tokens, in USD. Off-peak is half the peak price. Docs \[/quick_start/pric
 
 ## Top-level `verbosity`
 
-`/v1/chat/completions` accepts a top-level `verbosity` field and drops it in silence: the value `bogus` answers 200, and `low` and `high` leave the reply length where the request with no field put it. OpenAI proper parses the same field (`docs/law/openai-api-surface.md`). Probe.
+`/v1/chat/completions` accepts a top-level `verbosity` field and drops it in silence: the value `bogus` answers 200, and `low` and `high` leave the reply length where the request with no field put it. OpenAI proper parses the same field (`docs/law/openai-api-surface-replies.md`). Probe.
 
 The probe sends the prompt `Explain why the sky is blue.` to `deepseek-flash` with `reasoning_effort: low`, once with no field and once per value. The capture holds each request body without its message, the status, the response id, the error, the usage and the reply length in characters.
 

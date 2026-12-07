@@ -8,10 +8,10 @@
 // The next leg's replay goes the other way: the details a stored reasoning or tool-call part carries ride the assistant
 // message as `reasoning_details`, through the compatible converter's message-level metadata (`openaiCompatible`).
 //
-// The details accumulate as the router's own client does (`@openrouter/ai-sdk-provider@3.1.0`): a `reasoning.text` or
-// `reasoning.summary` delta extends the entry before it of the same type; any other type is its own entry. A replayed
-// `reasoning.text` entry of a signing format (Anthropic, Gemini) with no signature is dropped, because the upstream
-// refuses an unsigned one.
+// The router streams one reasoning entry across many deltas, its signature on the last (`docs/law/openrouter-api-surface.md`, Probe row
+// or-details-stream), so a `reasoning.text` or `reasoning.summary` delta extends the entry before it of the same type
+// and any other type is its own entry. A replayed `reasoning.text` entry of a signing format (Anthropic, Gemini) with no
+// signature is dropped, because the upstream refuses an unsigned one.
 //
 // A MEMBER THESE FRAMES CANNOT READ IS WITNESSED, never dropped quietly (decision 18): an annotation that is not a
 // `url_citation` (the file-parser plugin's `file`), an image item that does not parse, a detail with no `type`.
@@ -37,7 +37,8 @@ const COMPATIBLE_MESSAGE_KEY = "openaiCompatible";
 const TEXT_DETAIL = "reasoning.text";
 const SUMMARY_DETAIL = "reasoning.summary";
 const SIGNING_FORMATS: ReadonlySet<unknown> = new Set(["anthropic-claude-v1", "google-gemini-v1"]);
-/** The format a text detail states when it names none (`DEFAULT_REASONING_FORMAT`, `@openrouter/ai-sdk-provider@3.1.0`). */
+/** The format a text detail that names none is read as: a signing one, so an unsigned entry of unknown format never
+ *  replays to an upstream that would refuse it. */
 const DEFAULT_DETAIL_FORMAT = "anthropic-claude-v1";
 const URL_CITATION = "url_citation";
 const IMAGE_URL = "image_url";

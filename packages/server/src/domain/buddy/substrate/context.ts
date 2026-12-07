@@ -18,13 +18,13 @@
 // writes each call and result as text. The Agent SDK runs every offered tool itself and has
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
-import type { GenerationRead } from "@orb/contracts/inference";
-import { maxInputTokensOf, outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
+import type { GenerationRead, ReasoningReplayMode } from "@orb/contracts/inference";
+import { maxInputTokensOf, outputCeilingOf, REASONING_REPLAY_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { AssistantContentPart, ChatHistoryMessage } from "@orb/inference";
-import { cacheDepthCovering, reasoningPart, textPart, toolCallPart, toolResultRow } from "@orb/inference";
+import { cacheDepthCovering, reasoningPart, reasoningPartsFor, textPart, toolCallPart, toolResultRow } from "@orb/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
@@ -177,17 +177,23 @@ function chainStart(rest: readonly BuddyLoopEntry[]): number {
   return rest.findLastIndex((entry) => entry.kind === "user") + 1;
 }
 
-// The entries with reasoning only where `carry` lets it ride back.
-function carriedEntries(rest: readonly BuddyLoopEntry[], carry: CarryReasoning): readonly BuddyLoopEntry[] {
+// An entry with only the reasoning the route takes back: a session can move to a route that replays only signed
+// thinking after a plain part was stored.
+function replayedBy(entry: BuddyLoopEntry, replay: ReasoningReplayMode): BuddyLoopEntry {
+  return entry.kind === "assistant" ? { ...entry, reasoning: reasoningPartsFor(entry.reasoning, replay) } : entry;
+}
+
+// The entries with reasoning only where `carry` lets it ride back, and only what the route takes back.
+function carriedEntries(rest: readonly BuddyLoopEntry[], carry: CarryReasoning, replay: ReasoningReplayMode): readonly BuddyLoopEntry[] {
   switch (carry) {
     case "off":
       return rest.map(withoutReasoning);
     case "tool-chain": {
       const chain = chainStart(rest);
-      return rest.map((entry, index) => (index < chain ? withoutReasoning(entry) : entry));
+      return rest.map((entry, index) => (index < chain ? withoutReasoning(entry) : replayedBy(entry, replay)));
     }
     case "conversation":
-      return rest;
+      return rest.map((entry) => replayedBy(entry, replay));
     default: {
       const exhausted: never = carry;
       throw new Error(`unhandled carry rung ${JSON.stringify(exhausted)}`);
@@ -239,11 +245,11 @@ function singleLookupRun(rest: readonly BuddyLoopEntry[]): number {
 function copyOf(
   entries: readonly BuddyLoopEntry[],
   size: number,
-  carry: CarryReasoning,
+  reasoning: { readonly carry: CarryReasoning; readonly replay: ReasoningReplayMode },
   rows: (entry: BuddyLoopEntry) => ChatHistoryMessage[],
 ): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly tailRows: number } {
   const { compaction, rest } = visibleEntries(entries);
-  const steps = stepsOf(carriedEntries(rest, carry));
+  const steps = stepsOf(carriedEntries(rest, reasoning.carry, reasoning.replay));
   const trimSteps =
     recordTokensOf(entries) > size * TRIM_START_SHARE ? Math.max(0, Math.floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS) : 0;
   const shaped = steps.flatMap((step, index) => (index < trimSteps ? step.map(trimmed) : step));
@@ -265,13 +271,15 @@ function copyOf(
 }
 
 /** The copy one step sends, whether it is the restatement step after a compaction (offered no tools), and the cache
- *  depth that copy pins. `carry` is the turn's resolved reasoning rung, the one the wire also reads. */
+ *  depth that copy pins. `carry` is the turn's resolved reasoning rung, the one the wire also reads, and `replay` what
+ *  the route's model takes back of its own thinking (`reasoningReplayOf`). */
 export function sendCopy(
   entries: readonly BuddyLoopEntry[],
   size: number,
   carry: CarryReasoning,
+  replay: ReasoningReplayMode,
 ): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly cacheBreakpointDepth: number | undefined } {
-  const { history, restatement, tailRows } = copyOf(entries, size, carry, rowsOf);
+  const { history, restatement, tailRows } = copyOf(entries, size, { carry, replay }, rowsOf);
   // The pin sits on the last row the record wrote, above this turn's synthetic tail. A tail line repeats byte for
   // byte only until the next turn rewrites it, so pinning one is a guaranteed wasted cache write; the depth comes
   // from the one counter SHAPE and the placer share, over these very rows (`toolExchange` marks what postdates it).
@@ -307,7 +315,7 @@ function flatRowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
 /** A compaction turn's copy: the step copy with every tool block written as text and no reasoning, so the turn needs
  *  no tools on any wire. The record is unchanged. */
 export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number): readonly ChatHistoryMessage[] {
-  return copyOf(entries, size, "off", flatRowsOf).history;
+  return copyOf(entries, size, { carry: "off", replay: REASONING_REPLAY_FLOOR }, flatRowsOf).history;
 }
 
 // A local connection has no money check: it still counts tokens, and its spend carries no money.

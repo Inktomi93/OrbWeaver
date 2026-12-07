@@ -130,7 +130,7 @@ exports map has one entry, so no domain can reach a backend.
 | The unwired graph's member row classes | `unwired-graph-member-rows.md` |
 | Cross-cutting threads (§5) | `Spine-Identity-and-Auth.md`, `Spine-Config-and-Serialization.md`, `Spine-TypeScript-and-Patterns.md`, `Spine-Testing.md` |
 | Knowledge and derived data | `Knowledge-Cluster.md` |
-| Mined vendor and SDK API surfaces | `deepseek-api-surface.md`, `openai-api-surface.md`, `anthropic-api-surface.md`, `anthropic-api-surface-replies.md`, `google-gemini-api-surface.md`, `openrouter-api-surface.md`, `literouter-api-surface.md`, `nanogpt-api-surface.md`, `nanogpt-api-surface-replies.md`, `ai-sdk-surface.md` |
+| Mined vendor and SDK API surfaces | `deepseek-api-surface.md`, `openai-api-surface.md`, `openai-api-surface-replies.md`, `anthropic-api-surface.md`, `anthropic-api-surface-replies.md`, `google-gemini-api-surface.md`, `openrouter-api-surface.md`, `literouter-api-surface.md`, `nanogpt-api-surface.md`, `nanogpt-api-surface-replies.md`, `ai-sdk-surface.md` |
 | Per-model, per-route fact matrices for current hosted models (limits, modalities, tools, structured output, thinking, their combinations, turns) | `model-matrix-openai.md`, `model-matrix-openai-2.md`, `model-matrix-anthropic.md`, `model-matrix-google-gemini.md`, `model-matrix-deepseek.md`, `model-matrix-open-families.md`, `model-matrix-open-families-2.md` |
 | The model-facts rebuild's record shape, axis inventory and measurements | `inference-model-facts-detail.md` |
 | The local servers' routes and the inference door's export reasons | `inference-local-servers-detail.md`, `inference-door-exports-detail.md` |

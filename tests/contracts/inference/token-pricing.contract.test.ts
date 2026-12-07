@@ -489,9 +489,8 @@ test("a fast turn on a price with no fast rates is unpriced with its reason, nev
   expect(estimatedCostOf({ ...FLAT, fast: { inputPerMTok: 2, outputPerMTok: 8 } }, fastTurn, FROZEN_AT_MS).costUsd).toBeCloseTo(6000 / 1e6, 12);
 });
 
-// Ruling (4948): a dated step restates the rates and tiers a vendor re-prices, never `fast` or `regionMultipliers`, which
-// are the base price's own account of how the call ran. Over the rates in force (step, window, tier, in that order) fast
-// mode replaces the rates it states, and the region's factor then scales every token rate.
+// The step order `priceStepSchema` states (`packages/contracts/src/inference/pricing.ts`): fast mode and a region are the
+// base price's own, and apply over the step in force.
 test("fast mode and a region apply over the dated step in force, which cannot state either", () => {
   const priced: TokenPricing = { ...DATED, fast: { inputPerMTok: 3, outputPerMTok: 10 }, regionMultipliers: { us: 1.1 } };
   const turn = { ...UNCACHED, tokenDetails: null };

@@ -25,6 +25,9 @@ export interface ServerToolChoice {
   readonly named: boolean;
   readonly none: boolean;
   readonly parallel: boolean;
+  /** The forms hold for the model's engine, so a route that converts its request onto that engine forces no more of
+   *  them than the chat route does. Absent: the facts are the chat route's alone. */
+  readonly engine?: true | undefined;
 }
 
 /** A leaf a statement names: its keys, and a closed set's member when the statement names one member alone. */

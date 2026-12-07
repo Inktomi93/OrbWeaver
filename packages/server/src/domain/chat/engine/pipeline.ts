@@ -65,6 +65,8 @@ import {
   generationReadOf,
   prefillFitFor,
   preservesCacheBlockEnds,
+  reasoningPartsFor,
+  replayableReasoningParts,
   resolveCarryReasoning,
   statedOnConnection,
   supportsManagedCompaction,
@@ -911,6 +913,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     attachmentRoomTokens: historyRoomTokens(budget),
     toolsOk: carriesOfferedTools(args.connection),
     carryToolReasoning: carryReasoning === "conversation",
+    reasoningReplay: reasoningReplayOf(generationOf(args.connection)),
     resolveImageUrl: args.resolveImageUrl,
     cardKeepLastX: args.cardKeepLastX,
     canon: args.canon,
@@ -1370,6 +1373,7 @@ async function runRecurseLoop(input: {
   reasoningMs: number | null;
 }> {
   const { args, execute, terminalNames } = input;
+  const replay = reasoningReplayOf(generationOf(args.connection));
   let history = input.request.history;
   let content = "";
   let reasoning: string | null = null;
@@ -1416,10 +1420,13 @@ async function runRecurseLoop(input: {
     const onRouteChosen = (chosen: ChosenRoute): void => {
       streamed.sentOn = chosen;
     };
-    const reduced = await orStopped(
-      () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
-      args.signal,
-      () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
+    const reduced = withReplayableReasoning(
+      await orStopped(
+        () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
+        args.signal,
+        () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
+      ),
+      replay,
     );
     content += reduced.content;
     events.push(...reduced.events);
@@ -1478,7 +1485,7 @@ async function runRecurseLoop(input: {
       ...receivedToolExchangeMessages({
         content: reduced.content,
         records: batch,
-        reasoning: carriedReasoning(reduced.economics, input.carryReasoning, reasoningReplayOf(generationOf(args.connection))),
+        reasoning: carriedReasoning(reduced.economics, input.carryReasoning, replay),
         calls,
         economics: reduced.economics,
       }),
@@ -1632,19 +1639,24 @@ function toolDepthSignatures(
   );
 }
 
+/** One depth's thinking as the parts a later call may replay ({@link replayableReasoningParts}): set on the depth's
+ *  economics before any reader, so the in-chain carry, the tool frames a later turn replays and the stored variant all
+ *  hold the same parts. */
+function withReplayableReasoning<R extends { readonly economics: TurnEconomics | null }>(reduced: R, replay: ReasoningReplayMode): R {
+  const { economics } = reduced;
+  if (economics === null) {
+    return reduced;
+  }
+  const parts = replayableReasoningParts(economics.reasoningParts ?? [], economics.reasoning ?? "", replay);
+  return parts.length === 0 ? reduced : { ...reduced, economics: { ...economics, reasoningParts: parts } };
+}
+
 /** THE IN-CHAIN CARRY (§8.8): the depth's replayable thinking when the resolved rung is above `off`, else
  *  nothing. The parts are always PRODUCED (the wire records what the model emitted); this is the one place
- *  that decides whether they ride back, so `off` is a real "the model does not see its prior thinking".
- *  A compatible route streams bare thinking text, which the drain keeps no part for because it carries no
- *  provenance. Where the model takes text back (`replay: "text"`) that text rides as one part; a signed-replay model
- *  gets only its signed parts, so thinking that streamed unsigned never goes back as bare text. */
+ *  that decides whether they ride back, so `off` is a real "the model does not see its prior thinking", and
+ *  {@link reasoningPartsFor} keeps plain thinking off a route that replays only signed thinking. */
 function carriedReasoning(economics: TurnEconomics | null, carry: CarryReasoning, replay: ReasoningReplayMode): readonly ChatReasoningPart[] {
-  if (carry === "off" || economics === null) {
-    return [];
-  }
-  const parts = economics.reasoningParts ?? [];
-  const text = economics.reasoning ?? "";
-  return replay === "text" && parts.length === 0 && text !== "" ? [{ type: "reasoning", text }] : parts;
+  return carry === "off" || economics === null ? [] : reasoningPartsFor(economics.reasoningParts ?? [], replay);
 }
 
 /** The earlier leg's citations shifted into the concatenated reply's frame: every span is an offset into the leg

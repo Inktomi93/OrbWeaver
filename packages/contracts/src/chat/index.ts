@@ -249,6 +249,7 @@ export {
   mintToolCallId,
   modalitySplitOf,
   OUTPUT_CAP_REACH,
+  PLAIN_REASONING_PROVENANCE,
   parseVariantMetadata,
   providerExecutedItemSchema,
   REATTRIBUTE_MESSAGES_MAX,

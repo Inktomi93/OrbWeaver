@@ -1,6 +1,6 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // OpenAI caps the inputs of one embeddings request at 300,000 tokens together and refuses the whole request past it
-// (`docs/law/openai-api-surface.md`, Embeddings). Long inputs on the built-in OpenAI row split into requests under that
+// (`docs/law/openai-api-surface-replies.md`, Embeddings). Long inputs on the built-in OpenAI row split into requests under that
 // cap, so every input still gets its vector.
 import type { Capability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";

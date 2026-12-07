@@ -321,6 +321,63 @@ test("on OpenRouter the reasoning details a call carried ride back on the step t
   expect(JSON.stringify(transcript)).not.toContain(OPENROUTER_DETAIL.data);
 });
 
+const NANOGPT_THOUGHT = "Say hi by running echo, then report what it printed.";
+const nanoGptBodySchema = z.object({
+  messages: z.array(
+    z.looseObject({ role: z.string(), ["tool_calls"]: z.array(z.object({ id: z.string() })).optional(), ["reasoning_content"]: z.string().optional() }),
+  ),
+});
+
+test("on NanoGPT a call's plain thinking rides back on the step that answers it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const hostedUrl = `${(builtinProvider("nanogpt")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const bodies: z.infer<typeof nanoGptBodySchema>[] = [];
+  const nanoGpt: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "GET") {
+      return Response.json({ object: "list", data: [] });
+    }
+    if (request.url !== hostedUrl) {
+      throw new Error(`unscripted provider URL: ${request.url}`);
+    }
+    bodies.push(nanoGptBodySchema.parse(await request.json()));
+    if (bodies.length === 1) {
+      return openRouterSse(
+        { role: "assistant", ["reasoning_content"]: NANOGPT_THOUGHT },
+        { ["tool_calls"]: [{ index: 0, id: "call_buddy", type: "function", function: { name: "bash", arguments: JSON.stringify({ script: "echo hi" }) } }] },
+      );
+    }
+    return openRouterSse({ role: "assistant", content: "Done." });
+  };
+  await using buddy = await buddyOn({ providerFetch: nanoGpt }, async (root, principal) => {
+    const credential = await root.services.credentials.add({ principal, provider: "nanogpt", key: "controlled-buddy-key" });
+    return await root.services.connection.create({
+      principal,
+      providerId: "nanogpt",
+      credentialId: credential.id,
+      baseUrl: null,
+      model: "controlled-buddy-model",
+      allowBackground: true,
+      declared: {
+        kind: "generation",
+        generation: {
+          input: ["text"],
+          context: { window: 32_000 },
+          tools: { parallel: true },
+          reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], replay: "text" },
+        },
+        server: { detectServer: false },
+      },
+    });
+  });
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
+    reply: "Done.",
+  });
+  expect(bodies).toHaveLength(2);
+  const answered = present(bodies[1]).messages.find((row) => row.tool_calls?.[0]?.id === "call_buddy");
+  expect(answered?.["reasoning_content"]).toBe(NANOGPT_THOUGHT);
+});
+
 const SDK_MODEL = "buddy-sdk-model";
 
 test("on the Agent SDK a step that would start past the context size after compaction is refused before it runs", {

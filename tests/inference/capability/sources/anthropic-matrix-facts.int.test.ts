@@ -70,8 +70,9 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
 
-/** The `thinking` field of the request a direct Messages turn sends on `model` when the preset states no effort. */
-async function thinkingSentOn(model: string): Promise<unknown> {
+/** The `thinking` field and the `output_config.effort` of the request a direct Messages turn sends on `model` when the
+ *  preset states no effort. */
+async function thinkingSentOn(model: string): Promise<{ readonly thinking: unknown; readonly effort: unknown }> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -92,7 +93,9 @@ async function thinkingSentOn(model: string): Promise<unknown> {
   if (sent === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  return sent.body["thinking"];
+  const outputConfig = sent.body["output_config"];
+  const effort = typeof outputConfig === "object" && outputConfig !== null && !Array.isArray(outputConfig) ? outputConfig["effort"] : undefined;
+  return { thinking: sent.body["thinking"], effort };
 }
 
 test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no effort still runs the house adaptive default", async () => {
@@ -101,6 +104,6 @@ test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no
     const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
     expect(reasoning, model).toMatchObject({ mode: "adaptive", defaultEnabled: false });
     // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at `high`.
-    expect(await thinkingSentOn(model), model).toMatchObject({ type: "adaptive" });
+    expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: "high" });
   }
 });

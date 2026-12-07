@@ -5,6 +5,7 @@
 // is scripted.
 import type { ChatReasoningPart, ProviderExecutedItem } from "@orb/contracts/chat";
 import type { PassageCounter } from "@orb/contracts/inference";
+import { REASONING_REPLAY_FLOOR } from "@orb/contracts/inference";
 import { DEFAULT_NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
@@ -78,6 +79,7 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
           resolveImageUrl: NO_IMAGES,
           cardKeepLastX: undefined,
           canon: [],
+          reasoningReplay: REASONING_REPLAY_FLOOR,
           reasoningByMessage: new Map<MessageId, readonly ChatReasoningPart[]>(),
           providerItemsByMessage: new Map<MessageId, readonly ProviderExecutedItem[]>(),
           loadInlineReplyAssetIds: NO_IMAGES,

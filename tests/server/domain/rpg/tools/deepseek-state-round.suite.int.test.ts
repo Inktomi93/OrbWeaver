@@ -446,6 +446,53 @@ test("an inventory audit cut by the output cap before any call records a failure
   expect(afterFinished?.failure ?? null).toBeNull();
 });
 
+/** One structured round reply that carries `changes` as the round's own JSON field. */
+function structuredChanges(changes: readonly { readonly tool: string; readonly args: Readonly<Record<string, unknown>> }[]): CoreWireReply {
+  return deepseekReply(JSON.stringify({ [RPG_STATE_CHANGES_FIELD]: changes }));
+}
+
+// The structured vehicle runs the same selective inventory audit as one structured call: a reply the output cap cut
+// decodes as no list of changes, and that must surface on the turn's record as the tool vehicle's cut does.
+test("a structured inventory audit cut by the output cap records a failure beside the primary round's own writes", async () => {
+  const cutAudit = (): Response =>
+    coreSse([
+      coreFrame({ choices: [{ delta: { content: `{"${RPG_STATE_CHANGES_FIELD}": [{"tool": "update_inv` } }] }),
+      terminalSseLine({ finishReason: "length", usage: { promptTokens: 900, completionTokens: 2048 } }),
+    ]);
+  await using h = await deepseekRoom(
+    [
+      // Turn one stocks the pack, so the next beat that names the item earns the audit.
+      (): Response => coreProse("Corvin takes the rusted sword from the rack."),
+      structuredChanges([{ tool: "update_inventory", args: { targetRef: "player", add: [{ name: "rusted sword" }] } }]),
+      // Turn two: the beat names the sword, the primary round changes the scene only, and the audit is cut.
+      (): Response => coreProse("Corvin raises the rusted sword against the rats."),
+      structuredChanges([{ tool: SCENE_TOOL, args: { location: "The flooded undercroft" } }]),
+      cutAudit,
+      // Control: the audit answers no_changes, which is a finished round.
+      (): Response => coreProse("Corvin lowers the rusted sword."),
+      structuredChanges([{ tool: SCENE_TOOL, args: { location: "The dry stair" } }]),
+      structuredChanges([{ tool: RPG_NO_CHANGES_TOOL, args: {} }]),
+    ],
+    "structured",
+    false,
+  );
+  const params = turnParams(h);
+  await runTurn(h, params);
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("rusted sword");
+
+  const cut = await runTurn(h, params);
+  expect(cut).toHaveLength(3);
+  const [newest] = await h.root.services.rpg.listTurnToolCalls(params);
+  expect(newest?.failure).toContain(RPG_STATE_ROUND_FAILED_SUMMARY);
+  // The primary round's own write still landed.
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+
+  const finished = await runTurn(h, params);
+  expect(finished).toHaveLength(3);
+  const [afterFinished] = await h.root.services.rpg.listTurnToolCalls(params);
+  expect(afterFinished?.failure ?? null).toBeNull();
+});
+
 test("the round's real tool-call answer writes through the fold, and the next round dials with the written state in its prompt", async () => {
   await using h = await deepseekRoom(
     [

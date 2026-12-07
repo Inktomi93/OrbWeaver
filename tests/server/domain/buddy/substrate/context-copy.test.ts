@@ -8,7 +8,8 @@
 // @subject packages/server/src/domain/buddy/substrate/context.ts
 
 import type { ChatReasoningPart } from "@orb/contracts/chat";
-import { mintToolCallId } from "@orb/contracts/chat";
+import { mintToolCallId, PLAIN_REASONING_PROVENANCE } from "@orb/contracts/chat";
+import type { ReasoningReplayMode } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { toolResultText } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -160,7 +161,7 @@ test("the copy carries reasoning only where the rung allows it", () => {
       });
 
       const actual: string[] = [];
-      for (const message of sendCopy(entries, size, carry).history) {
+      for (const message of sendCopy(entries, size, carry, "text").history) {
         for (const part of partsOf(message)) {
           if (part.type === "reasoning") {
             actual.push(part.text);
@@ -172,11 +173,24 @@ test("the copy carries reasoning only where the rung allows it", () => {
   );
 });
 
+test("a plain thought rides back only to a route that takes plain text, beside a signed one that rides to either", () => {
+  const made = mintCall("bash", { script: "echo hi" });
+  const plain: ChatReasoningPart = { type: "reasoning", text: "plain thought", provenance: PLAIN_REASONING_PROVENANCE };
+  const signed: ChatReasoningPart = { type: "reasoning", text: "signed thought", meta: { anthropic: { signature: "sig-1" } } };
+  const entries = [user(1, "go"), { ...step(2, "look", [made], usage(10, 1)), reasoning: [plain, signed] }, answer(3, made, "hi")];
+  const sentThoughts = (replay: ReasoningReplayMode): readonly string[] =>
+    sendCopy(entries, 10_000_000, "tool-chain", replay).history.flatMap((message) =>
+      partsOf(message).flatMap((part) => (part.type === "reasoning" ? [part.text] : [])),
+    );
+  expect(sentThoughts("text")).toEqual(["plain thought", "signed thought"]);
+  expect(sentThoughts("signed")).toEqual(["signed thought"]);
+});
+
 test("the copy answers every call after it, in the record's own step order", () => {
   fc.assert(
     fc.property(buddyStepCopies, ({ entries, size, carry }) => {
       const { rest } = visibleEntries(entries);
-      const copy = sendCopy(entries, size, carry);
+      const copy = sendCopy(entries, size, carry, "text");
       const parts = copy.history.flatMap(partsOf);
 
       const calls: string[] = [];
@@ -237,7 +251,7 @@ test("the fill counts from the newest step that reported its prompt, not a later
 
 test("a trim cuts an old block whole: its write body and each result become the note, and a non-write call keeps its bytes", () => {
   const { entries, firstWrite, bashLookup, secondWrite, lastLookup, results } = longRecord();
-  const copy = sendCopy(entries, 0, "off");
+  const copy = sendCopy(entries, 0, "off", "text");
   const args = callArguments(copy);
   expect(JSON.parse(args.get(firstWrite.toolCallId) ?? "{}")).toEqual({ path: "/work/a.txt", content: trimNote("hello".length, "written") });
   expect(args.get(bashLookup.toolCallId)).toBe(bashLookup.arguments);
@@ -252,7 +266,7 @@ test("a trim cuts an old block whole: its write body and each result become the 
 
 test("trimming starts past the share, never at it", () => {
   const { entries, firstWrite, secondWrite, lastLookup, results } = longRecord();
-  const copy = sendCopy(entries, recordTokensOf(entries) / TRIM_START_SHARE, "off");
+  const copy = sendCopy(entries, recordTokensOf(entries) / TRIM_START_SHARE, "off", "text");
   expect(callArguments(copy).get(firstWrite.toolCallId)).toBe(firstWrite.arguments);
   expect(callArguments(copy).get(secondWrite.toolCallId)).toBe(secondWrite.arguments);
   expect(toolResults(copy).get(firstWrite.toolCallId)).toBe(results.first);
@@ -271,7 +285,7 @@ test("a trim block never reaches the first step it keeps", () => {
     answer(6, kept, "the kept result"),
     user(7, "and then"),
   ] satisfies readonly BuddyLoopEntry[];
-  const copy = sendCopy(entries, 0, "off");
+  const copy = sendCopy(entries, 0, "off", "text");
   expect(callArguments(copy).get(kept.toolCallId)).toBe(kept.arguments);
   expect(toolResults(copy).get(kept.toolCallId)).toBe("the kept result");
   expect(toolResults(copy).get(first.toolCallId)).toBe(trimNote("the first result".length, TOOL_TRIMMED));
@@ -293,7 +307,7 @@ test("the copy asks a reply to continue, and asks for batches only after single 
     return entries;
   };
   const textsOf = (entries: readonly BuddyLoopEntry[]): readonly string[] =>
-    sendCopy(entries, 10_000_000, "off").history.flatMap((message) => partsOf(message).flatMap((part) => (part.type === "text" ? [part.text] : [])));
+    sendCopy(entries, 10_000_000, "off", "text").history.flatMap((message) => partsOf(message).flatMap((part) => (part.type === "text" ? [part.text] : [])));
 
   expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" })]))).toContain(BATCH_NUDGE_LINE);
   expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" }), mintCall("write", { path: "/work/x", content: "x" })]))).not.toContain(
@@ -302,20 +316,20 @@ test("the copy asks a reply to continue, and asks for batches only after single 
   expect(textsOf(lookupRecord(() => [mintCall("write", { path: "/work/y", content: "y" })]))).not.toContain(BATCH_NUDGE_LINE);
 
   const reply = [user(1, "hi"), step(2, "done", [], usage(10, 1))];
-  expect(sendCopy(reply, 10_000_000, "off").history.at(-1)).toEqual({ role: "user", content: [{ type: "text", text: CONTINUE_LINE }] });
+  expect(sendCopy(reply, 10_000_000, "off", "text").history.at(-1)).toEqual({ role: "user", content: [{ type: "text", text: CONTINUE_LINE }] });
 });
 
 test("the cache pin covers the last row the record wrote, above the copy's own tail", () => {
   const made = mintCall("bash", { script: "ls" });
   const answered = [user(1, "hi"), step(2, "look", [made], usage(10, 1)), answer(3, made, "ok")];
-  expect(sendCopy(answered, 10_000_000, "off").cacheBreakpointDepth).toBe(0);
+  expect(sendCopy(answered, 10_000_000, "off", "text").cacheBreakpointDepth).toBe(0);
   const replied = [...answered, step(4, "done", [], usage(20, 5))];
-  expect(sendCopy(replied, 10_000_000, "off").cacheBreakpointDepth).toBe(1);
+  expect(sendCopy(replied, 10_000_000, "off", "text").cacheBreakpointDepth).toBe(1);
 });
 
 test("a step with nothing to say sends no empty assistant row", () => {
   const entries = [user(1, "hi"), step(2, "", [], usage(null, null))];
-  expect(sendCopy(entries, 10_000_000, "off").history).toEqual([
+  expect(sendCopy(entries, 10_000_000, "off", "text").history).toEqual([
     { role: "user", content: [{ type: "text", text: "hi" }] },
     { role: "user", content: [{ type: "text", text: CONTINUE_LINE }] },
   ]);

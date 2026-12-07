@@ -22,7 +22,7 @@ type OpenAiApi = "chat-completions" | "responses";
 type Lifetime = PromptCacheSettings["ttl"] | undefined;
 /** Of the responder's 10 input tokens, the ones the turn wrote to the cache. */
 const WRITTEN = 8;
-/** gpt-6-luna's 12h and 30m write rates per 1M tokens (`docs/law/openai-api-surface.md`, the price table). */
+/** gpt-6-luna's 12h and 30m write rates per 1M tokens (`docs/law/openai-api-surface-replies.md`, the price table). */
 const LONG_WRITE_PER_MTOK = 0.25;
 const STANDARD_WRITE_PER_MTOK = 0.125;
 const PER_MTOK = 1_000_000;

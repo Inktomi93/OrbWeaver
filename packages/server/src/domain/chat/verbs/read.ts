@@ -72,6 +72,8 @@ import {
   isWindowGuessed,
   maxInputTokensOf,
   outputCeilingOf,
+  REASONING_REPLAY_FLOOR,
+  reasoningReplayOf,
   turnsLevelFor,
   windowForPreset,
   windowSourceOf,
@@ -1460,6 +1462,7 @@ async function fitShapedHistory(args: {
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
     toolsOk: args.toolsCarried,
     carryToolReasoning: args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation",
+    reasoningReplay: args.capability === undefined ? REASONING_REPLAY_FLOOR : reasoningReplayOf(args.capability.generation),
     attachmentVerdict: args.attachmentVerdict,
     attachmentRoomTokens: historyRoomTokens(budget),
     resolveImageUrl: (ref) => args.ctx.resolveImageUrl({ chatId: args.convert.chatId, ref, quality: args.convert.quality, signal: args.signal }),

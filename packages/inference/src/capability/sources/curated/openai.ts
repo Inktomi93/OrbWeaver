@@ -35,7 +35,7 @@ const EXPLICIT_CACHE = {
 } as const;
 
 /** The direct API's realtime, live, transcription and speech ids: each is served by its own endpoint, never by a chat
- *  route (`docs/law/openai-api-surface.md`, Models and Endpoints not modelled). */
+ *  route (`docs/law/openai-api-surface.md`, Models, and `docs/law/openai-api-surface-replies.md`, Endpoints not modelled). */
 const REALTIME_IDS = "gpt-(realtime|live)([-.]|$)";
 const TRANSCRIBE_IDS = "(whisper-1([-.]|$)|gpt-([-.a-z0-9]*-)?transcribe([-.]|$))";
 const SPEECH_IDS = "(tts-1(-hd)?([-.]|$)|gpt-([-.a-z0-9]*-)?tts([-.]|$))";
@@ -44,7 +44,7 @@ const NO_CHAT_FAMILIES = `${REALTIME_IDS}|${TRANSCRIBE_IDS}|${SPEECH_IDS}`;
 const RESPONSES_ONLY_IDS = "^((gpt-5(\\.[0-9]+)?|o[13])-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
 /** The probe that read a `-pro`, realtime and transcription id on Chat. */
 const NOT_A_CHAT_MODEL_PROBE =
-  "docs/law/openai-api-surface.md probe record (2026-12-06): Chat answers 404 'This is not a chat model and thus not supported in the v1/chat/completions endpoint' for gpt-5.5-pro (req_5b2f2d7801f14ecd89a594c42887a4ba), gpt-realtime-2 and gpt-transcribe";
+  "docs/law/openai-api-surface-replies.md probe record (2026-12-06): Chat answers 404 'This is not a chat model and thus not supported in the v1/chat/completions endpoint' for gpt-5.5-pro (req_5b2f2d7801f14ecd89a594c42887a4ba), gpt-realtime-2 and gpt-transcribe";
 
 const SWEPT_TURNS = {
   assistantPrefill: false,
@@ -262,7 +262,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: prompt_cache_options.ttl takes 30m or 12h on Responses for GPT-5.6 and later, and a 12h write bills 2.5x input; docs/law/openai-api-surface.md probes cache-resp-12h-2 (200, ttl_12h_tokens reported) and cache-chat-ttl12h (Chat answers 400 invalid_value)",
+      cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: prompt_cache_options.ttl takes 30m or 12h on Responses for GPT-5.6 and later, and a 12h write bills 2.5x input; docs/law/openai-api-surface-replies.md probes cache-resp-12h-2 (200, ttl_12h_tokens reported) and cache-chat-ttl12h (Chat answers 400 invalid_value)",
     },
   },
   {
