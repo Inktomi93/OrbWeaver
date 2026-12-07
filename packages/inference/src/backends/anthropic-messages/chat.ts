@@ -350,7 +350,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
-    samplerBody: { ...spelled.body, ...upstreamRoutingBody(connection, composed.cache.prefix.upstreamPin) },
+    samplerBody: { ...spelled.body, ...upstreamRoutingBody(connection, req.chatId) },
     warnings,
   };
   const classify = (err: unknown): ProviderError =>

@@ -84,6 +84,7 @@ test("a replayed assistant reasoning part carries its OpenRouter reasoning_detai
     task: "chat",
     providerId: "openrouter",
     model: "anthropic/claude-sonnet-5",
+    api: "chat-completions",
     capability: generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } }),
   });
   await root.app.runtime.executor.runChatTurn({

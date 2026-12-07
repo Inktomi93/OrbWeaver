@@ -361,8 +361,8 @@ export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
  *  embedding capability states (`imageItem`). */
 export const IMAGE_EMBED_APIS = ["vllm-messages", "embedding-items"] as const;
 
-/** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
- *  (`order`, `allow_fallbacks`). */
+/** How a router takes its routing fields on this route: `openrouter-provider` = OpenRouter's sticky session key
+ *  (`session_id`) beside its `provider` block. */
 export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
 export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 

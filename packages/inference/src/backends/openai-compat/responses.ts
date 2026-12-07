@@ -284,7 +284,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     replyImages: knobs.replyImages,
     warnings,
     // The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them.
-    extraBody: { ...spelled.body, ...upstreamRoutingBody(connection, policy.plan.prefix.upstreamPin) },
+    extraBody: { ...spelled.body, ...upstreamRoutingBody(connection, req.chatId) },
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),

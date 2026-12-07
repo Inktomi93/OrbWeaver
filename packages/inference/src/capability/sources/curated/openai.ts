@@ -178,6 +178,16 @@ function exactModel(model: string): string {
 }
 
 export const openaiRows = [
+  // gpt-oss is open-weight and served by third-party hosts, and gpt-image draws pictures: neither has a vendor chat api.
+  {
+    match: { model: "^(openai/)?gpt-(?!oss|image)" },
+    generation: { nativeApi: "responses" },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-07",
+      cite: 'https://developers.openai.com/api/docs/guides/migrate-to-responses: "While Chat Completions remains supported, Responses is recommended for all new projects"',
+    },
+  },
   ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
