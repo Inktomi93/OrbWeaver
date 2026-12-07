@@ -33,7 +33,8 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, ReplayCensus } from "../contract/chat.ts";
+import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
+import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
 import type {
   AxisReport,
@@ -375,6 +376,26 @@ export interface ComposeAsk {
   readonly routeOffer?: ChatApi | undefined;
 }
 
+/** The ask a transcript turn makes: every field read off the request, beside the end its prompt layout found and the
+ *  cache policy its backend resolved. Every transcript backend's planner builds its ask here, so the route selector and
+ *  the runner of each read the same one. */
+export function composeAskOf(req: TranscriptChatRequest, plan: { readonly endsOnAssistant: boolean }, cache: ResolvedCachePolicy): ComposeAsk {
+  return {
+    routeOffer: req.routeOffer,
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    withheld: req.withheld,
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    replayItems: replayCensusOf(req.history),
+    prefillReasoning: req.prefillReasoning,
+    cache,
+  };
+}
+
 /** The carriers a structured candidate rules out. */
 interface StructuredPermission {
   readonly withheld: readonly StructuredVehicle[];
@@ -664,6 +685,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.fileWithheld]: null,
   [WARNING_CODE.serviceTierPricedStandard]: null,
   [WARNING_CODE.toolCallCutByOutputCap]: null,
+  [WARNING_CODE.rowReattachSkipped]: null,
 };
 
 /** What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and

@@ -11,7 +11,7 @@ import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/provid
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
-import { providerLogger } from "#backends/http";
+import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger } from "#backends/http";
 import { toImageUrl } from "#src/plan/media.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError, mediaPart, textPart } from "../contract/chat.ts";
@@ -142,7 +142,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
           seen.add(warningKey(event));
-          log.emit("warn", "provider.resolve-warning", { task, model: connection.model, code: event.code, reason: event.message });
+          log.emit("warn", PROVIDER_RESOLVE_WARNING_EVENT, { task, model: connection.model, code: event.code, reason: event.message });
         }
       }
       const text = sideGenReplyOf(result, connection.model);

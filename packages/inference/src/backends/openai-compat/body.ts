@@ -50,7 +50,7 @@ import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
-import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 
@@ -117,7 +117,7 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
       const { mime, data } = dataOf(media);
       return mime === PDF_MEDIA_TYPE
         ? { type: FILE_TYPE, file: { filename: PDF_FILENAME, file_data: media.url } }
-        : { type: TEXT_TYPE, text: Buffer.from(data, "base64").toString("utf8") };
+        : { type: TEXT_TYPE, text: Buffer.from(data, BASE64).toString("utf8") };
     }
     default:
       return assertNever(media, "mediaPart");
@@ -151,12 +151,15 @@ function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: R
   }
   if (messages.length !== plan.rows.length) {
     warnings.push({
-      code: "image_edit_dropped",
+      code: WARNING_CODE.rowReattachSkipped,
       message: `assistant media/name re-attachment skipped: the converter emitted ${messages.length} rows for ${plan.rows.length} planned`,
     });
     return body;
   }
-  return { ...body, messages: messages.map((message: unknown, index: number) => patchRow(message, plan.names.get(index), plan.assistantMedia.get(index))) };
+  return {
+    ...body,
+    [CHAT_BODY_KEY.messages]: messages.map((message: unknown, index: number) => patchRow(message, plan.names.get(index), plan.assistantMedia.get(index))),
+  };
 }
 
 /** Rule 5: the prefill pair the planned turn stamps. The planner already left alone a turn whose own body owns the
@@ -231,12 +234,15 @@ function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs
     return body;
   }
   if (messages.length !== args.plan?.rows.length) {
-    args.warnings.push({ code: "sdk_unsupported_setting", message: "Prompt cache markers were not sent: the adapter changed the planned message boundaries" });
+    args.warnings.push({
+      code: WARNING_CODE.sdkUnsupportedSetting,
+      message: "Prompt cache markers were not sent: the adapter changed the planned message boundaries",
+    });
     return body;
   }
   return {
     ...body,
-    messages: messages.map((message: unknown, index) => {
+    [CHAT_BODY_KEY.messages]: messages.map((message: unknown, index) => {
       const marker = args.cacheMarkers?.get(index)?.["cacheControl"];
       if (!isPlainObject(message) || marker === undefined) {
         return message;
@@ -306,7 +312,7 @@ function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs
       ? { ...rest, content: parts }
       : { ...rest, content: parts.map((part, index) => (index === last && isTextPart(part) ? { ...part, [CACHE_CONTROL_KEY]: marker } : part)) };
   }
-  return { ...body, messages: out };
+  return { ...body, [CHAT_BODY_KEY.messages]: out };
 }
 
 const FOLDABLE_ROLES: ReadonlySet<unknown> = new Set(["user", "assistant"]);
@@ -338,7 +344,7 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
     }
     out.push(message);
   }
-  return out.length === messages.length ? body : { ...body, messages: out };
+  return out.length === messages.length ? body : { ...body, [CHAT_BODY_KEY.messages]: out };
 }
 
 /** The two row-body rules that carry on EVERY OpenAI-shaped route: the admitted `extras` merge and the
@@ -362,9 +368,7 @@ export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras" | 
 /** The whole shaper, in rule order. Pure: returns a new object, never mutates the SDK's argument. */
 export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const owned = ownedBodyKeysOf(args);
-  let body = mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings);
-  body = applyIncludeExclude(body, args.transport?.includeBody ?? null, args.transport?.excludeBody ?? null);
-  body = applySamplerAliasOwnership(body, args, owned);
+  let body = applySamplerAliasOwnership(applyRowExtras(raw, args), args, owned);
   const rowsOwned = owned.has(CHAT_BODY_KEY.messages);
   if (args.plan !== null && !rowsOwned) {
     body = reattachRows(body, args.plan, args.warnings);
@@ -380,7 +384,6 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
   return rowsOwned ? body : applySameRoleFold(translateCacheMarkers(applyCacheMarkerSpelling(applyPlannedCacheMarkers(body, args), args), args), args);
 }
 
-const FILE_PART_TYPE = "file";
 const FILE_ID_KEY = "file_id";
 
 // Rule 3b: a server that reads a document by its upload's id (`features.documentUpload`) takes the id flat on a chat
@@ -392,17 +395,17 @@ function applyFlatFileIds(body: Record<string, unknown>, args: ShapeArgs): Recor
   }
   return {
     ...body,
-    messages: messages.map((message: unknown) => {
+    [CHAT_BODY_KEY.messages]: messages.map((message: unknown) => {
       if (!(isPlainObject(message) && Array.isArray(message["content"]))) {
         return message;
       }
       return {
         ...message,
         content: message["content"].map((part: unknown) => {
-          if (!(isPlainObject(part) && part["type"] === FILE_PART_TYPE && isPlainObject(part[FILE_PART_TYPE]))) {
+          if (!(isPlainObject(part) && part["type"] === FILE_TYPE && isPlainObject(part[FILE_TYPE]))) {
             return part;
           }
-          const { [FILE_PART_TYPE]: nested, ...rest } = part;
+          const { [FILE_TYPE]: nested, ...rest } = part;
           const fileId = nested[FILE_ID_KEY];
           return typeof fileId === "string" ? { ...rest, [FILE_ID_KEY]: fileId } : part;
         }),
@@ -418,7 +421,7 @@ function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | u
   }
   return {
     ...body,
-    messages: messages.map((message: unknown) => {
+    [CHAT_BODY_KEY.messages]: messages.map((message: unknown) => {
       if (!(isPlainObject(message) && Array.isArray(message["content"]))) {
         return message;
       }

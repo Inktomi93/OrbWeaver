@@ -34,7 +34,7 @@ import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
-import { onRoute, statedOnConnection } from "../contract/resolved.ts";
+import { chatLabelOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
 import { carriesWhole, composeRefusalReason, presetTurnOn, uncomposableError } from "../plan/compose.ts";
 
 /** One offered route's refusal of the turn. */
@@ -85,7 +85,7 @@ export function chooseRoute<R extends RankedRoute>(routes: readonly R[], compose
 export function routeRefusalError(refusals: readonly RouteRefusal[], connection: Pick<Resolved, "model" | "providerId">): ProviderError {
   const named = refusals.map(({ api, refusal }) => `${api}: ${composeRefusalReason(refusal)}`);
   return uncomposableError({
-    message: `${connection.providerId} chat (${connection.model}): no route this connection offers can carry the turn — ${named.join(" | ")}`,
+    message: `${chatLabelOf(connection)}: no route this connection offers can carry the turn — ${named.join(" | ")}`,
     model: connection.model,
     refusals: refusals.map(({ refusal }) => refusal),
     pinned: null,
@@ -104,7 +104,7 @@ function pinnedRefusalError(
   const instead = auto === null ? "no other route this connection offers can carry it either" : `auto would send it on ${auto}`;
   const reasons = refusals.map(({ refusal }) => composeRefusalReason(refusal)).join(" | ");
   return uncomposableError({
-    message: `${connection.providerId} chat (${connection.model}), pinned to ${api}: ${reasons} — ${instead}`,
+    message: `${chatLabelOf(connection)}, pinned to ${api}: ${reasons} — ${instead}`,
     model: connection.model,
     refusals: refusals.map(({ refusal }) => refusal),
     pinned: api,

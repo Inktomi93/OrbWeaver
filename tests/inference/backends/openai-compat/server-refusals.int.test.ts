@@ -58,6 +58,27 @@ test.for(CASES)(
   },
 );
 
+// LiteRouter's 502 when the model spent the whole output cap reasoning, as the live cross-route run recorded it.
+const REASONING_CAP_WORDS =
+  "[LiteRouter] All providers failed. Attempts: 5x. Provider response: The output token limit was exhausted by model reasoning before an answer was produced.";
+
+// A 502 is retried by the shared reading; this one fails the same way every time, so it is refused once with the cap
+// named, and the reply plan holds one answer.
+test("a LiteRouter 502 that says reasoning used up the output cap is one max_output refusal, never retried", async () => {
+  const spelling: ErrorSpelling = "literouter-reasoning-cap";
+  const refusal = (): Response => Response.json({ error: { message: REASONING_CAP_WORDS } }, { status: HTTP_STATUS.badGateway });
+  const { error, sent } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "literouter", refusal });
+  if (error === null) {
+    throw new Error("the refused turn settled with a reply");
+  }
+  expect({ kind: error.kind, retryable: error.retryable, spelling: error.detail ?? null, requests: sent.length }).toEqual({
+    kind: "max_output",
+    retryable: false,
+    spelling,
+    requests: 1,
+  });
+});
+
 test.for([
   { providerId: "deepseek", api: "chat-completions", warned: true },
   { providerId: "deepseek", api: "responses", warned: true },

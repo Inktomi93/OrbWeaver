@@ -1102,7 +1102,7 @@ test("a verbosity the row states is dropped with a warning naming the wire, and 
   expect(warningsOf(unstated.turn, WARNING_CODE.verbosityDropped)).toEqual([]);
 });
 
-test("a prior reply's picture is not re-sent inside the assistant turn, and the drop is warned", async () => {
+test("a prior reply's picture is not re-sent inside the assistant turn, and the drop is warned as a withheld image", async () => {
   const { sent, turn } = await drive({
     model: "claude-opus-5-5",
     reply: textReply,
@@ -1114,7 +1114,7 @@ test("a prior reply's picture is not re-sent inside the assistant turn, and the 
     ],
   });
   expect(assistantContent(sent)).toEqual([{ type: "text", text: "Here it is." }]);
-  expect(warningsOf(turn, WARNING_CODE.imageEditDropped)).toHaveLength(1);
+  expect(warningsOf(turn, WARNING_CODE.imageWithheld)).toHaveLength(1);
 });
 
 test("an Opus 4.5 turn with a budget and an effort sends both, and a budget alone sends no effort", async () => {

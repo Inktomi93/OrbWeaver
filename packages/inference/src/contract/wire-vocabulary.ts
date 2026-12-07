@@ -44,6 +44,10 @@ export type DroppedVerdict = `${typeof DROPPED_PREFIX}${string}`;
 export type RefusedVerdict = `${typeof REFUSED_PREFIX}${string}`;
 export type Witness = "carried" | DroppedVerdict | RefusedVerdict;
 
+/** The member the vendor's per-generation fingerprint is filed under in a provider metadata bag: ours, since the SDK only
+ *  decides where the bag sits. The extractor writes it and the bag reader reads it. */
+export const SYSTEM_FINGERPRINT_BAG_FIELD = "systemFingerprint";
+
 /** A base64 data URL: its media type and its payload. */
 export const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
 export const BASE64 = "base64";

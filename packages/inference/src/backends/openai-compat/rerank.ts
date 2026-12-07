@@ -18,7 +18,7 @@ import type { RerankHit, RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument, RerankQuery } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
-import { authHeaders, fetchJson, logTaskWarnings, providerLogger, resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
+import { authHeaders, fetchJson, logTaskWarnings, providerLogger, RERANK_CLAMPED_EVENT, resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
 import { embeddingCostOf } from "#backends/wire";
 import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
@@ -192,9 +192,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
     return { hits: [] };
   }
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
-  const sides = clampToWindow(req, docs, capability.maxInputTokens, (entry) =>
-    log.emit("warn", "provider.rerank-clamped", { model: connection.model, ...entry }),
-  );
+  const sides = clampToWindow(req, docs, capability.maxInputTokens, (entry) => log.emit("warn", RERANK_CLAMPED_EVENT, { model: connection.model, ...entry }));
   if (sides.queryText.trim().length === 0 && !multimodal) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the query has no text and the model scores text only` });
   }

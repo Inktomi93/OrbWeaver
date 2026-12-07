@@ -39,6 +39,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, sseDataPayload, sseFrameTransform } from "#backends/http";
 import { ProviderError } from "#contract";
+import type { DroppedVerdict, RefusedVerdict } from "#src/contract/wire-vocabulary.ts";
 import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
 const EVENT_PREFIX = "event:";
@@ -53,7 +54,7 @@ const PAYLOAD_PREVIEW = 200;
 export const RESPONSES_REFUSAL_DELTA = "response.refusal.delta";
 export const RESPONSES_REFUSAL_DONE = "response.refusal.done";
 
-/** Every frame type the `/responses` route may receive. A frame outside this list is refused by name. */
+/** Every frame type the `/responses` route may receive. A frame outside this list rides on and the tap witnesses it. */
 const RESPONSES_FRAME_KINDS = [
   // Folded onto the summary spelling this file rewrites below.
   DELTA,
@@ -94,7 +95,8 @@ const RESPONSES_FRAME_KINDS = [
   "response.debug",
 ] as const;
 type ResponsesFrameKind = (typeof RESPONSES_FRAME_KINDS)[number];
-type FrameHandling = "mapped" | "forwarded" | `read: ${string}` | `dropped: ${string}` | `refused: ${string}`;
+const READ_PREFIX = "read: ";
+type FrameHandling = "mapped" | "forwarded" | `${typeof READ_PREFIX}${string}` | DroppedVerdict | RefusedVerdict;
 
 /** The row's reasoning spelling decides WHICH table is walked (`contracts/src/inference/features.ts`
  *  `RESPONSES_REASONING_STREAMS`): `rewrite` is a `text` row whose raw frames this file folds onto the summary
@@ -135,13 +137,15 @@ const RESPONSES_FRAME_HANDLING = {
   "response.debug": "dropped: it holds the body the router sent upstream, which the wire capture reads (`wire/upstream-echo.ts`)",
 } as const satisfies Record<ResponsesFrameKind, FrameHandling>;
 
+const RAW_REASONING_REFUSED = `${REFUSED_PREFIX}on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)` as const;
+
 /** The same allowlist on a row whose spelling is NOT `text`. Only the raw-reasoning pair changes verdict: the row
  *  declared no fold for the spelling the SDK's chunk union never modelled, so those two frames are refused BY NAME
  *  rather than handed to the catch-all that would drop them. Every other row is unchanged. */
 const RESPONSES_FRAME_HANDLING_GUARD = {
   ...RESPONSES_FRAME_HANDLING,
-  [DELTA]: `refused: on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)`,
-  [DONE]: `refused: on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)`,
+  [DELTA]: RAW_REASONING_REFUSED,
+  [DONE]: RAW_REASONING_REFUSED,
 } as const satisfies Record<ResponsesFrameKind, FrameHandling>;
 
 /** The table each spelling walks. Total over both axes, so a frame kind added to the tuple needs a verdict in

@@ -82,15 +82,24 @@ const NATIVE_CHAT_CONVERTER = {
   none: null,
 } as const satisfies Readonly<Record<NativeChatApi, MediaConverter | null>>;
 
+type OpenAiCompatRoute = Pick<Resolved, "wire" | "dialect" | "features">;
+
+// The converter each api reads an openai-compat route's parts through; `null` for an api this wire does not speak.
+// The chat api's transport package, picked by the row, is the one whose converter reads its parts.
+const OPENAI_COMPAT_API_CONVERTER = {
+  "chat-completions": (route) =>
+    NATIVE_CHAT_CONVERTER[route.features.nativeChat] ?? (transportFactsOf(route).chatOptions === "openai" ? "openai-chat" : "openai-compatible"),
+  responses: () => "openai-responses",
+  "agent-sdk": null,
+  "anthropic-messages": null,
+  "google-generative-ai": null,
+} as const satisfies Readonly<Record<ChatApi, ((route: OpenAiCompatRoute) => MediaConverter) | null>>;
+
 /** The converter a route's history parts go through. */
-function converterOf(route: Pick<Resolved, "wire" | "dialect" | "features">, api: ChatApi): MediaConverter | null {
+function converterOf(route: OpenAiCompatRoute, api: ChatApi): MediaConverter | null {
   switch (route.wire) {
     case "openai-compat":
-      if (api === "responses") {
-        return "openai-responses";
-      }
-      // Else the transport package that models the chat turn is the one whose converter reads its parts.
-      return NATIVE_CHAT_CONVERTER[route.features.nativeChat] ?? (transportFactsOf(route).chatOptions === "openai" ? "openai-chat" : "openai-compatible");
+      return OPENAI_COMPAT_API_CONVERTER[api]?.(route) ?? null;
     case "anthropic-messages":
       return "anthropic";
     case "google-generative-ai":

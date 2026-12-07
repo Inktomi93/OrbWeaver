@@ -17,7 +17,7 @@ import type { ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
 import { z } from "zod";
 import { authHeaders, fetchJson, logTaskWarnings, openAiPath, providerLogger, resolvedScrubSet } from "#backends/http";
-import { DOC_INSTRUCTION, decodeEmbeddingVector, embeddingCostOf, fitToDim, QUERY_INSTRUCTION } from "#backends/wire";
+import { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, decodeEmbeddingVector, embeddingCostOf, fitToDim, INPUT_TYPE_KEY, QUERY_INSTRUCTION } from "#backends/wire";
 import type { ImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { ImageEmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
@@ -47,9 +47,6 @@ const embeddingsResponseSchema = z.looseObject({
 type EmbeddingsResponse = z.infer<typeof embeddingsResponseSchema>;
 
 type Body = Readonly<Record<string, unknown>>;
-const INPUT_TYPE_KEY = "input_type";
-// The words of a model whose row states none.
-const DEFAULT_INPUT_TYPES = { query: "query", document: "document" } satisfies NonNullable<EmbeddingCapability["inputTypes"]>;
 
 function toMessages(instruction: string, content: ContentPart[]): WireMessage[] {
   return [

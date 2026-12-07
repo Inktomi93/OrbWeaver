@@ -51,7 +51,7 @@ function streamOf(parts: readonly StreamPart[]): ReadableStream<StreamPart> {
  *  reply keeps the backstop in play: a bag field must still never refuse the turn. */
 async function foldedWarnings(dialect: Dialect, bag: Record<string, number | null>): Promise<readonly ResolvedWarning[]> {
   const key = sdkKeyOf({ providerId: PROVIDER, dialect });
-  const drained = await drainStream(streamOf([{ ...FINISH, providerMetadata: { [key]: bag } }]), { label: "fixture" });
+  const drained = await drainStream(streamOf([{ ...FINISH, providerMetadata: { [key]: bag } }]), { label: "fixture" }, witnessBook());
   const warnings: ResolvedWarning[] = [];
   foldTap({
     tap: undefined,
@@ -101,6 +101,7 @@ test("a reasoning part's Messages metadata field the reasoning table names nothi
       FINISH,
     ]),
     { label: "fixture", onReasoningMetadata: reasoningFieldsWitness(book) },
+    witnessBook(),
   );
   expect(book.report().things).toEqual([{ kind: "provider metadata field", name: FUTURE_FIELD }]);
 });

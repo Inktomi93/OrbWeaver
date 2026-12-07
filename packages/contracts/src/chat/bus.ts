@@ -258,6 +258,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.cacheControlAdjusted,
   WARNING_CODE.pinnedRouteFellBack,
   WARNING_CODE.toolCallCutByOutputCap,
+  WARNING_CODE.rowReattachSkipped,
   PROVIDER_COMPATIBILITY_MODE,
 ] as const;
 type ProviderAdjustmentKind = (typeof PROVIDER_ADJUSTMENT_KINDS)[number];

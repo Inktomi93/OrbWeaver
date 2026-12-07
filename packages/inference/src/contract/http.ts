@@ -3,6 +3,7 @@ import type { ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
+import type { RateLimitSnapshot } from "./events.ts";
 import type { ConnectionTransport } from "./resolved.ts";
 import type { AddSpanEvent, InferenceLog } from "./runtime.ts";
 
@@ -104,6 +105,8 @@ export interface ProviderLogger {
   readonly sampling: (entry: ProviderSamplingLog) => void;
   readonly capability: (entry: ProviderCapabilityLog) => void;
   readonly summarizeItem: (entry: ProviderSummarizeItemLog) => void;
+  /** The rate-limit headers a turn's response carried: a warning from `allowed_warning` up, else a debug line. */
+  readonly rateLimit: (turnId: string, snapshot: RateLimitSnapshot) => void;
 }
 
 /** What a backend remembers of the unmodelled things it has already logged, so one route and key logs once however many

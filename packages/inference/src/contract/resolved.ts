@@ -157,10 +157,15 @@ export function statedOnConnection(intent: UserIntent, connection: Resolved): Us
   return statedOnRoutes(intent, [generationOf(first), ...rest.map((route) => generationOf(route))]);
 }
 
+/** The name a chat turn's errors and log lines give its connection: `<provider> chat (<model>)`, with `responses` in
+ *  place of `chat` on the Responses route. */
+export function chatLabelOf(connection: Pick<Resolved, "providerId" | "model">, noun: "chat" | "responses" = "chat"): string {
+  return `${connection.providerId} ${noun} (${connection.model})`;
+}
+
 /** The GENERATION half of a chat-shaped resolve. The resolver only hands a chat/summarize/structured task a
  *  generation-kind row (`connectionTasks` refuses the others), so the miss is a program error, not a user one.
- *  A runner passes its provider label (`${providerId} chat (${model})`) so the refusal reads like the turn's
- *  other errors. */
+ *  A runner passes its {@link chatLabelOf} label so the refusal reads like the turn's other errors. */
 export function generationOf(resolved: Pick<Resolved, "capability" | "connectionId">, label = `connection ${resolved.connectionId}`): GenerationCapability {
   if (resolved.capability.kind !== "generation") {
     throw new ProviderError({

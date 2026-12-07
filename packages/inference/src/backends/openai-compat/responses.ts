@@ -7,10 +7,11 @@
 // flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
-// Deliberately absent vs `chat.ts`: the explicit cache-marker placement and beta route (implicit prompt caching needs
-// no markers — `cached_tokens` rides the terminal usage), assistant prefill and the template kwargs (no local server
-// serves this route), and every sampler the route's carriage (`plan/sampling.ts`) does not put in the body — the SDK's
-// Responses body models no `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
+// The shared placer picks the cache breakpoints as on `chat.ts`, and each rides as the row's `prompt_cache_breakpoint`
+// part option. Deliberately absent vs `chat.ts`: the beta route, assistant prefill and the template kwargs (the turn
+// sends no chat body, `NO_CHAT_BODY`, since the Responses body has no messages array for them to ride), and every
+// sampler the route's carriage (`plan/sampling.ts`) does not put in the body — the SDK's Responses body models no
+// `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
@@ -21,13 +22,10 @@ import type { ImplicitPromptCacheFields } from "#backends/http";
 import {
   badRequestCodeOf,
   breakpointKeepsLong,
-  cachePolicyContextOf,
   createLiveEvents,
   emitTurnSpanEvents,
-  forbiddenAsRefusal,
   implicitPromptCacheFields,
   observeChatResult,
-  providerErrorFromHttp,
   providerLogger,
   rateLimitCanaryEvent,
   rateLimitFromHeaders,
@@ -35,11 +33,9 @@ import {
   requestIdsFromHeaders,
   resolvedScrubSet,
   responseCacheOf,
-  responseReplaySupportedFor,
   runWithPreCommitRetry,
   speaksResponseReplay,
   turnAbortSignal,
-  withSchemaRejection,
 } from "#backends/http";
 import type { LogprobTap } from "#backends/wire";
 import {
@@ -55,7 +51,7 @@ import {
   VENDOR_METADATA_WITNESS,
 } from "#backends/wire";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
-import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
+import { chatLabelOf, generationOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
@@ -63,8 +59,8 @@ import type { StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import type { resolveCachePolicy } from "#src/plan/cache.ts";
+import { composeAskOf, composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
@@ -72,10 +68,11 @@ import { plannedOptions, standardSampling } from "../language-model/options.ts";
 import { buildWirePlan, replayedPlan, withImagePartOptions, withoutEncryptedReasoning, withPartBreakpoints } from "../language-model/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
 import { drainStream } from "../language-model/stream.ts";
+import { openAiCompatCachePolicy, TOOL_RESULT_ERROR_DROPPED } from "./chat.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
-import { spelledServerRefusal } from "./server-refusals.ts";
+import { turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveWordBias } from "./tokens.ts";
 
@@ -168,40 +165,18 @@ interface ResponsesTurnPlan {
  *  same plan to decide whether this route carries the turn, so both read one ask. */
 export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan {
   const { connection } = req;
-  const generation = generationOf(connection, `${connection.providerId} responses (${connection.model})`);
-  // The same policy resolve the chat runner performs (`chat.ts`), so implicit caching is gated identically on
-  // both protocols of this wire. An OpenRouter-dialect row takes OpenRouter's response replay here as on chat.
-  const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-    generation: generationReadOf(connection),
-    preset: req.params.responseCache,
-    request: req.responseCache,
-    requestedDepth: req.cacheBreakpointDepth,
-    requestedRoleHandling: req.params.advanced?.roleHandling,
-  });
+  const generation = generationOf(connection, chatLabelOf(connection, "responses"));
+  const policy = openAiCompatCachePolicy(req);
   // A marker plan splits the system prompt, as chat does, so the static half stays a row of its own for the marker.
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, splitSystem: policy.plan.prefix.action === "markers" });
-  const composed = composeTurn("responses", connection, generation, {
-    routeOffer: req.routeOffer,
-    params: req.params,
-    posture: req.posture,
-    terminalToolsAttached: req.terminalToolsAttached,
-    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-    withheld: req.withheld,
-    tools: req.tools,
-    toolChoice: req.toolChoice,
-    endsOnAssistant: plan.endsOnAssistant,
-    replayItems: replayCensusOf(req.history),
-    prefillReasoning: req.prefillReasoning,
-    cache: policy,
-  });
+  const composed = composeTurn("responses", connection, generation, composeAskOf(req, plan, policy));
   return { policy, plan: replayedPlan(plan, composed), composed };
 }
 
 /** Runs one `/responses` turn (the api-narrowed arm this file serves). */
 export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
-  const label = `${connection.providerId} responses (${connection.model})`;
+  const label = chatLabelOf(connection, "responses");
   const generation = generationOf(connection, label);
   const planned = planResponsesTurn(req);
   if (!planned.composed.ok) {
@@ -253,26 +228,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const prompt = withPartBreakpoints(detailed, PROVIDER_OPTIONS_KEY.openai, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
   const breakpointsPlaced = placed.systemBlocks + placed.historyDepths.length;
   if (plan.toolResultErrorDropped) {
-    warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
+    warnings.push(TOOL_RESULT_ERROR_DROPPED);
   }
-  const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
-  const classify = (err: unknown): ProviderError => {
-    // Same rule as the chat-completions runner: an error the stream drain already typed (a frame's status)
-    // meets the same 403 rule as one from before the stream.
-    if (err instanceof ProviderError) {
-      return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
-    }
-    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
-      log,
-      model: connection.model,
-      mode: structured.mode,
-      secrets,
-    });
-    return (
-      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: req.tools !== undefined }) ??
-      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
-    );
-  };
+  const classify = turnFailureClassifier({ connection, label, secrets, log, mode: structured.mode, carriesTools: req.tools !== undefined, now: deps.now });
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
@@ -342,25 +300,29 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       attempt.requestIds = requestIdsFromHeaders(response?.headers);
       attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
-      return await drainStream(stream, {
-        label,
-        // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
-        errorWords: (payload) => refusalWords({ error: payload }, secrets),
-        onRaw: (raw) => {
-          tap.onRaw(raw);
-          logprobs.onRaw(raw);
+      return await drainStream(
+        stream,
+        {
+          label,
+          // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
+          errorWords: (payload) => refusalWords({ error: payload }, secrets),
+          onRaw: (raw) => {
+            tap.onRaw(raw);
+            logprobs.onRaw(raw);
+          },
+          claimsText: tap.claimsText,
+          onPart: idle.reset,
+          onText: (text): void => {
+            commit();
+            onDelta?.({ kind: "text", text });
+          },
+          onReasoning: (text): void => {
+            commit();
+            onDelta?.({ kind: "reasoning", text });
+          },
         },
-        claimsText: tap.claimsText,
-        onPart: idle.reset,
-        onText: (text): void => {
-          commit();
-          onDelta?.({ kind: "text", text });
-        },
-        onReasoning: (text): void => {
-          commit();
-          onDelta?.({ kind: "reasoning", text });
-        },
-      });
+        tap.book,
+      );
     } finally {
       idle.dispose();
     }
@@ -425,7 +387,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const extra = [...refusals, ...(canary === null ? [] : [canary])];
   const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
-    log.emit(attempt.rateLimit.status === "allowed" ? "debug" : "warn", "provider.rate_limit", { turnId: knobs.turnId, ...attempt.rateLimit });
+    log.rateLimit(knobs.turnId, attempt.rateLimit);
   }
   emitTurnReceipts({
     log,

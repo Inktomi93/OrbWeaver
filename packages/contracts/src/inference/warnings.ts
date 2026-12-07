@@ -127,6 +127,9 @@ export const WARNING_CODE = {
   // The output cap ended the reply inside a tool call's arguments, so the call was dropped and the turn ended on the cap
   // with what came before it. `key` names the tool when the stream named one.
   toolCallCutByOutputCap: "tool_call_cut_by_output_cap",
+  // The SDK's converter sent a different number of messages than the turn planned, so the speaker names and the prior
+  // replies' media the wire re-attaches by row were left off rather than put on the wrong rows.
+  rowReattachSkipped: "row_reattach_skipped",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 

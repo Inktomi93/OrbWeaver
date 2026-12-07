@@ -9,15 +9,13 @@
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
+import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY, WARNING_CODE } from "@orb/contracts/inference";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import {
   cachePolicyContextOf,
   createLiveEvents,
   emitTurnSpanEvents,
-  forbiddenAsRefusal,
   observeChatResult,
-  providerErrorFromHttp,
   providerLogger,
   rateLimitCanaryEvent,
   rateLimitFromHeaders,
@@ -29,7 +27,6 @@ import {
   runWithPreCommitRetry,
   speaksResponseReplay,
   turnAbortSignal,
-  withSchemaRejection,
 } from "#backends/http";
 import type { LogprobTap } from "#backends/wire";
 import {
@@ -41,15 +38,15 @@ import {
   placeExplicitCacheMarkers,
   requestFieldWarnings,
 } from "#backends/wire";
-import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
+import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, ResponsesChatRequest } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
+import { composeAskOf, composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
@@ -61,7 +58,7 @@ import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
-import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts";
+import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
@@ -110,6 +107,8 @@ interface StreamOnceArgs {
   /** The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names. */
   readonly onRaw: RawTap["onRaw"];
   readonly claimsText: RawTap["claimsText"];
+  /** The attempt's witness book, which a stream part type no table names is added to as well. */
+  readonly book: RawTap["book"];
   readonly onFirstDelta: (at: number) => void;
   /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
@@ -134,22 +133,26 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
     const { stream, response, request } = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal: idle.signal });
     args.onRequest(request?.body);
     args.onResponse(response?.headers);
-    return await drainStream(stream, {
-      label,
-      // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
-      errorWords: (payload) => refusalWords({ error: payload }, resolvedScrubSet(req.connection)),
-      onRaw: args.onRaw,
-      claimsText: args.claimsText,
-      onPart: idle.reset,
-      onText: (text): void => {
-        commit();
-        onDelta?.({ kind: "text", text });
+    return await drainStream(
+      stream,
+      {
+        label,
+        // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
+        errorWords: (payload) => refusalWords({ error: payload }, resolvedScrubSet(req.connection)),
+        onRaw: args.onRaw,
+        claimsText: args.claimsText,
+        onPart: idle.reset,
+        onText: (text): void => {
+          commit();
+          onDelta?.({ kind: "text", text });
+        },
+        onReasoning: (text): void => {
+          commit();
+          onDelta?.({ kind: "reasoning", text });
+        },
       },
-      onReasoning: (text): void => {
-        commit();
-        onDelta?.({ kind: "reasoning", text });
-      },
-    });
+      args.book,
+    );
   } finally {
     idle.dispose();
   }
@@ -182,12 +185,17 @@ interface ChatCompletionsTurnPlan {
   readonly composed: ComposedTurn<"chat-completions"> | ComposeRefusal;
 }
 
-/** Compose a chat-completions turn without sending it. The runner sends this plan, and the route selector composes
- *  the same plan to decide whether this route carries the turn, so both read one ask. */
-export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
+/** The drop both apis of this wire report for a history tool result marked as an error. */
+export const TOOL_RESULT_ERROR_DROPPED: ResolvedWarning = {
+  code: WARNING_CODE.toolResultErrorDropped,
+  message: "tool-result isError ignored: this wire's tool results have no error field",
+};
+
+/** The cache policy a turn on this wire runs under, on either api: implicit caching and the response replay are gated
+ *  the same way on both. */
+export function openAiCompatCachePolicy(req: OpenAiCompatChatRequest | ResponsesChatRequest): ReturnType<typeof resolveCachePolicy> {
   const { connection } = req;
-  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
-  const policy = resolveCachePolicy({
+  return resolveCachePolicy({
     context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
@@ -195,33 +203,28 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
     requestedDepth: req.cacheBreakpointDepth,
     requestedRoleHandling: req.params.advanced?.roleHandling,
   });
+}
+
+/** Compose a chat-completions turn without sending it. The runner sends this plan, and the route selector composes
+ *  the same plan to decide whether this route carries the turn, so both read one ask. */
+export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
+  const { connection } = req;
+  const generation = generationOf(connection, chatLabelOf(connection));
+  const policy = openAiCompatCachePolicy(req);
   const prefix = prefixOptions(policy.plan, generation, req.chatId);
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     history: req.history,
     splitSystem: prefix.splitSystem,
   });
-  const composed = composeTurn("chat-completions", connection, generation, {
-    routeOffer: req.routeOffer,
-    params: req.params,
-    posture: req.posture,
-    terminalToolsAttached: req.terminalToolsAttached,
-    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-    withheld: req.withheld,
-    tools: req.tools,
-    toolChoice: req.toolChoice,
-    endsOnAssistant: plan.endsOnAssistant,
-    replayItems: replayCensusOf(req.history),
-    prefillReasoning: req.prefillReasoning,
-    cache: policy,
-  });
+  const composed = composeTurn("chat-completions", connection, generation, composeAskOf(req, plan, policy));
   return { policy, prefix, plan: replayedPlan(plan, composed), composed };
 }
 
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
 export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
-  const label = `${connection.providerId} chat (${connection.model})`;
+  const label = chatLabelOf(connection);
   const generation = generationOf(connection, label);
   const transport = transportFactsOf(connection);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
@@ -267,28 +270,11 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"]["chat-completions"]),
   ];
   if (plan.toolResultErrorDropped) {
-    warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
+    warnings.push(TOOL_RESULT_ERROR_DROPPED);
   }
   const cache = placeCache({ plan, req, cachePlan, generation, log, automaticCache });
   const prompt = plan.prompt;
-  const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
-  const classify = (err: unknown): ProviderError => {
-    // SECURITY: an error the stream drain already typed (an error frame's status) meets the same 403 rule as one from
-    // before the stream, or a frame that only refuses the request would strike the stored key.
-    if (err instanceof ProviderError) {
-      return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
-    }
-    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
-      log,
-      model: connection.model,
-      mode: structured.mode,
-      secrets,
-    });
-    return (
-      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: req.tools !== undefined }) ??
-      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
-    );
-  };
+  const classify = turnFailureClassifier({ connection, label, secrets, log, mode: structured.mode, carriesTools: req.tools !== undefined, now: deps.now });
   const live = createLiveEvents(req.onEvent, deps.now);
   const retryOpts = {
     onRetry: live.onRetry,
@@ -373,6 +359,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
             logprobs.onRaw(raw);
           },
           claimsText: tap.claimsText,
+          book: tap.book,
           onFirstDelta: (at) => {
             firstDeltaAt = at;
           },
@@ -399,7 +386,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // backend threw". A cancelled turn surfaces a bare `DOMException: AbortError` here while the agent-sdk and
   // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
-  // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
+  // error and inside nothing that does. `classify` passes an existing `ProviderError` through the 403 rule only.
   const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
     throw classify(err);
   });
@@ -455,7 +442,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const extra = [...refusals, ...(canary === null ? [] : [canary])];
   const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
-    log.emit(attempt.rateLimit.status === "allowed" ? "debug" : "warn", "provider.rate_limit", { turnId: knobs.turnId, ...attempt.rateLimit });
+    log.rateLimit(knobs.turnId, attempt.rateLimit);
   }
   // The receipt's gate is the PLACEMENT, not the dialect: `placeCache` runs for every dialect whose
   // resolved plan says markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter
