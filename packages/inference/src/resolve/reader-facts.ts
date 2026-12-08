@@ -15,8 +15,6 @@ export interface ReaderFacts {
   readonly kindFromList: boolean;
   /** The list decides which tasks the row serves, so it is warmed before any fact is read, and never again after. */
   readonly warmsBeforeFacts: boolean;
-  /** The row may detect the server behind its URL: only a server that publishes an OpenAI-shaped list. */
-  readonly detects: boolean;
   /** The list is the Claude runtime's own, held per owner and key, whose rows name the id a turn sends. */
   readonly daemonCatalog: boolean;
   /** The id this reader's list names a model by. */
@@ -32,7 +30,6 @@ const NO_LIST: Omit<ReaderFacts, "listedId"> = {
   listsEndpointMirror: false,
   kindFromList: false,
   warmsBeforeFacts: false,
-  detects: false,
   daemonCatalog: false,
 };
 
@@ -40,7 +37,7 @@ export const READER_FACTS: Readonly<Record<CatalogReader, ReaderFacts>> = {
   openrouter: { ...NO_LIST, listedId: SAME_ID, router: (ctx) => ctx.openRouterCatalog },
   "agent-sdk": { ...NO_LIST, daemonCatalog: true, listedId: SAME_ID },
   google: { ...NO_LIST, listsEndpointMirror: true, kindFromList: true, warmsBeforeFacts: true, listedId: googleModelId },
-  "openai-models": { ...NO_LIST, listsEndpointMirror: true, kindFromList: true, detects: true, listedId: SAME_ID },
+  "openai-models": { ...NO_LIST, listsEndpointMirror: true, kindFromList: true, listedId: SAME_ID },
   // The Anthropic list states no kind.
   anthropic: { ...NO_LIST, listsEndpointMirror: true, listedId: SAME_ID },
   none: { ...NO_LIST, listedId: SAME_ID },

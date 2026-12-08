@@ -9,7 +9,8 @@
 // it states for each. That is listing metadata, so it answers for a lane it has not loaded without starting one; the
 // proxy's OpenAI card may name no lane, or name one without a window.
 
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { CatalogReader, ProviderDef, ServerFeatures } from "@orb/contracts/inference";
+import { catalogReaderOf, foldFeatures, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -123,6 +124,23 @@ export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
   } finally {
     deadline.dispose();
   }
+}
+
+/** Whether a catalog reader publishes an OpenAI-shaped model list, the only list a server can be identified behind. */
+const READER_DETECTS: Readonly<Record<CatalogReader, boolean>> = {
+  openrouter: false,
+  "agent-sdk": false,
+  google: false,
+  "openai-models": true,
+  anthropic: false,
+  none: false,
+};
+
+/** Whether a row that states `declared` as its server block detects the server behind its URL: its reader publishes an
+ *  OpenAI-shaped list, the folded knob is on, and the block names no reader of its own. A draft that has no connection yet
+ *  asks with no block. */
+export function rowDetectsServer(provider: ProviderDef, declared?: ServerFeatures): boolean {
+  return READER_DETECTS[catalogReaderOf(provider)] && foldFeatures(provider.features, declared).detectServer === true && declared?.modelInfoApi === undefined;
 }
 
 /** The root llama-swap serves one model's own server at: every path under it reaches that model's upstream. A model id
