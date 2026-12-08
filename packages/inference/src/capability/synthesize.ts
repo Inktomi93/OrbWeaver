@@ -12,14 +12,15 @@
 //
 // One exception to "a higher tier overrides": an `advertised` reasoning arm that states `supportsMaxTokens` does not
 // replace a lower tier's `budget` mode. A catalog that spells every reasoning model `effort` says only that the route
-// takes a token budget, never which mode the model thinks in (`budgetOverEffortMode`).
+// takes a token budget, never which mode the model thinks in (`lowerTierModeKept`).
 //
 // Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
 // (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
-import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
+import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, GenerationCapability, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS, sameKeys } from "@orb/contracts/inference";
-import type { Evidence, GenerationPatch, Stated } from "../contract/capability.ts";
+import type { Evidence, GenerationPatch, LeafPick, Stated } from "../contract/capability.ts";
+import { LEAF_PICKS } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { CapabilityRecord, PatchStatement } from "./record.ts";
 import { derive, FoldWriter, statedLeafKeys, valuesOf, winnerAt } from "./record.ts";
@@ -108,11 +109,21 @@ function declaredOverridesMeasured(
     .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
 }
 
-// An advertised arm whose route takes a reasoning token budget cannot unseat a budget mode a lower tier stated.
-function budgetOverEffortMode(record: CapabilityRecord, advertised: GenerationPatch): GenerationPatch {
+// A catalog that only guesses a model's reasoning mode cannot unseat a lower tier's adaptive mode, and no advertised mode
+// unseats a budget mode where its route takes a reasoning token budget.
+function keepsLowerTierMode(
+  lower: GenerationCapability["reasoning"]["mode"],
+  advertised: NonNullable<GenerationPatch["reasoning"]>,
+  guesses: readonly LeafPick[],
+): boolean {
+  const guessed = guesses.some((pick) => sameKeys(pick.keys, LEAF_PICKS.reasoningMode.keys));
+  return (lower === "adaptive" && guessed) || (lower === "budget" && advertised.supportsMaxTokens === true);
+}
+
+function lowerTierModeKept(record: CapabilityRecord, advertised: GenerationPatch, guesses: readonly LeafPick[]): GenerationPatch {
   const reasoning = advertised.reasoning;
   const folded = valuesOf(record);
-  if (folded.kind !== "generation" || folded.generation.reasoning.mode !== "budget" || reasoning?.mode === undefined || reasoning.supportsMaxTokens !== true) {
+  if (folded.kind !== "generation" || reasoning?.mode === undefined || !keepsLowerTierMode(folded.generation.reasoning.mode, reasoning, guesses)) {
     return advertised;
   }
   const { mode: _catalogMode, ...rest } = reasoning;
@@ -135,7 +146,7 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
       writer.catalogMiss(CATALOG_SILENT_GENERATION);
     }
     for (const { patch, ...filed } of ladder[tier]) {
-      writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch, filed);
+      writer.patch(tier, tier === "advertised" ? lowerTierModeKept(writer.record(), patch, filed.guesses ?? []) : patch, filed);
     }
   }
   return {

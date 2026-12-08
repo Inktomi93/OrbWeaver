@@ -209,10 +209,10 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-3(?!.*(transcribe|tts|live))" },
-    generation: { reasoning: { enabled: true, replay: "signed" } },
+    generation: { reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "high"], replay: "signed" } },
     evidence: {
       dated: "2026-12-08",
-      cite: "https://aistudio.google.com/docs/thinking: Gemini 3 thinks under a thinking level and returns thought signatures; no budget control is documented (reports/inference-reasoning-audit/2026-12-08-verified.md, C4)",
+      cite: "https://aistudio.google.com/docs/thinking: Gemini 3 thinks under a thinking level and returns thought signatures; the per-model table's smallest set is gemini-3-pro-preview's low, high, and later rows refine each id (reports/inference-reasoning-audit/2026-12-08-verified.md, C4)",
     },
   },
   {

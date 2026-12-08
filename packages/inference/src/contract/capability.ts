@@ -40,6 +40,8 @@ export const LEAF_PICKS = {
   window: { keys: ["context", "window"] },
   embeddingWindow: { keys: ["maxInputTokens"] },
   inputText: { keys: ["input"], member: "text" },
+  // A router's catalog names every reasoning model an effort model without knowing the upstream's own mode.
+  reasoningMode: { keys: ["reasoning", "mode"] },
 } as const satisfies Readonly<Record<string, LeafPick>>;
 
 /** One source's statement: what it states, and the leaves among them it states only as a guess. One source can state

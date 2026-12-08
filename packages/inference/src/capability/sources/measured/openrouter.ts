@@ -13,6 +13,15 @@ import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredOpenRouterRows = [
+  // The levels are the upstream model's own on every api: OpenRouter's catalog lists none, which reads as every level.
+  {
+    match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/o3-pro$" },
+    generation: { reasoning: { effortLevels: ["low", "medium", "high"] } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "reasoning.effort xhigh: 400 upstream \"Unsupported value: 'xhigh' is not supported with the 'o3-pro-2025-06-10' model. Supported values are: 'low', 'medium', and 'high'.\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5)",
+    },
+  },
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,

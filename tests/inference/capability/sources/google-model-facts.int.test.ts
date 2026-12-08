@@ -219,3 +219,12 @@ test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the
   const [sent] = host.sent;
   expect(sent?.body["tools"]).toMatchObject([{ functionDeclarations: expect.arrayContaining([expect.objectContaining({ name: "t128" })]) }]);
 });
+
+test("a Gemini 3 id no route row names still thinks by level, at the low and high every Gemini 3 takes", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const image = generation((await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3-pro-image-preview" })).capability);
+  expect(image.reasoning).toMatchObject({ mode: "effort", enabled: true, effortLevels: ["low", "high"] });
+  // Control: a Gemini 3 id with its own levels keeps them.
+  const flash = generation((await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3-flash-preview" })).capability);
+  expect(flash.reasoning.effortLevels).toEqual(["minimal", "low", "medium", "high"]);
+});

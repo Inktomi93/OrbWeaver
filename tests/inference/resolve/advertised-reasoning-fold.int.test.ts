@@ -72,3 +72,36 @@ test("Gemini 3 on OpenRouter keeps the effort picker even where the catalog says
   // The thinking signature still rides back, as on the direct route.
   expect(generation.reasoning.replay).toBe("signed");
 });
+
+/** The reasoning mode each route of an OpenRouter connection to `model` folds, by api. */
+async function routeModesOf(model: string, row: Record<string, unknown>): Promise<Record<string, string>> {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([row]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
+  const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: created.id,
+  });
+  const modes = (resolved.routes ?? []).flatMap((route): [string, string][] =>
+    route.capability.kind === "generation" && route.api !== null ? [[route.api, route.capability.generation.reasoning.mode]] : [],
+  );
+  return Object.fromEntries(modes);
+}
+
+test("a curated adaptive model keeps adaptive thinking on every OpenRouter route, where the catalog calls every reasoning model an effort model", async () => {
+  for (const model of ["anthropic/claude-opus-4.6", "anthropic/claude-sonnet-4.6"]) {
+    const modes = await routeModesOf(model, reasoningRow(model, false));
+    expect(Object.keys(modes), model).toContain("anthropic-messages");
+    expect(new Set(Object.values(modes)), model).toEqual(new Set(["adaptive"]));
+  }
+});
+
+test("o3-pro on OpenRouter offers the three levels its upstream takes, over a catalog row that lists none", async () => {
+  const model = "openai/o3-pro";
+  const generation = await generationOf(model, { ...reasoningRow(model, false), reasoning: { mandatory: true } });
+  expect(generation.reasoning.effortLevels).toEqual(["low", "medium", "high"]);
+});

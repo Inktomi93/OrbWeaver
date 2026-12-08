@@ -170,7 +170,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   const cap = outputCapOf(entry);
   const routed = new Set(entry.supportedParameters);
   const patch = generationPatchOf(entry, { routed, sampling: samplingFromOr(routed), inputModalities, outputModalities, cap });
-  const guesses = statedInput.length === 0 ? [LEAF_PICKS.inputText] : [];
+  const guesses = [...(statedInput.length === 0 ? [LEAF_PICKS.inputText] : []), ...(patch.reasoning?.mode === undefined ? [] : [LEAF_PICKS.reasoningMode])];
   if (entry.upstreams === undefined) {
     return { patch, guesses };
   }

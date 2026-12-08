@@ -45,7 +45,9 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | `G.toolsAll` | every route, `gemini-(?!embedding)(?!.*(image\|nano-banana\|transcribe\|tts\|live))`: `tools.parallel` and `output.structured: ["schema"]` |
 | `G.toolsNative` | native wire, same pattern: `parallel`, `requiredChoice`, `namedChoice`, `noneChoice`, `parallelControl: false` |
 | `G.toolsCompat` | compat scopes, same pattern: `parallelControl: false`, `forcedChoiceWithNativeFormat: false`, `structured` with `json-object` |
-| `G.budget` | every route, `gemini-(2[-.]5\|3)(?!.*(transcribe\|tts\|live))`: `reasoning.mode: "budget"` with signed replay |
+| `G.budget` | every route, `gemini-2[-.]5(?!.*(transcribe\|tts\|live))`: `reasoning.mode: "budget"`, `budgetRange` 1024 to 24576, signed replay |
+| `G.levels` | every route, `gemini-3(?!.*(transcribe\|tts\|live))`: `reasoning.mode: "effort"`, levels low and high, signed replay; later rows refine each id |
+| `G.hideThoughts` | native wire, `gemini-(2[-.]5\|3\|4)(?!.*(image\|transcribe\|tts\|live))`: `displayModes: ["omitted"]`, spelled `includeThoughts: false` |
 | `G.budgetRange` | native wire, `gemini-2[-.]5-flash`, `-flash-lite` and `-pro`: `budgetRange` |
 | `G.mandatory` | every route, `gemini-(3[-.]\|2[-.]5-pro)(?!.*-image)`: `reasoning.mandatory` |
 | `G.window` | every route, `gemini-(3[-.][5-8]-flash\|3[-.]5-flash-lite\|3[-.]1-flash-lite(-preview)?\|3[-.]1-pro-preview(-customtools)?\|3-flash-preview\|2[-.]5-(flash\|flash-lite\|pro)\|(flash\|flash-lite\|pro)-latest)`: `context.window`, `maxInputTokens` and `output.maxTokens` |

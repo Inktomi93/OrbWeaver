@@ -179,6 +179,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const adaptiveRead = generationReadOf(adaptiveNarrow.connection);
     const unstated = resolveChat({}, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
     expect(unstated.warnings).toEqual([]);
+    expect(unstated.reasoning).toMatchObject({ mode: "adaptive", effort: "medium" });
     const statedHigh = resolveChat({ effort: "high" }, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
     expect(statedHigh.warnings).toContainEqual({
       code: WARNING_CODE.effortClamped,
