@@ -215,7 +215,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     // The body's same-role fold groups each run (`foldSameRole` below).
-    history: floorHistoryOf(req, { wireGroupsSameRole: true }),
+    history: floorHistoryOf(req, { user: "wire", assistant: "wire" }),
     splitSystem: prefix.splitSystem,
   });
   const composed = composeTurn("chat-completions", connection, generation, composeAskOf(req, plan, policy));

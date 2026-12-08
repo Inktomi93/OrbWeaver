@@ -133,12 +133,6 @@ export function textPart(text: string, thoughtSignature?: string | undefined): L
   return { type: "text", text, ...googleSignature(thoughtSignature) };
 }
 
-/** The Gemini thought signature a text or file part carries, or `undefined`. */
-export function thoughtSignatureOf(part: { readonly providerOptions?: SharedV4ProviderOptions | undefined }): string | undefined {
-  const signature = part.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.[PART_PROVENANCE_KEY.thoughtSignature];
-  return typeof signature === "string" ? signature : undefined;
-}
-
 /** A file part as {@link mediaPart} builds it: bytes or a URL, never a provider reference or inline text. */
 type OutboundFilePart = LanguageModelV4FilePart & { readonly data: Extract<LanguageModelV4FilePart["data"], { type: "data" | "url" }> };
 

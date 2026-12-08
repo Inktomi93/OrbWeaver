@@ -323,3 +323,12 @@ test("chat-completions: two plain replies in a row reach the body as one message
   expect(sent.rows.map((row) => row.role)).toEqual(["user", "assistant", "user"]);
   expect(nonEmpty(sent.rows)[1]?.parts).toEqual([`${MARK}-b0`, `${MARK}-b1`]);
 });
+
+// On Responses a user run rides one message of input parts, but the converter sends one item per assistant text part,
+// so the step joins an assistant run's text and the run stays one item.
+test("responses: a user run is one message of parts and an assistant run one item of joined text", async () => {
+  const sent = await send("responses", [user(`${MARK}-a1`), user(`${MARK}-a2`), reply(`${MARK}-b0`), reply(`${MARK}-b1`), user(`${MARK}-c`)], stated("strict"));
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "assistant", "user"]);
+  expect(nonEmpty(sent.rows)[0].parts).toEqual([`${MARK}-a1`, `${MARK}-a2`]);
+  expect(nonEmpty(sent.rows)[1]?.parts).toEqual([joinRoleText([`${MARK}-b0`, `${MARK}-b1`])]);
+});

@@ -531,7 +531,7 @@ test("a converted body whose rows no longer match the plan gets no names or medi
   if (!carriesHistory(request)) {
     throw new Error("a chat-completions request carries its history");
   }
-  const plan = buildWirePlan({ systemPrompt, history: floorHistoryOf(request, { wireGroupsSameRole: true }) });
+  const plan = buildWirePlan({ systemPrompt, history: floorHistoryOf(request, { user: "wire", assistant: "wire" }) });
   const converted = [
     { role: "system", content: SYSTEM_TEXT },
     { role: "user", content: "Look." },

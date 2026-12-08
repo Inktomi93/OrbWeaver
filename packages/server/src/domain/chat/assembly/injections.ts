@@ -11,6 +11,7 @@
 
 import type { ChatInjection } from "@orb/contracts/chat";
 import { CHAT_INJECTION_POSITIONS } from "@orb/contracts/chat";
+import { joinRoleText } from "@orb/contracts/inference";
 import type { ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -76,7 +77,7 @@ function squashSystemNotes(sorted: readonly { inj: ChatInjection; depth: number 
   for (const entry of sorted) {
     const last = out.at(-1);
     if (last !== undefined && last.inj.role === "system" && entry.inj.role === "system" && last.depth === entry.depth) {
-      out[out.length - 1] = { inj: { ...last.inj, content: `${last.inj.content}\n\n${entry.inj.content}` }, depth: last.depth };
+      out[out.length - 1] = { inj: { ...last.inj, content: joinRoleText([last.inj.content, entry.inj.content]) }, depth: last.depth };
       continue;
     }
     out.push(entry);

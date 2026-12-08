@@ -216,7 +216,6 @@ function ShapeTraceSummary({ trace }: { readonly trace: ShapeTrace }): ReactElem
 const ROW_SOURCE_LABEL: Record<ShapeRowSource, string> = {
   canon: "canon",
   assembled: "assembled",
-  merged: "merged",
 };
 
 /** Does this arm wear a BADGE? (side-eye 2026-08-06 P2 — the anomalous row had no more visual weight than
@@ -227,7 +226,6 @@ const ROW_SOURCE_LABEL: Record<ShapeRowSource, string> = {
 const ROW_SOURCE_BADGED: Record<ShapeRowSource, boolean> = {
   canon: false,
   assembled: true,
-  merged: true,
 };
 
 /** Why a system note reached the model as user text, one clause per `ShapeFoldReason` — a mapped-type Record,
@@ -239,10 +237,10 @@ const FOLD_REASON_LABEL: Record<ShapeFoldReason, string> = {
   "mid-array": "system note folded: the model takes no system message mid-history",
 };
 
-/** The provenance VOCABULARY, defined where it is read. Three bare words in a trailing gloss ("canon",
- *  "assembled", "merged") are unreadable to anyone who has not read `SHAPE_ROW_SOURCES`' doc comment —
+/** The provenance VOCABULARY, defined where it is read. Bare words in a trailing gloss ("canon",
+ *  "assembled") are unreadable to anyone who has not read `SHAPE_ROW_SOURCES`' doc comment —
  *  which is everyone using the panel. Kept to one clause each; the contract carries the full definition. */
-const ROW_SOURCE_GLOSS = "canon = a stored message · assembled = built for this turn and stored nowhere · merged = adjacent same-role rows squashed into one";
+const ROW_SOURCE_GLOSS = "canon = a stored message · assembled = built for this turn and stored nowhere";
 
 /**
  * The DELIVERED WIRE ROWS, in order — RPG-NO-PROMPT-DEBUG's answer. Every other readout on this tab answers

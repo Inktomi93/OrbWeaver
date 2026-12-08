@@ -191,13 +191,13 @@ function roleCarrying(body: string, text: string): unknown {
   return isPlainObject(carrying) ? carrying["role"] : undefined;
 }
 
-/** One chat turn with a note inside the history and one that ends it: the body the provider received. */
 // The body of one plain send.
 async function plainTurn(h: ChatRoot): Promise<string> {
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
   return nonEmpty(await chatBodies(h))[0];
 }
 
+/** One chat turn with a note inside the history and one that ends it: the body the provider received. */
 async function noteTurn(h: ChatRoot): Promise<string> {
   for (const [depth, content] of [
     [INSIDE_HISTORY, INSIDE_NOTE],
@@ -392,9 +392,8 @@ test.for(FLOOR_ROWS)(
     const roles = bodyRows(body).map((entry) => entry.role);
     expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(merges);
     expect(await reshapes(h)).toBe(0);
-    // The preview's rows each name their one source: the stored rows, the turn and its reply are canon, and nothing else.
+    // The stored rows, the turn and its reply are canon in the preview, and nothing else is.
     const trace = await h.root.services.chat.getShapeTrace({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
-    expect(trace.rows.filter(({ source }) => source !== "canon" && source !== "assembled")).toEqual([]);
     expect(trace.rows.filter(({ source }) => source === "canon")).toHaveLength(TRANSCRIPT.length + 2);
   },
 );
