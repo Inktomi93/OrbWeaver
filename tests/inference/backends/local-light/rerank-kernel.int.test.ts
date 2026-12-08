@@ -47,6 +47,7 @@ const WORKER_REFUSAL_FIELDS = {
   imageRefusals: [{ cause: "ratio-unlisted", message: "the scripted model takes no 7:3 aspect ratio" }],
   partialItems: [{ text: "one finished item", usage: { tokensIn: 3, tokensOut: 2, costUsd: null, costProvenance: "measured" } }],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
+  serverFact: { kind: "sampler", knob: "topK" },
 } satisfies CarriedFields;
 
 function kernelSource(recordPath: string, quirk: Quirk): string {

@@ -10,7 +10,12 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
-import { CONNECTION_SERVER_URL_FIELD_NAME, LIST_MODELS_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_HEADERS_FIELD_NAME,
+  CONNECTION_SERVER_URL_FIELD_NAME,
+  LIST_MODELS_NAME,
+  OWN_SERVER_COPY,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -41,7 +46,6 @@ const GATEWAY_MODEL = "vendor/gated-model";
 const TOKEN_HEADER = "X-Gateway-Token";
 const TOKEN = "synthetic-gateway-token";
 const PUBLIC_ADDRESS = "93.184.215.14";
-const EXTRA_HEADERS_NAME = "Extra headers";
 
 /** The gateway: it lists its model only for a request that carries its token, and records which requests did. */
 function gatewayServers(seen: { readonly listed: boolean[] }): typeof fetch {
@@ -74,7 +78,8 @@ function gatewayRootOptions(servers: typeof fetch): Parameters<typeof createServ
   };
 }
 
-/** Mounts the Connections section over `root` and opens Add connection on the gateway's own-server row, URL typed. */
+/** Mounts the Connections section over `root` and opens Add connection on the gateway's own-server row, URL typed and
+ *  More open, where the headers wait. */
 async function openGatewayDialog(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
   const caller = await root.internalCallerFor(root.ownerId);
   const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === GATEWAY_PROVIDER)?.provider;
@@ -91,6 +96,7 @@ async function openGatewayDialog(root: Root, page: Page, mount: PlaywrightTestAr
     .first()
     .click();
   await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(GATEWAY_URL);
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
   return dialog;
 }
 
@@ -105,7 +111,7 @@ test("a gateway that wants a header lists its models and is saved with that head
   await expect.poll(() => seen.listed).toEqual([false]);
   await expect(dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") })).toHaveCount(0);
 
-  await dialog.getByLabel(EXTRA_HEADERS_NAME, { exact: true }).fill(`${TOKEN_HEADER}: ${TOKEN}`);
+  await dialog.getByLabel(CONNECTION_HEADERS_FIELD_NAME, { exact: true }).fill(`${TOKEN_HEADER}: ${TOKEN}`);
   await listModels.click();
   await expect(dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") })).toBeVisible();
   expect(seen.listed.at(-1)).toBe(true);
@@ -122,7 +128,7 @@ test("a header line with no colon is refused on the field and nothing is saved u
   const seen: { listed: boolean[] } = { listed: [] };
   await using root = await createServerHarness(gatewayRootOptions(gatewayServers(seen)));
   const dialog = await openGatewayDialog(root, page, mount);
-  const headers = dialog.getByLabel(EXTRA_HEADERS_NAME, { exact: true });
+  const headers = dialog.getByLabel(CONNECTION_HEADERS_FIELD_NAME, { exact: true });
   const add = dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true });
   const caller = await root.internalCallerFor(root.ownerId);
 

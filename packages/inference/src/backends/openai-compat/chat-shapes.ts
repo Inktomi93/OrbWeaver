@@ -6,6 +6,7 @@ import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
 import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { CachePolicy, GenerationCapability } from "@orb/contracts/inference";
+import { PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatPromptCacheFields } from "#backends/http";
@@ -123,7 +124,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPr
 
 // The @ai-sdk/openai-compatible provider models no `parallel_tool_calls`, so the switch rides the raw body.
 function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
-  return turn.parallelOff ? { [CHAT_BODY_KEY.parallelToolCalls]: false } : {};
+  return turn.parallelOff ? { [PARALLEL_TOOL_CALLS_FIELD]: false } : {};
 }
 
 /** The router transport: the compatible package with the router's reasoning block, the managed context-compression

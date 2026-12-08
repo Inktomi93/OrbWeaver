@@ -14,6 +14,8 @@ interface ConnectionEditorRequest {
   readonly connectionId: UserConnectionId;
   readonly openAdvanced: boolean;
   readonly fact: ConnectionEditorFact | undefined;
+  /** Land on the editor's Server parameters form, ready to add one. */
+  readonly serverParams: boolean;
 }
 
 interface ConnectionEditorRequestState {
@@ -27,10 +29,10 @@ const useConnectionEditorRequestStore = createGatedStore<ConnectionEditorRequest
 
 export function requestConnectionEditor(
   connectionId: UserConnectionId,
-  opts: { readonly openAdvanced?: boolean; readonly fact?: ConnectionEditorFact } = {},
+  opts: { readonly openAdvanced?: boolean; readonly fact?: ConnectionEditorFact; readonly serverParams?: boolean } = {},
 ): void {
   useConnectionEditorRequestStore.setState(
-    { requested: { connectionId, openAdvanced: opts.openAdvanced ?? opts.fact !== undefined, fact: opts.fact } },
+    { requested: { connectionId, openAdvanced: opts.openAdvanced ?? opts.fact !== undefined, fact: opts.fact, serverParams: opts.serverParams ?? false } },
     false,
     "connectionEditorRequest/request",
   );

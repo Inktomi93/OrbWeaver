@@ -1,6 +1,7 @@
 // The provider-dependent fields of "Add a connection" — URL and/or key, the model picker, the protocol pin
 // only when the server answers more than one protocol, label and the background switch — apart from
-// add-connection-dialog.tsx, which composes this.
+// add-connection-dialog.tsx, which composes this. An own server asks four things at the top level (URL, "What is it?",
+// key, model); its headers, protocols, pin, label and background switch wait under the collapsed More.
 
 import type { CredentialView } from "@orb/contracts/credentials";
 import type { ProviderDef } from "@orb/contracts/inference";
@@ -39,13 +40,15 @@ import {
 import {
   API_KEY_FIELD_NAME,
   API_KEY_OPTIONAL_FIELD_NAME,
+  CONNECTION_HEADERS_FIELD_NAME,
+  CONNECTION_LABEL_FIELD_NAME,
   keyRefusedNotice,
   keyUncheckedNotice,
   PROTOCOL_PIN_FIELD_NAME,
   SETUP_TOKEN_FIELD_NAME,
 } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
-import { OwnServerFields } from "./add-connection-own-server.tsx";
+import { OwnServerMore, ServerTypeField } from "./add-connection-own-server.tsx";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { AdmitPrivateHost } from "./connection-reachability.tsx";
 import type { DraftListing } from "./draft-models-check.tsx";
@@ -153,16 +156,7 @@ export function ProviderFields({
           }
         </form.Subscribe>
       ) : null}
-      {needsBaseUrl(provider) ? (
-        <>
-          <form.AppField name="headers">
-            {(field): ReactElement => (
-              <field.TextareaField label="Extra headers" hint={CONNECTION_FORM_COPY.headersHint} placeholder="X-Api-Version: 2" rows={2} />
-            )}
-          </form.AppField>
-          <OwnServerFields form={form} provider={provider} />
-        </>
-      ) : null}
+      {needsBaseUrl(provider) ? <ServerTypeField form={form} provider={provider} /> : null}
       {needsBaseUrl(provider) && refusedAuthority !== null ? (
         <AdmitPrivateHost authority={refusedAuthority} invalidation={invalidation} onAdmitted={onAdmitted} trpc={trpc} />
       ) : null}
@@ -229,6 +223,35 @@ export function ProviderFields({
           />
         )}
       </form.AppField>
+      {needsBaseUrl(provider) ? (
+        <OwnServerMore form={form}>
+          <form.AppField name="headers">
+            {(field): ReactElement => (
+              <field.TextareaField label={CONNECTION_HEADERS_FIELD_NAME} hint={CONNECTION_FORM_COPY.headersHint} placeholder="X-Api-Version: 2" rows={2} />
+            )}
+          </form.AppField>
+          <LaterFields backgroundNote={backgroundNote} form={form} provider={provider} />
+        </OwnServerMore>
+      ) : (
+        <LaterFields backgroundNote={backgroundNote} form={form} provider={provider} />
+      )}
+    </>
+  );
+}
+
+/** The fields a draft rarely needs on its first save: the protocol pin, the label and the background switch. */
+function LaterFields({
+  form,
+  provider,
+  backgroundNote,
+}: {
+  readonly form: AddConnectionForm;
+  readonly provider: ProviderDef;
+  readonly backgroundNote: string | null;
+}): ReactElement {
+  const providerLabel = providerDisplayLabel(provider);
+  return (
+    <>
       {/* The pin offers what the server answers: the protocols ticked under More on an endpoint row. */}
       <form.Subscribe selector={(state): ProtocolTicks => state.values.protocols}>
         {(protocols): ReactElement | null => {
@@ -247,7 +270,7 @@ export function ProviderFields({
       </form.Subscribe>
       <form.AppField name="label">
         {(field): ReactElement => (
-          <field.TextField label="Label" hint={CONNECTION_FORM_COPY.labelHint} placeholder={`${providerLabel} · …`} autoComplete="off" />
+          <field.TextField label={CONNECTION_LABEL_FIELD_NAME} hint={CONNECTION_FORM_COPY.labelHint} placeholder={`${providerLabel} · …`} autoComplete="off" />
         )}
       </form.AppField>
       {backgroundNote === null ? (

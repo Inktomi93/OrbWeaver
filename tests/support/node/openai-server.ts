@@ -23,6 +23,8 @@ export async function recordRequest(input: Parameters<typeof fetch>[0], init?: R
 export interface OpenAiReply {
   readonly status?: number;
   readonly error?: string;
+  /** The request field the error names as refused (`error.param`); absent unless scripted. */
+  readonly param?: string;
   readonly content?: string;
   readonly finish?: string;
   /** The vendor's per-generation model-mix fingerprint; absent unless scripted, so a fixture cannot invent one. */
@@ -59,6 +61,12 @@ function chunk(choice: Record<string, unknown>, usage: Record<string, unknown> |
     ...(serviceTier === undefined ? {} : { ["service_tier"]: serviceTier }),
   };
   return `data: ${JSON.stringify(data)}\n\n`;
+}
+
+/** A scripted error answer, in OpenAI's error body: the message, the status as its code, and the refused field when named. */
+function errorAnswer(answer: OpenAiReply, message: string): Response {
+  const param = answer.param === undefined ? {} : { param: answer.param };
+  return Response.json({ error: { message, code: answer.status, ...param } }, { status: answer.status ?? 400 });
 }
 
 export interface OpenAiServer extends Disposable {
@@ -104,7 +112,7 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
     recorded.push(captured);
     const answer = respond(body);
     if (answer.error !== undefined) {
-      return Promise.resolve(Response.json({ error: { message: answer.error, code: answer.status } }, { status: answer.status ?? 400 }));
+      return Promise.resolve(errorAnswer(answer, answer.error));
     }
     const content = answer.content ?? "ok";
     const finish = answer.finish ?? "stop";

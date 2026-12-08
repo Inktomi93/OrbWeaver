@@ -109,12 +109,14 @@ function ConnectionsBody({ anchorId }: { readonly anchorId: string }): ReactElem
   const [requestCount, setRequestCount] = useState(0);
   const [advancedOpenFor, setAdvancedOpenFor] = useState<ConnectionListItem["id"] | null>(null);
   const [focusFact, setFocusFact] = useState<ConnectionEditorFact | undefined>(undefined);
+  const [serverParamsFor, setServerParamsFor] = useState<ConnectionListItem["id"] | null>(null);
   if (requestedEditor !== null && requestedEditor !== takenRequest) {
     setTakenRequest(requestedEditor);
     setRequestCount((count) => count + 1);
     setEditingId(requestedEditor.connectionId);
     setAdvancedOpenFor(requestedEditor.openAdvanced ? requestedEditor.connectionId : null);
     setFocusFact(requestedEditor.fact);
+    setServerParamsFor(requestedEditor.serverParams ? requestedEditor.connectionId : null);
   }
   useEffect(() => {
     if (requestedEditor !== null) {
@@ -146,12 +148,14 @@ function ConnectionsBody({ anchorId }: { readonly anchorId: string }): ReactElem
           key={requestCount}
           advancedOpen={advancedOpenFor === editingId}
           focusFact={advancedOpenFor === editingId ? focusFact : undefined}
+          serverParamsOpen={serverParamsFor === editingId}
           connectionId={editingId}
           invalidation={invalidation}
           onDone={(): void => {
             listFocusIntent.current = { kind: "row", connectionId: editingId };
             setEditingId(null);
             setAdvancedOpenFor(null);
+            setServerParamsFor(null);
           }}
           onRemoved={(): void => {
             listFocusIntent.current = {

@@ -37,8 +37,6 @@ export const CHAT_BODY_KEY = {
   addGenerationPrompt: "add_generation_prompt",
   chatTemplateKwargs: "chat_template_kwargs",
   reasoningEffort: "reasoning_effort",
-  /** The field that asks for one tool call at a time. */
-  parallelToolCalls: "parallel_tool_calls",
 } as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
 /** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */

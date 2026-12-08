@@ -23,6 +23,12 @@ export const CONNECTION_NAME_FIELD_NAME = "Name";
 /** The label of the editor's field for the address of the user's own server. */
 export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
 
+/** The label of the extra-headers field, in the add dialog and the connection editor alike. */
+export const CONNECTION_HEADERS_FIELD_NAME = "Extra headers";
+
+/** The label of the add dialog's field for the connection's label. */
+export const CONNECTION_LABEL_FIELD_NAME = "Label";
+
 /** The label of the add dialog's pin on one protocol of the connection's. */
 export const PROTOCOL_PIN_FIELD_NAME = "Protocol";
 

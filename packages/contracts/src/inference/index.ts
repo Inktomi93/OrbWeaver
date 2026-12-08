@@ -48,6 +48,7 @@ export * from "./provider-schema.ts";
 export * from "./providers.ts";
 export * from "./resolved.ts";
 export * from "./route-key.ts";
+export * from "./server-fact.ts";
 export * from "./structured-shape.ts";
 export * from "./tasks.ts";
 export * from "./tokenize.ts";

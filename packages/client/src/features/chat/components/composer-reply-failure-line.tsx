@@ -3,7 +3,8 @@
 // The host reads the server's own sentence and, for a failure fixed in the connection settings, the door there. A
 // member reads the member rule of `provider-failure-reason.ts` and no door: the connection is the host's to fix.
 // A connection pinned to a route that cannot carry the turn offers the host the switch to Auto, when Auto would carry
-// it, and Retry only after it. The wire names the route only; the host's own chat connection is the row it patches.
+// it, and Retry only after it. A turn the server refused for a fact about itself offers the host that fact's fix, saved on
+// the connection (`server-fact-fix.tsx`). The wire names the route only; the host's own chat connection is the row it patches.
 
 import { CONNECTION_FIXABLE_FAILURE_REASONS, EMPTY_GENERATION_CAUSE, EMPTY_GENERATION_OP_CODE } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
@@ -23,6 +24,7 @@ import { providerFailureReason } from "../lib/provider-failure-reason.ts";
 import type { ReplyFailure } from "../lib/reply-failure.ts";
 import { OPEN_CONNECTIONS_NAME, providerResetsLabel, RETRY_REPLY_NAME, SWITCH_TO_AUTO_NAME, SWITCHED_TO_AUTO_LINE } from "../lib/send-failure-copy.ts";
 import { OPEN_PARAMS_NAME } from "../lib/warning-notice.ts";
+import { ServerFactFix } from "./server-fact-fix.tsx";
 
 const CONNECTION_FIXABLE: ReadonlySet<string> = new Set(CONNECTION_FIXABLE_FAILURE_REASONS);
 
@@ -85,18 +87,25 @@ function SwitchToAuto({ onRetry, retryable }: { readonly onRetry: () => void; re
   );
 }
 
-/** The line's next step: the switch to Auto where it is offered, which brings Retry after it, else Retry. */
+/** The line's next step: the switch to Auto or the fix of a server fact where one is offered, each bringing Retry after
+ *  it, else Retry. */
 function NextStep({
   offersAuto,
+  serverFact,
   onRetry,
   retryable,
 }: {
   readonly offersAuto: boolean;
+  /** The server fact the host fixes on the connection; `null` when none is offered. */
+  readonly serverFact: ReplyFailure["serverFact"];
   readonly onRetry: () => void;
   readonly retryable: boolean;
 }): ReactElement | null {
   if (offersAuto) {
     return <SwitchToAuto onRetry={onRetry} retryable={retryable} />;
+  }
+  if (serverFact !== null) {
+    return <ServerFactFix fix={serverFact} onRetry={onRetry} retryable={retryable} />;
   }
   return retryable ? (
     <>
@@ -152,7 +161,7 @@ export function ComposerReplyFailureLine({ chatId, failure, onRetry, id }: Compo
             </span>
           </>
         ) : null}
-        <NextStep offersAuto={offersAuto} onRetry={onRetry} retryable={failure.retryable} />
+        <NextStep offersAuto={offersAuto} onRetry={onRetry} retryable={failure.retryable} serverFact={viewerIsHost ? failure.serverFact : null} />
         {offersConnections ? (
           <>
             {" "}

@@ -23,22 +23,26 @@ import {
   createResolvePresetPreview,
   createTokenizeWords,
 } from "./verbs/resolve.ts";
+import { createApplyServerFix } from "./verbs/server-fix.ts";
 
 export function createConnectionService(input: DbAssemblyInput<ConnectionContext>): ConnectionService {
   const ctx: ConnectionContext = { ...input, db: databaseForOwner(input.db) };
   // Row and binding writes share one per-owner queue: either kind can move the owner's embed space.
   const ownerWrites = createOwnerWriteQueue();
+  const capabilities = createCapabilities(ctx);
+  const connections = createConnections(ctx, ownerWrites);
   return {
     withStableEmbeddingBinding: ownerWrites,
     resolve: createResolve(ctx),
     availability: createAvailability(ctx),
     resolveChatCapability: createResolveChatCapability(ctx),
     resolvePresetPreview: createResolvePresetPreview(ctx),
-    capabilities: createCapabilities(ctx),
+    capabilities,
     explain: createResolveExplain(ctx),
     tokenizeWords: createTokenizeWords(ctx),
     previewEmbedSpaceChange: createPreviewEmbedSpaceChange(ctx),
-    ...createConnections(ctx, ownerWrites),
+    ...connections,
+    applyServerFix: createApplyServerFix({ capabilities, get: connections.get, update: connections.update }),
     ...createBindings(ctx, ownerWrites),
     ...createCatalogs(ctx),
     ...createDiagnostics(ctx),
