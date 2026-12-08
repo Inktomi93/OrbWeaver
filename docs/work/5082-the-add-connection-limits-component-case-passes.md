@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
-updated: 2026-12-07
+status: doing
+updated: 2026-12-08
 priority: P3
 challenge: C
 scores: 1,1,0,1,0
 area: client
+lane: wt/agent-aaa0df120d3777937
 ---
 
 # The add-connection limits component case passes
