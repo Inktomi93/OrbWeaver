@@ -1,19 +1,17 @@
-// The MODEL FACTORY — one `LanguageModelV4` / `EmbeddingModelV4` / `ImageModelV4` per CALL, built from the
-// resolved connection through the transport package its provider row names (`dialect`). Per call, not
-// per connection: the `transformRequestBody` / `wrapFetch` hooks close over THIS call's plan, warnings sink,
-// chat id and capture context, and an SDK provider object is a handful of closures — there is nothing to
-// cache. The dialect `Record` is the exhaustive map (a new dialect is a compile error here). A row
-// whose folded `features.nativeChat` names a server's own chat route takes that route's chat model from the native
-// `Record` (also exhaustive), which keeps the transport package and translates its
-// chat calls (`ollama-native.ts`).
+// The model factory: one `LanguageModelV4`, `EmbeddingModelV4` or `ImageModelV4` per call, built from the resolved
+// connection through the transport package its provider row names (`dialect`). Per call, not per connection: the
+// `transformRequestBody` and `wrapFetch` hooks close over this call's plan, warnings sink, chat id and capture context,
+// and an SDK provider object is a handful of closures, so there is nothing to cache.
+// The dialect `Record` is the exhaustive map, so a new dialect is a compile error here. A row whose folded
+// `features.nativeChat` names a server's own chat route takes that route's chat model from the native `Record` (also
+// exhaustive), which keeps the transport package and translates its chat calls (`ollama-native.ts`).
 //
-// FORBIDDEN: a factory `name` other than the connection's exact registry id. It is not a label — the SDK
-// derives `provider` as `${name}.${modelType}` (`getCommonModelConfig`) and reads `providerOptionsName` off
-// `provider.split(".")[0].trim()` (`@ai-sdk/openai-compatible@3.0.100`), and files `providerMetadata` under
-// whichever key that resolves to. A shared literal or a pretty name silently orphans the bag our result
-// mapper reads (`drain.providerMetadata?.[ctx.providerMetadataKey]`, `language-model/result.ts`, whose key each runner
-// derives from `providerOptionsKey`), and the same footgun exists on the anthropic wire (`getProviderOptionsName`,
-// `@ai-sdk/anthropic@4.0.115`).
+// FORBIDDEN: a factory `name` other than the connection's exact registry id. It is not a label: the SDK derives
+// `provider` as `${name}.${modelType}` (`getCommonModelConfig`), reads `providerOptionsName` off
+// `provider.split(".")[0].trim()`, and files `providerMetadata` under whichever key that resolves to. A shared literal
+// or a pretty name silently orphans the bag our result mapper reads (`drain.providerMetadata?.[ctx.providerMetadataKey]`
+// in `language-model/result.ts`, whose key each runner derives from `providerOptionsKey`). The anthropic wire has the
+// same trap (`getProviderOptionsName`).
 
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -103,14 +101,10 @@ export function taskPostFetch(call: ModelCall): typeof fetch {
   });
 }
 
-/** The key `@ai-sdk/openai` reads its `providerOptions` from and files its vendor metadata under; it takes no
- *  overridable `name`, so every row it builds shares this one. */
-
-/** The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK
- *  accepts BOTH the raw name and its camel form, but pushes a `deprecated` warning on EVERY call when the
- *  raw form differs and is the one present (`warnIfDeprecatedProviderOptionsKey`,
- *  `@ai-sdk/openai-compatible@3.0.100`) — and our provider ids are hyphenated (`custom-openai`, `lm-studio`). The camel form is
- *  the non-deprecated spelling, so it is the only one we write. */
+// The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK accepts both the raw
+// name and its camel form, but warns `deprecated` on every call when the raw form differs and is the one present
+// (`warnIfDeprecatedProviderOptionsKey`), and our provider ids are hyphenated (`custom-openai`, `lm-studio`). The camel
+// form is the one we write.
 function providerOptionsKey(providerId: ProviderId): string {
   return providerId.replace(/[_-]([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
 }
@@ -128,7 +122,7 @@ export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Tr
   return { chatOptions, fingerprint, deltaHandling, metadataFields };
 }
 
-/** The chat base for this call: the resolved route's base URL, its own path already joined by the resolve. */
+// The chat base for this call: the resolved route's base URL, its own path already joined by the resolve.
 function chatBaseOf(call: ModelCall): string {
   return openAiPath(call.connection.baseUrl, "");
 }
@@ -137,16 +131,16 @@ interface Transport {
   readonly language: (call: ModelCall) => LanguageModelV4;
   readonly embedding: (call: ModelCall) => EmbeddingModelV4;
   readonly image: (call: ModelCall) => ImageModelV4;
-  /** The `providerOptions` key: the vendor package's fixed one, or the row's camel id for the compatible package. */
+  // The `providerOptions` key: the vendor package's fixed one, or the row's camel id for the compatible package.
   readonly sdkKey: (providerId: ProviderId) => string;
-  /** `openai`: the vendor package models the turn's options natively. `compatible`: the compatible body carries them. */
+  // `openai`: the vendor package models the turn's options natively. `compatible`: the compatible body carries them.
   readonly chatOptions: "openai" | "compatible";
-  /** `raw-chunk`: the package's chunk schema models no `system_fingerprint`, so the raw tap reads it. `extractor`: the
-   *  compatible package's metadata hook files it. */
+  // `raw-chunk`: the package's chunk schema models no `system_fingerprint`, so the raw tap reads it. `extractor`: the
+  // compatible package's metadata hook files it.
   readonly fingerprint: "raw-chunk" | "extractor";
-  /** What the package's chat chunk schema does with each delta key, for the raw tap's witness. */
+  // What the package's chat chunk schema does with each delta key, for the raw tap's witness.
   readonly deltaHandling: ChatDeltaHandling;
-  /** The verdict table of the bag the package files for a chat completion, for the fold's witness. */
+  // The verdict table of the bag the package files for a chat completion, for the fold's witness.
   readonly metadataFields: MetadataTable;
 }
 
@@ -154,8 +148,8 @@ function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpen
   return compatibleProvider(call, authHeaders(call.connection.credential.secret, call.connection.transport?.headers), true);
 }
 
-/** `includeUsage` asks for the stream's usage frame (`stream_options.include_usage`); a transport whose server sends
- *  usage on every response leaves it off. */
+// `includeUsage` asks for the stream's usage frame (`stream_options.include_usage`); a transport whose server sends
+// usage on every response leaves it off.
 function compatibleProvider(call: ModelCall, headers: Record<string, string>, includeUsage: boolean): ReturnType<typeof createOpenAICompatible> {
   const { connection } = call;
   const args = shapeArgs(call);
@@ -177,12 +171,8 @@ function compatibleProvider(call: ModelCall, headers: Record<string, string>, in
     convertUsage: openAiCompatConvertUsage,
     // The structured plan decides whether a response format rides; the SDK must never downgrade one itself.
     supportsStructuredOutputs: true,
-    // Structured tool results ride as parts instead of being JSON-stringified into `content` (the
-    // `supportsMultiPartToolContent` flag of `convertToOpenAICompatibleChatMessages`, default `false`,
-    // `@ai-sdk/openai-compatible@3.0.100`). Inert for our history today — `language-model/prompt.ts`'s tool-result arm
-    // emits only `text`/`error-text` tool outputs, so the `content` arm this gates is unreachable — and correct
-    // the moment a `content` output exists, since a stringified array is not what a multi-part-tolerant
-    // endpoint should receive.
+    // Structured tool results ride as parts instead of being JSON-stringified into `content`: a stringified array is
+    // not what a multi-part-tolerant endpoint should receive.
     supportsMultiPartToolContent: true,
     transformRequestBody: withExtra,
     // The response schema strips `system_fingerprint` before the drain can see it, so it rides the SDK's own
@@ -191,17 +181,17 @@ function compatibleProvider(call: ModelCall, headers: Record<string, string>, in
   });
 }
 
-/** The window a native row sends as `num_ctx`: the resolved capability's, so the server runs what the fit
- *  budgets against, never below the floor a settable route holds a preset value to (a guessed window takes the preset's
- *  number as given for budgeting, but a server window that small only truncates the prompt). */
+// The window a native row sends as `num_ctx`: the resolved capability's, so the server runs what the fit
+// budgets against, never below the floor a settable route holds a preset value to (a guessed window takes the preset's
+// number as given for budgeting, but a server window that small only truncates the prompt).
 function nativeWindow(call: ModelCall): number | undefined {
   const capability = call.connection.capability;
   return capability.kind === "generation" ? Math.max(capability.generation.context.window, SETTABLE_WINDOW_FLOOR) : undefined;
 }
 
-/** A row whose folded `features.nativeChat` is `ollama` (D310): the same SDK and the same body shaping, with
- *  the request translated to `/api/chat` in `shapeBody` (so the capture holds the native body) and the reply
- *  translated back underneath `wrapFetch`. */
+// A row whose folded `features.nativeChat` is `ollama` (D310): the same SDK and the same body shaping, with
+// the request translated to `/api/chat` in `shapeBody` (so the capture holds the native body) and the reply
+// translated back underneath `wrapFetch`.
 function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
   const { connection, deps } = call;
   const baseUrl = call.connection.baseUrl;
@@ -256,10 +246,10 @@ function responsePolicyFor(call: ModelCall, responseReplaySupported: boolean): C
   return resolved.plan;
 }
 
-/** The router transport: the compatible package's body and stream, with the router's attribution headers and its
- *  response-replay controls on every request. The router's own body fields ride the compatible body shaping, and the
- *  frames its schema strips are read by {@link routerFramesMiddleware}. The router documents `include_usage` as
- *  deprecated with no effect: usage rides every response (https://openrouter.ai/docs/cookbook/administration/usage-accounting). */
+// The router transport: the compatible package's body and stream, with the router's attribution headers and its
+// response-replay controls on every request. The router's own body fields ride the compatible body shaping, and the
+// frames its schema strips are read by `routerFramesMiddleware`. The router documents `include_usage` as
+// deprecated with no effect: usage rides every response (https://openrouter.ai/docs/cookbook/administration/usage-accounting).
 function routerProvider(call: ModelCall, responseReplaySupported: boolean): ReturnType<typeof createOpenAICompatible> {
   return compatibleProvider(call, routerHeadersOf(call, responseReplaySupported), false);
 }
@@ -280,12 +270,12 @@ export function routerHeadersOf(call: ModelCall, responseReplaySupported: boolea
   return Object.fromEntries(headers);
 }
 
-/** The chat-completions route built by `@ai-sdk/openai`'s own chat model, for a row whose dialect is `openai`: the
- *  prompt-cache controls, a service tier and the other fields that model types ride `providerOptions.openai`, which the
- *  compatible package does not read. The body goes through the same row shaping as every other dialect's (`extras`,
- *  `includeBody`/`excludeBody`, the output-cap field), applied at the fetch seam because this factory has no
- *  `transformRequestBody` hook; the capture holds the shaped bytes. `apiKey: ""` keeps the factory off the server
- *  process's `OPENAI_API_KEY`, and the caller's own headers win the `Authorization` key. */
+// The chat-completions route built by `@ai-sdk/openai`'s own chat model, for a row whose dialect is `openai`: the
+// prompt-cache controls, a service tier and the other fields that model types ride `providerOptions.openai`, which the
+// compatible package does not read. The body goes through the same row shaping as every other dialect's (`extras`,
+// `includeBody`/`excludeBody`, the output-cap field), applied at the fetch seam because this factory has no
+// `transformRequestBody` hook; the capture holds the shaped bytes. `apiKey: ""` keeps the factory off the server
+// process's `OPENAI_API_KEY`, and the caller's own headers win the `Authorization` key.
 function openAiChatModel(call: ModelCall): LanguageModelV4 {
   const args = shapeArgs(call);
   const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
@@ -297,19 +287,17 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
   }).chat(call.connection.model);
 }
 
-/** The `/responses` protocol on this wire (`apis.ts` revival ruling, `responses.ts` runner): the SAME
- *  URL convention as the chat transports (`openAiPath`, so the SDK POSTs `<base>/v1/responses` — the
- *  path DeepSeek serves) and the SAME wrapped fetch (capture, scrub, response-map). The SDK's
- *  own auth line is built from `apiKey`; an endpoint row has no secret, so the caller's own headers win
- *  the `Authorization` key (the SDK spreads `options.headers` last) and `apiKey: ""` only keeps the
- *  factory off the server process's `OPENAI_API_KEY` fallback. Per-call like every other factory here.
+/** The `/responses` protocol on this wire, run by `responses.ts`: the same URL convention as the chat transports
+ *  (`openAiPath`, so the SDK POSTs `<base>/v1/responses`) and the same wrapped fetch (capture, scrub, response-map). The
+ *  SDK's own auth line is built from `apiKey`; an endpoint row has no secret, so the caller's own headers win the
+ *  `Authorization` key (the SDK spreads `options.headers` last) and `apiKey: ""` only keeps the factory off the server
+ *  process's `OPENAI_API_KEY` fallback.
  *
- *  `reasoningEffort` closes one SDK gap at the body seam: the responses converter gates its whole
- *  `reasoning` arm on its OWN catalog (`getOpenAILanguageModelCapabilities`, over the SDK's model catalog),
- *  so for every off-catalog id on this wire an options-level `reasoning` is silently DROPPED from the
- *  body (in 4.0.130's dist, `isReasoningModel &&` gates the arm, and `forceReasoning` is the SDK's own switch for it). The shapeBody hook rides the
- *  field the SDK should have written — only when the SDK's own body carries no `reasoning` arm, so a
- *  catalog model that spelled its own is never touched, and the capture sees the final bytes.
+ *  `reasoningEffort` closes one SDK gap at the body seam: the responses converter gates its whole `reasoning` arm on
+ *  its own model catalog (`getOpenAILanguageModelCapabilities`), so for every off-catalog id an options-level
+ *  `reasoning` is silently dropped from the body. The shapeBody hook writes the field the SDK should have written, only
+ *  when the SDK's own body carries no `reasoning` arm, so a catalog model that spelled its own is never touched, and the
+ *  capture sees the final bytes.
  *
  *  The logprob ask rides the same seam: its `include` member joins the SDK's own list (the encrypted-reasoning one)
  *  rather than replacing it, which a flat `extraBody` key would. */
@@ -334,10 +322,10 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffort
         : rowHeaders,
     fetch: wrapFetch({
       ...fetchArgs(call, shapeBody),
-      // Every `/responses` route installs the frame guard (decision 18): the SDK's chunk union has a catch-all
-      // that turns every unmapped type into an `unknown_chunk` it ignores. The TABLE's content is what differs per
-      // spelling — a `text` row folds the raw-reasoning spelling onto the summary one, and every other row refuses
-      // that spelling by name instead of letting the catch-all drop it. The capture keeps the bytes the server sent.
+      // Every `/responses` route installs the frame guard: the SDK's chunk union has a catch-all that turns every
+      // unmapped type into an `unknown_chunk` it ignores. Only the table's content differs per spelling: a `text` row
+      // folds the raw-reasoning spelling onto the summary one, and every other row refuses that spelling by name instead
+      // of letting the catch-all drop it. The capture keeps the bytes the server sent.
       translateResponse: responsesFrameStream(foldsRawReasoning ? "rewrite" : "guard"),
     }),
   }).responses(call.connection.model);
@@ -382,7 +370,7 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   },
 };
 
-/** The chat model each native chat route sends through in place of the dialect's; `null` keeps the dialect's. */
+// The chat model each native chat route sends through in place of the dialect's; `null` keeps the dialect's.
 const NATIVE_CHAT_TRANSPORTS: Readonly<Record<NativeChatApi, Transport["language"] | null>> = {
   ollama: (call) => ollamaNativeProvider(call).chatModel(call.connection.model),
   none: null,
@@ -391,9 +379,8 @@ const NATIVE_CHAT_TRANSPORTS: Readonly<Record<NativeChatApi, Transport["language
 export function languageModelFor(call: ModelCall): LanguageModelV4 {
   const language = NATIVE_CHAT_TRANSPORTS[call.connection.features.nativeChat] ?? TRANSPORTS[call.connection.dialect].language;
   const model = language(call);
-  // A server with NO native reasoning field and an XML-shaped preset tag pair gets the SDK's stream-time
-  // splitter. Empty list ⇒ the bare model, so every other row is byte-identical and
-  // pays no wrapper (`wrapLanguageModel` with no middleware would still be a layer on every turn).
+  // A server with no native reasoning field and a splittable preset tag pair gets the SDK's stream-time splitter. An
+  // empty list keeps the bare model, so every other row pays no wrapper layer.
   const middleware = thinkTagMiddleware({ reasoningKeys: call.connection.features.reasoningKeys, tags: call.reasoningTags });
   return middleware.length === 0 ? model : wrapLanguageModel({ model, middleware });
 }

@@ -3,12 +3,12 @@
 // both answer. The request body is the server's (`features.rerankRequest`): vLLM's sends a side with an image as a
 // ScoreMultiModalParam content array and an instruction for an instruction-aware model; OpenRouter's takes a string
 // query and each document as a string or `{ text, image }`, with no instruction field. The engine's `index` is into
-// the SENT slice, mapped back to the CALLER's stable ids.
+// the sent slice, mapped back to the caller's stable ids.
 //
-// THE WINDOW GUARD IS CLIENT-SIDE: the text sides are clamped to `capability.rerank.maxInputTokens`
-// (query to at most half, each document to what the query left) and the engine is asked for NOTHING — the
-// `truncate_prompt_tokens` knob turned an over-window pair from a fast 400 into an unbounded hang. A clamp is
-// legitimate on a SCORING pass (nothing persisted) and is LOGGED.
+// The window guard is client-side: the text sides are clamped to `capability.rerank.maxInputTokens`
+// (query to at most half, each document to what the query left) and the engine is asked for nothing, because a
+// `truncate_prompt_tokens` knob turns an over-window pair from a fast 400 into an unbounded hang. A clamp is
+// legitimate on a scoring pass (nothing is persisted) and is logged.
 //
 // The user's own body and the row's include/exclude pair ride the POST, as on every route with a body (D311).
 
@@ -30,12 +30,12 @@ import { reportedCostOf } from "../language-model/result.ts";
 import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
-/** The {@link ModelCall.api} a rerank send names on its capture entry. */
+// The `ModelCall.api` a rerank send names on its capture entry.
 const RERANK_API = "rerank";
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
-  /** `search_units` is what a per-search-unit fee multiplies (OpenRouter's Cohere and Bedrock rerankers). */
+  // `search_units` is what a per-search-unit fee multiplies (OpenRouter's Cohere and Bedrock rerankers).
   usage: z.looseObject({ total_tokens: z.number().optional(), search_units: z.int().nonnegative().optional() }).optional(),
 });
 type RerankResponse = z.infer<typeof rerankResponseSchema>;
@@ -103,9 +103,9 @@ function toResult(response: RerankResponse, documents: readonly RerankDocument[]
   };
 }
 
-/** One reranker call is one batch: the sent documents are its inputs, and the wire states a total token count and, on a
- *  server that bills by search unit, the units. A router that states the charge (OpenRouter's `usage.cost`) is the spend, ahead
- *  of any price the connection declares. */
+// One reranker call is one batch: the sent documents are its inputs, and the wire states a total token count and, on a
+// server that bills by search unit, the units. A router that states the charge (OpenRouter's `usage.cost`) is the spend, ahead
+// of any price the connection declares.
 function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse, at: number): EmbeddingBatchObservation {
   const totalTokens = response.usage?.total_tokens ?? null;
   const searchUnits = response.usage?.search_units ?? null;
@@ -136,7 +136,7 @@ interface BodyArgs {
   readonly label: string;
 }
 
-/** vLLM's sides: plain strings on a text-only pass, ScoreMultiModalParam arrays once any image rides. */
+// vLLM's sides: plain strings on a text-only pass, ScoreMultiModalParam arrays once any image rides.
 async function scoreParamsBody({ req, docs, sides, normalize, instructionAware }: BodyArgs): Promise<Record<string, unknown>> {
   const instruction = req.instruction !== undefined && instructionAware ? { instruction: req.instruction } : {};
   const queryHasImage = typeof req.query !== "string" && req.query.image !== undefined;
@@ -148,7 +148,7 @@ async function scoreParamsBody({ req, docs, sides, normalize, instructionAware }
   return { query, documents, ...instruction };
 }
 
-/** OpenRouter's sides: the query is text only, a document with an image is `{ text?, image }`, and no instruction rides. */
+// OpenRouter's sides: the query is text only, a document with an image is `{ text?, image }`, and no instruction rides.
 async function textQueryImageDocumentsBody({ req, docs, sides, normalize, label }: BodyArgs): Promise<Record<string, unknown>> {
   if (typeof req.query !== "string" && req.query.image !== undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server's rerank takes a text query, not an image` });

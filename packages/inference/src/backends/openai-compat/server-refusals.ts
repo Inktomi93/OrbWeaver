@@ -25,9 +25,9 @@ import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 
-/** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
+// The server's own text for a refusal this file re-voices, so a reader can still see what it said.
 const SERVER_DETAIL_LIMIT = 200;
-/** A reply notice is shown whole, because its words are the fix; the bound only stops a runaway reply. */
+// A reply notice is shown whole, because its words are the fix; the bound only stops a runaway reply.
 const REPLY_NOTICE_LIMIT = 1000;
 
 // LiteRouter's chat-memory setup notice opens with these two lines on every model id it answers for; the rest names the
@@ -42,23 +42,23 @@ export const CHAT_TEMPLATE_ROLES_FIX =
 
 interface ErrorWordsRefusal {
   readonly on: "error";
-  /** What the refusal is: a request the server will not take, or a reply the output cap ended. */
+  // What the refusal is: a request the server will not take, or a reply the output cap ended.
   readonly kind: Extract<ProviderErrorKind, "invalid" | "max_output">;
-  /** The server's words for this refusal. */
+  // The server's words for this refusal.
   readonly words: RegExp;
-  /** The fix, in the reader's words. */
+  // The fix, in the reader's words.
   readonly message: string;
-  /** Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools. */
+  // Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools.
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
-  /** The connection fact the refusal names, which a stricter statement on the connection fixes. */
+  // The connection fact the refusal names, which a stricter statement on the connection fixes.
   readonly fact?: "roles";
 }
 
 interface ReplyNoticeRefusal {
   readonly on: "reply";
-  /** The notice's fixed opening, matched against the start of the whole reply. */
+  // The notice's fixed opening, matched against the start of the whole reply.
   readonly prefix: string;
-  /** What happened, in the reader's words; the notice itself follows as the server's words. */
+  // What happened, in the reader's words; the notice itself follows as the server's words.
   readonly message: string;
 }
 
@@ -115,7 +115,7 @@ interface SpelledRefusalArgs {
   readonly classified: ProviderError;
   readonly label: string;
   readonly carriesTools: boolean;
-  /** The message-handling level the turn ran at, which a roles fix tightens past. */
+  // The message-handling level the turn ran at, which a roles fix tightens past.
   readonly roleLevel: () => RoleHandling;
 }
 
@@ -156,10 +156,10 @@ interface TurnFailureContext {
   readonly label: string;
   readonly secrets: ProviderScrubSet;
   readonly log: ProviderLogger;
-  /** The structured plan's schema mode, read when the vendor refuses the schema. */
+  // The structured plan's schema mode, read when the vendor refuses the schema.
   readonly mode: WireSchemaMode;
   readonly carriesTools: boolean;
-  /** The preset's message-handling knob, which the turn ran clamped to the model's floor (`roleLevelFor`). */
+  // The preset's message-handling knob, which the turn ran clamped to the model's floor (`roleLevelFor`).
   readonly roleHandling: RoleHandling | undefined;
   readonly now: Clock;
 }
@@ -199,7 +199,7 @@ export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) =
   };
 }
 
-/** Whether the reply carried any token count: a notice the server wrote itself reports none. */
+// Whether the reply carried any token count: a notice the server wrote itself reports none.
 function reportsTokens(usage: LanguageModelV4Usage | undefined): boolean {
   return (usage?.inputTokens.total ?? 0) > 0 || (usage?.outputTokens.total ?? 0) > 0;
 }

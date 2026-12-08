@@ -1,31 +1,31 @@
-// The openai-compat wire's RAW-CHUNK TAP: what the SDKs' schemas strip before the fold ever sees it. Two jobs, one door.
+// The openai-compat wire's raw-chunk tap: what the SDKs' schemas strip before the fold sees it. Three jobs, one door.
 //
-// 1. A REFUSAL is MAPPED. OpenAI streams a refusal on its own channel: `delta.refusal` on chat-completions,
+// 1. A refusal is mapped. OpenAI streams a refusal on its own channel: `delta.refusal` on chat-completions,
 //    `response.refusal.*` on `/responses`, and the refusal parts of a finished message item. Both SDKs stream each
 //    refusal piece as an ordinary text delta of its own, right after the raw chunk that carried it, and never mark it.
 //    The tap claims exactly those deltas (`claimsText`), so a refused turn keeps an empty reply, and the words land on
-//    the EXISTING `refusal` ChatEvent that the anthropic-messages and google wires emit, with the turn's finish
+//    the existing `refusal` ChatEvent that the anthropic-messages and google wires emit, with the turn's finish
 //    `content-filter` (`filteredFinish`). A finished message item's refusal parts stream no text, so they are read only.
 //
-// 2. A KEY, FRAME TYPE OR ITEM NO TABLE NAMES IS WITNESSED, not fatal (decision 18). A vendor adding a delta key, a
-//    frame type or an output item type must never break a route, so the turn goes on and carries an
-//    `unmodelled_wire_field` warning naming the thing and the route, and the log says so once per route and key. It is
-//    REFUSED only when the unread thing may have been the answer: the turn ended with no content after something unread
-//    arrived, and no finish (the output cap, a filter) says why. The warning, the log and the backstop are
-//    `backends/wire/unmodelled-witness.ts`'s, shared with every wire.
+// 2. A key, frame type or item no table names is witnessed, not fatal. A vendor adding a delta key, a frame type or an
+//    output item type must never break a route, so the turn goes on and carries an `unmodelled_wire_field` warning
+//    naming the thing and the route, and the log says so once per route and key. The turn is refused only when the
+//    unread thing may have been the answer: it ended with no content after something unread arrived, and no finish (the
+//    output cap, a filter) says why. The warning, the log and the backstop are `backends/wire/unmodelled-witness.ts`'s,
+//    shared with every wire.
 //
-// THE HOME is the SDK's raw-chunk tap (`includeRawChunks` + `drainStream`'s `onRaw`), the door the Google wire reads
+// The home is the SDK's raw-chunk tap (`includeRawChunks` plus `drainStream`'s `onRaw`), the door the Google wire reads
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
 // schema that has no field for it, and the capture would then hold bytes the vendor never sent.
 //
-// 3. THE FINGERPRINT on a `raw-chunk` transport (`Transport.fingerprint` in `model.ts`). `@ai-sdk/openai`'s chat chunk
+// 3. The fingerprint on a `raw-chunk` transport (`Transport.fingerprint` in `model.ts`). `@ai-sdk/openai`'s chat chunk
 //    schema models no `system_fingerprint` and its factory has no metadata hook, so the vendor's per-generation
 //    fingerprint is read off the raw chunk here and filed under the key the fold reads (`foldTap`). An `extractor`
 //    transport uses the compatible package's own `metadataExtractor` hook for the same field (`system-fingerprint.ts`).
 //
-// A tap is per ATTEMPT: a pre-commit retry redials and must not inherit the first attempt's words.
+// A tap is per attempt: a pre-commit retry redials and must not inherit the first attempt's words.
 //
-// THE DELTA TABLE: a key whose value is `null` is absent (OpenAI sends `"refusal": null` on every ordinary delta). A key
+// The delta table: a key whose value is `null` is absent (OpenAI sends `"refusal": null` on every ordinary delta). A key
 // the row's `reasoningKeys` names is the row's own reasoning spelling, which the fetch seam copies onto
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
@@ -70,8 +70,8 @@ export interface RawTap {
   readonly serviceTier: () => string | undefined;
 }
 
-/** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
- *  send. */
+// Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
+// send.
 const CHAT_DELTA_KEYS = [
   "role",
   "content",
@@ -86,14 +86,14 @@ const CHAT_DELTA_KEYS = [
   "index",
 ] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
-/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
- *  `router`: the router frames read its members, and each member they cannot read is witnessed here. `unsent`: known,
- *  and it carries nothing this route can show or send back, so it is neither read nor witnessed. */
 const FORWARDED_PREFIX = "forwarded: ";
 const READ_PREFIX = "read: ";
 const WITNESSED_PREFIX = "witnessed: ";
 const ROUTER_PREFIX = "router: ";
 const UNSENT_PREFIX = "unsent: ";
+// `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
+// `router`: the router frames read its members, and each member they cannot read is witnessed here. `unsent`: known,
+// and it carries nothing this route can show or send back, so it is neither read nor witnessed.
 type DeltaHandling =
   | `${typeof FORWARDED_PREFIX}${string}`
   | `${typeof READ_PREFIX}${string}`
@@ -105,11 +105,11 @@ const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
 const ROUTER_FRAMES_READ = "router: the router frames read its members (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
-/** Gemini's compatible layer puts a thought's signature on a delta of its own (live: a capped all-thought reply is that
- *  one delta). The tool-call copy rides `tool_calls[].extra_content`, which the compatible SDK reads; a text part has no
- *  field to send this one back on, and the signature is no answer. */
+// Gemini's compatible layer puts a thought's signature on a delta of its own, so a capped all-thought reply is that one
+// delta. The tool-call copy rides `tool_calls[].extra_content`, which the compatible SDK reads; a text part has no
+// field to send this one back on, and the signature is no answer.
 const THOUGHT_SIGNATURE_UNSENT = "unsent: a thought's signature, which no text part of this route sends back";
-/** Some LiteRouter upstreams repeat the choice's own `index` on the delta beside an empty `content`; it names no content. */
+// Some LiteRouter upstreams repeat the choice's own `index` on the delta beside an empty `content`; it names no content.
 const CHOICE_INDEX_UNSENT = "unsent: the choice's index repeated on the delta, which names no content";
 
 /** One SDK package's verdict per delta key. Total over the keys, and each transport (`Transport.deltaHandling` in
@@ -162,8 +162,8 @@ export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   index: CHOICE_INDEX_UNSENT,
 };
 
-/** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.130`,
- *  `openaiResponsesModeledOutputItemTypes`). An item type outside this list is witnessed. */
+// Every output item type the SDK's `response.output_item.added/done` schemas model (`openaiResponsesModeledOutputItemTypes`
+// in `@ai-sdk/openai`). An item type outside this list is witnessed.
 const RESPONSES_ITEM_KINDS = [
   "apply_patch_call",
   "code_interpreter_call",
@@ -189,8 +189,8 @@ const RESPONSES_ITEM_KINDS = [
 ] as const;
 type ResponsesItemKind = (typeof RESPONSES_ITEM_KINDS)[number];
 
-/** What the SDK makes of each modelled item type. Total over {@link RESPONSES_ITEM_KINDS}, so a member without a
- *  verdict fails `tsc`. */
+// What the SDK makes of each modelled item type. Total over `RESPONSES_ITEM_KINDS`, so a member without a
+// verdict fails `tsc`.
 const RESPONSES_ITEM_HANDLING = {
   ["apply_patch_call"]: "a provider-executed tool call",
   ["code_interpreter_call"]: "a provider-executed tool call",
@@ -215,7 +215,7 @@ const RESPONSES_ITEM_HANDLING = {
   ["web_search_call"]: "a provider-executed tool call",
 } as const satisfies Record<ResponsesItemKind, string>;
 
-/** One sampler the server changed: `effective` is `null` when it was left out. */
+// One sampler the server changed: `effective` is `null` when it was left out.
 const samplerChangeSchema = z.looseObject({
   parameter: z.string(),
   requested: z.unknown(),
@@ -250,15 +250,15 @@ const responsesFrameSchema = z.looseObject({
   response: z.looseObject({ [SERVICE_TIER_KEY]: z.string().min(1).nullish().catch(null) }).optional(),
 });
 
-/** What one SDK package makes of a delta key the vendor sent, or `undefined` for a key outside the table. Walks the tuple
- *  so the index stays a literal. */
+// What one SDK package makes of a delta key the vendor sent, or `undefined` for a key outside the table. Walks the tuple
+// so the index stays a literal.
 function deltaHandlingOf(handling: ChatDeltaHandling, key: string): DeltaHandling | undefined {
   const found = CHAT_DELTA_KEYS.find((known) => known === key);
   return found === undefined ? undefined : handling[found];
 }
 
-/** What the SDK makes of an item type, or `undefined` when the type is outside the table. Walks the tuple so the index
- *  stays a literal. */
+// What the SDK makes of an item type, or `undefined` when the type is outside the table. Walks the tuple so the index
+// stays a literal.
 function itemHandlingOf(type: string): string | undefined {
   const found = RESPONSES_ITEM_KINDS.find((kind) => kind === type);
   return found === undefined ? undefined : RESPONSES_ITEM_HANDLING[found];
@@ -274,8 +274,8 @@ interface DeltaContext {
   readonly book: WitnessBook;
 }
 
-/** The refusal words one delta key carries (empty for every other key), and the key witnessed when no table reads it.
- *  A `null` key is absent, and a key the row names as its own reasoning spelling is read upstream. */
+// The refusal words one delta key carries (empty for every other key), and the key witnessed when no table reads it.
+// A `null` key is absent, and a key the row names as its own reasoning spelling is read upstream.
 function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unknown): string {
   if (value === null || value === undefined || context.ownReasoning.includes(key)) {
     return "";
@@ -301,8 +301,8 @@ function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unkno
   return value;
 }
 
-/** The refusal pieces raw chunks carried and the SDK has yet to stream as text, oldest first. The SDK streams each piece
- *  as its own delta after the chunk's content, so a delta is claimed only when it is the oldest piece exactly. */
+// The refusal pieces raw chunks carried and the SDK has yet to stream as text, oldest first. The SDK streams each piece
+// as its own delta after the chunk's content, so a delta is claimed only when it is the oldest piece exactly.
 function refusalPieces(): { readonly add: (piece: string) => void; readonly claims: RawTap["claimsText"] } {
   const pending: string[] = [];
   return {
@@ -325,8 +325,8 @@ function jsonText(value: unknown): string {
   return value === undefined ? "nothing" : JSON.stringify(value);
 }
 
-/** The warnings a server's own sampler report earns: a left-out sampler names its knob where the route's spelling
- *  maps back to one, and a sampler run at another value says what ran. */
+// The warnings a server's own sampler report earns: a left-out sampler names its knob where the route's spelling
+// maps back to one, and a sampler run at another value says what ran.
 function samplerWarningsOf(
   dropped: ReadonlySet<string>,
   changes: readonly SamplerChange[],
@@ -400,11 +400,6 @@ export function chatCompletionsTap(args: {
   };
 }
 
-/** The `/responses` tap. The refusal text is the done frame's own, else the deltas before it, else the refusal parts of a
- *  finished message item (the SDK strips a message item's content, so a vendor that sends the refusal only there would
- *  otherwise read as an empty reply). A frame type outside the frame table and an output item type outside the item
- *  table are witnessed. */
-// A frame type outside the frame table, and an output item type outside the item table, are witnessed.
 function witnessResponsesFrame(book: WitnessBook, type: string, itemType: string | undefined): void {
   if (!isModelledResponsesFrame(type)) {
     book.add("frame type", type);
@@ -414,6 +409,10 @@ function witnessResponsesFrame(book: WitnessBook, type: string, itemType: string
   }
 }
 
+/** The `/responses` tap. The refusal text is the done frame's own, else the deltas before it, else the refusal parts of a
+ *  finished message item (the SDK strips a message item's content, so a vendor that sends the refusal only there would
+ *  otherwise read as an empty reply). A frame type outside the frame table and an output item type outside the item
+ *  table are witnessed. */
 export function responsesTap(): RawTap {
   const book = witnessBook();
   let streamed = "";
@@ -455,15 +454,15 @@ interface FoldTapArgs {
   readonly model: string;
   readonly at: number;
   readonly label: string;
-  /** The route the payload came from. */
+  // The route the payload came from.
   readonly route: RouteKey;
-  /** The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under. */
+  // The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under.
   readonly providerMetadataKey: string;
-  /** The verdict table of the bag the transport's SDK files under that key. */
+  // The verdict table of the bag the transport's SDK files under that key.
   readonly metadataFields: MetadataTable;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
-  /** The backend's record of what it has already logged. */
+  // The backend's record of what it has already logged.
   readonly logged: WitnessLog;
 }
 
@@ -490,7 +489,7 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
   return refusal === null ? { drain: fingerprinted, events: [] } : { drain: filteredFinish(fingerprinted), events: [refusal] };
 }
 
-/** The drain with the tap's fingerprint filed in its vendor bag, which the SDK left without one. */
+// The drain with the tap's fingerprint filed in its vendor bag, which the SDK left without one.
 function withFingerprint(drain: StreamDrain, fingerprint: string | undefined, key: string): StreamDrain {
   const bag = systemFingerprintBag(key, fingerprint);
   return bag === undefined ? drain : { ...drain, providerMetadata: { ...drain.providerMetadata, [key]: { ...drain.providerMetadata?.[key], ...bag[key] } } };

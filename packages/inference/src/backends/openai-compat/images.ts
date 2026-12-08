@@ -2,10 +2,10 @@
 // spells the request; this file sends it:
 //   • `openai-images` — the SDK's `ImageModelV4.doGenerate` (OpenAI `/v1/images/generations` + `/edits`), base64
 //     bytes back;
-//   • `openrouter-images` — a plain POST to the router's `/images`, through {@link taskPostFetch} so the user's body
+//   • `openrouter-images` — a plain POST to the router's `/images`, through `taskPostFetch` so the user's body
 //     and the capture ride it as on every SDK route;
-//   • `chat-modalities` — a chat `doGenerate` with `modalities: ["text","image"]`, the pictures on the reply's
-//     `file` parts (the arm for image-output CHAT models with no images-API listing).
+//   • `chat-modalities` and `openrouter-chat-modalities` — a chat `doGenerate` with `modalities: ["text","image"]`, the
+//     pictures on the reply's `file` parts (the arm for image-output chat models with no images-API listing).
 
 import type { ImageModelV4File } from "@ai-sdk/provider";
 import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
@@ -31,7 +31,7 @@ const PNG_MEDIA = "image/png";
 const IMAGE_URL_PART = "image_url";
 const ROUTER_IMAGES_PATH = "/images";
 
-/** The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit. */
+// The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit.
 function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): ImageGenerationUsage {
   const cost = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
   return {
@@ -41,8 +41,8 @@ function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | n
   };
 }
 
-/** The images API reply's accounting; the SDK still receives the original response. `spelling` is the arm's: the
- *  router's `/images` reports a chat completion's `prompt_tokens`, OpenAI's reports `input_tokens`. */
+// The images API reply's accounting; the SDK still receives the original response. `spelling` is the arm's: the
+// router's `/images` reports a chat completion's `prompt_tokens`, OpenAI's reports `input_tokens`.
 function imageApiUsage(
   body: unknown,
   headers: Headers,
@@ -69,8 +69,8 @@ async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): P
 
 const routerImagesResponseSchema = z.looseObject({ data: z.array(z.looseObject({ ["b64_json"]: z.string() })) });
 
-/** The router's own image route: a plain POST to `/images` taking the ratio, the seed and the edit sources as
- *  `input_references` beside the OpenAI fields, base64 bytes back. It takes no mask. */
+// The router's own image route: a plain POST to `/images` taking the ratio, the seed and the edit sources as
+// `input_references` beside the OpenAI fields, base64 bytes back. It takes no mask.
 async function runRouterImages(
   plan: Extract<ImagePlan, { readonly wire: "openrouter-images" }>,
   req: ImageGenerateRequest,
@@ -212,8 +212,8 @@ async function runChatModalities(
 // SECURITY: the image host receives the row's key, and only `builtinImageBaseUrl` names one, so a plugin, admin or
 // Custom connection, even one on the same chat base URL, stays on its own base URL. The SDK joins a fixed path under
 // this base, so no URL it builds leaves the base's origin. A redirect is followed (`configuredEndpointFetchFor` in
-// packages/server/src/infra/network/egress.ts): the fetch drops `Authorization` on a cross-origin hop, so the bearer key
-// stays, but a row's own credential header in `transport.headers` would be forwarded to the redirect's host.
+// packages/server/src/infra/network/egress.ts): the fetch drops `Authorization` on a cross-origin hop, but a row's own
+// credential header in `transport.headers` would be forwarded to the redirect's host.
 function imageConnection(connection: ImageGenerateRequest<"openai-compat">["connection"]): ImageGenerateRequest<"openai-compat">["connection"] {
   const imageBase = builtinImageBaseUrl(connection.providerId);
   return imageBase === undefined ? connection : { ...connection, baseUrl: imageBase };

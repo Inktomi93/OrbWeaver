@@ -22,8 +22,7 @@ import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
 // in progress can outlast it; the process exit then tears the worker down mid-run and aborts (exit 134).
 const LOCAL_LIGHT_WORKER_CLOSE_MS = 10_000;
-// Calls one worker may hold, queued or running, before new ones are refused. A measured seed peaks at 12 queued
-// calls (11 card embeds, plus the boot prefetch), so this admits five overlapping seeds and stops a flood.
+// Calls one worker may hold, queued or running, before new ones are refused: room for overlapping seeds, a stop for a flood.
 const LOCAL_LIGHT_WORKER_MAX_PENDING = 64;
 
 interface WorkerModelCacheConfig extends LocalLightWorkerOptions {
@@ -31,7 +30,7 @@ interface WorkerModelCacheConfig extends LocalLightWorkerOptions {
   readonly closeWaitMs?: number | undefined;
   readonly maxPending?: number | undefined;
   readonly log: InferenceLog;
-  /** The Worker's `process.env`, read each time a Worker starts. */
+  // The Worker's `process.env`, read each time a Worker starts.
   readonly childEnv: LocalLightBackendDeps["childEnv"];
 }
 
@@ -79,9 +78,9 @@ interface Pending {
 interface Live {
   readonly worker: Worker;
   readonly pending: Map<number, Pending>;
-  /** Set once the worker is lost, so a second exit signal settles nothing twice. */
+  // Set once the worker is lost, so a second exit signal settles nothing twice.
   ended: boolean;
-  /** Set by `close`: the worker's exit is expected, not a crash. */
+  // Set by `close`: the worker's exit is expected, not a crash.
   closing: boolean;
   readonly exited: PromiseWithResolvers<void>;
   joining: boolean;
@@ -188,7 +187,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     nextId += 1;
     const { promise, resolve, reject } = Promise.withResolvers<LocalLightWorkerValue>();
     state.pending.set(id, { modelId: request.modelId, resolve, reject });
-    // A pending call holds the process open, exactly as an in-thread inference did.
+    // A pending call holds the process open.
     state.worker.ref();
     const message: LocalLightHostMessage = { type: "call", id, call: request };
     state.worker.postMessage(message);

@@ -1,11 +1,11 @@
-// The OUTBOUND-BODY shaper — the one place the converted wire object is edited after every SDK write and
+// The outbound-body shaper: the one place the converted wire object is edited after every SDK write and
 // before serialisation. Applied through `transformRequestBody` on the compatible package's chat and image models, and
 // inside `wrapFetch` where no such hook runs (the openai chat model, `/responses`, embeddings and a task's own POST);
-// the RULES are identical, only the hook differs:
-//   1. `extras` merge, USER WINS (D311): every key merges over the SDK's body, a modelled param or a preset knob
-//      included, except a belt-owned key (`BELT_OWNED_BODY_KEYS`), which is DROPPED with
+// the rules are identical, only the hook differs:
+//   1. `extras` merge, user wins (D311): every key merges over the SDK's body, a modelled param or a preset knob
+//      included, except a belt-owned key (`BELT_OWNED_BODY_KEYS`), which is dropped with
 //      `custom_parameters_ignored{key}`.
-//   2. `transport.includeBody` / `excludeBody` — the endpoint's final word, applied AFTER extras.
+//   2. `transport.includeBody` / `excludeBody` — the endpoint's final word, applied after extras.
 //   2b. a sampler the row spells several ways (`features.samplerAliases`): where the user's body set or excluded one
 //      spelling, ours on the others are removed, since the server keeps the largest and would outvote theirs.
 //   3. the assistant-media re-attachment (a picture, motion, a recording, a PDF or a text file, each in its own part
@@ -25,16 +25,14 @@
 //   7. the output-cap spelling: `features.outputCapField: "max_completion_tokens"` renames the SDK's `max_tokens`
 //      (OpenAI's reasoning models 400 on the old word).
 //   8. the cache-marker spelling (a route with a prompt-cache format): a message-level `cache_control` moves onto the row's last
-//      text part. OpenRouter forwards a marker to Anthropic only from a content part and drops a message-level
-//      one (measured: gen-1790134941-TdEvy3D9exFNfO6cf830 read only the system block; the content-part A/B,
-//      gen-1790135929 vs gen-1790135933, read the history). The provider converter writes assistant and tool
-//      rows as strings with a message-level marker, and the history breakpoints land on those rows. A row with
-//      no text part (a tool-call row) passes its marker to the nearest earlier row with text.
+//      text part, because OpenRouter forwards a marker to Anthropic only from a content part. The provider converter writes
+//      assistant and tool rows as strings with a message-level marker, and the history breakpoints land on those rows. A row
+//      with no text part (a tool-call row) passes its marker to the nearest earlier row with text.
 //   9. the same-role fold (after rule 8, at every merging role level): consecutive plain user or assistant rows
-//      become ONE message with one text part per row, each row's marker still on its own last part. SHAPE and the
-//      role-floor step keep a run's rows apart for this wire, so a marked row keeps its bytes and its end when the
-//      run grows, and the SDK's converter never joins an assistant run's text with no separator. It adds and
-//      removes no row, so the tail is whatever the history sent.
+//      become ONE message with one text part per row, each row's marker still on its own last part. The role-floor step
+//      (`plan/role-floor.ts`) keeps a run's rows apart for this wire, so a marked row keeps its bytes and its end when the
+//      run grows, and the SDK's converter never joins an assistant run's text with no separator. It adds no row and
+//      drops no content, so the tail is whatever the history sent.
 // Rules 3 to 9 compute their keys after the user's own body (rules 1 and 2) and never over it: a top-level key
 // an admitted `extras` entry, `includeBody` or `excludeBody` settled stays as the user set it (a `messages` array
 // included, which no row rule rewrites), and so does a `chat_template_kwargs.enable_thinking` the user stated.
@@ -68,11 +66,11 @@ const PDF_FILENAME = "document.pdf";
 const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
-/** The compatible SDK models none of the user's keys under names of its own. */
+// The compatible SDK models none of the user's keys under names of its own.
 const NOTHING_PLACED: readonly string[] = [];
 
-/** Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
- *  user owns. */
+// Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
+// user owns.
 function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
   let out = body;
   for (const knob of SAMPLER_KNOBS) {
@@ -87,8 +85,8 @@ function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeAr
   return out;
 }
 
-/** The base64 payload and media type of a media's data URL. A recording, a PDF and a text file ride as bytes, as the
- *  compatible converter spells them for a user row, so a URL reference has no spelling on this wire. */
+// The base64 payload and media type of a media's data URL. A recording, a PDF and a text file ride as bytes, as the
+// compatible converter spells them for a user row, so a URL reference has no spelling on this wire.
 function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: string } {
   const groups = DATA_URL_RE.exec(media.url)?.groups;
   if (groups?.["mime"] === undefined || groups["data"] === undefined) {
@@ -101,8 +99,8 @@ function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: s
   return { mime: groups["mime"].toLowerCase(), data: groups["data"] };
 }
 
-/** A prior reply's media as the part its kind has on this wire: both converters drop an assistant `file` part, so
- *  `reattachRows` spells it here the way the compatible converter spells the same attachment on a user row. */
+// A prior reply's media as the part its kind has on this wire: both converters drop an assistant `file` part, so
+// `reattachRows` spells it here the way the compatible converter spells the same attachment on a user row.
 function mediaPart(media: OutboundMedia): Record<string, unknown> {
   switch (media.kind) {
     case "image":
@@ -124,8 +122,8 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
   }
 }
 
-/** The converted row's content as a parts array so media can be appended: a non-empty string becomes one
- *  text part, an array is kept, anything else (null content on a tool-call-only row) starts empty. */
+// The converted row's content as a parts array so media can be appended: a non-empty string becomes one
+// text part, an array is kept, anything else (null content on a tool-call-only row) starts empty.
 function contentParts(content: unknown): unknown[] {
   if (typeof content === "string") {
     return content.length > 0 ? [{ type: TEXT_TYPE, text: content }] : [];
@@ -141,9 +139,9 @@ function patchRow(message: unknown, name: string | undefined, media: readonly Ou
   return { ...message, content, ...(name !== undefined ? { name } : {}) };
 }
 
-/** Rule 3 + 4: walk the converted `messages[]` by the plan's wire index. Guarded on array length — a converter
- *  that ever merged or split a row would misalign every later index, so a mismatch applies NOTHING and warns
- *  rather than stamping a name or a picture on the wrong row. */
+// Rule 3 + 4: walk the converted `messages[]` by the plan's wire index. Guarded on array length — a converter
+// that ever merged or split a row would misalign every later index, so a mismatch applies NOTHING and warns
+// rather than stamping a name or a picture on the wrong row.
 function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: ResolvedWarning[]): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
   if (!Array.isArray(messages) || (plan.names.size === 0 && plan.assistantMedia.size === 0)) {
@@ -162,8 +160,8 @@ function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: R
   };
 }
 
-/** Rule 5: the prefill pair the planned turn stamps. The planner already left alone a turn whose own body owns the
- *  messages or either prefill key. */
+// Rule 5: the prefill pair the planned turn stamps. The planner already left alone a turn whose own body owns the
+// messages or either prefill key.
 function applyPrefill(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   if (args.plan === null || !args.plan.endsOnAssistant || args.chatBody.stamp.kind !== "continue-final-message") {
     return body;
@@ -171,10 +169,10 @@ function applyPrefill(body: Record<string, unknown>, args: ShapeArgs): Record<st
   return { ...body, [CHAT_BODY_KEY.continueFinalMessage]: true, [CHAT_BODY_KEY.addGenerationPrompt]: false };
 }
 
-/** Rule 5a: DeepSeek's beta-route continue stamps the converted trailing-assistant message with `prefix: true` (the
- *  flag continues mid-word) and the planned seed as that row's `reasoning_content` (measured: the model answers FROM
- *  it and writes no reasoning of its own). A converter that reshaped the tail into a non-assistant row gets nothing
- *  stamped, and the seed drops with `prefill_reasoning_dropped` rather than riding some other row. */
+// Rule 5a: DeepSeek's beta-route continue stamps the converted trailing-assistant message with `prefix: true` (the
+// flag continues mid-word) and the planned seed as that row's `reasoning_content` (the model answers from the seed and
+// writes no reasoning of its own). A converter that reshaped the tail into a non-assistant row gets nothing
+// stamped, and the seed drops with `prefill_reasoning_dropped` rather than riding some other row.
 function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const { stamp } = args.chatBody;
   if (args.plan === null || !args.plan.endsOnAssistant || stamp.kind !== "prefix-flag") {
@@ -200,8 +198,8 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record
   return { ...body, [CHAT_BODY_KEY.messages]: [...rows.slice(0, -1), stamped] };
 }
 
-/** Rules 5b-5d: the planned template switches merged into the body's kwargs, beside the user's own (the plan
- *  writes no key their body decides), and the planned budget field sent at 0. */
+// Rules 5b-5d: the planned template switches merged into the body's kwargs, beside the user's own (the plan
+// writes no key their body decides), and the planned budget field sent at 0.
 function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const { templateKwargs, budgetOff } = args.chatBody;
   const stated = body[CHAT_BODY_KEY.chatTemplateKwargs];
@@ -213,9 +211,9 @@ function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): 
   };
 }
 
-/** Rule 7: the output cap under the word the server takes. The SDK always writes `max_tokens`; a row that
- *  declares `max_completion_tokens` gets it renamed, nothing else is touched. A `max_tokens` the user's own body
- *  set stays; a `max_completion_tokens` it set or excluded is the cap, and the SDK's `max_tokens` is dropped. */
+// Rule 7: the output cap under the word the server takes. The SDK always writes `max_tokens`; a row that
+// declares `max_completion_tokens` gets it renamed, nothing else is touched. A `max_tokens` the user's own body
+// set stays; a `max_completion_tokens` it set or excluded is the cap, and the SDK's `max_tokens` is dropped.
 function applyOutputCapSpelling(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
   if (args.features.outputCapField !== MAX_COMPLETION_TOKENS_KEY || !(MAX_TOKENS_KEY in body) || owned.has(MAX_TOKENS_KEY)) {
     return body;
@@ -277,11 +275,10 @@ function translateCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): 
   };
 }
 
-/** Rule 8, walked from the end. A message-level marker moves onto its row's last text part. A row with no text
- *  (an assistant tool-call row, `content: null`) cannot hold one — an empty text block with `cache_control` is
- *  refused — so its marker moves to the nearest EARLIER row with text: a shorter prefix of the same history,
- *  still a valid cache entry (measured: gen-1790145899-YEYx8CfmJdExgPTOB9u4 dropped, gen-1790145901-ZwS0tawK8pqSw284khqj
- *  forwarded). A row that already carries a part marker absorbs a moved one; two never stack. */
+// Rule 8, walked from the end. A message-level marker moves onto its row's last text part. A row with no text
+// (an assistant tool-call row, `content: null`) cannot hold one — an empty text block with `cache_control` is
+// refused — so its marker moves to the nearest earlier row with text: a shorter prefix of the same history, still a
+// valid cache entry. A row that already carries a part marker absorbs a moved one; two never stack.
 function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
   if (args.cacheFormat === undefined || !Array.isArray(messages)) {
@@ -329,7 +326,7 @@ function isPlainTurn(message: unknown): message is Record<string, unknown> {
   );
 }
 
-/** Rule 9: fold consecutive plain same-role rows into one message of parts, one text part per row. */
+// Rule 9: fold consecutive plain same-role rows into one message of parts, one text part per row.
 function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
   if (!(args.foldSameRole && Array.isArray(messages))) {
@@ -365,7 +362,7 @@ export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras" | 
   return userOwnedBodyKeys(owner);
 }
 
-/** The whole shaper, in rule order. Pure: returns a new object, never mutates the SDK's argument. */
+/** The whole shaper, in rule order. */
 export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const owned = ownedBodyKeysOf(args);
   let body = applySamplerAliasOwnership(applyRowExtras(raw, args), args, owned);

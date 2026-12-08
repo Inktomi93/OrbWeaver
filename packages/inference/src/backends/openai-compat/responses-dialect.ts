@@ -1,37 +1,34 @@
-// The `/responses` reasoning-stream dialect AND the route's frame allowlist. DeepSeek streams reasoning as RAW
-// `response.reasoning_text.delta/done` frames (`content_index`-addressed), a spelling `@ai-sdk/openai`'s chunk
-// union never modeled: the SDK's catch-all arm silently converts every unknown frame to an `unknown_chunk` it
-// ignores, so on this route the reasoning text would vanish — no error, no deltas, just silence (deepseek-v4-pro
-// streams `reasoning_text.delta/done` and never a `reasoning_summary_*` event; the SDK models only the summary
-// spelling). vLLM's `/responses` stream emits the same pair.
+// The `/responses` reasoning-stream dialect and the route's frame allowlist. DeepSeek streams reasoning as raw
+// `response.reasoning_text.delta/done` frames (`content_index`-addressed), a spelling `@ai-sdk/openai`'s chunk union
+// never modeled: the SDK's catch-all arm silently converts every unknown frame to an `unknown_chunk` it ignores, so on
+// this route the reasoning text would vanish with no error. The SDK models only the summary spelling. vLLM's
+// `/responses` stream emits the same pair.
 //
-// The fix rewrites the frames onto the summary spelling the SDK DOES fold, at the fetch seam — the same door
-// `ollama-native.ts` translates Ollama's native route through — so the SDK never sees a dialect it cannot parse.
-// `reasoning_text.delta` → `reasoning_summary_text.delta` with `summary_index: 0` (the delta handler reads only
-// item/delta — a synthetic one-index-0 part needs no `part.added`), and `reasoning_text.done` →
-// `reasoning_summary_part.done`.
+// The rewrite folds the frames onto the summary spelling the SDK does fold, at the fetch seam (the door `ollama-native.ts`
+// translates Ollama's native route through), so the SDK never sees a dialect it cannot parse. `reasoning_text.delta`
+// becomes `reasoning_summary_text.delta` with `summary_index: 0` (the delta handler reads only item and delta, so a
+// synthetic index-0 part needs no `part.added`), and `reasoning_text.done` becomes `reasoning_summary_part.done`.
 //
-// THE FRAME TABLE is the same seam's second job. `RESPONSES_FRAME_HANDLING` names every frame type this route may
+// The frame table is the same seam's second job. `RESPONSES_FRAME_HANDLING` names every frame type this route may
 // receive and what happens to it: folded here, forwarded to the SDK, or dropped by the SDK's catch-all because it
-// carries nothing the fold lacks. A frame type that is not in the table is WITNESSED, not refused: the SDK cannot map
-// it, but a vendor adding a frame type must not break a route that still has an answer. It rides on, the raw-chunk tap
+// carries nothing the fold lacks. A frame type outside the table is witnessed, not refused: the SDK cannot map it, but a
+// vendor adding a frame type must not break a route that still has an answer. It rides on, the raw-chunk tap
 // (`responsesTap`) names it in an `unmodelled_wire_field` warning, and the turn is refused only when it ends with no
-// content. The table is pinned to the installed SDK: `@ai-sdk/openai@4.0.130`'s `openaiResponsesModeledChunkTypes` is the
-// forwarded set.
+// content. The forwarded set is the SDK's `openaiResponsesModeledChunkTypes`.
 //
-// THE ITEM TYPES are the allowlist one level down, and a miss there is WITNESSED rather than refused: the SDK turns an
-// `item.type` outside its modelled set into the same ignored `unknown_chunk`, but a vendor adding an item type must
-// not break the route. The raw-chunk tap (`responsesTap`) holds that table and warns by name; the turn is refused
-// only when it ends with no content.
+// The item types are the allowlist one level down, and a miss there is witnessed rather than refused: the SDK turns an
+// `item.type` outside its modelled set into the same ignored `unknown_chunk`, but a vendor adding an item type must not
+// break the route. The raw-chunk tap (`responsesTap`) holds that table and warns by name; the turn is refused only when
+// it ends with no content.
 //
-// THE REFUSAL FRAMES. `response.refusal.delta/done` are in the SDK's chunk union, which streams each delta as an
+// The refusal frames. `response.refusal.delta/done` are in the SDK's chunk union, which streams each delta as an
 // ordinary text delta and marks nothing, so the turn would resolve with the refusal as its reply. They ride through
 // untouched and are `read` off the same tap, which claims those text deltas and lands the words on a `refusal` event.
 //
-// THE GUARD IS NOT GATED ON THE SPELLING. Every `/responses` route installs this translator; only the table's
-// CONTENT differs. On a `text` row the raw spelling is `mapped` (the rewrite below). On every other row it is a
-// `refused:` verdict that names the missing feature — the same bytes would meet the SDK's catch-all and vanish,
-// which is the one outcome this file may not allow.
+// The guard is not gated on the spelling. Every `/responses` route installs this translator; only the table's content
+// differs. On a `text` row the raw spelling is `mapped` (the rewrite below). On every other row it is a `refused:`
+// verdict that names the missing feature, because the same bytes would meet the SDK's catch-all and vanish, which is
+// the one outcome this file may not allow.
 //
 // Framing, the buffer limit and the data-line spelling are `backends/http/sse.ts`'s; this file holds only the fold.
 
@@ -54,12 +51,12 @@ const PAYLOAD_PREVIEW = 200;
 export const RESPONSES_REFUSAL_DELTA = "response.refusal.delta";
 export const RESPONSES_REFUSAL_DONE = "response.refusal.done";
 
-/** Every frame type the `/responses` route may receive. A frame outside this list rides on and the tap witnesses it. */
+// Every frame type the `/responses` route may receive. A frame outside this list rides on and the tap witnesses it.
 const RESPONSES_FRAME_KINDS = [
   // Folded onto the summary spelling this file rewrites below.
   DELTA,
   DONE,
-  // Modelled by the SDK's chunk union (`openaiResponsesModeledChunkTypes`, @ai-sdk/openai@4.0.130): forwarded
+  // Modelled by the SDK's chunk union (`openaiResponsesModeledChunkTypes`): forwarded
   // untouched and folded into V4 stream parts by the SDK.
   "error",
   "response.apply_patch_call_operation_diff.delta",
@@ -103,7 +100,7 @@ type FrameHandling = "mapped" | "forwarded" | `${typeof READ_PREFIX}${string}` |
  *  spelling; `guard` is every other row, where the same raw frames have no fold to land on. */
 export type ResponsesFrameMode = "rewrite" | "guard";
 
-/** The verdict per frame type. Total over {@link RESPONSES_FRAME_KINDS}, so a member without a verdict fails `tsc`. */
+// The verdict per frame type. Total over `RESPONSES_FRAME_KINDS`, so a member without a verdict fails `tsc`.
 const RESPONSES_FRAME_HANDLING = {
   [DELTA]: "mapped",
   [DONE]: "mapped",
@@ -139,23 +136,23 @@ const RESPONSES_FRAME_HANDLING = {
 
 const RAW_REASONING_REFUSED = `${REFUSED_PREFIX}on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)` as const;
 
-/** The same allowlist on a row whose spelling is NOT `text`. Only the raw-reasoning pair changes verdict: the row
- *  declared no fold for the spelling the SDK's chunk union never modelled, so those two frames are refused BY NAME
- *  rather than handed to the catch-all that would drop them. Every other row is unchanged. */
+// The same allowlist on a row whose spelling is NOT `text`. Only the raw-reasoning pair changes verdict: the row
+// declared no fold for the spelling the SDK's chunk union never modelled, so those two frames are refused BY NAME
+// rather than handed to the catch-all that would drop them. Every other row is unchanged.
 const RESPONSES_FRAME_HANDLING_GUARD = {
   ...RESPONSES_FRAME_HANDLING,
   [DELTA]: RAW_REASONING_REFUSED,
   [DONE]: RAW_REASONING_REFUSED,
 } as const satisfies Record<ResponsesFrameKind, FrameHandling>;
 
-/** The table each spelling walks. Total over both axes, so a frame kind added to the tuple needs a verdict in
- *  BOTH spellings and a mode added to the union needs a table. */
+// The table each spelling walks. Total over both axes, so a frame kind added to the tuple needs a verdict in
+// BOTH spellings and a mode added to the union needs a table.
 const FRAME_HANDLING_BY_MODE = {
   rewrite: RESPONSES_FRAME_HANDLING,
   guard: RESPONSES_FRAME_HANDLING_GUARD,
 } as const satisfies Record<ResponsesFrameMode, Record<ResponsesFrameKind, FrameHandling>>;
 
-/** The fold target for one parsed frame payload, or `undefined` to keep the frame as-is. */
+// The fold target for one parsed frame payload.
 interface Fold {
   readonly payload: Record<string, JsonValue>;
   readonly summaryType: string;
@@ -170,8 +167,8 @@ export function isModelledResponsesFrame(type: string): boolean {
   return RESPONSES_FRAME_KINDS.some((kind) => kind === type);
 }
 
-/** The verdict for a frame type under the row's spelling, or `undefined` when the type is outside the table. Walks
- *  the tuple so the index stays a literal — the table is the runtime allowlist, not a parallel list. */
+// The verdict for a frame type under the row's spelling, or `undefined` when the type is outside the table. Walks
+// the tuple so the index stays a literal — the table is the runtime allowlist, not a parallel list.
 function frameHandlingOf(type: string, mode: ResponsesFrameMode): FrameHandling | undefined {
   for (const kind of RESPONSES_FRAME_KINDS) {
     if (kind === type) {
@@ -181,8 +178,8 @@ function frameHandlingOf(type: string, mode: ResponsesFrameMode): FrameHandling 
   return undefined;
 }
 
-/** A frame this route cannot model. `invalid` is the contract's structurally-invalid RESPONSE arm and is
- *  non-retryable: the vendor will send the same shape again, so a retry only re-buys the refusal. */
+// A frame this route cannot model. `invalid` is the contract's structurally-invalid RESPONSE arm and is
+// non-retryable: the vendor will send the same shape again, so a retry only re-buys the refusal.
 function refuseFrame(detail: string): never {
   throw new ProviderError({
     kind: "invalid",
@@ -212,10 +209,11 @@ function foldOf(record: Record<string, JsonValue>): Fold | undefined {
   return undefined;
 }
 
-/** Rewrite one SSE frame from the raw-reasoning spelling onto the summary spelling, or `undefined` to keep it.
- *  Every data frame is first checked against the row's table: a type the row's spelling refuses is a named refusal,
- *  and a type outside the table rides on untouched for the tap to witness. The frame's other lines ride ahead of the rewritten `event:` and data lines
- *  (field order within a frame carries no meaning), and the data line takes the canonical `data: ` spacing. */
+// Rewrite one SSE frame from the raw-reasoning spelling onto the summary spelling, or `undefined` to keep it.
+// Every data frame is first checked against the row's table: a type the row's spelling refuses is a named refusal,
+// and a type outside the table rides on untouched for the tap to witness. The frame's other lines ride ahead of the
+// rewritten `event:` and data lines (field order within a frame carries no meaning), and the data line takes the
+// canonical `data: ` spacing.
 function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefined {
   const lines = frame.split("\n");
   const payloads = lines.flatMap((line) => sseDataPayload(line) ?? []);

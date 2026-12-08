@@ -1,18 +1,18 @@
-// The text-embed task on the openai-compat wire — an `EmbeddingModelV4.doEmbed` per POST, with the measured
-// controls the vLLM surface paid for kept as CODE keyed off the resolved capability:
-//   • THE WINDOW GUARD IS CLIENT-SIDE: every input is clamped to `capability.embedding.maxInputTokens`
-//     (discounted by `safeTokenWindow` — the estimate's error is proportional) and the engine is asked for
-//     NOTHING; a `truncate_prompt_tokens` knob converts an over-window input into an unbounded hang. A clamp
-//     is LOGGED — a silently shortened embed quietly changes what a vector means.
-//   • THE TRANSPORT BATCH IS BOUNDED BY TOKENS AS WELL AS ITEMS: `features.embedBatch.maxTokens` caps
+// The text-embed task on the openai-compat wire: an `EmbeddingModelV4.doEmbed` per POST, with each control kept as code
+// keyed off the resolved capability:
+//   • The window guard is client-side: every input is clamped to `capability.embedding.maxInputTokens`
+//     (discounted by `safeTokenWindow`, since the estimate's error is proportional) and the engine is asked for
+//     nothing, because a `truncate_prompt_tokens` knob turns an over-window input into an unbounded hang. A clamp
+//     is logged, since a silently shortened embed changes what a vector means.
+//   • The transport batch is bounded by tokens as well as items: `features.embedBatch.maxTokens` caps
 //     a POST; the deadline scales with the tokens it carries at `floorTokensPerSec`. A model's own
 //     `maxBatchInputs` caps the item count below the wire's.
 //   • `dimensions` rides only for a model that honours it (`mrl`, decided in `packages/inference/src/resolve/embed.ts`);
 //     `fitToDim` cuts a longer MRL vector and refuses every other width mismatch. No error text decides a retry.
 //   • `input_type` rides for a model whose capability says it takes one (`takesInputType`), spelled with that model's
 //     own words for query and document (`inputTypes`, else `query` and `document`).
-//   • the ChatML scaffold when the capability says `promptScaffold: "chatml"` (Qwen3-VL-Embedding); the
-//     query/document instructions when `instructionAware`.
+//   • the ChatML scaffold when the capability says `promptScaffold: "chatml"`; the query and document instructions
+//     when `instructionAware`.
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
 // local-light uses — the local↔hosted swap needs byte-identical norms).
 
@@ -96,8 +96,8 @@ function selectInputs(
   return kept;
 }
 
-/** Pack the kept inputs into POSTs bounded by BOTH the item count and the token ceiling. An input that alone
- *  exceeds the ceiling still gets its own POST: it is already window-clamped, refusing it would drop content. */
+// Pack the kept inputs into POSTs bounded by BOTH the item count and the token ceiling. An input that alone
+// exceeds the ceiling still gets its own POST: it is already window-clamped, refusing it would drop content.
 function packBatches(kept: readonly KeptInput[], maxItems: number, maxTokens: number | undefined): KeptInput[][] {
   const batches: KeptInput[][] = [];
   let current: KeptInput[] = [];
@@ -166,7 +166,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
   };
 }
 
-/** ONE POST: the deadline sized by the batch's tokens, the count asserted, every vector fitted into its slot. */
+// ONE POST: the deadline sized by the batch's tokens, the count asserted, every vector fitted into its slot.
 async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<void> {
   const { req, model, label, secrets } = run;
   const { features } = req.connection;

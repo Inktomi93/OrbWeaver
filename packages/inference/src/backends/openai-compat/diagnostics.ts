@@ -1,6 +1,6 @@
-// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the account credits
-// read (`GET /credits`), and the "Test endpoint" INSPECTOR — one few-token chat call on the route chat uses, the redacted request + raw
-// (scrubbed, over-read-then-cut) response back, never a throw.
+// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the account credits read
+// (`GET /credits`), and the "Test endpoint" inspector: one few-token chat call on the route chat uses, answering the
+// redacted request and the scrubbed raw response, never a throw.
 
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { CredentialHealth } from "@orb/contracts/credentials";
@@ -52,7 +52,7 @@ function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
 
 interface ReadArgs {
   readonly connection: ResolvedOn<"openai-compat">;
-  /** Under the base URL, or a path from its origin (a row's `keyCheckPath`). */
+  // Under the base URL, or a path from its origin (a row's `keyCheckPath`).
   readonly path: string | { readonly fromOrigin: DeclaredPath };
   readonly label: string;
   readonly signal: AbortSignal;
@@ -101,10 +101,8 @@ export async function accountCredits(req: DiagnosticRequest<"openai-compat">, de
   return { total: parsed.data.total_credits, used: parsed.data.total_usage };
 }
 
-// ── the inspector ─────────────────────────────────────────────────────────────────────────────────────────
-
-/** Read at most `BODY_PREVIEW_LIMIT + overhang` UTF-16 code units and cancel the rest — the over-read lets
- *  the by-value scrub see a credential the endpoint reflected ACROSS the cut, one unit throughout. */
+// Read at most `BODY_PREVIEW_LIMIT + overhang` UTF-16 code units and cancel the rest — the over-read lets
+// the by-value scrub see a credential the endpoint reflected ACROSS the cut, one unit throughout.
 async function readBodyPreview(res: Response, overhang: number): Promise<string> {
   if (res.body === null) {
     return "";
@@ -137,7 +135,7 @@ function inspectionRequest(url: string, headers: Record<string, string>, body: u
   };
 }
 
-/** The one send the model factory made, as the server received it, and its reply as the server sent it. */
+// The one send the model factory made, as the server received it, and its reply as the server sent it.
 interface Observed {
   request?: { readonly url: string; readonly headers: Record<string, string>; readonly body: unknown };
   reply?: Response;
@@ -155,8 +153,8 @@ function sentBody(body: RequestInit["body"]): unknown {
   return typeof body === "string" ? JSON.parse(body) : "";
 }
 
-/** Sits under the factory's `wrapFetch` (and under a native route's rewrite), so it sees the final URL, headers
- *  and body, and keeps a copy of the reply before any translation reads it. */
+// Sits under the factory's `wrapFetch` (and under a native route's rewrite), so it sees the final URL, headers
+// and body, and keeps a copy of the reply before any translation reads it.
 function observingFetch(inner: typeof fetch, observed: Observed): typeof fetch {
   return async (input, init): Promise<Response> => {
     observed.request = { url: urlOf(input), headers: Object.fromEntries(new Headers(init?.headers)), body: sentBody(init?.body) };
@@ -166,10 +164,10 @@ function observingFetch(inner: typeof fetch, observed: Observed): typeof fetch {
   };
 }
 
-/** The ping's cap and effort word, as a side-generation turn of the ping's visible cap resolves them: reasoning off where
- *  the model can turn it off, else its least effort with room to reason beside the reply. A reasoning model that spends
- *  the bare cap thinking answers 400 rather than a `length` finish, so a working route would read as broken. A connection
- *  with no generation capability, or a route that spells no effort word, sends the bare cap. */
+// The ping's cap and effort word, as a side-generation turn of the ping's visible cap resolves them: reasoning off where
+// the model can turn it off, else its least effort with room to reason beside the reply. A reasoning model that spends
+// the bare cap thinking answers 400 rather than a `length` finish, so a working route would read as broken. A connection
+// with no generation capability, or a route that spells no effort word, sends the bare cap.
 function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "maxOutputTokens" | "reasoning"> {
   if (connection.capability.kind !== "generation") {
     return { maxOutputTokens: PING_MAX_TOKENS };
@@ -191,7 +189,7 @@ function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "max
  * The "Send a test request" probe, one few-token chat call through the same model factory and route a chat turn
  * uses (D310). On an own-server row it takes the `nativeChat` route and the openai-compat body shaper: `extras`,
  * the include/exclude pair and the row's feature rules. It does not exercise the turn's computed router
- * fields (`openRouterShape` in `chat.ts`: reasoning block, plugins, session id, upstream pin) or turn-derived shaping (preset samplers, reasoning, prefill,
+ * fields (`openRouterShape` in `chat-shapes.ts`: reasoning block, plugins, session id, upstream pin) or turn-derived shaping (preset samplers, reasoning, prefill,
  * tools, structured output, cache markers). `ok` means the call came back as a reply the chat path reads. The
  * request is shown as sent, and the response as the server sent it, scrubbed before it is display-eligible.
  */
@@ -226,7 +224,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai
   }
 }
 
-/** The inspection of the send `observed` saw. `ok` is the reply's own status; a chat call that threw overrides it to false at the caller. */
+// The inspection of the send `observed` saw. `ok` is the reply's own status; a chat call that threw overrides it to false at the caller.
 async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Promise<EndpointInspection> {
   const sent = observed.request ?? { url: "", headers: {}, body: "" };
   const request = inspectionRequest(sent.url, sent.headers, sent.body, secrets);

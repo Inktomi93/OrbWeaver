@@ -24,8 +24,6 @@ import { plannedOptions, standardSampling } from "../language-model/options.ts";
 import type { transportFactsOf } from "./model.ts";
 import { OLLAMA_THINK_KEY } from "./ollama-native.ts";
 
-// ── the per-dialect option builders ───────────────────────────────────────────────────────────────────────
-
 export type OpenRouterSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "openrouter-block" }>;
 type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "effort-word" }>;
 
@@ -43,7 +41,7 @@ export interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatComp
   readonly parallelOff: boolean;
 }
 
-/** The planned response format's strictness, where one rides natively. */
+// The planned response format's strictness, where one rides natively.
 function plannedStrict(plan: StructuredPlan): boolean | undefined {
   return nativeFormatOf(plan)?.strict;
 }
@@ -54,9 +52,9 @@ export interface TurnShape {
   readonly templateOff?: boolean | undefined;
 }
 
-/** The openai-compatible transport: the planned effort word and budget field; verbosity rides the SDK's
- *  `textVerbosity` option; the unmodelled sampler knobs ride `providerOptions[name]` under the row's own spelling,
- *  which the SDK spreads into the body. */
+// The openai-compatible transport: the planned effort word and budget field; verbosity rides the SDK's
+// `textVerbosity` option; the unmodelled sampler knobs ride `providerOptions[name]` under the row's own spelling,
+// which the SDK spreads into the body.
 function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string): TurnShape {
   const { knobs, sampling } = turn;
   const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
@@ -84,18 +82,18 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
   };
 }
 
-/** The cache-control body keys the plan resolved, written over the shape's own body for the dialects whose SDK has no
- *  typed option for them. */
+// The cache-control body keys the plan resolved, written over the shape's own body for the dialects whose SDK has no
+// typed option for them.
 function withPrefixBody<S extends TurnShape>(shape: S, body: Record<string, unknown>): S {
   return { ...shape, extraBody: { ...shape.extraBody, ...body } };
 }
 
-/** The `@ai-sdk/openai` chat route: the options that model types ride `providerOptions.openai`. The prompt-cache controls
- *  are the typed fields the plan resolved (`implicit`), where the compatible shape writes them as raw body keys; the
- *  unmodelled sampler spellings the compatible package spreads into the body have no option here, so they ride the raw
- *  body. `systemMessageMode: "system"` keeps the system row's role the compatible body sends: the SDK would otherwise
- *  send `developer` to the models its catalog calls reasoning models, and an id the catalog does not know resolves to
- *  nothing, which throws. */
+// The `@ai-sdk/openai` chat route: the options that model types ride `providerOptions.openai`. The prompt-cache controls
+// are the typed fields the plan resolved (`implicit`), where the compatible shape writes them as raw body keys; the
+// unmodelled sampler spellings the compatible package spreads into the body have no option here, so they ride the raw
+// body. `systemMessageMode: "system"` keeps the system row's role the compatible body sends: the SDK would otherwise
+// send `developer` to the models its catalog calls reasoning models, and an id the catalog does not know resolves to
+// nothing, which throws.
 function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPromptCacheFields): TurnShape {
   const { knobs, sampling } = turn;
   const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
@@ -127,10 +125,10 @@ function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
   return turn.parallelOff ? { [PARALLEL_TOOL_CALLS_FIELD]: false } : {};
 }
 
-/** The router transport: the compatible package with the router's reasoning block, the managed context-compression
- *  plugin and its sticky session key, as body fields. Verbosity rides the body too: the router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
- *  upstream Responses body as `text.verbosity`). The user's own body merges last and wins every key it states, so a
- *  computed field it owns is not written at all. */
+// The router transport: the compatible package with the router's reasoning block, the managed context-compression
+// plugin and its sticky session key, as body fields. Verbosity rides the body too: the router forwards an unmodelled
+// field to the upstream. The user's own body merges last and wins every key it states, so a computed field it owns is
+// not written at all.
 function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRouterSpelling>, key: string, includeReasoning: boolean): TurnShape {
   const { connection } = req;
   const { knobs, sampling } = turn;
@@ -195,7 +193,7 @@ export function chatShapeOf(args: Parameters<typeof dialectShapeOf>[0]): TurnSha
   return { ...shape, extraBody: { ...shape.extraBody, ...chatLogprobsBody(args.turn.knobs.logprobs) } };
 }
 
-/** The planner chose the spelling, the route's transport chooses the SDK that writes it. */
+// The planner chose the spelling, the route's transport chooses the SDK that writes it.
 function dialectShapeOf(args: {
   readonly req: OpenAiCompatChatRequest;
   readonly turn: TurnKnobs;

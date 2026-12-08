@@ -17,8 +17,8 @@ import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
 
-/** One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
- *  pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
+// One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
+// pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are.
 interface TokenizeSpec {
   readonly path: string;
   readonly body: (word: string, model: string) => Record<string, unknown>;
@@ -236,13 +236,13 @@ const ONE_TOKEN_ONLY = "this server bans each token of a phrase in every context
 const SPACED_FORM_SKIPPED =
   "this server bans a phrase mid-sentence only when its space-led form has as many tokens as the bare phrase, so it would be banned only at the start of a line";
 
-/** Why one phrase cannot ride: the server's tokenizer could not answer for it, or the server cannot ban it as a sequence. */
+// Why one phrase cannot ride: the server's tokenizer could not answer for it, or the server cannot ban it as a sequence.
 interface PhraseVerdict {
   readonly reason: string;
   readonly cause: BannedPhraseCause;
 }
 
-/** Why each phrase cannot ride, keyed by phrase; a phrase absent from the map rides. */
+// Why each phrase cannot ride, keyed by phrase; a phrase absent from the map rides.
 type PhraseVerdicts = ReadonlyMap<string, PhraseVerdict>;
 
 const unanswered = (reason: string): PhraseVerdict => ({ reason, cause: "tokenizer" });
@@ -259,7 +259,7 @@ async function tokenizedAll(
   return new Map(answers.map((answer) => [answer.word, answer]));
 }
 
-/** llama.cpp's string `logit_bias` key: only a one-token phrase keeps its meaning. */
+// llama.cpp's string `logit_bias` key: only a one-token phrase keeps its meaning.
 async function oneTokenVerdicts(lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal): Promise<PhraseVerdicts> {
   const answers = await tokenizedAll(lexicon, target, phrases, signal);
   return new Map(
@@ -273,9 +273,9 @@ async function oneTokenVerdicts(lexicon: TokenLexicon, target: TokenTarget | nul
   );
 }
 
-/** vLLM's `bad_words`: it tokenizes the phrase with its leading space stripped, then adds the space-led form only when
- *  that form is non-empty, starts on another token and has as many tokens (`SamplingParams.update_from_tokenizer`).
- *  Without the space-led form a phrase is never banned mid-sentence, which is where it is met. */
+// vLLM's `bad_words`: it tokenizes the phrase with its leading space stripped, then adds the space-led form only when
+// that form is non-empty, starts on another token and has as many tokens (`SamplingParams.update_from_tokenizer`).
+// Without the space-led form a phrase is never banned mid-sentence, which is where it is met.
 async function spacedFormVerdicts(lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal): Promise<PhraseVerdicts> {
   const forms = phrases.map((phrase) => ({ phrase, bare: phrase.trimStart(), spaced: ` ${phrase.trimStart()}` }));
   const answers = await tokenizedAll(
@@ -307,8 +307,8 @@ const PHRASE_VERDICTS: Readonly<Record<NonNullable<EndpointFeatures["bannedStrin
   "vllm-bad-words": spacedFormVerdicts,
 };
 
-/** The one cause a turn's banned-phrase warning carries: `tokenizer` only when no dropped phrase failed on the
- *  server's own rule, since a rule the user can reword around is the more useful thing to say. */
+// The one cause a turn's banned-phrase warning carries: `tokenizer` only when no dropped phrase failed on the
+// server's own rule, since a rule the user can reword around is the more useful thing to say.
 function dropCause(verdicts: PhraseVerdicts): BannedPhraseCause {
   return [...verdicts.values()].some((verdict) => verdict.cause === "sequence") ? "sequence" : "tokenizer";
 }
