@@ -17,6 +17,8 @@ import type { Device, Frame, Room, Seat } from "../../../transport/trpc/stream/_
 import { admit, openDevice, openRoom, SECRET_HEAD, SECRET_TAIL, typesOf } from "../../../transport/trpc/stream/_held-room.ts";
 
 const REPLY = "The reply the log never announced.";
+// An unclosed hidden-tag quote makes the commit raise the host's broken-tag warning: an in-turn warning no connection setting gates.
+const BROKEN_TAG_REPLY = `Opening. <lie truth="${SECRET_HEAD}\n\nThree paragraphs members lose.`;
 const HIDDEN_LINE = `The narrator speaks. <lie character="Witness" truth="${SECRET_HEAD}${SECRET_TAIL}"/> The scene goes on.`;
 
 type DurableType = ChatBusEvent["type"];
@@ -211,13 +213,17 @@ test("a dropped canon announcement still reaches an attached device without a cu
   }
 });
 
-test.for(["warning", "turnStarted"] as const)("a dropped in-turn %s still reaches an attached device without a cursor", async (type) => {
+test.for([
+  { type: "warning", reply: BROKEN_TAG_REPLY },
+  { type: "turnStarted", reply: REPLY },
+] as const)("a dropped in-turn $type still reaches an attached device without a cursor", async ({ type, reply }) => {
   await using room = await openRoom();
   const device = await watching(room);
   try {
     {
       await using _refusal = await refuse(room, type);
-      await runTurnEndingIn(room, "turnCompleted");
+      room.answerWith(reply);
+      await room.send();
       await barrier(room, device);
     }
     const fanned = framesOf(device.frames, type);

@@ -2,6 +2,7 @@
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import type { RulePresetId } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createRosterPresetSchema } from "@orb/contracts/roster-preset";
 import { createTagSchema, TAG_TARGET_TYPES } from "@orb/contracts/tag";
@@ -506,6 +507,9 @@ async function rosterViews(root: ServerTestHarness, library: Library, caller: Ca
 }
 
 async function presetViews(library: Library, actors: Actors, caller: Caller): Promise<PresetViews> {
+  // A default connection stays silent about markers its route cannot place; a stored cache setting is the user's choice and still
+  // warns, so the readout's cache warnings need the text connection to store one.
+  await caller.connection.update({ connectionId: actors.connections.text.id, patch: { promptCache: SHIPPED_PROMPT_CACHE } });
   const settings = await caller.settings.getUserSettings();
   const previous = settings.config.seeds.defaultPresetId;
   const detail = await read<"preset.get">({ id: library.preset.id }, caller.preset.get);
