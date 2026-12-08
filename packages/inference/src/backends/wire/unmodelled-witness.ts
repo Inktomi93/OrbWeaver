@@ -1,4 +1,4 @@
-// backends/wire/unmodelled-witness — what every wire does with a thing it received that no table names (decision 18).
+// What every wire does with a thing it received that no table names.
 // A vendor adding a delta key, a frame type, an output item type or a content part must never break a route, so the
 // turn goes on and carries an `unmodelled_wire_field` warning naming the thing and the route, and the log says so once
 // per route and name. The turn is refused only when the unread thing may have been the answer: it ended with nothing
@@ -43,14 +43,14 @@ const WITNESS_KINDS = [
 ] as const;
 export type WitnessKind = (typeof WITNESS_KINDS)[number];
 
-/** Something a stream carried that no table names. */
+// Something a stream carried that no table names.
 interface Witnessed {
   readonly kind: WitnessKind;
   readonly name: string;
 }
 
-/** What a turn's stream carried that no table names: the first {@link MAX_WITNESSES_PER_TURN} things, once each, in
- *  arrival order, and whether more arrived than were named. */
+// What a turn's stream carried that no table names: the first {@link MAX_WITNESSES_PER_TURN} things, once each, in
+// arrival order, and whether more arrived than were named.
 interface WitnessReport {
   readonly things: readonly Witnessed[];
   readonly truncated: boolean;
@@ -102,8 +102,8 @@ export function createWitnessLog(): WitnessLog {
   };
 }
 
-/** The finishes that already say why a turn has nothing to give: the vendor's own word that the output cap or a filter
- *  ended it. */
+// The finishes that already say why a turn has nothing to give: the vendor's own word that the output cap or a filter
+// ended it.
 const EXPLAINING_FINISHES: ReadonlySet<NormalizedFinishReason> = new Set<NormalizedFinishReason>(["length", "filter"]);
 
 /** Whether a drained turn ends in something the user can be told: content to give, or a finish that explains why there is
@@ -115,11 +115,10 @@ export function hasOutcome(drain: StreamDrain): boolean {
 
 interface FoldWitnessesArgs {
   readonly report: WitnessReport;
-  /** The turn gave the user something: content, a refusal (a refusal is an answer, so it never trips the backstop), or a
-   *  finish that explains why there is none ({@link hasOutcome}). */
+  // The turn gave the user something: content, a refusal (a refusal is an answer, so it never trips the backstop), or a
+  // finish that explains why there is none (`hasOutcome`).
   readonly answered: boolean;
   readonly label: string;
-  /** The route the payload came from. */
   readonly route: RouteKey;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;

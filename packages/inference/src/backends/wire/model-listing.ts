@@ -105,7 +105,7 @@ export function failedListing(err: unknown, secrets: ProviderScrubSet, forbidden
 
 const PROGRAMMING_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError];
 
-/** The error at the end of the `cause` chain: what the transport, or our own code, actually raised. */
+// The error at the end of the `cause` chain: what the transport, or our own code, actually raised.
 function rootCauseOf(error: unknown): unknown {
   let current = error;
   while (current instanceof Error && current.cause !== undefined) {
@@ -114,11 +114,9 @@ function rootCauseOf(error: unknown): unknown {
   return current;
 }
 
-/**
- * A request our own code broke is no evidence about the server. The transport raises its refusals as system errors
- * that carry a code (`ECONNREFUSED`), also beneath undici's `TypeError: fetch failed`; a programming error at the end
- * of the chain carries none.
- */
+// A request our own code broke is no evidence about the server. The transport raises its refusals as system errors
+// that carry a code (`ECONNREFUSED`), also beneath undici's `TypeError: fetch failed`; a programming error at the end
+// of the chain carries none.
 function brokenBeforeTheWire(error: unknown): boolean {
   const root = rootCauseOf(error);
   if (!(root instanceof Error)) {

@@ -3,7 +3,7 @@
 // pinned `num_ctx`, else its default floor as assumed), a hosted list's output cap, an embedder's width and input limit, a reranker's pair bound, and — where the row's native model-info API states them (D292) — the
 // modalities a turn may carry, whether the model takes `tools[]` and whether it thinks, schema-constrained output, and whether a
 // delivered assistant row is continued (the server's rendered prompt leaves it open), and the sampler values the
-// server runs when a request leaves a knob unset. Everything else is curated or declared (§5.7, §6.3).
+// server runs when a request leaves a knob unset. Everything else is curated or declared.
 
 import type { EmbeddingCapability, EndpointFeatures, ModelKind } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
@@ -12,13 +12,13 @@ import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract
 import { LEAF_PICKS } from "#src/contract/capability.ts";
 import { isModelEffortLevel, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
-/** A stated window, else the server's floor for an unstated one. */
+// A stated window, else the server's floor for an unstated one.
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
   const window = entry.contextLength ?? entry.contextFloor;
   return window === undefined ? {} : { context: { window } };
 }
 
-/** A list that states the model takes no tools states `null`, so no lower tier can claim them for this route. */
+// A list that states the model takes no tools states `null`, so no lower tier can claim them for this route.
 function advertisedTools(tools: EndpointModel["tools"]): Pick<GenerationPatch, "tools"> {
   if (tools === undefined) {
     return {};
@@ -26,15 +26,15 @@ function advertisedTools(tools: EndpointModel["tools"]): Pick<GenerationPatch, "
   return { tools: tools === false ? null : { parallel: tools.parallel } };
 }
 
-/** A server's floor for a window it does not state stays assumed, so the editor marks it and the user is told to
- *  correct it. */
+// A server's floor for a window it does not state stays assumed, so the editor marks it and the user is told to
+// correct it.
 function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): boolean {
   return entry.contextLength === null && entry.contextFloor !== undefined;
 }
 
-/** A stated output cap is reported; an unstated one is left to the floor, which the fold marks assumed. A stated
- *  output kind (an image model's) replaces the floor's text. A list or server that states no schema output states
- *  the empty set, so a family row's schema claim cannot outlive it; only a measured row outranks it. */
+// A stated output cap is reported; an unstated one is left to the floor, which the fold marks assumed. A stated
+// output kind (an image model's) replaces the floor's text. A list or server that states no schema output states
+// the empty set, so a family row's schema claim cannot outlive it; only a measured row outranks it.
 function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "structured" | "output">): Pick<GenerationPatch, "output"> {
   const cap = entry.maxCompletionTokens;
   const stated = {
@@ -47,8 +47,8 @@ function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "st
   return { output: { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap }, ...stated } };
 }
 
-/** The server's defaults keyed by sampler knob: each knob's value under the key this row spells it with
- *  (`features.samplerKeys` over `DEFAULT_SAMPLER_KEYS`), where the server states a number for it. */
+// The server's defaults keyed by sampler knob: each knob's value under the key this row spells it with
+// (`features.samplerKeys` over `DEFAULT_SAMPLER_KEYS`), where the server states a number for it.
 function samplingDefaultsOf(serverDefaults: EndpointModel["serverDefaults"], features: EndpointFeatures): GenerationPatch["samplingDefaults"] {
   if (serverDefaults === undefined) {
     return;
@@ -61,8 +61,8 @@ function samplingDefaultsOf(serverDefaults: EndpointModel["serverDefaults"], fea
   return defaults.length === 0 ? undefined : Object.fromEntries(defaults);
 }
 
-/** An embedder's input limit is its embedding route's own, never the generation window; a server's floor for a
- *  window it does not state bounds that route too, and stays assumed. */
+// An embedder's input limit is its embedding route's own, never the generation window; a server's floor for a
+// window it does not state bounds that route too, and stays assumed.
 function advertisedEmbedding(
   entry: Pick<EndpointModel, "contextFloor" | "embeddingDims" | "embedInputTokens" | "embedMaxInputs" | "embedTruncatable">,
 ): Stated<Partial<EmbeddingCapability>> {
@@ -79,10 +79,10 @@ function advertisedEmbedding(
     : { patch: { ...dims, maxInputTokens: entry.contextFloor }, guesses: [LEAF_PICKS.embeddingWindow] };
 }
 
-/** A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
- *  descriptor, where the server states one, names the levels `think` takes (none: on or off only), whether `false`
- *  is among them, and what an omitted `think` runs where it says. A name outside our levels is not one a preset can
- *  choose. */
+// A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
+// descriptor, where the server states one, names the levels `think` takes (none: on or off only), whether `false`
+// is among them, and what an omitted `think` runs where it says. A name outside our levels is not one a preset can
+// choose.
 function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">): Pick<GenerationPatch, "reasoning"> {
   const descriptor = entry.thinking;
   if (descriptor === undefined) {

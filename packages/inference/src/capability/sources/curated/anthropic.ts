@@ -5,25 +5,25 @@
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
-/** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
- *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
- *  fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
- *  model key. haiku-4-5 is absent: it 400s any system row. */
+// The Claude ids measured to take a `system` row inside `messages`: a tail row and a
+// legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
+// fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
+// model key. haiku-4-5 is absent: it 400s any system row.
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5([-.]5)?|opus-4[-.]8|haiku-5[-.]5)$";
 
-/** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
- *  haiku-5-5 return 200 and ignore the row's instruction more often than not, so their trailing system rows fold to user text. */
+// The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
+// haiku-5-5 return 200 and ignore the row's instruction more often than not, so their trailing system rows fold to user text.
 const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5[-.]5|opus-4[-.]8)$";
 
-/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
- *  snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell. */
+// The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
+// snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell.
 const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(:[a-z-]+)?$";
 
-/** The Claude generations released before preserved thinking became the rule for new models, which run no prefix
- *  check: an exact generation, optionally an OpenRouter `:variant`. A dated snapshot is its generation at a fixed
- *  version, so it reads this list through the model key and inherits the generation's behaviour. Every other Claude
- *  id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`. Opus 5.5, Fable 5.1
- *  and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
+// The Claude generations released before preserved thinking became the rule for new models, which run no prefix
+// check: an exact generation, optionally an OpenRouter `:variant`. A dated snapshot is its generation at a fixed
+// version, so it reads this list through the model key and inherits the generation's behaviour. Every other Claude
+// id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`. Opus 5.5, Fable 5.1
+// and Sonnet 5.5 are absent: they run the check and state it on their own rows.
 const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
 const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
 
@@ -31,25 +31,25 @@ const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 
 interface FlatPrice {
-  /** The model key: family and version, the dotted spelling the key fold gives a dated or dashed id. */
+  // The model key: family and version, the dotted spelling the key fold gives a dated or dashed id.
   readonly model: string;
   readonly inputPerMTok: number;
   readonly outputPerMTok: number;
   readonly cacheReadPerMTok: number;
-  /** The 5m write rate, what a write sent with no retention pays. */
+  // The 5m write rate, what a write sent with no retention pays.
   readonly cacheWritePerMTok: number;
-  /** The 1h write rate, what a write sent with one-hour retention pays. */
+  // The 1h write rate, what a write sent with one-hour retention pays.
   readonly cacheWrite1hPerMTok: number;
-  /** The rates a fast-mode turn pays, for a model that runs one. */
+  // The rates a fast-mode turn pays, for a model that runs one.
   readonly fast?: Omit<FlatPrice, "model" | "fast" | "regionMultipliers">;
   readonly regionMultipliers?: Readonly<Record<string, number>>;
 }
 
-/** The data-residency factor a turn pinned to `inference_geo: "us"` pays on Claude 4.6 and later. */
+// The data-residency factor a turn pinned to `inference_geo: "us"` pays on Claude 4.6 and later.
 const US_INFERENCE = { us: 1.1 } as const;
 
-/** The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
- *  and 4) are absent: the direct API no longer serves them. */
+// The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
+// and 4) are absent: the direct API no longer serves them.
 const FLAT_PRICES: readonly FlatPrice[] = [
   {
     model: "fable-5.2",
@@ -272,7 +272,7 @@ export const anthropicRows = [
         // direct wire round-trips a `thinking` block with its opaque `signature`, and OpenRouter carries the
         // same material as `reasoning_details` with `format: "anthropic-claude-v1"` (it strips unsigned
         // entries). Without this cell the fail-closed `REASONING_REPLAY_FLOOR` applies and a tool loop
-        // drops the model's verified reasoning on every hop (§8.8).
+        // drops the model's verified reasoning on every hop.
         replay: "signed",
       },
       turns: {
@@ -795,7 +795,7 @@ export const anthropicRows = [
       cite: 'platform.claude.com/docs/en/build-with-claude/thinking (fetched 2026-12-07): progress updates (display "updates", beta thinking-display-updates-2026-08-18) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. docs/law/model-matrix-anthropic.md, Probe capture: claude-fable-5-2 (req_011Chn3xSNEcAmWd5SE9fBHL) and claude-opus-5-5 (req_011Chn3xVzm9E6YLNvyQkQhC) answer 200 to adaptive thinking with display updates under the beta',
     },
   },
-  // The direct API runs fast mode on these four only; every other model answers `speed` with a 400.
+  // The direct API runs fast mode on these ids only; every other model answers `speed` with a 400.
   {
     match: {
       model: "^(anthropic/)?claude[-/].*(opus-5([-.]5)?|fable-5[-.]2|mythos-5[-.]2)(?![-.]?[0-9])",
@@ -823,7 +823,7 @@ export const anthropicRows = [
     },
   },
   // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
-  // row a later point release (opus-5-6, sonnet-5-1, fable-5-2) inherits its family row's adaptive thinking but no
+  // row a later point release (opus-5-6, sonnet-5-6, fable-5-3) inherits its family row's adaptive thinking but no
   // `prefixBound`, so a `conversation` carry replays thinking with no `drop_block` and a prefix edit is a 400.
   // A new id measured to run no prefix check states `prefixBound: false` on its own row below this one.
   {

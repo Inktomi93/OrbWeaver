@@ -12,9 +12,9 @@ const GEMINI_TEXT_IDS =
   "2[-.]5-(flash|flash-lite|pro)|3-flash-preview|3[-.]1-(flash-lite(-preview)?|pro-preview(-customtools)?)|3[-.]5-flash(-lite)?|3[-.][678]-flash|4-(?!live)[a-z]+|(flash|flash-lite|pro)-latest";
 
 interface FlatPrice {
-  /** The model key as the key fold spells it, after any `models/` prefix. */
+  // The model key as the key fold spells it, after any `models/` prefix.
   readonly model: string;
-  /** The ids the vendor serves with this model, which bill as it. */
+  // The ids the vendor serves with this model, which bill as it.
   readonly aliases?: readonly string[] | undefined;
   readonly inputPerMTok: number;
   readonly outputPerMTok: number;
@@ -30,9 +30,9 @@ function pricedIds({ model, aliases = [] }: Pick<FlatPrice, "model" | "aliases">
   return `^(models/)?(${[model, ...aliases].map((id) => id.replaceAll(".", "[-.]")).join("|")})$`;
 }
 
-/** The models priced at one input, one output and one cache-read rate for every input kind and prompt length, per 1M
- *  tokens, Standard paid tier. A model whose input price splits by modality or steps on a date is not here: one rate
- *  would misbill part of its turns. */
+// The models priced at one input, one output and one cache-read rate for every input kind and prompt length, per 1M
+// tokens, Standard paid tier. A model whose input price splits by modality or steps on a date is not here: one rate
+// would misbill part of its turns.
 const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-4-carbon", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
   { model: "gemini-4-neon", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.15 },
@@ -40,8 +40,8 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-3.5-flash-lite", aliases: ["gemini-flash-lite-latest"], inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
 ];
 
-/** The models whose audio input and its cache reads cost more than text, image and video input, per 1M tokens, Standard
- *  paid tier; output is one rate. */
+// The models whose audio input and its cache reads cost more than text, image and video input, per 1M tokens, Standard
+// paid tier; output is one rate.
 const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number; readonly cacheReadPerMTok: number } })[] = [
   { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1, cacheReadPerMTok: 0.1 } },
   {
@@ -54,15 +54,15 @@ const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inp
   },
 ];
 
-/** Google's OpenAI-compatible layer is reached two ways: the built-in row's compat route, and a user's `custom-openai` row
- *  pointed at it. Each compat fact holds on both. Only the built-in row's catalog stores bare ids (`googleModelId`). */
+// Google's OpenAI-compatible layer is reached two ways: the built-in row's compat route, and a user's `custom-openai` row
+// pointed at it. Each compat fact holds on both. Only the built-in row's catalog stores bare ids (`googleModelId`).
 const COMPAT_SCOPES = [
   { match: { provider: "google", api: "chat-completions" }, bareIds: true },
   { match: { provider: CUSTOM_OPENAI_PROVIDER_ID }, bareIds: false },
 ] as const;
 
-/** `row` on both compat scopes. `onGoogle` replaces the model pattern on the scope whose catalog stores bare ids: a Gemma
- *  pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server has no such clash there. */
+// `row` on both compat scopes. `onGoogle` replaces the model pattern on the scope whose catalog stores bare ids: a Gemma
+// pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server has no such clash there.
 function onCompat(
   row: ShippedRowInput & { readonly match: { readonly model: string } },
   onGoogle: { readonly model?: string } = {},
@@ -73,7 +73,7 @@ function onCompat(
   }));
 }
 
-/** A Gemma 4 id on the built-in row, bare as its catalog stores it or with the list's `models/` prefix. */
+// A Gemma 4 id on the built-in row, bare as its catalog stores it or with the list's `models/` prefix.
 const GOOGLE_GEMMA_IDS = "(models/)?gemma-4-[-.0-9a-z]+";
 
 export const googleRows = [
@@ -213,8 +213,7 @@ export const googleRows = [
     },
   },
   // Google's model list names a speech model and a music model with the same `generateContent` method as a chat model,
-  // so what each answers with is stated here. The live list (2026-12-05) carried gemini-2.5-flash-preview-tts,
-  // gemini-2.5-pro-preview-tts, gemini-3.1-flash-tts-preview, gemini-3.8-flash-tts and gemini-3.8-flash-lite-tts.
+  // so what each answers with is stated here.
   {
     match: { model: "^(google/|models/)?gemini-[0-9][-.0-9a-z]*-tts(-preview)?$" },
     generation: { input: ["text"], output: { modalities: ["audio"] } },
@@ -231,10 +230,10 @@ export const googleRows = [
       cite: "https://aistudio.google.com/docs/music-generation: lyria-3-clip-preview and lyria-3.5 return MP3 audio as output_audio and the lyrics as output_text",
     },
   },
-  // The live list (2026-12-05) names these families with `generateContent` too. Four serve no task this app sends on the
-  // Gemini wire, so no list carries them. Two are chat models and stay listed: Gemini Robotics ER (2 and 1.6: text,
-  // image, video and audio in, text out, function calling; aistudio.google.com/docs/robotics-overview) and Gemini
-  // 2.5 Computer Use (image and text in, text out; aistudio.google.com/docs/models/gemini-2.5-computer-use-preview-10-2025).
+  // The list names these families with `generateContent` too. The ones with an `unlisted` row below serve no task this app
+  // sends on the Gemini wire, so no list carries them. Gemini Robotics ER (text, image, video and audio in, text out,
+  // function calling; aistudio.google.com/docs/robotics-overview) and Gemini 2.5 Computer Use (image and text in, text
+  // out; aistudio.google.com/docs/models/gemini-2.5-computer-use-preview-10-2025) are chat models and stay listed.
   {
     match: { model: "^(models/)?deep-research-", wire: "google-generative-ai" },
     catalog: {

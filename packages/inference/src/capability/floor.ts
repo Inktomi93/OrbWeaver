@@ -2,7 +2,7 @@
 // server's tool-choice support and trained- and served-window clamps below, which ride the catalog entry). Each is a
 // stage: it answers with the capability it leaves and, where it says a guess, the leaves it states as one
 // ({@link Restatement}).
-//   • `silencesProse` (§6.4, D112): on any `auth: endpoint` connection, `tools` stated without a
+//   • `silencesProse` (D207): on any `auth: endpoint` connection, `tools` stated without a
 //     `silencesProse` value ⇒ `silencesProse: true`. A local server measured silencing prose beside tools, so the floor
 //     is closed; hosted catalogs carry it absent (they co-emit). Fails closed on an unmeasured wire.
 //   • D143(c) as amended by D292: PERMISSIVE modalities for an endpoint row that nobody described. A row whose
@@ -40,7 +40,7 @@ const WINDOW = LEAF_PICKS.window;
 // attachment with a 400, and no local server family is known to take them unasked.
 const PERMISSIVE_WIDEN = ["image", "video"] as const satisfies readonly GenerationInputModality[];
 
-/** The context at a clamped window: a stated input cap never sits above the window it is measured against. */
+// The context at a clamped window: a stated input cap never sits above the window it is measured against.
 function clampInputToWindow(context: GenerationCapability["context"], window: number): GenerationCapability["context"] {
   const { maxInputTokens } = context;
   return maxInputTokens === undefined || maxInputTokens <= window ? context : { ...context, maxInputTokens: window };
@@ -139,10 +139,10 @@ export function routeToolChoice(forms: readonly ToolChoiceForm[] | undefined, se
   return { required: carried("required"), named: carried("named"), none: carried("none"), parallel: server?.parallel ?? true };
 }
 
-/** The reasoning a route can steer, where it states which Messages reasoning fields reach its model. With neither a
- *  budget nor an effort read, no reasoning ask reaches the model, so the fact reads as not steerable and the preset omits
- *  the controls. A mode whose field the route drops becomes the mode whose field it reads. With no off switch, an off
- *  ask cannot reach the model, so reasoning is mandatory and the funnel clamps the off up, loudly. */
+// The reasoning a route can steer, where it states which Messages reasoning fields reach its model. With neither a
+// budget nor an effort read, no reasoning ask reaches the model, so the fact reads as not steerable and the preset omits
+// the controls. A mode whose field the route drops becomes the mode whose field it reads. With no off switch, an off
+// ask cannot reach the model, so reasoning is mandatory and the funnel clamps the off up, loudly.
 function reasoningOnRoute(reasoning: ReasoningCapability, features: RouteFacts["features"]): ReasoningCapability {
   const reads = features.thinkingReads;
   if (features.reasoningChannel !== "anthropic-thinking" || reads === undefined || !reasoning.enabled || reasoning.mode === "none") {

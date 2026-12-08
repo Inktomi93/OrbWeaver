@@ -17,7 +17,7 @@ export function customParameterIgnored(key: string, why: string): ResolvedWarnin
 const USER_BODY_FIELDS = ["extras", "includeBody"] as const;
 type UserBodyField = (typeof USER_BODY_FIELDS)[number];
 
-/** The warning for a key at `path` in the user's `field` that no request field can use. */
+// The warning for a key at `path` in the user's `field` that no request field can use.
 function forbiddenKeyIgnored(field: UserBodyField, path: string): ResolvedWarning {
   const key = path.slice(path.lastIndexOf(".") + 1);
   return { code: WARNING_CODE.customParametersIgnored, key: path, message: `${field} key "${path}" ignored: ${forbiddenBodyKeyText(key)}` };

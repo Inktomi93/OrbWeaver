@@ -32,46 +32,43 @@ function cachePlanForAction(policy: CachePolicy, action: CachePolicy["prefix"]["
 }
 
 // ── The breakpoint DEPTH axis ────────────────────────────────────────────────────────────────────────────
-// The depth a runner is handed is CONVERSATIONAL, counted in ROLE SWITCHES from the end — never in raw
+// The depth a runner is handed is CONVERSATIONAL, counted in ROLE SWITCHES from the end, never in raw
 // wire-array offsets. Two facts force that unit:
 //
 //  1. The producer counts conversation. `packages/server/src/domain/chat/assembly/shape.ts`'s
 //     `computeHistoryBreakpoint` derives the depth over the delivered history with THIS file's counter
 //     (`cacheDepthCovering`) — a `tool` row cannot exist there.
-//  2. The wire array does not. Every `tool` row (and the assistant row carrying its calls) is appended AFTER
-//     assembly by `packages/server/src/domain/chat/engine/pipeline.ts`'s `runRecurseLoop`, which re-sends the
-//     SAME depth it was given. One recursion depth of N parallel calls adds N+1 array rows but only TWO role
-//     groups — so an array-offset placer slides forward by a number nobody upstream can predict, landing the
-//     breakpoint on bytes GENERATED THIS TURN. Measured: still a cache READ (Anthropic's lookback finds the
-//     older entry) but a wasted cache WRITE per depth, sized by the tool exchange.
+//  2. The wire array does not. `packages/server/src/domain/chat/engine/pipeline.ts`'s `runRecurseLoop` appends
+//     every `tool` row (and the assistant row carrying its calls) AFTER assembly and re-sends the SAME depth. N
+//     parallel calls add N+1 array rows but only TWO role groups, so an array-offset placer would land the
+//     breakpoint on bytes GENERATED THIS TURN: still a cache READ, but a wasted cache WRITE per depth.
 //
-// So a within-turn tool exchange is TRANSPARENT to depth: it did not exist when the depth was computed, and
-// counting it is the whole defect.
+// So a within-turn tool exchange is TRANSPARENT to depth: it did not exist when the depth was computed.
 //
 // A system row consumes no depth: a system injection is not a conversational turn. SHAPE counts with the same
 // rule, so a system row it delivers moves neither number.
 //
 // Depth 0 is the newest role group whatever its role. For a CHAT turn it is the volatile tail, because that is what
 // `computeHistoryBreakpoint` counts (`stableCount = withTail.length - 1` — the tail is index 0 even when it is an
-// `assistantPrefill` row), and re-anchoring it on the last real conversational message would shift every depth by
-// one group against its own producer; its prefill is never a target (`computeHistoryBreakpoint` returns `undefined`
-// below depth 1). A BUILD copy is different: `sendCopy` pins the last row the RECORD wrote, which is a stored row
-// rather than a volatile tail, and a record that ends on a stored tool row covers depth 0 — so 0 is a PLACEABLE
-// depth the placer must honour for that shape, never a depth it can assume it is not asked for.
+// `assistantPrefill` row); re-anchoring it on the last real conversational message would shift every depth by
+// one group against its own producer. Its prefill is never a target (`computeHistoryBreakpoint` returns `undefined`
+// below depth 1). A BUILD copy is different: `sendCopy` pins the last row the RECORD wrote, a stored row rather
+// than a volatile tail, and a record that ends on a stored tool row covers depth 0 — so 0 is a PLACEABLE
+// depth the placer must honour for that shape.
 
-/** One delivered wire row as the breakpoint placer sees it. */
+// One delivered wire row as the breakpoint placer sees it.
 interface CacheBreakpointRow {
-  /** The wire role — the depth axis (`system` consumes none). */
+  // The wire role — the depth axis (`system` consumes none).
   readonly role: HistoryRole;
-  /** Part of a WITHIN-TURN tool exchange (a `tool` result row, or the assistant row carrying its calls):
-   *  transparent to conversational depth, because it postdates the depth's computation. */
+  // Part of a WITHIN-TURN tool exchange (a `tool` result row, or the assistant row carrying its calls):
+  // transparent to conversational depth, because it postdates the depth's computation.
   readonly toolExchange: boolean;
-  /** This row's contribution to the cumulative prefix the `cacheMinTokens` floor is measured against. */
+  // This row's contribution to the cumulative prefix the `cacheMinTokens` floor is measured against.
   readonly tokens: number;
 }
 
-/** A placed breakpoint: the conversational DEPTH it satisfies, and the wire-array INDEX that depth resolved
- *  to. The two are equal only on a tool-free, system-free, fully role-alternating history. */
+// A placed breakpoint: the conversational DEPTH it satisfies, and the wire-array INDEX that depth resolved to.
+// The two are equal only on a tool-free, system-free, fully role-alternating history.
 interface CacheBreakpointPlacement {
   readonly depth: number;
   readonly index: number;
@@ -136,7 +133,7 @@ function computeCacheBreakpointPlacements(args: {
   readonly systemStaticTokens: number;
   readonly depthFromEnd: number;
   readonly cacheMinTokens: number;
-  /** The transport's `provider.*` sink for the one loud arm below; absent ⇒ silent (a pure placement test). */
+  // The transport's `provider.*` sink for the one loud arm below; absent ⇒ silent.
   readonly log?: ProviderLogger | undefined;
 }): readonly CacheBreakpointPlacement[] {
   const { rows, systemStaticTokens, depthFromEnd, cacheMinTokens } = args;
@@ -145,12 +142,8 @@ function computeCacheBreakpointPlacements(args: {
     const index = rowIndexAtCacheDepth(rows, depth);
     if (index === undefined) {
       // The REQUESTED depth (never the deeper leg, which runs off the front on every short-but-cacheable
-      // room and would make this line noise) is deeper than the conversation: nothing is placed, so caching
-      // is OFF for this turn. The admin `promptCacheMinDepth` FLOOR and the connection's own
-      // `promptCache.historyDepth` are the realistic producers — each can only push the breakpoint deeper,
-      // and "deeper than the history" means off, which a user who raised the knob to cache HARDER has no
-      // other way to learn (D41 no-silent-degrade; the `anthropicCacheDirective`
-      // precedent above).
+      // room and would be noise) is deeper than the conversation: nothing is placed, so caching is OFF for this
+      // turn. A user who raised the depth knob to cache harder has no other way to learn it (D41).
       if (depth === depthFromEnd) {
         args.log?.emit("warn", PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, {
           depth,

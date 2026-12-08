@@ -13,7 +13,7 @@ export const DEFAULT_INPUT_TYPES = { query: "query", document: "document" } sati
 export const DOC_INSTRUCTION = "Represent the user's input.";
 export const QUERY_INSTRUCTION = "Retrieve images or text relevant to the user's query.";
 
-/** The `chatml` scaffold: the conversation Qwen3-VL-Embedding was trained on. */
+// The `chatml` scaffold: the conversation Qwen3-VL-Embedding was trained on.
 function toChatMlPrompt(text: string, instruction: string): string {
   return `<|im_start|>system\n${instruction}<|im_end|>\n<|im_start|>user\n${text}<|im_end|>\n<|im_start|>assistant\n`;
 }
@@ -35,7 +35,7 @@ export function fitToDim(vec: readonly number[], fit: VectorFit, prefix: string)
 
 type PromptScaffold = NonNullable<EmbeddingCapability["promptScaffold"]>;
 
-/** Each scaffold's spelling, keyed by the capability fact that names it, so a new scaffold fails `tsc` until it is spelled. */
+// Each scaffold's spelling, keyed by the capability fact that names it, so a new scaffold fails `tsc` until it is spelled.
 const SCAFFOLDS: Readonly<Record<PromptScaffold, (text: string, req: EmbedRequest) => string>> = {
   chatml: (text, req) => toChatMlPrompt(text, req.instruction ?? (req.inputType === "query" ? QUERY_INSTRUCTION : DOC_INSTRUCTION)),
   "gemini-retrieval": (text, req) =>

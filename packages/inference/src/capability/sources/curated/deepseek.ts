@@ -9,22 +9,22 @@
 import type { PriceWeekday } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
-/** The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are retired in the docs but still answer, served by
- *  the Flash model (live 2026-12-05), so they take the Flash rows. */
+// The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are documented as retired but still answer, served
+// by the Flash model, so they take the Flash rows.
 const FLASH_IDS = ["deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-chat", "deepseek-reasoner"];
 const PRO_ID = "deepseek-v4-pro";
-/** Every id the direct API serves, as one regex for the rows that state a fact for all of them. Built from the id lists, so
- *  an id added to one list is in every row that reads them. */
+// Every id the direct API serves, as one regex for the rows that state a fact for all of them. Built from the id lists, so
+// an id added to one list is in every row that reads them.
 const DIRECT_MODELS = `^(${[...FLASH_IDS, PRO_ID].join("|")})$`;
 
-/** `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends. */
+// `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends.
 const TOP_P = { min: 0.01, max: 1 } as const;
 
-/** `stop` and `stop_sequences` at most 16 on chat and the Anthropic route; a 17th answers 400 for the whole list. */
+// `stop` and `stop_sequences` at most 16 on chat and the Anthropic route; a 17th answers 400 for the whole list.
 const MAX_STOP_SEQUENCES = 16;
 
-/** The shortest prompt a repeat was measured to hit the implicit cache on. Hits arrive in 128-token units, and a repeat of
- *  a 256-token prompt hit nothing where a 258-token one hit 124. */
+// The shortest prompt a repeat was measured to hit the implicit cache on. Hits arrive in 128-token units, and a repeat of
+// a 256-token prompt hit nothing where a 258-token one hit 124.
 const CACHE_MIN_TOKENS = 257;
 
 const TURNS = {
@@ -39,13 +39,13 @@ const TURNS = {
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const satisfies readonly PriceWeekday[];
 
-/** The weekday hours DeepSeek bills at the peak price, in minutes after UTC midnight: 01:00-04:00 and 06:00-10:00. */
+// The weekday hours DeepSeek bills at the peak price, in minutes after UTC midnight: 01:00-04:00 and 06:00-10:00.
 const PEAK_WINDOWS = [
   { startMinute: 60, endMinute: 240, days: [...WEEKDAYS] },
   { startMinute: 360, endMinute: 600, days: [...WEEKDAYS] },
 ];
 
-/** Each model's off-peak and peak rates per 1M tokens: the cache hit is the cache read, the cache miss the input. */
+// Each model's off-peak and peak rates per 1M tokens: the cache hit is the cache read, the cache miss the input.
 const DIRECT_PRICES = [
   {
     match: { ids: FLASH_IDS },
