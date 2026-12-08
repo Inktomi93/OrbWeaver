@@ -11,6 +11,7 @@ import { NumberField } from "@orb/ui/number-field";
 import { Select } from "@orb/ui/select";
 import { Toggle } from "@orb/ui/toggle";
 import type { ReactElement, ReactNode } from "react";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 
 const SELECT_ITEMS = [{ value: "a", label: "Alpha" }];
 
@@ -23,7 +24,7 @@ function Cell({ children }: { readonly children: ReactNode }): ReactElement {
 function ScaleRow({ step, odd }: { readonly step: ControlSize; readonly odd?: ControlSize }): ReactElement {
   return (
     <div data-step={step} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "1rem" }}>
-      <Button size={step}>Save</Button>
+      <Button size={step}>{DIALOG_VERBS.save}</Button>
       <Button aria-label={`Add ${step}`} size={step} square={true} variant="ghost">
         <Icon icon={Plus} size="xs" />
       </Button>

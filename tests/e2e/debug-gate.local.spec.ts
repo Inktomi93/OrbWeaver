@@ -2,7 +2,7 @@
 // door, a plain user or a delegated admin does not, and the wire ring holding another account's prompt bytes stays shut.
 
 import { randomBytes } from "node:crypto";
-import { wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -16,7 +16,6 @@ import { E2E_RUN_PORTS, LOCAL_MEMBER, LOCAL_OWNER } from "./support/modes.ts";
 import { CASE_LIVE_TURN_MS } from "./support/timeouts.ts";
 
 const ADMIN_PASSWORD = "debug-gate-admin-password";
-const WIRE_CAPTURES = "/api/_debug/wire/captures";
 const MARKER_BYTES = 4;
 
 function marker(label: string): string {
@@ -76,7 +75,7 @@ test.describe("D17: a DELEGATED admin is not the box operator — the wire ring 
       await owner.trpc.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
       await owner.trpc.chat.send.mutate({ chatId: chat.id, timeZone: UTC_TIME_ZONE, content: promptMarker });
       const read = async (headers: Readonly<Record<string, string>>): Promise<{ readonly status: number; readonly text: string }> => {
-        const response = await fetch(`${origin}${WIRE_CAPTURES}?chatId=${chat.id}`, { headers: { ...RELAYED, ...headers } });
+        const response = await fetch(`${origin}${WIRE_CAPTURES_ROUTE}?chatId=${chat.id}`, { headers: { ...RELAYED, ...headers } });
         return { status: response.status, text: await response.text() };
       };
       // The operator's token reads the ring the owner's turn just wrote; this is the fence against an empty ring.

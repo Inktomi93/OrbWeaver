@@ -25,7 +25,7 @@ async function factsOf(root: ServerTestHarness, model: string): Promise<Generati
 /** The facts each route the direct connection offers states for `model`, by api. */
 async function routeFactsOf(root: ServerTestHarness, model: string): Promise<Partial<Record<ChatApi, GenerationCapability>>> {
   const resolved = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model });
-  return Object.fromEntries((resolved.routes ?? []).flatMap((route) => (route.api === null ? [] : [[route.api, generation(route.capability)]])));
+  return Object.fromEntries((resolved.routes ?? []).flatMap((route) => [[route.api, generation(route.capability)]]));
 }
 
 /** Each model's facts in turn: a connection's wiring adds a credential, so two cannot wire at once. */

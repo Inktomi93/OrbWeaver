@@ -1,5 +1,6 @@
 // @subject packages/server/src/entry/http/app.ts
 import process from "node:process";
+import { WIRE_CAPTURES_ROUTE } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_FALLBACK_TRUSTED_PEERS_KEY, AUTH_MODE_KEY, BIND_HOST_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
@@ -8,7 +9,7 @@ import { runNicedSync } from "@orb/tooling/floor/process/proc";
 import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { LONG_TEST_TIMEOUT_BASE_MS } from "@orb/tooling/floor/testing/test-tags";
 
-const PROBE_PATHS = ["/api/_debug/info", "/api/_debug/db/chats", "/api/_debug/wire/captures"] as const;
+const PROBE_PATHS = ["/api/_debug/info", "/api/_debug/db/chats", WIRE_CAPTURES_ROUTE] as const;
 const DEBUG_TOKEN = "production-debug-posture-synthetic-token";
 // A fresh native process parses the real launch config and composes the production HTTP graph over the same keys.
 const OBSERVE_PRODUCTION = `

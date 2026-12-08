@@ -12,7 +12,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq, isNull } from "drizzle-orm";
-import { invitePerson } from "../persona-cache-physical.ts";
+import { invitePerson, messageText } from "../persona-cache-physical.ts";
 import { B_CHAT_MODEL, B_HOST_KEY, saveSpeakerConnection, speakerInputs, speakerRoom } from "../verbs/speaker-funding-physical.ts";
 
 const LIST: GroupConfigInput = { output: "per-speaker", policy: "list", allowSelfResponses: true };
@@ -63,7 +63,7 @@ async function clocks(room: Room): Promise<string[]> {
       /CLOCK (\S+ \S+)/u.exec(
         input.messages
           .filter((m) => m.role === "system")
-          .map((m) => m.content)
+          .map(messageText)
           .join("\n\n"),
       )?.[1] ?? "missing native clock",
   );
@@ -160,7 +160,7 @@ test("host acceptance settles the frozen old funder before copying, then subsequ
   ).toEqual([{ userId: nextHost.userId }]);
   const before = await speakerInputs(room.peer.requests, B_CHAT_MODEL);
   expect(before).toHaveLength(1);
-  expect(before[0]?.messages.map((m) => m.content).join("\n")).toContain(ARIA.description);
+  expect(before[0]?.messages.map(messageText).join("\n")).toContain(ARIA.description);
   const after = await h.root.services.chat.send({ principal: nextHost, chatId: h.chatId, content: "after acceptance", timeZone: UTC_TIME_ZONE });
   expect(after.aborted).toBe(false);
   expect(after.messages.filter((m) => m.role === "assistant").map((m) => m.characterId)).toEqual([copied.id]);

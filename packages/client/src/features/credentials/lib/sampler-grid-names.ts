@@ -52,6 +52,3 @@ export function samplerEditName(label: string): string {
 export function samplerEditorTitle(label: string): string {
   return `${label} on this server`;
 }
-
-export const SAMPLER_SAVE_NAME = "Save";
-export const SAMPLER_CANCEL_NAME = "Cancel";

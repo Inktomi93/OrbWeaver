@@ -4,6 +4,7 @@
 import { AA_NORMAL_RATIO, oklabDistance, srgbToOklch } from "@orb/kit/theme-derivation";
 import { pixelContrast, pixelSurface } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { AccentButtonStory } from "./_dark-accent-stories.tsx";
 import { ACCENT_STEP_CASES } from "./contrast-cases.ts";
 
@@ -18,7 +19,7 @@ const VISIBLE_STEP = 0.01;
 for (const { name, props } of ACCENT_STEP_CASES) {
   test(`${name}: hover and pressed step visibly off the fill and keep AA ink`, async ({ mount, page }) => {
     const component = await mount<typeof AccentButtonStory>(STORY, props);
-    const button = component.getByRole("button", { name: "Save", exact: true });
+    const button = component.getByRole("button", { name: DIALOG_VERBS.save, exact: true });
     await expect(button).toBeVisible();
     const rest = srgbToOklch((await pixelSurface(page, button)).rgb);
     await button.hover();

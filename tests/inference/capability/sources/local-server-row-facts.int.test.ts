@@ -25,9 +25,7 @@ async function samplingByRoute(
 ): Promise<Partial<Record<ChatApi, GenerationCapability["sampling"]>>> {
   const resolved = await wireConnection(root, { task: "chat", providerId, model: MODEL, ...(declaredFeatures === undefined ? {} : { declaredFeatures }) });
   return Object.fromEntries(
-    (resolved.routes ?? []).flatMap((route) =>
-      route.api === null || route.capability.kind !== "generation" ? [] : [[route.api, route.capability.generation.sampling]],
-    ),
+    (resolved.routes ?? []).flatMap((route) => (route.capability.kind !== "generation" ? [] : [[route.api, route.capability.generation.sampling]])),
   );
 }
 
