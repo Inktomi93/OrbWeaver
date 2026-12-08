@@ -1,14 +1,11 @@
-// `capabilityOverrideSchema` — THE ONE shape for every capability statement that is not synthesized: a
-// curated row (`capability/sources/curated/*.ts`), a connection's `declared` block, a plugin's
-// `capabilities: [...]` manifest entry. Three scopes, one parser, one panel. Every field is PARTIAL: a
-// higher evidence tier overrides only what it states (§6.2).
+// `capabilityOverrideSchema`: the one shape for every capability statement that is not synthesized: a curated row
+// (`capability/sources/curated/*.ts`), a connection's `declared` block, a plugin's `capabilities: [...]` manifest entry.
+// Every field is partial: a higher evidence tier overrides only what it states.
 //
-// `match` exists because two live curated cells are functions of (id × wire-shape), not of id alone —
-// `anthropicPrefill` is false on the CLI transport, `midConversationSystem` true ONLY there — so a model row
-// may repeat per (wire, api) arm. A connection's `declared` block carries NO `match` (it is that row's).
-// `match.model` is a regex SOURCE string; the package's shared row compiler (`capability/sources/rows.ts`, serving
-// the curated AND measured tiers) is the ONLY place it is compiled — a prose fence only (no gate on the tree spells
-// it).
+// `match` exists because a curated cell can be a function of (id × route), not of id alone, so a model row may repeat
+// per (wire, api) arm. A connection's `declared` block carries no `match` (it is that row's).
+// `match.model` is a regex source string; `packages/inference/src/capability/sources/rows.ts`, which serves the curated and
+// measured tiers, is the only place it is compiled. Nothing checks that.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isForbiddenKey } from "@orb/kit/custom-parameters";
@@ -163,7 +160,7 @@ export const declaredRouteSchema = z
     route: declaredRouteKeySchema,
     features: apiFeaturesSchema.optional(),
     capability: declaredCapabilityPatchSchema.optional(),
-    /** The extra body fields this route sends. Open by definition; the belt denylist applies on write and read. */
+    /** The extra body fields this route sends. Open by definition; the forbidden-key denylist applies on write and read. */
     extras: jsonObjectSchema.optional(),
     transport: routeBodyTransportSchema.optional(),
   })

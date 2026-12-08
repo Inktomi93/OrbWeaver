@@ -1,15 +1,9 @@
-// The chat PROTOCOL axis — how a turn is addressed on a wire. Distinct from the wire (how bytes are
-// spelled and parsed) and from the provider (who serves them): a wire lists the apis it can speak and a
-// provider row lists a subset. Every dispatch switch over `api` uses `assertNever`; a member added here
-// fails `tsc` at each one.
-//
-// `anthropic-messages` is the first-party Anthropic key path — a wire of its own, served by the
-// `anthropic` provider row. `responses` rides `@ai-sdk/openai`'s `.responses()` transport in
-// `backends/openai-compat/responses.ts`, first served by the DeepSeek row: a member ships with a real
-// runner, because listing one whose only possible outcome was a typed refusal at send makes the picker a
-// trap. Which MODELS serve the route is capability data (the api-scoped cells), not a provider branch — and
-// the vendor answers `/v1/responses` for every direct id, so the row's `apis` is the picker's ceiling and
-// the cells are the truth.
+// The chat PROTOCOL axis: how a turn is addressed on a wire. Distinct from the wire (how bytes are spelled and parsed)
+// and from the provider (who serves them): a wire lists the apis it can speak and a provider row lists a subset.
+// A dispatch switch over `api` ends in an exhaustive `never` check, so a member added here fails `tsc` at each one.
+// A member ships with a real runner: listing one whose only outcome is a typed refusal at send makes the picker a trap.
+// Which models serve an api is capability data (the api-scoped cells), never a provider branch: a row's `apis` is the
+// picker's ceiling and the cells are the truth.
 
 import { z } from "zod";
 

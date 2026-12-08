@@ -1,6 +1,5 @@
-// The capability READ helpers — the ONE spelling of every question a consumer asks a descriptor. A
-// `capability.<axis>?.` re-spelled outside this file is a second home: every such copy migrates here so the
-// SHAPE splice, the rpg fold-mount gate and the imagery edit belt read IDENTICAL facts.
+// The capability read helpers: the one spelling of every question a consumer asks a descriptor. A `capability.<axis>?.`
+// read re-spelled outside this file is a second home, and every consumer must read identical facts.
 //
 // `requireGenerationRead` is the one projection of a capability and its facts into a `GenerationRead`. It throws a
 // plain `Error` on another kind, because contracts sits below `@orb/inference` and cannot throw its `ProviderError`:
@@ -217,21 +216,19 @@ export function acceptsImageEdit(capability: GenerationCapability): boolean {
 }
 
 /** CAN this wire answer with prose AND tool calls in ONE completion? (`tools.silencesProse`, inverted;
- *  `false` when the model carries no `tools` axis at all.) The D112 fold-mount gate + the terminal-tools
- *  chat primitive read this and nothing else. */
+ *  `false` when the model carries no `tools` axis at all.) */
 export function coEmitsProseWithTools(capability: GenerationCapability): boolean {
   return capability.tools !== undefined && capability.tools.silencesProse !== true;
 }
 
-/** MAY a request force SOME tool call (`required`)? `tools.requiredChoice`, absent ⇒ true — the refusal is a
- *  documented per-model or per-server fact, never the default (the field's own doc says why). The wire's
- *  downgrade to `auto` reads this and nothing else. */
+/** MAY a request force SOME tool call (`required`)? `tools.requiredChoice`, absent ⇒ true: the refusal is a
+ *  documented per-model or per-server fact, never the default. The wire downgrades a refused form to `auto`. */
 export function acceptsRequiredToolChoice(capability: GenerationCapability): boolean {
   return capability.tools?.requiredChoice !== false;
 }
 
-/** MAY a request force ONE NAMED tool? `tools.namedChoice`, absent ⇒ true. The wire's downgrade and the
- *  structured-vehicle choice (the forced-tool vehicle names its tool) read this and nothing else. */
+/** MAY a request force ONE NAMED tool? `tools.namedChoice`, absent ⇒ true. The forced-tool structured vehicle names
+ *  its tool, so it reads this too. */
 export function acceptsNamedToolChoice(capability: GenerationCapability): boolean {
   return capability.tools?.namedChoice !== false;
 }
@@ -312,9 +309,8 @@ export function acceptsAssistantPrefill({ generation, leaves }: GenerationRead):
   return generation.turns?.assistantPrefill === true || isTurnEstimated(leaves, "assistantPrefill");
 }
 
-/** WHAT MAY RIDE BACK when the carry knob replays this model's own prior thinking (§8.8). The ONE spelling
- *  of the question; absent ⇒ the fail-closed `none` rung, so an unmeasured wire is never handed a signed
- *  block it might reject. */
+/** What may ride back when the carry knob replays this model's own prior thinking. Absent ⇒ the fail-closed `none`,
+ *  so an unmeasured wire is never handed a signed block it might reject. */
 export function reasoningReplayOf(capability: GenerationCapability): ReasoningReplayMode {
   return capability.reasoning.replay ?? REASONING_REPLAY_FLOOR;
 }
@@ -523,12 +519,11 @@ export function canEmbedImages(capability: EmbeddingCapability): boolean {
   return capability.input.includes("image");
 }
 
-/** THE JOINT-SPACE RULE'S READ (§10-3): may this resolved capability produce IMAGE vectors at all?
- *  `null` (the task has no connection bound), a non-embedding kind, or an embedder that does not take an
- *  `image` input all answer `false` — and `false` is not an error, it is the signal to fall back to the
- *  CAPTIONED-TEXT lens in the `embed` space. `embed` and `imageEmbed` are one model or `imageEmbed` falls
- *  to the caption (§6.7); this is the one spelling of that question, so the indexer's write arm and
- *  search's read arm cannot disagree about which space an owner's pictures live in. */
+/** May this resolved capability produce IMAGE vectors at all? `null` (the task has no connection bound), a
+ *  non-embedding kind, or an embedder that does not take an `image` input all answer `false`, which is not an error: it
+ *  is the signal to fall back to the captioned text in the `embed` space. `embed` and `imageEmbed` are one model or
+ *  `imageEmbed` falls to the caption, so the indexer's write arm and search's read arm cannot disagree about which space
+ *  an owner's pictures live in. */
 export function servesImageVectors(capability: Capability | null): boolean {
   return capability !== null && capability.kind === "embedding" && canEmbedImages(capability.embedding);
 }

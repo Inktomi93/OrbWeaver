@@ -1,7 +1,7 @@
-// The user's CONNECTION row and the per-actor BINDING row as they cross the boundary — the pane renders
-// them, the runtime's `ConnectionStore`/`BindingStore` ports carry them, `@orb/db`'s tables mirror them
-// (`schema/connection.ts`, producer `domain/connection`). Secrets never ride here: a row references its
-// credential by id; the runtime resolves the secret through its own port at call time.
+// The user's connection row and the per-actor binding row as they cross the boundary: the pane renders them, the
+// runtime's `ConnectionStore` and `BindingStore` ports carry them, and the tables in `packages/db/src/schema/connection.ts`
+// mirror them. Secrets never ride here: a row references its credential by id; the runtime resolves the secret through
+// its own port at call time.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ModelId } from "@orb/kit/ids";
@@ -19,9 +19,9 @@ import type { ProviderDef } from "./provider-schema.ts";
 import { CONNECTION_LABEL_SEPARATOR, providerConnectionName } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
-/** A custom endpoint's REQUEST/RESPONSE transforms that hold for every route of its server — a CLOSED object, one
- *  owner, never queried by field (§5.3's JSON-column defence). Shown only on `auth: endpoint` rows. The request-body
- *  pair is one route's (`declared.routes[].transport`), because a body field one protocol reads is noise on another. */
+/** A custom endpoint's request and response transforms that hold for every route of its server: a closed object, one
+ *  owner, never queried by field. Shown only on `auth: endpoint` rows. The request-body pair is one route's
+ *  (`declared.routes[].transport`), because a body field one protocol reads is noise on another. */
 const responseMapSchema = z
   .object({
     contentPath: z.string().optional(),
@@ -43,10 +43,10 @@ export const connectionTransportSchema = z
   .strip();
 export type ConnectionTransportDoc = z.infer<typeof connectionTransportSchema>;
 
-/** The connection api that defers to the provider's first api. */
+/** The connection api that leaves the route choice to the route selector. */
 export const CONNECTION_API_AUTO = "auto";
 
-/** {@link CONNECTION_API_AUTO} ⇒ the provider's first api; anything else must be ∈ `PROVIDER.apis` (validated at the domain). */
+/** {@link CONNECTION_API_AUTO} ⇒ the route selector's choice; anything else must be one of the provider row's apis (the domain validates it). */
 export const connectionApiSchema = z.union([chatApiSchema, z.literal(CONNECTION_API_AUTO)]);
 export type ConnectionApi = z.infer<typeof connectionApiSchema>;
 
@@ -132,7 +132,7 @@ export const CONNECTION_OP_CODES = {
   labelEmpty: "connection_label_empty",
   /** The `providerId` is not in the registry (built-ins ∪ runtime rows). */
   providerUnknown: "connection_provider_unknown",
-  /** The `api` is not one the provider row lists (coherence is DATA, §7.3). */
+  /** The `api` is not one the provider row lists. */
   apiIncoherent: "connection_api_incoherent",
   /** A declared route entry names a route the provider row lacks, or states a route a second time. */
   declaredRouteIncoherent: "connection_declared_route_incoherent",

@@ -19,7 +19,7 @@ export const cachePolicyContextSchema = z.strictObject({
 });
 export type CachePolicyContext = z.infer<typeof cachePolicyContextSchema>;
 
-// Internal capability port: the public resolved view remains unchanged.
+/** The resolved view with the cache context the plan reads; the public view carries neither. */
 export interface ResolvedCacheConnectionView extends ResolvedConnectionView {
   readonly cacheContext: CachePolicyContext;
   /** The route's output facts, so a preview sizes the cap exactly as the turn's `resolveChat` does. */

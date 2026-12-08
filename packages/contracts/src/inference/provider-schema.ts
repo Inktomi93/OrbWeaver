@@ -1,12 +1,12 @@
-// The provider-row SCHEMA + id brand — split from the registry (`providers.ts`) so the shipped row module can
-// `satisfies` the input shape without importing the registry that parses it (no cycle). See `providers.ts`
-// for the doctrine (rows are data, the id is half the credential AAD, namespaced plugin ids).
+// The provider-row schema, split from the registry (`providers.ts`) so the shipped row module can `satisfies` the input
+// shape without importing the registry that parses it (no cycle). `providers.ts` holds the doctrine: rows are data, the
+// id is half the credential AAD, plugin ids are namespaced.
 //
-// A row is a SERVER, and its `routes` are the protocols that server speaks. The authored (flat) spelling — one
-// `wire`, `dialect`, `apis`, `serves` and a combined `features` block — is still accepted and transforms to one
-// route, so every shipped row and every installed plugin manifest parses unchanged. The canonical shape exposes
-// `routes` only, and the feature leaves split in two: the server-level block stays on the row (one copy per
-// server, because it also sets the catalog mirror key) and the api-level block rides each route.
+// A row is a server, and its `routes` are the protocols that server speaks. The authored flat spelling (one `wire`,
+// `dialect`, `apis`, `serves` and a combined `features` block) is accepted and transforms to one route, so every shipped
+// row and every installed plugin manifest parses unchanged. The canonical shape exposes `routes` only, and the feature
+// leaves split in two: the server-level block stays on the row (one copy per server, because it also sets the catalog
+// mirror key) and the api-level block rides each route.
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isPlainObject } from "@orb/kit/guards";
@@ -137,8 +137,8 @@ const routeShape = {
   dialect: z.enum(DIALECTS).optional(),
   /** ⊆ `WIRE_DEFS[wire].apis`, checked on the parsed route. */
   apis: z.array(z.enum(CHAT_APIS)),
-  /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. Hosted rows NARROW it (OpenAI has no
-   *  `/rerank`). Never widens the wire — pinned. */
+  /** ⊆ `WIRE_DEFS[wire].serves`, checked on the parsed route; ABSENT ⇒ the whole wire set. Hosted rows narrow it (OpenAI
+   *  has no `/rerank`) and never widen the wire. */
   serves: z.array(taskSchema).optional(),
   /** The path this route's protocol hangs off, resolved against the base URL's ORIGIN (DeepSeek's `/beta` and
    *  `/anthropic`); ABSENT ⇒ the base URL as stated. Part of the route's key: two routes of one api differ by it. */

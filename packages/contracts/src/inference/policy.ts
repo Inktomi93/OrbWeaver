@@ -1,9 +1,7 @@
-// Derived policy — THE WHOLE of it; there is no firewall (D39 amended: its reason was that contracts could
-// not import the firewall). What the picker may offer is `providerTasks`; what a row may serve is
-// `connectionTasks`; whether a task may spend a row unattended is `canFund`; whether the row's model can do
-// the job is `requirementMet` (capability/reads). A hand row like `generateImage: ["openrouter"]` is
-// reproduced by DATA: openrouter's `serves` is the whole wire set, openai's names `generateImage`, no other
-// built-in hosted row does — so the derivation and the data cannot disagree.
+// Derived policy, all of it. What the picker may offer is `providerTasks`; what a row may serve is `connectionTasks`;
+// whether a task may spend a row unattended is `canFund`; whether the row's model can do the job is `requirementMet`
+// (`capability/reads.ts`). Task support is the row's `serves` data, not a hand table, so the derivation and the data
+// cannot disagree.
 
 import type { ConnectionApi } from "./connection.ts";
 import { CONNECTION_API_AUTO } from "./connection.ts";

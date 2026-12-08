@@ -1,17 +1,15 @@
-// `EndpointFeatures` — the CHAT body/stream quirk schema that replaces every server-named code path on the
-// `openai-compat` wire (§8.1b). A provider row ships its servers' defaults, a connection overrides a server field
-// in `declared.server` and a route field on that route's entry, the transport reads the FOLDED block and never a
-// provider id. There is no `vllm`
-// dialect: vLLM is a row whose `features` say `prefill: continue-final-message`, `strictJson: default-on`,
-// a sleep/wake path pair and a rerank path.
+// `EndpointFeatures`: the chat body and stream quirk schema, so no server-named code path exists on the `openai-compat`
+// wire. A provider row ships its servers' defaults, a connection overrides a server field in `declared.server` and a
+// route field on that route's entry, and the transport reads the folded block and never a provider id. There is no
+// `vllm` dialect: vLLM is a row whose `features` say `prefill: continue-final-message`, `strictJson: default-on`, a
+// sleep/wake path pair and a rerank path.
 //
-// SCOPE, HONESTLY: this is the chat quirk schema plus the three fan-out/deadline knobs the non-chat surfaces
-// read. The non-chat surfaces' MEASURED behaviours (the ChatML wrap, the `dimensions` retry, the
-// window clamps, the `<think>` strip) stay CODE keyed off the resolved capability — a feature is a knob a
-// server dials, not a behaviour a wire carries.
+// Scope: the chat quirk schema plus the fan-out and deadline knobs the non-chat surfaces read. Those surfaces' measured
+// behaviours (the ChatML wrap, the `dimensions` retry, the window clamps, the `<think>` strip) stay code keyed off the
+// resolved capability: a feature is a knob a server dials, not a behaviour a wire carries.
 //
-// HOMED IN CONTRACTS, NOT THE PACKAGE: `BELT_OWNED_BODY_KEYS` has a live CLIENT reader (the Extras editor
-// greys the belt keys) and `@orb/inference` is node-only.
+// It lives in contracts, not the package, because `isBeltOwnedBodyKey` has a client reader (the Extras editor) and
+// `@orb/inference` is node-only.
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { Branded } from "@orb/kit/ids";
@@ -171,7 +169,7 @@ export function carriesOwnServerFeature(feature: OwnServerFeature, route: OwnSer
 }
 
 /** The tokenize endpoint a server answers, which turns a word-keyed logit bias into token ids and shows the
- *  editor what a word maps to. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
+ *  editor what a word maps to. */
 export const TOKENIZE_APIS = ["llama-cpp", "vllm", "koboldcpp"] as const;
 export type TokenizeApi = (typeof TOKENIZE_APIS)[number];
 
@@ -542,7 +540,7 @@ export const apiFeaturesSchema = z
     /** The `/responses` reasoning-stream event spelling; absent ⇒ `summary` (the SDK-native fold). See
      *  {@link RESPONSES_REASONING_STREAMS}. */
     responsesReasoningStream: z.enum(RESPONSES_REASONING_STREAMS).optional(),
-    /** The measured vLLM interlock (§8.1): a CONTENT prefill with thinking on ⇒ an empty reply, so
+    /** The measured vLLM interlock: a CONTENT prefill with thinking on ⇒ an empty reply, so
      *  the transport strips the thinking toggle on a prefill turn with `reasoning_dropped_for_prefill`. A row
      *  that leaves it unset gets the raw behaviour — the honest default for an unmeasured server. */
     prefillSuppressesThinking: z.boolean().optional(),
@@ -581,7 +579,7 @@ export const apiFeaturesSchema = z
     thinkingOff: z.enum(THINKING_OFF_SPELLINGS).optional(),
     /** The body field a reasoning token budget rides under ({@link REASONING_BUDGET_FIELDS}). */
     reasoningBudgetField: z.enum(REASONING_BUDGET_FIELDS).optional(),
-    /** Feeds the `estimated` cost arm when the wire reports no usage cost (§5.3c). */
+    /** Feeds the `estimated` cost arm when the wire reports no usage cost. */
     pricing: tokenPricingSchema.optional(),
     /** The route's tool schema has a slot for a tool's input examples (Anthropic's `input_examples`); absent ⇒ the
      *  examples ride in the tool's description. */
@@ -919,16 +917,15 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
   };
 }
 
-// The request-body keys the wire OWNS on every endpoint we build the body for — a key here in a
-//  connection's `extras` is DROPPED with `custom_parameters_ignored{key}`, never merged (D311). Each key has
-//  its failure written down:
-//    `truncate_prompt_tokens` / `truncation_side` — the engine-side truncation measured as an
-//      unbounded hang; the belt clamps client-side instead.
+// The request-body keys the wire owns on every endpoint we build the body for: a key here in a connection's `extras` is
+//  dropped with `custom_parameters_ignored{key}`, never merged (D311). Each key has its failure written down:
+//    `truncate_prompt_tokens` / `truncation_side` — the engine-side truncation hangs unboundedly, so the app clamps
+//      the prompt client-side instead.
 //    `stream` / `stream_options` — the stream reducer's contract with the wire.
 //    `model` — the resolved connection's identity (window math, cost attribution, the catalog).
-//    `messages` — the assembled canon.
+//    `messages` — the assembled history.
 //    `continue_final_message` / `add_generation_prompt` — the prefill pair: a stray value folds the next turn
-//      into the previous message or 400s outright; under `features.prefill` they are infra-owned.
+//      into the previous message or 400s outright; under `features.prefill` the wire owns them.
 const BELT_OWNED_BODY_KEYS = [
   "truncate_prompt_tokens",
   "truncation_side",

@@ -1,7 +1,7 @@
-// @orb/contracts/inference — the five primitives (wire · provider · connection · modality · task), the
-// per-kind capability schemas + reads, the evidence ladder, the endpoint feature schema, derived policy and
-// the record vocabulary every wire reduces to. Isomorphic: the client renders the picker from these; the
-// node-only `@orb/inference` package executes against them.
+// @orb/contracts/inference: the axis vocabulary (wire, provider, connection, modality, task), the per-kind capability
+// schemas and reads, the evidence ladder, the endpoint feature schema, derived policy and the record vocabulary every
+// wire reduces to. Isomorphic: the client renders the picker from these; the node-only `@orb/inference` package
+// executes against them.
 
 export * from "./admin-provider.ts";
 export * from "./apis.ts";

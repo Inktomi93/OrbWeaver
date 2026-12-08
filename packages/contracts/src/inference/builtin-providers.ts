@@ -1,7 +1,6 @@
-// The SHIPPED provider rows — DATA in the one schema (`providerDefSchema`), checked at `tsc` through
-// `satisfies` and parsed once at module load through the same zod a plugin/admin row goes through (§5.9).
-// Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
-// here + the table test, never a `Record` entry.
+// The SHIPPED provider rows: data in the one schema (`providerDefSchema`), checked at `tsc` through `satisfies` and
+// parsed once at module load in `providers.ts`. Most rows are `wire: openai-compat` plus a `features` block and need no
+// code: adding a provider is a row here, never a `Record` entry.
 
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
@@ -223,7 +222,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
         features: {
           effort: "reasoning_effort",
-          // gpt-5.x / o-series reject the SDK's `max_tokens` (measured, `req_f68c8dc2e4a24908a2e5be64132edbc0`).
+          // gpt-5.x / o-series reject the SDK's `max_tokens`.
           outputCapField: "max_completion_tokens",
           images: "images-api",
           strictJson: "declared-only",
@@ -402,8 +401,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           // all-required/closed/anyOf-with-null set.
           strictJson: "default-on",
           structuredMode: "strict-compatible",
-          // A trailing-assistant continue is a `prefix: true` flag on the row (guides/chat_prefix_completion; live
-          // 2026-12-05 on deepseek-flash).
+          // A trailing-assistant continue is a `prefix: true` flag on the row (guides/chat_prefix_completion).
           prefill: "prefix-flag",
           parallelToolControl: "none",
           forcedToolNeedsReasoningOff: true,
@@ -734,7 +732,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["chat-completions"],
         features: {
           prefill: "none",
-          // The OpenAI route overwrites `mirostat` with `mirostat_mode` (koboldcpp.py:4690).
+          // The OpenAI route overwrites `mirostat` with `mirostat_mode` (koboldcpp.py).
           samplerKeys: {
             typicalP: "typical",
             topNSigma: "nsigma",
