@@ -125,10 +125,10 @@ export class StructuredOutputError extends Error {
 /**
  * What the bounded retry reports to the caller's observability seam.
  *
- * METADATA ONLY, deliberately: the zod MESSAGES are absent because they quote the model's own output
- * ("…received 'Ambrose the Grey'"), i.e. RP content, which must never reach a span attribute or a log field.
- * The schema PATHS are ours — they name the contract, not the story — and a count plus the failing paths is
- * what actually answers "which field does this model keep getting wrong".
+ * Metadata only, deliberately: the zod messages are absent because they quote the model's own output
+ * ("…received 'Ambrose the Grey'"), which is user content and must never reach a span attribute or a log field.
+ * The schema paths name the contract, not the story, and a count plus the failing paths answers "which field does this
+ * model keep getting wrong".
  */
 export interface StructuredRetrySummary {
   readonly issueCount: number;
@@ -143,14 +143,12 @@ export interface StructuredTurnArgs<T> {
    *  retry, `correction` is the zod issue summary — the caller's closure appends it to its prompt. */
   readonly run: (correction?: string) => Promise<string>;
   /**
-   * Called EXACTLY ONCE, immediately before the bounded second attempt runs — never on a first-try success
-   * and never on the final failure (that one is the thrown {@link StructuredOutputError}, which the caller
-   * already sees).
+   * Called once, immediately before the bounded second attempt runs, never on a first-try success and never on the
+   * final failure (that one is the thrown {@link StructuredOutputError}).
    *
-   * INJECTED because the span belongs to the caller: this package cannot reach the server's observability, so
-   * without this seam a lane that silently costs two provider calls looks identical to one that costs one.
-   *
-   * It must not throw and must not be async — it annotates, it does not participate.
+   * Injected because the span belongs to the caller: this package cannot reach the server's observability, so without
+   * this seam a lane that silently costs two provider calls looks identical to one that costs one. It must not throw:
+   * it annotates, it does not participate.
    */
   readonly onRetry?: ((summary: StructuredRetrySummary) => void) | undefined;
 }

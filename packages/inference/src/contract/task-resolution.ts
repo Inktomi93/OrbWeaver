@@ -29,7 +29,7 @@ export type ResolveArgs<T extends Task = Task> = ResolveTaskParams & {
   readonly previewConnection?: UserConnection | undefined;
 };
 
-/** Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can. */
+// Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can.
 interface AgentSdkCatalogTenant {
   readonly ownerId: UserId;
   readonly provider: ProviderDef;

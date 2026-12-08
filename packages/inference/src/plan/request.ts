@@ -1,10 +1,11 @@
-// The ONE home for the (UserIntent × GenerationCapability) → resolved wire knobs fold. Every chat turn runs it once
-// (through `compose.ts` on the composing wires): the reasoning decision from `reasoning.ts`, sampling
-// capability-gating + the exclusive-pair drop, the output-cap clamp and the reply-images decision. Clock-free, and pure
-// but for the fresh turn id. Its second consumer is `preset.resolveEffective` (the editor projects the very same call so
-// the deck shows what the next turn will actually send), and `effectiveKnobReadings` labels its output for that deck and
-// for a build step's trace record, so a turn's value and its provenance have one home each. A side-generation item is a
-// chat turn with the `side-gen` posture, so it takes this same resolution, mandatory clamp included.
+// The one home for the (UserIntent × GenerationCapability) → resolved wire knobs fold. Every chat turn runs it once
+// (through `compose.ts` on the composing wires): the reasoning decision from `reasoning.ts`, sampling capability-gating
+// and the exclusive-pair drop, the output-cap clamp and the reply-images decision. Pure but for the fresh turn id.
+//
+// Its second consumer is `preset.resolveEffective`: the editor projects the very same call so the deck shows what the
+// next turn will send, and `effectiveKnobReadings` labels its output for that deck and for a build step's trace, so a
+// turn's value and its provenance have one home each. A side-generation item is a chat turn with the `side-gen`
+// posture, so it takes this same resolution, mandatory clamp included.
 
 import { randomUUID } from "node:crypto";
 import type { AdjustedKnob } from "@orb/contracts/chat";
@@ -48,8 +49,8 @@ function mintTurnId(): string {
   return `turn_${randomUUID()}`;
 }
 
-/** Whether `value` is one of the knob's off or special values, which hold a meaning rather than a point on the range,
- *  so the clamp leaves them for the sampling plan to spell. */
+// Whether `value` is one of the knob's off or special values, which hold a meaning rather than a point on the range,
+// so the clamp leaves them for the sampling plan to spell.
 function holdsMeaning(knob: SamplingRangeKnob, value: number): boolean {
   const { off, special } = SAMPLER_MEANINGS[knob];
   return value === off || Object.values(special ?? {}).includes(value);
@@ -92,7 +93,7 @@ function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: bo
   return value;
 }
 
-/** A stated sampler the model takes only with reasoning off, on a turn that does not send reasoning off. */
+// A stated sampler the model takes only with reasoning off, on a turn that does not send reasoning off.
 function dropWithheld(label: SamplerKnob, value: unknown, warnings: ResolvedWarning[]): undefined {
   if (value !== undefined) {
     warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: this model takes ${label} only with reasoning off` });
@@ -106,10 +107,10 @@ function effectiveSampling(explicit: number | undefined, quality: UserIntent["qu
   return quality !== undefined ? QUALITY_SAMPLING[quality][knob] : undefined;
 }
 
-/** The output cap the wire sends. A turn whose budget sits beside the cap and that reasons gets room for it: the
- *  budget on a wire whose SDK adds it (the visible cap shortened only where the two would pass the model's cap),
- *  else the visible cap plus the budget, or plus the effort's share of the budget range, within the model's cap. A
- *  turn that does not reason, or that states no visible cap, sends the visible cap as-is. */
+// The output cap the wire sends. A turn whose budget sits beside the cap and that reasons gets room for it: the
+// budget on a wire whose SDK adds it (the visible cap shortened only where the two would pass the model's cap),
+// else the visible cap plus the budget, or plus the effort's share of the budget range, within the model's cap. A
+// turn that does not reason, or that states no visible cap, sends the visible cap as-is.
 function sentOutputCap(capability: GenerationCapability, reasoning: ResolvedReasoning, sizing: OutputSizing): number | undefined {
   const { visible, modelMax } = sizing;
   if (visible === undefined) {
@@ -139,10 +140,9 @@ function statedCeilingCap(capability: GenerationCapability, reasoning: ResolvedR
   return Math.max(capability.output.maxTokens.min, sizing.modelMax - added);
 }
 
-/** The count ceiling on a list knob ({@link GenerationCapability.maxStopSequences}): the first `ceiling` entries
- *  ride and the rest are named in ONE `sampling_knob_dropped` carrying `partial`. A vendor answers a 400 for the
- *  whole list past its maximum, so clipping here is the difference between a shortened request and a refusal that
- *  costs the turn. No stated ceiling, or a list inside it, leaves the value untouched. */
+// The count ceiling on a list knob (`maxStopSequences`): the first `ceiling` entries ride and the rest are named in one
+// `sampling_knob_dropped` carrying `partial`. A vendor answers a 400 for the whole list past its maximum, so clipping
+// here is the difference between a shortened request and a refusal that costs the turn.
 function trimToCeiling(values: readonly string[] | undefined, ceiling: number | undefined, warnings: ResolvedWarning[]): readonly string[] | undefined {
   if (values === undefined || ceiling === undefined || values.length <= ceiling) {
     return values;
@@ -157,9 +157,8 @@ function trimToCeiling(values: readonly string[] | undefined, ceiling: number | 
   return values.slice(0, ceiling);
 }
 
-/** The exclusive-pair rule (§8.7): for each declared pair, when BOTH resolved, keep the first-listed and
- *  drop the other with `sampling_knob_conflict`. Runs AFTER gating so a knob the model never exposed is
- *  not "in conflict" with anything. */
+// The exclusive-pair rule: for each declared pair, when both resolved, keep the first-listed and drop the other with
+// `sampling_knob_conflict`. Runs after gating so a knob the model never exposed is not "in conflict" with anything.
 function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["exclusive"], warnings: ResolvedWarning[]): ResolvedSampling {
   if (pairs === undefined || pairs.length === 0) {
     return sampling;
@@ -178,7 +177,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["ex
   return Object.fromEntries(out);
 }
 
-/** The antislop proxy's slop list and strength, each only where the capability states it. */
+// The antislop proxy's slop list and strength, each only where the capability states it.
 function resolveSlop(
   params: UserIntent,
   s: GenerationCapability["sampling"],
@@ -234,8 +233,8 @@ function resolveSampling(params: UserIntent, capability: GenerationCapability, r
   return dropExclusive(gated, s.exclusive, warnings);
 }
 
-/** The server's own default order, when a set knob acts only where its stage runs and the preset stores no
- *  order (`SAMPLER_KNOB_STAGES`): llama.cpp's adaptive-P needs `adaptive_p` in `samplers`. */
+// The server's own default order, when a set knob acts only where its stage runs and the preset stores no
+// order (`SAMPLER_KNOB_STAGES`): llama.cpp's adaptive-P needs `adaptive_p` in `samplers`.
 function stageOrderFor(
   ranged: { readonly [K in SamplingRangeKnob]?: number },
   orderable: readonly SamplerStage[] | undefined,
@@ -250,8 +249,8 @@ function stageOrderFor(
   return needsStage ? orderable : undefined;
 }
 
-/** The order this server runs for the preset's (`completeSamplerOrder`, D295). A stage the server cannot
- *  order is named in one drop warning. */
+// The order this server runs for the preset's (`completeSamplerOrder`, D295). A stage the server cannot
+// order is named in one drop warning.
 function resolveSamplerOrder(
   wanted: UserIntent["samplerOrder"],
   orderable: GenerationCapability["sampling"]["samplerOrder"],
@@ -286,8 +285,8 @@ function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verb
   return wanted;
 }
 
-/** The provider's context compression rides only on a route that sends its plugin; an ask on any other route is a
- *  stated drop, so the route selector never counts that route as carrying the turn. */
+// The provider's context compression rides only on a route that sends its plugin; an ask on any other route is a
+// stated drop, so the route selector never counts that route as carrying the turn.
 function resolveContextCompression(wanted: UserIntent["providerContextCompression"], capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
   if (wanted !== true) {
     return false;
@@ -299,8 +298,8 @@ function resolveContextCompression(wanted: UserIntent["providerContextCompressio
   return true;
 }
 
-/** `modalities: ["text","image"]` rides the wire only when the preset asks AND the model produces images
- *  (§6.7); a knob on a text-only model drops like every other unsupported knob. */
+// `modalities: ["text","image"]` rides the wire only when the preset asks and the model produces images; a knob on a
+// text-only model drops like every other unsupported knob.
 function resolveReplyImages(params: UserIntent, capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
   if (params.replyMedia !== "text+image") {
     return false;
@@ -312,8 +311,8 @@ function resolveReplyImages(params: UserIntent, capability: GenerationCapability
   return true;
 }
 
-/** The logprob depth the wire asks for: the preset's, within the route's own depth, on a route that returns logprobs
- *  and on a turn its model takes them on. Every other ask is refused by name. */
+// The logprob depth the wire asks for: the preset's, within the route's own depth, on a route that returns logprobs
+// and on a turn its model takes them on. Every other ask is refused by name.
 function resolveLogprobs(
   wanted: UserIntent["logprobs"],
   capability: GenerationCapability,

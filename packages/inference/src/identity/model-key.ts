@@ -1,7 +1,6 @@
-// The model key: what a model IS, independent of the route that serves it. Every site that compares or keys a model
+// The model key: what a model is, independent of the route that serves it. Every site that compares or keys a model
 // for its facts reads this one fold. It never names what a request sends: the sent id, the space tag and the embedding
-// fingerprint keep the connection's own spelling, so a fold change can never move a vector space (decision 7 of the
-// model-facts plan).
+// fingerprint keep the connection's own spelling, so a fold change can never move a vector space.
 //
 // The fold, in order and repeated to its fixed point, and nothing else:
 //   1. an alias reads as its target, while the alias stays the id a request sends;
@@ -47,21 +46,21 @@ export function sameModel(left: LookupText<ModelId>, right: LookupText<ModelId>)
   return modelKeyOf(left) === modelKeyOf(right);
 }
 
-/** The separator after a router's vendor namespace or a hub organisation. */
+// The separator after a router's vendor namespace or a hub organisation.
 const NAMESPACE_SEPARATOR = "/";
 
-/** An id's model name after its last namespace separator, case folded as the row matchers fold it. */
+// An id's model name after its last namespace separator, case folded as the row matchers fold it.
 function bareName(id: string): string {
   return id.slice(id.lastIndexOf(NAMESPACE_SEPARATOR) + 1).toLowerCase();
 }
 
-/** An id's model key without its namespace, or `undefined` for a name with no key (blank). */
+// An id's model key without its namespace, or `undefined` for a name with no key (blank).
 function bareKey(id: string): string | undefined {
   const parsed = modelIdSchema.safeParse(foldSpelling(bareName(id)));
   return parsed.success ? parsed.data : undefined;
 }
 
-/** A row another route lists `model` under, and whether the row names this exact model or only its key. */
+// A row another route lists `model` under, and whether the row names this exact model or only its key.
 interface SiblingMatch<Row> {
   readonly row: Row;
   readonly exact: boolean;

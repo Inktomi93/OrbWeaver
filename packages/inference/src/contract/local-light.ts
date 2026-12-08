@@ -17,7 +17,7 @@ export interface LocalLightBackend {
   readonly backend: Backend<"local-light">;
   readonly prefetch: LocalLightPrefetchHandle;
   readonly readiness: LocalLightReadinessHandle;
-  /** THE ACTIVE local-light embedding space tag for a model id — the same string the embed results carry. */
+  /** The active embedding space tag for a model id: the same string the embed results carry. */
   readonly embedSpace: (modelId: ModelId) => string;
   readonly loadFailed: LocalLightModelCache["loadFailed"];
   /** Stop the inference worker (bounded); a no-op for an injected cache or a worker never started. */
@@ -45,12 +45,12 @@ export interface LocalLightPrefetchTarget {
 }
 
 export interface LocalLightPrefetchHandle {
-  /** Schedule the walk (detached — boot never awaits it). Returns the drain: stops BEFORE the next slot. */
+  /** Schedule the walk (detached, so boot never awaits it). Returns the drain, which stops before the next slot. */
   readonly start: (targets: readonly LocalLightPrefetchTarget[]) => () => void;
 }
 
-/** `downloading`: the weights are not on disk and their download is running. `failed`: the last download failed, so the
- *  caller proceeds and meets the load's own error. */
+// `downloading`: the weights are not on disk and their download is running. `failed`: the last download failed, so the
+// caller proceeds and meets the load's own error.
 const LOCAL_LIGHT_READINESS = ["ready", "downloading", "failed"] as const;
 export type LocalLightReadiness = (typeof LOCAL_LIGHT_READINESS)[number];
 

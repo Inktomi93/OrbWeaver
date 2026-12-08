@@ -23,7 +23,7 @@ import type { GeneratedImage } from "./generation.ts";
 
 import type { Resolved, ResolvedOn } from "./resolved.ts";
 
-/** The base deadline of one remote embed request when its row states none. */
+// The base deadline of one remote embed request when its row states none.
 const DEFAULT_EMBED_REQUEST_TIMEOUT_MS = 120_000;
 
 /** Cold in-process loading gets its own bound rather than a remote request deadline. */
@@ -40,7 +40,7 @@ export function embedRequestTimeoutMs(features: Pick<EndpointFeatures, "requestT
   return features.requestTimeoutMs ?? DEFAULT_EMBED_REQUEST_TIMEOUT_MS;
 }
 
-/** The tasks that take a request through this file — every task but chat. */
+// The tasks that take a request through this file — every task but chat.
 type RoleTask = Exclude<Task, "chat">;
 
 interface TaskRequestCommon<T extends RoleTask, W extends WiresServing<T>> {
@@ -76,7 +76,7 @@ export interface ImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresS
   readonly input: ImageEmbedInput;
 }
 
-/** One summarization task — an independent (system, user) pair so a batch can vary prompts. */
+// One summarization task — an independent (system, user) pair so a batch can vary prompts.
 interface SummarizeRequestItem {
   readonly systemPrompt: string;
   readonly userPrompt: string;
@@ -87,8 +87,8 @@ interface SummarizeRequestItem {
  *  chat turn each item rides gates them against the model. The backend request names the output cap `maxTokens`. */
 export type TaskSampling = Readonly<Omit<RolePresetParams, "maxOutputTokens">> & { readonly maxTokens?: number | undefined };
 
-/** SUMMARIZE IS SUMMARIZATION — a prose task. Schema-constrained generation is the DISTINCT `structured`
- *  task (owner ruling); this request carries NO `responseFormat`, by type. */
+/** A prose summarization task. Schema-constrained generation is the distinct `structured` task, so this request carries
+ *  no `responseFormat`, by type. */
 export interface SummarizeRequest<W extends WiresServing<"summarize"> = WiresServing<"summarize">> extends TaskRequestCommon<"summarize", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
@@ -97,7 +97,7 @@ export interface SummarizeRequest<W extends WiresServing<"summarize"> = WiresSer
   readonly speakerNames?: readonly string[] | undefined;
 }
 
-/** The one-shot SCHEMA-CONSTRAINED primitive. Same batch shape as summarize; `responseFormat` REQUIRED. */
+/** The one-shot schema-constrained primitive: the batch shape of summarize, with a required `responseFormat`. */
 export interface StructuredRequest<W extends WiresServing<"structured"> = WiresServing<"structured">> extends TaskRequestCommon<"structured", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
@@ -122,7 +122,7 @@ export interface ImageGenerateRequest<W extends WiresServing<"generateImage"> = 
   readonly aspectRatio?: `${number}:${number}` | undefined;
   /** The sampler seed where a route accepts one; absent ⇒ the route chooses. */
   readonly seed?: number | undefined;
-  /** Present ⇒ img2img/edit; stripped-with-warning by the belt when the capability lacks `image.edit`. */
+  /** Present ⇒ img2img/edit; stripped with a warning when the capability lacks `image.edit`. */
   readonly edit?: ImageEditInput | undefined;
 }
 
@@ -146,9 +146,8 @@ export interface StructuredCallOptions extends SummarizeCallOptions {
   readonly responseFormat: ResponseFormat;
 }
 
-/** The bound `RoleClients` bundle `roleClientsFor(funder, actor?)` mints — the isomorphic contract bound to
- *  `AbortSignal`, plus the observation callback, and `resolved(task)` hands back the FULL `Resolved` (a
- *  `ResolvedTaskView` structurally), which stays inside the server. */
+/** The bound `RoleClients` bundle `roleClientsFor` mints: the isomorphic contract bound to `AbortSignal`, plus the
+ *  observation callback. `resolved(task)` hands back the full `Resolved`, which stays inside the server. */
 export interface RoleClientsWithSignal extends Omit<RoleClients<AbortSignal>, "rerank" | "summarize" | "structured" | "resolved"> {
   readonly rerank: (query: RerankQuery, documents: RerankDocument[], opts: RerankCallOptions<AbortSignal>) => Promise<RerankResult>;
   readonly summarize: (inputs: readonly SummarizeInput[], opts: SummarizeCallOptions) => Promise<SummarizeResult>;

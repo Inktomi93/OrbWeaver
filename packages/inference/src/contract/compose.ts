@@ -1,8 +1,9 @@
 // The axis-composition types: the reasoning spelling a backend emits, the conflict row shape, and the planned turn
-// shape. The closed axis tuple and each axis's trait vocabulary live in `@orb/contracts/inference` (`compose-axes.ts`),
-// because the client renders an axis's answer. Only `plan/` builds these. A spelling is keyed by
-// the route's reasoning channel; each api's body holds the channels `ReasoningSpellingOf` names, so a backend reads only
-// spellings its body has a field for.
+// shape. Only `plan/` builds these.
+//
+// The closed axis tuple and each axis's trait vocabulary live in `@orb/contracts/inference` (`compose-axes.ts`), because
+// the client renders an axis's answer. A spelling is keyed by the route's reasoning channel; each api's body holds the
+// channels `ReasoningSpellingOf` names, so a backend reads only spellings its body has a field for.
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
@@ -133,7 +134,7 @@ export const GOOGLE_UNLISTED_THINKING_LEVEL = {
   max: "high",
 } as const satisfies Readonly<Record<EffortLevel, GoogleThinkingLevel>>;
 
-/** Google's `thinkingConfig`. */
+// Google's `thinkingConfig`.
 type GoogleThinkingConfig =
   | { readonly thinkingBudget: 0 }
   | { readonly includeThoughts: true; readonly thinkingBudget: number }
@@ -161,8 +162,8 @@ export interface AgentSdkReasoningSpelling {
 /** Every reasoning channel's spelling, discriminated by `channel`. */
 export type ReasoningSpelling = OpenRouterBlockSpelling | EffortWordSpelling | AnthropicReasoningSpelling | GoogleReasoningSpelling | AgentSdkReasoningSpelling;
 
-/** The spelling each chat api's request body has a field for. Total over `ChatApi`, so a new api fails `tsc` until it
- *  has an arm; a channel outside an api's arm is a route whose data names a field that api's body cannot hold. */
+/** The spelling each chat api's request body has a field for. A channel outside an api's arm is a route whose data names
+ *  a field that api's body cannot hold. */
 export interface ReasoningSpellingOf {
   readonly "chat-completions": ChatCompletionsReasoningSpelling;
   readonly responses: ResponsesReasoningSpelling;
@@ -171,8 +172,9 @@ export interface ReasoningSpellingOf {
   readonly "agent-sdk": AgentSdkReasoningSpelling;
 }
 
-/** The reasoning channels each api's body carries: the runtime half of {@link ReasoningSpellingOf}. It is the body's
- *  own vocabulary, the same for every server on the api, so it holds no route fact. */
+// The reasoning channels each api's body carries: the runtime half of `ReasoningSpellingOf`. Total over `ChatApi`,
+// so a new api fails `tsc` until it has an entry. It is the body's own vocabulary, the same for every server on the api,
+// so it holds no route fact.
 const CHANNELS_OF_API = {
   "chat-completions": ["openrouter-block", "effort-word"],
   responses: ["effort-word"],
@@ -196,7 +198,7 @@ export interface ReasoningOption<A extends ChatApi> {
 
 // ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The continuation stamp the OpenAI-shaped body carries for a trailing assistant row. */
+// The continuation stamp the OpenAI-shaped body carries for a trailing assistant row.
 type PrefillStamp =
   | { readonly kind: "none" }
   | { readonly kind: "continue-final-message" }
@@ -273,8 +275,8 @@ export type ToolsProposal = Proposal<ToolsOption, ToolTrait>;
 
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each from the
- *  route's folded features and the model's capability, never from the wire. */
+// A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each from the
+// route's folded features and the model's capability, never from the wire.
 const ROUTE_FACTS = [
   "any-route",
   "prefill-refused-with-tools",
@@ -309,8 +311,8 @@ export type ConflictRowBody = {
 /** A {@link ConflictRowBody} under its id. */
 export type ConflictRow = ConflictRowBody & { readonly id: ConflictRowId };
 
-/** The warning codes a fallback is told under: plain codes, whose payload is the message and the turn's
- *  {@link ComposedTurn.fallbacks}. */
+// The warning codes a fallback is told under: plain codes, whose payload is the message and the turn's
+// `ComposedTurn.fallbacks`.
 const FALLBACK_WARNING_CODES = [
   WARNING_CODE.sdkUnsupportedTool,
   WARNING_CODE.prefillSuppressedByTools,

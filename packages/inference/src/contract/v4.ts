@@ -35,8 +35,8 @@ import type { GeneratedImage } from "./generation.ts";
 import type { ResponseMap } from "./resolved.ts";
 import type { CacheMarkerRow } from "./wire.ts";
 
-/** The per-call context the wrapper closes over. Built PER CALL (a transport instance is cheap), so the
- *  capture and the shaping see this turn's connection, model and chat id. */
+/** The per-call context the wrapper closes over. Built per call, so the capture and the shaping see this turn's
+ *  connection, model and chat id. */
 export interface WrapFetchArgs {
   readonly fetch: typeof fetch;
   readonly secrets: ProviderScrubSet;
@@ -156,8 +156,8 @@ export interface ResultContext {
   readonly estimatedCost?: CostUsage;
   readonly servedModel?: string | null;
   readonly tokenDetails?: TokenDetails | null;
-  /** The reply's token logprobs the raw frames carried (`packages/inference/src/backends/wire/logprobs.ts`); absent when the turn asked for
-   *  none or the route sent none. */
+  /** The reply's token logprobs the raw frames carried (`backends/wire/logprobs.ts`); absent when the turn asked for none
+   *  or the route sent none. */
   readonly logprobs?: readonly TokenLogprob[] | undefined;
 }
 
@@ -170,13 +170,12 @@ export interface CutToolCall {
 export interface StreamDrain {
   readonly reply: string;
   readonly textSignatures: readonly TextSignature[];
-  /** Every source the wire cited, in arrival order, one entry per citation statement and never deduplicated.
-   *  ALWAYS present, like {@link textSignatures}: an empty list is "this wire cited nothing", which is a fact
-   *  the fold holds and no reader has to distinguish from an absent field. */
+  /** Every source the wire cited, in arrival order, one entry per citation statement and never deduplicated. An empty
+   *  list means this wire cited nothing, so no reader distinguishes it from an absent field. */
   readonly sources: readonly ChatSource[];
   readonly reasoning: string;
-  /** One entry per reasoning BLOCK the provider opened, in stream order, carrying that block's text and the
-   *  wire-opaque provenance the next leg must replay (§A1). Empty when the wire surfaced no reasoning. */
+  /** One entry per reasoning block the provider opened, in stream order, carrying that block's text and the wire-opaque
+   *  provenance the next leg must replay. Empty when the wire surfaced no reasoning. */
   readonly reasoningParts: readonly ChatReasoningPart[];
   readonly toolCalls: readonly ToolCallInput[];
   /** The calls the output cap cut before their terminal part, in the order the stream opened them: a `length` finish

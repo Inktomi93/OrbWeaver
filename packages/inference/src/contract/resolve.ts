@@ -18,7 +18,7 @@ import type {
 
 import type { CarryReasoning, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
 
-/** The house default effort (owner ruling): a turn whose caller set neither an effort nor a quality runs a model
+/** The house default effort: a turn whose caller set neither an effort nor a quality runs a model
  *  that supports adaptive thinking (`reasoning.mode: "adaptive"`) at this effort, on every route. It outranks any
  *  model- or catalog-stated default; an explicit caller value, `none` included, always wins. */
 export const ADAPTIVE_DEFAULT_EFFORT = "high" as const satisfies EffortLevel;
@@ -74,10 +74,10 @@ export interface ResolvedChatKnobs {
   /** Additive to the request-scoped requestId — disambiguates several provider turns inside one request. */
   readonly turnId: string;
   readonly reasoning: ResolvedReasoning;
-  /** How much of the model's OWN prior thinking rides back on this turn (§8.8), after the capability gate and
-   *  the reasoning-enabled coherence rule. The wire does not spell it — `language-model/prompt.ts` already emits whatever
-   *  reasoning parts the delivered history carries — so this is the ASSEMBLY's instruction, resolved here so
-   *  the policy has one home. The chat engine reads the same answer through `resolveCarryReasoning`. */
+  /** How much of the model's own prior thinking rides back on this turn, after the capability gate and the
+   *  reasoning-enabled coherence rule. The wire does not spell it (`backends/language-model/prompt.ts` emits whatever
+   *  reasoning parts the delivered history carries), so this is the history assembly's instruction, resolved here so the
+   *  policy has one home. A caller reads the same answer through `resolveCarryReasoning`. */
   readonly carryReasoning: CarryReasoning;
   readonly sampling: ResolvedSampling;
   /** The output cap the wire sends: the caller's visible cap, plus room for reasoning on a side-generation turn. */
@@ -89,8 +89,8 @@ export interface ResolvedChatKnobs {
   /** Ask the wire for each reply token's logprob with this many alternatives: the preset asked and the route returns
    *  them (`generation.logprobs`), at a depth within the route's. Absent ⇒ no ask rides. */
   readonly logprobs?: number | undefined;
-  /** Emit `modalities: ["text","image"]` on the wire — the preset asked (`replyMedia: text+image`) AND the
-   *  model's `output.modalities ∋ image` (§6.7). */
+  /** Emit `modalities: ["text","image"]` on the wire: the preset asked (`replyMedia: text+image`) and the model's
+   *  `output.modalities` holds `image`. */
   readonly replyImages: boolean;
   /** Send the router's context-compression plugin: the preset asked and the route sends it
    *  (`generation.contextCompression`). */

@@ -32,9 +32,10 @@ export interface ShapeArgs {
   readonly features: ResolvedRouteFeatures;
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
-  /** What the planned turn tells the body: the prefill stamp (rules 5 and 5a) and the template switches (5b-5d). */
+  /** What the planned turn tells the body: the prefill stamp and the template switches. */
   readonly chatBody: PlannedChatBody;
-  /** Rule 9 runs: the admitted prefix action preserves block ends at the effective merging role floor. */
+  /** Fold consecutive plain same-role rows into one message of parts (`backends/openai-compat/body.ts`); set where the
+   *  turn's role floor merges same-role runs. */
   readonly foldSameRole: boolean;
   readonly replyImages: boolean;
   readonly imageDetail?: ImageDetail | undefined;
@@ -106,7 +107,7 @@ export interface OpenAiCompatBackendDeps {
 
 export interface OpenAiCompatBackend {
   readonly backend: Backend<"openai-compat">;
-  /** The reachability probe the availability read consults for `auth: endpoint` rows (§4). */
+  /** The reachability probe the availability read consults for `auth: endpoint` rows. */
   readonly reachability: ReachabilityProber;
   /** The per-(server, model, word) tokenize cache: the turn's word-keyed logit bias and the editor's read. */
   readonly tokens: TokenLexicon;
@@ -145,7 +146,7 @@ export interface ModelCall {
   readonly chatBody: PlannedChatBody;
   /** Sees each native body as it goes out (after the user's body), so a turn records what was sent. */
   readonly onNativeBody?: ((body: Readonly<Record<string, unknown>>) => void) | undefined;
-  /** Fold consecutive plain same-role rows into one message of parts (`body.ts` rule 9). */
+  /** {@link ShapeArgs.foldSameRole}. */
   readonly foldSameRole: boolean;
   readonly replyImages: boolean;
   readonly warnings: ResolvedWarning[];

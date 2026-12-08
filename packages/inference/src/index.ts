@@ -1,9 +1,8 @@
-// `createInferenceRuntime(deps)` — THE ONE runtime surface (§3.3). `domain/connection` and the composition
-// root call these and nothing deeper: resolve · availability · the executor · capabilities · the funnel ·
-// `roleClientsFor` · catalogs · diagnostics · providers. Backends, credentials and the mirrors never leave
-// the package (§12 resolve-time enforcement). This file holds the door's re-exports and the wiring only; the mirrors, the
-// warms and the reads it composes live in `roles/`. Construction is async because the provider registry reads the
-// runtime rows once at boot; every later read is in-memory.
+// `createInferenceRuntime(deps)` is the one runtime surface: resolve, availability, the executor, capabilities, the
+// funnel, `roleClientsFor`, catalogs, diagnostics and providers. `domain/connection` and the composition root call these
+// and nothing deeper; backends, credentials and the mirrors never leave the package. This file holds the door's
+// re-exports and the wiring only; the mirrors, the warms and the reads it composes live in `roles/`. Construction is
+// async because the provider registry reads the runtime rows once at boot; every later read is in-memory.
 
 import { createWireCaptureScope } from "#backends/http";
 import { createProviderRegistry } from "./backends/providers.ts";
@@ -111,9 +110,9 @@ export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts"
 export { resolveCachePolicy } from "./plan/cache.ts";
 export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";
 export { presetCarriageOf } from "./plan/preset-carriage.ts";
-// `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
-// its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
-// history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
+// `resolveCarryReasoning` is exported beside the whole funnel because the chat engine needs exactly one of its answers
+// before the first wire call: the `conversation` rung materializes prior thinking at the history-build seam, which runs
+// upstream of `resolveChat`. One policy home, two readers.
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";
 export { planStructuredFor } from "./plan/structured.ts";
@@ -130,8 +129,8 @@ export {
 } from "./resolve/index.ts";
 export type { AttachmentVerdict } from "./roles/attachment-fit.ts";
 export { attachableTypesOf, attachmentVerdictOf } from "./roles/attachment-fit.ts";
-// The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
-// definitions + an execute callback, and never branches on the connection's wire itself.
+// The chat turn's one neutral-to-backend projection: a caller hands over a history array and its tools as definitions
+// and an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 // The two non-turn chat calls behind neutral inputs: a structured-output call and a forced tool round.
 export {

@@ -3,9 +3,9 @@
 
 import type { EndpointFeatures, SamplerKnob, SamplerSpellings, SamplingRangeKnob } from "@orb/contracts/inference";
 
-/** Which samplers the V4 call options carry: none, the set the V4 options model, that set with `topK`, which only some SDK
- *  transports spell from the option, `temperature` and `topP` alone (what `@ai-sdk/openai`'s Responses converter sends),
- *  or the set with `topK` and without the penalties and the seed (what `@ai-sdk/anthropic` sends). */
+// Which samplers the V4 call options carry: none, the set the V4 options model, that set with `topK`, which only some SDK
+// transports spell from the option, `temperature` and `topP` alone (what `@ai-sdk/openai`'s Responses converter sends),
+// or the set with `topK` and without the penalties and the seed (what `@ai-sdk/anthropic` sends).
 const SAMPLER_OPTION_SETS = ["none", "standard", "standard-with-top-k", "temperature-top-p", "with-top-k-without-penalties"] as const;
 export type SamplerOptionSet = (typeof SAMPLER_OPTION_SETS)[number];
 
@@ -16,7 +16,7 @@ export type SamplerFeatures = Pick<
   "samplerKeys" | "samplerAliases" | "samplerOrderSpelling" | "samplerEnvelope" | "bannedStringsSpelling" | "antislop"
 >;
 
-/** The samplers a request body carries under the row's own spelling, beside the stage order and the antislop fields. */
+// The samplers a request body carries under the row's own spelling, beside the stage order and the antislop fields.
 interface SamplerBody {
   readonly knobs: readonly SamplerKnob[];
   readonly features: SamplerFeatures;

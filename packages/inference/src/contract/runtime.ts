@@ -1,3 +1,6 @@
+// Package-internal runtime and composition shapes. `src/contract/` is @orb/inference's one type home; implementation
+// modules import these downward and the package root re-exports only the public subset.
+
 import type { CredentialExecutionEvidence, CredentialExecutionWitness, ResolvedSecret } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
@@ -41,9 +44,6 @@ import type { ProviderErrorKind } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
 import type { ImageToPng } from "./wire.ts";
-
-// Package-internal runtime and composition shapes. `src/contract/` is @orb/inference's one type home;
-// implementation modules import these downward and the package root re-exports only the public subset.
 
 export interface SpanAttrs {
   readonly [key: string]: string | number | boolean | undefined;
@@ -227,11 +227,11 @@ const endpointModelSchema = z
   .strip();
 export type EndpointModel = z.infer<typeof endpointModelSchema>;
 
-/** The local servers a detecting row can identify, each named by the id of the built-in row that reads it. */
+// The local servers a detecting row can identify, each named by the id of the built-in row that reads it.
 const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "lm-studio", "ollama", VLLM_PROVIDER_ID] as const satisfies readonly BuiltinProviderId[];
 
-/** The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
- *  per-model fact, read at the proxy's own path for that model. */
+// The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
+// per-model fact, read at the proxy's own path for that model.
 const DETECTED_PROXIES = ["llama-swap"] as const;
 
 /** A detecting row's cached server probe: the server it identified as, or `null` for a server that answered
@@ -265,8 +265,8 @@ export type MirrorWarm<T, Missing = unknown> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: string; readonly partial: T | null; readonly missing: readonly Missing[] };
 
-/** The secret a model-list read dials with: the CALLER's saved credential by id (re-read through the credentials
- *  domain, never hand-minted), or a raw key typed into a draft that has not been saved yet. */
+// The secret a model-list read dials with: the CALLER's saved credential by id (re-read through the credentials
+// domain, never hand-minted), or a raw key typed into a draft that has not been saved yet.
 type CatalogSecret = { readonly credentialId: UserCredentialId | null } | { readonly key: string };
 
 /** A model-list read for a connection that may not exist yet. A saved row reads through the same shape, so

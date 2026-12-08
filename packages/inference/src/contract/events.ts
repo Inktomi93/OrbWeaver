@@ -86,8 +86,8 @@ export type ChatEvent =
       readonly fallbackModel: string | null;
     }
   | {
-      // With the locked tool-less chat discipline this MUST be empty — a non-empty list means a tool leaked
-      // past the discipline (security-load-bearing, never silent).
+      // A tool-less chat turn must report none: a non-empty list means a tool leaked past the discipline. A security
+      // signal, never silent.
       readonly kind: "permission_leak";
       readonly at: number;
       readonly toolNames: readonly string[];
