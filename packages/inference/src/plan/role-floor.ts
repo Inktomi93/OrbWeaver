@@ -31,9 +31,9 @@ import {
   turnsLevelFor,
   WARNING_CODE,
 } from "@orb/contracts/inference";
+import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { ChatHistoryMessage, TranscriptChatRequest } from "../contract/chat.ts";
 import { generationReadOf } from "../contract/resolved.ts";
-import type { FlooredHistory } from "../contract/v4.ts";
 
 /** The history a turn sends on its route, and the warning that names what the step changed. */
 export interface RoleFloorTurn {

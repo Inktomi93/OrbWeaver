@@ -37,6 +37,7 @@ import {
   turnAbortSignal,
   withSchemaRejection,
 } from "#backends/http";
+import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
@@ -50,7 +51,7 @@ import {
   toChatResult,
   withMessageOptions,
 } from "#backends/language-model";
-import type { WitnessBook } from "#backends/wire";
+import type { DrainCallbacks, StreamDrain, WitnessBook } from "#backends/wire";
 import {
   ATTACHMENT_DROP_CODES,
   automaticCachePlan,
@@ -73,12 +74,10 @@ import {
 } from "#backends/wire";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
-import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "#src/contract/structured.ts";
-import type { DrainCallbacks, StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -88,6 +87,7 @@ import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
+import type { AnthropicCall, AnthropicChatDeps } from "./contract.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";

@@ -18,6 +18,7 @@ import {
   turnAbortSignal,
   withSchemaRejection,
 } from "#backends/http";
+import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
@@ -39,16 +40,16 @@ import {
   requestFieldWarnings,
   witnessBook,
 } from "#backends/wire";
-import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
+import type { ChatResult, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
-import type { WirePlan } from "#src/contract/v4.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { GoogleBackendDeps } from "./contract.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { GOOGLE_OPTION_KEY, GOOGLE_THINKING_KEY, GOOGLE_WIRE, googleOptions } from "./options.ts";

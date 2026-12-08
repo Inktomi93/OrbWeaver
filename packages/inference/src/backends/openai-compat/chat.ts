@@ -28,6 +28,7 @@ import {
   speaksResponseReplay,
   turnAbortSignal,
 } from "#backends/http";
+import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
@@ -38,7 +39,7 @@ import {
   sdkWarnings,
   toChatResult,
 } from "#backends/language-model";
-import type { LogprobTap } from "#backends/wire";
+import type { LogprobTap, StreamDrain } from "#backends/wire";
 import {
   automaticCachePlan,
   CHAT_REQUEST_WITNESS,
@@ -52,8 +53,6 @@ import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, RateLimitSn
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
-import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
-import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, plannedChatBody } from "#src/plan/compose.ts";
@@ -62,6 +61,7 @@ import { mergesSameRole } from "#src/plan/role-floor.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
 import { appliedEffortOf, chatShapeOf, prefixOptions } from "./chat-shapes.ts";
+import type { ModelCall, OpenAiCompatChatDeps } from "./contract.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";

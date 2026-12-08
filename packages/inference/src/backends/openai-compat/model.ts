@@ -31,16 +31,16 @@ import {
   speaksResponseReplay,
   withoutEmptyKeyHeader,
 } from "#backends/http";
+import type { WrapFetchArgs } from "#backends/language-model";
 import { captureOf, wrapFetch } from "#backends/language-model";
 import type { MetadataTable } from "#backends/wire";
 import { upstreamEchoOf, VENDOR_METADATA_WITNESS, withResponsesLogprobs } from "#backends/wire";
 import type { Resolved } from "#contract";
-import type { ModelCall, ShapeArgs } from "#src/contract/openai-backend.ts";
-import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
+import type { ModelCall, ShapeArgs } from "./contract.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";
 import { COMPATIBLE_DELTA_HANDLING, OPENAI_DELTA_HANDLING, ROUTER_DELTA_HANDLING } from "./raw-tap.ts";

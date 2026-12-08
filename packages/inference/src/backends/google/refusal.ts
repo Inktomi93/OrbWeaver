@@ -17,9 +17,9 @@
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
+import type { StreamDrain } from "#backends/wire";
 import { fieldsReadBy, METADATA_READER, VENDOR_METADATA_WITNESS } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
-import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 // Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and

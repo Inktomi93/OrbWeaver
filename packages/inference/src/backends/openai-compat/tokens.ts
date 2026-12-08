@@ -12,10 +12,10 @@ import { authHeaders, fetchJson, resolvedScrubSet, serverRootOf } from "#backend
 import type { Resolved, ResolvedSampling } from "#contract";
 import { ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
-import type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
+import type { TokenLexicon, TokenTarget } from "./contract.ts";
 
 // One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
 // pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are.

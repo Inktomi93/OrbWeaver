@@ -10,7 +10,7 @@ import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock } from "#contract";
 import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
-import type { SeedTurn } from "#src/contract/agent-sdk-backend.ts";
+import type { SeedTurn } from "../contract.ts";
 import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must

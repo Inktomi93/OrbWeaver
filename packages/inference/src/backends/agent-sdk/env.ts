@@ -27,7 +27,7 @@ import { envNameKey } from "@orb/kit/env-file";
 import type { UserCredentialId } from "@orb/kit/ids";
 import type { ClaudeRuntimeScope, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
-import type { ClaudeChildCredential, ClaudeRuntimeOverrides, ClaudeSdkEnvArgs } from "#src/contract/agent-sdk-backend.ts";
+import type { ClaudeChildCredential, ClaudeRuntimeOverrides, ClaudeSdkEnvArgs } from "./contract.ts";
 
 // The host conveniences the bundled runtime actually needs. This allowlist is the whole host baseline: an app secret,
 // the Claude/Anthropic namespace, NODE_OPTIONS, loader preloads and language search paths all stay out because they

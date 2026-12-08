@@ -9,10 +9,10 @@ import { createWitnessLog } from "#backends/wire";
 import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticRequest } from "#src/contract/diagnostics.ts";
-import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, OpenAiCompatChatDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
+import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, OpenAiCompatChatDeps, ReachabilityProber, TransportDeps } from "./contract.ts";
 import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "./diagnostics.ts";
 import { runOpenAiCompatEmbed } from "./embed.ts";
 import { runOpenAiCompatImageEmbed } from "./image-embed.ts";
@@ -132,6 +132,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   };
 }
 export { planChatCompletionsTurn } from "./chat.ts";
+export type { OpenAiCompatBackend } from "./contract.ts";
 export { transportFactsOf } from "./model.ts";
 export { planResponsesTurn } from "./responses.ts";
 export type { ProxyReadiness } from "./tokenize-copy.ts";

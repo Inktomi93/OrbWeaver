@@ -6,12 +6,13 @@ import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-s
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
 import { providerErrorFromHttp, resolvedScrubSet } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
-import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
+import type { ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
+import type { GoogleBackendDeps } from "./contract.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";

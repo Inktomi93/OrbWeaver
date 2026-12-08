@@ -46,7 +46,7 @@ import {
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
-import type { WrapFetchArgs } from "#src/contract/v4.ts";
+import type { WrapFetchArgs } from "./contract.ts";
 
 // The echo read's bound: one SSE line, the same number the stream reader refuses past. The reply tap's display cap
 // would be wrong here, because an echoed prompt can be many times larger and an echo cut mid-JSON is not readable.

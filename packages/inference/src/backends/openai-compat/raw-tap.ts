@@ -34,11 +34,10 @@ import type { ResolvedWarning, RouteKey, SamplerKnob } from "@orb/contracts/infe
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { filteredFinish } from "#backends/language-model";
-import type { MetadataTable, WitnessBook } from "#backends/wire";
+import type { DrainCallbacks, MetadataTable, StreamDrain, WitnessBook } from "#backends/wire";
 import { foldUnnamedFields, foldWitnesses, hasOutcome, witnessBook, witnessUnnamedFields } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
-import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";

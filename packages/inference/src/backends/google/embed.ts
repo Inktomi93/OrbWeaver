@@ -8,10 +8,11 @@ import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/to
 import { z } from "zod";
 import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorFromHttp, providerLogger, resolvedScrubSet, turnAbortSignal } from "#backends/http";
 import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
-import type { EmbedRequest, GoogleBackendDeps, ImageEmbedRequest } from "#contract";
+import type { EmbedRequest, ImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
 import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
+import type { GoogleBackendDeps } from "./contract.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleEmbedTokenDetailsOf } from "./usage.ts";
 

@@ -15,8 +15,8 @@ import {
   PROVIDER_TURN_EVENT,
   providerLogger,
 } from "#backends/http";
-import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
+import type { AgentSdkLog } from "./contract.ts";
 
 const WIRE = "agent-sdk";
 

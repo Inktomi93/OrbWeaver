@@ -13,8 +13,8 @@ import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#back
 import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "#backends/wire";
 import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
-import type { AgentSdkDeps, AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
+import type { AgentSdkDeps, AgentSdkLog } from "./contract.ts";
 import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";

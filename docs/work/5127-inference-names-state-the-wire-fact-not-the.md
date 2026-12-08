@@ -14,7 +14,7 @@ plan: model-facts
 ## What
 
 - `packages/inference/src/contract/roles.ts:95-97,104-106,140-141`, `packages/inference/src/contract/chat.ts:585,614,680`, `packages/inference/src/plan/sampling.ts:259`, `packages/inference/src/roles/side-gen.ts:52`, `packages/inference/src/roles/chat-request.ts:61`, `packages/inference/src/roles/role-clients.ts:109,121`, `packages/inference/src/backends/agent-sdk/turn-input.ts:350`, `packages/inference/src/backends/openai-compat/chat.ts:300`, `packages/inference/src/backends/wire/chat-request-witness.ts` `speakerNames`: rename to the fact inference reads, the words a slop list leaves alone. Reword the docs that name the room's characters and user, and rename the server callers in the same change.
-- `packages/inference/src/contract/v4.ts:75` `WirePlan.names` and `packages/inference/src/contract/chat.ts:87`: replace "the view-builder stamped", which names nothing in the tree, with the row's wire `name` field and the producer that sets it.
+- `packages/inference/src/backends/language-model/contract.ts` `WirePlan.names` and `packages/inference/src/contract/chat.ts:87`: replace "the view-builder stamped", which names nothing in the tree, with the row's wire `name` field and the producer that sets it.
 
 ## Why
 

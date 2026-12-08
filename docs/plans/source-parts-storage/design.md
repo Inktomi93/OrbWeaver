@@ -13,7 +13,7 @@ A turn whose model retrieved or cited web sources keeps that fact: the provider'
 
 ## Shape
 
-Three hops, one shape. The type and its schema live in `packages/contracts/src/chat/messages.ts` beside `textSignatureSchema`, because the sidecar schema is their reader, and `@orb/inference` already imports host provenance types from that door (`packages/inference/src/contract/v4.ts`).
+Three hops, one shape. The type and its schema live in `packages/contracts/src/chat/messages.ts` beside `textSignatureSchema`, because the sidecar schema is their reader, and `@orb/inference` already imports host provenance types from that door (`packages/inference/src/backends/wire/turn-report.ts`).
 
 ### Wire to drain
 
@@ -86,7 +86,7 @@ A `sourceType: "document"` member is refused: no producer in this graph builds o
 
 - `packages/contracts/src/chat/messages.ts`: `chatSourceSchema` and `ChatSource` beside `textSignatureSchema`; the `sources` key on `variantMetadataSchema`; the sidecar comment that names the keys.
 - `packages/contracts/src/chat/index.ts`: export the type from the door.
-- `packages/inference/src/contract/v4.ts`: `StreamDrain.sources`.
+- `packages/inference/src/backends/wire/turn-report.ts`: `StreamDrain.sources`.
 - `packages/inference/src/backends/language-model/stream.ts`: the accumulator list, the source-part reader offered every part beside the text-signature record, the citation branch on `text-end`, the arrival point on the per-block text record, and the skip of an Anthropic bare `source` part whose citation its block's `text-end` already carried.
 - `packages/inference/src/backends/language-model/result.ts`: carry the list into the result, absent when empty.
 - `packages/inference/src/contract/chat.ts`: `ChatResult.sources` with the offset frame and both arrival forms in its comment.

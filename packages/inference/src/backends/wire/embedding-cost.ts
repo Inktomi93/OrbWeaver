@@ -3,7 +3,7 @@
 
 import type { CostUsage, TokenPricing } from "@orb/contracts/inference";
 import { ratesFor, TOKENS_PER_MTOK, unpricedCost } from "@orb/contracts/inference";
-import type { MeasuredCost } from "#src/contract/v4.ts";
+import type { MeasuredCost } from "./turn-report.ts";
 
 // One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran.
 interface EmbeddingCharge {

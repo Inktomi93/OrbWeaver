@@ -8,8 +8,8 @@
 
 import type { AnthropicMessageMetadata, AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import { z } from "zod";
+import type { StreamDrain } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
-import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const FALLBACK_ITERATION = "fallback_message" satisfies AnthropicUsageIteration["type"];

@@ -9,12 +9,12 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatPosture, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationReadOf } from "#contract";
-import type { ClaudeRuntimeOverrides, DisciplineOptions } from "#src/contract/agent-sdk-backend.ts";
 import type { AgentSdkReasoningSpelling } from "#src/contract/compose.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { planSampling, spellSampling } from "#src/plan/sampling.ts";
 import { agentSdkTurn } from "#src/plan/turns.ts";
+import type { ClaudeRuntimeOverrides, DisciplineOptions } from "./contract.ts";
 
 // tools:[] alone does NOT remove the cowork bundle (leaks in regardless of env/settingSources); disallowedTools does.
 const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;

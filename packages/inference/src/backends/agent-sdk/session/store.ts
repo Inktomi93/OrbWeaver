@@ -5,9 +5,9 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, SessionEntryWriter } from "#contract";
-import type { SeededSessionDecision, SeedTurn } from "#src/contract/agent-sdk-backend.ts";
 import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
+import type { SeededSessionDecision, SeedTurn } from "../contract.ts";
 import {
   buildSeedFrames,
   isBranchDivergence,

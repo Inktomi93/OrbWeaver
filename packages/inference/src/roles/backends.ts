@@ -2,6 +2,8 @@
 
 import type { Wire } from "@orb/contracts/inference";
 import { WIRES } from "@orb/contracts/inference";
+import type { AgentSdkBackend } from "#backends/agent-sdk";
+import type { OpenAiCompatBackend } from "#backends/openai-compat";
 import { curatedPricing, curatedRows } from "#capability";
 import { createAgentSdkBackend } from "../backends/agent-sdk/index.ts";
 import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts";
@@ -9,11 +11,9 @@ import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
 import { fetchAnthropicModels, fetchGoogleModels, listAnthropicModels, listGoogleModels } from "../catalog/index.ts";
-import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
 import type { Backend, BackendRegistry, WireCaptureScope } from "../contract/backend.ts";
 import type { LocalLightBackend } from "../contract/local-light.ts";
-import type { OpenAiCompatBackend } from "../contract/openai-backend.ts";
 import type { BackendDef } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
 import { runSideGen } from "./index.ts";

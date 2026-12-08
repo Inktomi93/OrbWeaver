@@ -9,15 +9,15 @@ import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightBackendDeps, WorkerModelCache } from "#src/contract/local-light.ts";
+import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 import type {
   LocalLightHostMessage,
   LocalLightWorkerCall,
   LocalLightWorkerFailure,
   LocalLightWorkerMessage,
   LocalLightWorkerValue,
-} from "#src/contract/local-light-worker.ts";
-import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
-import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
+} from "./worker-contract.ts";
 
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
 // in progress can outlast it; the process exit then tears the worker down mid-run and aborts (exit 134).

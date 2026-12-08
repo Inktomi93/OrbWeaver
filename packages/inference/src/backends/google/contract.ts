@@ -1,10 +1,10 @@
 import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
-import type { Backend, WireCaptureScope } from "./backend.ts";
-import type { ModelsDial } from "./diagnostics.ts";
-import type { ResolvedOn } from "./resolved.ts";
-import type { InferenceDeps } from "./runtime.ts";
-import type { RunSideGen } from "./side-gen.ts";
+import type { Backend, WireCaptureScope } from "#src/contract/backend.ts";
+import type { ModelsDial } from "#src/contract/diagnostics.ts";
+import type { ResolvedOn } from "#src/contract/resolved.ts";
+import type { InferenceDeps } from "#src/contract/runtime.ts";
+import type { RunSideGen } from "#src/contract/side-gen.ts";
 
 export interface GoogleBackendDeps {
   /** The catalog's Google listing, injected for the same reason as the side-gen loop: the wire composes, it does not

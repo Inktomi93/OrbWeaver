@@ -7,17 +7,17 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
 import { z } from "zod";
-import type { AgentSdkSessionTotals } from "./agent.ts";
-import type { AgentSdkExecution, AgentSdkLifetime, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
-import type { Backend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
-import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "./chat.ts";
-import type { ProviderError, ProviderScrubSet } from "./errors.ts";
-import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
-import type { AgentSdkSessionId } from "./identity.ts";
-import type { InferenceDeps, InferenceLog, SpawnIdentity } from "./runtime.ts";
-import type { RunSideGen } from "./side-gen.ts";
-import type { PlannedResponseFormat } from "./structured.ts";
-import type { NormalizeImageBytes } from "./wire.ts";
+import type { AgentSdkSessionTotals } from "#src/contract/agent.ts";
+import type { AgentSdkExecution, AgentSdkLifetime, AgentSdkQueryLease } from "#src/contract/agent-sdk-execution.ts";
+import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
+import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
+import type { ProviderError, ProviderScrubSet } from "#src/contract/errors.ts";
+import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
+import type { AgentSdkSessionId } from "#src/contract/identity.ts";
+import type { InferenceDeps, InferenceLog, SpawnIdentity } from "#src/contract/runtime.ts";
+import type { RunSideGen } from "#src/contract/side-gen.ts";
+import type { PlannedResponseFormat } from "#src/contract/structured.ts";
+import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 
 /** Per-turn knobs written into the subprocess env. Boolean fields opt OUT with `=== false`, distinguishing
  *  "unset" from "explicitly off". */

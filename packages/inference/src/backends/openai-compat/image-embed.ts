@@ -20,10 +20,10 @@ import { authHeaders, fetchJson, logTaskWarnings, openAiPath, providerLogger, re
 import { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, decodeEmbeddingVector, embeddingCostOf, fitToDim, INPUT_TYPE_KEY, QUERY_INSTRUCTION } from "#backends/wire";
 import type { ImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { ImageEmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
+import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
 import { taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";

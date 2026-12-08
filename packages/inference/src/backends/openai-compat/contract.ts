@@ -15,15 +15,15 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { Backend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
-import type { PlannedChatBody } from "./compose.ts";
-import type { ProviderScrubSet } from "./errors.ts";
-import type { WitnessLog } from "./http.ts";
-import type { ConnectionTransport, ResolvedOn } from "./resolved.ts";
-import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "./runtime.ts";
-import type { RunSideGen } from "./side-gen.ts";
-import type { WirePlan, WrapFetchArgs } from "./v4.ts";
-import type { NormalizeImageBytes } from "./wire.ts";
+import type { WirePlan, WrapFetchArgs } from "#backends/language-model";
+import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
+import type { PlannedChatBody } from "#src/contract/compose.ts";
+import type { ProviderScrubSet } from "#src/contract/errors.ts";
+import type { WitnessLog } from "#src/contract/http.ts";
+import type { ConnectionTransport, ResolvedOn } from "#src/contract/resolved.ts";
+import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "#src/contract/runtime.ts";
+import type { RunSideGen } from "#src/contract/side-gen.ts";
+import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 
 export interface ShapeArgs {
   readonly cacheMarkers?: ReadonlyMap<number, JSONObject> | undefined;

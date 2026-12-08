@@ -2,7 +2,7 @@
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentToolServer } from "#contract";
-import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
+import type { AgentToolSpec } from "./contract.ts";
 
 /** Build an opaque {@link AgentToolServer} from domain-supplied tool specs WITHOUT the domain importing the SDK. */
 export function createAgentToolServer(opts: { readonly name: string; readonly version: string; readonly tools: readonly AgentToolSpec[] }): AgentToolServer {

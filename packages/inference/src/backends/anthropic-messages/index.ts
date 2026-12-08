@@ -8,10 +8,10 @@ import type { SummarizeResult } from "@orb/contracts/providers";
 import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
-import type { AnthropicBackendDeps, AnthropicTransportDeps } from "#src/contract/anthropic-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
+import type { AnthropicBackendDeps, AnthropicTransportDeps } from "./contract.ts";
 
 export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 

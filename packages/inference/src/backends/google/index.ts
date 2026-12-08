@@ -1,19 +1,10 @@
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
-import type {
-  ChatResult,
-  GoogleBackend,
-  GoogleBackendDeps,
-  GoogleChatRequest,
-  ListModelsRequest,
-  ModelsDial,
-  Resolved,
-  StructuredRequest,
-  SummarizeRequest,
-} from "#contract";
+import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, StructuredRequest, SummarizeRequest } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
+import type { GoogleBackend, GoogleBackendDeps } from "./contract.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
 import { GOOGLE_WIRE } from "./options.ts";

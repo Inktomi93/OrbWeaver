@@ -69,7 +69,6 @@ export { ProviderError, SCHEMA_REJECTED_DETAIL } from "./errors.ts";
 export type { ChatEvent, ChatRunnerEvent, RateLimitSnapshot, RefusalEvent } from "./events.ts";
 export { compactionTriggerSchema, compactResultSchema, rateLimitStatusSchema, sdkActivityStatusSchema } from "./events.ts";
 export type { GeneratedImage } from "./generation.ts";
-export type { GoogleBackend, GoogleBackendDeps, GoogleCall } from "./google.ts";
 export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";

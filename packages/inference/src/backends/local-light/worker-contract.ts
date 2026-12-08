@@ -3,8 +3,8 @@
 
 import type { LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import type { ProviderErrorInit } from "./errors.ts";
-import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing } from "./runtime.ts";
+import type { ProviderErrorInit } from "#src/contract/errors.ts";
+import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing } from "#src/contract/runtime.ts";
 
 export type LocalLightLogLevel = keyof InferenceLog;
 

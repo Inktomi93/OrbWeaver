@@ -23,7 +23,7 @@ import {
 } from "#backends/http";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
-import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "#src/contract/openai-backend.ts";
+import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "./contract.ts";
 
 const PROBE_TTL_MS = 10_000;
 const WAKE_POLL_MS = 1000;

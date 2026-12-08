@@ -14,16 +14,16 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import { z } from "zod";
 import { fetchJson, openAiPath, providerErrorFromHttp, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
+import type { MeasuredCost } from "#backends/wire";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
-import type { ImagesDeps, ModelCall } from "#src/contract/openai-backend.ts";
-import type { MeasuredCost } from "#src/contract/v4.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
+import type { ImagesDeps, ModelCall } from "./contract.ts";
 import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";
 
 const PNG_MEDIA = "image/png";

@@ -23,10 +23,10 @@ import { reportedCostOf } from "#backends/language-model";
 import { embeddingCostOf } from "#backends/wire";
 import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { ModelCall, RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
+import type { ModelCall, RerankDeps } from "./contract.ts";
 import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;

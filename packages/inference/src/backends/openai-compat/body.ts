@@ -41,16 +41,16 @@
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import type { WirePlan } from "#backends/language-model";
 import { admittedIncludeBody, applyIncludeExclude, mergeUserBody } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import type { ShapeArgs } from "#src/contract/openai-backend.ts";
-import type { WirePlan } from "#src/contract/v4.ts";
 import { BASE64, CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
+import type { ShapeArgs } from "./contract.ts";
 
 const MAX_TOKENS_KEY = "max_tokens";
 const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";

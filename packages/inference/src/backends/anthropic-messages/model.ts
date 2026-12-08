@@ -15,7 +15,7 @@ import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmpty
 import { captureOf, wrapFetch } from "#backends/language-model";
 import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
 import type { Resolved } from "#contract";
-import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import type { AnthropicCall } from "./contract.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";

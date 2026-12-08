@@ -21,8 +21,8 @@ import type {
   HistoryMediaKind,
 } from "#contract";
 import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf } from "#contract";
-import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
+import type { AgentToolSpec } from "./contract.ts";
 import { AGENT_ROW_LABEL_COPY, DROPPED_FILE_COPY, DROPPED_MEDIA_COPY, DROPPED_PART_COPY } from "./seed-copy.ts";
 import { createAgentToolServer } from "./tool-server.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";

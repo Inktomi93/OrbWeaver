@@ -9,10 +9,10 @@ import type { AgentSdkModel, ModelCatalogEntry, Wire } from "@orb/contracts/infe
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
 import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
-import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
+import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, ClaudeRuntimeOverrides } from "./contract.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
@@ -78,6 +78,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   };
 }
 
+export type { AgentSdkBackend } from "./contract.ts";
 export { claudeRuntimeScopeOf } from "./env.ts";
 export { createAgentToolServer } from "./tool-server.ts";
 export { toAgentSdkChatRequest } from "./turn-input.ts";

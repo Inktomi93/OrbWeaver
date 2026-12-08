@@ -17,7 +17,7 @@ import type { TokenLogprob } from "@orb/contracts/chat";
 import type { ChatApi } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
-import type { DrainCallbacks } from "#src/contract/v4.ts";
+import type { DrainCallbacks } from "./turn-report.ts";
 
 // The chat-completions body keys that ask for logprobs and their depth.
 const CHAT_LOGPROBS_KEY = "logprobs";

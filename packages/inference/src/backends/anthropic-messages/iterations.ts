@@ -9,9 +9,9 @@ import type { AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import type { BilledAs, CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
+import type { StreamDrain } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { sameModel } from "#identity";
-import type { StreamDrain } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const count = z.int().nonnegative();

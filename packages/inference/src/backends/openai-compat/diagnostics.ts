@@ -27,10 +27,10 @@ import {
 import { credentialHealthOfList } from "#backends/wire";
 import type { ChatPosture, DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
-import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
+import type { DiagnosticsDeps, InspectDeps } from "./contract.ts";
 import { languageModelFor } from "./model.ts";
 
 const PING_CONTENT = "ping";

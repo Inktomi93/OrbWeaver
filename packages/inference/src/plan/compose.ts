@@ -38,6 +38,7 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
 import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
@@ -68,7 +69,6 @@ import { generationReadOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
 import type { StructuredFit, StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
 import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
-import type { FlooredHistory } from "../contract/v4.ts";
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";

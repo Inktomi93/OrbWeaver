@@ -21,9 +21,9 @@ import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
 import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
 import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import type { BuildPromptArgs, WirePlan } from "./contract.ts";
 
 const PROMPT_JOINER = "\n\n";
 const IMAGE_MEDIA = "image";

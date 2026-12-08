@@ -36,6 +36,7 @@ import {
   speaksResponseReplay,
   turnAbortSignal,
 } from "#backends/http";
+import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
@@ -51,7 +52,7 @@ import {
   withoutEncryptedReasoning,
   withPartBreakpoints,
 } from "#backends/language-model";
-import type { LogprobTap } from "#backends/wire";
+import type { LogprobTap, StreamDrain } from "#backends/wire";
 import {
   CHAT_REQUEST_WITNESS,
   contextCompressionBody,
@@ -68,10 +69,8 @@ import type { ChatRequestOnApi, ChatResult, RateLimitSnapshot, ResolvedChatKnobs
 import { chatLabelOf, generationOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
-import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf } from "#src/contract/structured.ts";
-import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
@@ -79,6 +78,7 @@ import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
 import { openAiCompatCachePolicy, TOOL_RESULT_ERROR_DROPPED } from "./chat.ts";
+import type { ModelCall, OpenAiCompatChatDeps } from "./contract.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";

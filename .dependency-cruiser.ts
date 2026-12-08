@@ -1070,7 +1070,7 @@ const TEST_CONSTANT_HOMES = {
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
   "packages/inference/src/plan/media.ts":
     "GOOGLE_IMAGES, GoogleImagePlan, OPENAI_COMPAT_IMAGES, OpenAiCompatImagePlan, imageNormalizerFor, planImageRequest, requireImagePlan and toImageUrl: the image planner and its per-wire plan types its suite reads plans and refusals from, which no inference door forwards",
-  "packages/inference/src/contract/agent-sdk-backend.ts":
+  "packages/inference/src/backends/agent-sdk/contract.ts":
     "UNRECOGNIZED_SDK_VALUE: the member a terminal reason this SDK release does not name records, which the turn-failure suite asserts",
   "packages/inference/src/contract/chat.ts":
     "AGENT_CONTINUATION_PROMPT_STUB and AGENT_PROMPT_TAIL_JOINER: the prompt an agent-sdk turn sends with no trailing user row and the joiner of a multi-row tail, which the seed suite reads off the query prompt; carriesHistory, holdsSession, holdsTranscript and SessionWire: the production arm tests and session wires the resolved-connection factory narrows a fixture connection and its routes with, which no inference door forwards",

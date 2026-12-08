@@ -1,12 +1,7 @@
-import type {
-  LanguageModelV4FinishReason,
-  LanguageModelV4Prompt,
-  LanguageModelV4Usage,
-  SharedV4ProviderMetadata,
-  SharedV4ProviderOptions,
-  SharedV4Warning,
-} from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature, TokenLogprob } from "@orb/contracts/chat";
+// The language-model seam's call shapes: the fetch wrapper's context, the prompt plan and the result fold's context.
+
+import type { LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RequestIds, TokenLogprob } from "@orb/contracts/chat";
 import type {
   BilledAs,
   BuddyStepRef,
@@ -14,7 +9,6 @@ import type {
   EchoSpelling,
   EndpointFeatures,
   GenerationCapability,
-  PricedCostDetails,
   PromptCacheTtl,
   ProviderGenerationId,
   ProviderId,
@@ -27,13 +21,14 @@ import type {
 } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
-import type { WireCaptureSink } from "./backend.ts";
-import type { ChatHistoryMessage, OutboundMedia, ToolCallInput } from "./chat.ts";
-import type { ProviderScrubSet } from "./errors.ts";
-import type { RateLimitSnapshot } from "./events.ts";
-import type { GeneratedImage } from "./generation.ts";
-import type { ResponseMap } from "./resolved.ts";
-import type { CacheMarkerRow } from "./wire.ts";
+import type { MeasuredCost } from "#backends/wire";
+import type { WireCaptureSink } from "#src/contract/backend.ts";
+import type { ChatHistoryMessage, OutboundMedia } from "#src/contract/chat.ts";
+import type { ProviderScrubSet } from "#src/contract/errors.ts";
+import type { RateLimitSnapshot } from "#src/contract/events.ts";
+import type { ResponseMap } from "#src/contract/resolved.ts";
+import type { FlooredHistory } from "#src/contract/role-floor.ts";
+import type { CacheMarkerRow } from "#src/contract/wire.ts";
 
 /** The per-call context the wrapper closes over. Built per call, so the capture and the shaping see this turn's
  *  connection, model and chat id. */
@@ -84,12 +79,6 @@ export interface WirePlan {
   readonly endsOnAssistant: boolean;
 }
 
-declare const flooredHistoryBrand: unique symbol;
-
-/** A history the role-floor step made legal for its route. Only `roleFloorTurnOf` mints one, so a backend cannot lay
- *  out a prompt from a history the step never saw. */
-export type FlooredHistory = readonly ChatHistoryMessage[] & { readonly [flooredHistoryBrand]: true };
-
 export interface BuildPromptArgs {
   readonly systemPrompt: { readonly static: string; readonly dynamic: string };
   readonly history: FlooredHistory;
@@ -104,12 +93,6 @@ export interface BuildPromptArgs {
   /** Keep an assistant row's file parts in the prompt: only a converter that reads them (Google's) asks. Every other
    *  converter drops them, so the plan lifts them into {@link WirePlan.assistantMedia} for `body.ts` instead. */
   readonly includeAssistantMedia?: boolean | undefined;
-}
-
-/** A wire-reported cost WITH its breakdown — what `costProvenance: "measured"` records. */
-export interface MeasuredCost {
-  readonly costUsd: number;
-  readonly costDetails: PricedCostDetails;
 }
 
 export interface ResultContext {
@@ -159,53 +142,4 @@ export interface ResultContext {
   /** The reply's token logprobs the raw frames carried (`backends/wire/logprobs.ts`); absent when the turn asked for none
    *  or the route sent none. */
   readonly logprobs?: readonly TokenLogprob[] | undefined;
-}
-
-/** One tool call the output cap cut mid-arguments: its wire id, and its tool when the stream named one. */
-export interface CutToolCall {
-  readonly id: string;
-  readonly name: string | undefined;
-}
-
-export interface StreamDrain {
-  readonly reply: string;
-  readonly textSignatures: readonly TextSignature[];
-  /** Every source the wire cited, in arrival order, one entry per citation statement and never deduplicated. An empty
-   *  list means this wire cited nothing, so no reader distinguishes it from an absent field. */
-  readonly sources: readonly ChatSource[];
-  readonly reasoning: string;
-  /** One entry per reasoning block the provider opened, in stream order, carrying that block's text and the wire-opaque
-   *  provenance the next leg must replay. Empty when the wire surfaced no reasoning. */
-  readonly reasoningParts: readonly ChatReasoningPart[];
-  readonly toolCalls: readonly ToolCallInput[];
-  /** The calls the output cap cut before their terminal part, in the order the stream opened them: a `length` finish
-   *  only, where they are dropped from {@link toolCalls} and the turn says so. `name` is absent for an id the stream
-   *  sent argument bytes for without opening it. */
-  readonly cutToolCalls: readonly CutToolCall[];
-  /** The tools the provider ran inside this turn, calls and results in stream order; empty when it ran none. */
-  readonly providerItems: readonly ProviderExecutedItem[];
-  readonly images: readonly GeneratedImage[];
-  readonly finish: LanguageModelV4FinishReason;
-  readonly usage: LanguageModelV4Usage | undefined;
-  readonly providerMetadata: SharedV4ProviderMetadata | undefined;
-  readonly responseId: ProviderGenerationId | undefined;
-  readonly servedModel?: string | undefined;
-  readonly warnings: readonly SharedV4Warning[];
-}
-
-export interface DrainCallbacks {
-  readonly onPart?: (() => void) | undefined;
-  readonly onRaw?: ((value: unknown) => void) | undefined;
-  /** Whether a text delta is words the wire already read off a raw frame for another channel (a vendor refusal the SDK
-   *  also streams as text). A claimed delta reaches neither the reply nor {@link DrainCallbacks.onText}. */
-  readonly claimsText?: ((text: string) => boolean) | undefined;
-  readonly onText?: ((text: string) => void) | undefined;
-  readonly onReasoning?: ((text: string) => void) | undefined;
-  /** Each reasoning part's provider metadata, for a wire that witnesses the fields its SDK files there. */
-  readonly onReasoningMetadata?: ((metadata: SharedV4ProviderMetadata | undefined) => void) | undefined;
-  readonly onImage?: ((image: GeneratedImage) => void) | undefined;
-  /** The service's own words from a stream error part's payload, scrubbed and sanitized by the wire that knows its
-   *  shape; absent or `undefined` ⇒ the failure names the error part only. */
-  readonly errorWords?: ((payload: unknown) => string | undefined) | undefined;
-  readonly label: string;
 }

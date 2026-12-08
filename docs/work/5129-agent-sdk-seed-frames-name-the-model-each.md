@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-- `packages/inference/src/contract/agent-sdk-backend.ts:177-179` `SeedTurn.model` has no production writer: `seedTurnsFor` (`packages/inference/src/backends/agent-sdk/turn-input.ts:242`) and `toSeedTurns` (`packages/inference/src/backends/agent-sdk/session/frames.ts:40-44`) carry no model, so `frames.ts:137` always writes `SEED_FALLBACK_MODEL`. Wire the assistant row's model into the seed turn, red-first, or delete the field and the fallback with recorded evidence that the frame's model is never read.
+- `packages/inference/src/backends/agent-sdk/contract.ts` `SeedTurn.model` has no production writer: `seedTurnsFor` (`packages/inference/src/backends/agent-sdk/turn-input.ts:242`) and `toSeedTurns` (`packages/inference/src/backends/agent-sdk/session/frames.ts:40-44`) carry no model, so `frames.ts:137` always writes `SEED_FALLBACK_MODEL`. Wire the assistant row's model into the seed turn, red-first, or delete the field and the fallback with recorded evidence that the frame's model is never read.
 
 ## Why
 
