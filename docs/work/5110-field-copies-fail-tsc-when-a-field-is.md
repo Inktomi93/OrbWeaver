@@ -23,7 +23,7 @@ The compiler accepts a string under a sampler knob, and a new request or schema-
 
 ## Done when
 
-A plant of a string `temperature` in `spellValues`, a new optional `ChatRequestCommon` field, and a new `SchemaWeight` field each fail tsc.
+A planted new field, and a planted rename, fail `tsc` at every copy site this item names. A `satisfies` on a literal built from conditional spreads does not count as a check: it never tests the spread keys for excess (`reports/code-reviewer/2026-12-05-inference-pass.md`, A2). Type each spread fragment on its own, or build the bag as a typed value before spreading. Follow the one-projection-per-block ruling in `docs/law/inference-model-facts-detail.md`. Do not use a generic mapped type that loses optionality.
 
 ## Evidence
 
