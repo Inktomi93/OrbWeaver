@@ -25,7 +25,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Google Gemini API surface — vendor facts for every route](google-gemini-api-surface.md) | active |
 | [The inference door's runtime exports](inference-door-exports-detail.md) | active |
 | [Local servers: advertised evidence](inference-local-servers-detail.md) | active |
-| [Model-facts rebuild: the record's shape, the axis inventory, and the measurements](inference-model-facts-detail.md) | active |
+| [Inference model facts: the shapes, the record, the axes and the boundary](inference-model-facts-detail.md) | active |
 | [Integer line boxes — the crispness doctrine (Law 1: the crisp type scale; Laws 2-4: §9-§12)](integer-line-boxes.md) | active |
 | [Knowledge cluster — the producer → store → consumer boundary](Knowledge-Cluster.md) | active |
 | [LiteRouter API surface — vendor facts for every route](literouter-api-surface.md) | active |

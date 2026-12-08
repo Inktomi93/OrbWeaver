@@ -155,22 +155,19 @@ on-stage set is **the present characters**.
 | `binding` | **Model roles** |
 | `wire` | SEALED — package-internal only |
 | `dialect` | SEALED — package-internal only |
-| `task` | SEALED — use the six model-role labels |
+| `task` | SEALED — use the model-role labels |
 | `kind` | SEALED — use the model-role task phrasing |
 | `declared` | **What this server accepts** |
 | `features` | **Endpoint quirks** |
 | `extras` | **Extra request fields** |
 | `transport` | **Request & response shaping** |
 
-**The `source` axis is not used; D109's six-mode canon goes with it.** A connection is named by its
-`(provider × api)` pair, never by a marketing word. The provider is a REGISTRY ROW, not a union
-member — built-in rows live in `packages/contracts/src/inference/builtin-providers.ts`, and a plugin or
-admin may add one. Authority is DATA: a connection's `api` must be one its provider row lists
-(`resolveApi`, `packages/inference/src/resolve/coherence.ts`); an unlisted pairing is a typed
-`ProviderError`, not a mode. Use these words in a brief, an issue or a review when naming which
-connection a test result came from. The WIRE column is package-internal vocabulary and **never appears
-inside the server domain tier or in user-facing copy** (`Tier-3b-Providers.md` — the wire/family words
-stay sealed inside `@orb/inference`).
+A connection is named by its `(provider × api)` pair, never by a marketing word. The provider is a registry row, not a union
+member: built-in rows live in `packages/contracts/src/inference/builtin-providers.ts`, and a plugin or
+admin may add one. A connection's `api` must be one its provider row's routes list
+(`packages/inference/src/resolve/coherence.ts`). Use these words in a brief, an issue or a review when naming which
+connection a test result came from. The wire column never appears in user-facing copy, and no code branches on it
+(`Tier-3b-Providers.md` §11, invariant 14).
 
 | The spoken name | provider id | `api` | wire (package-internal) |
 | - | - | - | - |
@@ -186,14 +183,16 @@ stay sealed inside `@orb/inference`).
 | custom byo endpoint | `custom-openai` | `chat-completions` | `openai-compat` |
 | built-in on this device | `local-light` | — (no chat api) | `local-light` |
 
-Standing rules: `agent-sdk` is the only stateful wire and the only subscription path — it is the
-subscription's wire and nothing else's. Never use "claude code via openrouter key"; that phrase names
-nothing. `responses` is not a valid `api`: the runner that served it is gone and never replaced, so a
-picker option offering it produces only a typed refusal at send. Never bring the word back without a
-transport behind it; `local-light` never serves a chat turn. `anthropic-messages` is a live `api` and
+The table names the common rows; `BUILTIN_PROVIDERS` in `packages/contracts/src/inference/providers.ts` is the
+full list.
+
+Standing rules: `agent-sdk` is the only stateful wire. It carries the Claude subscription (`claude-sub`) and a
+Claude API key (`claude-api`, D372), and no other provider. Never use "claude code via openrouter key"; that phrase names
+nothing. `responses` is a live `api` on the `openai-compat` wire, offered where a row's route lists it.
+`local-light` never serves a chat turn. `anthropic-messages` is a live `api` and
 `anthropic` a live provider: it is the first-party API-key wire over `@ai-sdk/anthropic`, and it is NOT
 the subscription's subprocess, which is a different wire. `max-pro-sub` and `custom_openai` are not
-provider ids; use the ids in the table above instead.
+provider ids; use the ids in `BUILTIN_PROVIDERS` instead.
 
 ## The surface-kind register
 
