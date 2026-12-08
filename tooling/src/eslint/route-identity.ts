@@ -2,9 +2,12 @@
 // rule refuses, by the checker's type and never by the operand's name, a branch on a route's identity: a comparison or
 // membership test whose operand is one of the closed axes in {@link AXES} (a wire, an api, a dialect, a server's native
 // chat, model-info, catalog-reader or diagnostics protocol, an image-plan wire), and a `ProviderId` or `ModelId` compared
-// with a literal or a module constant (a provider-id or model-name branch). A pattern run over an open id, or a part of
-// its spelling (a prefix, a split segment) compared with a constant, is the same branch, and a literal api handed to
-// `foldRouteFeatures` folds a fixed route's defaults in place of the resolved route's.
+// with a literal or a module constant (a provider-id or model-name branch). A membership test of any axis over a fixed
+// list or set (`.includes`, `.indexOf`, `.has`, or a predicate such as `LIST.some((x) => x === api)`) is a name
+// comparison written another way; over route data, or against a total table keyed by the axis, it passes. A pattern
+// run over an open id, or a part of its spelling (a prefix, a split segment) compared with a constant, is the same
+// branch, and a literal api handed to `foldRouteFeatures` folds a fixed route's defaults in place of the resolved
+// route's.
 //
 // The legal dispatch on a closed axis is total, so a new member fails `tsc` where it must be handled (type law 3 in
 // docs/law/Spine-TypeScript-and-Patterns.md): a keyed read of a table typed by the axis, or a switch whose default is a `never` check
@@ -89,6 +92,11 @@ const PROTOCOL_TABLE_HOME = "/packages/contracts/src/inference/";
 
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has"]);
+/** The array methods whose callback is handed each member in turn, so a comparison inside it is a membership test
+ *  (`LIST.some((x) => x === api)`). */
+const PREDICATE_READS = new Set(["some", "every", "find", "findIndex", "findLast", "findLastIndex", "filter"]);
+/** The constructor of a literal set (`new Set(["responses"]).has(api)`). */
+const SET_CONSTRUCTOR = "Set";
 /** The string methods that branch an open id on its spelling (`providerId.startsWith("plugin:")`). */
 const STRING_PROBES = new Set(["startsWith", "endsWith", "includes", "match", "search"]);
 /** The regular-expression methods that probe the string they are handed (`/^claude-/.test(model)`). */
@@ -149,7 +157,7 @@ export const routeIdentityRule: OrbRule = {
     const refused = new Set(AXES.map(({ axis }) => axis).filter((axis) => !allowed.has(axis)));
     const planner = scope === "planner";
     const backend = scope === "backend";
-    const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
+    const { program, checker, esTreeNodeToTSNodeMap: toTs, tsNodeToESTreeNodeMap: toEs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
     const target = (symbol: ts.Symbol): ts.Symbol =>
       // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
@@ -276,9 +284,32 @@ export const routeIdentityRule: OrbRule = {
       const found = widenedAxis(operand);
       return found !== undefined && namesMember(other, found);
     };
-    // A value the source fixes rather than reads from route data: a literal (a string, a pattern, an array of them), a
-    // module constant, or a name declared as one string literal. Two routes' identities compared with each other, or a
-    // pattern a curated row supplies, branch on data and pass.
+    // The list a predicate callback's first parameter walks (`LIST` in `LIST.some((x) => x === api)`), or undefined
+    // when the name is no such parameter.
+    const walkedList = (symbol: ts.Symbol): TSESTree.Node | undefined => {
+      const parameter = symbol.valueDeclaration;
+      if (parameter === undefined || !ts.isParameter(parameter)) {
+        return undefined;
+      }
+      const callback = parameter.parent;
+      const call = callback.parent;
+      const isCallback = (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && callback.parameters[0] === parameter;
+      if (!(isCallback && ts.isCallExpression(call) && call.arguments[0] === callback && ts.isPropertyAccessExpression(call.expression))) {
+        return undefined;
+      }
+      if (!PREDICATE_READS.has(call.expression.name.text)) {
+        return undefined;
+      }
+      let receiver: ts.Expression = call.expression.expression;
+      while (ts.isParenthesizedExpression(receiver)) {
+        receiver = receiver.expression;
+      }
+      return toEs.get(receiver);
+    };
+    // A value the source fixes rather than reads from route data: a literal (a string, a pattern, an array or a set of
+    // them), a module constant, a name declared as one string literal, or a member a predicate callback is handed from a
+    // fixed list. Two routes' identities compared with each other, or a pattern a curated row supplies, branch on data
+    // and pass.
     const fixed = (node: TSESTree.Node): boolean => {
       if (node.type === AST_NODE_TYPES.TSAsExpression || node.type === AST_NODE_TYPES.TSSatisfiesExpression) {
         return fixed(node.expression);
@@ -286,12 +317,21 @@ export const routeIdentityRule: OrbRule = {
       if (node.type === AST_NODE_TYPES.ArrayExpression) {
         return node.elements.every((element) => element !== null && element.type !== AST_NODE_TYPES.SpreadElement && fixed(element));
       }
-      if (isConstant(node)) {
-        return true;
+      if (node.type === AST_NODE_TYPES.NewExpression) {
+        const [members] = node.arguments;
+        return node.callee.type === AST_NODE_TYPES.Identifier && node.callee.name === SET_CONSTRUCTOR && members !== undefined && fixed(members);
       }
+      return isConstant(node) || fixedName(node);
+    };
+    // A name declared as one string literal, or a member a predicate callback is handed from a fixed list.
+    const fixedName = (node: TSESTree.Node): boolean => {
       const tsNode = toTs.get(node);
       const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
-      return symbol !== undefined && checker.getTypeOfSymbol(symbol).isStringLiteral();
+      if (symbol === undefined) {
+        return false;
+      }
+      const list = walkedList(symbol);
+      return (list !== undefined && fixed(list)) || checker.getTypeOfSymbol(symbol).isStringLiteral();
     };
     const branches = (left: TSESTree.Node, right: TSESTree.Node): boolean => {
       if (refusedAxis(left) !== undefined && fixed(right)) {
@@ -352,12 +392,12 @@ export const routeIdentityRule: OrbRule = {
       probe !== undefined &&
       (probe.type === AST_NODE_TYPES.TemplateLiteral || (probe.type === AST_NODE_TYPES.Literal && probe.value !== null)) &&
       isRouteFold(node.callee);
-    // Whether a call branches on a route's identity: a literal api handed to the fold, a pattern run over an open id
-    // (`/^claude-/.test(model)`), a membership test of a closed axis, or an open id probed by its spelling.
-    // A fixed pattern run over an open id (`/^claude-/.test(model)`), or a fixed list probed for a closed axis member.
+    // A fixed pattern run over an open id (`/^claude-/.test(model)`), or a fixed list or set probed for an identity.
     const fixedProbe = (name: string, receiver: TSESTree.Node, argument: TSESTree.Node): boolean =>
       fixed(receiver) &&
-      ((PATTERN_PROBES.has(name) && openIdAxis(argument) !== undefined) || (MEMBERSHIP_READS.has(name) && refusedAxis(argument)?.literal === false));
+      ((PATTERN_PROBES.has(name) && openIdAxis(argument) !== undefined) || (MEMBERSHIP_READS.has(name) && refusedAxis(argument) !== undefined));
+    // Whether a call branches on a route's identity: a literal api handed to the fold, a fixed probe, or an open id probed
+    // by its spelling.
     const callBranches = (node: TSESTree.CallExpression): boolean => {
       const [probe] = node.arguments;
       if (literalRouteFold(node, probe)) {

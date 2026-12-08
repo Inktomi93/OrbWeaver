@@ -175,6 +175,26 @@ test.for([NOT_ONE_NAME, PAST_THE_BOUND])("a sent-as name or an extra spelling %s
   }
 });
 
+// A name the refusal quotes that is not one name, exactly at the length bound, so only the dot refuses it.
+const AT_THE_BOUND = `options.${"k".repeat(MAX_PARAM_KEY_LENGTH - "options.".length)}`;
+
+test("a refused sent-as name is quoted whole at the bound, and cut to the bound past it", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const fields = { principal, providerId: CUSTOM, credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
+  expect(AT_THE_BOUND).toHaveLength(MAX_PARAM_KEY_LENGTH);
+
+  const atBound = root.services.connection.create({ ...fields, declared: sentAs(AT_THE_BOUND) });
+  await expect(atBound).rejects.toMatchObject({ code: CONNECTION_OP_CODES.samplerKeyRefused, message: expect.stringContaining(`"${AT_THE_BOUND}"`) });
+
+  const past = root.services.connection.create({ ...fields, declared: sentAs(PAST_THE_BOUND) });
+  const shown = PAST_THE_BOUND.slice(0, MAX_PARAM_KEY_LENGTH);
+  await expect(past).rejects.toMatchObject({ code: CONNECTION_OP_CODES.samplerKeyRefused, message: expect.stringContaining(`"${shown}`) });
+  // The quote stops at the bound: neither the whole name nor the bound's prefix closed as if it were the name.
+  await expect(past).rejects.toMatchObject({ message: expect.not.stringContaining(PAST_THE_BOUND) });
+  await expect(past).rejects.toMatchObject({ message: expect.not.stringContaining(`"${shown}"`) });
+});
+
 test("a declared text default past its bound is refused at create, update and the draft check, and one at the bound saves", async () => {
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);

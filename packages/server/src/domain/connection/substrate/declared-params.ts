@@ -23,19 +23,15 @@ import {
 } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 
+/** How a refusal names each owner but a knob, which it names by the knob's own label. */
+const OWNER_TEXT: Readonly<Record<Exclude<BodyKeyOwner["kind"], "knob">, string>> = {
+  wire: "a request field the app owns",
+  planner: "a request field the app computes from the preset and the turn",
+  param: "a server parameter this connection declares",
+};
+
 function ownerText(owner: BodyKeyOwner): string {
-  switch (owner.kind) {
-    case "wire":
-      return "a request field the app owns";
-    case "planner":
-      return "a request field the app computes from the preset and the turn";
-    case "knob":
-      return `the ${ADJUSTED_KNOB_NAMES[owner.knob].label} control the preset already has`;
-    case "param":
-      return "a server parameter this connection declares";
-    default:
-      return owner satisfies never;
-  }
+  return owner.kind === "knob" ? `the ${ADJUSTED_KNOB_NAMES[owner.knob].label} control the preset already has` : OWNER_TEXT[owner.kind];
 }
 
 export function requireDeclaredParams(provider: Pick<ProviderDef, "auth" | "label">, declared: DeclaredCapability | null | undefined): void {
