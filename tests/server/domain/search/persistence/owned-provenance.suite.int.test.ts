@@ -11,6 +11,7 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import {
+  backfillCustomBake,
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
   CORPUS_STRUCTURED_REPLIES,
@@ -123,11 +124,12 @@ test("real owned avatar producers retain provenance; a labeled foreign metadata 
       principal,
       connectionId: embed.id,
       patch: {
-        declared: {
+        // A Custom connection states the image route its server takes; the row bakes none.
+        declared: backfillCustomBake({
           kind: "embedding",
           embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
           server: { detectServer: false },
-        },
+        }),
       },
     });
     await root.services.connection.setBinding({ principal, task: "imageEmbed", connectionId: embed.id });

@@ -11,6 +11,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
+  backfillCustomBake,
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
   CORPUS_PROVIDER_ENDPOINT,
@@ -115,11 +116,12 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
     principal,
     connectionId: embed.id,
     patch: {
-      declared: {
+      // A Custom connection states the image route its server takes; the row bakes none.
+      declared: backfillCustomBake({
         kind: "embedding",
         embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"], instructionAware },
         server: { detectServer: false },
-      },
+      }),
     },
   });
   await root.services.connection.setBinding({ principal, task: "imageEmbed", connectionId: embed.id });

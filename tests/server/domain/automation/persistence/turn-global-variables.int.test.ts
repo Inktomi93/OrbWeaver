@@ -430,7 +430,8 @@ test("a prior host's author's note neither reads nor writes the new host's plane
   await h.root.services.chat.selfLeave({ principal: prior, chatId: h.chatId });
   await h.root.services.automation.setGlobalVariable({ principal: host, key: "mood", value: "secret" });
   using warnings = warningsOf(h);
-  expect(await sentText(h, host, "alone as the new host")).toContain("\n\nNote");
+  // The note rides as its own row after the player's text, never inside it, so a leaf line separates them.
+  expect(await sentText(h, host, "alone as the new host")).toContain("alone as the new host\ntext\nNote");
   expect(await rowsOf(h, host.userId)).toEqual([{ key: "mood", value: "secret" }]);
   expect(warnings.codes).toEqual(["global_variables_held"]);
   await reinvite(h, host, prior);

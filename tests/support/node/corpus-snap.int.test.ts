@@ -12,7 +12,7 @@ import { CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
 import { createCorpusProviderTransport, prepareCorpusSnapFixture } from "./corpus-recipe.ts";
 import { expect, test } from "./fixtures.ts";
 
-test("native corpus stage clone reaches preview retrieval without changing its publication or other owners", async () => {
+test("native corpus stage clone reaches preview retrieval without changing its publication or other owners", { tags: "slow" }, async () => {
   const source = loadCorpusFixture();
   const database = localPath(source.layout.databaseUrl);
   if (database === undefined) {
