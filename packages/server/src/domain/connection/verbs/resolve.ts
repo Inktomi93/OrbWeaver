@@ -147,7 +147,7 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       route: read.route,
       baseline: read.baseline,
       tasks: read.tasks,
-      ...(read.detectedProviderId === undefined ? {} : { detectedProviderId: read.detectedProviderId }),
+      ...(read.behavedAs === undefined ? {} : { behavedAs: read.behavedAs }),
       ownServerFeatures: read.ownServerFeatures,
     };
   };

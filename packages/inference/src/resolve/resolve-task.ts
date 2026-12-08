@@ -29,7 +29,16 @@ import type {
   Task,
   UserConnection,
 } from "@orb/contracts/inference";
-import { CONNECTION_API_AUTO, canFund, catalogReaderOf, connectionTasks, effectivePromptCache, routeTasks, taskDef, WIRE_DEFS } from "@orb/contracts/inference";
+import {
+  CONNECTION_API_AUTO,
+  canFund,
+  catalogReaderOf,
+  connectionPromptCache,
+  connectionTasks,
+  routeTasks,
+  taskDef,
+  WIRE_DEFS,
+} from "@orb/contracts/inference";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { explainOf } from "../capability/explain.ts";
@@ -38,7 +47,6 @@ import type { ModelTasksRead } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { takesPrefixMarkers } from "../plan/cache.ts";
 import { planTokenCount } from "../plan/tokens.ts";
 import { connectionRow, modelServerUrl } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
@@ -201,11 +209,7 @@ function unpinning<T extends Task>(resolved: Resolved<T>, others: readonly Offer
  *  runs markers on only where the route takes them, so a default setup never asks for what the route cannot place; the
  *  warning for an unplaceable marker is left to a setting the user chose. */
 function promptCacheOf(connection: UserConnection, capability: Capability): Resolved["promptCache"] {
-  if (capability.kind !== "generation") {
-    return effectivePromptCache(connection.promptCache);
-  }
-  const { turns } = capability.generation;
-  return effectivePromptCache(connection.promptCache, turns?.promptCacheDefaultEnabled ?? takesPrefixMarkers(turns), turns?.fixedCacheTtl);
+  return connectionPromptCache(connection.promptCache, capability);
 }
 
 /** Model-supported tasks from the same capability fold as execution, without opening credentials on a cached read. */

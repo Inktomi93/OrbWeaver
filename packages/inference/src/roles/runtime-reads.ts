@@ -27,7 +27,7 @@ import type { InferenceDeps } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
 import {
-  behaveAs,
+  behavedRow,
   connectionNotFoundMessage,
   connectionRow,
   discoveredKind,
@@ -113,7 +113,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
       if (outcome === null) {
         return { state: "no-server-url" };
       }
-      const detected = behaveAs(ctx, provider, connection);
+      const behaved = behavedRow(ctx, provider, connection);
       return {
         state: "read",
         capability: outcome.resolved.capability,
@@ -123,7 +123,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
         baseline: outcome.baseline,
         warnings: outcome.warnings,
         tasks: await modelTasks(ctx, connection, { reach: "held" }),
-        ...(detected === provider ? {} : { detectedProviderId: detected.id }),
+        ...(behaved.source === null ? {} : { behavedAs: { source: behaved.source, providerId: behaved.row.id } }),
         ownServerFeatures: ownServerFeaturesOffered(outcome.resolved),
       };
     },

@@ -1,8 +1,19 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
-import type { ChatApi, ConnectionRoute, DeclarableApi, DeclaredCapability, ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
+import type {
+  ChatApi,
+  ConnectionApi,
+  ConnectionRoute,
+  DeclarableApi,
+  DeclaredCapability,
+  ProviderAuth,
+  ProviderDef,
+  ProviderId,
+  Wire,
+} from "@orb/contracts/inference";
 import {
   borrowedRoutes,
+  CONNECTION_API_AUTO,
   CONNECTION_OP_CODES,
   catalogReaderOf,
   catalogWire,
@@ -19,9 +30,10 @@ import {
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import type { ConnectionRefusalTarget } from "#lib";
-import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
-import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE, OWN_SERVER_COPY } from "./credentials-names.ts";
+import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING, CHAT_API_LABELS } from "#lib";
+import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE, OWN_SERVER_COPY, PROTOCOL_PIN_COPY } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
 import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "./pasted-fields.ts";
 
@@ -110,6 +122,12 @@ export function pinnableApis(provider: ProviderDef, protocols: ProtocolTicks): r
   return needsBaseUrl(provider) ? DECLARABLE_APIS.filter((api) => protocols[api].answers) : coherentApis(provider);
 }
 
+/** The Protocol pin's choices for `apis`: Auto, then each protocol by its name. The add dialog and the connection editor
+ *  offer the same list. */
+export function protocolPinItems(apis: readonly ChatApi[]): readonly { readonly label: string; readonly value: ConnectionApi }[] {
+  return [{ label: PROTOCOL_PIN_COPY.auto, value: CONNECTION_API_AUTO }, ...apis.map((api) => ({ label: CHAT_API_LABELS[api], value: api }))];
+}
+
 /** The row a draft's protocols and features come from: the picked server type, else the provider itself. */
 export function serverTypeBase(provider: ProviderDef, serverType: ProviderId | ""): ProviderDef {
   return (serverType === "" ? undefined : serverTypeRowOf(serverType)) ?? provider;
@@ -196,6 +214,25 @@ export function serverTypeItems(provider: ProviderDef): readonly { readonly labe
     { label: basics ? OWN_SERVER_COPY.basics : providerDisplayLabel(provider), value: "" },
     ...SERVER_TYPE_ROWS.filter((row) => row.id !== provider.id).map((row) => ({ label: providerDisplayLabel(row), value: row.id })),
   ];
+}
+
+/** What a draft listing's detected server sets on the draft's "What is it?": the type, with the protocol ticks that type's
+ *  row gives while the user has not edited them. `null` when nothing changes: the user already picked a type (`picked`),
+ *  the draft already holds the one detected, or detection named a server the picker does not offer, which reads as
+ *  "the row as it is". A later listing for another URL moves a type an earlier listing set. */
+export function detectedServerPreselect(
+  provider: ProviderDef,
+  values: Pick<AddConnectionFormValues, "serverType" | "protocols">,
+  detected: ProviderId | null,
+  picked: boolean,
+): Pick<AddConnectionFormValues, "serverType" | "protocols"> | null {
+  const offered = serverTypeItems(provider).find((item) => item.value === detected);
+  const serverType = offered?.value ?? "";
+  if (picked || serverType === values.serverType) {
+    return null;
+  }
+  const edited = stableStringify(values.protocols) !== stableStringify(protocolTicksOf(serverTypeBase(provider, values.serverType)));
+  return { serverType, protocols: edited ? values.protocols : protocolTicksOf(serverTypeBase(provider, serverType)) };
 }
 
 /** Seed for every open — no provider picked (F16: the picker is the only way anything gets set). Chat completions is the

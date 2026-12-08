@@ -7,6 +7,7 @@ import { z } from "zod";
 import { effortLevelSchema } from "./capability/generation.ts";
 import { modelKindSchema } from "./kinds.ts";
 import { tokenPricingSchema } from "./pricing.ts";
+import { providerIdSchema } from "./provider-id.ts";
 
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 const googleModelInfoSchema = z
@@ -104,13 +105,16 @@ const missingKindsSchema = z.array(modelKindSchema);
  *  branches are strict: a stray `models` on `listed: false` is a wrong answer, and it is rejected, not stripped.
  *  `keyRefused` says the provider refused the key the list was read under, by the rule a chat turn strikes a key by.
  *  `keyUnchecked` says a list that answers without a key listed, but the row's key check got no verdict on the key.
- *  `missingKinds` says the list answered without the models of those kinds, which a list of its own carries. */
+ *  `missingKinds` says the list answered without the models of those kinds, which a list of its own carries.
+ *  `detectedServer` names the built-in local server the draft's URL answers as; only a draft read for a row that detects
+ *  fills it, and it is absent when the server answered and is none of the known ones. */
 export const modelListingSchema = z.discriminatedUnion("listed", [
   z.strictObject({
     listed: z.literal(true),
     models: z.array(modelCatalogEntrySchema),
     keyUnchecked: z.literal(true).optional(),
     missingKinds: missingKindsSchema.optional(),
+    detectedServer: providerIdSchema.optional(),
   }),
   z.strictObject({ listed: z.literal(false), reason: z.string(), keyRefused: z.literal(true).optional() }),
 ]);

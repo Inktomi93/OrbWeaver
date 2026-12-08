@@ -70,14 +70,24 @@ const boxServers: typeof fetch = (input, init) => {
   );
 };
 
+/** A box that lists {@link MODEL} with the cards only a vLLM server sends, which is how detection names it. */
+const vllmBox: typeof fetch = (input, init) => {
+  const url = new URL(new Request(input, init).url);
+  return Promise.resolve(
+    url.hostname === BOX_HOST && url.pathname === "/v1/models"
+      ? Response.json({ object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "vllm", root: null, permission: [] }] })
+      : new Response("{}", { status: HTTP_STATUS.notFound }),
+  );
+};
+
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 
-async function boxRoot(): Promise<Root> {
+async function boxRoot(box: typeof fetch = boxServers): Promise<Root> {
   return await createServerHarness({
     startJobs: false,
-    providerFetch: boxServers,
+    providerFetch: box,
     networkExecution: {
-      fetch: boxServers,
+      fetch: box,
       resolver: (hostname: string): Promise<string[]> =>
         hostname === BOX_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
@@ -256,4 +266,35 @@ test("a refusal on a field under a closed More opens More on it", async ({ mount
   await expect(more).toHaveAttribute("aria-expanded", "true");
   await expect(dialog.getByText(OWN_SERVER_COPY.noProtocol)).toBeVisible();
   await expect(protocolSwitch(dialog, "chat-completions")).not.toBeChecked();
+});
+
+test("a list that detects the server as vLLM pre-selects it, with its protocols, and the model list stays usable", async ({ mount, page }) => {
+  await using root = await boxRoot(vllmBox);
+  const vllm = serverTypeRowOf(VLLM_PROVIDER_ID);
+  if (vllm === undefined) {
+    throw new Error("No vLLM server type");
+  }
+  const dialog = await openCustomDraft(root, page, mount);
+  const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
+  // Nothing has been listed, so nothing is detected yet.
+  await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await expect(serverType).toHaveText(providerDisplayLabel(vllm));
+  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+  await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
+  await expect(protocolSwitch(dialog, "responses")).toBeChecked();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await expect.poll(async () => (await savedDeclaration(root))?.serverType).toBe(VLLM_PROVIDER_ID);
+});
+
+test("a server type the user picked is not replaced by the one the list detects", async ({ mount, page }) => {
+  await using root = await boxRoot(vllmBox);
+  const dialog = await openCustomDraft(root, page, mount);
+  const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
+  await serverType.click();
+  await page.getByRole("option", { name: OWN_SERVER_COPY.basics, exact: true }).click();
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  // The list answered, and the model picker holds it: detection ran and the user's own pick stayed.
+  await expect(dialog.getByRole("option", { name: new RegExp(MODEL, "u") })).toBeVisible();
+  await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
 });

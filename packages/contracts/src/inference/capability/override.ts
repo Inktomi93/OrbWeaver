@@ -470,6 +470,14 @@ export function serverTypeRowOf(id: LookupText<ProviderId>): ProviderDef | undef
   return SERVER_TYPE_ROWS.find((row) => row.id === id);
 }
 
+/** How a connection came to read a server's row: the user picked the server type (`declared.serverType`), or detection
+ *  named the server behind the URL. A pick outranks detection. */
+export const BEHAVED_AS_SOURCES = ["picked", "detected"] as const;
+
+/** The built-in row a connection's resolve reads its server facts from instead of its registered row, and who chose it. */
+export const behavedAsSchema = z.strictObject({ source: z.enum(BEHAVED_AS_SOURCES), providerId: providerIdSchema });
+export type BehavedAs = z.infer<typeof behavedAsSchema>;
+
 /** The routes of `row` a connection can state as its own server's: each route's declarable protocols, without its
  *  api-level block, which the row the connection borrows from still supplies through the feature fold. */
 export function borrowedRoutes(row: Pick<ProviderDef, "routes">): ConnectionRoute[] {
