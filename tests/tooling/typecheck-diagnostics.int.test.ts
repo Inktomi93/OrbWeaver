@@ -1,7 +1,7 @@
 // `pnpm typecheck` passes the compiler's own measurements through per program, and only when asked.
 // Each case runs scripts/typecheck.ts over two planted programs in a scratch directory and reads what the native
 // compiler printed and wrote; absolute tsconfig paths keep the planted programs out of the checked-in tree.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -63,6 +63,34 @@ test("--generateTrace writes each program's trace to its own subdirectory", { ta
   }
   // Tracing alone adds no diagnostics output.
   expect(traced.stdout).not.toMatch(CHECK_TIME_LINE);
+});
+
+// The script resolves its root from its own location, so a copy under a scratch root checks that root's programs: a
+// router program that fails, and a consumer program that would pass.
+function plantRouterFailure(scratch: string): string {
+  const compilerOptions = { strict: true, types: [], module: "esnext", target: "esnext", moduleResolution: "bundler", noEmit: true };
+  const router = join(scratch, "packages", "server");
+  mkdirSync(router, { recursive: true });
+  writeFileSync(join(router, "main.ts"), 'export const value: number = "not a number";\n');
+  writeFileSync(join(router, "tsconfig.router.json"), JSON.stringify({ compilerOptions, files: ["main.ts"] }));
+  writeFileSync(join(scratch, "main.ts"), "export const value: number = 1;\n");
+  writeFileSync(join(scratch, "tsconfig.node.json"), JSON.stringify({ compilerOptions, files: ["main.ts"] }));
+  mkdirSync(join(scratch, "scripts"), { recursive: true });
+  copyFileSync(SCRIPT, join(scratch, "scripts", "typecheck.ts"));
+  symlinkSync(fileURLToPath(new URL("../../node_modules", import.meta.url)), join(scratch, "node_modules"));
+  return join(scratch, "scripts", "typecheck.ts");
+}
+
+test("a failing router program stops the run and says which programs it left unchecked", { tags: ["slow"] }, ({ scratch }) => {
+  const script = plantRouterFailure(scratch);
+
+  const result = runNicedSync(process.execPath, [script, "tsconfig.node.json"], { cwd: scratch, env: inheritedProcessEnv() });
+
+  expect(result.status).not.toBe(0);
+  // The consumer program never ran: its own check line is absent, and the notice names it.
+  expect(result.stdout).not.toContain("typecheck tsconfig.node.json");
+  expect(result.stderr).toContain("tsconfig.node.json was not checked");
+  expect(result.stderr).toContain("packages/server/tsconfig.router.json");
 });
 
 test("a misspelled flag is refused before any compiler runs", ({ scratch }) => {

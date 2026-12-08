@@ -59,7 +59,7 @@ function programSlug(config: string): string {
 // Refresh the public declaration before its consumers, never for an unrelated scoped package check.
 const programs = configs.some((config) => routerConsumers.includes(resolve(root, config))) ? [routerConfig, ...configs] : configs;
 // Independent -p programs cannot share a compiler invocation; serial runs bound their memory footprint.
-for (const config of programs) {
+for (const [index, config] of programs.entries()) {
   console.log(`typecheck ${config}`);
   const child = spawn(
     process.execPath,
@@ -104,6 +104,14 @@ for (const config of programs) {
   if (result.code !== 0) {
     process.exitCode ??= result.code ?? 1;
     if (resolve(root, config) === resolve(root, routerConfig)) {
+      // The consumers read the router's emitted declaration, which is stale while it fails, so a check past it would lie.
+      // Say so: an exit with only the router's errors reads as though the rest passed.
+      const skipped = programs.slice(index + 1);
+      console.error(
+        skipped.length === 0
+          ? `typecheck: ${config} failed.`
+          : `typecheck: ${config} failed, so ${skipped.map((program) => `${program} was not checked`).join(", ")}. They read its emitted declaration, which is stale until it passes.`,
+      );
       break;
     }
   }
