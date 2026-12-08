@@ -23,7 +23,7 @@ import { transportFactsOf } from "../backends/openai-compat/model.ts";
 // any generation model reads and so rides as text where `file` is not stated; the executor applies the same
 // verdicts again for the route the selector chose, which can differ on a row with several routes.
 
-/** What a converter does with one attachment type: rides as a part, rides as the turn's text, or is withheld. */
+// What a converter does with one attachment type: rides as a part, rides as the turn's text, or is withheld.
 const ATTACHMENT_VERDICTS = ["carried", "as-text", "withheld"] as const;
 export type AttachmentVerdict = (typeof ATTACHMENT_VERDICTS)[number];
 
@@ -38,10 +38,10 @@ const TEXT_TOP_LEVEL = "text/";
 // The per-type verdict of each converter, from its own source (each cite names the package and its arm). A text file
 // rides `as-text` where the converter would refuse it: the executor turns it into a text part, which every one takes.
 const CONVERTER_TAKES = {
-  // `@ai-sdk/openai-compatible@3.0.100` dist `convertToOpenAICompatibleContentPart`: an image or a video by URL or data,
+  // `@ai-sdk/openai-compatible` dist `convertToOpenAICompatibleContentPart`: an image or a video by URL or data,
   // a WAV or MP3 recording (`getAudioFormat`), a PDF, and any text type as a text part; every other type throws.
   "openai-compatible": (type, kind) => ((kind === "audio" ? isCarriedAudio(type) : true) ? "carried" : "withheld"),
-  // `@ai-sdk/openai@4.0.130` dist `convertToOpenAIChatMessages`, the user file arm: an image, a WAV or MP3 recording and
+  // `@ai-sdk/openai` dist `convertToOpenAIChatMessages`, the user file arm: an image, a WAV or MP3 recording and
   // a PDF; a video, any other recording and any text type throw `UnsupportedFunctionalityError`.
   "openai-chat": (type, kind) => {
     if (kind === "image" || type === PDF || isCarriedAudio(type)) {
@@ -49,7 +49,7 @@ const CONVERTER_TAKES = {
     }
     return kind === "file" ? "as-text" : "withheld";
   },
-  // `@ai-sdk/openai@4.0.130` dist `convertToOpenAIResponsesInput`, the user file arm: an `input_image`, or an
+  // `@ai-sdk/openai` dist `convertToOpenAIResponsesInput`, the user file arm: an `input_image`, or an
   // `input_file` that must be a PDF (`passThroughUnsupportedFiles` is never set here); any other type throws.
   "openai-responses": (type, kind) => {
     if (kind === "image" || type === PDF) {
@@ -60,7 +60,7 @@ const CONVERTER_TAKES = {
   // The compatible converter first, then `ollama-native.ts` `contentOf`, which keeps only the text parts and the
   // `image_url` parts: a text file is a text part by then, and every other part would vanish without a word.
   "ollama-native": (type, kind) => (kind === "image" || (kind === "file" && type !== PDF) ? "carried" : "withheld"),
-  // `@ai-sdk/anthropic@4.0.115` dist, the user file arm: an image block, or a document of a PDF or `text/plain`; any
+  // `@ai-sdk/anthropic` dist, the user file arm: an image block, or a document of a PDF or `text/plain`; any
   // other type throws `media type:`.
   anthropic: (type, kind) => {
     if (kind === "image" || type === PDF || type === PLAIN_TEXT) {
@@ -68,7 +68,7 @@ const CONVERTER_TAKES = {
     }
     return kind === "file" ? "as-text" : "withheld";
   },
-  // `@ai-sdk/google@4.0.133` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
+  // `@ai-sdk/google` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
   // under its own media type.
   google: () => "carried",
   // The runtime's prompt carries text and the turn's images (`promptImages`); the projection renders any other file
@@ -95,7 +95,7 @@ const OPENAI_COMPAT_API_CONVERTER = {
   "google-generative-ai": null,
 } as const satisfies Readonly<Record<ChatApi, ((route: OpenAiCompatRoute) => MediaConverter) | null>>;
 
-/** The converter a route's history parts go through. */
+// The converter a route's history parts go through.
 function converterOf(route: OpenAiCompatRoute, api: ChatApi): MediaConverter | null {
   switch (route.wire) {
     case "openai-compat":

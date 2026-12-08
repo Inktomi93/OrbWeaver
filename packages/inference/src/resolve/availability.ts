@@ -1,12 +1,9 @@
-// The pre-send verdict (#54): "would this task run RIGHT NOW without firing a turn?" Deterministic-only —
-// a configured hosted row reads available and is never pre-flighted (a bad key still fails at send with
-// the provider error). The causes, in the order they are decided: `no-connection` · a revoked-key cause (the bound
-// row's key is revoked, named by why) · `unavailable` (the
-// wire's backend is not wired) · `runtime-missing` (the agent-sdk wire with no `claude` executable) ·
-// `requirement-unmet` · `background-refused` · `model-load-failed` (a local-light row whose model's latest
-// load failed) · `endpoint-unreachable` (a row whose HTTP route names no server, or an `auth: endpoint` row whose reachability probe says down — a
-// SLEEPING server on a row whose folded `features.sleep` is set reads AVAILABLE, it wakes on the turn;
-// without it, sleeping IS down).
+// The pre-send verdict: would this task run now, without firing a turn. Deterministic only: a configured hosted row
+// reads available and is never pre-flighted, so a bad key still fails at send with the provider error. The causes are
+// `UnavailableCause`, decided in the order the folds below run.
+//
+// A sleeping server on a row whose folded `features.sleep` is set reads available, because it wakes on the turn; without
+// that feature a sleeping server is down.
 
 import { revokedKeyCause } from "@orb/contracts/credentials";
 import type { SendAvailability, UnavailableCause } from "@orb/contracts/inference";
@@ -22,14 +19,13 @@ import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.t
 import { isResolveRefusal, NoConnectionError, resolveTask } from "./resolve-task.ts";
 import { NoServerUrlError } from "./route-address.ts";
 
-/** What the endpoint probe can say about a row's server — the axis, homed ONCE (§7.5). */
 const UNAVAILABLE_RUNTIME: SendAvailability = { available: false, cause: "runtime-missing" };
 const AVAILABLE: SendAvailability = { available: true };
 
-/** Whether a local-light model's latest load failed — the backend's own record, read without a probe. */
+// Whether a local-light model's latest load failed — the backend's own record, read without a probe.
 type LocalLightLoadFailed = (modelId: ModelId) => boolean;
 
-/** The two serving checks a resolved row still has to pass: the endpoint probe and the local-light load record. */
+// The two serving checks a resolved row still has to pass: the endpoint probe and the local-light load record.
 interface ServingChecks {
   readonly probe: ReachabilityProbe | undefined;
   readonly loadFailed: LocalLightModelCache["loadFailed"];
@@ -67,8 +63,8 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
 }
 
 function staticVerdict(ctx: ResolverContext, registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
-  // The agent-sdk wire is UNBUILT exactly when the runtime is missing, so its cause is the actionable one
-  // ("paste a token / install the runtime"), never the generic `unavailable`.
+  // A subprocess wire is unbuilt exactly when its runtime is missing, so that cause is the actionable one, never the
+  // generic `unavailable`.
   if (WIRE_DEFS[resolved.wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined) {
     return UNAVAILABLE_RUNTIME;
   }

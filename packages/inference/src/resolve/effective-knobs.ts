@@ -15,14 +15,11 @@ import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS, QUALITY_EFFORT, QUALITY_SAM
 import { EFFORT_OFF } from "../contract/compose.ts";
 import type { ResolvedChatKnobs } from "../contract/resolve.ts";
 
-/** The `replyMedia` value that asks the model for pictures beside its prose. */
+// The `replyMedia` value that asks the model for pictures beside its prose.
 const REPLY_MEDIA_IMAGE = "text+image" satisfies UserIntent["replyMedia"];
 
-/** The user-intent effort value that means "reasoning off" — the one string the funnel treats as a disable
- *  rather than a level (`resolve-chat`'s `EFFORT_OFF`). */
-
-/** What the projection knows about ONE knob: the three rungs it compares, plus the documented engine floor
- *  that stands when the funnel itself produces nothing. */
+// What the projection knows about ONE knob: the three rungs it compares, plus the documented engine floor
+// that stands when the funnel itself produces nothing.
 interface KnobProbe {
   /** The value the PRESET stored for this knob (undefined ⇒ inherit). */
   readonly explicit?: number | string | undefined;
@@ -36,15 +33,14 @@ interface KnobProbe {
   readonly floor?: number | undefined;
 }
 
-/** The effective EFFORT the funnel landed on. Reasoning collapses several surfaces into one decision: a CHOSEN
- *  off is itself the effective effort `none` (not an absent knob), while in `budget` mode there
- *  is no effort at all — the model takes a token budget instead of a level. An UNSET effort sends no field, so the
- *  model runs at its own default and there is no value to report, as for any unset knob.
- *
- *  A model that CANNOT REASON AT ALL (`reasoning.mode === "none"`) has no effort knob to report: emitting
- *  `none` there gave the dial's `high` something to be "clamped" from, so the readout printed
- *  `effort · none · clamped` on a model where nothing was clamped and the knob does not exist. The absence is the honest
- *  answer — the same doctrine the deck already applies to an unlisted sampling knob. */
+// The effective EFFORT the funnel landed on. Reasoning collapses several surfaces into one decision: a CHOSEN
+// off is itself the effective effort `none` (not an absent knob), while in `budget` mode there
+// is no effort at all — the model takes a token budget instead of a level. An UNSET effort sends no field, so the
+// model runs at its own default and there is no value to report, as for any unset knob.
+//
+// A model that cannot reason at all (`reasoning.mode === "none"`) has no effort knob to report: a `none` there would
+// read as the dial's `high` clamped to it, on a model where nothing is clamped. The absence is the honest answer, as
+// for an unlisted sampling knob.
 function resolvedEffortOf(reasoning: ResolvedChatKnobs["reasoning"], capability: GenerationCapability): string | undefined {
   if (capability.reasoning.mode === "none") {
     return;
@@ -55,8 +51,8 @@ function resolvedEffortOf(reasoning: ResolvedChatKnobs["reasoning"], capability:
   return reasoning.mode === "budget" ? undefined : reasoning.effort;
 }
 
-/** WHICH rung produced the funnel's value. A value that differs from what was asked for was moved by the
- *  capability clamp, and says so — that is the whole point of showing provenance. */
+// WHICH rung produced the funnel's value. A value that differs from what was asked for was moved by the
+// capability clamp, and says so — that is the whole point of showing provenance.
 function provenanceOf(probe: KnobProbe, resolved: number | string): EffectiveProvenance {
   if (probe.explicit !== undefined) {
     return probe.explicit === resolved ? "explicit" : "clamped";
@@ -67,8 +63,8 @@ function provenanceOf(probe: KnobProbe, resolved: number | string): EffectivePro
   return "modelDefault";
 }
 
-/** The value a sampler runs at when the preset leaves it unset: the one the route sends in its place, else the one
- *  the server advertised — only for a knob the model states, since an unstated knob has no row to show it on. */
+// The value a sampler runs at when the preset leaves it unset: the one the route sends in its place, else the one
+// the server advertised — only for a knob the model states, since an unstated knob has no row to show it on.
 function serverDefaultOf(knob: EffectiveKnob, capability: GenerationCapability): number | undefined {
   const sampler = SAMPLING_RANGE_KNOBS.find((candidate) => candidate === knob);
   if (sampler === undefined || capability.sampling[sampler] === undefined) {
@@ -77,8 +73,8 @@ function serverDefaultOf(knob: EffectiveKnob, capability: GenerationCapability):
   return capability.routeSamplingDefaults?.[sampler] ?? capability.samplingDefaults?.[sampler];
 }
 
-/** What the deck shows for one knob: the funnel's value, else the engine floor, else the server's own default
- *  (an unset knob is not sent, so the server runs that). `undefined` when nothing is known. */
+// What the deck shows for one knob: the funnel's value, else the engine floor, else the server's own default
+// (an unset knob is not sent, so the server runs that). `undefined` when nothing is known.
 function readingOf(knob: EffectiveKnob, probe: KnobProbe, capability: GenerationCapability): EffectiveKnobReading | undefined {
   if (probe.resolved !== undefined) {
     return { value: probe.resolved, provenance: provenanceOf(probe, probe.resolved) };
@@ -90,13 +86,13 @@ function readingOf(knob: EffectiveKnob, probe: KnobProbe, capability: Generation
   return serverDefault === undefined ? undefined : { value: serverDefault, provenance: "serverDefault" };
 }
 
-/** The per-knob probe table. EXHAUSTIVE over `EFFECTIVE_KNOBS` (a `Record`, not a switch — house dispatch
- *  discipline): a new knob in the tuple fails `tsc` here until it names its three rungs. */
+// The per-knob probe table. EXHAUSTIVE over `EFFECTIVE_KNOBS` (a `Record`, not a switch — house dispatch
+// discipline): a new knob in the tuple fails `tsc` here until it names its three rungs.
 function probeKnobs(params: UserIntent, capability: GenerationCapability, resolved: ResolvedChatKnobs): Record<EffectiveKnob, KnobProbe> {
   const { sampling, reasoning } = resolved;
   const quality = params.quality;
-  // Safe to index: `params` reached here through `parsePromptConfig`, whose `.catch({})` drops the WHOLE
-  // params blob when any field (quality included) fails its enum — so a stored garbage dial can never index.
+  // Safe to index: `params` come through `parsePromptConfig`, which drops the whole params blob when any field (quality
+  // included) fails its enum, so a stored garbage dial never reaches this table.
   const qualityTemperature = quality !== undefined ? QUALITY_SAMPLING[quality].temperature : undefined;
   const qualityEffort = quality !== undefined ? QUALITY_EFFORT[quality] : undefined;
   const effortResolved = resolvedEffortOf(reasoning, capability);
@@ -135,9 +131,8 @@ function probeKnobs(params: UserIntent, capability: GenerationCapability, resolv
       resolved: reasoning.enabled && reasoning.mode === "budget" ? reasoning.budgetTokens : undefined,
     },
     thinkingDisplay: { explicit: params.thinkingDisplay, resolved: reasoning.display },
-    // The funnel clamps an EXPLICIT output cap and otherwise emits nothing — the reserve/wire fallback is
-    // `DEFAULT_MAX_OUTPUT_TOKENS`, the ONE constant both the budget reserve and every runner's `max_tokens`
-    // read. That is the "floor" rung, and it is what the ghost row must show when the knob is unset.
+    // The funnel clamps an explicit output cap and otherwise emits nothing; the fallback the budget reserve and every
+    // runner's `max_tokens` read is `DEFAULT_MAX_OUTPUT_TOKENS`. That is the "floor" rung the unset row shows.
     maxOutputTokens: { explicit: params.maxOutputTokens, resolved: resolved.maxOutputTokens, floor: DEFAULT_MAX_OUTPUT_TOKENS },
     verbosity: { explicit: params.verbosity, resolved: resolved.verbosity },
     // Only the image ask is a knob: `text` is what every reply already is, so a stored `text` resolves to nothing.

@@ -68,15 +68,15 @@ import type { SelectedRoute } from "./coherence.ts";
 import { agentSdkRowsOf, catalogAliasOf, endpointEntryFor } from "./fact-readers.ts";
 import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 
-/** What the advertised tier found, and whether it read a list at all. */
+// What the advertised tier found, and whether it read a list at all.
 interface AdvertisedArm {
   readonly statement: Evidence["advertised"];
   /** False when the arm's source was a builtin catalog, a wire with no list, or a mirror holding nothing. */
   readonly catalogRead: boolean;
 }
 
-/** One advertised read: the row, the model, the kind it is read as, the folded block the turn reads (so the tier judges
- *  a cell exactly as the body will), and the selected route a curated query reads under. */
+// One advertised read: the row, the model, the kind it is read as, the folded block the turn reads (so the tier judges
+// a cell exactly as the body will), and the selected route a curated query reads under.
 interface AdvertisedRead {
   readonly provider: ProviderDef;
   readonly connection: UserConnection;
@@ -86,7 +86,7 @@ interface AdvertisedRead {
   readonly route: RouteKey;
 }
 
-/** An endpoint-mirror reader's advertised tier: its parse of the listed row, beside whether a list was read. */
+// An endpoint-mirror reader's advertised tier: its parse of the listed row, beside whether a list was read.
 function fromEndpointList(parse: (entry: EndpointModel, read: AdvertisedRead) => Evidence["advertised"]) {
   return (ctx: ResolverContext, read: AdvertisedRead): AdvertisedArm => {
     const { entry, listRead } = endpointEntryFor(ctx, read);
@@ -96,7 +96,7 @@ function fromEndpointList(parse: (entry: EndpointModel, read: AdvertisedRead) =>
 
 const openAiCompatAdvertised = fromEndpointList((entry, { kind, features }) => advertisedFromOpenAiCompat(entry, kind, features));
 
-/** Each reader's advertised tier. Total over the readers, so a new one fails `tsc` until it has its parse. */
+// Each reader's advertised tier. Total over the readers, so a new one fails `tsc` until it has its parse.
 const ADVERTISED: Readonly<Record<CatalogReader, (ctx: ResolverContext, read: AdvertisedRead) => AdvertisedArm>> = {
   "agent-sdk": (ctx, { provider, connection, model }) => {
     const catalog = agentSdkRowsOf(ctx, provider, connection);
@@ -121,15 +121,15 @@ const ADVERTISED: Readonly<Record<CatalogReader, (ctx: ResolverContext, read: Ad
   none: openAiCompatAdvertised,
 };
 
-/** The advertised tier for one (row × model) read as `kind`: a catalog row describes a chat model and an embedder
- *  differently, so the baseline fold (which may read another kind) asks again. */
+// The advertised tier for one (row × model) read as `kind`: a catalog row describes a chat model and an embedder
+// differently, so the baseline fold (which may read another kind) asks again.
 function advertisedFor(ctx: ResolverContext, read: AdvertisedRead): AdvertisedArm {
   return ADVERTISED[catalogReaderOf(read.provider)](ctx, read);
 }
 
-/** The window the server runs where the row's chat route sends none (`nativeChat: none` turns a native route that sends
- *  one off, D310): the one its reader states, or its default floor, which stays an estimate. A floor is only a lower
- *  bound on what the server runs, so a window the user declared beats it; a stated window beats the declaration. */
+// The window the server runs where the row's chat route sends none (`nativeChat: none` turns a native route that sends
+// one off, D310): the one its reader states, or its default floor, which stays an estimate. A floor is only a lower
+// bound on what the server runs, so a window the user declared beats it; a stated window beats the declaration.
 function servedWindowOf(
   features: Pick<ResolvedRouteFeatures, "nativeChat">,
   entry: EndpointModel | undefined,
@@ -158,10 +158,10 @@ function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, mod
   };
 }
 
-/** The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
- *  (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath`, so a row without the path — an LM Studio
- *  / Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
- *  A verdict on the folded features, which is why it lives here and not on the provider row. */
+// The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
+// (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath`, so a row without the path — an LM Studio
+// / Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
+// A verdict on the folded features, which is why it lives here and not on the provider row.
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
   if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath || features.rerankPath !== undefined) {
     return base;
@@ -169,8 +169,8 @@ function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, f
   return { ok: false, missing: [...(base.ok ? [] : base.missing), "features.rerankPath"] };
 }
 
-/** A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
- *  route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate. */
+// A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
+// route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate.
 function listServes(features: EndpointFeatures, api: ChatApi | null, entry: EndpointModel | undefined): boolean {
   return features.listGated !== true || (api !== null && entry?.servedApis?.includes(api) === true);
 }
@@ -184,14 +184,14 @@ export function routeRequirement(
   return candidate.listServes ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), "features.listGated"] };
 }
 
-/** The price a model list states for this route: a router's own catalog prices its own route, steps included, and no
- *  other route reads it; any other server's list states its own. */
+// The price a model list states for this route: a router's own catalog prices its own route, steps included, and no
+// other route reads it; any other server's list states its own.
 function listedPricingOf(ctx: ResolverContext, behaved: ProviderDef, model: ModelId, entry: EndpointModel | undefined): EndpointFeatures["pricing"] {
   const facts = READER_FACTS[catalogReaderOf(behaved)];
   return facts.router === undefined ? entry?.pricing : routerRowOf(facts, ctx, model)?.pricing;
 }
 
-/** What a connection states for the route a fold reads: every route's facts first, then the route's own entry. */
+// What a connection states for the route a fold reads: every route's facts first, then the route's own entry.
 function declaredPatchesOf(connection: UserConnection, entry: DeclaredRoute | undefined): readonly DeclaredCapabilityPatch[] {
   const declared = connection.declared;
   if (declared === null) {
@@ -200,7 +200,7 @@ function declaredPatchesOf(connection: UserConnection, entry: DeclaredRoute | un
   return entry?.capability === undefined ? [declared] : [declared, entry.capability];
 }
 
-/** Whether the connection states the model's input or its window, on every route or on this one. */
+// Whether the connection states the model's input or its window, on every route or on this one.
 function declaredGenerationStates(declared: readonly DeclaredCapabilityPatch[]): { readonly input: boolean; readonly window: boolean } {
   return {
     input: declared.some((patch) => patch.generation?.input !== undefined),
@@ -208,9 +208,9 @@ function declaredGenerationStates(declared: readonly DeclaredCapabilityPatch[]):
   };
 }
 
-/** What a turn on one route sends beside the computed body: the route entry's extra fields, and the transforms, the
- *  connection's own (which hold for every route of its server) with the entry's body pair. Each is `null` when nothing
- *  states one, as the connection's column reads. */
+// What a turn on one route sends beside the computed body: the route entry's extra fields, and the transforms, the
+// connection's own (which hold for every route of its server) with the entry's body pair. Each is `null` when nothing
+// states one, as the connection's column reads.
 function routeBodyOf(connection: UserConnection, entry: DeclaredRoute | undefined): Pick<Resolved, "extras" | "transport"> {
   const transport: ConnectionTransport | null = entry?.transport === undefined ? connection.transport : { ...connection.transport, ...entry.transport };
   return { extras: entry?.extras ?? null, transport };

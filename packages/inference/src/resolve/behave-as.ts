@@ -92,7 +92,7 @@ export function connectionRow(registry: Pick<ProviderRegistry, "get">, connectio
 /** The row whose features and model-info API this connection reads: the server the user picked, else the one detected.
  *  A cold detect cache reads the registered row, and so does a model behind a proxy whose server is not known yet; the
  *  resolver warms the cache before its first provider-dependent step. A picked or detected row lends features only; a
- *  pick lends its routes when the connection is written (`borrowedRoutes`), and keeps the model list the connection's
+ *  pick lends its routes when the connection is written ({@link borrowedRoutes}), and keeps the model list the connection's
  *  own routes publish. */
 export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
   return behavedRow(ctx, provider, connection).row;
@@ -120,8 +120,8 @@ export function behavedRow(
   return row === undefined || row === provider ? { row: provider, source: null } : { row, source: "detected" };
 }
 
-/** The detected row's route that answers a registered route: the first speaking one of its apis, else the detected
- *  row's leading route, whose server facts still hold for a protocol it does not list. */
+// The detected row's route that answers a registered route: the first speaking one of its apis, else the detected
+// row's leading route, whose server facts still hold for a protocol it does not list.
 function matchingRoute(row: ProviderDef, route: ProviderRoute): ProviderRoute {
   return row.routes.find((candidate) => route.apis.some((api) => candidate.apis.includes(api))) ?? primaryRoute(row);
 }
@@ -163,9 +163,9 @@ export function behavedFeatures(
   return { features: foldRouteFeatures(api, kept), refused };
 }
 
-/** The own-server features this route drops and why: on a metered row, what the connection declared for the route
- *  (possibly nothing, while every own-server key is still dropped); on an own server, each stated feature the route
- *  cannot carry ({@link carriesOwnServerFeature}). `undefined` when an own server keeps everything it states. */
+// The own-server features this route drops and why: on a metered row, what the connection declared for the route
+// (possibly nothing, while every own-server key is still dropped); on an own server, each stated feature the route
+// cannot carry (`carriesOwnServerFeature`). `undefined` when an own server keeps everything it states.
 function ownServerRefusalOf(
   registered: ProviderDef,
   api: ChatApi | null,
@@ -180,7 +180,7 @@ function ownServerRefusalOf(
   return uncarried.length === 0 ? undefined : { features: uncarried, cause: "uncarried" };
 }
 
-/** Whether the connection turned each own-server feature on: an envelope is named, the antislop switch is on. */
+// Whether the connection turned each own-server feature on: an envelope is named, the antislop switch is on.
 const STATES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (features: EndpointFeatures) => boolean>> = {
   samplerEnvelope: (features) => features.samplerEnvelope !== undefined,
   antislop: (features) => features.antislop === true,

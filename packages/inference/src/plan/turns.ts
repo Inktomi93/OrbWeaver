@@ -96,9 +96,9 @@ function seedDrops(args: TurnsArgs, channel: string): readonly ResolvedWarning[]
   return args.prefillReasoning === undefined ? [] : [prefillSeedDrop(channel, args.connection.model)];
 }
 
-/** A trailing assistant row on a route that cannot continue it. The continuation is the demanded candidate and the plain
- *  row its fallback, so the `continue-uncarried` row makes the loss a visible fallback the route selector can weigh
- *  against a route that does continue the row. */
+// A trailing assistant row on a route that cannot continue it. The continuation is the demanded candidate and the plain
+// row its fallback, so the `continue-uncarried` row makes the loss a visible fallback the route selector can weigh
+// against a route that does continue the row.
 function continueUncarried(warnings: readonly ResolvedWarning[]): Proposal<TurnOption, TurnTrait> {
   return {
     ok: true,
@@ -115,18 +115,18 @@ const CHAT_SEED_DROP: ResolvedWarning = {
     "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
 };
 
-/** What a stamp reads once the shared guards let a trailing row through: the keys the user's own body settles, the
- *  stated seed's drop, and the plain row that is every stamp's fallback. */
+// What a stamp reads once the shared guards let a trailing row through: the keys the user's own body settles, the
+// stated seed's drop, and the plain row that is every stamp's fallback.
 interface StampArgs extends TurnsArgs {
   readonly owned: ReadonlySet<string>;
   readonly seedDrop: readonly ResolvedWarning[];
   readonly plain: TurnCandidate & { readonly tag: "fallback" };
 }
 
-/** A route that sends the row in the body it builds. A trailing assistant row is stamped where the folded
- *  `features.prefill` names a stamp, the capability says the model continues a prefill, and the user's own body leaves
- *  the keys the stamp writes alone; the plain row is its fallback, which only a conflict row may choose. The guards run
- *  here for every mode, then the mode's own `stamp` decides. */
+// A route that sends the row in the body it builds. A trailing assistant row is stamped where the folded
+// `features.prefill` names a stamp, the capability says the model continues a prefill, and the user's own body leaves
+// the keys the stamp writes alone; the plain row is its fallback, which only a conflict row may choose. The guards run
+// here for every mode, then the mode's own `stamp` decides.
 function stampedTurns(stamp: (args: StampArgs) => Proposal<TurnOption, TurnTrait>): (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> {
   return (args) => {
     const seedDrop = args.prefillReasoning === undefined ? [] : [CHAT_SEED_DROP];
@@ -177,12 +177,12 @@ function prefixFlagStamp({ prefillReasoning, plain }: StampArgs): Proposal<TurnO
   };
 }
 
-// A model that takes no prefill refuses a trailing assistant row with a 400 (`claude-opus-5`: "This model does not
-// support assistant message prefill"), so a route that continues the row natively refuses the turn for it.
+/** A model that takes no prefill answers a trailing assistant row with a 400, so a route that continues the row natively
+ *  refuses the turn first. */
 export const NATIVE_PREFILL_REFUSED = "the delivered history ends on an assistant row, and this model does not accept assistant message prefill";
 
-/** A route whose protocol continues a trailing assistant row itself, or refuses the turn where the model takes no
- *  prefill. Its prefill has no thinking channel, so a stated seed is dropped. */
+// A route whose protocol continues a trailing assistant row itself, or refuses the turn where the model takes no
+// prefill. Its prefill has no thinking channel, so a stated seed is dropped.
 function nativePrefillTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
   if (args.endsOnAssistant && !acceptsAssistantPrefill(generationReadOf(args.connection))) {
     return { ok: false, reasons: [NATIVE_PREFILL_REFUSED] };
@@ -190,15 +190,15 @@ function nativePrefillTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
   return only(args.endsOnAssistant ? "native-prefill" : "closed", seedDrops(args, "this route's native prefill (it has no thinking channel)"));
 }
 
-/** A route whose protocol models no continuation (a trailing `/responses` input item reads continue-like but may
- *  restart, `docs/law/deepseek-api-surface.md`): the row rides plain, visibly, and a seed has no row to ride. */
+// A route whose protocol models no continuation (a trailing `/responses` input item reads continue-like but may
+// restart, `docs/law/deepseek-api-surface.md`): the row rides plain, visibly, and a seed has no row to ride.
 function uncarriedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
   const drops = seedDrops(args, "this route (it continues no trailing row)");
   return args.endsOnAssistant ? continueUncarried(drops) : only("closed", drops);
 }
 
-/** One turns planner per prefill mode the route states. A mapped table over the feature's vocabulary, so a new mode
- *  fails `tsc` here until it has one. */
+// One turns planner per prefill mode the route states. A mapped table over the feature's vocabulary, so a new mode
+// fails `tsc` here until it has one.
 const TURN_PLANNERS: { readonly [M in PrefillMode]: (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> } = {
   "continue-final-message": stampedTurns(continueFinalMessageStamp),
   "prefix-flag": stampedTurns(prefixFlagStamp),

@@ -11,7 +11,7 @@
 // The preset readout asks the same question of a preset's own turn (`presetRouteOf`), so it previews the route a send
 // would take.
 //
-// Nothing here names a model, a vendor or an api, and the user never chooses: a one-route row offers no routes, so its
+// No branch here reads a model, a vendor or an api name, and the user never chooses: a one-route row offers no routes, so its
 // request is sent as it is. A pin names an api, and its connection offers only that api's routes, chosen among in the
 // same order. A pin is never moved off its api: a pin that composes sends, whatever it gives up, and the row's routes of
 // other apis are composed only to say what `auto` would do: on a pin that gave something up (a fallback or a dropped
@@ -47,7 +47,7 @@ export type RouteChoice<R> =
 
 type RankedRoute = Pick<OfferedRoute, "api" | "capability"> & { readonly api: ChatApi };
 
-/** Does this route speak the api its model's vendor serves it on (`generation.nativeApi`)? */
+// Does this route speak the api its model's vendor serves it on (`generation.nativeApi`)?
 function onNativeApi(route: RankedRoute): boolean {
   return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
 }
@@ -110,12 +110,12 @@ function pinnedRefusalError(
   });
 }
 
-/** An offered route whose request carries the whole transcript. */
+// An offered route whose request carries the whole transcript.
 type HistoryRoute = Exclude<OfferedRoute<ChatTurnTask>, { readonly wire: SessionWire }>;
 
 type Composed = ComposedTurn<ChatApi> | ComposeRefusal;
 
-/** The planner each transcript protocol's runner sends with, each taking only its own protocol's turn. */
+// The planner each transcript protocol's runner sends with, each taking only its own protocol's turn.
 const PLANNERS: { readonly [A in TranscriptChatApi]: (req: ChatRequestOnApi<A>) => Composed } = {
   "chat-completions": (req) => planChatCompletionsTurn(req).composed,
   responses: (req) => planResponsesTurn(req).composed,
@@ -128,7 +128,7 @@ function plannedOn<A extends TranscriptChatApi>(req: ChatRequestOnApi<A>): Compo
   return PLANNERS[api](req);
 }
 
-/** The turn composed on `route` by the planner that route's runner sends with. */
+// The turn composed on `route` by the planner that route's runner sends with.
 function composedOn(req: TranscriptChatRequest, route: HistoryRoute): Composed {
   return plannedOn({ ...req, connection: onRoute(req.connection, route) });
 }

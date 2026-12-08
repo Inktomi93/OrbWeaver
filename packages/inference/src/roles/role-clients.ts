@@ -16,8 +16,8 @@ import type { BindRoleClients, InferenceLog } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { NoConnectionError, resolveEmbed, resolveTask } from "../resolve/index.ts";
 
-/** The caller's options onto the backend request. The role surface speaks `maxOutputTokens` (the posture
- *  vocabulary); the backend request keeps `maxTokens`, so this is the one place the name changes. */
+// The caller's options onto the backend request. The role surface speaks `maxOutputTokens` (the posture
+// vocabulary); the backend request keeps `maxTokens`, so this is the one place the name changes.
 function samplerFields(opts: SummarizeCallOptions): TaskSampling {
   const { maxOutputTokens, ...rest } = rolePresetParamsOf(opts);
   return { ...rest, ...(maxOutputTokens !== undefined ? { maxTokens: maxOutputTokens } : {}) };
@@ -26,8 +26,8 @@ function samplerFields(opts: SummarizeCallOptions): TaskSampling {
 /** The log message an embed knob the model cannot honour is written under, one entry per dropped knob. */
 export const EMBED_KNOB_DROPPED_LOG = "inference: embed knob dropped";
 
-/** What the user is told per availability cause — a mapped Record, so a new `UNAVAILABLE_CAUSES` member fails
- *  `tsc` here. */
+// What the user is told per availability cause — a mapped Record, so a new `UNAVAILABLE_CAUSES` member fails
+// `tsc` here.
 const REFUSAL_TEXT: Record<UnavailableCause, (task: Task) => string> = {
   "no-connection": (task) => `no ${task} connection is bound for this user — bind one in Connections`,
   "key-rejected": (task) => `the provider rejected the key on the connection bound for "${task}" — replace it in Saved keys, or pick another connection`,
@@ -48,7 +48,7 @@ export function unavailableRefusal(task: Task, cause: UnavailableCause): NoConne
   return new NoConnectionError(REFUSAL_TEXT[cause](task));
 }
 
-/** The embed request off the fold's knobs — each optional knob spread only when set (`exactOptionalPropertyTypes`). */
+// The embed request off the fold's knobs — each optional knob spread only when set (`exactOptionalPropertyTypes`).
 function embedRequestOf(conn: Resolved<"embed">, input: string | readonly string[], knobs: ResolvedEmbedKnobs, signal: AbortSignal): EmbedRequest {
   return {
     connection: conn,

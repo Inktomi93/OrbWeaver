@@ -15,12 +15,12 @@ import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, Str
 import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { structuredTargetOf } from "./target.ts";
 
-/** The description a structured tool carries when the caller gave none: the callers describe the schema, not
- *  the act, and a tool with no description is a measurably worse prompt on every family. */
+// The description a structured tool carries when the caller gave none: the callers describe the schema, not
+// the act, and a tool with no description is a measurably worse prompt on every family.
 const STRUCTURED_TOOL_DESCRIPTION = "Record the result. Call this tool exactly once, with the complete result object.";
 
-/** The line that opens a tool's examples inside its description, spelled as the SDK's own
- *  `addToolInputExamplesMiddleware` spells it by default. */
+// The line that opens a tool's examples inside its description, spelled as the SDK's own
+// `addToolInputExamplesMiddleware` spells it by default.
 const TOOL_EXAMPLES_PREFIX = "Input Examples:";
 
 /** The tool with its examples written into its description, where the model reads them. Every channel with no
@@ -35,12 +35,12 @@ export function withExamplesInDescription(tool: ChatTool): ChatTool {
   return { ...rest, description: tool.description === undefined || tool.description === "" ? examples : `${tool.description}\n\n${examples}` };
 }
 
-/** The tool as this target carries it: in the wire's own slot, or in the description. */
+// The tool as this target carries it: in the wire's own slot, or in the description.
 function carryingExamples(tool: ChatTool, target: StructuredTarget): ChatTool {
   return target.toolExamples === "input-examples" ? tool : withExamplesInDescription(tool);
 }
 
-/** Modes whose response format is a strict grammar the endpoint enforces. */
+// Modes whose response format is a strict grammar the endpoint enforces.
 const STRICT_FORMAT_MODES: ReadonlySet<WireSchemaMode> = new Set<WireSchemaMode>(["strict-compatible", "guided-decoding"]);
 
 // The endpoint states what it can do and the tool states what it asks for: `never` refuses even an explicit
@@ -58,8 +58,8 @@ function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: Resolved
   return tool.strict ?? (target.strictTools === "default-on" ? true : undefined);
 }
 
-/** A non-strict tool's schema is prompt material, so under the reshaping mode it takes the hosted subset; a strict
- *  tool compiles into the endpoint's grammar and takes the full mode. */
+// A non-strict tool's schema is prompt material, so under the reshaping mode it takes the hosted subset; a strict
+// tool compiles into the endpoint's grammar and takes the full mode.
 function toolModeOf(target: StructuredTarget, strict: boolean | undefined): WireSchemaMode {
   return target.mode === "strict-compatible" && strict !== true ? "hosted-common" : target.mode;
 }
@@ -78,9 +78,9 @@ function planTool(tool: ChatTool, target: StructuredTarget, downgrades: Resolved
   return { tool: { ...rest, inputSchema: scrub.schema, ...(strict === undefined ? {} : { strict }), reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
-/** A caller's tool as it goes out. One whose schema the strict grammar cannot carry goes out non-strict, loudly,
- *  instead of failing the whole turn: a non-strict tool is prompt material no grammar compiles, and the turn's
- *  other tools keep their strictness. */
+// A caller's tool as it goes out. One whose schema the strict grammar cannot carry goes out non-strict, loudly,
+// instead of failing the whole turn: a non-strict tool is prompt material no grammar compiles, and the turn's
+// other tools keep their strictness.
 function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
   const planned = planTool(tool, target, downgrades);
   const refused = planned.tool.strict === true ? scrubViolations(planned.scrub, planned.mode, false) : [];
@@ -96,7 +96,7 @@ function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: Re
   return { tool: { ...tool, inputSchema: scrub.schema, strict: false, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
-/** The violations a request's strict schemas break together. */
+// The violations a request's strict schemas break together.
 function ceilingViolations(target: StructuredTarget, schemas: readonly Record<string, unknown>[], strictTools: number): readonly WireSchemaViolation[] {
   return countWireSchemas(schemas, { mode: target.mode, limits: target.limits, strictTools });
 }
@@ -181,9 +181,9 @@ function turnTarget(ask: StructuredAsk, endpoint: StructuredTarget): StructuredT
   return { ...endpoint, vehicles: endpoint.vehicles.filter((vehicle) => !withheld.has(vehicle)) };
 }
 
-/** Plan one structured request for `target`: the first vehicle (in the target's order) on which a format (in the
- *  caller's order) fits, or every violation each pair raised. A non-strict tool is not grammar-compiled, so a schema
- *  over the ceilings still rides one where the model takes tools; a model with no fitting vehicle is refused. */
+// Plan one structured request for `target`: the first vehicle (in the target's order) on which a format (in the
+// caller's order) fits, or every violation each pair raised. A non-strict tool is not grammar-compiled, so a schema
+// over the ceilings still rides one where the model takes tools; a model with no fitting vehicle is refused.
 function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): StructuredPlan | StructuredRefusal {
   const target = turnTarget(ask, endpoint);
   const downgrades: ResolvedWarning[] = [];

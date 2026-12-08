@@ -10,11 +10,11 @@ import { behaveAs, detectionUrl, hydrateDetect } from "./behave-as.ts";
 import { catalogMirrorOf, noteFactReader } from "./fact-readers.ts";
 import { READER_FACTS } from "./reader-facts.ts";
 
-/** The reach a read makes once it dials: the per-model probes run only for a full warm. */
+// The reach a read makes once it dials: the per-model probes run only for a full warm.
 type WarmReach = Exclude<FactsReach, "held">;
 
-/** How far a facts read reaches, and the caller's abort: it stops this caller's wait on a shared warm, and the last
- *  waiter's abort ends that warm. */
+// How far a facts read reaches, and the caller's abort: it stops this caller's wait on a shared warm, and the last
+// waiter's abort ends that warm.
 interface FactsRead<R extends FactsReach = FactsReach> {
   readonly reach: R;
   readonly signal: AbortSignal;
@@ -42,10 +42,10 @@ async function warmFor(
   await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full", signal });
 }
 
-/** The warms that must land before any step reads provider facts: a detecting row's server probe, and Google's
- *  native catalog (its kind decides which tasks the row serves). Both need the credential, which is always the
- *  REGISTERED row's: its AAD binds the registered provider id, whatever the server turned out to be. `reached` is
- *  false when the detect probe found nothing answering at the URL, or when a `held` read asked for no dial at all. */
+// The warms that must land before any step reads provider facts: a detecting row's server probe, and the catalog of a
+// reader whose list decides which tasks the row serves (`warmsBeforeFacts`). Both need the credential, which is always
+// the registered row's: its AAD binds the registered provider id, whatever the server turned out to be. `reached` is
+// false when the detect probe found nothing answering at the URL, or when a `held` read asked for no dial at all.
 async function warmBeforeFacts(
   ctx: ResolverContext,
   provider: ProviderDef,
@@ -96,7 +96,7 @@ export async function warmFacts(
   });
 }
 
-/** The warms themselves, in the order a row's facts read them. */
+// The warms themselves, in the order a row's facts read them.
 async function warmedFacts(
   ctx: ResolverContext,
   provider: ProviderDef,
@@ -127,15 +127,15 @@ export async function heldFacts(ctx: ResolverContext, provider: ProviderDef, con
   return behaved;
 }
 
-// A kind read gathers evidence and never refuses: a revoked key or a server that does not answer leaves the facts the
-// mirrors already hold, and the task that needs the key refuses with its own reason.
+/** A kind read gathers evidence and never refuses: a revoked key or a server that does not answer leaves the facts the
+ *  mirrors already hold, and the task that needs the key refuses with its own reason. */
 export async function warmedOrCached(
   ctx: ResolverContext,
   provider: ProviderDef,
   connection: UserConnection,
   read: FactsRead<WarmReach>,
 ): Promise<ProviderDef> {
-  // a failed warm leaves the kind read on the cached facts; the task that needs the row runs the same uncaught `warmFacts` in `resolveTaskFold`, which throws the failure to its caller. Ends if a caller needs the kind read to refuse.
+  // A failed warm leaves the kind read on the cached facts; `resolveTaskFold` runs the same warm uncaught and throws it.
   try {
     return (await warmFacts(ctx, provider, connection, read)).behaved;
   } catch {

@@ -23,10 +23,10 @@ import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import type { DocumentUploads } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
-/** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
- *  counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
- *  and a turn that was paid for and sent. Refused rather than trimmed: unlike a stop list, dropping a definition
- *  changes what the model can call. Null when the turn is inside the ceiling, or the route states none. */
+// The tool-count ceiling (`GenerationCapability.maxToolDefinitions`) a chat turn is refused past, naming both
+// counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
+// and a turn that was paid for and sent. Refused rather than trimmed: unlike a stop list, dropping a definition
+// changes what the model can call. Null when the turn is inside the ceiling, or the route states none.
 function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
   // A session runtime's arm carries a tool SERVER rather than a declarations array, so a count is not its shape.
   if (!carriesHistory(req)) {
@@ -163,11 +163,11 @@ export function createProviderExecutor(args: {
 
   return {
     runChatTurn: async (asked): Promise<ChatResult> => {
-      // The route and the count ceiling are decided HERE, not at the projection: `toChatRequest` is one of several
-      // callers that build a `ChatRequest`, and a caller that assembles its own would otherwise skip the route
-      // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function. The
-      // history's attachments are fitted to the route chosen, which can take less than the leading route the caller
-      // admitted them for. The connection's declared parameters join its extras first, so whichever route is chosen carries them.
+      // The route and the tool ceiling are decided here, not at the projection: `toChatRequest` is one of several
+      // callers that build a `ChatRequest`, and one that assembles its own would skip the route choice or learn the
+      // ceiling from a 400. The attachments are fitted to the chosen route, which can take less than the leading route
+      // the caller admitted them for. The declared parameters join the extras first, so whichever route is chosen
+      // carries them.
       const req = fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked)));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {

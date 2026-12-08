@@ -42,7 +42,7 @@ import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
 import { sharedWarmSignal } from "./catalog-warms.ts";
 
-/** The kind a row whose model no evidence describes is read as. */
+// The kind a row whose model no evidence describes is read as.
 const DEFAULT_MODEL_KIND: ModelKind = "generation";
 // The catalog refresh is the operator's own action, which no caller's abort ends.
 const REFRESH_SIGNAL: AbortSignal = new AbortController().signal;
@@ -57,17 +57,12 @@ function requireProvider(provider: ProviderDef | undefined, providerId: Provider
   return provider;
 }
 
-/** The ONE refusal an id-taking runtime read answers with when the row is not the caller's — whether it is a
- *  STRANGER'S row or NO row at all. The two answers are deliberately identical, kind AND text (the text comes
- *  from the resolver's shared {@link connectionNotFoundMessage}, whose header states the rule): two
- *  distinguishable refusals are an existence oracle for any id a caller can type, and a kind-only collapse
- *  would not be enough, because `invalid` is the one arm the transport lets carry its OWN message to the
- *  caller. The domain door pre-gates every id-taking verb with the same refusal
- *  (`domain/connection/contract/errors.ts::ConnectionNotFoundError`); this check is the defense-in-depth copy
- *  behind it and must never answer more precisely than the door it backs. NO `securityEvent` here, unlike the
- *  resolver's owner check: that one records a BINDING naming a stranger's row, a domain bug no caller can
- *  provoke, while this id arrives FROM the caller — recording it would let an authenticated stranger fill the
- *  security log by typing ids. */
+// The refusal an id-taking runtime read answers with when the row is not the caller's, a stranger's row or no row at
+// all. Both answers are identical in kind and text (`connectionNotFoundMessage` states why), and this check
+// must never answer more precisely than the domain door it backs
+// (`packages/server/src/domain/connection/contract/errors.ts`). It records no `securityEvent`, unlike the resolver's
+// owner check: that one records a binding naming a stranger's row, a domain bug no caller can provoke, while this id
+// arrives from the caller, so recording it would let an authenticated stranger fill the security log by typing ids.
 function connectionNotFound(connectionId: UserConnection["id"]): ProviderError {
   return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId) });
 }

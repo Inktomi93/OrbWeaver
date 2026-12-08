@@ -38,8 +38,8 @@ export function isStructuredTurnFailure(error: unknown): boolean {
   return error instanceof StructuredOutputError || (error instanceof ProviderError && error.kind !== "aborted");
 }
 
-/** Extract → parse → validate ONE reply. The issue summary matches the tool-registry convention
- *  (`path: message`) so a model reads it against its own schema. */
+// Extract → parse → validate ONE reply. The issue summary matches the tool-registry convention
+// (`path: message`) so a model reads it against its own schema.
 function parseStructured<T>(schema: z.ZodType<T>, text: string): ParseOutcome<T> {
   const obj = extractJsonObject(text);
   if (obj === null) {

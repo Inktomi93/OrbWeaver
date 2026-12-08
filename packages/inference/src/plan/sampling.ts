@@ -47,18 +47,18 @@ function ridesBody(knob: SamplerKnob): boolean {
   return BODY_SAMPLER_KNOBS.some((body) => body === knob);
 }
 
-/** The samplers the V4 call options model. */
+// The samplers the V4 call options model.
 const STANDARD_OPTION_KNOBS: readonly SamplerKnob[] = SAMPLER_KNOBS.filter((knob) => !ridesBody(knob));
 
-/** The samplers the `@ai-sdk/openai` Responses converter warns off and drops, which a Responses server may still take in
- *  the body. */
+// The samplers the `@ai-sdk/openai` Responses converter warns off and drops, which a Responses server may still take in
+// the body.
 const RESPONSES_BODY_KNOBS = ["topK", "frequencyPenalty", "presencePenalty", "stop"] as const satisfies readonly SamplerKnob[];
 
-/** The modelled samplers the `@ai-sdk/anthropic` Messages converter warns off and drops; the Messages API takes none of
- *  them (docs/law/anthropic-api-surface.md, Request fields). */
+// The modelled samplers the `@ai-sdk/anthropic` Messages converter warns off and drops; the Messages API takes none of
+// them (docs/law/anthropic-api-surface.md, Request fields).
 const MESSAGES_DROPPED_KNOBS = ["frequencyPenalty", "presencePenalty", "seed"] as const satisfies readonly SamplerKnob[];
 
-/** The samplers each option set carries: the ones its runner's AI SDK provider sends, never one it warns off. */
+// The samplers each option set carries: the ones its runner's AI SDK provider sends, never one it warns off.
 const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] } = {
   none: [],
   standard: STANDARD_OPTION_KNOBS,
@@ -67,8 +67,8 @@ const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] }
   "with-top-k-without-penalties": [...STANDARD_OPTION_KNOBS, TOP_K].filter((knob) => !MESSAGES_DROPPED_KNOBS.some((dropped) => dropped === knob)),
 };
 
-/** The sampling the V4 options builder reads for each option set: the set's own samplers, so the SDK is never handed one
- *  it would warn off. */
+// The sampling the V4 options builder reads for each option set: the set's own samplers, so the SDK is never handed one
+// it would warn off.
 const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSampling) => ResolvedSampling } = {
   none: () => ({}),
   standard: ({ topK: _bodySpelled, ...standard }) => standard,
@@ -85,8 +85,8 @@ function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
 const UNCARRIED = "this route carries no such sampler field";
 const UNSENT = "this route's SDK sends no such sampler for this model";
 
-/** An options-only carriage: the envelope the route states still rides the body, and every other sampler outside the
- *  options is dropped. */
+// An options-only carriage: the envelope the route states still rides the body, and every other sampler outside the
+// options is dropped.
 function optionsOnly(options: SamplerOptionSet, connection: SampledRoute): SamplingPlan {
   const envelope = connection.features.samplerEnvelope;
   if (envelope === undefined) {
@@ -95,13 +95,13 @@ function optionsOnly(options: SamplerOptionSet, connection: SampledRoute): Sampl
   return { options, body: { knobs: SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs, features: samplerFeaturesOf(connection.features) }, dropped: UNCARRIED };
 }
 
-/** The route facts the carriage reads. */
+// The route facts the carriage reads.
 type SampledRoute = Pick<Resolved, "features" | "capability">;
 
-/** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
- *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
- *  carriage it rides the body. The Responses body carries `temperature` and `top_p`, and the SDK warns each other
- *  modelled option off the body itself, so a Responses server that takes `top_k` and the penalties gets them in the body. */
+// Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
+// `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
+// carriage it rides the body. The Responses body carries `temperature` and `top_p`, and the SDK warns each other
+// modelled option off the body itself, so a Responses server that takes `top_k` and the penalties gets them in the body.
 const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) => SamplingPlan } = {
   body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
   options: (connection) => optionsOnly("standard", connection),
@@ -132,8 +132,8 @@ export function planSampling(connection: SampledRoute, sampling: ResolvedSamplin
   return [{ tag: "demanded", option, trait: stated ? "stated" : "stock", warnings: [] }];
 }
 
-/** The server's value spelling on a generation route. The default it runs a knob at is the one the route sends for it,
- *  else the one the server advertises: the route's own value replaces the server's. */
+// The server's value spelling on a generation route. The default it runs a knob at is the one the route sends for it,
+// else the one the server advertises: the route's own value replaces the server's.
 function valueSpellingOf(generation: Pick<GenerationCapability, "samplerSpellings" | "samplingDefaults" | "routeSamplingDefaults">): SamplerValueSpelling {
   return { spellings: generation.samplerSpellings ?? {}, defaults: { ...generation.samplingDefaults, ...generation.routeSamplingDefaults } };
 }
@@ -144,7 +144,7 @@ export function knobRides(plan: SamplingPlan, knob: SamplerKnob): boolean {
   return plan.unsent?.includes(knob) !== true && (OPTION_KNOBS[plan.options].includes(knob) || plan.body?.knobs.includes(knob) === true);
 }
 
-/** The key the row spells `knob` under: its own, else the default vocabulary's. */
+// The key the row spells `knob` under: its own, else the default vocabulary's.
 function samplerKeyOf(features: Pick<SamplerFeatures, "samplerKeys">, knob: SamplerKnob): string {
   return features.samplerKeys?.[knob] ?? DEFAULT_SAMPLER_KEYS[knob];
 }
@@ -168,18 +168,18 @@ export function samplerBodyKeys(features: EndpointFeatures): ReadonlySet<string>
 
 // ── the server's spelling of a value ───────────────────────────────────────────────────────────────────────────
 
-/** The special meaning a preset value holds for `knob`, if it holds one. */
+// The special meaning a preset value holds for `knob`, if it holds one.
 function specialMeaningOf(knob: SamplerKnob, value: number): SamplerSpecialMeaning | undefined {
   const special = SAMPLER_MEANINGS[knob].special;
   return SAMPLER_SPECIAL_MEANINGS.find((meaning) => special?.[meaning] === value);
 }
 
-/** What one preset value becomes on this server: its own spelling, nothing where the server runs the knob off already, or
- *  the meaning it cannot ride under where the server states no spelling for it. */
+// What one preset value becomes on this server: its own spelling, nothing where the server runs the knob off already, or
+// the meaning it cannot ride under where the server states no spelling for it.
 type SpelledValue = { readonly value: number } | { readonly omit: true } | { readonly unspelled: UnspelledMeaning };
 
 const OFF_MEANING = "off";
-/** The meaning a value has no spelling for: a special meaning, or the off of a knob whose default is not known to be off. */
+// The meaning a value has no spelling for: a special meaning, or the off of a knob whose default is not known to be off.
 type UnspelledMeaning = SamplerSpecialMeaning | typeof OFF_MEANING;
 
 // Off is the user asking for the knob to do nothing, not a value to clamp. A default the connection or the server states
@@ -213,11 +213,11 @@ function unspelledReason(meaning: UnspelledMeaning): string {
   return meaning === OFF_MEANING ? "this server has no spelling for off, so its own default runs" : `this server has no spelling for ${meaning}`;
 }
 
-/** The turn's samplers in the server's own spelling ({@link SAMPLER_MEANINGS} into `samplerSpellings`): an off the
- *  server already runs is left out; an off or special value takes the server's spelling; a value on the scale takes its
- *  unit; and an off or special meaning the server states no spelling for is named in a drop warning. An off warns only
- *  for a knob the plan sends (`rides`): an off for one the route sends nowhere loses nothing, and the route's own drop
- *  warning already names it. */
+// The turn's samplers in the server's own spelling (`SAMPLER_MEANINGS` into `samplerSpellings`): an off the
+// server already runs is left out; an off or special value takes the server's spelling; a value on the scale takes its
+// unit; and an off or special meaning the server states no spelling for is named in a drop warning. An off warns only
+// for a knob the plan sends (`rides`): an off for one the route sends nowhere loses nothing, and the route's own drop
+// warning already names it.
 function spellValues(
   sampling: ResolvedSampling,
   values: SamplerValueSpelling | undefined,
@@ -242,7 +242,7 @@ function spellValues(
   return spelled;
 }
 
-/** A list knob's value in the format the server takes it in, where the knob's meaning allows that format. */
+// A list knob's value in the format the server takes it in, where the knob's meaning allows that format.
 function wireValue(knob: SamplerKnob, value: unknown, values: SamplerValueSpelling | undefined): unknown {
   const format = values?.spellings[knob]?.format;
   return format === "json-string" && SAMPLER_MEANINGS[knob].formats?.includes(format) === true ? JSON.stringify(value) : value;
@@ -255,7 +255,7 @@ function wireValue(knob: SamplerKnob, value: unknown, values: SamplerValueSpelli
 export interface SamplingValues {
   readonly sampling: ResolvedSampling;
   readonly thinking: boolean;
-  /** Absent on a turn that runs for no room: no names to allow, so no slop list rides at all. */
+  /** Absent on a turn with no speakers: no names to allow, so no slop list rides at all. */
   readonly speakerNames?: readonly string[] | undefined;
 }
 
@@ -275,8 +275,8 @@ interface Spell {
   readonly values: SamplingValues;
 }
 
-/** The order's tokens under its vocabulary's key. A stage the vocabulary cannot spell is a real drop, so it warns: the
- *  capability said the server orders it, the row disagrees. */
+// The order's tokens under its vocabulary's key. A stage the vocabulary cannot spell is a real drop, so it warns: the
+// capability said the server orders it, the row disagrees.
 function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrderSpelling"], warnings: ResolvedWarning[]): Record<string, unknown> {
   if (vocabulary === undefined) {
     warnings.push({ code: "sampling_knob_dropped", knob: "samplerOrder", message: "samplerOrder ignored: this endpoint's row spells no sampler order" });
@@ -298,9 +298,9 @@ function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures[
   return tokens.length > 0 ? { [spelling.key]: tokens } : {};
 }
 
-/** The knobs the row's envelope carries, spelled inside it ({@link SAMPLER_ENVELOPE_SPELLINGS}), and which knobs those
- *  are, so the top level leaves them out. Every value is a number, a string or a flat list, the only shapes an envelope
- *  holds. */
+// The knobs the row's envelope carries, spelled inside it (`SAMPLER_ENVELOPE_SPELLINGS`), and which knobs those
+// are, so the top level leaves them out. Every value is a number, a string or a flat list, the only shapes an envelope
+// holds.
 function spellEnvelope({ sampling, features, knobs, values, spelling: valueSpelling }: Spell): {
   readonly body: Record<string, unknown>;
   readonly carried: ReadonlySet<SamplerKnob>;
@@ -339,9 +339,9 @@ function spellEnvelope({ sampling, features, knobs, values, spelling: valueSpell
   return { body: Object.keys(envelope).length > 0 ? { [spelling.key]: envelope } : {}, carried };
 }
 
-/** An antislop proxy's top-level fields ({@link ANTISLOP_FIELDS}): the whole phrase list, and the slop list with the
- *  room's names in its allow list, so the list never pushes down a name the story uses. A turn without the room's names
- *  (a caption, a backfill batch that mixes rooms) sends no slop list: its stock fantasy names include the characters' own. */
+// An antislop proxy's top-level fields (`ANTISLOP_FIELDS`): the whole phrase list, and the slop list with the
+// speaker names in its allow list, so the list never pushes down a name the turn uses. A turn without speaker names
+// (a caption, a batch that mixes speakers) sends no slop list: a stock name list would include the speakers' own.
 function spellAntislop({ sampling, features, knobs, values }: Spell): Record<string, unknown> {
   if (features.antislop !== true) {
     return {};
@@ -359,8 +359,8 @@ function spellAntislop({ sampling, features, knobs, values }: Spell): Record<str
   return { ...(phrases === undefined ? {} : { [ANTISLOP_FIELDS.bannedStrings]: phrases }), ...slop };
 }
 
-/** The knobs left for the top level, each under the row's key and aliases; the phrase ban rides as `false` bias keys on
- *  a `logit-bias-ban` row. */
+// The knobs left for the top level, each under the row's key and aliases; the phrase ban rides as `false` bias keys on
+// a `logit-bias-ban` row.
 function spellTopLevel({ sampling, features, knobs, spelling }: Spell, carried: ReadonlySet<SamplerKnob>): Record<string, unknown> {
   const biasKey = samplerKeyOf(features, "logitBias");
   const antislop = features.antislop === true;
@@ -386,7 +386,7 @@ function spellTopLevel({ sampling, features, knobs, spelling }: Spell, carried: 
   return spelled;
 }
 
-/** The named knobs present on `sampling`, spelled where the row takes them, plus the stage order when it rides. */
+// The named knobs present on `sampling`, spelled where the row takes them, plus the stage order when it rides.
 function spellBody(spell: Spell): Record<string, unknown> {
   const envelope = spellEnvelope(spell);
   const body = { ...spellTopLevel(spell, envelope.carried), ...envelope.body, ...spellAntislop(spell) };
@@ -405,7 +405,7 @@ function droppedWarning(name: string, dropped: string): ResolvedWarning {
   return { code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` };
 }
 
-/** One drop warning per stated sampler neither the plan's options nor its envelope carry. */
+// One drop warning per stated sampler neither the plan's options nor its envelope carry.
 function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ResolvedWarning[] {
   const carried = [...OPTION_KNOBS[plan.options], ...(plan.body?.knobs ?? [])];
   return Object.entries(sampling).flatMap(([name, value]) =>
