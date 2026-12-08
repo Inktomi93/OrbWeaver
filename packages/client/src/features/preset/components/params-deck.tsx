@@ -405,6 +405,10 @@ function BudgetKnob({
   );
 }
 
+// The effort select's first item, which stores no level so the model runs at its own default.
+const EFFORT_MODEL_DEFAULT = "model-default";
+const MODEL_DEFAULT_LABEL = "Model default";
+
 /** Renders nothing when the descriptor lists no levels (an effort-mode model with an empty list). */
 function EffortField({
   levels,
@@ -418,16 +422,15 @@ function EffortField({
   if (levels.length === 0) {
     return null;
   }
-  const items: SelectItems = levels.map((level) => ({ value: level, label: level }));
+  const items: SelectItems = [{ value: EFFORT_MODEL_DEFAULT, label: MODEL_DEFAULT_LABEL }, ...levels.map((level) => ({ value: level, label: level }))];
   return (
     <SettingTrackRow>
       <Field label={PRESET_EFFORT_LABEL} name="reasoning-effort">
         <Select
           aria-label={PRESET_EFFORT_LABEL}
           items={items}
-          onValueChange={(next): void => onChange(next === null || next === "" ? undefined : (next as EffortLevel))}
-          placeholder="Model default"
-          value={value ?? ""}
+          onValueChange={(next): void => onChange(levels.find((level) => level === next))}
+          value={value ?? EFFORT_MODEL_DEFAULT}
         />
       </Field>
     </SettingTrackRow>
@@ -443,6 +446,7 @@ function CarryReasoningField({ form }: { readonly form: AppForm }): ReactElement
         {(field): ReactElement => (
           <field.SelectField
             hint="How much of the model's earlier thinking goes back with its next request. Tool chain keeps it through one turn's tool calls; Conversation also carries earlier turns'. It applies only while reasoning is on."
+            clearLabel={MODEL_DEFAULT_LABEL}
             items={CARRY_REASONING_ITEMS}
             label={ADJUSTED_KNOB_NAMES.carryReasoning.label}
             placeholder={carryReasoningLabel(CARRY_REASONING_DEFAULT)}
@@ -473,6 +477,7 @@ function ThinkingDisplayField({
         {(field): ReactElement => (
           <field.SelectField
             hint="How the model's reasoning is shown, when it reasons."
+            clearLabel={MODEL_DEFAULT_LABEL}
             items={thinkingDisplayItems(offered)}
             label="Reasoning display"
             placeholder={resolved === undefined ? "Model default" : thinkingDisplayLabel(String(resolved))}

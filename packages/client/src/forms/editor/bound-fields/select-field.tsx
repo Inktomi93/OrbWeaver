@@ -4,19 +4,29 @@
 // bespoke field, not a widened generic here.
 
 import { Field } from "@orb/ui/field";
-import type { SelectItems } from "@orb/ui/select";
+import type { SelectItems, SelectOption } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import type { ReactElement, ReactNode } from "react";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
 import { useBoundField } from "./use-bound-field.ts";
 
-export interface SelectFieldProps extends BoundFieldShellProps {
-  readonly items: SelectItems;
+interface SelectFieldBase extends BoundFieldShellProps {
   readonly placeholder?: ReactNode;
 }
 
+/** `clearLabel` names a first item that clears the field, as the value an unset field runs at ("Model default").
+ *  Without it an optional field, once set, cannot be unset from the select. It takes a flat list only. */
+export type SelectFieldProps =
+  | (SelectFieldBase & { readonly items: SelectItems; readonly clearLabel?: undefined })
+  | (SelectFieldBase & { readonly items: readonly SelectOption[]; readonly clearLabel: string });
+
+// The clear item's value. It is never stored: picking it writes the field's absence.
+const CLEAR_VALUE = "__unset";
+
 export function SelectField(props: SelectFieldProps): ReactElement {
-  const { field, fieldProps } = useBoundField<string>(props);
+  const { field, fieldProps } = useBoundField<string | undefined>(props);
+  const items: SelectItems = props.clearLabel === undefined ? props.items : [{ value: CLEAR_VALUE, label: props.clearLabel }, ...props.items];
+  const value = props.clearLabel === undefined ? field.state.value : (field.state.value ?? CLEAR_VALUE);
   return (
     <Field {...fieldProps}>
       {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- association
@@ -25,11 +35,11 @@ export function SelectField(props: SelectFieldProps): ReactElement {
           this element, so no `control-has-associated-label` option (labelAttributes/controlComponents/depth)
           can see it. */}
       <Select
-        items={props.items}
+        items={items}
         placeholder={props.placeholder}
-        value={field.state.value}
-        onValueChange={(value): void => {
-          field.handleChange(value as string);
+        value={value}
+        onValueChange={(next): void => {
+          field.handleChange(next === CLEAR_VALUE ? undefined : (next as string));
         }}
         onOpenChange={(open): void => {
           if (!open) {

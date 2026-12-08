@@ -16,7 +16,7 @@ import type { ReasoningDisplayMode } from "@orb/contracts/inference";
 import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 import type { CarryReasoning, CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId } from "@orb/contracts/preset";
 import { CARRY_REASONING_MODES, COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR } from "@orb/contracts/preset";
-import type { SelectItems } from "@orb/ui/select/items";
+import type { SelectItems, SelectOption } from "@orb/ui/select/items";
 import { selectPresetSection, setPresetEditorView } from "#state";
 import { PRESET_EDITOR_VIEW_LABELS } from "./preset-names.ts";
 
@@ -62,7 +62,7 @@ const THINKING_DISPLAY_LABELS: Record<ReasoningDisplayMode, string> = {
   updates: "Progress updates",
 };
 /** The Reasoning-display items for the modes a model offers (`reasoning.displayModes`), in the canonical order. */
-export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[]): SelectItems {
+export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[]): readonly SelectOption[] {
   return REASONING_DISPLAY_MODES.filter((value) => offered.includes(value)).map((value) => ({ value, label: THINKING_DISPLAY_LABELS[value] }));
 }
 /** The label an UNSET Reasoning-display select GHOSTS (side-eye F-05). The VALUE comes from the effective
@@ -77,7 +77,7 @@ const CARRY_REASONING_LABELS: Record<CarryReasoning, string> = {
   conversation: "Conversation",
 };
 /** The Reasoning-carry items: every rung, in the order the contract states them. */
-export const CARRY_REASONING_ITEMS: SelectItems = CARRY_REASONING_MODES.map((value) => ({ value, label: CARRY_REASONING_LABELS[value] }));
+export const CARRY_REASONING_ITEMS: readonly SelectOption[] = CARRY_REASONING_MODES.map((value) => ({ value, label: CARRY_REASONING_LABELS[value] }));
 /** The label an UNSET Reasoning-carry select GHOSTS: the rung an absent setting reads as. */
 export const carryReasoningLabel = (value: CarryReasoning): string => CARRY_REASONING_LABELS[value];
 

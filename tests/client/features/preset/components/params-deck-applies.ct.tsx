@@ -226,3 +226,29 @@ test("a model that takes its own earlier thinking back offers Reasoning carry, a
   await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
   await expect(carry).toHaveCount(0);
 });
+
+test("each reasoning picker goes back to the model default, which stores no value", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-default-key" });
+  const opus = await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: "Opus" });
+  const preset = await caller.preset.create({ name: "Defaults", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await caller.connection.setBinding({ task: "chat", connectionId: opus.id });
+  await openParams(page, mount, preset.id);
+  const stored = async (): Promise<Record<string, unknown>> => (await caller.preset.get({ id: preset.id })).config.params;
+  const pickers = [
+    { name: PRESET_EFFORT_LABEL, key: "effort", value: "high" },
+    { name: "Reasoning display", key: "thinkingDisplay", value: "Omitted" },
+    { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, key: "carryReasoning", value: "Conversation" },
+  ] as const;
+  for (const picker of pickers) {
+    const select = page.getByRole("combobox", { name: picker.name, exact: true });
+    await select.click();
+    await page.getByRole("option", { name: picker.value, exact: true }).click();
+    await expect.poll(async () => Object.keys(await stored()), picker.key).toContain(picker.key);
+    await select.click();
+    await page.getByRole("option", { name: "Model default", exact: true }).click();
+    await expect.poll(async () => Object.keys(await stored()), picker.key).not.toContain(picker.key);
+  }
+});
