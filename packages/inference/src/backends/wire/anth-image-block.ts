@@ -2,7 +2,7 @@
 // Bytes ride the shared `NormalizeImageBytes` seam (GIF → first-frame PNG, else PNG-labelled) BEFORE
 // base64-encoding — identical to the OpenAI-shaped `data:` URL path, projected onto the Anthropic block
 // shape. The block shape is spelled STRUCTURALLY here rather than imported from `@anthropic-ai/sdk`: the
-// package does not depend on that SDK (the agent-sdk wire brings its own), and the shape is four fields.
+// package does not depend on that SDK (the agent-sdk wire brings its own).
 
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { AnthImageBlock, AnthImageMediaType } from "#contract";
@@ -10,10 +10,8 @@ import { ANTH_IMAGE_MEDIA_TYPES, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 
-// data:<mime>;base64,<payload> — the only data-URL form our image seam ever emits.
-
-/** The four image media types the Anthropic Messages wire accepts — its OWN closed set, spelled here so the
- *  block is assignable to the SDK's `ImageBlockParam` without a cast; anything else is refused up front. */
+// The Anthropic wire's OWN closed set of image media types, so the block is assignable to the SDK's
+// `ImageBlockParam` without a cast; anything else is refused up front.
 function anthMediaType(mime: string): AnthImageMediaType {
   const found = ANTH_IMAGE_MEDIA_TYPES.find((candidate) => candidate === mime);
   if (found === undefined) {

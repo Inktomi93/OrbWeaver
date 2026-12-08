@@ -5,11 +5,11 @@ import type { CostUsage, TokenPricing } from "@orb/contracts/inference";
 import { ratesFor, TOKENS_PER_MTOK, unpricedCost } from "@orb/contracts/inference";
 import type { MeasuredCost } from "#src/contract/v4.ts";
 
-/** One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran. */
+// One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran.
 interface EmbeddingCharge {
   readonly promptTokens: number | null;
-  /** How many times the price's per-request fee applies: one for an embedding call, a rerank's search units, or `null`
-   *  where the provider reported no count. */
+  // How many times the price's per-request fee applies: one for an embedding call, a rerank's search units, or `null`
+  // where the provider reported no count.
   readonly requestUnits: number | null;
   readonly pricing: TokenPricing | undefined;
   readonly measured: MeasuredCost | null;

@@ -51,10 +51,10 @@ type ValueOutcome = Extract<AttemptOutcome, "stated" | "estimated">;
 
 interface AttemptBase {
   readonly source: FactSource;
-  /** The resolver's application index: attempts that share a step were written by one patch or one stage. */
+  // The resolver's application index: attempts that share a step were written by one patch or one stage.
   readonly step: number;
   readonly won: boolean;
-  /** The evidence row the attempt's patch came from; a floor, a list, a declaration or a stage has none. */
+  // The evidence row the attempt's patch came from; a floor, a list, a declaration or a stage has none.
   readonly cite?: AttemptCite;
 }
 interface ValueAttempt<Value> extends AttemptBase {
@@ -98,7 +98,7 @@ type NodeOf<Name extends CapabilityBlockName, Keys extends readonly string[], Va
         ? StatedFact<Value>
         : Fact<Exclude<Value, undefined>>;
 
-/** The facts of one object level of a block: every key, each by its granularity. */
+// The facts of one object level of a block: every key, each by its granularity.
 type LeavesOf<Name extends CapabilityBlockName, Prefix extends readonly string[], Level> = {
   readonly [Key in keyof Level & string]-?: NodeOf<Name, readonly [...Prefix, Key], Level[Key], IsRequiredKey<Level, Key>>;
 };
@@ -213,7 +213,7 @@ export type AnyAttempt = Attempt<unknown>;
 type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree>;
 type Tree = Readonly<Record<string, TreeNode>>;
 
-/** Whether a statement's pick names a leaf: its keys, and its member where the pick names one. */
+// Whether a statement's pick names a leaf: its keys, and its member where the pick names one.
 function picks(pick: LeafPick, leaf: LeafRef): boolean {
   return sameKeys(pick.keys, leaf.spec.keys) && (pick.member === undefined || ("member" in leaf && leaf.member === pick.member));
 }
@@ -245,7 +245,7 @@ function hasValue<A extends { readonly outcome: AttemptOutcome }>(attempt: A | u
   return attempt?.outcome === "stated" || attempt?.outcome === "estimated";
 }
 
-/** The attempt list a map holds under `key`, created empty on first use. */
+// The attempt list a map holds under `key`, created empty on first use.
 function listIn<Key>(map: Map<Key, RawAttempt[]>, key: Key): RawAttempt[] {
   const existing = map.get(key);
   if (existing !== undefined) {
@@ -277,7 +277,7 @@ class RecordBuilder {
     return listIn(byMember, leaf.member);
   }
 
-  /** Starts a new application step and returns its index. */
+  // Starts a new application step and returns its index.
   nextStep(): number {
     const step = this.steps;
     this.steps += 1;
@@ -330,8 +330,8 @@ function positionOf(value: unknown): number {
   return value;
 }
 
-/** Whether a frozen tree is the block's record: every leaf the spec names, each with the shape its granularity gives,
- *  every value the leaf's own schema accepts. */
+// Whether a frozen tree is the block's record: every leaf the spec names, each with the shape its granularity gives,
+// every value the leaf's own schema accepts.
 function isFactsOf<Name extends CapabilityBlockName>(block: Name, tree: unknown): tree is BlockFacts[Name] {
   return isPlainObject(tree) && cellsMatch(FACT_SPECS[block], tree);
 }
@@ -406,7 +406,7 @@ function freeze(builder: RecordBuilder): CapabilityRecord {
   throw new Error(`the ${builder.block} record is missing a leaf its schema names, or holds a value the leaf refuses`);
 }
 
-/** Reads a frozen record's attempts back into a builder, so a stage can append to it. */
+// Reads a frozen record's attempts back into a builder, so a stage can append to it.
 function builderOf(record: CapabilityRecord): RecordBuilder {
   const builder = new RecordBuilder(record.kind, record.steps);
   const tree: Tree = record.facts;
@@ -474,7 +474,7 @@ export function statedLeafKeys(block: CapabilityBlockName, patch: object): reado
   return facts.map((leaf) => leaf.spec.keys).filter((keys) => plainAt(patch, keys) !== undefined);
 }
 
-/** Seeds a builder with the kind floor: every leaf the floor states, each a guess. */
+// Seeds a builder with the kind floor: every leaf the floor states, each a guess.
 function seeded(block: CapabilityBlockName, floor: Plain): RecordBuilder {
   const builder = new RecordBuilder(block, 0);
   const step = builder.nextStep();
@@ -485,7 +485,7 @@ function seeded(block: CapabilityBlockName, floor: Plain): RecordBuilder {
   return builder;
 }
 
-/** A leaf's value in a whole block value: a fact's value, or a member's position (undefined when not a member). */
+// A leaf's value in a whole block value: a fact's value, or a member's position (undefined when not a member).
 function leafValueOf(value: Plain, leaf: LeafRef): unknown {
   const stated = plainAt(value, leaf.spec.keys);
   if (!("member" in leaf)) {
@@ -501,7 +501,7 @@ export interface PatchStatement {
   readonly guesses?: readonly LeafPick[] | undefined;
 }
 
-/** One source's statement of a whole or partial block value, written in one step. */
+// One source's statement of a whole or partial block value, written in one step.
 interface Statement {
   readonly source: FactSource;
   readonly step: number;
@@ -513,9 +513,9 @@ function outcomeIn(statement: Statement, leaf: LeafRef): ValueOutcome {
   return pickedIn(statement.guesses, leaf) ? "estimated" : "stated";
 }
 
-/** A tier's patch: an attempt on every leaf it states, in one step, each carrying the patch's cite. A field-merged leaf's
- *  attempt holds the merged value, which is what the source left the leaf at; `null` states an absence. A set states
- *  every member. */
+// A tier's patch: an attempt on every leaf it states, in one step, each carrying the patch's cite. A field-merged leaf's
+// attempt holds the merged value, which is what the source left the leaf at; `null` states an absence. A set states
+// every member.
 function writePatch(builder: RecordBuilder, source: FactSource, patch: Plain, filed: PatchStatement): void {
   const statement: Statement = { source, step: builder.nextStep(), guesses: filed.guesses ?? [], ...(filed.cite === undefined ? {} : { cite: filed.cite }) };
   patchCells(builder, statement, FACT_SPECS[builder.block], patch);
@@ -545,7 +545,7 @@ function patchCells(builder: RecordBuilder, statement: Statement, spec: CellsSpe
   }
 }
 
-/** A stated set states every member: a listed one at its position, every other one absent. */
+// A stated set states every member: a listed one at its position, every other one absent.
 function patchMembers(builder: RecordBuilder, statement: Statement, spec: MembersSpec, stated: unknown): void {
   const { source, step } = statement;
   for (const member of spec.options) {
@@ -571,7 +571,7 @@ function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec,
   builder.push(leaf, { source, step, outcome: outcomeIn(statement, leaf), value: merged, ...citeField(statement) });
 }
 
-/** A model list that was read and carries no row: a miss on every leaf the list could have stated. */
+// A model list that was read and carries no row: a miss on every leaf the list could have stated.
 function writeCatalogMiss(builder: RecordBuilder, silent: readonly (readonly string[])[]): void {
   const step = builder.nextStep();
   for (const leaf of leavesUnder(FACT_SPECS[builder.block])) {
@@ -605,7 +605,7 @@ function blockValueOf(capability: Capability): { readonly block: CapabilityBlock
   }
 }
 
-/** The attempt a stage's answer implies for one leaf: its value, a guess where the stage names it one. */
+// The attempt a stage's answer implies for one leaf: its value, a guess where the stage names it one.
 function impliedAttempt(
   { source, step, value, guesses }: { readonly source: FactSource; readonly step: number; readonly value: Plain; readonly guesses: StageGuesses },
   leaf: LeafRef,
@@ -617,7 +617,7 @@ function impliedAttempt(
   return { source, step, outcome: pickedIn(guesses.estimated, leaf) ? "estimated" : "stated", value: leafValue };
 }
 
-/** Whether a stage's answer moves a leaf: a different value, or a guess the stage names as a guess or as fact. */
+// Whether a stage's answer moves a leaf: a different value, or a guess the stage names as a guess or as fact.
 function differs(current: RawAttempt | undefined, implied: RawAttempt, named: boolean): boolean {
   if (hasValue(current) !== hasValue(implied) || (hasValue(implied) && !isDeepStrictEqual(current?.value, implied.value))) {
     return true;
@@ -737,10 +737,10 @@ export class FoldWriter {
 // ---------------------------------------------------------------------------------------------------------------------
 // The projections.
 
-/** The value a node projects to: the winning value of each fact, each set's present members by their position, each
- *  cell group. `undefined` for an absent leaf. Position alone orders a set: a patch restates every member in one step,
- *  and a restatement rewrites each member whose position moved, so the positions standing after any step are the
- *  indexes of one list. */
+// The value a node projects to: the winning value of each fact, each set's present members by their position, each
+// cell group. `undefined` for an absent leaf. Position alone orders a set: a patch restates every member in one step,
+// and a restatement rewrites each member whose position moved, so the positions standing after any step are the
+// indexes of one list.
 function projectNode(spec: NodeSpec, builder: RecordBuilder): unknown {
   switch (spec.node) {
     case "fact": {

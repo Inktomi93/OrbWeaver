@@ -31,11 +31,11 @@ import { z } from "zod";
 import type { AgentSdkTurnFacts, RouterFramesBag } from "#src/contract/wire.ts";
 import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
 
-/** A router's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file. */
+// A router's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file.
 const openRouterBagSchema = z.object({ provider: z.string().nullish() } satisfies Partial<Record<keyof RouterFramesBag, z.ZodType>>).strip();
 
-/** The upstream's pre-fee charge on the raw usage frame. `nullish` throughout: an endpoint with accounting off
- *  reports none. */
+// The upstream's pre-fee charge on the raw usage frame. `nullish` throughout: an endpoint with accounting off
+// reports none.
 const upstreamCostSchema = z
   .object({
     ["cost_details"]: z
@@ -45,11 +45,11 @@ const upstreamCostSchema = z
   })
   .strip();
 
-/** The `reason` the API gives for a thinking block it dropped because the prefix before it changed. */
+// The `reason` the API gives for a thinking block it dropped because the prefix before it changed.
 const PREFIX_BINDING_MISMATCH = "prefix_binding_mismatch";
 
-/** Anthropic's bag. `usage` keeps the WIRE's own snake_cased keys (the SDK types it as a loose `JSONObject`), which
- *  is why they are spelled here and nowhere else in this package; the bag's own keys are bound to the SDK type. */
+// Anthropic's bag. `usage` keeps the WIRE's own snake_cased keys (the SDK types it as a loose `JSONObject`), which
+// is why they are spelled here and nowhere else in this package; the bag's own keys are bound to the SDK type.
 const anthropicBagSchema = z
   .object({
     usage: z
@@ -83,28 +83,28 @@ export function prefixBindingDropsOf(bag: unknown): readonly string[] | undefine
   return transformations.filter((entry) => entry.reason === PREFIX_BINDING_MISMATCH).map((entry) => entry.path);
 }
 
-/** A recorded value survives, `null`/absence yields NO key. A measured zero is a real sample and is kept;
- *  absence never becomes a fabricated 0 (the `ChatUsage` posture, same reason). */
+// A recorded value survives, `null`/absence yields NO key. A measured zero is a real sample and is kept;
+// absence never becomes a fabricated 0 (the `ChatUsage` posture, same reason).
 function has<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
 }
 
-/** What one wire reported beside a reply: its SDK bag under the wire's own key, and the raw usage frame. */
+// What one wire reported beside a reply: its SDK bag under the wire's own key, and the raw usage frame.
 interface WireReport {
   readonly bag: unknown;
   readonly usage: unknown;
 }
 
-/** The `raw` member every wire arm declares (the `unknown` arm's is the old sidecar instead). */
+// The `raw` member every wire arm declares; the `unknown` arm keeps its sidecar whole instead.
 type RawFacts = NonNullable<WireProviderMetadata<Wire>["raw"]>;
 
-/** A reported value as the stored JSON it becomes: the SDK's JSON types allow an `undefined` property, which the column
- *  never holds, so the value goes through the same serialisation the column does. */
+// A reported value as the stored JSON it becomes: the SDK's JSON types allow an `undefined` property, which the column
+// never holds, so the value goes through the same serialisation the column does.
 function storedJson(value: unknown): JsonValue | undefined {
   return has(value) ? parseJsonText(JSON.stringify(value)) : undefined;
 }
 
-/** The bag without the members the record already stores elsewhere, or `undefined` when nothing is left. */
+// The bag without the members the record already stores elsewhere, or `undefined` when nothing is left.
 function unstoredBag(bag: unknown, storedElsewhere: readonly string[]): JsonValue | undefined {
   if (typeof bag !== "object" || bag === null || Array.isArray(bag)) {
     return storedJson(bag);
@@ -113,8 +113,8 @@ function unstoredBag(bag: unknown, storedElsewhere: readonly string[]): JsonValu
   return kept.length === 0 ? undefined : storedJson(Object.fromEntries(kept));
 }
 
-/** What the wire reported that no field of its arm models, kept whole except the bag members named in
- *  `storedElsewhere`; `undefined` when the wire reported nothing else. */
+// What the wire reported that no field of its arm models, kept whole except the bag members named in
+// `storedElsewhere`; `undefined` when the wire reported nothing else.
 function rawOf(report: WireReport, storedElsewhere: readonly string[]): RawFacts | undefined {
   const metadata = unstoredBag(report.bag, storedElsewhere);
   const usage = storedJson(report.usage);
@@ -163,8 +163,8 @@ function localLightArm(report: WireReport): WireProviderMetadata<"local-light"> 
   return { wire: "local-light", raw: rawOf(report, []) };
 }
 
-/** The arm each wire's report becomes. Total over {@link Wire}, and each builder returns its own wire's arm, so a wire
- *  with no arm in the union, or a builder filed under the wrong wire, fails `tsc`. */
+// The arm each wire's report becomes. Total over {@link Wire}, and each builder returns its own wire's arm, so a wire
+// with no arm in the union, or a builder filed under the wrong wire, fails `tsc`.
 const WIRE_BUILDERS: { readonly [W in Wire]: (report: WireReport) => WireProviderMetadata<W> } = {
   "openai-compat": openAiCompatArm,
   "anthropic-messages": messagesArm,
@@ -181,8 +181,8 @@ export function variantProviderMetadataOf(wire: Wire, bag: unknown, usage: unkno
   return has(bag) || has(usage) ? WIRE_BUILDERS[wire]({ bag, usage }) : undefined;
 }
 
-/** The extractor's own bag member (`backends/openai-compat/system-fingerprint`): the key it was filed under is
- *  the caller's, so this reads only the field. */
+// The extractor's own bag member (`backends/openai-compat/system-fingerprint`): the key it was filed under is
+// the caller's, so this reads only the field.
 const systemFingerprintBagSchema = z.object({ [SYSTEM_FINGERPRINT_BAG_FIELD]: z.string().min(1) }).strip();
 
 /** The vendor's per-generation fingerprint out of a compatible SDK bag. `null` means the bag carries none — the

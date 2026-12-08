@@ -1,23 +1,12 @@
-// backends/wire/embedding-decode — the ONE decoder for an OpenAI-dialect embeddings payload
-// (`number[]` for `encoding_format:"float"`, or a base64 string) into the `Float32Array` the vector store
-// consumes, refusing the two payload defects that would otherwise decode silently.
+// The ONE decoder for an OpenAI-dialect embeddings payload (`number[]` for `encoding_format:"float"`, or a base64
+// string) into the `Float32Array` the vector store consumes.
 //
-// WHY IT IS A GUARD AND NOT JUST A CONVERSION: neither property below is visible in the payload, and both
-// fail silently downstream:
-//
-//   • ALIGNMENT — `new Float32Array(buf)` THROWS a raw host `RangeError` when the byte length is not a
-//     multiple of 4. A truncated or otherwise corrupt base64 body therefore escaped the provider tier as an
-//     unclassified engine error: no `kind`, no `retryable`, indistinguishable from a bug in our own code,
-//     and invisible to every consumer that branches on `ProviderError`.
-//   • WIDTH — nothing compared the decoded vector's length against the `dimensions` the request asked for.
-//     A provider that ignored MRL truncation (or answered from a different model) returned a vector of the
-//     WRONG SPACE, and it went straight into storage. A vector in the wrong space is not a degraded result;
-//     it is a permanently wrong neighbour set that nothing downstream can detect, because a stored vector
-//     carries no evidence of what it was supposed to be.
-//
-// Both refuse as `ProviderError{kind:"invalid", retryable:false}` naming EXPECTED and ACTUAL. Non-retryable
-// is the honest arm: the disagreement is deterministic, so a retry re-buys the identical refusal with the
-// caller's money (see the `invalid` member's own doc in `contract/errors.ts`).
+// A base64 body whose byte length is not a multiple of 4 would make `new Float32Array(buf)` throw a raw host
+// `RangeError`: unclassified, with no `kind` or `retryable`, and invisible to every consumer that branches on
+// `ProviderError`. It refuses as `ProviderError{kind:"invalid", retryable:false}` naming expected and actual.
+// Non-retryable: the disagreement is deterministic, so a retry re-buys the identical refusal with the caller's
+// money (see the `invalid` member's own doc in `packages/inference/src/contract/errors.ts`).
+// The vector's width is not checked here; `fitToDim` in `embedding-input.ts` compares it with the connection's.
 
 import type { WireEmbedding } from "#contract";
 import { ProviderError } from "#contract";
@@ -40,9 +29,9 @@ export function decodeEmbeddingVector(embedding: WireEmbedding, prefix: string):
   return typeof embedding === "string" ? fromBase64(embedding, prefix) : new Float32Array(embedding);
 }
 
-/** Base64 → an exactly-sized, 4-byte-aligned copy. The copy is NOT optional: `Buffer.from` returns a view
- *  into a POOLED ArrayBuffer at an arbitrary `byteOffset`, and a direct float32 view of a misaligned offset
- *  would RangeError even for a well-formed payload. The length check is the separate, wire-level fact. */
+// Base64 → an exactly-sized, 4-byte-aligned copy. The copy is NOT optional: `Buffer.from` returns a view
+// into a POOLED ArrayBuffer at an arbitrary `byteOffset`, and a direct float32 view of a misaligned offset
+// would RangeError even for a well-formed payload. The length check is the separate, wire-level fact.
 function fromBase64(embedding: string, prefix: string): Float32Array<ArrayBuffer> {
   const bytes = Buffer.from(embedding, BASE64);
   if (bytes.byteLength % BYTES_PER_FLOAT32 !== 0) {

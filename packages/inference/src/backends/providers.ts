@@ -1,6 +1,6 @@
 // The provider REGISTRY: the built-in rows ∪ the ProviderStore's runtime rows (plugin/admin), one schema.
-// A built-in id can never be shadowed — an admin row with a colliding id is a typed refusal (F8/F9, §5.9-1) —
-// so a runtime row can never inherit another id's sealed credentials by AAD. Rows persist in `provider_rows`;
+// A built-in id can never be shadowed — an admin row with a colliding id is a typed refusal — so a runtime row
+// can never inherit another id's sealed credentials by AAD. Rows persist in `provider_rows`;
 // a connection on a not-yet-activated plugin provider reads `no-connection` until activation, never a parse
 // error.
 // SCOPE (D147, D265): every read names its viewer. A `plugin:` id answers a viewer only with THAT viewer's own
@@ -58,11 +58,10 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     let read: Promise<ProviderSnapshot>;
     try {
       read = store.list();
-      // a synchronous `store.list()` throw becomes `read`'s rejection; `snapshot` holds it as `ok: false` and the ordered publication below throws `listed.error` to the `refresh` caller. Ends if the `!listed.ok` arm stops throwing `listed.error`.
     } catch (error) {
       read = Promise.reject(toError(error));
     }
-    // the rejection is held as the `ok: false` snapshot and `listed.error` is thrown inside `publishInOrder`, whose promise `refresh` returns to its caller; it is never read as an empty provider list. Ends if the `!listed.ok` arm stops throwing.
+    // A failed read (sync throw or rejection) is held as `ok: false` and thrown inside `publishInOrder`, so the `refresh` caller sees it and it is never read as an empty provider list.
     const snapshot = read.then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),

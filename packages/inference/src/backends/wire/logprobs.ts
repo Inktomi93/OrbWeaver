@@ -1,4 +1,4 @@
-// backends/wire/logprobs — token logprobs in each wire's own words. The funnel decided the depth
+// Token logprobs in each wire's own words. The funnel decided the depth
 // (`ResolvedChatKnobs.logprobs`); this file spells the ask into a body and reads the vendor's answer off the raw frames
 // into one `TokenLogprob` list. The SDKs are never asked: `@ai-sdk/openai` drops the option on a model its own catalog
 // calls a reasoning model, the compatible package and `@ai-sdk/google` model no such option, and none of the three
@@ -19,20 +19,20 @@ import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import type { DrainCallbacks } from "#src/contract/v4.ts";
 
-/** The chat-completions body keys that ask for logprobs and their depth. */
+// The chat-completions body keys that ask for logprobs and their depth.
 const CHAT_LOGPROBS_KEY = "logprobs";
 const TOP_LOGPROBS_KEY = "top_logprobs";
-/** The Responses `include` member that asks for each output text's logprobs. */
+// The Responses `include` member that asks for each output text's logprobs.
 const RESPONSES_LOGPROBS_INCLUDE = "message.output_text.logprobs";
 const INCLUDE_KEY = "include";
 const RESPONSES_TEXT_DELTA = "response.output_text.delta";
-/** Gemini's `generationConfig` switch and depth (`logprobs` is read only beside `responseLogprobs: true`). */
+// Gemini's `generationConfig` switch and depth (`logprobs` is read only beside `responseLogprobs: true`).
 const GENERATION_CONFIG_KEY = "generationConfig";
 const GOOGLE_LOGPROBS_SWITCH = "responseLogprobs";
 const GOOGLE_LOGPROBS_DEPTH = "logprobs";
 
-/** The apis whose bodies this file spells. Anthropic's Messages and the Agent SDK return no logprobs, so no route on
- *  them states the capability and the funnel never hands them a depth. */
+// The apis whose bodies this file spells. Anthropic's Messages and the Agent SDK return no logprobs, so no route on
+// them states the capability and the funnel never hands them a depth.
 const LOGPROB_APIS = ["chat-completions", "responses", "google-generative-ai"] as const satisfies readonly ChatApi[];
 type LogprobApi = (typeof LOGPROB_APIS)[number];
 

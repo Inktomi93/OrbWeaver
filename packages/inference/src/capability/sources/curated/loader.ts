@@ -2,9 +2,8 @@
 // at `tsc` through `satisfies` and parsed once at module load through the same zod a plugin row goes through).
 // The compiler + matcher are shared with the measured tier (`../rows.ts` — the one place a row's `match.model`
 // regex is compiled). A row matches by model regex or id list, optionally narrowed
-// by provider / wire / api, because two live cells are functions of (id × wire-shape), not of id alone
-// (`anthropicPrefill` is false on the CLI transport, `midConversationSystem` true only there). ALL matching rows
-// apply, in file order — a later row refines an earlier one — so a family row followed by a version row composes.
+// by provider / wire / api, because a live cell can be a function of (id × wire-shape), not of id alone. ALL matching
+// rows apply, in file order — a later row refines an earlier one — so a family row followed by a version row composes.
 //
 // Adding a model is a row edit + the table test. A malformed row is a boot failure, never a runtime one.
 
@@ -25,7 +24,7 @@ import { openaiRows } from "./openai.ts";
 import { qwenRows } from "./qwen.ts";
 import { xaiRows } from "./xai.ts";
 
-/** File order is composition order: family-wide rows first, then version rows, then wire-specific rows. */
+// File order is composition order: family-wide rows first, then version rows, then wire-specific rows.
 const CURATED: readonly CompiledRow[] = [
   // A Custom endpoint's default sampler set: first, so any family row that states a set replaces it.
   ...compileRows("curated/local-servers.ts", customEndpointRows),
@@ -52,7 +51,7 @@ export function curatedRows(query: RowQuery): readonly CapabilityOverride[] {
   return matchingRows(CURATED, query);
 }
 
-/** The curated KIND for a model id, when any matching row states one (the `kindOf` fallback, §5.7). The LAST row
+/** The curated KIND for a model id, when any matching row states one (the `kindOf` fallback). The LAST row
  *  that states one wins, as every field does: a later row refines an earlier one, so a model row (a Qwen embedder)
  *  overrides its family row (Qwen, generation). */
 export function curatedKind(query: RowQuery): CapabilityOverride["kind"] | undefined {

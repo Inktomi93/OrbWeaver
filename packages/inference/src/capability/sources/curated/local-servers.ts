@@ -8,7 +8,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/infe
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
-/** Each set below is a chat-completions body's; a server's `/responses` body is a row of its own where one is read. */
+// Each set below is a chat-completions body's; a server's `/responses` body is a row of its own where one is read.
 const CHAT_BODY = "chat-completions";
 const DATED = "2026-10-03";
 const SPELLINGS_DATED = "2026-12-07";
@@ -42,9 +42,9 @@ const VLLM_TOP_P: Range = { min: 0.01, max: 1 };
 // llama.cpp's request schema refuses a token count past a 32-bit int; the span a slider shows is the window above.
 const LLAMA_TOKEN_COUNT: Range = { min: 0, max: 2_147_483_647 };
 
-/** llama.cpp's off for each sampler it takes, since a launch flag can turn any of them on by default; its n-sigma is off
- *  at -1. Its token windows' hard limits are 0 to the int maximum, so `-1` is refused and "the whole context" has no
- *  spelling; the slider spans the useful window. */
+// llama.cpp's off for each sampler it takes, since a launch flag can turn any of them on by default; its n-sigma is off
+// at -1. Its token windows' hard limits are 0 to the int maximum, so `-1` is refused and "the whole context" has no
+// spelling; the slider spans the useful window.
 const LLAMA_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
@@ -64,8 +64,8 @@ const LLAMA_SPELLINGS = {
   dryAllowedLength: { suggested: DRY_ALLOWED_LENGTH },
 } as const satisfies SamplerSpellings;
 
-/** vLLM's off for each sampler in its stock set. Its request defaults come from the model's `generation_config`, so an
- *  off is always sent. */
+// vLLM's off for each sampler in its stock set. Its request defaults come from the model's `generation_config`, so an
+// off is always sent.
 const VLLM_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
@@ -77,12 +77,12 @@ const VLLM_SPELLINGS = {
 const VLLM_SPELLINGS_CITE =
   "vllm 4ba787e vllm/sampling_params.py:296-324 (presence/frequency 0, repetition_penalty 1, top_p 1, top_k 0 and min_p 0 each disable)";
 
-/** KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each `defaultOff` knob runs
- *  off unless sent on a stock launch, so a preset's off is left out; top-k, top-p and the repetition window default on
- *  and are sent off. `defaultOff` is only that stock launch's statement: a server launched with `--gendefaults` runs
- *  other defaults, and a connection that states a default for the knob is sent the off, which each of these spells. Its
- *  DRY window reads 0 or less as the whole context and has no off; its repetition window is clamped to the context, so
- *  the largest count is the whole context. */
+// KoboldCpp reads each sampler off the body with a fixed default (koboldcpp.py generate()). Each `defaultOff` knob runs
+// off unless sent on a stock launch, so a preset's off is left out; top-k, top-p and the repetition window default on
+// and are sent off. `defaultOff` is only that stock launch's statement: a server launched with `--gendefaults` runs
+// other defaults, and a connection that states a default for the knob is sent the off, which each of these spells. Its
+// DRY window reads 0 or less as the whole context and has no off; its repetition window is clamped to the context, so
+// the largest count is the whole context.
 const KOBOLD_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
@@ -101,9 +101,9 @@ const KOBOLD_SPELLINGS = {
   dryPenaltyLastN: { special: { wholeContext: 0 } },
 } as const satisfies SamplerSpellings;
 
-/** Ollama merges its defaults, the model's Modelfile and the request's options, then hands llama-server every one of them,
- *  so an unsent knob runs the default (top-k 40, top-p 0.9, a 64-token repetition window) or the Modelfile's: each off is
- *  sent. A negative repetition window is read as the whole context. */
+// Ollama merges its defaults, the model's Modelfile and the request's options, then hands llama-server every one of them,
+// so an unsent knob runs the default (top-k 40, top-p 0.9, a 64-token repetition window) or the Modelfile's: each off is
+// sent. A negative repetition window is read as the whole context.
 const OLLAMA_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
@@ -114,8 +114,8 @@ const OLLAMA_SPELLINGS = {
   repetitionPenaltyRange: { off: 0, special: { wholeContext: -1 } },
 } as const satisfies SamplerSpellings;
 
-/** LM Studio runs the sampler settings of the loaded model's preset for a knob the request leaves out, so each off is
- *  sent. */
+// LM Studio runs the sampler settings of the loaded model's preset for a knob the request leaves out, so each off is
+// sent.
 const LM_STUDIO_SPELLINGS = {
   topK: { off: 0 },
   topP: { off: 1 },
@@ -124,7 +124,7 @@ const LM_STUDIO_SPELLINGS = {
   presencePenalty: { off: 0 },
 } as const satisfies SamplerSpellings;
 
-/** The DRY, XTC, Mirostat and dynamic-temperature samplers both llama.cpp and KoboldCpp take. */
+// The DRY, XTC, Mirostat and dynamic-temperature samplers both llama.cpp and KoboldCpp take.
 const SHARED_LOCAL_SAMPLERS = {
   temperature: LOCAL_TEMPERATURE,
   topP: PROBABILITY,
@@ -155,7 +155,7 @@ const SHARED_LOCAL_SAMPLERS = {
   logitBias: true,
 } as const;
 
-/** The samplers a deployment's own processors read from `vllm_xargs`, with llama.cpp's spans. */
+// The samplers a deployment's own processors read from `vllm_xargs`, with llama.cpp's spans.
 const VLLM_XARGS_SAMPLING = {
   minP: PROBABILITY,
   topA: PROBABILITY,
@@ -176,10 +176,10 @@ const VLLM_XARGS_SAMPLING = {
   adaptiveDecay: LLAMA_ADAPTIVE_DECAY,
 } as const;
 
-/** The generating routes besides chat completions whose vLLM request carries the envelope. */
+// The generating routes besides chat completions whose vLLM request carries the envelope.
 const ENVELOPE_APIS = ["responses", "anthropic-messages"] as const;
 
-/** The OpenAI chat-completions request's sampling parameters: the set an unknown OpenAI-compatible server is offered. */
+// The OpenAI chat-completions request's sampling parameters: the set an unknown OpenAI-compatible server is offered.
 const OPENAI_STANDARD_SAMPLING = {
   temperature: OPENAI_TEMPERATURE,
   topP: PROBABILITY,
@@ -190,7 +190,7 @@ const OPENAI_STANDARD_SAMPLING = {
   logitBias: true,
 } as const;
 
-/** vLLM's chat request: the OpenAI set plus its documented extras (`top_k`, `min_p`, `repetition_penalty`). */
+// vLLM's chat request: the OpenAI set plus its documented extras (`top_k`, `min_p`, `repetition_penalty`).
 const VLLM_SAMPLING = {
   temperature: OPENAI_TEMPERATURE,
   topP: VLLM_TOP_P,
@@ -447,16 +447,16 @@ export const localServerRows = [
   })),
 ] as const satisfies readonly ShippedRowInput[];
 
-/** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its
- *  model: an unknown server gets the OpenAI standard, a proxied hosted model keeps its family's (D68). */
-/** What the OpenAI standard runs off when a request leaves a sampler unset: `top_p` 1 and both penalties 0. A server
- *  that spells its own off, or runs another default, states it on a row of its own, which replaces the knob's record. */
+// What the OpenAI standard runs off when a request leaves a sampler unset: `top_p` 1 and both penalties 0. A server
+// that spells its own off, or runs another default, states it on a row of its own, which replaces the knob's record.
 const OPENAI_STANDARD_OFFS = {
   topP: { defaultOff: true },
   frequencyPenalty: { defaultOff: true },
   presencePenalty: { defaultOff: true },
 } as const satisfies SamplerSpellings;
 
+/** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its
+ *  model: an unknown server gets the OpenAI standard, a proxied hosted model keeps its family's (D68). */
 export const customEndpointRows = [
   {
     // The protocol's own defaults hold for every server on it, hosted or not, until a row or a connection states others,

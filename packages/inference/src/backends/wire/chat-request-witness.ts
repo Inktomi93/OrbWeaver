@@ -8,10 +8,10 @@ import { flooredRowsOf } from "#src/plan/role-floor.ts";
 import { DOCUMENT_NEEDS_KEY_REASON, NO_PART_REASON } from "./withheld-copy.ts";
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
-/** Every key any arm of the request names. */
+// Every key any arm of the request names.
 type ChatRequestKey = KeysOfUnion<ChatRequest>;
 
-/** The keys a request carries that are not statements to the model, each with what it is instead. */
+// The keys a request carries that are not statements to the model, each with what it is instead.
 const CHAT_REQUEST_PLUMBING = {
   connection: "the resolved route the turn runs on, whose wire picks the arm and whose api names the protocol",
   signal: "the caller's abort",
@@ -56,8 +56,8 @@ export const CHAT_REQUEST_FIELDS = [
 ] as const satisfies readonly Exclude<ChatRequestKey, ChatPlumbing>[];
 export type ChatRequestField = (typeof CHAT_REQUEST_FIELDS)[number];
 
-/** A key the request carries that neither list names: `never` while both are complete. Every route row requires it as
- *  a key, so `tsc` fails at each row until the key is listed and witnessed. */
+// A key the request carries that neither list names: `never` while both are complete. Every route row requires it as
+// a key, so `tsc` fails at each row until the key is listed and witnessed.
 type Unlisted = Exclude<ChatRequestKey, ChatRequestField | ChatPlumbing>;
 
 type ArmOf<A extends ChatApi> = ChatRequestOn<Extract<WireOfApi<A>, ChatWire>>;
@@ -174,7 +174,7 @@ export const CHAT_REQUEST_WITNESS = {
 
 type HistoryMessageKey = keyof ChatHistoryMessage;
 
-/** The row keys that are the row itself, or a marker for this package, each with what it is instead. */
+// The row keys that are the row itself, or a marker for this package, each with what it is instead.
 const HISTORY_MESSAGE_PLUMBING = {
   role: "the row's speaker role, which the route's message shape carries",
   content: "the row's parts, whose drops the converters name per part",
@@ -182,11 +182,11 @@ const HISTORY_MESSAGE_PLUMBING = {
   providerOptions: "the SDK message's own provider options, which the hosted routes' converters read",
 } as const satisfies Partial<Record<HistoryMessageKey, string>>;
 
-/** Every field a history row states to the model besides its role and parts. */
+// Every field a history row states to the model besides its role and parts.
 const HISTORY_MESSAGE_FIELDS = ["name", "wireMeta"] as const satisfies readonly Exclude<HistoryMessageKey, keyof typeof HISTORY_MESSAGE_PLUMBING>[];
 type HistoryMessageField = (typeof HISTORY_MESSAGE_FIELDS)[number];
 
-/** A row key that neither list names: `never` while both are complete, and a required key of every route row below. */
+// A row key that neither list names: `never` while both are complete, and a required key of every route row below.
 type UnlistedHistoryKey = Exclude<HistoryMessageKey, HistoryMessageField | keyof typeof HISTORY_MESSAGE_PLUMBING>;
 type HistoryWitness = Readonly<Record<HistoryMessageField, FieldWitness>> & Readonly<Record<UnlistedHistoryKey, FieldWitness>>;
 
@@ -236,15 +236,15 @@ export const HISTORY_MESSAGE_WITNESS = {
   "local-light": {},
 } as const satisfies { readonly [W in Wire]: { readonly [A in keyof (typeof CHAT_REQUEST_WITNESS)[W]]: HistoryWitness } };
 
-/** The rows that make each statement: a participant's name on a user or assistant row (the rows a participant speaks),
- *  and a row hint on any row. */
+// The rows that make each statement: a participant's name on a user or assistant row (the rows a participant speaks),
+// and a row hint on any row.
 const HISTORY_STATES: Readonly<Record<HistoryMessageField, (row: ChatHistoryMessage) => boolean>> = {
   name: (row) => row.name !== undefined && row.name.length > 0 && (row.role === "user" || row.role === "assistant"),
   wireMeta: (row) => row.wireMeta?.clearAt !== undefined,
 };
 
-/** One `request_field_dropped` warning per history row field the request states on any row and the route has no
- *  channel for, as `history.<field>`. */
+// One `request_field_dropped` warning per history row field the request states on any row and the route has no
+// channel for, as `history.<field>`.
 function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): ResolvedWarning[] {
   const rows: Readonly<Partial<Record<ChatApi, HistoryWitness>>> = HISTORY_MESSAGE_WITNESS[req.connection.wire];
   const witness = rows[req.connection.api];
@@ -269,8 +269,8 @@ function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): Reso
   });
 }
 
-/** The drops a runner reports under a code of its own, and the routes whose runner does: the authored reasoning's drop
- *  is shown in the room, and a response cache is refused by the cache resolver every hosted runner calls. */
+// The drops a runner reports under a code of its own, and the routes whose runner does: the authored reasoning's drop
+// is shown in the room, and a response cache is refused by the cache resolver every hosted runner calls.
 const OWN_DROP_CODES = {
   prefillReasoning: { code: WARNING_CODE.prefillReasoningDropped, apis: CHAT_APIS },
   responseCache: { code: WARNING_CODE.cacheControlAdjusted, apis: ["chat-completions", "responses", "anthropic-messages", "google-generative-ai"] },
@@ -297,9 +297,9 @@ function present(field: ChatRequestField): (req: ChatRequest) => boolean {
   return (req) => Object.entries(req).some(([key, value]) => key === field && value !== undefined);
 }
 
-/** Whether the request states each field with a value that would change the turn on a route that carried it: a detail
- *  level other than the default on a turn with an image, a response cache switched on, names beside a slop list. Every
- *  other field counts when it is present. */
+// Whether the request states each field with a value that would change the turn on a route that carried it: a detail
+// level other than the default on a turn with an image, a response cache switched on, names beside a slop list. Every
+// other field counts when it is present.
 const STATES: Readonly<Record<ChatRequestField, (req: ChatRequest) => boolean>> = {
   params: present("params"),
   systemPrompt: present("systemPrompt"),

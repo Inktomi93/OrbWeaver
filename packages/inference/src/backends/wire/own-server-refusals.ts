@@ -6,7 +6,7 @@ import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { OwnServerRefusalCause, Resolved } from "#contract";
 
-/** Why each cause drops the features, after the provider id. */
+// Why each cause drops the features, after the provider id.
 const CAUSE_WORDS: Readonly<Record<OwnServerRefusalCause, (connection: Pick<Resolved, "providerId" | "api">) => string>> = {
   metered: ({ providerId }) => `${providerId} is a metered service, and these drive the user's own server`,
   uncarried: ({ providerId, api }) => `the ${api ?? providerId} route writes no sampler body for them to ride`,

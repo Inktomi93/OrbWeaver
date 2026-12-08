@@ -1,4 +1,4 @@
-// backends/wire/vendor-metadata-witness — what each vendor reports beside a reply, and who reads it.
+// What each vendor reports beside a reply, and who reads it.
 // Every field a vendor's SDK hands back in its provider metadata has a verdict: the reader that takes it, or why
 // nothing does. Each table's key set is derived from the SDK's own exported type where the SDK exports one, so an SDK
 // upgrade that adds a field fails `tsc` here until the field has a verdict; where the SDK exports no type, the key set
@@ -27,23 +27,23 @@ export const METADATA_READER = {
 } as const;
 type MetadataReader = (typeof METADATA_READER)[keyof typeof METADATA_READER];
 
-/** A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
- *  exists to delete. */
+// A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
+// exists to delete.
 type MetadataVerdict = `read: ${MetadataReader}${string}` | `not read: ${string}`;
 const READ_PREFIX = "read: ";
 
-/** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.115` files under `providerMetadata.anthropic` (dist
- *  `index.js`, the reasoning metadata schema); the SDK exports no type for it. */
+// The per-part reasoning provenance `@ai-sdk/anthropic@4.0.115` files under `providerMetadata.anthropic` (dist
+// `index.js`, the reasoning metadata schema); the SDK exports no type for it.
 const ANTHROPIC_REASONING_FIELDS = ["signature", "redactedData"] as const;
 
-/** The bag `@ai-sdk/openai-compatible@3.0.100` files for a chat completion (dist `index.js`, the stream flush), plus the
- *  fingerprint our own extractor files (`openai-compat/system-fingerprint.ts`), plus the chunk's `service_tier`, which
- *  the SDK's chunk schema strips before any bag is built. The SDK exports no type for it. */
+// The bag `@ai-sdk/openai-compatible@3.0.100` files for a chat completion (dist `index.js`, the stream flush), plus the
+// fingerprint our own extractor files (`openai-compat/system-fingerprint.ts`), plus the chunk's `service_tier`, which
+// the SDK's chunk schema strips before any bag is built. The SDK exports no type for it.
 const OPENAI_COMPATIBLE_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", SYSTEM_FINGERPRINT_BAG_FIELD, "serviceTier"] as const;
 
-/** The bag `@ai-sdk/openai@4.0.130`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
- *  The SDK exports no type for it. The vendor's fingerprint is not in it: the chunk schema models none, so the raw-chunk
- *  tap reads it for the `openai` dialect (`openai-compat/raw-tap.ts`). */
+// The bag `@ai-sdk/openai@4.0.130`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
+// The SDK exports no type for it. The vendor's fingerprint is not in it: the chunk schema models none, so the raw-chunk
+// tap reads it for the `openai` dialect (`openai-compat/raw-tap.ts`).
 const OPENAI_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "logprobs"] as const;
 
 export const VENDOR_METADATA_WITNESS = {

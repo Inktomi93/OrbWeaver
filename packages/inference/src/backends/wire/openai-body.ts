@@ -1,18 +1,13 @@
-// backends/wire/openai-body — the OpenAI-compatible REQUEST-body helpers for the bodies OUR code still builds
-// after the SDK cut-over: the plain-fetch rerank/embed/image-embed POSTs and `transformRequestBody`'s
-// include/exclude pass. Pure data shaping — no transport. The secret scrub helpers live here too because the
-// wire capture and the "Test endpoint" inspector scrub SERIALIZED bodies (`@orb/kit/secret-redaction` owns
-// the both-spellings rule).
-//
-// The SDK writes the sampler and `tools`/`tool_choice`/`response_format` fields now; `backends/openai-compat/body.ts`
-// edits the converted object afterwards.
+// The secret scrubs and the user's include/exclude body transform for OpenAI-compatible bodies. Pure data shaping, no
+// transport. The scrubs live here because the wire capture and the "Test endpoint" inspector scrub SERIALIZED bodies
+// (`@orb/kit/secret-redaction` owns the both-spellings rule).
 
 import { redactKnownSecrets, secretSafeRedactionMarker } from "@orb/kit/secret-redaction";
 
 // Header-name patterns that mark a secret during redaction.
 const SECRET_HEADER_RE = /authorization|api[-_]?key|token|secret/i;
 
-// Shape-based fallbacks for the inspector body-preview scrub (hoisted; run per inspection). These are
+// Shape-based fallbacks for the inspector body-preview scrub. These are
 // DEFENSE-IN-DEPTH only — the primary guarantee is scrubbing the KNOWN secret literals by value. They
 // catch the case where an echoing endpoint re-encodes/reshapes the token around a recognizable frame we
 // still hold no exact literal for. The token class is CREDENTIAL chars only (`\w.\-+/=`) — it deliberately
@@ -64,15 +59,13 @@ export function secretHeaderValues(headers: Readonly<Record<string, string>> | n
  * scrubbed even when short. A custom auth header defines the value's secret semantics — collision-driven
  * over-redaction is safer than leakage.
  *
- * ORDER IS LOAD-BEARING: the by-value belt runs FIRST, on intact text. The shape sweep's token class
- * stops at a `\`, so on an ESCAPED credential inside a `Bearer …` frame it used to bite the literal in half
- * (masking `Bearer byo`, leaving the rest of the key standing) — and with the literal now fragmented, both
- * spellings were absent and nothing else could catch it. Running the primary belt first cannot be undone by
- * the sweep afterwards: the sweep's class excludes the marker, so it never re-consumes a redacted span.
- * The PRICE of that order, stated rather than hidden: if an endpoint reflects a token that has our exact
- * literal as a strict PREFIX (`Bearer <ourKey><suffix>`), the literal pass leaves `Bearer █<suffix>` and the
- * sweep stops at the marker, so the suffix — which is NOT our credential — survives. Removing OUR literal is
- * the guarantee; masking an unknown superstring is the bonus, and a bonus never outranks the guarantee.
+ * ORDER MATTERS: the by-value pass runs FIRST, on intact text. The shape sweep's token class stops at a `\`, so on an
+ * ESCAPED credential inside a `Bearer …` frame it would bite the literal in half, fragment it, and leave no spelling
+ * for the by-value pass to match. The sweep's class excludes the marker, so it never re-consumes a redacted span.
+ * The PRICE of that order: if an endpoint reflects a token that has our exact literal as a strict PREFIX
+ * (`Bearer <ourKey><suffix>`), the literal pass leaves `Bearer █<suffix>` and the sweep stops at the marker, so the
+ * suffix — which is NOT our credential — survives. Removing OUR literal is the guarantee; masking an unknown
+ * superstring is the bonus, and a bonus never outranks the guarantee.
  */
 export function redactSecretsFromText(text: string, secrets: readonly string[]): string {
   const marker = secretSafeRedactionMarker(secrets);
@@ -83,8 +76,7 @@ export function redactSecretsFromText(text: string, secrets: readonly string[]):
 /**
  * Apply a user's per-endpoint body transforms: merge `includeBody` over the base (user wins), then strip
  * `excludeBody` keys (applied LAST so a user can remove a field the endpoint rejects even if `includeBody`
- * re-added it). Shallow by design. Rebuilds the object rather than `delete`-ing (delete is banned + deopts
- * the shape).
+ * re-added it). Shallow by design.
  */
 export function applyIncludeExclude(
   base: Readonly<Record<string, unknown>>,

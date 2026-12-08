@@ -11,8 +11,8 @@ import type { ChatId } from "@orb/kit/ids";
 import type { Resolved } from "#src/contract/resolved.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 
-/** Each routing spelling's sticky session key, the header that names a session instead, and the body key that keys
- *  the cache and so the session too. */
+// Each routing spelling's sticky session key, the header that names a session instead, and the body key that keys
+// the cache and so the session too.
 const STICKY_KEYS: Readonly<Record<UpstreamRouting, { readonly body: string; readonly header: string; readonly cacheKey: string }>> = {
   // https://openrouter.ai/docs/guides/best-practices/prompt-caching: sticky routing keys on `session_id` (or the
   // `x-session-id` header), else `prompt_cache_key`.

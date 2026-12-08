@@ -10,7 +10,7 @@ import type { EndpointModel } from "#contract";
 import type { GenerationPatch } from "#src/contract/capability.ts";
 import { isModelEffortLevel, MIN_OUTPUT_TOKENS, schemaShapes } from "./shared.ts";
 
-/** The record modes each listed thinking type is the request spelling of. */
+// The record modes each listed thinking type is the request spelling of.
 const ADAPTIVE_TYPE = "adaptive";
 const MODES_OF_TYPE: Readonly<Record<string, readonly ReasoningMode[]>> = { [ADAPTIVE_TYPE]: ["adaptive", "effort"], enabled: ["budget"] };
 const DISABLED_TYPE = "disabled";

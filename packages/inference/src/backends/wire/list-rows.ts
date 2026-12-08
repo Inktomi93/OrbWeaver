@@ -6,13 +6,13 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
 import { namedItems, skippedRowsLine, unlistedModelsLine } from "./list-copy.ts";
 
-/** A list's rows as the schema read them, and a line per row it could not. */
+// A list's rows as the schema read them, and a line per row it could not.
 interface DecodedRows<T> {
   readonly rows: T[];
   readonly skipped: string[];
 }
 
-/** The keys a row is named by in its skip line: OpenRouter's `id`, Google's `name`, the agent-sdk daemon's `alias`. */
+// The keys a row is named by in its skip line: OpenRouter's `id`, Google's `name`, the agent-sdk daemon's `alias`.
 const ROW_NAME_KEYS = ["id", "name", "alias"] as const;
 
 /** The name a row is called by in a skip line: its first named key, else its position. */
