@@ -56,14 +56,22 @@ const PROMPT_VIEW: PresetEditorViewId = "prompt";
 
 // ── The static enum→label select vocabularies (the non-descriptor knobs) ────────────────────────────
 
+// Each mode by what the reader sees: the vendor returns a summary, no reasoning text, or a note between tool calls.
 const THINKING_DISPLAY_LABELS: Record<ReasoningDisplayMode, string> = {
-  summarized: "Summarized",
-  omitted: "Omitted",
-  updates: "Progress updates",
+  summarized: "Show a summary",
+  omitted: "Don't show reasoning",
+  updates: "Show progress updates",
 };
-/** The Reasoning-display items for the modes a model offers (`reasoning.displayModes`), in the canonical order. */
-export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[]): readonly SelectOption[] {
-  return REASONING_DISPLAY_MODES.filter((value) => offered.includes(value)).map((value) => ({ value, label: THINKING_DISPLAY_LABELS[value] }));
+const UNOFFERED_DISPLAY_GLOSS = "This model doesn't offer it, so it isn't sent.";
+
+/** The Reasoning-display items for the modes a model offers (`reasoning.displayModes`), in the canonical order. A
+ *  stored mode the model lacks (a preset made on another model) stays listed, disabled, so the select names it. */
+export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[], stored?: string): readonly SelectOption[] {
+  return REASONING_DISPLAY_MODES.filter((value) => offered.includes(value) || value === stored).map((value) =>
+    offered.includes(value)
+      ? { value, label: THINKING_DISPLAY_LABELS[value] }
+      : { value, label: THINKING_DISPLAY_LABELS[value], disabled: true, description: UNOFFERED_DISPLAY_GLOSS },
+  );
 }
 /** The label an UNSET Reasoning-display select GHOSTS (side-eye F-05). The VALUE comes from the effective
  *  read (the model's own resolved display mode), so a reading this build does not know prints ITSELF rather

@@ -478,7 +478,7 @@ function ThinkingDisplayField({
           <field.SelectField
             hint="How the model's reasoning is shown, when it reasons."
             clearLabel={MODEL_DEFAULT_LABEL}
-            items={thinkingDisplayItems(offered)}
+            items={thinkingDisplayItems(offered, field.state.value)}
             label="Reasoning display"
             placeholder={resolved === undefined ? "Model default" : thinkingDisplayLabel(String(resolved))}
           />

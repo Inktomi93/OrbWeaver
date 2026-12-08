@@ -239,7 +239,7 @@ test("each reasoning picker goes back to the model default, which stores no valu
   const stored = async (): Promise<Record<string, unknown>> => (await caller.preset.get({ id: preset.id })).config.params;
   const pickers = [
     { name: PRESET_EFFORT_LABEL, key: "effort", value: "high" },
-    { name: "Reasoning display", key: "thinkingDisplay", value: "Omitted" },
+    { name: "Reasoning display", key: "thinkingDisplay", value: "Don't show reasoning" },
     { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, key: "carryReasoning", value: "Conversation" },
   ] as const;
   for (const picker of pickers) {
@@ -251,4 +251,24 @@ test("each reasoning picker goes back to the model default, which stores no valu
     await page.getByRole("option", { name: "Model default", exact: true }).click();
     await expect.poll(async () => Object.keys(await stored()), picker.key).not.toContain(picker.key);
   }
+});
+
+test("the reasoning-display choices say what each shows, and a stored mode the model lacks shows as unavailable", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-display-key" });
+  const opus = await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: "Opus" });
+  const preset = await caller.preset.create({ name: "Display", kind: "generation" });
+  const current = await caller.preset.get({ id: preset.id });
+  // Opus 5 writes no progress updates, so a preset carrying them from another model holds a mode it lacks.
+  await caller.preset.update({ id: preset.id, config: { ...current.config, params: { ...current.config.params, thinkingDisplay: "updates" } } });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await caller.connection.setBinding({ task: "chat", connectionId: opus.id });
+  await openParams(page, mount, preset.id);
+  const select = page.getByRole("combobox", { name: "Reasoning display", exact: true });
+  await expect(select).toHaveText(/Show progress updates/u);
+  await select.click();
+  await expect(page.getByRole("option", { name: /Show progress updates/u })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("option", { name: "Show a summary", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Don't show reasoning", exact: true })).toBeVisible();
 });
