@@ -1,7 +1,7 @@
 // `Resolved<Task>` — what `runtime.resolve` returns and every task request carries: the connection row
 // folded with its provider row, its secret, its folded features and its capability, in one object. The
 // credential-free half is `ResolvedConnectionView` (`@orb/contracts/inference`); this adds the parts a
-// backend needs and a client must never see. "The connection IS the pick" — there is nothing to heal.
+// backend needs and a client must never see.
 //
 // `generationOf` and `generationReadOf` are the turn path's generation reads: a miss is a `ProviderError` of kind
 // `invalid`, so a runner's refusal reads like the turn's other errors. The projection of a capability and its facts
@@ -36,8 +36,8 @@ import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
 
-/** Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
- *  sampler body for the envelope to ride. */
+// Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
+// sampler body for the envelope to ride.
 const OWN_SERVER_REFUSAL_CAUSES = ["metered", "uncarried"] as const;
 export type OwnServerRefusalCause = (typeof OWN_SERVER_REFUSAL_CAUSES)[number];
 
@@ -61,9 +61,8 @@ export type ResponseMap = Readonly<NonNullable<ConnectionTransportDoc["responseM
 /** Every field of a resolved connection but the ones its route's wire decides ({@link WireAddress}). */
 export interface ResolvedBase<T extends Task> extends ResolvedConnectionView {
   readonly task: T;
-  /** The CONNECTION ROW's owner — the funding user (§8.4-3), never the box owner (no such principal exists in
-   *  this package). It keys the per-user runtime dir and the credential AAD; the resolver refuses a row whose
-   *  owner is not the funding principal. */
+  /** The connection row's owner, the funding user. It keys the per-user runtime dir and the credential AAD; the resolver
+   *  refuses a row whose owner is not the funding principal. */
   readonly ownerId: UserId;
   /** The registered row's id, the one every refusal and log line names. The view a client sees reads it from `route`. */
   readonly providerId: ProviderId;
@@ -73,7 +72,8 @@ export interface ResolvedBase<T extends Task> extends ResolvedConnectionView {
   /** The route's folded features (`foldRouteFeatures`): every planner-read feature carries a value. */
   readonly features: ResolvedRouteFeatures;
   /** The extra BODY fields the connection states for this route. On the openai-compatible transport every key but a
-   *  belt-owned one merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
+   *  app-owned one ({@link BeltOwnedBodyKey}) merges over the computed body (the user's body wins); the hosted wires read
+   *  their allowlisted keys. */
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
   /** The parameters the connection declares for its server, the same on every route. A turn sends each as a body field
@@ -107,8 +107,8 @@ export interface ResolvedBase<T extends Task> extends ResolvedConnectionView {
   readonly unpinnedRoutes?: UnpinnedRoutes<T> | undefined;
 }
 
-/** The chat protocol an address on wire `W` names for task `T`: always one on a task a chat api carries
- *  (`TASK_DEFS[task].chatApi`); on any other task the route's api where it has one, else `null`. */
+// The chat protocol an address on wire `W` names for task `T`: always one on a task a chat api carries
+// (`TASK_DEFS[task].chatApi`); on any other task the route's api where it has one, else `null`.
 type AddressApi<W extends Wire, T extends Task> = T extends Task ? ((typeof TASK_DEFS)[T]["chatApi"] extends true ? WireApi<W> : WireApi<W> | null) : never;
 
 /** The fields of a resolved connection its route's wire decides. The resolver builds them once per route from one row

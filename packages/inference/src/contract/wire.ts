@@ -5,9 +5,9 @@ import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
 import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
-/** One turn's explicit-cache plan. ONE directive for every marker the turn places — tools, system block,
- *  history — which is how the TTL ORDER rule holds (a longer-TTL breakpoint must precede any shorter one, so a
- *  1h marker may never follow a 5m one): a turn carries a single ttl, so the order cannot be violated. */
+/** One turn's explicit-cache plan. One directive covers every marker the turn places (tools, system block, history),
+ *  which is how the TTL order holds: a longer-TTL breakpoint must precede any shorter one, and a turn carries a single
+ *  ttl. */
 export interface ExplicitCachePlan {
   readonly directive: AnthropicCacheDirective;
   /** Mark the static system block. */
@@ -41,9 +41,8 @@ export interface VectorFit {
 /** Normalize one outbound image-input buffer for a hosted wire (async: a GIF decode is I/O-bound). */
 export type NormalizeImageBytes = (bytes: Uint8Array) => Promise<NormalizedImageBytes>;
 
-/** The sharp seam this normalizer needs: decode → re-encode PNG (metadata stripped). Injected as a bare
- *  function so `backends/wire` never imports `infra/image` (a sibling infra module) — the strategy-isolation
- *  seam. Compose binds `imageAdapter.transform(bytes, { format: 'png' })`. */
+/** The image decode seam the normalizer needs: decode, then re-encode as PNG with metadata stripped. Injected as a bare
+ *  function so this package imports no image library. */
 export type ImageToPng = (bytes: Uint8Array) => Promise<Uint8Array>;
 
 /** The typed facts the agent-sdk runner accumulates for the `agent-sdk` arm. An interface rather than a bag
@@ -70,7 +69,7 @@ export interface AnthropicCacheDirective {
   readonly ttl?: PromptCacheTtl | undefined;
 }
 
-/** Normalized outbound image bytes + the mime to LABEL them with on the wire. */
+// Normalized outbound image bytes + the mime to LABEL them with on the wire.
 interface NormalizedImageBytes {
   readonly bytes: Uint8Array;
   readonly mediaType: string;
@@ -83,8 +82,8 @@ export interface CacheWriteReceipt {
   readonly requestBlocks: number;
   readonly historyDepths: readonly number[];
   readonly systemBlocks: number;
-  /** The tool-list breakpoint: 1 when a cache marker rode the last tool, else 0. A breakpoint nobody counts is a cache
-   *  write nobody can audit, and the vendor's per-request breakpoint budget is small. */
+  /** The tool-list breakpoint: 1 when a cache marker rode the last tool, else 0. Counted because the vendor's
+   *  per-request breakpoint budget is small. */
   readonly toolBlocks: number;
 }
 

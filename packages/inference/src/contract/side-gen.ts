@@ -27,5 +27,5 @@ export interface SideGenItem {
 }
 
 /** The side-gen role's loop, injected where a wire composes its backend: the wire owns one chat turn, the role owns the
- *  batch. A wire that imported the role would reach up into the shell, which the layer rule forbids. */
+ *  batch. A wire that imported the role would reach up a layer. */
 export type RunSideGen = (req: SummarizeRequest | StructuredRequest, deps: SideGenDeps) => Promise<SummarizeResult>;

@@ -1,8 +1,7 @@
-// The diagnostic request shapes + the bound `ProviderDiagnostics` surface the credentials/connection
-// domains call (probe · accountCredits · inspect · verifyAuth · listModels). Every request
-// carries the `Resolved` connection it is about, so a diagnostic dispatches on the row's WIRE exactly as a
-// task does; the two OpenRouter-only surfaces (credits, the enriched catalog) are the
-// transport's plain fetches (§8.2), reached through the same door.
+// The diagnostic request shapes and the bound `ProviderDiagnostics` surface the credentials and connection domains call.
+// Every request carries the `Resolved` connection it is about, so a diagnostic dispatches on the row's wire exactly as a
+// task does. The two OpenRouter-only surfaces (credits, the enriched catalog) are the transport's plain fetches, reached
+// through the same door.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { Dialect, ModelListing, Task, Wire } from "@orb/contracts/inference";
@@ -21,9 +20,9 @@ export interface DiagnosticRequest<W extends Wire = Wire> {
 /** A diagnostic request on any wire, as the diagnostics door takes it. */
 export type DiagnosticRequestCommon = DiagnosticRequest;
 
-/** What a model-list read needs from a connection: which wire and provider, whose credential, which server.
- *  Narrower than `Resolved` on purpose — a DRAFT (no row, no model, no capability yet) lists through the same
- *  backend method, so the request never carries fields a draft would have to invent. */
+// What a model-list read needs from a connection: which wire and provider, whose credential, which server.
+// Narrower than `Resolved` on purpose — a DRAFT (no row, no model, no capability yet) lists through the same
+// backend method, so the request never carries fields a draft would have to invent.
 type CatalogTarget<W extends Wire> = Pick<ResolvedBase<Task>, "ownerId" | "providerId" | "provider" | "credential" | "transport"> & {
   readonly wire: W;
   readonly dialect: Dialect;

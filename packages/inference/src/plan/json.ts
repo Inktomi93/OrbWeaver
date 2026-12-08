@@ -6,10 +6,9 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 
 /**
- * Parse the first balanced `{…}` object out of an LLM reply, tolerant of markdown fences / prose padding /
- * a `<think>` preamble — the balanced-brace scan from the first `{` skips any wrapper. Quote- and escape-aware
- * so a `}` inside a string literal never closes the scan early. Returns the parsed object or `null`.
- * (Verbatim the mechanics of the retired discovery/substrate/json-extract.ts.)
+ * Parse the first balanced `{…}` object out of a model reply, tolerant of markdown fences, prose padding and a
+ * `<think>` preamble: the balanced-brace scan from the first `{` skips any wrapper. Quote- and escape-aware so a `}`
+ * inside a string literal never closes the scan early. Returns the parsed object or `null`.
  */
 export function extractJsonObject(raw: string): Record<string, unknown> | null {
   const start = raw.indexOf("{");
@@ -33,13 +32,13 @@ export function extractJsonObject(raw: string): Record<string, unknown> | null {
   return null;
 }
 
-/** Given `open` = the index of an opening `"`, return the index of the closing `"` (escape-aware), or the
- *  last index if the string is unterminated (the scan then falls through to the no-parse return). */
+// Given `open` = the index of an opening `"`, return the index of the closing `"` (escape-aware), or the
+// last index if the string is unterminated (the scan then falls through to the no-parse return).
 function skipStringLiteral(raw: string, open: number): number {
   for (let i = open + 1; i < raw.length; i += 1) {
     const ch = raw[i];
     if (ch === "\\") {
-      i += 1; // skip the escaped char
+      i += 1;
     } else if (ch === '"') {
       return i;
     }

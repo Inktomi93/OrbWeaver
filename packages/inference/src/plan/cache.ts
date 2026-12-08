@@ -81,8 +81,8 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
   return settings.ttl;
 }
 
-/** The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the
- *  long lifetime and the route states one, else its standard retention. */
+// The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the
+// long lifetime and the route states one, else its standard retention.
 function implicitRetentionSeconds(settings: PromptCacheSettings, facts: GenerationCapability["turns"]): number | null {
   if (facts?.providerImplicitPromptCache !== true) {
     return null;

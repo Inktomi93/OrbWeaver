@@ -1,8 +1,8 @@
 // The reply half of the plan: a structured reply, and each call to a planned tool, leaves the backend already
-// normalized. Under a reshaping mode the model writes an explicit null for an optional it would have omitted; that
-// null is dropped at exactly the paths the plan reshaped. A null the author's schema declared is the author's value and always stays. A value no
-// arm accepts as written, which one enum or const member matches ignoring case, is that member (Anthropic does not
-// guarantee casing); every other value is left exactly as the model wrote it.
+// normalized. Under a reshaping mode the model writes an explicit null for an optional it would have omitted; that null
+// is dropped at exactly the paths the plan reshaped. A null the author's schema declared is the author's value and
+// always stays. A value no arm accepts as written, which one enum or const member matches ignoring case, is that member
+// (Anthropic does not guarantee casing); every other value is left exactly as the model wrote it.
 
 import { ARRAY_ITEMS_SEGMENT, MAP_VALUES_SEGMENT } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -17,7 +17,7 @@ type Segment = { readonly kind: "name"; readonly name: string } | { readonly kin
 const NAME_SEGMENT = /^\.?([A-Za-z_$][\w$-]*)/u;
 const QUOTED_SEGMENT = /^\[("(?:[^"\\]|\\.)*")\]/u;
 
-/** Parse a value path the scrub wrote (`changes[*].value`, `a["odd key"]`, `map{*}.b`). */
+// Parse a value path the scrub wrote (`changes[*].value`, `a["odd key"]`, `map{*}.b`).
 function segmentsOf(path: string): readonly Segment[] {
   const segments: Segment[] = [];
   let rest = path;
@@ -187,8 +187,8 @@ function parseReply(text: string): unknown {
   return whole === undefined ? extractJsonObject(text) : whole;
 }
 
-/** A structured reply's text normalized against the plan (casing, then the reshaped nulls). A reply that holds no JSON object is returned
- *  unchanged: the caller's parse is what refuses it. */
+// A structured reply's text normalized against the plan (casing, then the reshaped nulls). A reply that holds no JSON object is returned
+// unchanged: the caller's parse is what refuses it.
 function normalizeStructuredText(text: string, format: PlannedResponseFormat | undefined): string {
   if (format === undefined) {
     return text;

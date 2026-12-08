@@ -88,7 +88,7 @@ export interface IdleAbort {
  *  frame still logs a coherent line. */
 export type ProviderTurnUsage = Partial<TokenUsage> & { readonly costUsd?: number };
 
-/** The (model × wire-shape) cell the funnel resolved, plus every dropped/ignored knob. Report-only. */
+// The (model × wire-shape) cell the funnel resolved, plus every dropped/ignored knob. Report-only.
 interface ProviderCapabilityLog {
   readonly turnId: string;
   readonly api: string | null;
@@ -117,7 +117,7 @@ export interface WitnessLog {
   readonly firstSighting: (id: string) => boolean;
 }
 
-/** One pre-commit retry the policy is about to wait out: which attempt just failed, the sleep that follows, and why. */
+// One pre-commit retry the policy is about to wait out: which attempt just failed, the sleep that follows, and why.
 interface RetryNotice {
   /** The attempt that failed, 1-based. */
   readonly attempt: number;
@@ -167,7 +167,7 @@ interface ProviderCapabilityDrop {
   readonly message: string;
 }
 
-/** The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep. */
+// The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep.
 interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWriteTokens"> {
   readonly turnId: string;
   readonly breakpointsPlaced: number;
@@ -176,7 +176,7 @@ interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWr
   readonly minCacheTokens: number;
 }
 
-/** Which sampling knobs survived the funnel: requested vs applied vs dropped-with-reason. */
+// Which sampling knobs survived the funnel: requested vs applied vs dropped-with-reason.
 interface ProviderSamplingLog {
   readonly turnId: string;
   readonly requested: Record<string, unknown>;
@@ -184,8 +184,8 @@ interface ProviderSamplingLog {
   readonly dropped: readonly ProviderSamplingDrop[];
 }
 
-/** The per-ITEM batch turn for the `summarize` + `structured` tasks, TAGGED BY task (owner ruling) so a
- *  diagnosis of an rpg extraction never greps "summarize". Metadata only. */
+// The per-item batch turn for the `summarize` and `structured` tasks, tagged by task so a diagnosis of a structured
+// extraction never greps "summarize". Metadata only.
 interface ProviderSummarizeItemLog {
   readonly task: Extract<Task, "summarize" | "structured">;
   readonly model: string;

@@ -5,11 +5,9 @@ interface GeneratedImageBase {
   readonly partOrdinal?: number | undefined;
   readonly thoughtSignature?: string | undefined;
   readonly mediaType: string | undefined;
-  /** §6.7 INLINE REPLY ONLY — the character offset in the completion's accumulated REPLY TEXT at which this
-   *  picture arrived, so the chat reducer can splice its `![alt](asset:id)` span where the model put it
-   *  rather than piling every picture at the tail. Absent on the `/imagine` path, which has no prose to
-   *  interleave with. A HINT, not a guarantee: the domain's receive tier (regex scripts, the `<think>` demux)
-   *  may rewrite those bytes before the splice, so the consumer clamps. */
+  /** Inline chat replies only: the character offset in the completion's accumulated reply text at which this picture
+   *  arrived, so a consumer can splice it where the model put it. Absent on standalone generation, which has no prose.
+   *  A hint, not a guarantee: the consumer may rewrite those bytes before the splice, so it clamps. */
   readonly atChars?: number | undefined;
 }
 

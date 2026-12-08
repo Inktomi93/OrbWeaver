@@ -16,15 +16,15 @@ import { generationOf, routesOf, statedOnConnection } from "../contract/resolved
 import { presetAxesOf } from "./compose.ts";
 import { knobRides, samplerKeysOf } from "./sampling.ts";
 
-/** One route and the axes a preset composes to on it. */
+// One route and the axes a preset composes to on it.
 interface RouteAxes {
   readonly route: Resolved;
   readonly generation: GenerationCapability;
   readonly report: PresetAxesReport;
 }
 
-/** How the route's server takes a range sampler: the key it rides under first, where its slider's useful span sits, and
- *  whether it spells "the whole context" where the knob means one. */
+// How the route's server takes a range sampler: the key it rides under first, where its slider's useful span sits, and
+// whether it spells "the whole context" where the knob means one.
 function samplerServerOf(knob: SamplerKnob, { route, generation }: Pick<RouteAxes, "route" | "generation">): SamplerServerOffer {
   const [sentAs = knob] = samplerKeysOf(route.features, knob);
   const spelling = generation.samplerSpellings?.[knob];
@@ -37,14 +37,14 @@ function samplerServerOf(knob: SamplerKnob, { route, generation }: Pick<RouteAxe
   };
 }
 
-/** A range sampler's offer on the user's own server names that server's spelling, which the user may restate; a hosted
- *  vendor's spelling is its row's, so its offer is as the capability states it. */
+// A range sampler's offer on the user's own server names that server's spelling, which the user may restate; a hosted
+// vendor's spelling is its row's, so its offer is as the capability states it.
 function withServer(knob: CapabilityKnob, offer: ControlOffer, axes: RouteAxes): ControlOffer {
   const ownServer = axes.route.provider.auth === "endpoint";
   return ownServer && offer.kind === "range" && isSamplerControl(knob) ? { ...offer, server: samplerServerOf(knob, axes) } : offer;
 }
 
-/** The wire's answer for one axis: the planner's own reasons stay on the server. */
+// The wire's answer for one axis: the planner's own reasons stay on the server.
 function axisCarriageOf<A extends ComposeAxis>(report: AxisReport<A>): AxisCarriage<A> {
   return report.status === "refused" ? { status: "refused", codes: report.codes } : report;
 }
@@ -60,7 +60,7 @@ function axesCarriageOf(report: PresetAxesReport): AxesCarriage {
   };
 }
 
-/** Each refused axis with its planner's reasons, for the operator's log. */
+// Each refused axis with its planner's reasons, for the operator's log.
 function refusalNotesOf(report: PresetAxesReport): readonly AxisRefusalNote[] {
   return COMPOSE_AXES.flatMap((axis) => {
     const answer = report[axis];
@@ -68,12 +68,12 @@ function refusalNotesOf(report: PresetAxesReport): readonly AxisRefusalNote[] {
   });
 }
 
-/** Does the route's composed sampling plan spell this sampler? A turn that did not compose has no plan to spell it. */
+// Does the route's composed sampling plan spell this sampler? A turn that did not compose has no plan to spell it.
 function samplerRides({ samplingPlan }: PresetAxesReport, knob: SamplerKnob): boolean {
   return samplingPlan !== null && knobRides(samplingPlan, knob);
 }
 
-/** One control on one route. */
+// One control on one route.
 function controlOnRoute(knob: CapabilityKnob, axes: RouteAxes): ControlCarriage {
   const { generation, report } = axes;
   const offer = statesKnob(generation, knob) ? controlOfferOf(generation, knob) : undefined;
@@ -96,14 +96,14 @@ function controlOnRoute(knob: CapabilityKnob, axes: RouteAxes): ControlCarriage 
   return { status: "carried", offer: withServer(knob, offer, axes) };
 }
 
-/** One control on the connection: the first route in row order that carries it, else the addressed route's refusal. */
+// One control on the connection: the first route in row order that carries it, else the addressed route's refusal.
 function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, ...RouteAxes[]]): ControlCarriage {
   const [addressed, ...rest] = routes;
   const first = controlOnRoute(knob, addressed);
   return [first, ...rest.map((route) => controlOnRoute(knob, route))].find((verdict) => verdict.status === "carried") ?? first;
 }
 
-/** The axes a preset composes to on one route, from the params a turn on the connection carries there. */
+// The axes a preset composes to on one route, from the params a turn on the connection carries there.
 function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
   // `statedOnConnection` read every route's generation capability already, so this read never refuses.
   return { route, generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };

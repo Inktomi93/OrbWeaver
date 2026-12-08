@@ -23,15 +23,15 @@ import { BASE64, DROPPED_PREFIX, REFUSED_PREFIX } from "#src/contract/wire-vocab
 // ---------------------------------------------------------------------------------------------------------------------
 // The witness table
 
-/** The request fields every image wire carries: the prompt and the negative prompt ride the text, and an edit's image
- *  and references ride the wire's file channel. Only the capability can strip an edit. */
+// The request fields every image wire carries: the prompt and the negative prompt ride the text, and an edit's image
+// and references ride the wire's file channel. Only the capability can strip an edit.
 const CARRIED_FEATURES = ["prompt", "negativePrompt", "edit"] as const;
 type CarriedFeature = (typeof CARRIED_FEATURES)[number];
-/** The request fields a wire may lack a channel for, plus the edit's inpaint mask, the one edit part a wire may lack. */
+// The request fields a wire may lack a channel for, plus the edit's inpaint mask, the one edit part a wire may lack.
 type WireFeature = Exclude<keyof ImageGenerateRequest, "connection" | "signal" | CarriedFeature> | "mask";
 
-/** Only the mask may be refused: an edit that names a mask means the picture depends on it, while a dropped count, size,
- *  ratio or seed still gives the picture asked for, with a warning. */
+// Only the mask may be refused: an edit that names a mask means the picture depends on it, while a dropped count, size,
+// ratio or seed still gives the picture asked for, with a warning.
 type ImageWitness = Readonly<Record<CarriedFeature, "carried"> & Record<Exclude<WireFeature, "mask">, "carried" | DroppedVerdict> & { readonly mask: Witness }>;
 
 const IMAGE_WIRES = ["openai-images", "openrouter-images", "chat-modalities", "openrouter-chat-modalities", "google"] as const;
@@ -114,7 +114,7 @@ const DEFAULT_N = 1;
 type AspectRatio = NonNullable<ImageGenerateRequest["aspectRatio"]>;
 type PixelSize = `${number}x${number}`;
 
-/** The aspect ratios `@ai-sdk/google` takes. */
+// The aspect ratios `@ai-sdk/google` takes.
 type GoogleAspectRatio = NonNullable<NonNullable<GoogleLanguageModelOptions["imageConfig"]>["aspectRatio"]>;
 
 // A total record over the SDK's ratios, so a ratio it adds or drops fails `tsc` here.
@@ -139,7 +139,7 @@ function isGoogleAspectRatio(ratio: string): ratio is GoogleAspectRatio {
   return Object.hasOwn(GOOGLE_ASPECT_RATIOS, ratio);
 }
 
-/** Google's `imageConfig`: the ratio asked or the one a pixel size has, and the size tier nearest that size. */
+// Google's `imageConfig`: the ratio asked or the one a pixel size has, and the size tier nearest that size.
 interface GoogleImageConfig {
   readonly aspectRatio: GoogleAspectRatio;
   readonly imageSize?: ImageSizeTier;
@@ -159,7 +159,7 @@ interface PlanCommon {
 const IMAGE_CONFIG_KEY = "image_config";
 const ASPECT_RATIO_KEY = "aspect_ratio";
 
-/** OpenRouter's chat-completion image options, which no SDK option models, so they ride the body. */
+// OpenRouter's chat-completion image options, which no SDK option models, so they ride the body.
 interface ChatImageBody {
   readonly [IMAGE_CONFIG_KEY]: { readonly [ASPECT_RATIO_KEY]: AspectRatio };
 }
@@ -183,7 +183,7 @@ const SPELLING_OF = {
   google: "google",
 } as const satisfies Record<ImageWire, keyof WireSpellings>;
 
-/** Whether a wire sends the ratio a stated pixel size has when the request states no ratio of its own. */
+// Whether a wire sends the ratio a stated pixel size has when the request states no ratio of its own.
 const RATIO_FROM_SIZE = {
   "openai-images": false,
   "openrouter-images": false,
@@ -202,14 +202,14 @@ interface ImageRefusal {
   readonly refusals: readonly ImageRefusalReason[];
 }
 
-/** The image wire each openai-compat arm speaks, by the vocabulary the route spells image requests in. */
+// The image wire each openai-compat arm speaks, by the vocabulary the route spells image requests in.
 const ARM_WIRE = {
   "images-api": { openrouter: "openrouter-images", openai: "openai-images" },
   "chat-modalities": { openrouter: "openrouter-chat-modalities", openai: "chat-modalities" },
 } as const satisfies Record<(typeof IMAGE_ARMS)[number], Record<ImageSpelling, ImageWire>>;
 
-/** The image wires one backend serves, as the plan it sends. A backend names its descriptor and gets back a plan of its
- *  own wires, so a plan for a wire it does not serve is a type error rather than a runtime check. */
+// The image wires one backend serves, as the plan it sends. A backend names its descriptor and gets back a plan of its
+// own wires, so a plan for a wire it does not serve is a type error rather than a runtime check.
 interface ImageBackend<P extends ImagePlan> {
   /** The wire a resolved route speaks; `null` when the route has none. */
   readonly wireOf: (connection: Resolved) => P["wire"] | null;
@@ -263,8 +263,8 @@ function foldNegative(prompt: string, negativePrompt: string | undefined): strin
   return negativePrompt !== undefined && negativePrompt.length > 0 ? `${prompt}${NEGATIVE_LINE_PREFIX}${negativePrompt}` : prompt;
 }
 
-/** One warning per feature the request states on a wire that drops it. The pixel size, the count and the edit mask
- *  have codes of their own; a ratio or seed names the field and what was asked. */
+// One warning per feature the request states on a wire that drops it. The pixel size, the count and the edit mask
+// have codes of their own; a ratio or seed names the field and what was asked.
 const DROP_WARNING: Readonly<Record<WireFeature, (req: ImageGenerateRequest, note: string, editing: boolean) => ResolvedWarning | undefined>> = {
   n: (req, note) => (req.n !== undefined && req.n !== DEFAULT_N ? { code: WARNING_CODE.imageCountDropped, message: `${note}; n was ignored` } : undefined),
   size: (req, note) => (req.size === undefined ? undefined : { code: WARNING_CODE.imageSizeDropped, message: `${note}; size was ignored` }),
@@ -285,8 +285,7 @@ function isWireFeature(key: string): key is WireFeature {
 // Read off the total `Record`, so a feature the witness gains is walked without a second list to keep.
 const WIRE_FEATURES: readonly WireFeature[] = Object.keys(DROP_WARNING).filter(isWireFeature);
 
-/** The edit belt: the init image and its references, clamped, when the capability admits an edit; else nothing, with a
- *  warning. */
+// The init image and its references, clamped, when the capability admits an edit; else nothing, with a warning.
 function editSources(req: ImageGenerateRequest, canEdit: boolean, warnings: ResolvedWarning[]): readonly ImageInput[] {
   const { edit } = req;
   if (edit === undefined) {
@@ -318,8 +317,8 @@ function aspectRatioOf(width: number, height: number): AspectRatio {
   return `${width / a}:${height / a}`;
 }
 
-/** The ratio the wire sends: the one the request states where the wire carries it, else, on a wire that reads a size as
- *  its ratio ({@link RATIO_FROM_SIZE}), the one its pixel size has. A ratio the model's row does not list is refused, before any request leaves. */
+// The ratio the wire sends: the one the request states where the wire carries it, else, on a wire that reads a size as
+// its ratio (`RATIO_FROM_SIZE`), the one its pixel size has. A ratio the model's row does not list is refused, before any request leaves.
 function plannedRatio(req: ImageGenerateRequest, wire: ImageWire, listed: readonly string[] | undefined, refusals: Refusals): AspectRatio | undefined {
   const stated = carries(wire, "aspectRatio") ? req.aspectRatio : undefined;
   const { size } = req;
@@ -331,8 +330,8 @@ function plannedRatio(req: ImageGenerateRequest, wire: ImageWire, listed: readon
   return ratio;
 }
 
-/** The size tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead
- *  of rounding up to 2K. Only a model whose row lists tiers takes one. */
+// The size tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead
+// of rounding up to 2K. Only a model whose row lists tiers takes one.
 function nearestTier(size: ImageGenerateRequest["size"], tiers: readonly ImageSizeTier[] | undefined): ImageSizeTier | undefined {
   if (size === undefined) {
     return undefined;
@@ -342,8 +341,8 @@ function nearestTier(size: ImageGenerateRequest["size"], tiers: readonly ImageSi
   return tiers?.toSorted((a, b) => distance(a) - distance(b))[0];
 }
 
-/** What a route refuses before its wire is read: a model that makes no pictures. The resolver already refuses a row
- *  whose kind cannot serve `generateImage`, so only a generation model reaches here. */
+// What a route refuses before its wire is read: a model that makes no pictures. The resolver already refuses a row
+// whose kind cannot serve `generateImage`, so only a generation model reaches here.
 function modelRefusals(connection: Resolved, label: string): Refusals {
   const { capability } = connection;
   return capability.kind === "generation" && capability.generation.output.modalities.includes("image")
@@ -351,13 +350,13 @@ function modelRefusals(connection: Resolved, label: string): Refusals {
     : [{ cause: "no-image-output", message: `${label}: the model does not produce images` }];
 }
 
-/** The mask, when the request names one and the wire refuses it; the witness type lets only the mask be refused. */
+// The mask, when the request names one and the wire refuses it; the witness type lets only the mask be refused.
 function maskRefusals(wire: ImageWire, req: ImageGenerateRequest): Refusals {
   const refused = verdictReason(IMAGE_WITNESS[wire].mask, REFUSED_PREFIX);
   return refused !== undefined && req.edit?.mask !== undefined ? [{ cause: "feature-refused", message: `${req.connection.model}: ${refused}` }] : [];
 }
 
-/** One warning per stated feature the wire drops. */
+// One warning per stated feature the wire drops.
 function dropWarnings(wire: ImageWire, req: ImageGenerateRequest, editing: boolean): ResolvedWarning[] {
   return WIRE_FEATURES.flatMap((feature) => {
     const dropped = verdictReason(IMAGE_WITNESS[wire][feature], DROPPED_PREFIX);
@@ -412,7 +411,7 @@ function imagesSpelling({ req, ratio }: SpellingInput, editing: boolean): WireSp
   };
 }
 
-/** A ratio the SDK does not take is dropped with a warning: the SDK would refuse the whole request before it left. */
+// A ratio the SDK does not take is dropped with a warning: the SDK would refuse the whole request before it left.
 function googleSpelling({ req, ratio, tiers }: SpellingInput, warnings: readonly ResolvedWarning[]): WireSpellings["google"] & Pick<PlanCommon, "warnings"> {
   if (ratio === undefined) {
     return { warnings };
@@ -496,8 +495,8 @@ function imageTokenDetails(details: z.infer<typeof imageTokenDetailFieldsSchema>
   return known.length === 0 ? undefined : known;
 }
 
-/** Which spelling a reply's usage uses: the images API's `input_tokens`, or a chat completion's `prompt_tokens`, which
- *  OpenRouter's `/images` reply also uses. */
+// Which spelling a reply's usage uses: the images API's `input_tokens`, or a chat completion's `prompt_tokens`, which
+// OpenRouter's `/images` reply also uses.
 type ImageUsageSpelling = "input-output" | "prompt-completion";
 
 const USAGE_KEYS = {
@@ -566,17 +565,17 @@ export function imageReplyOf(
 //
 // A hosted vision, embed or edit turn base64-labels raw bytes into a `data:` URL. A GIF sent as-is is mislabeled and is an
 // animated multi-frame blob most hosted decoders reject, so GIF and unknown bytes are decoded to a single first-frame PNG
-// through an INJECTED sharp transform (the seam that keeps `infra/image` out of a sealed package); the decode also strips
-// all metadata before the bytes leave the box. `@orb/kit/image-sniff` decides synchronously, so the common static-format
-// path never allocates a second buffer.
+// through an injected transform (`ImageToPng`, so this package imports no image library); the decode also strips all
+// metadata before the bytes leave the box. `@orb/kit/image-sniff` decides synchronously, so the common static-format path
+// never allocates a second buffer.
 
 const DATA_URL_PREFIX = "data:";
 const PNG_MIME = "image/png";
 const JPEG_MIME = "image/jpeg";
 const WEBP_MIME = "image/webp";
 
-/** Build the image-normalizing wire op. Recognized static formats keep their bytes and exact MIME; GIF and unknown
- *  bytes are decoded to PNG (metadata stripped) via the injected `toPng`. */
+// Build the image-normalizing wire op. Recognized static formats keep their bytes and exact MIME; GIF and unknown
+// bytes are decoded to PNG (metadata stripped) via the injected `toPng`.
 function createImageNormalizer(toPng: ImageToPng): NormalizeImageBytes {
   return async (bytes) => {
     const mime = sniffMime(bytes);
@@ -587,8 +586,7 @@ function createImageNormalizer(toPng: ImageToPng): NormalizeImageBytes {
   };
 }
 
-/** The label-only fallback when no sharp transform is wired: byte-identical passthrough labelled `image/png`, with no
- *  GIF decode. */
+// The normalizer when no transform is wired: byte-identical passthrough labelled `image/png`, with no GIF decode.
 const passthroughImageNormalizer: NormalizeImageBytes = (bytes) => Promise.resolve({ bytes, mediaType: PNG_MIME });
 
 /** The normalizer a backend uses: the decoding one when a transform is wired, else the passthrough. */

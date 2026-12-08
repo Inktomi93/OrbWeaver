@@ -20,7 +20,7 @@ declare const providerScrubSet: unique symbol;
  *  `backends/http/sanitize.ts`. */
 export type ProviderScrubSet = readonly string[] & { readonly [providerScrubSet]: true };
 
-/** The normalized failure kinds. A new kind is a member here + the consumers that branch on it. */
+/** The normalized failure kinds. */
 export const PROVIDER_ERROR_KINDS = [
   "rate_limit",
   "auth_failed",
@@ -31,9 +31,9 @@ export const PROVIDER_ERROR_KINDS = [
   "refused",
   // Policy denied this (a background task on a row without `allowBackground`, a task the row cannot serve).
   "forbidden",
-  // A structurally-invalid REQUEST (an unwired wire, a backend that lacks the method) OR a structurally-invalid
-  // RESPONSE (a misaligned embedding payload, a vector width that contradicts the request). Both halves are
-  // NON-RETRYABLE: the shape disagreement is deterministic, so a retry re-buys the same refusal.
+  // A structurally-invalid request OR a structurally-invalid response (a misaligned embedding payload, a vector width
+  // that contradicts the request). Both halves are non-retryable: the shape disagreement is deterministic, so a retry
+  // re-buys the same refusal.
   "invalid",
   "model_unavailable",
   "server",

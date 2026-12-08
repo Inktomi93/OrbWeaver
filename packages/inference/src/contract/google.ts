@@ -38,7 +38,7 @@ export interface GoogleCall {
   readonly turnId?: string | undefined;
   /** The logprob depth the funnel granted this turn (`ResolvedChatKnobs.logprobs`); absent on every call that asks none. */
   readonly logprobs?: number | undefined;
-  /** Where the user's own body (D311), which every request carries, drops a belt-owned key loudly. */
+  /** The call's warnings sink: the user's own body (D311) reports here each key the app owns that it dropped. */
   readonly warnings: ResolvedWarning[];
 }
 

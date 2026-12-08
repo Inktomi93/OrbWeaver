@@ -181,13 +181,11 @@ function resolveDisplay(
   return wanted;
 }
 
-/** THE ADAPTIVE DISPLAY DEFAULT. On the direct wire, `claude-opus-5` with
- *  `thinking: {type:"adaptive"}` and NO `display` streams ZERO reasoning characters while still billing
- *  reasoning tokens; the same call with `display: "summarized"` streams 67. Absent is therefore not "the
- *  model's choice", it is "no trace at all" — so an adaptive model that ADVERTISES the summarized mode gets
- *  it unless the user picked something else. Budget/effort modes are untouched (the knob is Anthropic's
- *  adaptive-thinking control), and it is inert on the openrouter route: that transport spells no display,
- *  and OR sets `display: summarized` upstream by itself (measured via `debug.echo_upstream_body`). */
+// The adaptive display default. On the direct wire, adaptive thinking with no `display` streams no reasoning text while
+// still billing reasoning tokens, so an absent display is "no trace at all", not "the model's choice". An adaptive model
+// that advertises the summarized mode gets it unless the user picked something else. Budget and effort modes are
+// untouched, and it is inert on the openrouter route: that transport spells no display, and OpenRouter sets
+// `summarized` upstream by itself.
 const DEFAULT_ADAPTIVE_DISPLAY = "summarized";
 
 function defaultDisplay(r: GenerationCapability["reasoning"]): ResolvedReasoning["display"] {
@@ -222,15 +220,15 @@ function clampMandatoryEffort(
   return lowest;
 }
 
-/** THE ON/OFF DECISION, before any budget/display/effort spelling, over the effort that survived the mandatory
- *  clamp. Two facts, one derivation, so the halves that read them cannot drift:
- *   - `enabled`: the wire spells reasoning ON at a level (an effort resolved). Unset is not enabled: the wire
- *     then sends no reasoning field.
- *   - `on`: reasoning RUNS this turn — THE one home for that question (§8.8's carry coherence rule reads it).
- *     The model can reason and the caller did not choose off; an unset effort runs at the model's own default,
- *     which is on unless the model advertises reasoning off by default.
- *  The clamp's warning goes to the caller's sink, so the funnel emits it once (from {@link resolveReasoning})
- *  and the carry-only reader passes a throwaway. */
+// The on/off decision, before any budget, display or effort spelling, over the effort that survived the mandatory
+// clamp. Two facts, one derivation, so the halves that read them cannot drift:
+//  - `enabled`: the wire spells reasoning on at a level (an effort resolved). Unset is not enabled: the wire then sends
+//    no reasoning field.
+//  - `on`: reasoning runs this turn, the one home for that question (the carry coherence rule reads it). The model can
+//    reason and the caller did not choose off; an unset effort runs at the model's own default, which is on unless the
+//    model advertises reasoning off by default.
+// The clamp's warning goes to the caller's sink, so the funnel emits it once (from `resolveReasoning`) and the
+// carry-only reader passes a throwaway.
 function reasoningEnabledFor(
   params: UserIntent,
   capability: GenerationCapability,
@@ -243,12 +241,12 @@ function reasoningEnabledFor(
   return { enabled: r.enabled && effort !== undefined && effort !== EFFORT_OFF, on: r.enabled && effort !== EFFORT_OFF && !defaultOff, effort };
 }
 
-/** THE TEMPLATE THINKING STATE — what a chat template's own thinking switch is told this turn, on a row that
- *  has one (`features.thinkingOff`: the template kwargs, or the effort field's off word). `true`/`false` when the
- *  preset chose (after the mandatory clamp); with the preset unset, `false` on a turn that attaches terminal
- *  tools, because a folded turn needs prose and state in one completion and a template that thinks answers with
- *  the calls alone, unless the model's reasoning is mandatory, which is never told off; otherwise `undefined`,
- *  and the server's own default stands as it always has. A side-generation posture always chooses. */
+// What a chat template's own thinking switch is told this turn, on a row that has one (`features.thinkingOff`: the
+// template kwargs, or the effort field's off word). `true` or `false` when the preset chose (after the mandatory clamp);
+// with the preset unset, `false` on a turn that attaches terminal tools, because a folded turn needs prose and state in
+// one completion and a template that thinks answers with the calls alone, unless the model's reasoning is mandatory,
+// which is never told off; otherwise `undefined`, and the server's own default stands. A side-generation posture always
+// chooses.
 function templateThinkingFor(
   params: UserIntent,
   capability: GenerationCapability,
@@ -269,13 +267,12 @@ function templateThinkingFor(
   return terminalToolsAttached && capability.reasoning.mandatory !== true ? false : undefined;
 }
 
-/** THE CARRY RESOLUTION (§8.8) — the ONE home for "how much of the model's own prior thinking rides back".
- *  Read by the funnel (which folds the drop warning onto the turn) AND, with a throwaway sink, by the chat
- *  engine, which must know the rung BEFORE the first leg: the `conversation` materialization happens at the
- *  history-build seam, upstream of any wire call.
+/** The one home for "how much of the model's own prior thinking rides back". Read by the funnel (which folds the drop
+ *  warning onto the turn) and, with a throwaway sink, by the chat engine, which must know the rung before the first
+ *  leg: the `conversation` materialization happens at the history-build seam, upstream of any wire call.
  *
- *  Two gates, both dropping to `off` with the ordinary `sampling_knob_dropped` warning rather than greying a
- *  control the user cannot reason about (§8.7-3):
+ *  Two gates, both dropping to `off` with the ordinary `sampling_knob_dropped` warning rather than greying a control the
+ *  user cannot reason about:
  *   1. The turn can return reasoning or signed between-tools progress. Progress-only mode keeps at most the
  *      current tool chain because its thinking object forbids prefix-mismatch recovery.
  *   2. CAPABILITY: `reasoning.replay: "none"` means the wire refuses replayed thinking outright.
@@ -314,7 +311,7 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
   return wanted;
 }
 
-/** THE POSTURE'S INTENT — the reasoning a turn asks for once its posture has spoken. An explicit effort or quality
+/** The reasoning a turn asks for once its posture has spoken. An explicit effort or quality
  *  stands as given. A budget with no effort is a choice to reason at that budget (a chat turn on an adaptive model
  *  keeps the house default effort instead, with the budget dropped loudly). Otherwise a side-generation call runs
  *  reasoning OFF (a summary is not worth thinking tokens), through the same mandatory clamp a chat turn takes: a
@@ -407,11 +404,11 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
   };
 }
 
-/** A budget beside the visible cap takes what the model's own cap leaves beside the visible answer. Where that is
- *  less than the least the model thinks with, it takes part of the visible cap, never below
- *  {@link visibleReserve}: the budget shrinks before the visible reply does. The model refuses a budget under its
- *  range minimum, so where even that minimum does not fit beside the reserve, the minimum runs and the visible
- *  reply gives way. */
+// A budget beside the visible cap takes what the model's own cap leaves beside the visible answer. Where that is
+// less than the least the model thinks with, it takes part of the visible cap, never below
+// `visibleReserve`: the budget shrinks before the visible reply does. The model refuses a budget under its
+// range minimum, so where even that minimum does not fit beside the reserve, the minimum runs and the visible
+// reply gives way.
 function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Range | undefined, warnings: ResolvedWarning[]): number {
   const visible = sizing.visible ?? 0;
   const least = range?.min ?? DERIVED_BUDGET_FLOOR;
@@ -479,7 +476,7 @@ function noteEffortWithoutReasoning(
   }
 }
 
-/** One turn's reasoning ask: the posture's intent, the caller's own intent before the posture spoke, and the sink. */
+// One turn's reasoning ask: the posture's intent, the caller's own intent before the posture spoke, and the sink.
 interface ReasoningTurn {
   readonly intent: UserIntent;
   readonly asked: UserIntent;
@@ -553,7 +550,7 @@ export function resolveReasoning(turn: ReasoningTurn, capability: GenerationCapa
 
 // ── the api spellings ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** What a speller reads: the decision, the template state, the carry rung and the route. */
+// What a speller reads: the decision, the template state, the carry rung and the route.
 interface SpellArgs {
   readonly connection: Resolved;
   readonly generation: GenerationCapability;
@@ -567,7 +564,7 @@ interface SpellArgs {
   readonly warnings: ResolvedWarning[];
 }
 
-/** One channel's spelling and what the wire is told by it. */
+// One channel's spelling and what the wire is told by it.
 interface Spelled<C extends ReasoningChannel> {
   readonly spelling: Extract<ReasoningSpelling, { readonly channel: C }>;
   readonly trait: ReasoningTrait;
@@ -580,8 +577,8 @@ function traitOf(resolved: ResolvedReasoning): ReasoningTrait {
   return resolved.offChosen === true ? "off" : "unsent";
 }
 
-/** The V4 vocabulary: our `max` rides as `xhigh` unless the row declares the wire spells `max` itself
- *  (`features.effortMaxLiteral`; DeepSeek's `reasoning_effort` takes it, measured 2026-11-16). */
+// The V4 vocabulary: our `max` rides as `xhigh` unless the row declares the wire spells `max` itself
+// (`features.effortMaxLiteral`).
 function wireEffortOf(effort: EffortLevel, maxLiteral: boolean): EffortLevel {
   return effort === "max" && !maxLiteral ? "xhigh" : effort;
 }
@@ -595,16 +592,14 @@ const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field ha
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
 export const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
 
-/** OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
- *  effort sends no block, so the model runs at its own default rather than a hidden off.
- *
- *  THE `max` FOOTGUN: an adaptive row's block carries `effort: "max"` though OpenRouter's typed effort
- *  union has no `max` member. It reaches the wire because the block travels in the chat body unvalidated, so only a
- *  pinned wire case can hold it. It rides
- *  verbatim only where it was measured: on the adaptive (Claude) rows OpenRouter forwards it upstream as
- *  `output_config.effort: "max"` (gen-1790144375-ED228ncR3pymYMrZ25L3). Every other model keeps the V4 mapping
- *  (`max` → `xhigh`), because a catalog with no allowlist folds to every level and cannot prove the upstream takes
- *  `max`. */
+// OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
+// effort sends no block, so the model runs at its own default rather than a hidden off.
+//
+// Trap: an adaptive row's block carries `effort: "max"` though OpenRouter's typed effort union has no `max` member. It
+// reaches the wire because the block travels in the chat body unvalidated. It rides verbatim only on the adaptive
+// (Claude) rows, which OpenRouter forwards upstream as `output_config.effort: "max"`. Every other model keeps the V4
+// mapping (`max` → `xhigh`), because a catalog with no allowlist folds to every level and cannot prove the upstream
+// takes `max`.
 function openRouterBlock(resolved: ResolvedReasoning): OpenRouterReasoningBlock | undefined {
   if (!resolved.enabled) {
     return resolved.offChosen === true ? { effort: EFFORT_OFF } : undefined;
@@ -620,9 +615,9 @@ function openRouterBlock(resolved: ResolvedReasoning): OpenRouterReasoningBlock 
   return { effort: resolved.mode === "adaptive" ? resolved.effort : wireEffortOf(resolved.effort, false) };
 }
 
-/** The `reasoning_effort` word. A chosen off is `none`, except on a row whose thinking switch is the template kwarg:
- *  there the kwarg is the off, and `none` beside it would contradict it. A row whose switch IS the effort word sends
- *  `none` whenever the template must not think. An unset effort sends nothing, so the model reasons at its own default. */
+// The `reasoning_effort` word. A chosen off is `none`, except on a row whose thinking switch is the template kwarg:
+// there the kwarg is the off, and `none` beside it would contradict it. A row whose switch IS the effort word sends
+// `none` whenever the template must not think. An unset effort sends nothing, so the model reasons at its own default.
 function effortWord(args: SpellArgs): ReasoningWord | undefined {
   const { features } = args.connection;
   if (args.templateThinking === false && features.thinkingOff === EFFORT_WORD_SWITCH) {
@@ -637,7 +632,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
   return args.resolved.offChosen === true ? EFFORT_OFF : undefined;
 }
 
-/** The word, where the row spells `reasoning_effort`; a level the row cannot spell is named. */
+// The word, where the row spells `reasoning_effort`; a level the row cannot spell is named.
 function compatibleWord(args: SpellArgs): ReasoningWord | undefined {
   const spellsEffort = args.connection.features.effort === EFFORT_WORD_SWITCH;
   if (args.resolved.enabled && args.resolved.effort !== undefined && !spellsEffort) {
@@ -646,7 +641,7 @@ function compatibleWord(args: SpellArgs): ReasoningWord | undefined {
   return spellsEffort ? effortWord(args) : undefined;
 }
 
-/** The thinking budget under the row's own body field, or a warning and nothing where the row names none. */
+// The thinking budget under the row's own body field, or a warning and nothing where the row names none.
 function budgetBody(args: SpellArgs): Readonly<Record<string, number>> {
   const budget = args.resolved.enabled ? args.resolved.budgetTokens : undefined;
   if (budget === undefined) {
@@ -660,9 +655,9 @@ function budgetBody(args: SpellArgs): Readonly<Record<string, number>> {
   return { [field]: budget };
 }
 
-/** Ollama's `think`: the resolved level where the model names it (so `max` stays `max`, never the OpenAI route's
- *  `xhigh`); a model that names no level takes `true`, which runs no particular level, and the turn is told. An
- *  on/off-only model switched on with no word takes `true`. */
+// Ollama's `think`: the resolved level where the model names it (so `max` stays `max`, never the OpenAI route's
+// `xhigh`); a model that names no level takes `true`, which runs no particular level, and the turn is told. An
+// on/off-only model switched on with no word takes `true`.
 function nativeThinkOf(args: SpellArgs): NativeThinkPlan | undefined {
   if (!NATIVE_CHAT_DEFS[args.connection.features.nativeChat].takesThink) {
     return;
@@ -709,8 +704,8 @@ function dropDisplay(args: SpellArgs): void {
   }
 }
 
-/** OpenRouter's nested block. An OpenRouter off may meet a mandatory-reasoning endpoint, so it names the one replay
- *  without the block. */
+// OpenRouter's nested block. An OpenRouter off may meet a mandatory-reasoning endpoint, so it names the one replay
+// without the block.
 function openRouterSpelling(args: SpellArgs): Spelled<"openrouter-block"> {
   dropDisplay(args);
   const block = openRouterBlock(args.resolved);
@@ -718,7 +713,7 @@ function openRouterSpelling(args: SpellArgs): Spelled<"openrouter-block"> {
   return { spelling: { channel: "openrouter-block", block, replay }, trait: traitOf(args.resolved) };
 }
 
-/** The effort word, the route's budget field and its template switches, on any OpenAI-shaped body. */
+// The effort word, the route's budget field and its template switches, on any OpenAI-shaped body.
 function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
   dropDisplay(args);
   const word = compatibleWord(args);
@@ -734,14 +729,14 @@ function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
   return { spelling, trait: templateOff || args.templateThinking === false ? "off" : wordTrait(word, args.resolved) };
 }
 
-/** The template switches a compatible turn writes, beside the user's own body and never over a key it decides.
- *  - The thinking switch rides on a row whose switch is the template kwarg.
- *  - A carry rung of off tells the template not to replay prior thinking (llama.cpp `common/chat.cpp` reads
- *    `preserve_reasoning` per request), only on a turn that already sends the thinking switch, so a proxy that refuses
- *    `chat_template_kwargs` never starts seeing the key.
- *  - A turn the template must not think on also sends the row's reasoning budget at 0, because some templates keep
- *    reasoning under a JSON-schema response format with the thinking switch alone. A budget of 0 would cancel a
- *    thinking-on the user's own body set, so their switch leaves the budget alone. */
+// The template switches a compatible turn writes, beside the user's own body and never over a key it decides.
+//  - The thinking switch rides on a row whose switch is the template kwarg.
+//  - A carry rung of off tells the template not to replay prior thinking (llama.cpp `common/chat.cpp` reads
+//    `preserve_reasoning` per request), only on a turn that already sends the thinking switch, so a proxy that refuses
+//    `chat_template_kwargs` never starts seeing the key.
+//  - A turn the template must not think on also sends the row's reasoning budget at 0, because some templates keep
+//    reasoning under a JSON-schema response format with the thinking switch alone. A budget of 0 would cancel a
+//    thinking-on the user's own body set, so their switch leaves the budget alone.
 function templateSwitches(args: SpellArgs): Pick<EffortWordSpelling, "templateKwargs" | "budgetOff"> {
   const { features } = args.connection;
   const kwargsSwitch = args.templateThinking !== undefined && features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs;
@@ -779,11 +774,11 @@ function anthropicEffortOf(effort: EffortLevel | undefined, args: SpellArgs): An
   return found;
 }
 
-/** The Messages API `thinking` block and effort. Preserved thinking: on a prefix-bound model a replayed thinking
- *  block whose earlier prefix changed is a 400 unless the request asks the API to drop it. Every carry rung replays
- *  thinking, so every rung asks. The SDK spells `block_binding` and adds its beta. The API also takes the field beside
- *  `enabled` thinking, but the SDK's `enabled` and `disabled` arms have no `blockBinding` and strip it, so it rides
- *  only beside adaptive thinking. */
+// The Messages API `thinking` block and effort. Preserved thinking: on a prefix-bound model a replayed thinking
+// block whose earlier prefix changed is a 400 unless the request asks the API to drop it. Every carry rung replays
+// thinking, so every rung asks. The SDK spells `block_binding` and adds its beta. The API also takes the field beside
+// `enabled` thinking, but the SDK's `enabled` and `disabled` arms have no `blockBinding` and strip it, so it rides
+// only beside adaptive thinking.
 function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
   const { resolved } = args;
   const channel = "anthropic-thinking";
@@ -799,8 +794,8 @@ function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
   return { spelling: { channel, thinking, effort: anthropicEffortOf(resolved.effort, args) }, trait: "on" };
 }
 
-/** Google's `thinkingConfig`: an explicit off is a zero budget; a budget model takes its budget (`-1` lets the model
- *  choose); a level model takes its level. */
+// Google's `thinkingConfig`: an explicit off is a zero budget; a budget model takes its budget (`-1` lets the model
+// choose); a level model takes its level.
 function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   const { resolved } = args;
   dropDisplay(args);
@@ -829,7 +824,7 @@ function agentSdkEffortOf(effort: EffortLevel | undefined): AnthropicEffort | un
   return effort === "minimal" ? "low" : effort;
 }
 
-/** The Agent SDK's `thinking`, effort and runtime switch. */
+// The Agent SDK's `thinking`, effort and runtime switch.
 function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   const { resolved } = args;
   const channel = "agent-sdk-thinking";
@@ -853,7 +848,7 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   return { spelling, trait: traitOf(resolved) };
 }
 
-/** One speller per reasoning channel. A mapped table, so a new channel fails `tsc` here until it has one. */
+// One speller per reasoning channel. A mapped table, so a new channel fails `tsc` here until it has one.
 const REASONING_SPELLERS: { readonly [C in ReasoningChannel]: (args: SpellArgs) => Spelled<C> } = {
   "effort-word": effortWordSpelling,
   "openrouter-block": openRouterSpelling,
@@ -872,7 +867,7 @@ export interface ReasoningAsk {
 
 type SpelledCandidate<A extends ChatApi, T extends CandidateTag> = Candidate<ReasoningOption<A>, ReasoningTrait> & { readonly tag: T };
 
-/** One candidate in the route's channel, or `undefined` where the api's body has no field for that channel. */
+// One candidate in the route's channel, or `undefined` where the api's body has no field for that channel.
 function spellCandidate<A extends ChatApi, T extends CandidateTag>(api: A, tag: T, args: Omit<SpellArgs, "warnings">): SpelledCandidate<A, T> | undefined {
   const warnings: ResolvedWarning[] = [];
   const spelled = REASONING_SPELLERS[args.connection.features.reasoningChannel]({ ...args, warnings });
