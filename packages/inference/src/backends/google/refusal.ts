@@ -1,22 +1,19 @@
-// The Google wire's REFUSAL fold. A GenerateContent turn can be blocked in two places: the PROMPT
-// (`promptFeedback.blockReason` with `promptFeedback.safetyRatings`) or a CANDIDATE (`finishReason` is one of
+// The Google wire's refusal fold. A GenerateContent turn can be blocked in two places: the prompt
+// (`promptFeedback.blockReason` with `promptFeedback.safetyRatings`) or a candidate (`finishReason` is one of
 // SAFETY / RECITATION / BLOCKLIST / PROHIBITED_CONTENT / SPII, with the candidate's `safetyRatings` and its
-// `finishMessage`; the image kinds IMAGE_SAFETY / IMAGE_PROHIBITED_CONTENT / IMAGE_RECITATION too). The SDK already carries all of it on the `finish` part's `providerMetadata.google`
-// (`@ai-sdk/google@4.0.133` dist, the stream `flush`), and nothing read it: a blocked turn arrived as an empty
-// reply with `explanation: null`.
+// `finishMessage`; the image kinds IMAGE_SAFETY / IMAGE_PROHIBITED_CONTENT / IMAGE_RECITATION too). The SDK carries all
+// of it on the `finish` part's `providerMetadata.google`.
 //
 // THE GATE IS GOOGLE'S OWN FINISH REASON, not the SDK's normalisation of it. The SDK maps only some block reasons to
-// `content-filter` (`mapGoogleFinishReason`): IMAGE_PROHIBITED_CONTENT and IMAGE_RECITATION fall to `other`, so a
-// gate on the normalised reason returned those blocks as an empty answer. `GOOGLE_FINISH_VERDICTS` is total over the
-// reasons Google documents for a candidate's `finishReason` and a prompt's `blockReason`, so a reason added to the
-// tuple without a verdict fails `tsc`; a reason the table does not know keeps whatever the SDK made of it.
+// `content-filter`: IMAGE_PROHIBITED_CONTENT and IMAGE_RECITATION fall to `other`, so a gate on the normalised reason
+// would return those blocks as an empty answer. `GOOGLE_FINISH_VERDICTS` is total over the reasons Google documents for a
+// candidate's `finishReason` and a prompt's `blockReason`, so a reason added to the tuple without a verdict fails
+// `tsc`; a reason the table does not know keeps whatever the SDK made of it.
 //
-// This file is the reader. It lands the refusal on the EXISTING `refusal` ChatEvent — the same member the
-// anthropic-messages and agent-sdk wires emit — so the turn record (`provider-bridge.ts` `outOfBandChunks` →
-// `captureTurnOutcome`) and the room notice key off one shape.
-//
-// THE FIELD TABLE. What Google reports beside a reply, and who reads each field, is the `google` table in
-// `backends/wire/vendor-metadata-witness.ts`; this file is the reader its `google/refusal` verdicts name.
+// The refusal lands on the `refusal` ChatEvent the anthropic-messages and agent-sdk wires also emit, so a consumer reads
+// one shape. What Google reports beside a reply, and who reads each field, is the `google` table in
+// `packages/inference/src/backends/wire/vendor-metadata-witness.ts`; this file is the reader its `google/refusal`
+// verdicts name.
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
@@ -25,8 +22,8 @@ import type { RefusalEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
-/** Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and
- *  `BlockReason`). */
+// Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and
+// `BlockReason`).
 const GOOGLE_FINISH_REASONS = [
   "FINISH_REASON_UNSPECIFIED",
   "BLOCK_REASON_UNSPECIFIED",
@@ -54,13 +51,13 @@ const GOOGLE_FINISH_REASONS = [
   "PUP_LIMITED_DISABLED",
 ] as const;
 type GoogleFinishReason = (typeof GOOGLE_FINISH_REASONS)[number];
-/** A reason is a block, which reads as a refusal, or says why it is not one. */
+// A reason is a block, which reads as a refusal, or says why it is not one.
 interface FinishVerdict {
   readonly block: boolean;
   readonly why: string;
 }
 
-/** The verdict per Google finish reason. The tuple is the key set; this record is the total answer. */
+// The verdict per Google finish reason. The tuple is the key set; this record is the total answer.
 const GOOGLE_FINISH_VERDICTS = {
   ["FINISH_REASON_UNSPECIFIED"]: { block: false, why: "the vendor documents it as unused" },
   ["BLOCK_REASON_UNSPECIFIED"]: { block: false, why: "the vendor documents it as unused" },
@@ -88,8 +85,8 @@ const GOOGLE_FINISH_VERDICTS = {
   ["PUP_LIMITED_DISABLED"]: { block: true, why: "the account is limited or disabled under the vendor's prohibited-use policy" },
 } as const satisfies Record<GoogleFinishReason, FinishVerdict>;
 
-/** The verdict for a raw reason, or `undefined` when the reason is outside the table. Walks the tuple so the index
- *  stays a literal. */
+// The verdict for a raw reason, or `undefined` when the reason is outside the table. Walks the tuple so the index
+// stays a literal.
 function verdictOf(raw: string | undefined): FinishVerdict | undefined {
   const found = GOOGLE_FINISH_REASONS.find((reason) => reason === raw);
   return found === undefined ? undefined : GOOGLE_FINISH_VERDICTS[found];
@@ -136,8 +133,8 @@ function nonBlank(value: string | null | undefined): string | undefined {
   return value === null || value === undefined || value === "" ? undefined : value;
 }
 
-/** The vendor's facts off the finish part's bag. A bag that stops parsing contributes no facts, never a fault:
- *  the finish reason still names the refusal. */
+// The vendor's facts off the finish part's bag. A bag that stops parsing contributes no facts, never a fault:
+// the finish reason still names the refusal.
 function vendorFactsOf(drain: StreamDrain): GoogleVendorFacts {
   const parsed = googleVendorSchema.safeParse(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.google]);
   const bag = parsed.success ? parsed.data : undefined;
@@ -155,8 +152,8 @@ function ratingWords(rating: z.infer<typeof safetyRatingSchema>): string {
   return rating.blocked === true ? `${category}:${probability} (blocked)` : `${category}:${probability}`;
 }
 
-/** The vendor's words for the refusal, or `null` when it gave none. The inspection list is built from the reader
- *  table, so the sentence cannot drift from what this file actually reads. */
+// The vendor's words for the refusal, or `null` when it gave none. The inspection list is built from the reader
+// table, so the sentence cannot drift from what this file actually reads.
 function explanationOf(facts: GoogleVendorFacts): string | null {
   const words = [
     ...(facts.finishMessage === undefined ? [] : [facts.finishMessage]),

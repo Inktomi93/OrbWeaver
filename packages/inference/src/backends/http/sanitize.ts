@@ -1,51 +1,41 @@
-// packages/inference/src/backends/http/sanitize.ts — wire-level error hygiene. An upstream error body (an
-// HTML 502 page, a control-char-laced binary blob, an arbitrary provider message) must never reach a log
-// line, a debug span, or the UI verbatim. `sanitizeApiError` strips control chars + markup and length-caps.
+// Wire-level error hygiene. An upstream error body (an HTML 502 page, a control-char-laced binary blob, an arbitrary
+// provider message) must never reach a log line, a debug span or the UI verbatim. `sanitizeApiError` strips control
+// characters and markup and caps the length.
 //
-// SECURITY: this is the wire-level secret/markup hygiene seam the providers contract names
-// (`../../contract/errors.ts`) — the error CORE never holds plaintext key material, so this is the belt that
-// scrubs an upstream-derived string before it crosses into observability or a `ProviderError.message`.
+// SECURITY: the error core never holds plaintext key material (`../../contract/errors.ts`), so this file is where an
+// upstream-derived string is scrubbed before it crosses into observability or a `ProviderError.message`.
 //
-// ORDER LAW — SCRUB BEFORE YOU MANGLE (the sibling half of `redactSecretsFromText`'s spellings rule).
-// `sanitizeApiError` MUTATES its input: it replaces every `<…>` span with a space, drops C0
-// controls, collapses whitespace and hard-caps at {@link DEFAULT_SANITIZE_MAX_LEN}. Each of those edits can
-// bite a KNOWN credential literal in half — `k<x>ey` becomes `k ey`, a key straddling the cap loses its
-// tail — and once the literal is fragmented NEITHER its raw nor its JSON-escaped spelling matches, so the
-// by-value belt (`redactSecretsFromText`) never reaches the remainder and the fragment rides
-// `ProviderError.message` into the `securityEvent` + the credential audit row. So every caller spells
-// it `sanitizeApiError(redactSecretsFromText(x, secrets))`: the by-value belt reads INTACT text, and the
-// cap applies to already-scrubbed bytes. The reverse composition is a leak, not a style choice.
-// Safe in this order because nothing the scrub emits is mangled by this function: the redaction markers
-// (`█ ■ ◆ ● ¤ § ¶ ※`) are neither C0 controls nor markup, and `Bearer █` survives the whitespace collapse.
-// DECODE BEFORE BOTH: both passes judge the text a reader will see, so a JSON body's `\u` escapes are decoded
-// first (`decodedJsonText`), and words pulled out of a parsed body are scrubbed and sanitized after the parse.
+// ORDER LAW: scrub before you mangle. `sanitizeApiError` mutates its input: it replaces every `<…>` span with a space,
+// drops C0 controls, collapses whitespace and hard-caps at `DEFAULT_SANITIZE_MAX_LEN`. Each edit can cut a known
+// credential literal in half (`k<x>ey` becomes `k ey`, a key straddling the cap loses its tail), and a fragmented literal
+// matches neither its raw nor its JSON-escaped spelling, so the by-value scrub (`redactSecretsFromText`) never reaches the
+// remainder and the fragment rides `ProviderError.message` into the `securityEvent` and the credential audit row. Every
+// caller therefore spells it `sanitizeApiError(redactSecretsFromText(x, secrets))`, so the scrub reads intact text and the
+// cap applies to already-scrubbed bytes. The reverse composition is a leak. The scrub's redaction markers
+// (`█ ■ ◆ ● ¤ § ¶ ※`) are neither C0 controls nor markup, so `Bearer █` survives the whitespace collapse.
+// Decode before both: a JSON body's `\u` escapes are decoded first (`decodedJsonText`), and words pulled out of a parsed
+// body are scrubbed and sanitized after the parse.
 //
-// NOTE: `ProviderError.message` is a plain `string`, so a brand on the RESULT would carry no compile-time
-// obligation here and `sanitizeApiError` returns `string`. The brand this file DOES carry is on the INPUT
-// side: `ProviderScrubSet`, which does carry an obligation — a credential-bearing boundary cannot omit or
-// fake its scrub set.
+// `ProviderError.message` is a plain `string`, so a brand on the result would carry no compile-time obligation and
+// `sanitizeApiError` returns `string`. The brand this file carries is on the input side: `ProviderScrubSet`, which means a
+// credential-bearing boundary cannot omit or fake its scrub set.
 //
-// THE `includeBody` ARM — which user-authored BODY values count as credential material. A BYO
-// endpoint may authenticate by a BODY FIELD rather than a header (`includeBody: {"api_key": "…"}`), and
-// that literal reaches the same sinks the apiKey does: `providerErrorFromHttp`'s message (a `securityEvent`
-// plus the credential audit row), the runner's captured wire body, and the
-// "Test endpoint" inspector's displayed request + echoed response. The chosen rule is a NAMED ALLOWLIST of
-// credential KEY NAMES ({@link SECRET_BODY_KEYS}), matched on the normalized key at any depth, collecting
-// STRING leaves only. The three arms this beat, and why:
-//   • "every string value" — `includeBody` is also where routing/sampling strings live (`provider`,
-//     `stop`, a served model name). Scrubbing those BY VALUE deletes them from every wire capture and
-//     provider error that mentions them, blinding the fidelity harness the captures exist for.
-//   • `SECRET_HEADER_RE` (the header-NAME signal, `…|token|secret`) — it matches `max_tokens`,
-//     `min_tokens` and `stop_token_ids`, all ordinary body fields. Header names are unpredictable so a
-//     regex is right there; body key names collide with the sampling vocabulary, so a regex is wrong here.
-//   • a per-credential "this field is secret" marking at authoring time — the precise answer, but it needs
-//     a contract field + form control the authoring surface does not have, and a user who forgets to tick
-//     it leaks silently. Fail-safe beats precise on a credential boundary.
-// LIMITS, stated rather than hidden: a wholly novel key spelling is outside the allowlist (the `Bearer …`
-// / `sk-…` shape sweep in `redactSecretsFromText` is the defense-in-depth behind it, and a new spelling is
-// a one-line edit here), and a NON-string value is skipped — scrubbing a number by value would blank every
-// unrelated occurrence of those digits. Over-redaction inside a credential-named subtree is deliberate:
-// the key name declares the semantics, exactly as it does for a custom auth header.
+// THE `includeBody` ARM decides which user-authored body values count as credential material. A BYO endpoint may
+// authenticate by a body field rather than a header (`includeBody: {"api_key": "…"}`), and that literal reaches the same
+// sinks the API key does: `providerErrorFromHttp`'s message, the runner's captured wire body, and the "Test endpoint"
+// inspector's displayed request and echoed response. The rule is a named allowlist of credential key names
+// (`SECRET_BODY_KEYS`), matched on the normalized key at any depth, collecting string leaves only. Three alternatives lose:
+//   • Every string value: `includeBody` also holds routing and sampling strings (`provider`, `stop`, a served model name),
+//     and scrubbing those by value deletes them from every wire capture and provider error that mentions them.
+//   • `SECRET_HEADER_RE`, the header-name signal in `../wire/openai-body.ts`: it matches `max_tokens`, `min_tokens` and
+//     `stop_token_ids`, all ordinary body fields. Header names are unpredictable, so a regex fits there; body key names
+//     collide with the sampling vocabulary.
+//   • A per-credential "this field is secret" mark at authoring time: it needs a contract field and a form control the
+//     authoring surface does not have, and a user who forgets to tick it leaks silently. Fail-safe beats precise here.
+// Limits: a wholly novel key spelling is outside the allowlist (the `Bearer …` and `sk-…` shape sweep in
+// `redactSecretsFromText` is the backstop, and a new spelling is a one-line edit here), and a non-string value is skipped,
+// because scrubbing a number by value would blank every unrelated occurrence of those digits. Over-redaction inside a
+// credential-named subtree is deliberate: the key name declares the semantics, as it does for a custom auth header.
 
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
@@ -122,7 +112,7 @@ function scrubSetOf(literals: readonly string[]): ProviderScrubSet {
   return literals as ProviderScrubSet;
 }
 
-/** The unbranded half of {@link resolvedScrubSet}. */
+// The unbranded half of `resolvedScrubSet`.
 function resolvedSecretLiterals(source: ScrubSource): readonly string[] {
   const secret = source.credential.secret;
   const headers = source.transport?.headers ?? null;
@@ -130,9 +120,9 @@ function resolvedSecretLiterals(source: ScrubSource): readonly string[] {
   return [...(secret !== null && secret.length > 0 ? [secret] : []), ...secretHeaderValues(headers), ...includeBodySecretLiterals(includeBody)];
 }
 
-/** Body keys whose VALUE is credential material, normalized (lowercased, separators dropped) so `api_key`,
- *  `apiKey` and `X-Api-Key` are one entry. A CLOSED set — see the file header for why this is a named
- *  allowlist and not the header-name regex. */
+// Body keys whose VALUE is credential material, normalized (lowercased, separators dropped) so `api_key`,
+// `apiKey` and `X-Api-Key` are one entry. A CLOSED set — see the file header for why this is a named
+// allowlist and not the header-name regex.
 const SECRET_BODY_KEYS: ReadonlySet<string> = new Set([
   "accesskey",
   "accesstoken",
@@ -163,14 +153,14 @@ function isSecretBodyKey(key: string): boolean {
   return SECRET_BODY_KEYS.has(key.toLowerCase().replace(KEY_SEPARATOR_RE, ""));
 }
 
-/** One node of the `includeBody` walk. `secret` = "this node sits inside a credential-named subtree". */
+// One node of the `includeBody` walk. `secret` = "this node sits inside a credential-named subtree".
 interface BodyWalkFrame {
   readonly value: unknown;
   readonly secret: boolean;
 }
 
-/** The children of one frame. An array's items inherit the flag (a list under `api_key` is all secret); an
- *  object's entries gain it from their OWN key, so a credential nested under an ordinary key is still found. */
+// The children of one frame. An array's items inherit the flag (a list under `api_key` is all secret); an
+// object's entries gain it from their OWN key, so a credential nested under an ordinary key is still found.
 function bodyWalkChildren(frame: BodyWalkFrame): BodyWalkFrame[] {
   if (Array.isArray(frame.value)) {
     return frame.value.map((item: unknown): BodyWalkFrame => ({ value: item, secret: frame.secret }));
@@ -181,9 +171,9 @@ function bodyWalkChildren(frame: BodyWalkFrame): BodyWalkFrame[] {
   return [];
 }
 
-/** The string leaves living under a credential-named key anywhere in a user-authored `includeBody`. The
- *  walk is ITERATIVE: the tree is arbitrary user JSON, and a recursive one would be bounded by the call
- *  stack rather than by us. */
+// The string leaves living under a credential-named key anywhere in a user-authored `includeBody`. The
+// walk is ITERATIVE: the tree is arbitrary user JSON, and a recursive one would be bounded by the call
+// stack rather than by us.
 function includeBodySecretLiterals(includeBody: Readonly<Record<string, unknown>> | null): string[] {
   if (includeBody === null) {
     return [];

@@ -1,22 +1,20 @@
-// The ONE JSON fetch the plain-fetch surfaces share (catalog lists, rerank, credits, the
-// endpoint inspector), and the home of two controls the SDK cannot carry:
-//   • HOST-PIN: `redirect: "manual"`, and ANY 3xx / opaqueredirect is a hard NON-retryable error, never
-//     followed. Node's default follow re-sends `Authorization: Bearer …` to whatever host `Location` names —
-//     a `302 → https://attacker/…` would exfil the key past the egress firewall, which blocks PRIVATE targets
-//     and does not strip credential headers on a cross-origin hop. Applied to EVERY endpoint row (vLLM
-//     included).
-//   • The error body is read capped at `ERROR_BODY_LIMIT` with `reader.cancel()` past the limit, then
-//     classified through the shared HTTP table with the caller's secret scrub set (REQUIRED, never defaulted).
+// The one JSON fetch the plain-fetch surfaces share (catalog lists, rerank, credits, the endpoint inspector), and the home
+// of two controls the SDK cannot carry:
+//   • HOST-PIN: `redirect: "manual"`, and any 3xx or opaque redirect is a hard non-retryable error, never followed.
+//     Node's default follow re-sends `Authorization: Bearer …` to whatever host `Location` names, so a
+//     `302 → https://attacker/…` would exfiltrate the key past the egress firewall, which blocks private targets and does
+//     not strip credential headers on a cross-origin hop. It applies to every endpoint row.
+//   • The error body is read capped at `ERROR_BODY_LIMIT` with `reader.cancel()` past the limit, then classified through
+//     the shared HTTP table with the caller's secret scrub set (required, never defaulted).
 //
-// It is an upstream-prose path, so it composes its hygiene exactly like the other one (`providerErrorFromHttp`
-// in `error-classify.ts`): two prose paths where one is sanitized and one is not is the inconsistency that
-// bites the moment a third is added. The two ORDER laws that govern the composition below:
-//   • OVER-READ, THEN SCRUB, THEN SLICE. A reader that truncates first cannot be saved by any later
-//     belt: a credential straddling the cut is half-present, so neither of its spellings matches and the
-//     surviving PREFIX is real key material. `secretScrubReach` is the derived over-read distance.
-//   • SCRUB BEFORE YOU MANGLE. `sanitizeApiError` mutates (tag strip, control strip, whitespace
-//     collapse, hard cap), each of which can bite a known literal in half, so the by-value belt reads
-//     INTACT text and the cap applies to already-scrubbed bytes.
+// The error body is upstream prose, so it gets the same hygiene as `providerErrorFromHttp` (`./error-classify.ts`), in
+// this order:
+//   • Over-read, then scrub, then slice. A reader that truncates first leaves a credential straddling the cut half-present,
+//     so neither of its spellings matches and the surviving prefix is real key material. `secretScrubReach` is the
+//     over-read distance.
+//   • Scrub before you mangle. `sanitizeApiError` mutates (tag strip, control strip, whitespace collapse, hard cap), and
+//     each edit can cut a known literal in half, so the by-value scrub reads intact text and the cap applies to
+//     already-scrubbed bytes.
 //
 // `answerAnyStatus` is for a probe whose status is the answer: the host pin holds (a redirect is never followed), but a
 // redirect, a non-2xx and a non-JSON body return as `{ status, json }`, so no upstream prose reaches a message.
@@ -74,9 +72,9 @@ export async function readCapped(res: Response, limit: number): Promise<string> 
   return out.slice(0, limit);
 }
 
-/** The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
- *  escapes → by-value scrub → slice to the read bound → sanitize (which applies the 500-char cap every provider
- *  message obeys). The order is the laws in this file's header and `sanitize.ts`'s; do not reorder. */
+// The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
+// escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
+// The order is the one this file's header and `./sanitize.ts` state.
 async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly body: unknown }> {
   const raw = await readCapped(res, ERROR_BODY_LIMIT + secretScrubReach(secrets));
   // `body` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
@@ -200,7 +198,7 @@ export function authHeaders(secret: string | null, extra: Readonly<Record<string
 }
 
 const V1_SUFFIX_RE = /\/v1$/u;
-/** A path segment that names an API version: `/v1`, `/v4`, `/v1beta`. */
+// A path segment that names an API version: `/v1`, `/v4`, `/v1beta`.
 const VERSION_SEGMENT_RE = /\/v\d+[a-z]*(?:\/|$)/u;
 
 /** `<baseUrl>/<path>` with the OpenAI version segment normalized: a URL whose path already names a version

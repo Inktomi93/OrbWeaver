@@ -1,17 +1,12 @@
-// The `anthropic-messages` model factory — one `LanguageModelV4` per CALL over `@ai-sdk/anthropic`
-// (`createAnthropic({ apiKey, baseURL, fetch })`). Per call so the wrapped fetch closes over this
-// call's capture context. The row's `baseUrl` is the API ORIGIN; the SDK wants the `/v1` prefix.
+// The `anthropic-messages` model factory: one `LanguageModelV4` per call over `@ai-sdk/anthropic`, so the wrapped fetch
+// closes over this call's capture context. The row's `baseUrl` is the API origin; the SDK wants the `/v1` prefix.
 //
-// FORBIDDEN: `name:` on `createAnthropic` (neither factory in this package takes it, and no call site sets
-// it — ruled in `ai-sdk-surface.md`). The SDK derives the options/metadata key from the factory name,
-// `providerOptionsName = provider.split(".")[0]` — the chat path's `getProviderOptionsName` applies the same
-// rule, and the default name `"anthropic.messages"` splits to `"anthropic"` (`@ai-sdk/anthropic@4.0.115`) —
-// and that key re-keys BOTH the `providerOptions` it reads (`customProviderOptions`) and the `providerMetadata`
-// it re-emits (`providerMetadata[providerOptionsName]`, gated on `usedCustomProviderKey`). Our readers key on
-// `anthropic` — the thinking-drop alarm (`prefixBindingDropsOf` in
+// FORBIDDEN: `name:` on `createAnthropic` (no call site sets it, ruled in `docs/law/ai-sdk-surface.md`). The SDK derives
+// its options and metadata key from the factory name (`provider.split(".")[0]`, which is `anthropic` for the default
+// `anthropic.messages`), and that key re-keys both the `providerOptions` it reads and the `providerMetadata` it re-emits.
+// Our readers key on `anthropic`: the thinking-drop alarm (`prefixBindingDropsOf` in
 // `packages/inference/src/backends/wire/provider-metadata.ts`) and the refusal taxonomy
-// (`packages/inference/src/backends/anthropic-messages/refusal.ts`) — so a renamed factory silently zeroes
-// them.
+// (`packages/inference/src/backends/anthropic-messages/refusal.ts`). A renamed factory silently zeroes both.
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
@@ -31,7 +26,7 @@ export const ANTHROPIC_KEY_HEADER = "x-api-key";
 const OUTPUT_CONFIG_KEY = "output_config";
 const FORMAT_KEY = "format";
 
-/** The request body with the planned schema in `output_config.format`, where the SDK wrote one. */
+// The request body with the planned schema in `output_config.format`, where the SDK wrote one.
 function withPlannedSchema(body: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
   const config = body[OUTPUT_CONFIG_KEY];
   const format = isPlainObject(config) ? config[FORMAT_KEY] : undefined;

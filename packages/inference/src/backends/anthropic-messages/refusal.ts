@@ -1,11 +1,10 @@
-// The direct wire's CLASSIFIER-BLOCK fold. A Fable safety block is a 200 with the V4 finish
-// `content-filter` and, when the API attaches one, `providerMetadata.anthropic.stopDetails` (the category + a
-// human explanation; the SDK's `mapAnthropicStopDetails`, `@ai-sdk/anthropic@4.0.115`); when
+// The direct wire's classifier-block fold. A safety block is a 200 with the V4 finish `content-filter` and, when the API
+// attaches one, `providerMetadata.anthropic.stopDetails` (a category and a human explanation, mapped by the SDK). When
 // the request body names `fallbacks` the API may have retried server-side, which `usage.iterations` records as a
-// `fallback_message` entry with the model that answered. No computed field sends `fallbacks`; only the user's own body
-// does, as a passed-through extra. All of it lands on the EXISTING `refusal` ChatEvent —
-// the same member the agent-sdk wire emits from its `model_refusal_*` frames — so a consumer reads one shape.
-// Branch on the FINISH REASON, never on `stop_details` presence: the API may refuse with no details at all.
+// `fallback_message` entry with the model that answered. Only the user's own body sends `fallbacks`, as a passed-through
+// extra. All of it lands on the `refusal` ChatEvent the agent-sdk wire also emits from its `model_refusal_*` frames, so a
+// consumer reads one shape.
+// Branch on the finish reason, never on `stop_details` presence: the API may refuse with no details at all.
 
 import type { AnthropicMessageMetadata, AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import { z } from "zod";
@@ -17,7 +16,7 @@ const FALLBACK_ITERATION = "fallback_message" satisfies AnthropicUsageIteration[
 
 type StopDetails = NonNullable<AnthropicMessageMetadata["stopDetails"]>;
 
-/** Each read field's schema bound to the SDK's own value type for that key, so a renamed or retyped field fails `tsc`. */
+// Each read field's schema bound to the SDK's own value type for that key, so a renamed or retyped field fails `tsc`.
 type BoundFields<T, K extends keyof T> = { readonly [P in K]: z.ZodType<T[P]> };
 
 // Only the read fields are parsed, so a bag missing an unread field still yields the refusal's words. An iteration's

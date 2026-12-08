@@ -20,8 +20,8 @@ import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from ".
 
 function imageUsageOf(result: LanguageModelV4GenerateResult): ImageGenerationUsage {
   const measured = reportedCostOf(result.usage.raw);
-  // The served model version is not on the result's `response` (`@ai-sdk/google@4.0.133`'s language `doGenerate`
-  // sets only `response.id`, leaving the model id unset); the raw body's own `modelVersion` carries it.
+  // The SDK's `doGenerate` sets only `response.id` and leaves the model id unset, so the raw body's own `modelVersion`
+  // carries the served model.
   const servedModel = googleServedModelOf(result.response?.body);
   return {
     ...generationUsageOf(result.usage, servedModel ?? undefined, measured),
@@ -30,7 +30,7 @@ function imageUsageOf(result: LanguageModelV4GenerateResult): ImageGenerationUsa
   };
 }
 
-/** The plan's `imageConfig` over the connection's own `imageConfig` extra, so the request wins only on the keys it names. */
+// The plan's `imageConfig` over the connection's own `imageConfig` extra, so the request wins only on the keys it names.
 function imageConfigOf(plan: GoogleImagePlan, extra: JSONValue | undefined): JSONObject | undefined {
   if (plan.imageConfig === undefined) {
     return undefined;

@@ -31,7 +31,7 @@ export const GOOGLE_TEXT_MODALITIES: Readonly<GoogleModalities> = ["TEXT"];
 export const GOOGLE_TEXT_AND_IMAGE_MODALITIES: Readonly<GoogleModalities> = ["TEXT", "IMAGE"];
 
 /** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other
- *  key is the user's own body and rides verbatim (`wire/user-body.ts`). */
+ *  key is the user's own body and rides verbatim (`packages/inference/src/backends/wire/user-body.ts`). */
 export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
   GOOGLE_OPTION_KEY.cachedContent,
   "safetySettings",
@@ -70,15 +70,15 @@ export function googleExtras(connection: Resolved): JSONObject {
   return Object.fromEntries(Object.entries(connection.extras ?? {}).filter(([key]) => GOOGLE_PLACED_EXTRAS.includes(key)));
 }
 
-/** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
- *  (https://aistudio.google.com/api-reference/generate-content/generate-content, MediaResolution); `auto` leaves the model's default. */
+// The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
+// (https://aistudio.google.com/api-reference/generate-content/generate-content, MediaResolution); `auto` leaves the model's default.
 const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, GoogleLanguageModelOptions["mediaResolution"] | null>> = {
   auto: null,
   low: "MEDIA_RESOLUTION_LOW",
   high: "MEDIA_RESOLUTION_HIGH",
 };
 
-/** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
+// The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it.
 function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModelOptions, "mediaResolution"> {
   const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
   const carriesImage = historyCarriesImage(req.history);

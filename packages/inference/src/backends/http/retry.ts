@@ -1,23 +1,19 @@
-// packages/inference/src/backends/http/retry.ts — PRE-COMMIT-safe retry for streaming HTTP runners. Retries
-// 429/5xx with jittered exponential backoff while it is STILL SAFE — i.e. before any token has streamed to
-// the caller. Once `onDelta` has fired once the stream has committed; retrying would replay tokens to the
-// UI, so the error is surfaced instead. (The agent-sdk runner has the SDK's own internal retry; the
-// stateless HTTP runners did not — this is theirs.)
+// Pre-commit-safe retry for streaming HTTP runners. It retries 429 and 5xx with jittered exponential backoff only while
+// no token has streamed to the caller: once `onDelta` has fired the stream has committed, and a retry would replay tokens
+// to the UI, so the error is surfaced instead. The agent-sdk runner has the SDK's own internal retry.
 //
-// DETERMINISM (`Spine-Testing.md` §3): the jitter RNG and the `resetsAt`-proximity clock are INJECTED via
-// `RetryOptions` (no ambient `Math.random` / `Date.now` on the production path — the same seam tests use).
-// `random` and `scheduleTimeout` are required; `now` is optional — omit it and the `resetsAt` shortcut is simply
-// skipped (pure exponential backoff), so no raw clock read ever happens here.
+// DETERMINISM (`Spine-Testing.md` §3): the jitter RNG and the `resetsAt`-proximity clock are injected through
+// `RetryOptions`, with no ambient `Math.random` or `Date.now` on the production path. `random` and `scheduleTimeout` are
+// required; `now` is optional, and without it the `resetsAt` shortcut is skipped (pure exponential backoff).
 //
-// TRACE VOCABULARY: every retry decision annotates the active request span (`addSpanEvent`, a no-op when
-// there is none) — `provider.retry` {attempt, kind, delayMs} per scheduled backoff, and exactly one
-// `provider.retry.abandoned` {attempt, kind, reason} when the loop gives up. Attempts are otherwise
-// unreadable from a trace: a succeed-on-attempt-3 turn looks merely slow, and the thrown error cannot
-// distinguish "a delta had already streamed" from "attempts exhausted".
+// TRACE VOCABULARY: every retry decision annotates the active request span (`addSpanEvent`, a no-op when there is none):
+// `provider.retry` {attempt, kind, delayMs} per scheduled backoff, and exactly one `provider.retry.abandoned`
+// {attempt, kind, reason} when the loop gives up. The thrown error cannot distinguish "a delta had already streamed" from
+// "attempts exhausted", and a turn that succeeds on attempt 3 looks merely slow.
 
 import type { ScheduleOp } from "@orb/kit/time";
-/** The span-event seam — the package never imports the tracer; the composition root hands the request span's
- *  `addSpanEvent` in through the backend deps, and a test that passes none gets a silent no-op. */
+// The span-event seam: the package never imports the tracer. The composition root hands the request span's `addSpanEvent`
+// in through the backend deps, and a test that passes none gets a silent no-op.
 import type { AddSpanEvent } from "#contract";
 import { ProviderError } from "#contract";
 import type { RetryOptions } from "#src/contract/http.ts";
@@ -33,11 +29,9 @@ const BACKOFF_FACTOR = 2;
 const JITTER_SPREAD = 0.4; // ±20% jitter band
 const JITTER_CENTER = 0.5; // RNG midpoint (random() in [0,1) → jitter in [0.8, 1.2))
 
-/**
- * Choose the sleep (ms) before the upcoming retry. When a near (`<= 30s`) rate-limit `resetsAt` is known
- * AND a clock is injected, wait until it; otherwise exponential backoff (`base * 2^(attempt-1)`) with
- * ±20% jitter, capped at `maxMs`.
- */
+// Choose the sleep (ms) before the upcoming retry. When a rate-limit `resetsAt` within `RESETS_AT_NEAR_MS` is known and a
+// clock is injected, wait until it; otherwise exponential backoff (`base * 2^(attempt-1)`) with ±20% jitter, capped at
+// `maxMs`.
 function computeBackoffMs(attempt: number, err: ProviderError, opts: RetryOptions): number {
   const baseMs = opts.baseMs ?? DEFAULT_BASE_MS;
   const maxMs = opts.maxMs ?? DEFAULT_MAX_MS;
@@ -52,9 +46,8 @@ function computeBackoffMs(attempt: number, err: ProviderError, opts: RetryOption
   return Math.min(Math.max(0, Math.round(exp * jitter)), maxMs);
 }
 
-/** Sleep that resolves on whichever fires first: the timer or the abort signal. Throws a
- *  `ProviderError(kind:"aborted")` when the signal interrupts, so the retry loop surfaces it as the turn
- *  error rather than silently waiting out the full backoff. */
+// Sleep that resolves on whichever fires first: the timer or the abort signal. An interrupting signal throws an
+// `aborted` `ProviderError`, so the retry loop surfaces it as the turn error rather than waiting out the backoff.
 function abortableSleep(ms: number, signal: AbortSignal, scheduleTimeout: ScheduleOp): Promise<void> {
   if (ms <= 0) {
     return Promise.resolve();
@@ -76,8 +69,8 @@ function abortableSleep(ms: number, signal: AbortSignal, scheduleTimeout: Schedu
   });
 }
 
-/** Why the loop stopped, in the ORDER the guard tests it — `committed` wins over both, because a delta that
- *  already streamed forecloses a retry no matter how retryable the error or how many attempts remain. */
+// Why the loop stopped, in the order the guard tests it: `committed` wins, because a delta that already streamed
+// forecloses a retry however retryable the error or however many attempts remain.
 function abandonReason(committed: boolean, retryable: boolean): string {
   if (committed) {
     return "committed";
@@ -113,14 +106,12 @@ export async function runWithPreCommitRetry<T>(
       const mapped = classify(raw);
       const exhausted = attempt >= maxAttempts;
       if (stream.committed || !mapped.retryable || exhausted) {
-        // WHY the loop stopped is not recoverable from the thrown error: "a delta already streamed" and
-        // "three attempts burned" surface as the same provider failure at the caller. The span carries it.
+        // The thrown error cannot say why the loop stopped, so the span carries it.
         addSpanEvent(PROVIDER_RETRY_ABANDONED_EVENT, { attempt, kind: mapped.kind, reason: abandonReason(stream.committed, mapped.retryable) });
         throw raw;
       }
       const delayMs = computeBackoffMs(attempt, mapped, opts);
-      // The retries are INVISIBLE otherwise: a run that succeeds on attempt 3 reports a clean span that is
-      // simply (backoff + 3 round-trips) slow, with nothing on the timeline naming the two 429s underneath.
+      // Without this event a turn that succeeds on attempt 3 shows a clean span that is merely slow.
       addSpanEvent(PROVIDER_RETRY_EVENT, { attempt, kind: mapped.kind, delayMs });
       opts.onRetry?.({ attempt, maxAttempts, delayMs, error: mapped });
       await abortableSleep(delayMs, opts.signal, opts.scheduleTimeout);

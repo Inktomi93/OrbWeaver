@@ -1,19 +1,19 @@
-// The OpenAI-dialect SSE framing — the ONE place a `data:` stream is split. Two shapes over one buffer limit:
-// `parseOpenAiSse` READS a stream into JSON events (`wrapFetch` reshapes each chunk through a connection's
-// `transport.responseMap` BEFORE the SDK parses it, and reshaping needs the chunks as objects), and
-// `sseFrameTransform` REWRITES chosen frames of a stream the SDK still parses itself, every other frame passing
-// through as sent, so a frame the rewriter does not name keeps the exact error or event it would have raised.
-// A malformed RESULT-BEARING `data:` line is a protocol error the reader's caller must see — silently dropping
-// it let a reducer return an empty turn as a SUCCESS; blank lines, comments and non-data fields stay skippable.
-// Past the limit the reader refuses and the transform forwards the tail unframed, on purpose: a `/responses`
-// terminal frame carries the whole reply, so a max-length turn can outgrow the limit in its last frame, and
-// refusing there would fail a complete turn; the SDK downstream frames those bytes itself.
+// The OpenAI-dialect SSE framing: the one place a `data:` stream is split. Two shapes over one buffer limit:
+// `parseOpenAiSse` reads a stream into JSON events (`wrapFetch` reshapes each chunk through a connection's
+// `transport.responseMap` before the SDK parses it, and reshaping needs the chunks as objects), and `sseFrameTransform`
+// rewrites chosen frames of a stream the SDK still parses itself, every other frame passing through as sent, so a frame
+// the rewriter does not name keeps the exact error or event it would have raised.
+// A malformed result-bearing `data:` line is a protocol error the reader's caller must see, because dropping it would let
+// a reducer return an empty turn as a success; blank lines, comments and non-data fields stay skippable.
+// Past the limit the reader refuses and the transform forwards the tail unframed, on purpose: a `/responses` terminal
+// frame carries the whole reply, so a max-length turn can outgrow the limit in its last frame, and refusing there would
+// fail a complete turn; the SDK downstream frames those bytes itself.
 
 import { SSE_DONE } from "./wire-literals.ts";
 
 const SSE_DATA_PREFIX = "data:";
-/** The most one SSE line may hold. Exported because a reader that wants a payload's HEAD (the wire capture's
- *  echo, `backends/language-model/fetch.ts`) is bounded by the same number the stream reader itself refuses past. */
+/** The most one SSE line may hold. Exported because a reader that wants a payload's head (the wire capture's echo in
+ *  `packages/inference/src/backends/language-model/fetch.ts`) is bounded by the same number the stream reader refuses past. */
 export const SSE_BUFFER_LIMIT = 1_048_576;
 const SSE_ERROR_PAYLOAD_PREVIEW = 200;
 
@@ -112,8 +112,8 @@ export const SSE_DONE_LINE = `${SSE_DATA_PREFIX} ${SSE_DONE}\n\n`;
 
 const SSE_SEPARATORS = ["\r\n\r\n", "\n\n"] as const;
 
-/** The next frame boundary: `\r\n\r\n` or `\n\n`, whichever starts first (the `\n\n` inside a CRLF separator
- *  is that boundary, not an earlier one). */
+// The next frame boundary: `\r\n\r\n` or `\n\n`, whichever starts first (the `\n\n` inside a CRLF separator
+// is that boundary, not an earlier one).
 function frameBoundaryOf(pending: string): { readonly index: number; readonly separator: string } | undefined {
   let found: { readonly index: number; readonly separator: string } | undefined;
   for (const separator of SSE_SEPARATORS) {

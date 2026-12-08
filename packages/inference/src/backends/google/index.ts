@@ -20,7 +20,7 @@ import { GOOGLE_WIRE } from "./options.ts";
 
 export { googleBaseUrl, googleModelId } from "./model.ts";
 
-/** Where a listed row this reader cannot decode is reported, named by the connection's provider. */
+// Where a listed row this reader cannot decode is reported, named by the connection's provider.
 function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {
   return (message) => log.warn({ providerId: connection.providerId }, message);
 }
