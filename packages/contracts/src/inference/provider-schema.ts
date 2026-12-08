@@ -19,7 +19,7 @@ import { providerIdSchema } from "./provider-id.ts";
 import type { Task } from "./tasks.ts";
 import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
-import { WIRE_DEFS, WIRES } from "./wires.ts";
+import { CATALOG_READER_DEFS, WIRE_DEFS, WIRES } from "./wires.ts";
 
 /** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
  *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
@@ -75,13 +75,15 @@ function wireIssues(route: RawRoute): RowIssue[] {
   ];
 }
 
-/** A dialect names the openai-compat transport package and exists nowhere else. */
+/** A dialect names a transport package on the wires that take one (`WIRE_DEFS[wire].takesDialect`) and exists nowhere else. */
 function dialectIssues(route: RawRoute): RowIssue[] {
-  if (route.wire === "openai-compat" && route.dialect === undefined) {
-    return [{ path: ["dialect"], message: "an openai-compat route names its transport package" }];
+  const takesDialect = WIRE_DEFS[route.wire].takesDialect;
+  if (takesDialect && route.dialect === undefined) {
+    return [{ path: ["dialect"], message: `a ${route.wire} route names its transport package` }];
   }
-  if (route.wire !== "openai-compat" && route.dialect !== undefined) {
-    return [{ path: ["dialect"], message: `dialect is an openai-compat concern; the "${route.wire}" wire has one converter` }];
+  if (!takesDialect && route.dialect !== undefined) {
+    const owners = WIRES.filter((wire) => WIRE_DEFS[wire].takesDialect).join(", ");
+    return [{ path: ["dialect"], message: `dialect is a concern of the ${owners} wire; the "${route.wire}" wire has one converter` }];
   }
   return [];
 }
@@ -108,7 +110,7 @@ function catalogReaderIssues(row: { readonly features?: ServerFeatures | undefin
   if (row.features?.catalogReader !== undefined) {
     return [];
   }
-  const readers = new Set(row.routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));
+  const readers = new Set(row.routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
   return readers.size > 1
     ? [{ path: ["features", "catalogReader"], message: `the routes publish ${[...readers].join(" and ")} lists; name the one to read` }]
     : [];
@@ -116,13 +118,14 @@ function catalogReaderIssues(row: { readonly features?: ServerFeatures | undefin
 
 /** An endpoint row takes its URL from the connection; a hosted HTTP row carries its fixed URL; the agent-sdk
  *  wire is a SUBPROCESS, not an HTTP host — its `oauthToken` row has no base URL (the runtime dials Anthropic
- *  itself), so the hosted rule is keyed on the wire. */
+ *  itself), so the hosted rule is keyed on the wire's runtime. */
 function baseUrlIssues(row: { readonly auth: ProviderAuth; readonly baseUrl?: string | undefined; readonly routes: readonly RawRoute[] }): RowIssue[] {
   if (row.auth === "endpoint" && row.baseUrl !== undefined) {
     return [{ path: ["baseUrl"], message: "an endpoint row takes its base URL from the connection" }];
   }
-  if (row.routes.some((route) => route.wire === "agent-sdk")) {
-    return row.baseUrl === undefined ? [] : [{ path: ["baseUrl"], message: "the agent-sdk wire is a subprocess and carries no base URL" }];
+  const subprocess = row.routes.find((route) => WIRE_DEFS[route.wire].runtime === "subprocess");
+  if (subprocess !== undefined) {
+    return row.baseUrl === undefined ? [] : [{ path: ["baseUrl"], message: `the ${subprocess.wire} wire is a subprocess and carries no base URL` }];
   }
   if (row.auth !== "endpoint" && row.auth !== "none" && row.baseUrl === undefined) {
     return [{ path: ["baseUrl"], message: "a hosted row carries its fixed base URL" }];

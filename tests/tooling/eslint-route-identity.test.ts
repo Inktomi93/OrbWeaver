@@ -20,6 +20,7 @@ const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
 const ROLES = "packages/inference/src/roles/route-identity-probe.ts";
 const BACKEND = "packages/inference/src/backends/route-identity-probe.ts";
 const SERVER = "packages/server/src/domain/route-identity-probe.ts";
+const CONTRACTS = "packages/contracts/src/inference/route-identity-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -236,9 +237,30 @@ test("the server scope asks inference for route facts: no branch on a wire, api,
   }
 });
 
+test("the contracts scope reads a wire's facts and a total table, and never compares a route's wire, api, dialect or reader with a name", async () => {
+  for (const body of [
+    'export const f = (): boolean => route.wire === "openai-compat";',
+    'export const f = (): boolean => route.wire !== "agent-sdk";',
+    'export const f = (): boolean => server.catalogReader === "openrouter";',
+    'export const f = (): boolean => server.catalogReader !== "none";',
+    'export const f = (): boolean => route.api === "responses";',
+    'export function f(): number {\n  switch (route.wire) {\n    case "agent-sdk":\n      return 1;\n    default:\n      return 0;\n  }\n}',
+  ]) {
+    expect(await findings(CONTRACTS, body), body).toBe(1);
+  }
+  for (const body of [
+    TOTAL_TABLE,
+    TOTAL_SWITCH,
+    'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): boolean => WIRE_DEFS[route.wire].takesDialect;',
+    "export const f = (): boolean => row.wire === other.wire;",
+  ]) {
+    expect(await findings(CONTRACTS, body), body).toBe(0);
+  }
+});
+
 test("every scope refuses a literal api handed to the route fold and a model or provider sniffed by its spelling", async () => {
   const foldImport = 'import { foldRouteFeatures } from "@orb/contracts/inference";';
-  for (const path of [PLANNER, RESOLVER, ROLES, BACKEND, SERVER]) {
+  for (const path of [PLANNER, RESOLVER, ROLES, BACKEND, SERVER, CONTRACTS]) {
     for (const body of [
       `${foldImport}\nexport const f = (): unknown => foldRouteFeatures("responses");`,
       `${foldImport}\nexport const f = (): unknown => foldRouteFeatures(\`chat-completions\`);`,
@@ -276,11 +298,12 @@ test("a server file the allowance table names may branch on its one axis there, 
   expect(await findings(SERVER, 'export const f = (): boolean => route.provider === "openrouter";')).toBe(1);
 });
 
-test("the rule is on for every inference and server file, and off outside them", async () => {
+test("the rule is on for every inference, inference-contracts and server file, and off outside them", async () => {
   expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
   expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "inference" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toEqual([2, { scope: "inference" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toEqual([2, { scope: "backend" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/server/src/domain/chat/engine/engine.ts"))).rules[RULE]).toEqual([2, { scope: "server" }]);
-  expect((await resolvedConfig(eslint, join(ROOT, "packages/contracts/src/inference/wires.ts"))).rules[RULE]).toBeUndefined();
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/contracts/src/inference/wires.ts"))).rules[RULE]).toEqual([2, { scope: "inference" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/contracts/src/preset/index.ts"))).rules[RULE]).toBeUndefined();
 });

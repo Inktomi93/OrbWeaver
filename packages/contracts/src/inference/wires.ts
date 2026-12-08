@@ -18,6 +18,27 @@ export const wireSchema = z.enum(WIRES) satisfies z.ZodType<Wire>;
 export const CATALOG_READERS = ["openrouter", "agent-sdk", "google", "openai-models", "anthropic", "none"] as const;
 export type CatalogReader = (typeof CATALOG_READERS)[number];
 
+export interface CatalogReaderDef {
+  /** Whether the reader names a model list. `none` names none, so a row's routes imply no reader through it. */
+  readonly namesList: boolean;
+  /** The catalog the reader reads of its own, keying the catalog tables beside the wires; `null` reads the list over a
+   *  wire (`catalogWire`). */
+  readonly ownSource: string | null;
+}
+
+/** Each reader's facts. A reader added to {@link CATALOG_READERS} fails `tsc` here until it states both. */
+export const CATALOG_READER_DEFS = {
+  openrouter: { namesList: true, ownSource: "openrouter" },
+  "agent-sdk": { namesList: true, ownSource: null },
+  google: { namesList: true, ownSource: null },
+  "openai-models": { namesList: true, ownSource: null },
+  anthropic: { namesList: true, ownSource: null },
+  none: { namesList: false, ownSource: null },
+} as const satisfies Readonly<Record<CatalogReader, CatalogReaderDef>>;
+
+/** The catalogs a reader reads of its own: the sources a catalog table holds beside the wires. */
+export type OwnCatalogSource = NonNullable<(typeof CATALOG_READER_DEFS)[CatalogReader]["ownSource"]>;
+
 /** The protocol a server's diagnostics speak: its key check, credit read, model list, sign-in check and test request.
  *  A server fact, so a connection's pinned api never changes how its server is probed. */
 export const SERVER_DIAGNOSTICS = ["openai", "anthropic", "google", "agent-sdk", "none"] as const;

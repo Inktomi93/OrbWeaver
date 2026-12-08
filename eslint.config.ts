@@ -2458,6 +2458,12 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: ["packages/inference/src/backends/**/*.ts"],
       rules: { "orb/no-route-identity-branch": ["error", { scope: "backend" }] },
     },
+    // The inference contracts own the protocol tables, so they read tables and total switches freely (the `inference`
+    // scope) and never compare a wire, api, dialect or catalog reader with a name.
+    {
+      files: ["packages/contracts/src/inference/**/*.ts"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "inference" }] },
+    },
     // A server domain asks `@orb/inference` for a route fact and never re-decides one from who the route is.
     {
       files: ["packages/server/src/**/*.ts"],

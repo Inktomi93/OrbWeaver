@@ -23,8 +23,8 @@ import { declaredRouteKeyOf, routeKeyOf, sameDeclaredRoute } from "./route-key.t
 import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
 import { parseUrl } from "./url-parse.ts";
-import type { CatalogReader, ServerDiagnostics, Wire } from "./wires.ts";
-import { DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
+import type { CatalogReader, OwnCatalogSource, ServerDiagnostics, Wire } from "./wires.ts";
+import { CATALOG_READER_DEFS, DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare and a plugin row's is namespaced. The parse refuses the other spelling in each place, so
 //  the two populations can never cross.
@@ -89,7 +89,7 @@ function qualifiedLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">,
   if (plugin !== undefined) {
     return `${provider.label}${CONNECTION_LABEL_SEPARATOR}plugin ${plugin}`;
   }
-  if (BUILTIN_BY_ID.has(provider.id)) {
+  if (providerOriginOf(provider.id) === "builtin") {
     return provider.label;
   }
   // The parser `fetch` dials through names the host, so the label never names one the key does not go to.
@@ -160,15 +160,15 @@ export function catalogWire(provider: ProviderDef): Wire {
 
 /** Where a row's model list comes from, the key every catalog table reads: OpenRouter's own catalog, else the wire the
  *  list is read over ({@link catalogWire}). A `modelInfoApi` refines the `openai-compat` list one stage further. */
-export type CatalogSource = Wire | "openrouter";
+export type CatalogSource = Wire | OwnCatalogSource;
 
 export function catalogSourceOf(provider: ProviderDef): CatalogSource {
-  return catalogReaderOf(provider) === "openrouter" ? "openrouter" : catalogWire(provider);
+  return CATALOG_READER_DEFS[catalogReaderOf(provider)].ownSource ?? catalogWire(provider);
 }
 
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
 export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
-  const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));
+  const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
   const [only, ...rest] = readers;
   return rest.length > 0 ? undefined : only;
 }
@@ -244,10 +244,10 @@ export function leadingRouteKey(provider: ProviderDef): RouteKey {
   return routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) });
 }
 
-/** The `openai-compat` transport package the row's server speaks; `undefined` for a row with no such route.
- *  Dialect is a property of the wire's transport, so only an openai-compat route carries one. */
+/** The transport package the row's server speaks; `undefined` for a row with no route on a wire that takes one.
+ *  Dialect is a property of the wire's transport (`WIRE_DEFS[wire].takesDialect`), so only such a route carries one. */
 export function providerDialect(provider: ProviderDef): Dialect | undefined {
-  return provider.routes.find((route) => route.wire === "openai-compat")?.dialect;
+  return provider.routes.find((route) => WIRE_DEFS[route.wire].takesDialect)?.dialect;
 }
 
 /** What ONE route serves: the wire's ceiling ∩ the route's narrowing. */
