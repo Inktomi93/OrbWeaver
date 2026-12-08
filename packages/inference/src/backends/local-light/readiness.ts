@@ -13,11 +13,11 @@ type LoadState = (typeof LOAD_STATES)[number];
 
 interface Load {
   state: LoadState;
-  /** Why the load failed; set with the `failed` state. */
+  // Why the load failed; set with the `failed` state.
   error: Error | undefined;
-  /** Set when the load began with no finished load on record: its files appear while it runs, so the disk cannot say. */
+  // Set when the load began with no finished load on record: its files appear while it runs, so the disk cannot say.
   readonly download: boolean;
-  /** Never rejects: a waiter reads the outcome off the load. */
+  // Never rejects: a waiter reads the outcome off the load.
   settled: Promise<void>;
 }
 

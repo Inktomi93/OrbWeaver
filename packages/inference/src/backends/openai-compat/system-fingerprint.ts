@@ -1,15 +1,14 @@
 // The vendor's per-generation fingerprint, captured through the compatible SDK's own `metadataExtractor` hook.
 //
-// WHY THE HOOK AND NOT A BODY READ: the SDK parses the response through its own schema, which strips every field
-// the schema does not model, so `system_fingerprint` never reaches the fold any other way. The hook receives the
-// RAW parsed body — `extractMetadata({ parsedBody })` on the `doGenerate` path and `processChunk(chunk.rawValue)`
-// on the stream path (`@ai-sdk/openai-compatible@3.0.100`) — and NO headers and NO key: the SDK spreads the
-// returned bag at the TOP LEVEL of `providerMetadata`, beside its own nested writes under `[metadataKey]` and
-// `[providerOptionsName]`, so the key is OURS to spell.
+// Why the hook and not a body read: the SDK parses the response through its own schema, which strips every field the
+// schema does not model, so `system_fingerprint` never reaches the fold any other way. The hook receives the raw parsed
+// body (`extractMetadata({ parsedBody })` on the `doGenerate` path and `processChunk(chunk.rawValue)` on the stream
+// path) and no headers and no key: the SDK spreads the returned bag at the top level of `providerMetadata`, beside its
+// own nested writes under `[metadataKey]` and `[providerOptionsName]`, so the key is ours to spell.
 //
-// THE KEY IS THE PROVIDEROPTIONS KEY (`providerOptionsKey`): the SDK files its own nested writes under the name it
-// resolved for the caller's providerOptions bag, and the caller always writes the camel form. The fold reads this
-// same derivation, so the bag cannot land under a second spelling the reader never asks for.
+// The key is the providerOptions key (`providerOptionsKey`): the SDK files its own nested writes under the name it
+// resolved for the caller's providerOptions bag, and the caller always writes the camel form. The fold reads this same
+// derivation, so the bag cannot land under a second spelling the reader never asks for.
 
 import type { MetadataExtractor } from "@ai-sdk/openai-compatible";
 import type { SharedV4ProviderMetadata } from "@ai-sdk/provider";
@@ -19,8 +18,8 @@ import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
  *  and the OpenRouter provider builds its bag from its own whitelist, so the compatible chat route is its one home. */
 export const SYSTEM_FINGERPRINT_WIRE_KEY = "system_fingerprint";
 
-/** A fingerprint off one raw body. An empty string or a non-string is the field's ABSENCE spelled another way, so
- *  it records nothing rather than a value a reader would compare against a real fingerprint. */
+// A fingerprint off one raw body. An empty string or a non-string is the field's ABSENCE spelled another way, so
+// it records nothing rather than a value a reader would compare against a real fingerprint.
 function fingerprintOf(body: unknown): string | undefined {
   if (body === null || typeof body !== "object") {
     return undefined;

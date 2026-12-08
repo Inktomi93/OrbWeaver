@@ -1,7 +1,7 @@
-// The local-light task impls — PURE transforms over the model cache: `embed` (the jina-clip-v2 text encoder;
-// empties → `null`, MRL truncation + re-L2, the space tag as `model`), `rerank` (the ONNX cross-encoder; caller
-// ids preserved, raw logit as score, text-only), `imageEmbed` (the joint image/text space; the `multimodal`
-// PAIR kind requires explicit text fallback — jina-clip has two encoders and defines no fused vector).
+// The local-light task implementations over the model cache: `embed` (the text encoder: empty inputs give `null`, an MRL
+// cut then L2, the space tag as `model`), `rerank` (the ONNX cross-encoder: caller ids kept, the raw logit as score, text
+// only) and `imageEmbed` (the joint image and text space).
+// jina-clip has two encoders and no fused vector, so a `multimodal` pair embeds only with an explicit text fallback.
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Capability, LocalTextEncoding } from "@orb/contracts/inference";
@@ -54,7 +54,7 @@ function selectInputs(inputs: readonly string[], instruction: string | undefined
   return kept;
 }
 
-/** MRL truncation + L2. A request for MORE dims than the model emits is refused — padding invents coordinates. */
+// A request for more dims than the model emits is refused: padding invents coordinates.
 function finalizeVector(vec: Float32Array, dimensions: number | undefined, modelId: ModelId): Float32Array<ArrayBuffer> {
   if (dimensions === undefined || dimensions === vec.length) {
     return normalizeVector(vec);
@@ -70,7 +70,7 @@ function finalizeVector(vec: Float32Array, dimensions: number | undefined, model
   return normalizeVector(vec.slice(0, dimensions));
 }
 
-/** The width an MRL connection's vectors are cut to; `undefined` for a model whose vectors cannot be shortened. */
+// The width an MRL connection's vectors are cut to; `undefined` for a model whose vectors cannot be shortened.
 function declaredMrlWidth(capability: Capability): number | undefined {
   return capability.kind === "embedding" && capability.embedding.mrl ? capability.embedding.dims : undefined;
 }
@@ -92,7 +92,7 @@ function scatter(
   return vectors;
 }
 
-/** `spaceTag` maps the loaded repo id to the VECTOR-SPACE identity reported as `result.model` (dtype folded in). */
+/** `spaceTag` maps the loaded repo id to the vector-space identity reported as `result.model`, dtype folded in. */
 export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (modelId: ModelId) => string): (req: EmbedRequest) => Promise<EmbedResult> {
   return async (req) => {
     throwIfAborted(req.signal);
@@ -184,7 +184,7 @@ export function createLocalLightRerank(cache: LocalLightModelCache): (req: Reran
   };
 }
 
-/** Shapes one raw vector into the space: L2 always, and an MRL cut to the connection's stated width. */
+// Shapes one raw vector into the space: L2 always, and an MRL cut to the connection's stated width.
 type Finalize = (vec: Float32Array) => Float32Array<ArrayBuffer>;
 interface LocalEmbeddingCompletion {
   readonly finalize: Finalize;

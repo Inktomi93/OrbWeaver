@@ -1,27 +1,22 @@
-// THE INLINE-`<think>` SPLIT, moved to STREAM TIME. A server that emits its
-// reasoning inline in the reply text — no `reasoning` / `reasoning_content` delta field, just prose with a
-// `<think>…</think>` block in it — was handled by a POST-HOC split after the turn finished
-// (`chat/engine/pipeline.ts applyReceiveTransforms`, gated on `reasoningParse.autoParse` + an empty native
-// reasoning channel). That split is correct and it stays, but it cannot do the one thing that matters while
-// the turn is running: the bus sees the model's thinking as PROSE until the turn ends, so the reasoning
-// channel is empty for the whole generation and the reply pane renders the raw tags.
+// The inline-`<think>` split at stream time. A server that emits its reasoning inline in the reply text (no `reasoning`
+// or `reasoning_content` delta field, just prose with a `<think>…</think>` block in it) would otherwise reach the bus
+// as prose until the turn ends, so the reasoning channel stays empty for the whole generation and the reply pane
+// renders the raw tags. The post-hoc split in `packages/server/src/domain/chat/engine/pipeline.ts`
+// (`applyReceiveTransforms`, gated on `reasoningParse.autoParse` and an empty native reasoning channel) stays as the
+// fallback for every case this middleware does not take.
 //
-// `ai`'s `extractReasoningMiddleware` splits AT STREAM TIME into real `reasoning-start`/`reasoning-delta`
-// parts, and it solves the chunk-boundary problem ours never did (a tag arriving split across two SSE
-// chunks). It is a pure `LanguageModelMiddleware` applied through `wrapLanguageModel` — both are pure
-// middleware over the V4 parts, and neither pulls in `streamText`, the agent loop, the UI stream or the tool
-// executor (`ai@7.0.189`: the middleware declares `specificationVersion: "v4"` and implements only
-// `wrapGenerate` and `wrapStream`).
+// `ai`'s `extractReasoningMiddleware` splits at stream time into real `reasoning-start` and `reasoning-delta` parts,
+// and it handles a tag arriving split across two SSE chunks. It is a pure `LanguageModelMiddleware` over the V4 parts,
+// applied through `wrapLanguageModel`; it pulls in no `streamText`, agent loop, UI stream or tool executor.
 //
-// WHEN IT APPLIES, and the two fences are both real:
-//   • `features.reasoningKeys` must be ABSENT. A row that names its reasoning delta field has a NATIVE
-//     channel; running the tag split over it would look for tags in text that never contains any, and on a
-//     model that emits BOTH would double-count the trace.
-//   • the preset's tag pair must be SPLITTABLE: a matched XML `<X>`/`</X>` (the middleware builds the pair
-//     from the bare name), or any other pair taken verbatim as `{ opening, closing }`, such as a user's
-//     `[thinking]`/`[/thinking]` or a mismatched `<think>`/`</reasoning>` (`ai@7.0.189` declares `tagName` as
-//     either form). Only a pair with an empty side, or two identical delimiters, yields no middleware; that pair
-//     falls to the post-hoc split, which still serves every case.
+// When it applies:
+//   • `features.reasoningKeys` must be absent. A row that names its reasoning delta field has a native channel; running
+//     the tag split over it would look for tags in text that never contains any, and on a model that emits both would
+//     double-count the trace.
+//   • The preset's tag pair must be splittable: a matched XML `<X>`/`</X>` (the middleware builds the pair from the bare
+//     name), or any other pair taken verbatim as `{ opening, closing }`, such as a user's `[thinking]`/`[/thinking]` or
+//     a mismatched `<think>`/`</reasoning>`. A pair with an empty side, or two identical delimiters, yields no
+//     middleware and falls to the post-hoc split.
 // The preset stays the user control either way (`reasoningParse.autoParse` gates both halves).
 
 import type { ReasoningTagPair } from "@orb/contracts/preset";
@@ -32,8 +27,8 @@ const XML_OPEN_RE = /^<(?<name>[A-Za-z][\w:-]*)>$/u;
 
 type TagName = Parameters<typeof extractReasoningMiddleware>[0]["tagName"];
 
-/** The middleware's `tagName`: the bare name for a matched `<X>`/`</X>`, the literal delimiters for any other
- *  non-empty, unequal pair, `undefined` for a malformed one (the post-hoc split keeps that case). */
+// The middleware's `tagName`: the bare name for a matched `<X>`/`</X>`, the literal delimiters for any other
+// non-empty, unequal pair, `undefined` for a malformed one (the post-hoc split keeps that case).
 function tagNameOf(tags: ReasoningTagPair | undefined): TagName | undefined {
   if (tags === undefined) {
     return;

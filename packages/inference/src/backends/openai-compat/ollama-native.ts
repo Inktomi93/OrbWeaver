@@ -20,11 +20,11 @@ const NATIVE_CHAT_PATH = "/api/chat";
 /** The `/api/chat` body key the thinking switch rides under; the applied-effort reader reads the same key back. */
 export const OLLAMA_THINK_KEY = "think";
 
-/** The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
- *  `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`). */
+// The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
+// `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
 const OUTPUT_CAP_KEYS: ReadonlySet<string> = new Set(["max_tokens", "max_completion_tokens"]);
 const NUM_PREDICT = "num_predict";
-/** OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here. */
+// OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here.
 const DROPPED_KEYS: ReadonlySet<string> = new Set([
   CHAT_BODY_KEY.messages,
   "tool_choice",
@@ -39,8 +39,6 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
 
 type Json = Record<string, unknown>;
 
-// ── the request ─────────────────────────────────────────────────────────────────────────────────────────
-
 function imageData(part: Json, label: string): string {
   const url = isPlainObject(part["image_url"]) ? part["image_url"]["url"] : undefined;
   const match = typeof url === "string" ? DATA_URL_RE.exec(url) : null;
@@ -51,7 +49,6 @@ function imageData(part: Json, label: string): string {
   return match.groups["data"];
 }
 
-/** One message's content as Ollama's string plus its `images`. */
 function contentOf(content: unknown, label: string): { readonly text: string; readonly images: readonly string[] } {
   if (typeof content === "string" || content === null || content === undefined) {
     return { text: content ?? "", images: [] };
@@ -89,7 +86,7 @@ function nativeToolCalls(calls: unknown): Json[] | undefined {
   });
 }
 
-/** Remember each call id's tool name, so the tool row that answers it can be named. */
+// Remember each call id's tool name, so the tool row that answers it can be named.
 function rememberToolNames(calls: unknown, toolNames: Map<string, string>): void {
   for (const call of Array.isArray(calls) ? calls.filter(isPlainObject) : []) {
     const name = isPlainObject(call["function"]) ? call["function"]["name"] : undefined;
@@ -116,10 +113,10 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
   };
 }
 
-/** OpenAI messages to Ollama's: string content, base64 `images`, object tool arguments, replayed thinking as
- *  `thinking`, and tool results paired with calls by name and id. The capture records the submitted history.
- *  At Ollama 42e911bc, llamaServerChatMessage omits the separate thinking field, while the Qwen3.5 renderer can
- *  place it in the prompt. The connection does not report which path handled a request (docs/law/inference-local-servers-detail.md). */
+// OpenAI messages to Ollama's: string content, base64 `images`, object tool arguments, replayed thinking as
+// `thinking`, and tool results paired with calls by name and id. The capture records the submitted history.
+// Ollama's llama-server chat path omits the separate thinking field while its Qwen3.5 renderer can place it in the
+// prompt, and the connection does not report which path handled a request (`docs/law/inference-local-servers-detail.md`).
 function nativeMessages(messages: unknown, label: string): Json[] {
   const rows = Array.isArray(messages) ? messages.filter(isPlainObject) : [];
   const toolNames = new Map<string, string>();
@@ -129,7 +126,7 @@ function nativeMessages(messages: unknown, label: string): Json[] {
   });
 }
 
-/** `response_format` as Ollama's `format`: `json` for a JSON object, the schema itself for a JSON schema. */
+// `response_format` as Ollama's `format`: `json` for a JSON object, the schema itself for a JSON schema.
 function formatOf(responseFormat: unknown): unknown {
   if (!isPlainObject(responseFormat)) {
     return;
@@ -140,8 +137,8 @@ function formatOf(responseFormat: unknown): unknown {
   return responseFormat["type"] === "json_schema" && isPlainObject(responseFormat["json_schema"]) ? responseFormat["json_schema"]["schema"] : undefined;
 }
 
-/** `reasoning_effort` as Ollama's `think`: off for `none`, a word the user's own body set as they wrote it, and
- *  otherwise what the reasoning plan spelled for this route (`plan/reasoning.ts`) for a body with a word or with none. */
+// `reasoning_effort` as Ollama's `think`: off for `none`, a word the user's own body set as they wrote it, and
+// otherwise what the reasoning plan spelled for this route (`plan/reasoning.ts`) for a body with a word or with none.
 function thinkOf(
   effort: unknown,
   think: NativeThinkPlan | undefined,
@@ -168,8 +165,8 @@ const FORMAT_KEY = "format";
 const KEEP_ALIVE_KEY = "keep_alive";
 const OPTIONS_KEY = "options";
 
-/** `options` as sent: the user's own object over ours key by key; one they set to a non-object, or excluded,
- *  stands as they left it, so none of ours is sent. */
+// `options` as sent: the user's own object over ours key by key; one they set to a non-object, or excluded,
+// stands as they left it, so none of ours is sent.
 function nativeOptions(body: Json, ours: Json, userOwned: ReadonlySet<string>): Json {
   const theirs = body[OPTIONS_KEY];
   if (isPlainObject(theirs)) {
@@ -181,8 +178,8 @@ function nativeOptions(body: Json, ours: Json, userOwned: ReadonlySet<string>): 
   return { [OPTIONS_KEY]: ours };
 }
 
-/** The top-level keys this file computes, each skipped where the user's body settled it: a `messages` array
- *  the user set rides as they wrote it, untranslated. Thunks, so a settled key's translation never runs. */
+// The top-level keys this file computes, each skipped where the user's body settled it: a `messages` array
+// the user set rides as they wrote it, untranslated. Thunks, so a settled key's translation never runs.
 function computedTopLevel(
   body: Json,
   args: {
@@ -263,9 +260,7 @@ export function toOllamaChat(
   };
 }
 
-// ── the response ────────────────────────────────────────────────────────────────────────────────────────
-
-/** Per-stream state: tool calls get a running index and an id, and a turn that called a tool finishes as one. */
+// Per-stream state: tool calls get a running index and an id, and a turn that called a tool finishes as one.
 interface StreamState {
   toolCalls: number;
 }
@@ -313,7 +308,6 @@ function finishReasonOf(line: Json, state: StreamState): string | null {
   return line["done_reason"] === "length" ? "length" : "stop";
 }
 
-/** The OpenAI `delta`/`message` slot of one native message. */
 function slotOf(message: unknown, state: StreamState): Json {
   const msg = isPlainObject(message) ? message : {};
   const toolCalls = openAiToolCalls(msg["tool_calls"], state);
@@ -398,8 +392,8 @@ function parseLine(text: string, label: string): Json {
   return result.data;
 }
 
-/** Ollama's NDJSON stream as OpenAI SSE: one `data:` chunk per line, then `[DONE]`. Cancelling the SSE side
- *  cancels the server's stream, so an abort reaches the socket. */
+// Ollama's NDJSON stream as OpenAI SSE: one `data:` chunk per line, then `[DONE]`. Cancelling the SSE side
+// cancels the server's stream, so an abort reaches the socket.
 function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -439,7 +433,7 @@ function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): Readabl
   });
 }
 
-/** An error body read to a bound, so a server that streams an endless error cannot hold the turn. */
+// An error body read to a bound, so a server that streams an endless error cannot hold the turn.
 async function cappedText(res: Response): Promise<string> {
   if (res.body === null) {
     return "";
@@ -467,7 +461,7 @@ function headersWith(res: Response, contentType: string): Headers {
   return headers;
 }
 
-/** An Ollama error body (`{"error":"…"}`) in the OpenAI error shape the SDK's error handler reads. */
+// An Ollama error body (`{"error":"…"}`) in the OpenAI error shape the SDK's error handler reads.
 async function failedResponse(res: Response): Promise<Response> {
   const text = await cappedText(res);
   // A non-JSON error body is still the server's message, handed on whole.
@@ -501,7 +495,7 @@ function urlOf(input: Parameters<typeof fetch>[0]): string {
 
 /** The fetch under `wrapFetch` for a native row: the SDK's `…/v1/chat/completions` becomes `/api/chat` on the
  *  server root. The reply comes back as Ollama sent it; `wrapFetch` taps it, then translates it with
- *  {@link fromOllamaChat}. Any other path (none today) passes through. */
+ *  {@link fromOllamaChat}. Any other path passes through. */
 export function ollamaNativeFetch(inner: typeof fetch, args: { readonly baseUrl: string }): typeof fetch {
   return async (input, init): Promise<Response> =>
     await inner(urlOf(input).endsWith(CHAT_COMPLETIONS_SUFFIX) ? `${serverRootOf(args.baseUrl)}${NATIVE_CHAT_PATH}` : input, init);

@@ -1,8 +1,9 @@
-// The endpoint REACHABILITY probe + the wake slice. Every `auth: endpoint` row alike: a cached
+// The endpoint reachability probe and the wake slice. Every `auth: endpoint` row alike: a cached
 // `GET <baseUrl>/v1/models` says `up | down`; when the row's folded `features.sleep` names the pair, an
-// `isSleepingPath` read that answers truthy says `asleep`, and one that does not answer says nothing. Before each
-// task the backend asks `asleep` afresh and, when it is, `wake` POSTs `wakePath` once per server and polls until it answers awake — nothing here knows the word vLLM. The `up | down` cache is per
-// base URL with a short TTL so a burst of availability reads (every composer render) shares one probe.
+// `isSleepingPath` read that answers `true` says `asleep`, and one that does not answer says nothing. Before each
+// task the backend asks `asleep` afresh and, when it is, `wake` POSTs `wakePath` once per server and polls until it
+// answers awake. The `up | down` cache is per base URL with a short TTL so a burst of availability reads (every
+// composer render) shares one probe.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
@@ -39,7 +40,7 @@ function sleepUrl(baseUrl: string, path: DeclaredPath): string {
   return `${serverRootOf(baseUrl)}${path}`;
 }
 
-/** vLLM answers `{ "is_sleeping": true }`; any truthy `is_sleeping`/`sleeping` reads asleep. */
+// vLLM answers `{ "is_sleeping": true }`; a literal `true` under `is_sleeping` or `sleeping` reads asleep.
 function readsAsleep(json: unknown): boolean {
   return isPlainObject(json) && (json["is_sleeping"] === true || json["sleeping"] === true);
 }
@@ -48,7 +49,7 @@ function wakeAborted(cause?: unknown): ProviderError {
   return new ProviderError({ kind: "aborted", retryable: false, message: "the wake was cancelled", cause });
 }
 
-/** One bounded GET's JSON body; throws when the server does not answer in time or `signal` aborts. */
+// One bounded GET's JSON body; throws when the server does not answer in time or `signal` aborts.
 async function readJson(
   deps: ReachabilityDeps,
   target: ProbeTarget,
@@ -72,8 +73,8 @@ async function readJson(
   }
 }
 
-/** Whether the server says it sleeps. The sleep route is optional evidence: a server or proxy that does not serve it
- *  is not asleep, and only the model list can call that server down. */
+// Whether the server says it sleeps. The sleep route is optional evidence: a server or proxy that does not serve it
+// is not asleep, and only the model list can call that server down.
 async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleepPath: DeclaredPath, signal: AbortSignal): Promise<boolean> {
   // A sleep read the server does not answer is `false`: `probeOnce` then asks the model list, and `wakeBeforeSend` in
   // openai-compat/index.ts lets the task run, where it meets the same server and rejects with its own classified
@@ -115,8 +116,8 @@ interface WakeFlight {
   waiters: number;
 }
 
-/** Wait on a shared wake under this task's own cancel: a cancel rejects this task at once and leaves the wake running
- *  for the others; the last task to leave stops it. */
+// Wait on a shared wake under this task's own cancel: a cancel rejects this task at once and leaves the wake running
+// for the others; the last task to leave stops it.
 function joinWake(flight: WakeFlight, signal: AbortSignal): Promise<boolean> {
   flight.waiters += 1;
   return new Promise<boolean>((resolve, reject) => {

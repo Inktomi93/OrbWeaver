@@ -1,10 +1,9 @@
-// ONE chat turn on the openai-compat wire's `/responses` protocol (`CHAT_APIS` member "responses";
-// `apis.ts` records the revival ruling). The transport is `@ai-sdk/openai`'s `.responses()` model — the
-// SDK folds the Responses SSE events into the SAME V4 stream parts every other wire emits, so the shared
-// prompt builder, drain, and result mapper ride here unchanged. What differs is spelled here: stateless
-// sends (`store: false`: a prior reasoning item rides back as its encrypted content where the turns planner asks the
-// vendor for it, never as an id the vendor kept), effort as `reasoning.effort`, and the structured plan's strict
-// flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
+// One chat turn on the openai-compat wire's `/responses` protocol (`CHAT_APIS` member "responses"). The transport is
+// `@ai-sdk/openai`'s `.responses()` model: the SDK folds the Responses SSE events into the same V4 stream parts every
+// other wire emits, so the shared prompt builder, drain and result mapper ride here unchanged. What differs is spelled
+// here: stateless sends (`store: false`: a prior reasoning item rides back as its encrypted content where the turns
+// planner asks the vendor for it, never as an id the vendor kept), effort as `reasoning.effort`, and the structured
+// plan's strict flag made explicit (`strictJsonSchema` defaults to true SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
 // The shared placer picks the cache breakpoints as on `chat.ts`, and each rides as the row's `prompt_cache_breakpoint`
@@ -76,20 +75,20 @@ import { turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveWordBias } from "./tokens.ts";
 
-/** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
- *  plan, and the composed reasoning word (`plan/reasoning.ts`). */
+// What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
+// plan, and the composed reasoning word (`plan/reasoning.ts`).
 interface ResponsesTurn {
   readonly knobs: ResolvedChatKnobs;
   readonly sampling: ResolvedSampling;
   readonly structured: StructuredPlan;
   readonly reasoning: ResponsesReasoningSpelling;
-  /** One tool call at a time: the tools planner chose it (`plan/tools.ts`). */
+  // One tool call at a time: the tools planner chose it (`plan/tools.ts`).
   readonly parallelOff: boolean;
-  /** Ask for this turn's reasoning items encrypted: the turns planner chose it (`plan/turns.ts`). */
+  // Ask for this turn's reasoning items encrypted: the turns planner chose it (`plan/turns.ts`).
   readonly requestEncryptedReasoning: boolean;
 }
 
-/** The prompt a turn sends: the built one, or the one without its encrypted reasoning items after the vendor refused them. */
+// The prompt a turn sends: the built one, or the one without its encrypted reasoning items after the vendor refused them.
 interface SentPrompt {
   prompt: LanguageModelV4Prompt;
 }
@@ -116,13 +115,12 @@ async function sentWithoutRefusedReasoning<T>(
   }
 }
 
-/** The turn's V4 call options, built ONCE (no mandatory-reasoning replay on this route, so every attempt
- *  sends the same body): modeled samplers, the effort word, the plan's tools/format, and the Responses
- *  knobs the SDK only reads through `providerOptions.openai` — `systemMessageMode: "system"` is
- *  load-bearing (an off-catalog model resolves it to `undefined`, which makes the SDK's converter THROW
- *  on any system row), `store: false` keeps the send stateless, and `strictJsonSchema` carries the PLAN's
- *  strictness because the SDK default (`true`) would hand every schema to the grammar compiler the plan
- *  declined. */
+// The turn's V4 call options, built once (no mandatory-reasoning replay on this route, so every attempt sends the same
+// body): modeled samplers, the effort word, the plan's tools and format, and the Responses knobs the SDK only reads
+// through `providerOptions.openai`. `systemMessageMode: "system"` is required because an off-catalog model resolves it
+// to `undefined`, which makes the SDK's converter throw on any system row. `store: false` keeps the send stateless, and
+// `strictJsonSchema` carries the plan's strictness because the SDK default (`true`) would hand every schema to the
+// grammar compiler the plan declined.
 function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheFields): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { knobs, sampling, structured } = turn;
   const effort = turn.reasoning.word;
@@ -137,7 +135,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
       ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
       // SDK spells these three as `prompt_cache_key`/`prompt_cache_options`/`prompt_cache_retention`, written
-      // from `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention` (`@ai-sdk/openai@4.0.130`).
+      // from `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention`.
       ...(promptCache.key === null ? {} : ({ promptCacheKey: promptCache.key } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
       ...(promptCache.breakpoint === null ? {} : ({ promptCacheOptions: promptCache.breakpoint } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
       ...(promptCache.retention === null ? {} : ({ promptCacheRetention: promptCache.retention } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
@@ -151,10 +149,10 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
   };
 }
 
-/** The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching). */
+// The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching).
 const EXPLICIT_BREAKPOINT = { mode: "explicit" } as const;
 
-/** One `/responses` turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
+// One `/responses` turn as compose plans it, beside the cache policy and the prompt layout its ask read.
 interface ResponsesTurnPlan {
   readonly policy: ReturnType<typeof resolveCachePolicy>;
   readonly plan: WirePlan;
@@ -215,7 +213,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   };
   const secrets = resolvedScrubSet(connection);
   // The same detail gate as the chat body (`chat.ts`): a model the curated row says honours `detail` gets it on each
-  // image, through the SDK's part option (`@ai-sdk/openai@4.0.130` Responses converter, `input_image.detail`).
+  // image, through the SDK's part option (the Responses converter's `input_image.detail`).
   const detailed =
     generation.image?.detail === true
       ? withImagePartOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openai, {

@@ -27,7 +27,7 @@ import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
-/** The {@link ModelCall.api} an image embed send names on its capture entry. */
+// The `ModelCall.api` an image embed send names on its capture entry.
 const IMAGE_EMBED_API = "imageEmbed";
 
 type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
@@ -67,7 +67,7 @@ async function pairParts(pair: ImageEmbedPair, normalize: NormalizeImageBytes): 
   return parts;
 }
 
-/** Each input's content: a text side stays a string, an image side is its parts (`null` = a filtered/empty slot). */
+// Each input's content: a text side stays a string, an image side is its parts (`null` = a filtered/empty slot).
 async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes): Promise<(string | ContentPart[] | null)[]> {
   if (input.kind === "text") {
     const texts = Array.isArray(input.input) ? input.input : [input.input];
@@ -98,12 +98,12 @@ function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem,
 
 interface PostArgs {
   readonly req: ImageEmbedRequest<"openai-compat">;
-  /** The call's {@link taskPostFetch}: the user's body and the capture ride every send. */
+  // The call's `taskPostFetch`: the user's body and the capture ride every send.
   readonly fetch: typeof fetch;
   readonly label: string;
-  /** The route's body for one input, without the model and the width. */
+  // The route's body for one input, without the model and the width.
   readonly body: Body;
-  /** The width to ask for, only for a model that honours `dimensions` (`mrl`). */
+  // The width to ask for, only for a model that honours `dimensions` (`mrl`).
   readonly dimensions: number | undefined;
 }
 

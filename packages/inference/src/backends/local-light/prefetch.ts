@@ -1,10 +1,9 @@
-// The BOOT WARM-UP for the in-process tier: local-light's weights download LAZILY on first use, and on the
-// GPU-less box this tier exists for that makes the FIRST search stall for minutes. The prefetch moves the
-// download to just after the listener binds — but fires ONLY for the slots a task has ACTUALLY resolved to
-// (§8.3: embed/imageEmbed → the encoder; rerank → the bound reranker).
-// It keeps no readable state and has NO tRPC route (owner ruling, §8.3): the prefetch is a latency
-// optimisation whose failure path is automatic, so there is no user-actionable state to render.
-// ONE attempt per slot per boot; a failure is a WARN, never a crash — the lazy path is untouched.
+// The boot warm-up for the in-process tier: the weights download lazily on first use, which stalls the first search for
+// minutes on a box with no GPU. The prefetch moves that download to just after the listener binds, and only for slots a
+// task has resolved to (embed and imageEmbed use the encoder, rerank uses the bound reranker).
+// It keeps no readable state and has no tRPC route: a failure heals itself on the lazy path, so there is nothing for a
+// user to act on.
+// One attempt per slot per boot; a failure is a warning, never a crash.
 import type { LocalLightPrefetchDeps, LocalLightPrefetchHandle, LocalLightPrefetchTarget } from "#src/contract/local-light.ts";
 
 export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLightPrefetchHandle {

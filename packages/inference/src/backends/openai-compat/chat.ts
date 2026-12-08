@@ -1,10 +1,10 @@
-// ONE chat turn on the openai-compat wire over a V4 `doStream`. The turn: the shared prompt builder lays out the wire
-// plan, the composed plan (`plan/compose.ts`) decides the knobs, reasoning, prefill stamp and structured carriers
-// ONCE, the placer decides the cache breakpoints (a route whose plan places markers), the dialect's option builder
-// (`packages/inference/src/backends/openai-compat/chat-shapes.ts`) emits what the SDK models natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the
-// result mapper folds usage/cost/finish onto the one `ChatResult` record. Pre-commit retry + the
-// openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every degrade is a
-// `warning` event (D41).
+// One chat-completions turn on the openai-compat wire over a V4 `doStream`: the shared prompt builder lays out the wire
+// plan, the composed plan (`plan/compose.ts`) decides the knobs, reasoning, prefill stamp and structured carriers once,
+// the placer decides the cache breakpoints, the dialect's option builder (`chat-shapes.ts`) emits what the SDK models
+// natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the result
+// mapper folds usage, cost and finish onto the one `ChatResult`.
+// Pre-commit retry and the openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every
+// degrade is a `warning` event (D41).
 
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
@@ -63,14 +63,12 @@ import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
-// ── cache placement (explicit-cache routes) ────────────────────────────────────────────────────────────────────
-
 interface CachePlacement {
   readonly patches: ReadonlyMap<number, JSONObject>;
   readonly written: CacheWriteReceipt;
 }
 
-/** Place only markers admitted by the resolved route and connection settings. */
+// Place only markers admitted by the resolved route and connection settings.
 function placeCache(args: {
   readonly plan: WirePlan;
   readonly req: OpenAiCompatChatRequest;
@@ -95,8 +93,6 @@ function placeCache(args: {
   };
 }
 
-// ── the stream ────────────────────────────────────────────────────────────────────────────────────────────
-
 interface StreamOnceArgs {
   readonly scheduleTimeout: ScheduleOp;
   readonly call: ModelCall;
@@ -105,15 +101,15 @@ interface StreamOnceArgs {
   readonly label: string;
   readonly now: Clock;
   readonly markCommitted: () => void;
-  /** The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names. */
+  // The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names.
   readonly onRaw: RawTap["onRaw"];
   readonly claimsText: RawTap["claimsText"];
-  /** The attempt's witness book, which a stream part type no table names is added to as well. */
+  // The attempt's witness book, which a stream part type no table names is added to as well.
   readonly book: RawTap["book"];
   readonly onFirstDelta: (at: number) => void;
-  /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
+  // The response headers the V4 stream result exposes — before the first part, once per attempt.
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
-  /** The body the SDK built for the attempt, before the wire. */
+  // The body the SDK built for the attempt, before the wire.
   readonly onRequest: (body: unknown) => void;
 }
 
@@ -159,9 +155,9 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
   }
 }
 
-/** The openrouter mandatory-reasoning strip-and-replay-once: where the plan names the replay (an `effort:"none"`
- *  block), an endpoint that rejects it gets ONE replay with the block omitted, and the turn is told the plan's
- *  warning; every other failure propagates verbatim. */
+// The openrouter mandatory-reasoning strip-and-replay-once: where the plan names the replay (an `effort:"none"`
+// block), an endpoint that rejects it gets ONE replay with the block omitted, and the turn is told the plan's
+// warning; every other failure propagates verbatim.
 async function drainWithReplay(
   run: (includeReasoning: boolean) => Promise<StreamDrain>,
   replay: OpenRouterSpelling["replay"],
@@ -178,7 +174,7 @@ async function drainWithReplay(
   }
 }
 
-/** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
+// One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read.
 interface ChatCompletionsTurnPlan {
   readonly policy: ReturnType<typeof resolveCachePolicy>;
   readonly prefix: ReturnType<typeof prefixOptions>;
@@ -222,7 +218,7 @@ export function planChatCompletionsTurn(req: ChatRequestOnApi<"chat-completions"
   return { policy, prefix, plan: replayedPlan(plan, composed), composed };
 }
 
-/** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
+/** Runs one chat-completions turn; the `/responses` api has its own runner in `responses.ts`. */
 export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-completions">, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
   const label = chatLabelOf(connection);
@@ -231,10 +227,9 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  // What the answering ATTEMPT established (a box, not `let`s: both are assigned inside callbacks, and TypeScript
-  // narrows a `let` read after an `await` to its initializer): the shape it was built with — the mandatory-reasoning
-  // replay rebuilds it without the reasoning block, so the applied effort is read off THIS, never the first
-  // attempt's intent — and the rate-limit snapshot off its response headers.
+  // What the answering attempt established. A box, not `let`s: the fields are assigned inside callbacks, and TypeScript
+  // narrows a `let` read after an `await` to its initializer. The mandatory-reasoning replay rebuilds the shape without
+  // the reasoning block, so the applied effort is read off this box, never the first attempt's intent.
   const attempt: {
     shape: TurnShape | undefined;
     nativeBody: Readonly<Record<string, unknown>> | undefined;
@@ -388,15 +383,11 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
       retryOpts,
     );
 
-  // THE TYPED-FAILURE BOUNDARY. `runWithPreCommitRetry` re-throws the ORIGINAL error on purpose (its JSDoc
-  // states it: the classification is only the retry policy's input, and the openai-compat replay below peels
-  // `responseBody`/`cause` off that raw object, which `providerErrorFromHttp` would have scrubbed away). But
-  // every streaming-chat failure then escapes the package RAW, breaking the one thing `contract/errors.ts`
-  // promises: "ONE error class across every task so a consumer catches a single type regardless of which
-  // backend threw". A cancelled turn surfaces a bare `DOMException: AbortError` here while the agent-sdk and
-  // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
-  // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
-  // error and inside nothing that does. `classify` passes an existing `ProviderError` through unchanged.
+  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error because the replay in
+  // `drainWithReplay` peels `responseBody` and `cause` off that raw object, which `providerErrorFromHttp` would scrub
+  // away. Classifying here, after the replay and before the error leaves the package, keeps the one error class
+  // `packages/inference/src/contract/errors.ts` promises: a cancelled turn would otherwise surface a bare AbortError
+  // where the other wires surface `ProviderError{kind:"aborted"}`. `classify` passes an existing `ProviderError` through.
   const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
     throw classify(err);
   });
@@ -420,7 +411,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   if (notice !== null) {
     throw notice;
   }
-  // The SDK's OWN drops, folded into the same array as the funnel's before the result is built.
+  // The SDK's own drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
@@ -454,10 +445,9 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   if (attempt.rateLimit !== null) {
     log.rateLimit(knobs.turnId, attempt.rateLimit);
   }
-  // The receipt's gate is the PLACEMENT, not the dialect: `placeCache` runs for every dialect whose
-  // resolved plan says markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter
-  // rides the SDK's `cache_control` path), so the OR-dialect gate once hid this line from exactly the rows
-  // the curator marked explicit-cache while the span below reported their breakpoints.
+  // The receipt's gate is the placement, not the dialect: `placeCache` runs for every dialect whose resolved plan says
+  // markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter rides the SDK's `cache_control`
+  // path).
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,

@@ -1,6 +1,5 @@
-// The service tier a turn ran on, said when its cost cannot be priced. Service tiers are out of the model-facts plan
-// (docs/plans/model-facts/design.md, "Out, deliberately"), so every price is the standard tier's; a turn served on
-// another tier is recorded at that rate and warned.
+// The service tier a turn ran on, said when its cost cannot be priced. Service tiers are not modelled, so every price is
+// the standard tier's; a turn served on another tier is recorded at that rate and warned.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
@@ -8,8 +7,8 @@ import type { Resolved } from "#contract";
 
 /** The OpenAI body and reply key, also read by the raw-chunk tap. */
 export const SERVICE_TIER_KEY = "service_tier";
-/** A request tier that asks for the project's setting, which is `default` unless the project changed it. A reply then
- *  states the tier that served it. */
+// A request tier that asks for the project's setting, which is `default` unless the project changed it. A reply then
+// states the tier that served it.
 const PROJECT_TIER = "auto";
 
 /** The warning for a turn priced at the standard rate while another tier served it, or none. Only a route that states

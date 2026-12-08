@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { DenseLayer, StHead } from "#src/contract/local-light.ts";
 
-/** Reads one file of the model repo (`<module>/<name>`), from the local cache or the Hub. */
+// Reads one file of the model repo (`<module>/<name>`), from the local cache or the Hub.
 type RepoFileReader = (file: string) => Promise<Uint8Array>;
 const SAFETENSORS_HEADER_BYTES = 8;
 const F32_BYTES = 4;
@@ -30,7 +30,7 @@ function erf(x: number): number {
   return Math.sign(x) * (1 - poly * Math.exp(-x * x));
 }
 
-/** The activations a sentence-transformers Dense module names, by its torch class path. */
+// The activations a sentence-transformers Dense module names, by its torch class path.
 const ACTIVATIONS: Readonly<Record<string, (x: number) => number>> = {
   "torch.nn.modules.activation.GELU": (x) => HALF * x * (1 + erf(x / Math.SQRT2)),
   "torch.nn.modules.linear.Identity": (x) => x,

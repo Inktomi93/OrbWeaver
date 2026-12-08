@@ -1,8 +1,7 @@
-// The `openai-compat` wire's sealed backend: ONE backend, TWO transports (`openai-compatible` +
-// `openrouter`) and two chat protocols (`/chat/completions` in `chat.ts`, `/responses` in `responses.ts`),
-// everything else data. Serves chat / summarize / structured / embed / imageEmbed /
-// rerank / generateImage + the six diagnostics. Nothing here knows a provider id — the row's `features`,
-// `extras` and `transport` are the whole configuration.
+// The `openai-compat` wire's sealed backend: one backend, two transports (`openai-compatible` and `openrouter`) and two
+// chat protocols (`/chat/completions` in `chat.ts`, `/responses` in `responses.ts`), everything else data. It serves
+// the tasks `WIRE_DEFS["openai-compat"].serves` lists and the diagnostics. Nothing here names a provider: the row's
+// `features`, `extras` and `transport` are the whole configuration.
 
 import type { Wire, WireApi } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
@@ -27,23 +26,23 @@ const OPENAI_COMPAT_WIRE = "openai-compat" satisfies Wire;
 
 type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
 
-/** The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn. */
+// The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn.
 const CHAT_RUNNERS: { readonly [A in OpenAiCompatApi]: (req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps) => Promise<ChatResult> } = {
   "chat-completions": runOpenAiCompatChatTurn,
   responses: runOpenAiCompatResponsesTurn,
 };
 
-/** The turn on the runner of its own connection's protocol. */
+// The turn on the runner of its own connection's protocol.
 function runOnApi<A extends OpenAiCompatApi>(req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const api: A = req.connection.api;
   return CHAT_RUNNERS[api](req, deps);
 }
 
-/** What a task carries that the wake reads: its row and its cancel. */
+// What a task carries that the wake reads: its row and its cancel.
 type WakeRequest = Pick<DiagnosticRequest<typeof OPENAI_COMPAT_WIRE>, "connection" | "signal">;
 
-/** A row whose folded features name a sleep pair is woken before any task reaches it: the availability read calls a
- *  sleeping server available because the task wakes it. A row without the pair sends as it is. */
+// A row whose folded features name a sleep pair is woken before any task reaches it: the availability read calls a
+// sleeping server available because the task wakes it. A row without the pair sends as it is.
 function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) => Promise<void> {
   return async ({ connection, signal }) => {
     const sleep = connection.features.sleep;
@@ -71,7 +70,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
   };
 }
 
-/** A task runner that wakes the row's server first. */
+// A task runner that wakes the row's server first.
 function woken<R extends WakeRequest, T>(awake: (req: WakeRequest) => Promise<void>, run: (req: R) => Promise<T>): (req: R) => Promise<T> {
   return async (req) => {
     await awake(req);
