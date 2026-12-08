@@ -188,6 +188,15 @@ export const googleRows = [
       cite: "docs/law/model-matrix-google-gemini.md (probe), on the OpenAI-compatible layer: parallel_tool_calls false answers 200 and two calls still come back; tool_choice required beside a json_schema response format answers 400 'Forced function calling (ANY mode) with a response mime type: application/json is unsupported'; response_format json_object answers 200 with valid JSON",
     },
   }),
+  // The native wire hides the thought summary with `includeThoughts: false`; the model still thinks and bills it.
+  {
+    match: { model: "^(google/|models/)?gemini-(2[-.]5|3|4)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    generation: { reasoning: { displayModes: ["omitted"] } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "native Gemini includeThoughts false returned no thought part at 239 thought tokens (responseId V0sYa4aJLuTxsNYP1Y_jwAk; control VEsYa9jIEuLAn88PwK21oQc), reports/inference-reasoning-audit/2026-12-08-verified.md, C9",
+    },
+  },
   // Gemini 2.5 thinks on a token budget; Gemini 3 and later take a thinking level, which the route rows spell, so a
   // catalog that says a Gemini 3 id takes a budget cannot turn it back into a budget model.
   {

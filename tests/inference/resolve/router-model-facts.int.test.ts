@@ -482,3 +482,11 @@ test("Grok 4.7 on OpenRouter sends a max effort as the top level it lists, and s
   expect(listed.body["reasoning"]).toEqual({ effort: "xhigh" });
   expect(listed.warnings).not.toContain(WARNING_CODE.effortClamped);
 });
+
+test("Grok 4.7 on OpenRouter asks the router to hide its reasoning when the preset hides it", async () => {
+  const hidden = await turnOn(OPENROUTER, "x-ai/grok-4.7", routerLists, { params: { effort: "high", thinkingDisplay: "omitted" } });
+  expect(hidden.body["reasoning"]).toEqual({ effort: "high", exclude: true });
+  expect(hidden.warnings).not.toContain(WARNING_CODE.displayDropped);
+  // Control: a preset that hides nothing sends no exclude.
+  expect((await turnOn(OPENROUTER, "x-ai/grok-4.7", routerLists, { params: { effort: "high" } })).body["reasoning"]).toEqual({ effort: "high" });
+});

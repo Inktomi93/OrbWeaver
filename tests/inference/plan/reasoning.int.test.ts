@@ -346,6 +346,27 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
   expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
 });
 
+test("a hidden display rides OpenRouter's block as exclude and Google's config as no thoughts, at any effort", async () => {
+  await using root = await createRuntimeRoot();
+  const hideable: GenerationCapability["reasoning"] = { ...EFFORT_REASONING, displayModes: ["omitted"] };
+  const hide: UserIntent = { effort: "high", thinkingDisplay: "omitted" };
+  const openRouter = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: hideable } });
+  const routed = first("chat-completions", openRouter, hide);
+  expect(routed.option.spelling).toMatchObject({ channel: "openrouter-block", block: { effort: "high", exclude: true } });
+  expect(codes(routed)).not.toContain(WARNING_CODE.displayDropped);
+  // A preset with no effort runs the catalog default, and the hide rides beside it.
+  const defaulted = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: { ...hideable, defaultEffort: "medium" } } });
+  expect(first("chat-completions", defaulted, { thinkingDisplay: "omitted" }).option.spelling).toMatchObject({ block: { effort: "medium", exclude: true } });
+  const google = await planRoute(root, { providerId: "google", capability: { reasoning: hideable } });
+  const native = first("google-generative-ai", google, hide);
+  expect(native.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: false, thinkingLevel: "high" } });
+  expect(codes(native)).not.toContain(WARNING_CODE.displayDropped);
+  // Control: a turn that asks no display keeps the thoughts and sends no exclude.
+  expect(first("chat-completions", openRouter, { effort: "high" }).option.spelling).toMatchObject({ block: { effort: "high" } });
+  expect(first("chat-completions", openRouter, { effort: "high" }).option.spelling).not.toMatchObject({ block: { effort: "medium", exclude: true } });
+  expect(first("google-generative-ai", google, { effort: "high" }).option.spelling).toMatchObject({ thinkingConfig: { includeThoughts: true } });
+});
+
 test("the Anthropic wire drops a stated effort it cannot spell by name, and spells every effort it can", async () => {
   await using root = await createRuntimeRoot();
   const levels: GenerationCapability["reasoning"] = { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] };

@@ -725,6 +725,14 @@ function dropEffort(args: SpellArgs, message: string): void {
   }
 }
 
+// The hidden display, which OpenRouter's chat block spells as `exclude` and Google's config as no thoughts. The
+// capability states it only on the routes that honour it (a curated row per route), so this reads the resolved display.
+const HIDDEN_DISPLAY = "omitted";
+
+function hidesReasoning(args: SpellArgs): boolean {
+  return args.resolved.enabled && args.resolved.display === HIDDEN_DISPLAY;
+}
+
 // A resolved display the channel has no field for is dropped by name, where the caller chose one.
 function dropDisplay(args: SpellArgs): void {
   if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined) {
@@ -735,8 +743,12 @@ function dropDisplay(args: SpellArgs): void {
 // OpenRouter's nested block. An OpenRouter off may meet a mandatory-reasoning endpoint, so it names the one replay
 // without the block.
 function openRouterSpelling(args: SpellArgs): Spelled<"openrouter-block"> {
-  dropDisplay(args);
-  const block = openRouterBlock(args.resolved);
+  const hidden = hidesReasoning(args);
+  if (!hidden) {
+    dropDisplay(args);
+  }
+  const level = openRouterBlock(args.resolved);
+  const block: OpenRouterReasoningBlock | undefined = hidden ? { ...level, exclude: true } : level;
   const replay = args.resolved.offChosen === true ? { warning: { code: "reasoning_mandatory_clamp", message: MANDATORY_REPLAY_WARNING } as const } : undefined;
   return { spelling: { channel: "openrouter-block", block, replay }, trait: traitOf(args.resolved) };
 }
@@ -826,17 +838,20 @@ function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
 // choose); a level model takes its level.
 function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   const { resolved } = args;
-  dropDisplay(args);
+  const includeThoughts = !hidesReasoning(args);
+  if (includeThoughts) {
+    dropDisplay(args);
+  }
   const spell = (thinkingConfig: GoogleReasoningSpelling["thinkingConfig"]): GoogleReasoningSpelling => ({ channel: "google-thinking-config", thinkingConfig });
   if (resolved.mode === "none" || !resolved.enabled) {
     return resolved.offChosen === true ? { spelling: spell({ thinkingBudget: 0 }), trait: "off" } : { spelling: spell(undefined), trait: "unsent" };
   }
   if (resolved.mode === "budget") {
-    return { spelling: spell({ includeThoughts: true, thinkingBudget: resolved.budgetTokens ?? -1 }), trait: "manual-budget" };
+    return { spelling: spell({ includeThoughts, thinkingBudget: resolved.budgetTokens ?? -1 }), trait: "manual-budget" };
   }
   const effort = resolved.effort;
   if (effort === undefined) {
-    return { spelling: spell({ includeThoughts: true }), trait: "on" };
+    return { spelling: spell({ includeThoughts }), trait: "on" };
   }
   const listed = args.generation.reasoning.effortLevels !== undefined;
   const thinkingLevel = (listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL)[effort];
@@ -850,7 +865,7 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
       });
     }
   }
-  return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
+  return { spelling: spell({ includeThoughts, thinkingLevel }), trait: "on" };
 }
 
 // The Agent SDK's effort vocabulary: `minimal` rides as `low`.

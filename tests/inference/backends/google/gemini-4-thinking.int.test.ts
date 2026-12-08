@@ -118,6 +118,12 @@ test("the effort the user picks reaches the Gemini 4 wire as its thinkingLevel, 
   expect(off.warnings).toEqual([WARNING_CODE.reasoningMandatoryClamp]);
 });
 
+test("a preset that hides reasoning asks Gemini 4 for no thoughts", async () => {
+  const hidden = await geminiTurn("gemini-4-neon", { effort: "high", thinkingDisplay: "omitted" });
+  expect(hidden.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: false, thinkingLevel: "high" });
+  expect(hidden.warnings).toEqual([]);
+});
+
 test("an effort above high beside a reply cap its thinking can fill carries a note, and the pick still rides", async () => {
   const small = await geminiTurn("gemini-4-neon", { effort: "xhigh", maxOutputTokens: 2048 });
   expect(small.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: true, thinkingLevel: "xhigh" });

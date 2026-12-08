@@ -42,8 +42,10 @@ export const EFFORT_OFF = "none" satisfies ReasoningWord;
 export const OPENROUTER_BUDGET_KEY = "max_tokens";
 
 /** OpenRouter's nested `reasoning` block: an effort word, a budget, or `enabled` alone, which runs the model's own default
- *  effort. */
-export type OpenRouterReasoningBlock = { readonly effort: ReasoningWord } | { readonly [OPENROUTER_BUDGET_KEY]: number } | { readonly enabled: true };
+ *  effort. `exclude` asks the router to return no reasoning text; it may stand alone beside an unset effort. */
+export type OpenRouterReasoningBlock =
+  | (({ readonly effort: ReasoningWord } | { readonly [OPENROUTER_BUDGET_KEY]: number } | { readonly enabled: true }) & { readonly exclude?: true })
+  | { readonly exclude: true };
 
 /** What Ollama's native `think` is spelled from when the outbound body carries a word this turn planned (`leveled`)
  *  or carries none (`bare`). A word the user's own body set is translated as written and reads neither. */
@@ -137,8 +139,8 @@ export const GOOGLE_UNLISTED_THINKING_LEVEL = {
 // Google's `thinkingConfig`.
 type GoogleThinkingConfig =
   | { readonly thinkingBudget: 0 }
-  | { readonly includeThoughts: true; readonly thinkingBudget: number }
-  | { readonly includeThoughts: true; readonly thinkingLevel?: GoogleThinkingLevel | undefined };
+  | { readonly includeThoughts: boolean; readonly thinkingBudget: number }
+  | { readonly includeThoughts: boolean; readonly thinkingLevel?: GoogleThinkingLevel | undefined };
 
 export interface GoogleReasoningSpelling {
   readonly channel: "google-thinking-config";
