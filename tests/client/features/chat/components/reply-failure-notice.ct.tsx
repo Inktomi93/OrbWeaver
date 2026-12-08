@@ -1,10 +1,13 @@
 // A send whose message landed and whose reply then failed says so on the composer's line, with the server's reason and
 // the next step, and raises no toast beside it. A send the room never took keeps its toast, with the provider's reason
 // under it. A member is told the host's connection failed, on the line and in the toast, and is never sent to Connections.
+// A reply the server refused for a sampler it was sent offers the fix that stops sending it, saved on the connection.
 // @subject packages/client/src/features/chat/components/composer-reply-failure-line.tsx
 // @subject packages/client/src/features/chat/hooks/use-send-message.ts
+// @subject packages/client/src/features/chat/components/server-fact-fix.tsx
 
 import {
+  ADJUSTED_KNOB_NAMES,
   CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
@@ -15,8 +18,9 @@ import {
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
   UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
-import type { ChatApi } from "@orb/contracts/inference";
-import { CHAT_APIS } from "@orb/contracts/inference";
+import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
+import { CHAT_APIS, DEFAULT_SAMPLER_KEYS, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedShellState } from "@orb/testkit/browser/spec";
@@ -32,6 +36,7 @@ import {
   trpcError,
 } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -55,6 +60,7 @@ import {
   SWIPE_FAILED_LEAD,
   SWITCH_TO_AUTO_NAME,
 } from "#client/features/chat/lib/send-failure-copy.ts";
+import { samplerRefusedLine, stopSendingSamplerName } from "#client/features/chat/lib/server-fact-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
@@ -130,8 +136,13 @@ function emptyProvider(finishReason: "length" | "tool_calls" | "stop"): FailingP
   );
 }
 
-/** A room the owner hosts with a character reply, its chat turns bound to the scripted endpoint. */
-async function failingRoom(root: Harness): Promise<{ readonly host: Caller; readonly chatId: ChatId }> {
+const PLAIN_SERVER: Partial<GenerationCapability> = { input: ["text"], context: { window: 32_000 } };
+
+/** A room the owner hosts with a character reply, its chat turns bound to the scripted endpoint, which states `generation`. */
+async function failingRoom(
+  root: Harness,
+  generation: Partial<GenerationCapability> = PLAIN_SERVER,
+): Promise<{ readonly host: Caller; readonly chatId: ChatId; readonly connectionId: UserConnectionId }> {
   const principal = await root.principalFor(root.ownerId);
   const host = await root.internalCallerFor(root.ownerId);
   const connection = await root.services.connection.create({
@@ -140,14 +151,14 @@ async function failingRoom(root: Harness): Promise<{ readonly host: Caller; read
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
+    declared: { kind: "generation", generation, server: { detectServer: false } },
   });
   await host.connection.setBinding({ task: "chat", connectionId: connection.id });
   for (const chat of (await host.chat.listChats({ limit: 100 })).items) {
     const detail = await host.chat.getChat({ chatId: chat.id });
     const { messages } = await host.chat.listMessages({ chatId: chat.id, limit: 6 });
     if (detail.viewerIsHost && messages.some((message) => message.role === "assistant" && message.characterId !== null && message.kind === "standard")) {
-      return { host, chatId: chat.id };
+      return { host, chatId: chat.id, connectionId: connection.id };
     }
   }
   throw new Error("The corpus has no hosted room with a character reply");
@@ -201,6 +212,7 @@ async function openRoom(
       "chat.swipe",
       "connection.resolveChatCapability",
       "connection.update",
+      "connection.applyServerFix",
     ]),
     ...(generateFailure === undefined ? {} : { "chat.generate": () => generateFailure }),
     ...(sendFailure === undefined ? {} : { "chat.send": () => sendFailure }),
@@ -658,4 +670,78 @@ test("a member reads no switch to Auto: the connection is the host's", async ({ 
   await expect(line).toContainText(HOST_CONNECTION_FAILED_COPY);
   await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
   await expect(line.getByRole("button", { name: OPEN_CONNECTIONS_NAME, exact: true })).toHaveCount(0);
+});
+
+/** The first sampler a request body carries, under the wire names a stock server reads. */
+function firstSentKnob(body: object): SamplerKnob | undefined {
+  return SAMPLER_KNOBS.find((knob) => Object.hasOwn(body, DEFAULT_SAMPLER_KEYS[knob]));
+}
+
+/** A server that takes every sampler but refuses the first one a turn sends, naming it as OpenAI names a refused field. */
+function samplerRefusingProvider(bodies: object[]): FailingProvider {
+  const embeddings = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: new Map(),
+    images: [],
+  });
+  let gate: Promise<void> = Promise.resolve();
+  return {
+    fetch: async (input, init): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/chat/completions")) {
+        return await embeddings.execute(request);
+      }
+      await gate;
+      const body: unknown = await request.json();
+      if (typeof body !== "object" || body === null) {
+        throw new Error("The chat request carried no JSON body");
+      }
+      bodies.push(body);
+      const knob = firstSentKnob(body);
+      const param = knob === undefined ? {} : { param: DEFAULT_SAMPLER_KEYS[knob] };
+      return Response.json({ error: { message: "Unrecognized request argument supplied", ...param } }, { status: 400 });
+    },
+    holdUntil: (open): void => {
+      gate = open;
+    },
+  };
+}
+
+test("a reply the server refused for a sampler offers the fix that stops sending it, saved on the connection", async ({ mount, page }) => {
+  const bodies: object[] = [];
+  const provider = samplerRefusingProvider(bodies);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  const sampling = { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 200 }, minP: { min: 0, max: 1 } };
+  const { host, chatId, connectionId } = await failingRoom(root, { ...PLAIN_SERVER, sampling });
+  // The host's preset sets Top K alone, so Top K is the sampler the turn sends and the server refuses.
+  const preset = await host.preset.create({ name: "Top K", kind: "generation" });
+  await host.preset.update({ id: preset.id, config: { ...DEFAULT_PROMPT_CONFIG, params: { topK: 40 } } });
+  await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  await serverReason(host, chatId);
+  const knob: SamplerKnob = "topK";
+  const refusedKey = DEFAULT_SAMPLER_KEYS[knob];
+  expect(bodies[0]).toHaveProperty(refusedKey, 40);
+  const label = ADJUSTED_KNOB_NAMES[knob].label;
+  const rpc = await openRoom(page, root, { viewer: host, chatId, provider, bus: false });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await generateReply(page);
+
+  const line = page.locator(LINE);
+  await expect(line.locator('[data-slot="composer-reply-failure-fact"]')).toHaveText(samplerRefusedLine(label));
+  await line.getByRole("button", { name: stopSendingSamplerName(label), exact: true }).click();
+  await expect(line.locator('[data-slot="composer-reply-failure-fix-saved"]')).toBeVisible();
+  // The fix is the connection's, never the preset's: the server verb saved the knob off the connection's sampler set.
+  expect(rpc.inputs("connection.applyServerFix")).toEqual([{ connectionId, fix: { kind: "sampler", knob } }]);
+  const saved = await host.connection.get({ connectionId });
+  expect(present(present(saved.declared?.generation).sampling)).not.toHaveProperty(knob);
+
+  // A Generate reply is started again by its own control, so the line offers no Retry of its own.
+  await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toHaveCount(0);
+  const before = bodies.length;
+  await generateReply(page);
+  await expect.poll(() => bodies.length).toBeGreaterThan(before);
+  // The next turn's body no longer carries the refused sampler.
+  expect(nonEmpty(bodies.slice(before))[0]).not.toHaveProperty(refusedKey);
 });

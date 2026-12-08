@@ -6,7 +6,7 @@ import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_HEADERS_FIELD_NAME } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -23,7 +23,6 @@ const READS = [
   "connection.resolveExplain",
 ] as const;
 const LABEL = "Gateway box";
-const EXTRA_HEADERS_NAME = "Extra headers";
 const HEADER = "X-Gateway-Token";
 const VALUE = "synthetic-gateway-token";
 
@@ -46,7 +45,7 @@ test("a saved connection's header line with no colon is refused on the field and
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
   await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.diagnostics)}`, "u") }).click();
-  const headers = page.getByLabel(EXTRA_HEADERS_NAME, { exact: true });
+  const headers = page.getByLabel(CONNECTION_HEADERS_FIELD_NAME, { exact: true });
   const transportOf = async (): Promise<unknown> => (await caller.connection.get({ connectionId: saved.id })).transport;
 
   await headers.fill(`${HEADER} ${VALUE}`);

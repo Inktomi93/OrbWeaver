@@ -5,7 +5,7 @@
 // constructs messages from the task/wire/provider vocabulary only; the wire-level secret scrub
 // (`backends/http/sanitize.ts`) is a backend concern.
 
-import type { ImageRefusalCause, UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
+import type { ImageRefusalCause, ServerFactFix, UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
 import type { SummarizeResultItem } from "@orb/contracts/providers";
 import type { ModelId } from "@orb/kit/ids";
 import type { AgentSdkSessionId } from "./identity.ts";
@@ -95,6 +95,9 @@ export interface ProviderErrorInit {
   /** An `uncomposable` turn: the pinned route, the route `auto` would carry it on and the rows that collided, so a
    *  caller words the refusal and offers the switch as data instead of reading the message. */
   readonly uncomposable?: UncomposableTurn | undefined;
+  /** A request the server refused for a fact about itself, read from a structured refusal: the fix a caller offers to
+   *  save on the connection. */
+  readonly serverFact?: ServerFactFix | undefined;
   readonly cause?: unknown;
 }
 
@@ -118,6 +121,7 @@ export class ProviderError extends Error {
   readonly violations: readonly WireSchemaViolation[] | undefined;
   readonly imageRefusals: readonly ImageRefusalReason[] | undefined;
   readonly uncomposable: UncomposableTurn | undefined;
+  readonly serverFact: ServerFactFix | undefined;
   // A private field, never an own enumerable property: an error serializer copies every enumerable field, and an
   // item's text is model output that must not reach a log line.
   readonly #partialItems: readonly (SummarizeResultItem | undefined)[] | undefined;
@@ -138,6 +142,7 @@ export class ProviderError extends Error {
     this.violations = init.violations;
     this.imageRefusals = init.imageRefusals;
     this.uncomposable = init.uncomposable;
+    this.serverFact = init.serverFact;
     this.#partialItems = init.partialItems;
   }
 
@@ -194,6 +199,7 @@ export class ProviderError extends Error {
       imageRefusals: this.imageRefusals,
       partialItems: this.#partialItems,
       uncomposable: this.uncomposable,
+      serverFact: this.serverFact,
     };
   }
 }

@@ -235,7 +235,16 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   if (plan.toolResultErrorDropped) {
     warnings.push(TOOL_RESULT_ERROR_DROPPED);
   }
-  const classify = turnFailureClassifier({ connection, label, secrets, log, mode: structured.mode, carriesTools: req.tools !== undefined, now: deps.now });
+  const classify = turnFailureClassifier({
+    connection,
+    label,
+    secrets,
+    log,
+    mode: structured.mode,
+    carriesTools: req.tools !== undefined,
+    roleHandling: req.params.advanced?.roleHandling,
+    now: deps.now,
+  });
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);

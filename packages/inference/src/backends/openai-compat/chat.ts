@@ -275,7 +275,16 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   }
   const cache = placeCache({ plan, req, cachePlan, generation, log, automaticCache });
   const prompt = plan.prompt;
-  const classify = turnFailureClassifier({ connection, label, secrets, log, mode: structured.mode, carriesTools: req.tools !== undefined, now: deps.now });
+  const classify = turnFailureClassifier({
+    connection,
+    label,
+    secrets,
+    log,
+    mode: structured.mode,
+    carriesTools: req.tools !== undefined,
+    roleHandling: req.params.advanced?.roleHandling,
+    now: deps.now,
+  });
   const live = createLiveEvents(req.onEvent, deps.now);
   const retryOpts = {
     onRetry: live.onRetry,

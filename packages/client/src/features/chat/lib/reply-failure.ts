@@ -5,7 +5,8 @@
 // theirs to see, and a reload starts without it.
 
 import { RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
-import type { UncomposableTurn } from "@orb/contracts/inference";
+import type { ServerFactFix, UncomposableTurn } from "@orb/contracts/inference";
+import { serverFactOf } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { ChatId } from "@orb/kit/ids";
 import { useSyncExternalStore } from "react";
@@ -28,6 +29,9 @@ export interface ReplyFailure {
   /** The turn no route of the connection composes, from `data.detail`: the pinned route, the one `auto` would carry it
    *  on and what collided. `null` for every other failure. */
   readonly uncomposable: UncomposableTurn | null;
+  /** The fact about the server the turn was refused for, from `data.detail`, with the fix the connection takes. `null`
+   *  for every other failure. */
+  readonly serverFact: ServerFactFix | null;
   /** What failed, said first on the line. */
   readonly lead: string;
   /** The copy for a turn refused for the room's state, which states itself in place of the server's sentence. */
@@ -69,6 +73,7 @@ export function recordReplyFailure(chatId: ChatId, error: unknown, options: Reco
     cause: trpcErrorDetailString(error, "cause") ?? "",
     resetsAt: trpcErrorDetailNumber(error, RATE_LIMIT_RESETS_AT_DETAIL_KEY),
     uncomposable: uncomposableOf(error),
+    serverFact: serverFactOf((key) => trpcErrorDetailString(error, key)),
     lead: options.lead ?? REPLY_FAILED_LEAD,
     roomState: turnRoomStateCopy(error),
     retryable: options.retryable ?? true,
