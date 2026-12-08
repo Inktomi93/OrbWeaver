@@ -50,3 +50,13 @@ test("Haiku 5.5 resolved on OpenRouter reads adaptive thinking, as OpenRouter se
   // The control is Opus 5, measured adaptive on the same route.
   expect(modes).toEqual(["adaptive", "adaptive"]);
 });
+
+test("Opus 4.6 and Sonnet 4.6 resolved on OpenRouter read adaptive thinking, so a max effort is not sent as the router's xhigh", async () => {
+  await using root = await createRuntimeRoot();
+  const modes: (string | undefined)[] = [];
+  for (const model of ["anthropic/claude-opus-4.6", "anthropic/claude-sonnet-4.6"]) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: OPENROUTER, model });
+    modes.push(resolved.capability.kind === "generation" ? resolved.capability.generation.reasoning.mode : undefined);
+  }
+  expect(modes).toEqual(["adaptive", "adaptive"]);
+});

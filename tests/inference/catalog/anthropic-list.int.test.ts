@@ -72,7 +72,7 @@ test("a curated mode the listed types spell stands, and the list's efforts and o
   await using root = await createRuntimeRoot({ providerFetch: anthropicHost() });
   // Opus 4.6 lists `enabled`, `adaptive` and `disabled`: its curated off-until-asked mode is one `adaptive` spells.
   expect((await saved(root, "claude-opus-4-6")).capability.reasoning).toMatchObject({
-    mode: "effort",
+    mode: "adaptive",
     defaultEnabled: false,
     mandatory: false,
     effortLevels: ["low", "medium", "high", "max"],

@@ -308,12 +308,12 @@ export const anthropicRows = [
       input: ["text", "image"],
       output: { maxTokens: { min: 1, max: 128_000 } },
       context: { window: 1_000_000 },
-      reasoning: { mode: "adaptive", enabled: true, effortLevels: ["max"], mandatory: true },
+      reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high", "max"], mandatory: true },
       turns: { cacheMinTokens: 2048 },
     },
     evidence: {
       dated: "2026-12-06",
-      cite: "docs/law/model-matrix-anthropic.md (DOCS /models/overview, /build-with-claude/thinking, /build-with-claude/prompt-caching): Mythos Preview 1M window and 128K output, text and image input, adaptive thinking at effort max, thinking disabled answers 400, minimum cacheable prompt 2048 tokens",
+      cite: "docs/law/model-matrix-anthropic.md (DOCS /models/overview, /build-with-claude/thinking, /build-with-claude/prompt-caching): Mythos Preview 1M window and 128K output, text and image input, adaptive thinking at efforts low to max (/build-with-claude/effort), thinking disabled answers 400, minimum cacheable prompt 2048 tokens",
     },
   },
   // What Anthropic's OpenAI-compatible surface takes, so a Custom endpoint proxying Claude is not offered vLLM's
@@ -468,7 +468,7 @@ export const anthropicRows = [
     },
     generation: {
       reasoning: {
-        mode: "effort",
+        mode: "adaptive",
         enabled: true,
         effortLevels: ["low", "medium", "high", "max"],
         // Thinking is off unless the request turns it on.
@@ -489,7 +489,7 @@ export const anthropicRows = [
     },
     generation: {
       reasoning: {
-        mode: "effort",
+        mode: "adaptive",
         enabled: true,
         effortLevels: ["low", "medium", "high", "max"],
         // Thinking is off unless the request turns it on (Sonnet 5 restates its own default below).

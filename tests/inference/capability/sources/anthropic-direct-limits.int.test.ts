@@ -40,11 +40,11 @@ const DIRECT_LIMITS: readonly (readonly [string, Limits])[] = [
   ],
   [
     "claude-opus-4-6",
-    { window: 1_000_000, output: 128_000, mode: "effort", enabled: true, effortLevels: ["low", "medium", "high", "max"], defaultEnabled: false },
+    { window: 1_000_000, output: 128_000, mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high", "max"], defaultEnabled: false },
   ],
   [
     "claude-sonnet-4-6",
-    { window: 1_000_000, output: 128_000, mode: "effort", enabled: true, effortLevels: ["low", "medium", "high", "max"], defaultEnabled: false },
+    { window: 1_000_000, output: 128_000, mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high", "max"], defaultEnabled: false },
   ],
   ["claude-haiku-4-5-20251001", { window: 200_000, output: 64_000, mode: "budget", enabled: true }],
   ["claude-opus-4-5-20251101", { window: 200_000, output: 64_000, mode: "budget", enabled: true, effortLevels: ["low", "medium", "high", "max"] }],

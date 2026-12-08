@@ -444,9 +444,9 @@ test("a connection's inference-region extra rides to Claude 4.6 and later, and d
 test("a thinking turn on a Claude 4.6-or-earlier model drops temperature and top_k by name, and an unthinking one keeps them", async () => {
   const droppedKnobs = (turn: ChatResult): readonly (string | undefined)[] =>
     turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
-  // Opus 4.6 thinks only when asked: an unset effort sends thinking off, so the sampler rides.
-  const unset = await drive({ model: "claude-opus-4-6", reply: textReply, params: { temperature: 0.7 } });
-  expect([unset.sent.body["thinking"], unset.sent.body["temperature"], droppedKnobs(unset.turn)]).toEqual([{ type: "disabled" }, 0.7, []]);
+  // An unset effort runs the house adaptive default on Opus 4.6, so the unthinking turn asks for none: the sampler rides.
+  const off = await drive({ model: "claude-opus-4-6", reply: textReply, params: { temperature: 0.7, effort: "none" } });
+  expect([off.sent.body["thinking"], off.sent.body["temperature"], droppedKnobs(off.turn)]).toEqual([{ type: "disabled" }, 0.7, []]);
   const thinking = await drive({ model: "claude-opus-4-6", reply: textReply, params: { temperature: 0.7, effort: "high" } });
   expect(thinking.sent.body).not.toHaveProperty("temperature");
   expect(droppedKnobs(thinking.turn)).toEqual(["temperature"]);
@@ -1001,7 +1001,8 @@ test("a fallback iteration on a model the route has no price for leaves the turn
 });
 
 test("a direct turn sends the temperature and top_k the user set on a model the probe measured, and none on one that refuses them", async () => {
-  const honoured = await drive({ model: "claude-sonnet-4-6", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  // Thinking off, because a thinking turn on 4.6 drops both samplers and an unset effort runs the house default.
+  const honoured = await drive({ model: "claude-sonnet-4-6", reply: textReply, params: { temperature: 0.7, topK: 40, effort: "none" } });
   expect(honoured.sent.body["temperature"]).toBe(0.7);
   expect(honoured.sent.body["top_k"]).toBe(40);
   expect(warningCodes(honoured.turn.events)).not.toContain(WARNING_CODE.samplingKnobDropped);

@@ -73,7 +73,7 @@ test("Mythos Preview states its own window, output ceiling, thinking and cache m
     output: 128_000,
     cacheMinTokens: 2048,
   });
-  expect(preview.reasoning).toMatchObject({ mode: "adaptive", enabled: true, mandatory: true, effortLevels: ["max"] });
+  expect(preview.reasoning).toMatchObject({ mode: "adaptive", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "max"] });
 });
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Reply with the word ok." }] };
@@ -126,6 +126,18 @@ test("Opus 4.7 and 4.8 state that they think only when asked, and a turn with no
     // The owner's house default outranks the model's own: an adaptive model with no stated effort runs at the house effort.
     expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: ADAPTIVE_DEFAULT_EFFORT });
   }
+});
+
+test("Opus 4.6 and Sonnet 4.6 think adaptively, so a turn with no effort runs the house default", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  for (const model of ["claude-opus-4-6", "claude-sonnet-4-6"]) {
+    const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
+    expect(reasoning, model).toMatchObject({ mode: "adaptive", defaultEnabled: false, effortLevels: ["low", "medium", "high", "max"] });
+    expect(await thinkingSentOn(model), model).toMatchObject({ thinking: { type: "adaptive" }, effort: ADAPTIVE_DEFAULT_EFFORT });
+  }
+  // Control: Opus 4.5 keeps its extended-thinking budget, which the shared 4.5 and 4.6 row must not move.
+  const opus45 = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-4-5" })).capability).reasoning;
+  expect(opus45.mode).toBe("budget");
 });
 
 const UPDATES_BETA = "thinking-display-updates-2026-08-18";
