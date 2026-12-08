@@ -1,6 +1,5 @@
-// Curated capability rows — meta. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// Curated capability rows — meta. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
+// File order is composition order: a later row refines an earlier one.
 
 import type { ShippedRowInput } from "../rows.ts";
 

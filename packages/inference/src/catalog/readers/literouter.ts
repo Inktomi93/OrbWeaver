@@ -11,11 +11,11 @@ import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.t
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
-/** The served window per `variant`, from LiteRouter's Model naming page (docs.literouter.com/model-naming): the
- *  native window for `full-context`, `metered:full-context` and `payg`; an approximate input budget for the named
- *  budgets, and 5,000 tokens for `free`, each still bounded by the native window. The plain and `metered` variants run
- *  the account's chat-memory setting, which no read states, so they are absent here and stay assumed, as does any
- *  variant this table does not name. */
+// The served window per `variant`, from LiteRouter's Model naming page (docs.literouter.com/model-naming): the
+// native window for `full-context`, `metered:full-context` and `payg`; an approximate input budget for the named
+// budgets, and 5,000 tokens for `free`, each still bounded by the native window. The plain and `metered` variants run
+// the account's chat-memory setting, which no read states, so they are absent here and stay assumed, as does any
+// variant this table does not name.
 const LITEROUTER_VARIANT_WINDOWS: Readonly<Record<string, number | "native">> = {
   "full-context": "native",
   "metered:full-context": "native",
@@ -27,8 +27,8 @@ const LITEROUTER_VARIANT_WINDOWS: Readonly<Record<string, number | "native">> = 
   free: 5000,
 };
 
-/** The list's model types this reader keeps: a chat model, and an image model, which answers on the row's image host
- *  (the Image Generation page). */
+// The list's model types this reader keeps: a chat model, and an image model, which answers on the row's image host
+// (the Image Generation page).
 const LITEROUTER_CHAT_TYPE = "chat";
 const LITEROUTER_IMAGE_TYPE = "image";
 
@@ -70,17 +70,17 @@ const literouterRowSchema = z.looseObject({
 });
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
 
-/** The list's route keys, as the chat api each names. */
+// The list's route keys, as the chat api each names.
 const LITEROUTER_ENDPOINT_APIS: Readonly<Record<string, ChatApi>> = {
   chat_completions: "chat-completions",
   responses: "responses",
   messages: "anthropic-messages",
   generate_content: "google-generative-ai",
 };
-/** The route status that says the model is served natively. */
+// The route status that says the model is served natively.
 const LITEROUTER_NATIVE = "supported";
 
-/** The apis the row marks native for the model. */
+// The apis the row marks native for the model.
 function literouterServedApis(row: LiteRouterRow): ChatApi[] {
   return Object.entries(row.endpoints ?? {}).flatMap(([key, endpoint]) => {
     const api = LITEROUTER_ENDPOINT_APIS[key];
@@ -88,13 +88,13 @@ function literouterServedApis(row: LiteRouterRow): ChatApi[] {
   });
 }
 
-/** The reasoning status of a model whose thinking the reply shows. */
+// The reasoning status of a model whose thinking the reply shows.
 const REASONING_SUPPORTED = "supported";
-/** The request field that carries an effort word, as `supported_parameters` names it. */
+// The request field that carries an effort word, as `supported_parameters` names it.
 const EFFORT_PARAMETER = "reasoning_effort";
-/** The effort words a `supported` row takes. Live, every word from `minimal` to `max` answered with visible thinking and
- *  `none` turned it off on a Claude and a DeepSeek id, but no reply showed a deeper level for a higher word, so only the
- *  words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`). */
+// The effort words a `supported` row takes. Live, every word from `minimal` to `max` answered with visible thinking and
+// `none` turned it off on a Claude and a DeepSeek id, but no reply showed a deeper level for a higher word, so only the
+// words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`).
 const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly EffortLevel[];
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
@@ -127,9 +127,9 @@ function literouterWindow(row: LiteRouterRow, native: number | null): number | n
   return native === null ? served : Math.min(served, native);
 }
 
-/** The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. Whether an omitted
- *  word thinks is the upstream's: live, a Claude id did not think and a DeepSeek id did, and the list says neither, so no
- *  default is stated. */
+// The effort words a thinker whose row lists the effort field takes, with `none` turning thinking off. Whether an omitted
+// word thinks is the upstream's: live, a Claude id did not think and a DeepSeek id did, and the list says neither, so no
+// default is stated.
 function literouterThinking(row: LiteRouterRow): EndpointModel["thinking"] {
   return row.supported_parameters?.includes(EFFORT_PARAMETER) === true ? { values: [...LITEROUTER_EFFORTS, false] } : undefined;
 }

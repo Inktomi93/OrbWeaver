@@ -24,7 +24,7 @@ export interface AnthropicChatDeps {
   readonly routePricing: RoutePricing;
 }
 
-/** The curated price a (model, route) pair states, when any row states one. */
+// The curated price a (model, route) pair states, when any row states one.
 type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
 
 export interface AnthropicBackendDeps {
@@ -77,6 +77,6 @@ export interface AnthropicCall {
   /** The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them; the user's
    *  own body merges over them. */
   readonly samplerBody: Readonly<Record<string, unknown>>;
-  /** The turn's warnings sink; the user's own body reports a belt-owned key it drops here. */
+  /** The turn's warnings sink; the user's own body reports a wire-owned key it drops here. */
   readonly warnings: ResolvedWarning[];
 }

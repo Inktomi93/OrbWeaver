@@ -1,6 +1,6 @@
 // The chat task's request + result shapes. The domain builds ONE `ChatRequest` around the `Resolved<"chat">`
 // the runtime handed it and calls the executor; it never sees sessions, seed frames, child env or transport
-// spelling. Discriminated on `api` (the protocol axis) — never on a wire or a provider id.
+// spelling. The request arms are told apart by the connection's protocol (`holdsSession`), never by a provider id.
 //
 // THE PROMPT MODEL IS THE SDK'S (D45): a history row is a `LanguageModelV4Message` and its parts are the SDK's own
 // parts, built once by the server and handed to every wire as they are. Ours adds only what the SDK cannot carry:
@@ -70,19 +70,19 @@ import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
 import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
-// `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
-// ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
-// wire's own system-authority channel. Never kit `MESSAGE_ROLES`, which has no `tool`.
+/** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
+ *  ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
+ *  wire's own system-authority channel. Never kit `MESSAGE_ROLES`, which has no `tool`. */
 export type HistoryRole = LanguageModelV4Message["role"];
 
-/** The assembly's per-row hint the hosted wires forward (§8.0): a `clearAt` on a mid-conversation system row. The
+/** The assembly's per-row hint the hosted wires forward: a `clearAt` on a mid-conversation system row. The
  *  converter maps it; a hint the curated row says the model does not honour is dropped with a warning. NOTE the
  *  FIRST system row is hoisted by the anthropic converter, so `wireMeta` on it is inert by construction. */
 export interface WireMeta {
   readonly clearAt?: "next_user_message" | undefined;
 }
 
-/** What a history row states besides the SDK message: facts the assembly knows and no SDK converter models. */
+// What a history row states besides the SDK message: facts the assembly knows and no SDK converter models.
 interface HistoryRowFacts {
   /** The per-participant label the view-builder stamped. The converters drop it; `body.ts` writes it back. */
   readonly name?: string | undefined;
@@ -107,12 +107,12 @@ export type AssistantContentPart = HistoryRow<"assistant">["content"][number];
 /** A part a user row may carry. */
 export type UserContentPart = HistoryRow<"user">["content"][number];
 
-/** The media kinds a history file part carries, as the chat domain classified the asset (D180). Each is the
- *  generation input modality that admits it. */
+// The media kinds a history file part carries, as the chat domain classified the asset (D180). Each is the
+// generation input modality that admits it.
 const HISTORY_MEDIA_KINDS = ["image", "video", "audio", "file"] as const satisfies readonly GenerationInputModality[];
 export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 
-// The document types a `file` part carries: a PDF, or text of any subtype.
+/** The document types a `file` part carries: a PDF, or text of any subtype. */
 export const PDF_MEDIA_TYPE = "application/pdf";
 
 /** The recordings the OpenAI-shaped converters spell as `input_audio`, by media type. The attachment fit withholds every
@@ -138,7 +138,7 @@ export function textPart(text: string, thoughtSignature?: string | undefined): L
   return { type: "text", text, ...googleSignature(thoughtSignature) };
 }
 
-/** A file part as {@link mediaPart} builds it: bytes or a URL, never a provider reference or inline text. */
+// A file part as `mediaPart` builds it: bytes or a URL, never a provider reference or inline text.
 type OutboundFilePart = LanguageModelV4FilePart & { readonly data: Extract<LanguageModelV4FilePart["data"], { type: "data" | "url" }> };
 
 /** A resolved URL or data URI as a file part. A data URL is split so the converter labels it with ITS mime (the SDK
@@ -202,10 +202,10 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
   }
 }
 
-/** A reasoning part's stored provenance as the part-level `providerOptions` each converter reads: `anthropic` takes
- *  `signature`/`redactedData` (one of the two, else it drops the block with a warning); `openrouter` takes the
- *  `reasoning_details` list back under its snake_case wire name; `google` takes the thought signature; `openai` takes the
- *  Responses item id and its encrypted content. A converter reads only its own key and ignores the rest. */
+// A reasoning part's stored provenance as the part-level `providerOptions` each converter reads: `anthropic` takes
+// `signature`/`redactedData` (one of the two, else it drops the block with a warning); `openrouter` takes the
+// `reasoning_details` list back under its snake_case wire name; `google` takes the thought signature; `openai` takes the
+// Responses item id and its encrypted content. A converter reads only its own key and ignores the rest.
 function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | undefined {
   const anthropic: JSONObject = {
     ...(meta.anthropic?.signature === undefined ? {} : { [PART_PROVENANCE_KEY.signature]: meta.anthropic.signature }),
@@ -325,21 +325,21 @@ export function replayCensusOf(history: readonly ChatHistoryMessage[]): ReplayCe
   return { encryptedReasoning: [...items.values()], providerExecuted: assistant.filter(isProviderExecutedPart).map(replayOriginOf) };
 }
 
-/** The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning
- *  details — never a public tool record. */
+// The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning
+// details — never a public tool record.
 interface ToolCallProvenance {
   readonly thoughtSignature?: string | undefined;
   readonly openrouter?: ReasoningPartMeta["openrouter"];
 }
 
-/** A tool call's raw `arguments` JSON string as the SDK `input` the converter re-stringifies. `JSON.parse` defines a
- *  `__proto__` key as an OWN property where a literal would set the prototype. */
+// A tool call's raw `arguments` JSON string as the SDK `input` the converter re-stringifies. `JSON.parse` defines a
+// `__proto__` key as an OWN property where a literal would set the prototype.
 function toolInput(raw: string): unknown {
   try {
     return JSON.parse(raw);
+  } catch {
     // Malformed model-emitted arguments ride as the raw string, so the model's bytes reach the wire instead of the
     // call being dropped.
-  } catch {
     return raw;
   }
 }
@@ -458,7 +458,7 @@ export interface ChatToolOffer {
  *  request with no tool field at all. */
 export interface ChatTurnTools {
   readonly offer?: ChatToolOffer | undefined;
-  /** TERMINAL tools (D112 R1): declared on the completion, never executed; the co-emitted calls come back on
+  /** TERMINAL tools (D112): declared on the completion, never executed; the co-emitted calls come back on
    *  {@link ChatResult.toolCalls}. */
   readonly terminal?: readonly ChatTool[] | undefined;
 }
@@ -480,7 +480,7 @@ export const AGENT_PROMPT_TAIL_JOINER = ROLE_MERGE_SEPARATOR;
  *  turn boundary. */
 export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
 
-/** The resolved attribution of one completed call, without credential or transport secrets. */
+// The resolved attribution of one completed call, without credential or transport secrets.
 type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
 
 /** Awaited after provider completion, before result decoding or refusal. */
@@ -549,7 +549,7 @@ export interface ChatDeltaSubscription {
 
 type ChatRequestCommon = ChatRequestBase & ChatDeltaSubscription;
 
-/** The array-shaped wires share one arm body: an assembled history + the OpenAI-spec tool channel. */
+// The array-shaped wires share one arm body: an assembled history + the OpenAI-spec tool channel.
 interface HistoryArm {
   readonly history: readonly ChatHistoryMessage[];
   readonly tools?: readonly ChatTool[] | undefined;
@@ -570,10 +570,10 @@ interface HistoryArm {
   readonly cacheBreakpointDepth?: number | undefined;
   /** The preset's inline-reasoning tag pair (`reasoningParse`), present only when the user has AUTO-PARSE
    *  ON. The openai-compat transport turns an XML-shaped pair into `extractReasoningMiddleware` so the split
-   *  happens at STREAM time (the F-table "Adopt" row); every other shape, and every other wire, leaves the
-   *  engine's post-hoc split to do it. Absent ⇒ no inline split is wanted at all. */
+   *  happens at STREAM time; every other shape, and every other wire, leaves the engine's post-hoc split to do it.
+   *  Absent ⇒ no inline split is wanted at all. */
   readonly reasoningTags?: ReasoningTagPair | undefined;
-  /** `tools` carries TERMINAL declarations (D112 R1), so the turn must co-emit prose and state calls. */
+  /** `tools` carries TERMINAL declarations (D112), so the turn must co-emit prose and state calls. */
   readonly terminalToolsAttached?: boolean | undefined;
   /** The authored chain of thought (`prefillReasoning`) the model continues FROM: rule 5a (`body.ts`) stamps it
    *  on the `prefix-flag` continue row beside the flag, and the model treats it as its own reasoning. Dropped
@@ -585,7 +585,7 @@ interface HistoryArm {
   readonly speakerNames?: readonly string[] | undefined;
 }
 
-/** The session wire's arm: a single prompt string (history is implicit in the resumed session) + the seed. */
+// The session wire's arm: a single prompt string (history is implicit in the resumed session) + the seed.
 interface SessionArm {
   readonly prompt: string;
   /** Images on the prompt's user turn, as URLs or data URLs; they ride beside the prompt text. Absent ⇒ none. */
@@ -602,19 +602,19 @@ interface SessionArm {
   /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
   readonly toolRoundGate?: ChatToolOffer["afterRound"];
   readonly responseFormat?: ResponseFormat | undefined;
-  /** TERMINAL tools (D112 R1): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
+  /** TERMINAL tools (D112): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
    *  handed back on {@link ChatResult.toolCalls}. */
   readonly terminalTools?: readonly ChatTool[] | undefined;
   /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
    *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
   readonly prefillReasoning?: string | undefined;
-  /** These ride ONLY so the runner names their drop (`backends/wire/chat-request-witness.ts`): the runtime places
+  /** These ride ONLY so the runner names their drop (`packages/inference/src/backends/wire/chat-request-witness.ts`): the runtime places
    *  its own cache markers and carries no slop list for the names to be exempted from. */
   readonly cacheBreakpointDepth?: number | undefined;
   readonly speakerNames?: readonly string[] | undefined;
 }
 
-/** The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home. */
+// The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home.
 type ChatArms = { readonly [W in ChatWire]: W extends SessionWire ? SessionArm : HistoryArm };
 
 /** A chat turn on a route of wire `W`: the connection the turn is addressed by, and the arm that wire reads. The
@@ -634,7 +634,7 @@ export type ChatRequest = SessionChatRequest | TranscriptChatRequest;
  *  two protocols runs each with its own runner and planner, and each takes only its own. */
 export type ChatRequestOnApi<A extends TranscriptChatApi> = ChatRequestOn<Extract<WireOfApi<A>, ChatWire>> & { readonly connection: { readonly api: A } };
 
-/** A connection or one of its offered routes: anything a wire's address is folded into. */
+// A connection or one of its offered routes: anything a wire's address is folded into.
 type Addressed = AddressOn<Wire, Task>;
 
 // Both arm tests read the protocol's `carriesTranscript` row; a route with no chat protocol holds neither.
@@ -726,8 +726,8 @@ export type OpenAiCompatChatRequest = ChatRequestOn<"openai-compat">;
 export type GoogleChatRequest = ChatRequestOn<"google-generative-ai">;
 export type AnthropicChatRequest = ChatRequestOn<"anthropic-messages">;
 
-/** Each V4 unified finish reason as the reason a turn records. Total over the SDK's union, so a reason the SDK adds
- *  fails `tsc` here; the vendor's raw word rides `stopReason` beside it. */
+// Each V4 unified finish reason as the reason a turn records. Total over the SDK's union, so a reason the SDK adds
+// fails `tsc` here; the vendor's raw word rides `stopReason` beside it.
 const V4_FINISH_REASON = {
   stop: "stop",
   length: "length",
@@ -739,8 +739,8 @@ const V4_FINISH_REASON = {
   other: "other",
 } as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
-/** Anthropic's stop words, which a router may pass through on an OpenAI-compatible chat route (LiteRouter does for
- *  Claude ids) where the SDK reads them as `other`. No wire uses these words for anything else. */
+// Anthropic's stop words, which a router may pass through on an OpenAI-compatible chat route (LiteRouter does for
+// Claude ids) where the SDK reads them as `other`. No wire uses these words for anything else.
 const PASSED_THROUGH_STOP_WORDS: Readonly<Partial<Record<string, NormalizedFinishReason>>> = {
   ["end_turn"]: "stop",
   ["stop_sequence"]: "stop",
@@ -798,15 +798,14 @@ export interface ChatResult {
   readonly apiErrorStatus: number | null;
   readonly numTurns: number;
   /** The provider's response id for this generation — OpenRouter's `gen-…` (the cost-settlement key), Anthropic's
-   *  `msg_…` (the support handle); null where a wire reports none (agent-sdk). Opaque provenance (§5.3c class 4). */
+   *  `msg_…` (the support handle); null where a wire reports none (agent-sdk). Opaque provenance. */
   readonly generationId?: ProviderGenerationId | null | undefined;
   /** The vendor's per-generation `system_fingerprint` — the backend's own model-mix identity for this
    *  generation, read off the raw body where the SDK's schema does not model it. `null` where the wire reports
    *  none or the route models no such field; absent on a backend that never reads one (agent-sdk). Opaque
-   *  provenance (§5.3c class 4): recorded, never compared. */
+   *  provenance: recorded, never compared. */
   readonly systemFingerprint?: string | null | undefined;
-  /** The reasoning effort the wire ACTUALLY CARRIED, in the preset's 7-member vocabulary (the `reasoning_effort`
-   *  column's CHECK): `"none"` when the transport spelled thinking OFF, the wire word when it spelled a level,
+  /** The reasoning effort the wire ACTUALLY CARRIED, in the preset's vocabulary ({@link IntentEffortLevel}): `"none"` when the transport spelled thinking OFF, the wire word when it spelled a level,
    *  `null` when it spelled no effort field at all (a row with `features.effort: "none"`, a budget-mode turn, an
    *  SDK vocabulary drop, a mandatory-reasoning replay) — the model then reasoned at ITS default, which we do not
    *  know. The REQUESTED intent stays in `params`; this field is what the record stores.
@@ -815,21 +814,19 @@ export interface ChatResult {
   readonly usage: ChatUsage;
   /** Wire-opaque facts the normalized core cannot carry (the 5m/1h cache-creation split, warm-spare, the
    *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-wire union
-   *  `message_variants.metadata.providerMetadata` stores (§5.3c class 3).
+   *  `message_variants.metadata.providerMetadata` stores.
    *
-   *  WHY THE NARROW HAPPENS HERE AND NOT AT THE CONSUMER: the SDK's bag is `Record<string, unknown>` keyed
-   *  by the vendor's own name, and only the BACKEND knows which keys that vendor spells. Typing this field
-   *  as the bag would push per-provider shape knowledge up into the server's compose seam — the exact
-   *  inversion `Tier-3b-Providers` forbids in the other direction — and would leave an open bag crossing a
-   *  package boundary with a closed union sitting one hop away.
-   *  So the untyped bag never leaves `backends/**`: `backends/wire/provider-metadata.ts` is its ONE reader,
-   *  and what crosses this contract is a value a reader narrows by `wire` or does not compile. */
+   *  The narrowing happens here and not at the consumer: the SDK's bag is `Record<string, unknown>` keyed by the
+   *  vendor's own name, and only the BACKEND knows which keys that vendor spells, so typing this field as the bag would
+   *  push per-provider shape knowledge up into the server's compose seam. The untyped bag never leaves `backends/**`:
+   *  `packages/inference/src/backends/wire/provider-metadata.ts` is its ONE reader, and what crosses this contract is a
+   *  value a reader narrows by `wire` or does not compile. */
   readonly providerMetadata?: VariantProviderMetadata | undefined;
   /** The reply's tokens with their logprobs and alternatives, in order, on a turn whose knobs asked for them
    *  (`ResolvedChatKnobs.logprobs`) and whose route sent them. Absent when the turn did not ask or the route
    *  sent none. */
   readonly logprobs?: readonly TokenLogprob[] | undefined;
-  /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
+  /** Inline reply pictures — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];
   readonly rateLimit: RateLimitSnapshot | null;

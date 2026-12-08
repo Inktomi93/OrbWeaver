@@ -85,9 +85,9 @@ export async function probeNative(args: EndpointFetchArgs, path: string, body: u
   }
 }
 
-/** The bound on a probe that may load or wake the model to answer (a render, an embedding, a rerank). */
+// The bound on a probe that may load or wake the model to answer (a render, an embedding, a rerank).
 const MODEL_PROBE_TIMEOUT_MS = 120_000;
-/** A trailing assistant row the server continues renders with this text as the prompt's last. */
+// A trailing assistant row the server continues renders with this text as the prompt's last.
 const PREFILL_MARK = "PREFILLMARK";
 export const OPENAI_EMBEDDINGS_PATH = "/v1/embeddings";
 
@@ -121,9 +121,8 @@ export async function measuredWidth(args: EndpointFetchArgs, model: string): Pro
 /** One native read. A server that does not answer it (an older build, a proxy exposing only `/v1`) still
  *  lists its models; the reason goes to the warn sink and the facts stay unreported. */
 export async function nativeRead<T>(args: EndpointFetchArgs, run: () => Promise<T>): Promise<T | null> {
-  // the native read is optional evidence beside a list that already answered; the failure goes to `args.warn`,
-  // which both builders (`warmEndpoint` in index.ts, `endpointListing` in listing.ts) wire to the structured warn line, and the facts degrade to "not reported", which the capability marks assumed.
-  // Ends if a caller needs the native facts to list a model, or builds EndpointFetchArgs without `warn`.
+  // The native read is optional evidence beside a list that already answered: the failure goes to `args.warn`, and the
+  // facts degrade to "not reported", which the capability marks assumed.
   try {
     return await run();
   } catch (err) {

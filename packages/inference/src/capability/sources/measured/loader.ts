@@ -1,11 +1,9 @@
-// The MEASURED tier's loader (§6.2: `measured` = a probe receipt, dated, named script — it outranks the catalog's
-// advertisement and the curated rows, and yields only to a connection's own `declared` block). Rows are matched
-// exactly like the curated tier (`../rows.ts`: model regex / id list × provider / wire / api), which is what makes
-// a per-model, per-route measurement expressible at all — until 2026-09-20 the resolver handed the whole
-// anthropic list to every anthropic-family id (`resolve-task.ts` `family === "anthropic" ? MEASURED_ANTHROPIC : []`),
-// so a row measured for opus-5 would have hit haiku too. Files are grouped by the ROUTE the probe ran on:
-// `openrouter.ts`, `nanogpt.ts` and `literouter.ts` = measured THROUGH that router (any family), `anthropic.ts` and `google.ts` = measured on the vendor's direct wire,
-// `local-servers.ts` = measured on a local server (vLLM, llama.cpp, …).
+// The MEASURED tier's loader: a dated probe receipt with its script named. It outranks the catalog's advertisement and
+// the curated rows, and yields only to a connection's own `declared` block. Rows match exactly like the curated tier
+// (`packages/inference/src/capability/sources/rows.ts`: model regex or id list, narrowed by provider, wire and api), so a
+// measurement is per model and per route, never per family. Files are grouped by the ROUTE the probe ran on:
+// `openrouter.ts`, `nanogpt.ts` and `literouter.ts` are measured THROUGH that router (any family), `anthropic.ts` and
+// `google.ts` on the vendor's direct wire, `local-servers.ts` on a local server (vLLM, llama.cpp, ...).
 
 import type { CapabilityOverride } from "@orb/contracts/inference";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";

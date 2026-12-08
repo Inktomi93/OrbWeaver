@@ -11,7 +11,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 
 const GOOGLE_WIRE: Wire = "google-generative-ai";
 
-/** The fields of one listed model this reader keeps. */
+// The fields of one listed model this reader keeps.
 const modelRowSchema = z
   .object({
     name: z.string(),
@@ -34,8 +34,8 @@ const modelsSchema = z
   })
   .strip();
 
-/** A listed row as a catalog entry. The list states no output, and a speech or music model lists with the same
- *  method as a chat model, so a generation row's output is what the curated rows state for it on this provider. */
+// A listed row as a catalog entry. The list states no output, and a speech or music model lists with the same
+// method as a chat model, so a generation row's output is what the curated rows state for it on this provider.
 function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEntry[] {
   let kind: ModelCatalogEntry["kind"];
   if (row.supportedGenerationMethods.includes("embedContent")) {
@@ -59,7 +59,7 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
   ];
 }
 
-/** A draft may name no server yet; a list read needs one. */
+// A draft may name no server yet; a list read needs one.
 function dialUrl(dial: ModelsDial): string {
   if (dial.baseUrl === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection carries no base URL" });
@@ -108,7 +108,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
 }
 
 export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
-  // optional discovery returns `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts), which the model picker shows as its failed arm; explicit model entry remains available. Ends if discovery becomes required.
+  // Discovery is optional: a failure is `{ listed: false, reason }` with the scrubbed reason, and an explicit model id still runs.
   try {
     return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), { route: { provider, wire: GOOGLE_WIRE }, label: dial.label, warn: dial.warn });
   } catch (err) {

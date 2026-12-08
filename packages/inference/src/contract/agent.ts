@@ -15,22 +15,22 @@ export interface AgentSdkSessionTotals {
   readonly models: Readonly<Record<string, AgentSdkSavedModelUsage>>;
 }
 
-/** One model's counters as the transcript saved them. A token count the saved entry does not carry is `undefined`. */
+// One model's counters as the transcript saved them. A token count the saved entry does not carry is `undefined`.
 interface AgentSdkSavedModelUsage {
   readonly costUsd: number;
   readonly inputTokens: number | undefined;
   readonly outputTokens: number | undefined;
 }
 
-/** The D8 write-path injection seam: `session_entries` persistence (`packages/db/src/schema/sdk-session.ts`)
- *  as two ops, kept SDK-free/db-free here (the sealed-executor invariant — infra never imports `@orb/db`
- *  directly; the compose root builds these over `db.insert`/`db.update` and injects them). `insert` covers a
+/** The write-path injection seam (D8): `session_entries` persistence (`packages/db/src/schema/sdk-session.ts`)
+ *  as two ops, kept SDK-free and db-free here (infra never imports `@orb/db` directly; the compose root builds
+ *  these over `db.insert`/`db.update` and injects them). `insert` covers a
  *  BRAND NEW sdk-session lineage entry (dispositions `seeded`/`forked` — a new `sdkSessionId` was minted);
  *  `update` covers a switch back onto an EXISTING entry (`reseeded`, `rewound`, `readopted` — the SAME
  *  `sdkSessionId`). Both name the lineage the connection now runs on, and the writer moves that
  *  `(chat, connection)`'s primary seat to it; `resumed` writes nothing because the seat is already there.
- *  Absent ⇒ no persistence (the in-memory cache alone still works — a durable row is an optimization per
- *  `Tier-3b-Providers.md` Esoteric §3, not a correctness need). */
+ *  Absent ⇒ no persistence: the in-memory cache alone still works, and a durable row is an optimization, not a
+ *  correctness need. */
 export interface SessionEntryWriter {
   /** Resolves to the lineages the insert reaped: the `(chat, connection)`'s demoted rows past the kept bound, whose
    *  stored frames the caller drops so a lineage never outlives its row. */

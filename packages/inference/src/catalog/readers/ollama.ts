@@ -36,29 +36,29 @@ const ollamaShowSchema = z.looseObject({
 });
 const ollamaVersionSchema = z.looseObject({ version: z.string() });
 
-/** A Modelfile `PARAMETER num_ctx N` line as `ollama show` prints it in `parameters`. */
+// A Modelfile `PARAMETER num_ctx N` line as `ollama show` prints it in `parameters`.
 const NUM_CTX_RE = /^num_ctx\s+(\d+)\s*$/mu;
-/** `model_info` keys are prefixed with the architecture (`nomic-bert.embedding_length`). */
+// `model_info` keys are prefixed with the architecture (`nomic-bert.embedding_length`).
 const EMBEDDING_LENGTH_SUFFIX = ".embedding_length";
 const CONTEXT_LENGTH_SUFFIX = ".context_length";
-/** The `model_info` key naming the architecture whose prefix the model's own keys carry. */
+// The `model_info` key naming the architecture whose prefix the model's own keys carry.
 const ARCHITECTURE_KEY = "general.architecture";
-/** The release that added JSON-schema constrained output to the chat and OpenAI-compatible endpoints. */
+// The release that added JSON-schema constrained output to the chat and OpenAI-compatible endpoints.
 const OLLAMA_STRUCTURED_FLOOR = "0.5.0";
-/** The release that picks the default window from VRAM: 4096 below 24 GiB, 32768 to 48 GiB, 262144 above
- *  (docs.ollama.com/context-length). Its lowest tier is the floor from this release on. */
+// The release that picks the default window from VRAM: 4096 below 24 GiB, 32768 to 48 GiB, 262144 above
+// (docs.ollama.com/context-length). Its lowest tier is the floor from this release on.
 const OLLAMA_VRAM_TIERS_RELEASE = "0.15.5";
 const OLLAMA_VRAM_TIERS_FLOOR = 4096;
-/** The default every earlier release shipped with at its lowest. */
+// The default every earlier release shipped with at its lowest.
 const OLLAMA_LEGACY_FLOOR = 2048;
 
-/** Ollama's `/v1/models` carries ids only. Its native API states the Modelfile's `num_ctx`, an embedder's
- *  width, and the model's capabilities. `/v1/chat/completions` takes no window knob: it runs the Modelfile's
- *  `num_ctx`, else the server default, and silently drops the oldest messages that do not fit (the rig lost a
- *  fact the history fit had kept). So a pinned `num_ctx` is the window. The trained maximum (`<arch>.context_length`) is not,
- *  and neither is the loaded runner's (`/api/ps`): another client may have loaded it with its own `num_ctx`, and
- *  the next `/v1` request reloads it at the default. An unpinned model states no window and carries the lowest
- *  default the version can have, lowered by a smaller loaded runner, for the capability to assume. */
+// Ollama's `/v1/models` carries ids only. Its native API states the Modelfile's `num_ctx`, an embedder's
+// width, and the model's capabilities. `/v1/chat/completions` takes no window knob: it runs the Modelfile's
+// `num_ctx`, else the server default, and silently drops the oldest messages that do not fit. So a pinned `num_ctx`
+// is the window. The trained maximum (`<arch>.context_length`) is not,
+// and neither is the loaded runner's (`/api/ps`): another client may have loaded it with its own `num_ctx`, and
+// the next `/v1` request reloads it at the default. An unpinned model states no window and carries the lowest
+// default the version can have, lowered by a smaller loaded runner, for the capability to assume.
 async function withOllamaInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const version = await nativeRead(args, () => read("/api/version").then((json) => ollamaVersionSchema.parse(json).version));
@@ -81,9 +81,9 @@ function readOllamaShow(args: EndpointFetchArgs, model: string): Promise<z.infer
   return nativeReader(args)("/api/show", { model }).then((json) => ollamaShowSchema.parse(json));
 }
 
-/** `/api/show` for one model. An error status (a proxy exposing only `/v1`, a model it will not describe) is the
- *  server's answer and states nothing, as llama.cpp's probe status is; only a server that did not answer at all
- *  leaves `answered` false, so the model is asked again. */
+// `/api/show` for one model. An error status (a proxy exposing only `/v1`, a model it will not describe) is the
+// server's answer and states nothing, as llama.cpp's probe status is; only a server that did not answer at all
+// leaves `answered` false, so the model is asked again.
 async function ollamaShowRead(
   args: EndpointFetchArgs,
   model: string,
@@ -98,20 +98,20 @@ async function ollamaShowRead(
   return { show, answered: show !== null || refused };
 }
 
-/** What `/api/show` states about one model, or the window floor alone where it did not answer. */
+// What `/api/show` states about one model, or the window floor alone where it did not answer.
 function ollamaShowFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeof ollamaShowSchema> | null, contextFloor: number): Partial<EndpointModel> {
   const facts = ollamaFacts(args, model, show, contextFloor);
   return { ...facts, serverDefaults: ollamaParameters(show?.parameters), ...(facts.kind === "generation" ? { toolChoice: OLLAMA_TOOL_CHOICE } : {}) };
 }
 
-/** The facts only a render answers: whether a chat model continues a trailing assistant row. */
+// The facts only a render answers: whether a chat model continues a trailing assistant row.
 async function ollamaModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   const prefill = row.kind === "generation" ? await nativeRead(args, () => ollamaPrefill(args, row.id)) : undefined;
   return { prefill: prefill ?? undefined, probed: true };
 }
 
-/** A listed model's own facts on its first resolve. A model that states no kind may be one whose `/api/show` did not
- *  answer the list read, so it is asked again; until the server answers, even with an error, the model stays unprobed. */
+// A listed model's own facts on its first resolve. A model that states no kind may be one whose `/api/show` did not
+// answer the list read, so it is asked again; until the server answers, even with an error, the model stays unprobed.
 async function ollamaLateFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   if (row.kind !== undefined) {
     return await ollamaModelFacts(args, row);
@@ -124,14 +124,14 @@ async function ollamaLateFacts(args: EndpointFetchArgs, row: EndpointModel): Pro
   return { ...shown, ...(await ollamaModelFacts(args, withStated(row, shown))) };
 }
 
-/** Neither chat route takes `tool_choice` or `parallel_tool_calls` (`openai.go` ChatCompletionRequest has no such
- *  field; `/api/chat` neither), so no choice, `none` included, and no parallel switch reaches the model. */
+// Neither chat route takes `tool_choice` or `parallel_tool_calls` (`openai.go` ChatCompletionRequest has no such
+// field; `/api/chat` neither), so no choice, `none` included, and no parallel switch reaches the model.
 const OLLAMA_TOOL_CHOICE = { required: false, named: false, none: false, parallel: false } as const;
 
 const ollamaRenderSchema = z.looseObject({ ["_debug_info"]: z.looseObject({ ["rendered_template"]: z.string() }) });
 
-/** `_debug_render_only` renders the model's template over the messages and generates nothing. Non-streaming:
- *  only that reply carries `_debug_info`. A model in the server's native mode is loaded to render. */
+// `_debug_render_only` renders the model's template over the messages and generates nothing. Non-streaming:
+// only that reply carries `_debug_info`. A model in the server's native mode is loaded to render.
 async function ollamaPrefill(args: EndpointFetchArgs, model: string): Promise<EndpointModel["prefill"]> {
   const answer = await probeNative(args, "/api/chat", {
     model,
@@ -145,12 +145,12 @@ async function ollamaPrefill(args: EndpointFetchArgs, model: string): Promise<En
   return parsed.success ? prefillOf(parsed.data._debug_info.rendered_template) : undefined;
 }
 
-/** A Modelfile `PARAMETER` line as `/api/show` prints it: the key, spaces, the value. */
+// A Modelfile `PARAMETER` line as `/api/show` prints it: the key, spaces, the value.
 const PARAMETER_LINE_RE = /^(?<key>\S+)\s+(?<value>\S.*)$/u;
 const QUOTED_RE = /^"(?<inner>.*)"$/su;
 
-/** The Modelfile's `PARAMETER` lines as the server's sampler defaults: numbers as numbers, a repeated key
- *  (`stop`) as a list. */
+// The Modelfile's `PARAMETER` lines as the server's sampler defaults: numbers as numbers, a repeated key
+// (`stop`) as a list.
 function ollamaParameters(parameters: string | undefined): EndpointModel["serverDefaults"] {
   const out: Record<string, number | string | string[]> = {};
   for (const line of parameters?.split("\n") ?? []) {
@@ -181,9 +181,9 @@ function ollamaKind(capabilities: readonly string[] | undefined): ModelKind | un
   return capabilities.includes("completion") ? "generation" : undefined;
 }
 
-/** The model's trained maximum (`<arch>.context_length`), where `/api/show` states one. A multimodal model carries
- *  more than one `*.context_length` (a vision tower beside the text model), so the key under the model's own
- *  `general.architecture` wins; only a model that names none falls back to the first match. */
+// The model's trained maximum (`<arch>.context_length`), where `/api/show` states one. A multimodal model carries
+// more than one `*.context_length` (a vision tower beside the text model), so the key under the model's own
+// `general.architecture` wins; only a model that names none falls back to the first match.
 function ollamaTrainedWindow(show: z.infer<typeof ollamaShowSchema> | null): number | undefined {
   const info = show?.model_info ?? {};
   const architecture = info[ARCHITECTURE_KEY];
@@ -243,8 +243,8 @@ function ollamaFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeo
 
 const THINK_VALUE = z.union([z.boolean(), z.string().min(1)]);
 
-/** A descriptor as the server validates it (`Thinking.Valid`): distinct boolean or named values, and a default among
- *  them. Anything else describes nothing, and the model's levels stay unknown. */
+// A descriptor as the server validates it (`Thinking.Valid`): distinct boolean or named values, and a default among
+// them. Anything else describes nothing, and the model's levels stay unknown.
 function thinkingDescriptor(raw: { readonly values: readonly unknown[]; readonly default: unknown } | null | undefined): EndpointModel["thinking"] {
   const values = z.array(THINK_VALUE).min(1).safeParse(raw?.values);
   const fallback = THINK_VALUE.safeParse(raw?.default);

@@ -1,10 +1,9 @@
 // The catalog MIRROR: an in-memory copy of a persisted snapshot, read synchronously by the resolve path,
 // warmed on demand cheapest-first (snapshot → live fetch), single-flighted so a burst of turns shares ONE
 // fetch, and BEST-EFFORT by construction — a provider being unreachable never fails a turn; the resolve
-// continues on a capability whose window MARKS ITSELF estimated. The TTL is a very-stale sanity CEILING
-// (a week — the daily refresh workload has been failing for seven days straight), never a freshness gate:
-// capability flags are stable for far longer than a day, and a 1h TTL once expired the mirror long before
-// the daily refresh re-warmed it, so a restarted process silently lost every advertised capability.
+// continues on a capability whose window MARKS ITSELF estimated. The TTL (a week) is a very-stale sanity CEILING,
+// never a freshness gate: capability flags are stable for far longer than a day, and a TTL shorter than the daily
+// refresh would let a restarted process silently lose every advertised capability.
 // A PARTIAL fetch (a catalog that lost one of its lists) is handed to the read that asked and never held or
 // stored: held, it would read as the whole catalog for the snapshot's week-long life, and the resolve path would
 // lose every row of the missing list. The earlier snapshot stays for the next warm.
@@ -54,8 +53,8 @@ export function createMirror<T, Missing = unknown>(args: {
     }
   };
 
-  /** The persisted snapshot as the next warm would accept it: parseable (text that is not JSON is no snapshot), readable through the schema and inside the
-   *  ceiling. `bytes` is the value as stored, so a fetch compares against what is on disk and not against a re-parse. */
+  // The persisted snapshot as the next warm would accept it: parseable (text that is not JSON is no snapshot), readable through the schema and inside the
+  // ceiling. `bytes` is the value as stored, so a fetch compares against what is on disk and not against a re-parse.
   const storedSnapshot = async (): Promise<{ readonly fetchedAt: number; readonly bytes: string; readonly value: T } | null> => {
     const raw = await deps.snapshotStore.read(key);
     if (raw === null) {
@@ -82,7 +81,7 @@ export function createMirror<T, Missing = unknown>(args: {
     return true;
   };
 
-  /** Hold a failed or partial answer so a burst shares it, unless an invalidate superseded the warm. */
+  // Hold a failed or partial answer so a burst shares it, unless an invalidate superseded the warm.
   const holdFailure = (warm: MirrorWarm<T, Missing>, startedAt: number): MirrorWarm<T, Missing> => {
     if (epoch === startedAt) {
       failed = { at: deps.now(), warm };
@@ -90,10 +89,10 @@ export function createMirror<T, Missing = unknown>(args: {
     return warm;
   };
 
-  /** Hold and store a complete fetch, unless an invalidate superseded the warm that fetched it. A fetch whose bytes
-   *  equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
-   *  neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
-   *  the ceiling the stored copy is unreadable, so identical bytes are written again. */
+  // Hold and store a complete fetch, unless an invalidate superseded the warm that fetched it. A fetch whose bytes
+  // equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
+  // neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
+  // the ceiling the stored copy is unreadable, so identical bytes are written again.
   const publish = async (value: T, startedAt: number, current: (() => Promise<boolean>) | undefined): Promise<MirrorWarm<T, Missing>> => {
     if (epoch !== startedAt) {
       return { ok: true, value };
@@ -131,8 +130,8 @@ export function createMirror<T, Missing = unknown>(args: {
     current: (() => Promise<boolean>) | undefined,
   ): Promise<MirrorWarm<T, Missing>> => {
     const startedAt = epoch;
-    // the failure is warned (`deps.warn` below) and returned as `{ ok: false, reason }`, which the model-list read reports as `listed: false` and the resolve degrades on; `failed` holds it so a burst shares it.
-    // Ends if a caller needs a throw.
+    // A failure is warned and returned as `{ ok: false, reason }`, never thrown: the model-list read reports `listed: false`
+    // and the resolve degrades on it; `failed` holds it so a burst shares it.
     try {
       const readSnapshotFirst = !skipSnapshotOnce;
       skipSnapshotOnce = false;

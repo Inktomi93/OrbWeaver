@@ -6,15 +6,15 @@ import type { Branded, UserCredentialId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { trimEndWhile } from "@orb/kit/strings";
 
-// Key separators: a tenant opens with the mark, and a family ends with its terminator so no key is a prefix of another.
-/** The reader segment of a mirror no native reader fills: the server's bare model list. */
+// The reader segment of a mirror no native reader fills: the server's bare model list.
 const BARE_LIST_READER = "list";
+// Key separators: a tenant opens with the mark, and a family ends with its terminator so no key is a prefix of another.
 const TENANT_MARK = "@";
 const FAMILY_END = "#";
 
 export const ENDPOINT_CATALOG_PREFIX = "catalog:endpoint:";
-/** Every agent-sdk daemon catalog's snapshot starts with this prefix. A snapshot under the bare `catalog:agent-sdk` key
- *  held whichever owner warmed first, so the `#` family never reads it. */
+/** Every agent-sdk daemon catalog's snapshot starts with this prefix. The `#` family never reads a bare
+ *  `catalog:agent-sdk` snapshot, which would hold whichever owner warmed first. */
 export const AGENT_SDK_CATALOG_PREFIX = `catalog:agent-sdk${FAMILY_END}`;
 
 /** One owner's daemon catalog under one key; the mirrors map is keyed by it, so a lookup by a bare string or by an owner
@@ -29,8 +29,8 @@ export function agentSdkCatalogKey(ownerId: UserId, credentialId: UserCredential
   return agentSdkCatalogKeySchema.parse(`${AGENT_SDK_CATALOG_PREFIX}${ownerId}/${credentialId}${FAMILY_END}`);
 }
 const TOKENS_SEGMENT = "tokens:";
-// A new segment whenever identification changes what it names, so an answer the earlier probes wrote is never read again
-// (as the `#` family below): it can name a proxy as the server it imitates.
+// A new segment whenever identification changes what it names, so an answer an earlier probe set wrote is never read
+// again: it can name a proxy as the server it imitates.
 const DETECT_SEGMENT = "detect2";
 
 export function endpointCatalogPrefix(baseUrl: string): string {
@@ -40,8 +40,8 @@ export function endpointCatalogPrefix(baseUrl: string): string {
 /** One mirror per (URL × reader × tenant): a native reader states facts the bare list lacks, so two rows on one URL
  *  through different readers never share a snapshot, and an authenticated row's list is its own credential's
  *  (`endpointMirrorTenant`; `null` is an anonymous server every row shares). A tenant sits between the URL and the
- *  reader, so no key is a prefix of another and one row's save deletes only its own snapshot. The `#` family is new
- *  on purpose: a snapshot written under the old URL-only key carries no native facts and is never read again. */
+ *  reader, so no key is a prefix of another and one row's save deletes only its own snapshot. A snapshot under a
+ *  URL-only key carries no native facts, so the `#` family never reads one. */
 export function endpointCatalogKey(baseUrl: string, modelInfoApi: ModelInfoApi | undefined, tenant: string | null): string {
   return `${endpointCatalogPrefix(baseUrl)}${tenant === null ? "" : `${TENANT_MARK}${tenant}${FAMILY_END}`}${modelInfoApi ?? BARE_LIST_READER}`;
 }

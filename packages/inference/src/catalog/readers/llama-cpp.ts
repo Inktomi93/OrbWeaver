@@ -27,25 +27,24 @@ import type { FetchJsonResult } from "#src/contract/http.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { serverDefaultValueSchema } from "#src/contract/runtime.ts";
 
-/** The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
- *  mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
- *  as an embedding width. */
+// The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
+// mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
+// as an embedding width.
 const llamaCppRowSchema = z.looseObject({
   meta: z.looseObject({ n_ctx: z.number().int().positive().optional(), n_ctx_train: z.number().int().positive().optional() }).optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional() }).optional(),
 });
 const llamaCppErrorSchema = z.looseObject({ error: z.looseObject({ message: z.string(), type: z.string().optional() }) });
 const llamaCppTemplateSchema = z.looseObject({ prompt: z.string() });
-/** `build_info` is `b<number>-<hash>`. */
+// `build_info` is `b<number>-<hash>`.
 const LLAMA_CPP_BUILD_RE = /^b(\d+)/u;
-/** A build past the merge of `response_format` with a JSON schema (grammar-constrained decoding; upstream PR
- *  5978, merged 2024-03-21 between the b2460 and b2480 tags). Conservative on purpose: the exact tag is not
- *  recoverable from the release pages. */
+// A build past the merge of `response_format` with a JSON schema (grammar-constrained decoding). Conservative on
+// purpose: the exact tag is not recoverable from the release pages.
 const LLAMA_CPP_STRUCTURED_FLOOR_BUILD = 2480;
-/** The server parses `auto`, `none` and `required` (grammar-enforced); a named choice is not a value it parses and
- *  runs as `auto`. `parallel_tool_calls` is read into the template (server-common.cpp). */
+// The server parses `auto`, `none` and `required` (grammar-enforced); a named choice is not a value it parses and
+// runs as `auto`. `parallel_tool_calls` is read into the template (server-common.cpp).
 const LLAMA_CPP_TOOL_CHOICE = { required: true, named: false, none: true, parallel: true } as const;
-/** The handlers' own refusal text for an empty body, which names what a request must carry. */
+// The handlers' own refusal text for an empty body, which names what a request must carry.
 const RERANK_QUERY_MISSING = "query";
 const POOLING_NONE = "Pooling type 'none'";
 
@@ -54,8 +53,8 @@ function llamaCppBuild(buildInfo: string | undefined): number | undefined {
   return match?.[1] === undefined ? undefined : Number.parseInt(match[1], 10);
 }
 
-/** The launch sampler defaults, keeping the scalar and string-list values (nested blocks such as `lora` objects
- *  are not a knob default). */
+// The launch sampler defaults, keeping the scalar and string-list values (nested blocks such as `lora` objects
+// are not a knob default).
 function serverDefaultsOf(params: Readonly<Record<string, unknown>> | undefined): EndpointModel["serverDefaults"] {
   const kept = Object.entries(params ?? {}).flatMap(([key, value]) => {
     const parsed = serverDefaultValueSchema.safeParse(value);
@@ -91,7 +90,7 @@ function llamaCppServerFacts(props: z.infer<typeof llamaCppPropsSchema> | null):
   };
 }
 
-/** A router row states its own modalities without loading the model; a single-model row takes the server's. */
+// A router row states its own modalities without loading the model; a single-model row takes the server's.
 function llamaCppRowInput(listed: readonly string[] | undefined, server: LlamaCppServerFacts): readonly GenerationInputModality[] | undefined {
   if (listed === undefined) {
     return server.input;
@@ -105,12 +104,11 @@ function refusalMessage(answer: FetchJsonResult): string {
   return parsed.success ? parsed.data.error.message : "";
 }
 
-/**
- * What the one loaded model IS, from the embeddings and rerank handlers' answers to an empty body: no field in
- * `/props` or `/v1/models` says. Each refuses with 501 when the server was not launched for it, and with a 400
- * naming the missing input when it was. An embedder run without pooling (`--pooling none`) serves only the
- * native per-token route, so its kind stays unstated. These handlers wake a sleeping server.
- */
+// What the one loaded model IS, from the embeddings and rerank handlers' answers to an empty body: no field in
+// `/props` or `/v1/models` says. Each refuses with 501 when the server was not launched for it, and with a 400
+// naming the missing input when it was. An embedder run without pooling (`--pooling none`) serves only the
+// native per-token route, so its kind stays unstated. These handlers wake a sleeping server.
+// /
 async function llamaCppKind(args: EndpointFetchArgs): Promise<ModelKind | undefined> {
   const rerank = await probeNative(args, "/rerank", {});
   if (rerank.status === HTTP_STATUS.badRequest && refusalMessage(rerank).includes(RERANK_QUERY_MISSING)) {
@@ -123,24 +121,23 @@ async function llamaCppKind(args: EndpointFetchArgs): Promise<ModelKind | undefi
   return embed.status === HTTP_STATUS.badRequest && !refusalMessage(embed).includes(POOLING_NONE) ? "embedding" : undefined;
 }
 
-/** `/apply-template` runs the chat route's own message handling over the loaded template, with no inference. */
+// `/apply-template` runs the chat route's own message handling over the loaded template, with no inference.
 async function llamaCppPrefill(args: EndpointFetchArgs): Promise<EndpointModel["prefill"]> {
   const answer = await probeNative(args, "/apply-template", { messages: LOCAL_SERVER_PROBES.prefillMessages });
   const parsed = llamaCppTemplateSchema.safeParse(answer.json);
   return parsed.success ? prefillOf(parsed.data.prompt) : undefined;
 }
 
-/** A pooled input the server cannot split must fit one physical batch; the refusal names that batch. */
+// A pooled input the server cannot split must fit one physical batch; the refusal names that batch.
 const PHYSICAL_BATCH_RE = /current batch size: (\d+)/u;
 const EXCEED_CONTEXT_TYPE = "exceed_context_size_error";
-/** One word of the over-window input: every tokenizer spends at least one token on each. */
+// One word of the over-window input: every tokenizer spends at least one token on each.
 const PROBE_WORD = "a ";
 
-/**
- * The longest input the embedding route takes. Before it decodes, the server refuses a pooled input past the
- * physical batch, naming the batch (which no read states), and any input past the slot window. One input longer
- * than the window draws whichever binds, and costs no inference. A server that embeds it names nothing.
- */
+// The longest input the embedding route takes. Before it decodes, the server refuses a pooled input past the
+// physical batch, naming the batch (which no read states), and any input past the slot window. One input longer
+// than the window draws whichever binds, and costs no inference. A server that embeds it names nothing.
+// /
 async function llamaCppEmbedLimit(args: EndpointFetchArgs, model: string, window: number): Promise<number | undefined> {
   const answer = await probeNative(args, OPENAI_EMBEDDINGS_PATH, { model, input: PROBE_WORD.repeat(window + 1) });
   const batch = PHYSICAL_BATCH_RE.exec(refusalMessage(answer))?.[1];
@@ -151,8 +148,8 @@ async function llamaCppEmbedLimit(args: EndpointFetchArgs, model: string, window
   return parsed.success && parsed.data.error.type === EXCEED_CONTEXT_TYPE ? window : undefined;
 }
 
-/** The facts only the loaded model can answer: its kind, an embedder's measured width and input limit, and a chat
- *  model's prefill. A kind probe the server did not answer leaves the model unprobed, so the next warm asks again. */
+// The facts only the loaded model can answer: its kind, an embedder's measured width and input limit, and a chat
+// model's prefill. A kind probe the server did not answer leaves the model unprobed, so the next warm asks again.
 async function llamaCppModelFacts(args: EndpointFetchArgs, row: Pick<EndpointModel, "id" | "contextLength">): Promise<Partial<EndpointModel>> {
   const kind = await nativeRead(args, () => llamaCppKind(args));
   if (kind === null) {
@@ -174,8 +171,8 @@ async function llamaCppModelFacts(args: EndpointFetchArgs, row: Pick<EndpointMod
   return { kind, probed: true };
 }
 
-/** A probed row's facts: the loaded model's own on a single-model server. A router describes no single model, and
- *  probing it would load one, so its rows are not asked. */
+// A probed row's facts: the loaded model's own on a single-model server. A router describes no single model, and
+// probing it would load one, so its rows are not asked.
 async function llamaCppProbedFacts(
   args: EndpointFetchArgs,
   row: Pick<EndpointModel, "id" | "contextLength">,
@@ -184,10 +181,10 @@ async function llamaCppProbedFacts(
   return single ? await llamaCppModelFacts(args, row) : { probed: true };
 }
 
-/** llama.cpp serves one model per process, so `/props` describes every listed row: the loaded modalities, what
- *  the chat template can render, and the launch sampler defaults. Tools are stated only when the template both
- *  describes tools and renders a call (the server warns that one without the other misbehaves). The router's
- *  bare `/props` describes no model; its rows carry their own modalities and tools stay unstated. */
+// llama.cpp serves one model per process, so `/props` describes every listed row: the loaded modalities, what
+// the chat template can render, and the launch sampler defaults. Tools are stated only when the template both
+// describes tools and renders a call (the server warns that one without the other misbehaves). The router's
+// bare `/props` describes no model; its rows carry their own modalities and tools stay unstated.
 async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[], rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const props = await nativeRead(args, () => read("/props").then((json) => llamaCppPropsSchema.parse(json)));

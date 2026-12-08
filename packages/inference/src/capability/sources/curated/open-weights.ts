@@ -1,6 +1,5 @@
-// Curated capability rows — open-weight families a user serves on vLLM or another OpenAI-compatible server. DATA in ONE
-// schema (`capabilityOverrideSchema`), checked at `tsc` through `satisfies` and re-parsed at load through the same zod the
-// plugin/admin rows go through. File order is composition order. Adding a model is a row here + the table test.
+// Curated capability rows — open-weight families a user serves on vLLM or another OpenAI-compatible server. Re-parsed at
+// load through `capabilityOverrideSchema`, the schema plugin and admin rows use. File order is composition order.
 //
 // vLLM calls tools only when started with `--enable-auto-tool-choice` and the family's `--tool-call-parser`, and no
 // production route states either: `/v1/models` carries no tool field, and `/server_info` answers only under

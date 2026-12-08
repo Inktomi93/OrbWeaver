@@ -28,7 +28,7 @@ import type {
   SummarizeRequest,
 } from "./roles.ts";
 
-/** Each backend method's request on wire `W`, and its result. */
+// Each backend method's request on wire `W`, and its result.
 interface MethodShapes<W extends Wire> {
   readonly runChatTurn: { readonly req: ChatRequestOn<Extract<W, ChatWire>>; readonly res: ChatResult };
   readonly embed: { readonly req: EmbedRequest<Extract<W, WiresServing<"embed">>>; readonly res: EmbedResult };
@@ -47,7 +47,7 @@ interface MethodShapes<W extends Wire> {
 
 export type BackendMethod = keyof MethodShapes<Wire>;
 
-/** The backend method that runs each task; total over `Task`, so a new task fails `tsc` here until it names one. */
+// The backend method that runs each task; total over `Task`, so a new task fails `tsc` here until it names one.
 const TASK_METHOD = {
   chat: "runChatTurn",
   buddy: "runChatTurn",
@@ -94,10 +94,10 @@ export type BackendFn<W extends Wire, M extends BackendMethod> = (req: MethodReq
  *  (no `this`) so a dispatcher can pull the function off and call it directly. */
 export type Backend<W extends Wire> = { readonly [M in WireMethods[W]]: BackendFn<W, M> };
 
-/** The entry a send hands the capture sink: a {@link WireCapture} before the ring stamps its time, every member stated.
- *  `body` is the backend's own wire vocabulary, secret-scrubbed by value before it is handed over
- *  (`transport.includeBody` can carry key-in-body auth); the agent-sdk wire has no observable HTTP body, so its `body`
- *  is the SDK query input and it carries no response members. */
+// The entry a send hands the capture sink: a `WireCapture` before the ring stamps its time, every member stated.
+// `body` is the backend's own wire vocabulary, secret-scrubbed by value before it is handed over
+// (`transport.includeBody` can carry key-in-body auth); the agent-sdk wire has no observable HTTP body, so its `body`
+// is the SDK query input and it carries no response members.
 type WireCaptureEntry = { readonly [K in keyof Omit<WireCapture, "at" | "chatId" | "buddyStep">]: WireCapture[K] } & {
   readonly chatId: WireCapture["chatId"];
   readonly buddyStep: WireCapture["buddyStep"];
