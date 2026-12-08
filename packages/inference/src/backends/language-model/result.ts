@@ -37,9 +37,9 @@ import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { cutCallLabel } from "./stream.ts";
 
-/** The cost members a usage frame may carry beyond the SDK's typed mapping: the charge, the per-phase upstream split
- *  and the BYOK bit. Optional throughout: a frame that reports none states no cost. */
 const reportedUsd = z.number().nonnegative().nullish().catch(null);
+// The cost members a usage frame may carry beyond the SDK's typed mapping: the charge, the per-phase upstream split and the
+// BYOK bit. Optional throughout: a frame that reports none states no cost.
 const reportedUsageSchema = z
   .object({
     cost: reportedUsd,
@@ -61,7 +61,7 @@ const reportedUsageSchema = z
   })
   .strip();
 
-/** The one currency a reported charge is recorded in. A frame that names no currency reports dollars. */
+// The one currency a reported charge is recorded in. A frame that names no currency reports dollars.
 const RECORDED_CURRENCY = "USD";
 
 function measuredCostWithDetails(args: {
@@ -83,12 +83,11 @@ function measuredCostWithDetails(args: {
   return { costUsd: cost, costDetails: { totalUsd: cost, ...split } };
 }
 
-/** The admitted OpenRouter images response reports cost, but its image SDK discards the raw usage. */
-/** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its
- *  per-phase split (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
- *  GATEWAY FEE and `cost_details.upstream_inference_cost` the provider's charge, so the spend is their sum and both
- *  ride the record, and a BYOK frame without the upstream figure states no spend. A charge in another currency states
- *  no dollar spend. `null` when the frame reports no dollar cost (the `estimated`/`unrecorded` arms follow). */
+/** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its per-phase split
+ *  (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit, as OpenRouter's usage
+ *  accounting spells them. On a BYOK connection `cost` is the gateway fee and `cost_details.upstream_inference_cost` the
+ *  provider's charge, so the spend is their sum and both ride the record; a BYOK frame without the upstream figure states
+ *  no spend. A charge in another currency states no dollar spend. `null` when the frame reports no dollar cost. */
 export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
   const raw = reportedUsageSchema.safeParse(rawUsage);
   if (!raw.success || raw.data.cost === null || raw.data.cost === undefined) {
@@ -123,11 +122,9 @@ export function generationUsageOf(usage: NestedUsage | undefined, servedModel: s
   };
 }
 
-// ── the SDK's own warnings ─────────────────────────────────────────────────────────────────────────────
-
-/** How the provider spells a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist:
- *  `tool ${name}` / `provider-defined tool ${id}`, and `strict` for a tool's strict flag). The feature
- *  string is an open vocabulary, so this is a prefix test with its source named, never a parse. */
+// How the provider spells a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist:
+// `tool ${name}` / `provider-defined tool ${id}`, and `strict` for a tool's strict flag). The feature
+// string is an open vocabulary, so this is a prefix test with its source named, never a parse.
 const TOOL_FEATURE_PREFIXES = ["tool ", "provider-defined tool ", "strict"] as const;
 
 function isToolFeature(feature: string): boolean {
@@ -138,9 +135,9 @@ function detailSuffix(details: string | undefined): string {
   return details === undefined ? "" : ` (${details})`;
 }
 
-/** Map ONE `SharedV4Warning` onto our vocabulary. The SDK's four arms fold onto three codes: `unsupported`
- *  splits by whether the feature is a tool, and `compatibility`/`deprecated`/`other` are all "it ran, but
- *  not as spelled" — the class an operator fixes in OUR configuration. */
+// Map ONE `SharedV4Warning` onto our vocabulary. The SDK's four arms fold onto three codes: `unsupported`
+// splits by whether the feature is a tool, and `compatibility`/`deprecated`/`other` are all "it ran, but
+// not as spelled" — the class an operator fixes in OUR configuration.
 function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
   switch (warning.type) {
     case "unsupported": {
@@ -166,7 +163,7 @@ function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
   }
 }
 
-/** A warning of a type this build does not model: it is said, with the type, and the turn goes on. */
+// A warning of a type this build does not model: it is said, with the type, and the turn goes on.
 function unmodelledWarningOf(warning: unknown): ResolvedWarning {
   const type = isPlainObject(warning) ? warning["type"] : undefined;
   return { code: WARNING_CODE.sdkCompatibility, message: `the provider sent a warning of type "${String(type)}", which this build does not read` };
@@ -179,8 +176,8 @@ export function sdkWarnings(warnings: readonly SharedV4Warning[]): ResolvedWarni
   return warnings.map(resolvedWarningOf);
 }
 
-/** A turn whose chosen plan states its result through a call: a forced choice, terminal declarations, or a
- *  structured payload riding a tool. Prose cannot stand in for that call. */
+// A turn whose chosen plan states its result through a call: a forced choice, terminal declarations, or a
+// structured payload riding a tool. Prose cannot stand in for that call.
 function needsCall(chosen: ChosenAxes): boolean {
   return (
     chosen.tools.trait === "forced" ||
@@ -210,19 +207,18 @@ export function cutCallWarnings(drain: StreamDrain, chosen: ChosenAxes, label: s
   }));
 }
 
-/** Which warning codes a `provider.sampling` receipt lists under `dropped` — the funnel's own drops PLUS the
- *  SDK's second gate. One home, both hosted wires. */
+// Which warning codes a `provider.sampling` receipt lists under `dropped`: the funnel's own drops plus the SDK's second
+// gate. One home for every hosted wire.
 const DROPPED_SAMPLING_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set<ResolvedWarning["code"]>([
   WARNING_CODE.samplingKnobDropped,
   WARNING_CODE.verbosityDropped,
   WARNING_CODE.sdkUnsupportedSetting,
 ]);
 
-/** `log.sampling.applied` is a CLAIM about the wire, so it must survive the post-funnel strippers: a
- *  knob the provider refused (`sdk_unsupported_setting`) or the wire's own translator announced as ignored
- *  (`sampling_knob_dropped` after the funnel — the agent-sdk's second gate, whose resolved values the funnel
- *  could not drop because the user widened the axis) is removed here and rides `dropped` instead. Without
- *  this the receipt says "temperature applied" for a model whose provider never sent it. */
+// `log.sampling.applied` is a claim about the wire, so it must survive the post-funnel strippers: a knob the provider
+// refused (`sdk_unsupported_setting`) or the wire's own translator announced as ignored (`sampling_knob_dropped` after
+// the funnel, the agent-sdk's second gate) is removed here and rides `dropped` instead. Without this the receipt says
+// "temperature applied" for a model whose provider never sent it.
 function appliedSampling(sampling: ResolvedSampling, warnings: readonly ResolvedWarning[]): Record<string, unknown> {
   const dropped = new Set<string>();
   for (const warning of warnings) {
@@ -233,9 +229,9 @@ function appliedSampling(sampling: ResolvedSampling, warnings: readonly Resolved
   return Object.fromEntries(Object.entries(sampling).filter(([knob]) => !dropped.has(knob)));
 }
 
-/** The cache line for wires that place explicit-cache breakpoints; the breakpoint COUNTS stay with the
- *  placer (only the placer knows its block kinds — the anthropic receipt names its tool-list breakpoint,
- *  the openai-compat one has no such block). */
+// The cache line for wires that place explicit-cache breakpoints; the breakpoint COUNTS stay with the
+// placer (only the placer knows its block kinds — the anthropic receipt names its tool-list breakpoint,
+// the openai-compat one has no such block).
 interface TurnReceiptCache {
   readonly breakpointsPlaced: number;
   readonly breakpointOffsets: readonly number[];
@@ -251,25 +247,21 @@ export interface TurnReceiptArgs {
   readonly requestedParams: Record<string, unknown>;
   readonly usage: ChatResult["usage"];
   readonly warnings: readonly ResolvedWarning[];
-  /** The verbosity a wire ACTUALLY SENDS (openai-compat chat's `extraBody`, responses' `text:`).
-   *  Anthropic and Google drop it at the wire with a `verbosity_dropped` warning, so their `applied` must
-   *  not claim it and its code reads in `dropped` — the fold is caller-passed, not canonical, for that.
-   *  On a plain compatible route this is what the body carried, not what the server did with it: OpenAI parses the
-   *  top-level `verbosity` field (`docs/law/openai-api-surface-replies.md`) and DeepSeek drops it in silence
+  /** The verbosity a wire actually sends (openai-compat chat's `extraBody`, responses' `text:`). A wire that drops it
+   *  with a `verbosity_dropped` warning must not claim it in `applied`, so the fold is caller-passed, not canonical. On a
+   *  plain compatible route this is what the body carried, not what the server did with it: OpenAI parses the top-level
+   *  `verbosity` field (`docs/law/openai-api-surface-replies.md`) and DeepSeek drops it in silence
    *  (`docs/law/deepseek-api-surface.md`), so only the route's own facts say whether the receipt's level ran. */
   readonly sentVerbosity?: ResolvedChatKnobs["verbosity"];
-  /** Only the breakpoint-placing wires pass this, and the gate is the PLACEMENT (the placer wrote
-   *  breakpoints), never the dialect: openai-compat chat's markers ride the resolved plan for any dialect
-   *  that spells a breakpoint format, anthropic messages always. */
+  /** Only the breakpoint-placing wires pass this, and the gate is the placement (the placer wrote breakpoints), never the
+   *  dialect. */
   readonly cache?: TurnReceiptCache;
 }
 
-/** The turn's receipt lines: the (model × wire) cell the funnel resolved (capability), the knobs that
- *  survived it (sampling), and where the explicit cache went (cache). One home for the pair EVERY turn
- *  runner emits — the four hosted wires and the agent-sdk, whose generation also resolves through the
- *  funnel (`toSdkGeneration` calls `resolveChat`) and whose second-gate drops are exactly what the
- *  sampling line exists to report. All five emit post-turn; a turn that throws before its result emits
- *  nothing. The per-wire intents are ARGUMENTS (see the two fields above). */
+/** The turn's receipt lines: the (model × wire) cell the funnel resolved (capability), the knobs that survived it
+ *  (sampling), and where the explicit cache went (cache). One home for the pair every turn runner emits, the agent-sdk
+ *  included, whose second-gate drops are what the sampling line exists to report. They emit post-turn; a turn that throws
+ *  before its result emits nothing. The per-wire intents are arguments. */
 export function emitTurnReceipts(args: TurnReceiptArgs): void {
   const { log, knobs, generation, usage, warnings } = args;
   if (args.cache !== undefined) {
@@ -351,12 +343,11 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
   };
   const raw = drain.finish.raw ?? drain.finish.unified;
   const toolCalls = drain.toolCalls.length > 0 ? drain.toolCalls : undefined;
-  // The vendor's bag under the key THIS wire's SDK writes it to (`ctx.providerMetadataKey`, the same derivation
-  // the runner wrote `providerOptions` with). A registry id is not that key for a hyphenated provider, so keying
-  // the bag by id leaves it unread; the UNION is keyed on `ctx.providerMetadataKey` ALONE, because a fallback to
-  // a fixed `openrouter` key would file OpenRouter's bag under whatever id the connection actually carried, which
-  // is the one thing a per-provider record may not do. `reportedCostOf` keeps its own unconditional read of that
-  // key: a COST is the same number whoever routed it.
+  // The vendor's bag under the key this wire's SDK writes it to (`ctx.providerMetadataKey`, the same derivation the runner
+  // wrote `providerOptions` with). A registry id is not that key for a hyphenated provider, so keying the bag by id leaves
+  // it unread. The union is keyed on `ctx.providerMetadataKey` alone: a fallback to a fixed `openrouter` key would file
+  // OpenRouter's bag under whatever id the connection carried, which a per-provider record may not do. `reportedCostOf`
+  // reads that key unconditionally, because a cost is the same number whoever routed it.
   const vendorBag = drain.providerMetadata?.[ctx.providerMetadataKey];
   const providerMetadata = variantProviderMetadataOf(ctx.wire, vendorBag, drain.usage?.raw);
   return {
@@ -369,9 +360,8 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     reasoning: drain.reasoning,
     ...(drain.reasoningParts.length > 0 ? { reasoningParts: drain.reasoningParts.map((part) => withReasoningOrigin(part, reasoningOrigin)) } : {}),
     ...(drain.providerItems.length > 0 ? { providerItems: drain.providerItems.map((item) => ({ ...item, origin })) } : {}),
-    // A REAL redacted block, never inferred from a shape: `no text but some reasoning tokens` is also an
-    // adaptive model answering with its display off (MEASURED 2026-09-19 — direct opus-5, adaptive, no
-    // `display`: 0 reasoning chars, 20 reasoning tokens, a signature present and nothing redacted).
+    // A real redacted block, never inferred from a shape: no text with some reasoning tokens is also an adaptive model
+    // answering with its display off.
     reasoningRedacted: drain.reasoningParts.some((part) => part.meta?.anthropic?.redactedData !== undefined),
     stopReason: raw,
     terminalReason: null,

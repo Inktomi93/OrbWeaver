@@ -27,7 +27,7 @@ function configuredRetention(connection: Pick<Resolved, "transport" | "extras" |
   return { owned, value: PROMPT_CACHE_RETENTIONS.find((value) => value === body?.[PROMPT_RETENTION_KEY]) ?? null };
 }
 
-/** Normalize configured HTTP controls without exposing arbitrary headers in the policy context. */
+// Normalize configured HTTP controls without exposing arbitrary headers in the policy context.
 function configuredResponseCache(headers: Readonly<Record<string, string>> | undefined): CachePolicyContext["configuredReplay"] {
   const configured = new Headers(headers);
   const enabled = configured.get(CACHE_ENABLED_HEADER);
@@ -119,25 +119,25 @@ export interface ImplicitPromptCacheFields<Ttl extends BreakpointTtl = Breakpoin
   readonly breakpoint: { readonly mode: "implicit" | "explicit"; readonly ttl: Ttl } | null;
 }
 
-/** The OpenAI breakpoint lifetimes by the retention they keep (`docs/law/openai-api-surface.md`, prompt caching): `30m`
- *  on every route, `12h` on a GPT-5.6 or later Responses turn whose row states it as its long retention. */
+// The OpenAI breakpoint lifetimes by the retention they keep (`docs/law/openai-api-surface.md`, prompt caching): `30m` on
+// every route, `12h` on a Responses turn whose row states it as its long retention.
 const THIRTY_MINUTES_SECONDS = 1800;
 const TWELVE_HOURS_SECONDS = 43_200;
 const STANDARD_BREAKPOINT = { ttl: "30m", seconds: THIRTY_MINUTES_SECONDS } as const;
 const LONG_BREAKPOINT = { ttl: "12h", seconds: TWELVE_HOURS_SECONDS } as const;
 const BREAKPOINT_TTLS = [STANDARD_BREAKPOINT, LONG_BREAKPOINT] as const;
 type BreakpointTtl = (typeof BREAKPOINT_TTLS)[number]["ttl"];
-/** The one lifetime Chat takes: `12h` answers 400 there whatever the model. */
+// The one lifetime Chat takes: `12h` answers 400 there whatever the model.
 type ChatBreakpointTtl = typeof STANDARD_BREAKPOINT.ttl;
 /** The controls a Chat turn sends, whose breakpoint can only keep the standard lifetime. */
 export type ChatPromptCacheFields = ImplicitPromptCacheFields<ChatBreakpointTtl>;
 
-/** The breakpoint lifetime the resolved retention spells; the standard `30m` for any other retention. */
+// The breakpoint lifetime the resolved retention spells; the standard `30m` for any other retention.
 function breakpointTtlOf(policy: CachePolicy): BreakpointTtl {
   return BREAKPOINT_TTLS.find((entry) => entry.seconds === policy.implicit.minimumRetentionSeconds)?.ttl ?? STANDARD_BREAKPOINT.ttl;
 }
 
-/** The breakpoint lifetime each openai-compat api sends: Responses spells the resolved retention, Chat only the standard. */
+// The breakpoint lifetime each openai-compat api sends: Responses spells the resolved retention, Chat only the standard.
 const API_BREAKPOINT_TTL: Readonly<Record<"chat-completions" | "responses", (policy: CachePolicy) => BreakpointTtl>> = {
   "chat-completions": () => STANDARD_BREAKPOINT.ttl,
   responses: breakpointTtlOf,

@@ -1,15 +1,15 @@
 // The funnel's resolved knobs and the structured plan → the V4 `LanguageModelV4CallOptions` slice every V4 wire
 // spells the same way: the standardized sampler fields and the planned tools, tool choice and JSON response format.
-// The reasoning spelling is the plan's (`plan/reasoning.ts`); what a wire spells differently beside it (vLLM's
-// `top_k`/`min_p` via provider options) stays in that wire's own option builder.
+// The reasoning spelling is the plan's (`packages/inference/src/plan/reasoning.ts`); what a wire spells differently beside
+// it (vLLM's `top_k`/`min_p` via provider options) stays in that wire's own option builder.
 
 import type { LanguageModelV4CallOptions, LanguageModelV4FunctionTool, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ResolvedSampling } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf } from "#src/contract/structured.ts";
 
-/** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does NOT model are the wire's to
- *  spell (`spellSampling` in `plan/sampling.ts`); a wire whose capability states none of them sends none. */
+/** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does not model are the wire's to spell
+ *  (`spellSampling` in `packages/inference/src/plan/sampling.ts`); a wire whose capability states none of them sends none. */
 export function standardSampling(sampling: ResolvedSampling, maxOutputTokens: number | undefined): Partial<LanguageModelV4CallOptions> {
   return {
     ...(sampling.temperature !== undefined ? { temperature: sampling.temperature } : {}),
@@ -23,11 +23,11 @@ export function standardSampling(sampling: ResolvedSampling, maxOutputTokens: nu
   };
 }
 
-/** Order preserved — byte-stable request bodies, the prompt cache cares.
- *
- *  `cacheControl` rides the LAST tool alone: the tool list is a large, stable prefix and Anthropic caches
- *  everything up to a breakpoint, so one marker at the end of the list caches the whole list. Only the anthropic
- *  converter reads it; the openai-compatible converter ignores an unknown per-tool provider option. */
+// Order preserved — byte-stable request bodies, the prompt cache cares.
+//
+// `cacheControl` rides the LAST tool alone: the tool list is a large, stable prefix and Anthropic caches
+// everything up to a breakpoint, so one marker at the end of the list caches the whole list. Only the anthropic
+// converter reads it; the openai-compatible converter ignores an unknown per-tool provider option.
 function functionTools(tools: readonly PlannedTool[], cacheLastTool: SharedV4ProviderOptions | undefined): LanguageModelV4FunctionTool[] {
   const last = tools.length - 1;
   // `reshapedPaths` is the plan's own note for the reply reader; the SDK tool goes out without it.
@@ -37,7 +37,7 @@ function functionTools(tools: readonly PlannedTool[], cacheLastTool: SharedV4Pro
   }));
 }
 
-/** The V4 JSON response format off the planned payload; the schema is already in the endpoint's subset. */
+// The V4 JSON response format off the planned payload; the schema is already in the endpoint's subset.
 function jsonResponseFormat(format: PlannedResponseFormat): NonNullable<LanguageModelV4CallOptions["responseFormat"]> {
   return {
     type: "json",

@@ -1,15 +1,13 @@
-// THE TURN'S SPAN EVENTS — three events, chosen because each answers a question the SPAN'S OWN DURATION
-// cannot:
-//   • `provider.first_delta` — the TTFT boundary. Everything before it is queue + prefill + network;
-//     everything after is generation. One timestamp splits a slow turn into the two very different causes.
-//   • `provider.finish` — the normalized stop reason + the raw upstream word beside it. A `length` finish
-//     and a `stop` finish are the same shape of span and completely different outcomes.
-//   • `provider.cache` — the hit ratio and the breakpoints that produced it. A cache write is only visible
-//     as cost; a cache HIT is only visible here.
+// The turn's span events: three events, each answering a question the span's own duration cannot.
+//   • `provider.first_delta`: the time-to-first-token boundary. Everything before it is queue, prefill and network;
+//     everything after is generation.
+//   • `provider.finish`: the normalized stop reason and the raw upstream word beside it. A `length` finish and a `stop`
+//     finish are the same shape of span and different outcomes.
+//   • `provider.cache`: the hit ratio and the breakpoints that produced it. A cache write is only visible as cost; a cache
+//     hit is only visible here.
 //
-// ATTRIBUTES ARE SCALARS ONLY (`AddSpanEvent`'s own type), and never content: a span attribute is an
-// operator surface with a different retention and a different audience than the wire-capture ring, and the
-// D19/D16 payload rules that keep prompt bytes off the bus apply to it for the same reason.
+// Attributes are scalars only (`AddSpanEvent`'s own type) and never content: a span attribute is an operator surface with
+// a different retention and audience than the wire-capture ring, so prompt bytes stay off it.
 
 import type { AddSpanEvent, ChatResult } from "#contract";
 import type { TurnCacheSpan } from "#src/contract/http.ts";

@@ -1,10 +1,9 @@
-// Lazy, memoized transformers.js/ONNX model loader + inference seam — the SOLE home of the
-// `@huggingface/transformers` coupling, so the task files stay pure transforms. Default embedder is
-// jinaai/jina-clip-v2, one model whose text + image encoders share a 1024-dim joint space.
+// Lazy, memoized transformers.js/ONNX model loader and inference seam: the sole home of the `@huggingface/transformers`
+// coupling, so the task files stay pure transforms.
 //
-// THE IMPORT IS DYNAMIC ON PURPOSE: `@huggingface/transformers` pulls `onnxruntime-node`, whose NAPI binding
-// loads at import time. This module runs inside the local-light worker (`model-worker.ts`); deferring the import
-// to the first model load keeps a thread that never runs a model from loading the binding at all.
+// THE IMPORT IS DYNAMIC ON PURPOSE: `@huggingface/transformers` pulls `onnxruntime-node`, whose NAPI binding loads at
+// import time. This module runs inside the local-light worker (`model-worker.ts`); deferring the import to the first model
+// load keeps a thread that never runs a model from loading the binding at all.
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -60,10 +59,10 @@ async function loadExecutionKernel(module: string | undefined): Promise<Transfor
 }
 
 const CPU_DEVICE: DeviceType = "cpu";
-/** How a reranker whose capability names no `onnx` serving runs: the transformers.js export convention at fp32,
- *  exactly as every reranker ran before servings existed (an offline box may hold only `onnx/model.onnx`). */
+// How a reranker whose capability names no `onnx` serving runs: the transformers.js export convention at fp32 (an offline
+// box may hold only `onnx/model.onnx`).
 const DEFAULT_RERANK_ONNX: RerankOnnx = { head: "sequence-classification", dtype: "fp32" };
-/** The encoder's own dtype axis: the ENCODER is quantized (fp32 is 3.455 GB; q8 874 MB). */
+// The encoder's own dtype axis: the encoder is quantized to bound its memory.
 const DEFAULT_EMBED_DTYPE: DataType = "q8";
 // Total over the lib's own unions, so a device or dtype the lib adds fails `tsc` here until it is listed.
 const DEVICE_TYPES = {
@@ -104,8 +103,7 @@ function isDataType(value: string | undefined): value is DataType {
   return value !== undefined && Object.hasOwn(DATA_TYPES, value);
 }
 
-/** Narrow a configured string onto the lib's own vocabulary — the two vocabularies are checked HERE, the one
- *  file that may import the lib's types. */
+// Narrow a configured string onto the lib's own vocabulary.
 function resolveDevice(configured: string | undefined): DeviceType {
   return isDeviceType(configured) ? configured : CPU_DEVICE;
 }
@@ -161,7 +159,7 @@ function tensorRows(t: Tensor): Float32Array[] {
   return rows;
 }
 
-/** The lib's processor and model calls are typed `any`; the named output map is checked here, where it enters. */
+// The lib's processor and model calls are typed `any`; the named output map is checked here, where it enters.
 function outputMap(value: unknown, modelId: ModelId, stage: string): Record<string, unknown> {
   if (!isPlainObject(value)) {
     throw new ProviderError({ kind: "server", retryable: false, message: `local-light model "${modelId}" ${stage} returned no output map` });
@@ -177,14 +175,13 @@ function requireTensor(out: Record<string, unknown>, key: string, modelId: Model
   return value;
 }
 
-/** Token cells (pairs × padded length) one rerank forward pass may hold. Activation memory grows with the batch
- *  and faster than linearly with length, so one padded batch of long pairs can take gigabytes: a measured
- *  2048-token pair costs about 0.7 GB over the loaded model. */
+// Token cells (pairs × padded length) one rerank forward pass may hold. Activation memory grows with the batch and faster
+// than linearly with length, so one padded batch of long pairs can take gigabytes.
 const RERANK_BATCH_TOKENS = 2048;
 
-// Document indexes grouped into forward passes under {@link RERANK_BATCH_TOKENS}, shortest first so a batch
-//  pads to a similar length. A pair longer than the budget runs alone, and so does every pair of a dynamically
-//  quantized file, whose activation scales come from the whole batch and would make a score depend on its neighbours.
+// Document indexes grouped into forward passes under `RERANK_BATCH_TOKENS`, shortest first so a batch pads to a similar
+// length. A pair longer than the budget runs alone, and so does every pair of a dynamically quantized file, whose
+// activation scales come from the whole batch and would make a score depend on its neighbours.
 function rerankBatches(pairLengths: readonly number[], dynamicQuantized = false): number[][] {
   const order = pairLengths.map((_, i) => i).sort((a, b) => (pairLengths[a] ?? 0) - (pairLengths[b] ?? 0));
   if (dynamicQuantized) {
@@ -225,7 +222,7 @@ function isTransformersLoaderEscape(err: unknown): boolean {
 
 type OwnModelLoad = <T>(load: () => Promise<T>) => Promise<T>;
 
-// One belt per model cache, and one cache per local-light worker, so the listener and its queue are that worker's.
+// One guard per model cache, and one cache per local-light worker, so the listener and its queue are that worker's.
 // ASSUMES(single-replica): live in-process promise rejectors tied to THIS process's in-flight loads.
 function createLoadBelt(): OwnModelLoad {
   const inFlightLoadRejectors: ((err: Error) => void)[] = [];
@@ -292,7 +289,7 @@ interface ModelMemo<T, K extends string> {
   markFailed: (key: K) => void;
 }
 
-/** The lease-counted single-flight memo every model slot below is built from. */
+// The lease-counted single-flight memo every model slot below is built from.
 function createMemo<T, K extends string>(
   load: (key: K) => Promise<T>,
   dispose: (value: T) => Promise<void>,
@@ -371,17 +368,10 @@ function createMemo<T, K extends string>(
   return memo satisfies ModelMemo<T, K>;
 }
 
-/**
- * THE RESOLVED PATH GOES TO THE LOG, NEVER INTO THE MESSAGE.
- *
- * A `ProviderError.message` reaches the tRPC wire (it is the message the transport classifier may carry), and an
- * absolute host path is an information-disclosure class: it discloses the deployment layout and, under
- * `/home/<user>/…`, the OS account.
- *
- * The caller keeps the ACTIONABLE half: which env var to set, and to what. The operator keeps the
- * DIAGNOSTIC half on the log line {@link ensureCacheDir} writes beside the throw, and `cause` stays
- * attached so an err-serializing logger further up loses nothing either.
- */
+// SECURITY: the resolved path goes to the log, never into the message. A `ProviderError.message` reaches the tRPC wire,
+// and an absolute host path discloses the deployment layout and, under `/home/<user>/…`, the OS account. The caller keeps
+// the actionable half (which env var to set), the operator keeps the diagnostic half on the log line `ensureCacheDir`
+// writes beside the throw, and `cause` stays attached so an err-serializing logger further up loses nothing either.
 function cacheDirError(cause: unknown): ProviderError {
   return new ProviderError({
     kind: "server",
@@ -400,11 +390,11 @@ async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
   });
 }
 
-// Cut one query/document pair to `maxTokens` real tokens: the query to at most half of what the special tokens
-//  leave, the document to the rest. The tokenizer's own truncation would instead cut the joined pair's tail, and at
-//  the model's full length rather than the served window. A cut decodes with special tokens KEPT: skipping them would
-//  delete every unknown-token piece (`[UNK]`) from the text, and the pair would under-fill its window. The batch call
-//  still passes `max_length`, so a re-encode that drifts by a token can never exceed the window.
+// Cut one query/document pair to `maxTokens` real tokens: the query to at most half of what the special tokens leave, the
+// document to the rest. The tokenizer's own truncation would instead cut the joined pair's tail, and at the model's full
+// length rather than the served window. A cut decodes with special tokens kept: skipping them would delete every
+// unknown-token piece (`[UNK]`) from the text, and the pair would under-fill its window. The batch call still passes
+// `max_length`, so a re-encode that drifts by a token can never exceed the window.
 function fitPairToWindow(tok: PairTokenizer, query: string, document: string, maxTokens: number): { query: string; document: string } {
   const plain = { add_special_tokens: false };
   const specials = tok.encode("a", { text_pair: "b" }).length - tok.encode("a", plain).length - tok.encode("b", plain).length;
@@ -424,7 +414,7 @@ function tokenizerError(modelId: ModelId, cause: unknown): ProviderError {
   return new ProviderError({ kind: "server", retryable: false, message: `local-light reranker "${modelId}": tokenizing the pairs failed`, cause });
 }
 
-/** Run tokenizer work, surfacing a failure as a typed provider error naming the model. */
+// Run tokenizer work, surfacing a failure as a typed provider error naming the model.
 function tokenizeBatch<T>(modelId: ModelId, run: () => T): T {
   try {
     return run();
@@ -437,8 +427,8 @@ function rerankLoadError(modelId: ModelId, detail: string): ProviderError {
   return new ProviderError({ kind: "invalid", retryable: false, message: `local-light reranker "${modelId}": ${detail}` });
 }
 
-/** The lib options a reranker's ONNX serving selects. An architecture the row names no file for is refused: serving
- *  another architecture's quantized kernels, or silently the fp32 file, is a different model on this box. */
+// The lib options a reranker's ONNX serving selects. An architecture the row names no file for is refused: serving
+// another architecture's quantized kernels, or silently the fp32 file, is a different model on this box.
 function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataType; model_file_name?: string; revision?: string } {
   const { dtype } = onnx;
   if (!isDataType(dtype)) {
@@ -455,8 +445,8 @@ function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataTyp
   return { dtype, model_file_name: file, ...revision };
 }
 
-/** Read one file of a model repo through the lib's own cache layout (`<cacheDir>/<id>/[<revision>/]<file>`),
- *  downloading it at that revision when remote models are allowed. The head modules are files the lib never fetches. */
+// Read one file of a model repo through the lib's own cache layout (`<cacheDir>/<id>/[<revision>/]<file>`),
+// downloading it at that revision when remote models are allowed. The head modules are files the lib never fetches.
 async function readRepoFile(
   mod: TransformersModule,
   repo: { readonly modelId: ModelId; readonly revision: string | undefined },
@@ -502,8 +492,8 @@ async function readRepoFile(
   return bytes;
 }
 
-/** Load a CrossEncoder head, repairing a damaged cache once: when a head built from cached files fails to parse or
- *  to fit, those files are deleted and fetched again before the load is reported failed. */
+// Load a CrossEncoder head, repairing a damaged cache once: when a head built from cached files fails to parse or
+// to fit, those files are deleted and fetched again before the load is reported failed.
 async function loadHeadRepairing(
   mod: TransformersModule,
   repo: { readonly modelId: ModelId; readonly revision: string | undefined },
@@ -538,7 +528,7 @@ async function refuseEncoder(model: RerankModel, failure: unknown, modelId: Mode
   throw failure;
 }
 
-/** One score per batch row, read the way the serving's head says. A missing or misshapen output throws. */
+// One score per batch row, read the way the serving's head says. A missing or misshapen output throws.
 function readScores(loaded: LoadedReranker, out: Record<string, unknown>, modelId: ModelId, TensorCtor: TransformersModule["Tensor"]): (number | undefined)[] {
   if (loaded.head === "sequence-classification") {
     return tensorRows(requireTensor(out, "logits", modelId, TensorCtor)).map((row) => row.at(-1));
@@ -558,8 +548,8 @@ function scoreCountError(modelId: ModelId, scored: number, pairs: number): Provi
   });
 }
 
-/** Each batch document with its own pass score. A pass that scores fewer or more rows than it was handed is refused:
- *  a document left without a score would rank at the bottom as if the model had judged it. */
+// Each batch document with its own pass score. A pass that scores fewer or more rows than it was handed is refused:
+// a document left without a score would rank at the bottom as if the model had judged it.
 function placeScores(batch: readonly number[], scores: readonly (number | undefined)[], modelId: ModelId): (readonly [docIndex: number, score: number])[] {
   if (scores.length !== batch.length) {
     throw scoreCountError(modelId, scores.length, batch.length);
@@ -578,7 +568,7 @@ interface RerankServingKey {
   readonly onnx: RerankOnnx;
 }
 
-/** The memo key for one serving of one model: two servings of an id never share a loaded session. */
+// The memo key for one serving of one model: two servings of an id never share a loaded session.
 function servingKey(modelId: ModelId, onnx: RerankOnnx): string {
   return `${modelId}\n${JSON.stringify(onnx)}`;
 }

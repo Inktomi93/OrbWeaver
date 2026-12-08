@@ -1,6 +1,6 @@
 // The wire-capture scope: which turns a runtime's capture sink sees. A runtime not built `captureWireScoped` has no
 // scope and captures every send its sink is given, the server-wide switch. A scope built here is armed for a connection
-// or for the route members a capability cell can match (`identity/route-key.ts`), each for a bounded number of turns,
+// or for the route members a capability cell can match (`packages/inference/src/identity/route-key.ts`), each for a bounded number of turns,
 // and a send that matches none is not captured at all: the call builds its transport with no capture arm, so nothing
 // is read, scrubbed or kept.
 // A turn spends one turn of the budget however many sends it makes (a retry, the mandatory-reasoning replay); a call
@@ -42,7 +42,7 @@ export function createWireCaptureScope(): WireCaptureControl {
   };
 }
 
-/** Whether this armed capture takes the turn: one it already counted rides free, a new one spends from the budget. */
+// Whether this armed capture takes the turn: one it already counted rides free, a new one spends from the budget.
 function spendTurn(entry: Armed, turnId: string | undefined): boolean {
   if (turnId !== undefined && entry.counted.has(turnId)) {
     return true;

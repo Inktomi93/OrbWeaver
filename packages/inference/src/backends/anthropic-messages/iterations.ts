@@ -31,7 +31,7 @@ const iterationsMetadataSchema = z.object({ iterations: z.array(iterationSchema)
 /** The price of `model` on the turn's own route, when one is known. */
 export type RoutePriceOf = (model: string) => TokenPricing | undefined;
 
-/** The turn's usage summed over its billed iterations, and their cost, or null when the API listed none. */
+/** The turn's usage summed over its billed iterations, and their cost. */
 export interface IterationUsage {
   readonly tokenUsage: Omit<TokenUsage, "reasoningTokens">;
   readonly cost: CostUsage;

@@ -39,7 +39,7 @@ export const PROVIDER_RATE_LIMIT_EVENT = "provider.rate_limit";
 export const PROVIDER_THINKING_DROPPED_EVENT = "provider.thinking_dropped";
 /** The requested cache breakpoint depth is deeper than the conversation, so nothing was placed. */
 export const PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT = "provider.cache_depth_unreachable";
-/** The agent-sdk wire's own lines (`agent-sdk/log.ts`). */
+/** The agent-sdk wire's own lines (`packages/inference/src/backends/agent-sdk/log.ts`). */
 export const PROVIDER_TURN_EVENT = "provider.turn";
 export const PROVIDER_SESSION_EVENT = "provider.session";
 export const PROVIDER_ERROR_EVENT = "provider.error";

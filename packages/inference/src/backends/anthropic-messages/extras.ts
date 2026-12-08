@@ -1,10 +1,10 @@
 // The Anthropic `extras` keys the SDK models under its own option names (`providerOptions.anthropic`), read into the
 // SDK's typed spelling. Every other `extras` key is the user's own body (D311) and rides verbatim through the wire's
-// body hook (`wire/user-body.ts`), `fallbacks` and `context_management` included: when one fires, the API bills per
-// iteration (`usage.iterations[]`), which `iterations.ts` folds into the turn's tokens and cost.
+// body hook (`packages/inference/src/backends/wire/user-body.ts`), `fallbacks` and `context_management` included: when
+// one fires, the API bills per iteration (`usage.iterations[]`), which `iterations.ts` folds into the turn's tokens and cost.
 //
-// The user's body merges over the SDK's, so it wins a collision with a modelled knob, as on every other wire. The belt's
-// denylist still drops its infra-owned keys loudly.
+// The user's body merges over the SDK's, so it wins a collision with a modelled knob, as on every other wire. The body
+// hook's denylist still drops its infra-owned keys loudly.
 
 import { createHash } from "node:crypto";
 import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
@@ -15,14 +15,14 @@ import { z } from "zod";
 import { customParameterIgnored } from "#backends/wire";
 import type { Resolved } from "#contract";
 
-/** The keys a connection's `extras` may carry on this wire. Each schema's output is bound to the SDK's own option type,
- *  so a key the SDK renames or a value it narrows fails `tsc`. */
+// The keys a connection's `extras` may carry on this wire. Each schema's output is bound to the SDK's own option type,
+// so a key the SDK renames or a value it narrows fails `tsc`.
 const ANTHROPIC_EXTRAS_SCHEMAS = {
-  /** `fast | standard` — the latency/price tier. */
+  // The latency/price tier.
   speed: z.enum(["fast", "standard"]),
-  /** `us | global` — where inference may run. A data-residency choice, so a property of the connection. */
+  // Where inference may run: a data-residency choice, so a property of the connection.
   inferenceGeo: z.enum(["us", "global"]),
-  /** A token budget for a whole agentic TASK, which the API decrements across calls. */
+  // A token budget for a whole agentic task, which the API decrements across calls.
   taskBudget: z.object({ type: z.literal("tokens"), total: z.number().int().positive(), remaining: z.number().int().nonnegative().optional() }).strip(),
 } as const satisfies { readonly [K in keyof AnthropicLanguageModelOptions]?: z.ZodType<NonNullable<AnthropicLanguageModelOptions[K]>> };
 
@@ -55,20 +55,16 @@ function refusalOf(key: string, connection: Resolved): string | undefined {
 /** The `extras` keys {@link anthropicExtras} places through the SDK, which the body hook therefore does not merge. */
 export const ANTHROPIC_PLACED_EXTRAS: readonly string[] = Object.keys(ANTHROPIC_EXTRAS_SCHEMAS);
 
-/** The ABUSE-ATTRIBUTION id Anthropic asks for (`metadata.user_id`), and the reason it is NOT plumbed from
- *  `extras`: it is not a user preference, it is a fact about who is spending. Derived here from the
- *  connection's OWNER (the funder) as a SHA-256 hex digest — the API's docs say an opaque
- *  identifier, and a raw `user_…` TypeID would hand a third party a stable handle that joins across every
- *  other surface of this product. The digest is stable per user (so Anthropic can correlate a repeat
- *  offender, which is the whole point) and reverses to nothing without our id space.
- *
- *  SALTED WITH A FIXED, NON-SECRET DOMAIN STRING, deliberately: a per-deployment secret would make the
- *  digest unstable across a restore and defeat the correlation the field exists for, while adding no real
- *  protection — the id space is 26 base32 characters, so a secret salt is the only thing that would stop a
- *  brute-force, and we are not trying to stop one. What we are stopping is the raw id leaving the box. */
+// The abuse-attribution id Anthropic asks for (`metadata.user_id`) is a fact about who is spending, not a user
+// preference, so it is never read from `extras`. It is a SHA-256 digest of the connection's owner (the funder): a raw
+// `user_…` TypeID would hand a third party a stable handle that joins across every other surface of this product.
+//
+// The salt is a fixed, non-secret domain string on purpose: a per-deployment secret would make the digest unstable
+// across a restore and defeat the correlation the field exists for, and the id space is small enough that no salt
+// stops a brute force. What the digest stops is the raw id leaving the box.
 const USER_ID_DIGEST_DOMAIN = "orbweaver:anthropic-metadata-user-id:v1";
 
-// The salted digest itself — the ONLY value that leaves the box for `metadata.userId`.
+// The only value that leaves the box for `metadata.userId`.
 function anthropicUserIdDigest(ownerId: UserId): string {
   return createHash("sha256").update(`${USER_ID_DIGEST_DOMAIN}:${ownerId}`).digest("hex");
 }

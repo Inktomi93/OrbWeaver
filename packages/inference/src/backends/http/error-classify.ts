@@ -1,11 +1,8 @@
-// packages/inference/src/backends/http/error-classify.ts — the HTTP-status → typed `ProviderErrorKind` table,
-// plus the transport-name fallback and the one-line `ProviderError` builder every HTTP-based runner
-// classifies through. ONE home for "an HTTP failure → our cross-provider error vocab" so adding a status is a
-// one-file edit, not a hunt across runners.
+// The HTTP status → typed `ProviderErrorKind` table, the transport-name fallback and the `ProviderError` builder every
+// HTTP-based runner classifies through: the one home of "an HTTP failure → the cross-provider error vocabulary".
 //
-// SCOPE: this module is the HTTP path only. The agent-sdk assistant/result-subtype classifiers import
-// `@anthropic-ai/claude-agent-sdk`, which is the agent-sdk backend's PRIVATE dep (D8 — the core stays
-// SDK-free) and sits below the backends, so those classifiers live in `backends/agent-sdk`.
+// SCOPE: the HTTP path only. The agent-sdk assistant and result-subtype classifiers import
+// `@anthropic-ai/claude-agent-sdk`, the agent-sdk backend's private dependency (D8), so they live in `backends/agent-sdk`.
 
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { Wire, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
@@ -72,7 +69,6 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
     return { kind: "invalid", retryable: false };
   }
   if (status === HTTP_STATUS.requestTimeout || (status !== undefined && status >= HTTP_STATUS_CLASS.serverError)) {
-    // 408 Request Timeout + 5xx — all transient.
     return { kind: "server", retryable: true };
   }
   return { kind: "unknown", retryable: false };
@@ -106,7 +102,7 @@ function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wir
   return classifyHttpStatus(status);
 }
 
-/** Anthropic's retry verdict on an error answer. Only `false` is read: a `true` never makes a 4xx worth re-billing. */
+// Anthropic's retry verdict on an error answer. Only `false` is read: a `true` never makes a 4xx worth re-billing.
 const SHOULD_RETRY_HEADER = "x-should-retry";
 const SHOULD_RETRY_REFUSED = "false";
 
@@ -115,8 +111,8 @@ function vendorRefusesRetry(headers: Readonly<Record<string, string>> | undefine
   return value?.trim().toLowerCase() === SHOULD_RETRY_REFUSED;
 }
 
-/** OpenAI's billing `error.type` (`docs/law/openai-api-surface-replies.md`, Errors and rate limits). A quota body names it with
- *  the code of the same spelling or with no code at all, so the type alone marks the refusal. */
+// OpenAI's billing `error.type` (`docs/law/openai-api-surface-replies.md`, Errors and rate limits). A quota body names it with
+// the code of the same spelling or with no code at all, so the type alone marks the refusal.
 const OPENAI_QUOTA_TYPE = "insufficient_quota";
 /** OpenAI's 429 `error.code`s for credit, spend and usage limits (`docs/law/openai-api-surface-replies.md`, Errors and rate
  *  limits). They share the status with `rate_limit_exceeded` and `slow_down`, which stay retryable. */
@@ -139,36 +135,35 @@ const anthropicSpendBodySchema = z.looseObject({
   error: z.looseObject({ details: z.looseObject({ ["error_code"]: z.enum(ANTHROPIC_SPEND_CODES) }) }),
 });
 
-/** Whether a parsed 429 body names a billing or spend-cap code, or OpenAI's billing type, in OpenAI's or Anthropic's
- *  shape. */
+// Whether a parsed 429 body names a billing or spend-cap code, or OpenAI's billing type, in OpenAI's or Anthropic's
+// shape.
 function namesSpendCap(body: unknown): boolean {
   return openAiSpendBodySchema.safeParse(body).success || anthropicSpendBodySchema.safeParse(body).success;
 }
 
-/** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
+// The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it.
 const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_STATUS.badRequest, HTTP_STATUS.contentTooLarge, HTTP_STATUS.unprocessableContent]);
 
-/** The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
- *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's "maximum context length" refusal, llama.cpp's
- *  "exceeds the available context size" (a build that omits its structured `type`), Google's "input token count ...
- *  exceeds". A 400 that names none of them stays `invalid`. Only the refusal's own message fields are read
- *  ({@link refusalProse}) — never text echoed back under `input`, `prompt` or `messages`. */
+// The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
+// \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's "maximum context length" refusal, llama.cpp's
+// "exceeds the available context size" (a build that omits its structured `type`), Google's "input token count ...
+// exceeds". A 400 that names none of them stays `invalid`. Only the refusal's own message fields are read
+// (`refusalProse`) — never text echoed back under `input`, `prompt` or `messages`.
 const CONTEXT_OVERFLOW_BODY =
   /prompt is too long|max(?:imum)? context length|context (?:length|window)|available context size|input (?:is )?too long|too many (?:input )?tokens|reduce the length of the messages/iu;
 
-/** llama.cpp's structured refusal type, the better key where a body carries one. Vendor body recorded 2026-02-21
- *  (ggml-org/llama.cpp issue 19774; commits d08f91a, 8c1c4ea): HTTP 400 with this `error.type`, an `error.message`
- *  naming the prompt and available context, and `n_prompt_tokens` / `n_ctx` beside it. */
+// llama.cpp's structured refusal type, the better key where a body carries one: an HTTP 400 with this `error.type`, an
+// `error.message` naming the prompt and available context, and `n_prompt_tokens` / `n_ctx` beside it.
 const CONTEXT_OVERFLOW_TYPE = "exceed_context_size_error";
 const refusalTypeSchema = z.looseObject({ error: z.looseObject({ type: z.string() }) });
 
-// File-local: the reflected body as data — the wire's JSON, parsed once; a non-JSON body is the refusal's own words.
+// The reflected body as data: the wire's JSON, parsed once; a non-JSON body is the refusal's own words.
 function bodyData(body: string | undefined): unknown {
   return body === undefined ? undefined : (parseJsonText(body) ?? body);
 }
 
-/** The refusal's own words: an `error.message` envelope, a string `error`, a top-level `message`, or a non-JSON body.
- *  Fields that carry the REQUEST (`input`, `prompt`, `messages`) are deliberately never read. */
+// The refusal's own words: an `error.message` envelope, a string `error`, a top-level `message`, or a non-JSON body.
+// Fields that carry the REQUEST (`input`, `prompt`, `messages`) are deliberately never read.
 function refusalProse(body: unknown): string {
   if (typeof body === "string") {
     return body;
@@ -189,7 +184,7 @@ function refusalProse(body: unknown): string {
   return words.join("\n");
 }
 
-// File-local: whether an HTTP failure is a prompt past the window — the structured type first, then the vendors' prose.
+// Whether an HTTP failure is a prompt past the window: the structured type first, then the vendors' prose.
 function overflowsContext(error: unknown): boolean {
   const body = bodyData(readBody(error));
   const typed = refusalTypeSchema.safeParse(body);
@@ -199,17 +194,13 @@ function overflowsContext(error: unknown): boolean {
   return CONTEXT_OVERFLOW_BODY.test(refusalProse(body));
 }
 
-/**
- * Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
- * with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
- * caller can decide on the `unknown` floor.
- */
+// Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
+// with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
+// caller can decide on the `unknown` floor.
 function classifyTransportName(name: string, message: string): ErrorClassification | null {
-  // ABORT WINS, and it is tested FIRST (belt to `abort-flatten.ts`'s braces): an error NAMED an abort is a
-  // cancellation whatever its message says, so it can never be retried. Order matters — the transient regex
-  // reads the MESSAGE too, and an abort whose message contains "connection"/"timeout" (the whole
-  // STRUCTURED-ABORT-REASON-LEAK class) would otherwise be re-run as a transient fault. Nothing legitimately
-  // transient is named `*Abort*`.
+  // An error named an abort is a cancellation whatever its message says, so it is tested first and never retried: the
+  // transient regex reads the message too, and an abort whose message contains "connection" or "timeout" would otherwise
+  // be re-run as a transient fault. This backs up `./abort-flatten.ts`. Nothing legitimately transient is named `*Abort*`.
   if (ABORT_NAME_RE.test(name)) {
     return { kind: "aborted", retryable: false };
   }
@@ -220,7 +211,7 @@ function classifyTransportName(name: string, message: string): ErrorClassificati
   return null;
 }
 
-// File-local: the endpoint was out of reach, from the first system code down the cause chain that names it so.
+// The endpoint was out of reach, from the first system code down the cause chain that names it so.
 function classifyUnreachable(error: unknown): ErrorClassification | null {
   for (let at: unknown = error; isPlainObject(at); at = at["cause"]) {
     const code = at["code"];
@@ -232,13 +223,13 @@ function classifyUnreachable(error: unknown): ErrorClassification | null {
   return null;
 }
 
-// File-local: the failed response's status. Only the SDK's `APICallError` carries one; a `statusCode` field on any
-// other error is not a provider's answer, so it never classifies.
+// The failed response's status. Only the SDK's `APICallError` carries one; a `statusCode` field on any other error is not
+// a provider's answer, so it never classifies.
 function readStatusCode(error: unknown): number | undefined {
   return APICallError.isInstance(error) ? error.statusCode : undefined;
 }
 
-// File-local: the reflected upstream body, raw, as the SDK's `APICallError` keeps it.
+// The reflected upstream body, raw, as the SDK's `APICallError` keeps it.
 function readBody(error: unknown): string | undefined {
   return APICallError.isInstance(error) ? error.responseBody : undefined;
 }
@@ -256,10 +247,8 @@ function moderationReasons(body: string | undefined): unknown {
   return isPlainObject(metadata) ? metadata["reasons"] : undefined;
 }
 
-/**
- * The reflected upstream body as data: the JSON parsed, `undefined` when the error carries none or it is not JSON.
- * RAW upstream content: a caller that shows a field of it scrubs and sanitizes that field after reading it.
- */
+// The reflected upstream body as data: the JSON parsed, `undefined` when the error carries none or it is not JSON.
+// RAW upstream content: a caller that shows a field of it scrubs and sanitizes that field after reading it.
 function upstreamBody(error: unknown): unknown {
   const body = readBody(error);
   return body === undefined ? undefined : parseJsonText(body);
@@ -272,8 +261,7 @@ export function badRequestCodeOf(error: unknown): string | undefined {
   return readStatusCode(error) === HTTP_STATUS.badRequest ? errorCodeBodySchema.safeParse(upstreamBody(error)).data?.error.code : undefined;
 }
 
-// OpenAI states the refused field in `error.param`; vLLM's error body states it under the same key, at the top level in
-// the releases before it nested the error object.
+// OpenAI states the refused field in `error.param`; older vLLM releases state it under the same key at the top level.
 const refusedParamBodySchema = z.union([
   z.looseObject({ error: z.looseObject({ param: z.string().min(1) }) }).transform((body) => body.error.param),
   z.looseObject({ param: z.string().min(1) }).transform((body) => body.param),
@@ -291,9 +279,9 @@ export function refusedRequestFieldOf(error: unknown): string | undefined {
   return param !== undefined && sent !== undefined && Object.hasOwn(sent, param) ? param : undefined;
 }
 
-/** Google's `google.rpc.ErrorInfo` reasons that judge the API key itself: invalid, or refused by one of the key's own
- *  restrictions (https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason).
- *  The project-scoped reasons (`CONSUMER_SUSPENDED`, `SERVICE_DISABLED`, `BILLING_DISABLED`) judge the account, not the key. */
+// Google's `google.rpc.ErrorInfo` reasons that judge the API key itself: invalid, or refused by one of the key's own
+// restrictions (https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason).
+// The project-scoped reasons (`CONSUMER_SUSPENDED`, `SERVICE_DISABLED`, `BILLING_DISABLED`) judge the account, not the key.
 const GOOGLE_KEY_REASONS = [
   "API_KEY_INVALID",
   "API_KEY_SERVICE_BLOCKED",
@@ -302,13 +290,13 @@ const GOOGLE_KEY_REASONS = [
   "API_KEY_ANDROID_APP_BLOCKED",
   "API_KEY_IOS_APP_BLOCKED",
 ] as const;
-/** The code our reader names Google's leaked-key refusal by: Google sends it as a 403 with no `ErrorInfo`, only the fixed
- *  notice below (https://aistudio.google.com/docs/troubleshooting, "Leaked or blocked API keys"). */
+// The code our reader names Google's leaked-key refusal by: Google sends it as a 403 with no `ErrorInfo`, only the fixed
+// notice below (https://aistudio.google.com/docs/troubleshooting, "Leaked or blocked API keys").
 const GOOGLE_LEAKED_KEY_CODE = "leaked_api_key";
 const GOOGLE_LEAKED_KEY_NOTICE = "Your API key was reported as leaked";
-/** The structured codes that name the key itself: OpenAI's `error.code` `invalid_api_key`, which NanoGPT also sends,
- *  NanoGPT's `missing_api_key`, Google's key-scoped `ErrorInfo` reasons and its leaked-key notice. A body that carries
- *  only other prose names nothing. */
+// The structured codes that name the key itself: OpenAI's `error.code` `invalid_api_key`, which NanoGPT also sends,
+// NanoGPT's `missing_api_key`, Google's key-scoped `ErrorInfo` reasons and its leaked-key notice. A body that carries
+// only other prose names nothing.
 const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key", ...GOOGLE_KEY_REASONS, GOOGLE_LEAKED_KEY_CODE] as const;
 const credentialCodeSchema = z.enum(CREDENTIAL_ERROR_CODES);
 const credentialCodeBodySchema = z.looseObject({ error: z.looseObject({ code: credentialCodeSchema }) });
@@ -316,8 +304,8 @@ const GOOGLE_ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 const googleErrorBodySchema = z.looseObject({ error: z.looseObject({ details: z.array(z.unknown()) }) });
 const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: z.enum(GOOGLE_KEY_REASONS) });
 const googleMessageBodySchema = z.looseObject({ error: z.looseObject({ message: z.string() }) });
-/** Whether a wire's error answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
- *  own Google key, so the `ErrorInfo` reason judges that key and never the one we sent. */
+// Whether a wire's error answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
+// own Google key, so the `ErrorInfo` reason judges that key and never the one we sent.
 const ANSWERS_AS_GOOGLE: Readonly<Record<Wire, boolean>> = {
   "google-generative-ai": true,
   "openai-compat": false,
@@ -326,7 +314,7 @@ const ANSWERS_AS_GOOGLE: Readonly<Record<Wire, boolean>> = {
   "local-light": false,
 };
 
-/** The structured code a parsed upstream body names the key by, if any, in the shapes `wire` speaks. */
+// The structured code a parsed upstream body names the key by, if any, in the shapes `wire` speaks.
 function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_CODES)[number] | undefined {
   const openAi = credentialCodeBodySchema.safeParse(body);
   if (openAi.success) {
@@ -384,8 +372,8 @@ function isModerationBlock(error: unknown): boolean {
   return Array.isArray(reasons) && reasons.length > 0;
 }
 
-// File-local: the full HTTP-runner classification path — moderation block → status table → transport-name
-// fallback → `unknown` floor. Returns the status so the caller can attach it as `apiErrorStatus`.
+// The full HTTP-runner classification path: moderation block → status table → transport-name fallback → `unknown`
+// floor. Returns the status so the caller can attach it as `apiErrorStatus`.
 function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { status: number | undefined } {
   // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
   // so an SDK wrapper named for an abort cannot turn it into one.
@@ -393,10 +381,8 @@ function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { 
     return { kind: "server", retryable: true, status: undefined };
   }
   const status = readStatusCode(error);
-  // A body that does not parse or validate is MALFORMED, whatever its bytes say: an SDK validation error whose message
-  // quotes the provider reply can contain "timeout" or "connection", and the word match further down would classify
-  // that as transient and re-bill the turn. The class decides first; nothing legitimately transient is a parse or
-  // validation error.
+  // A body that does not parse or validate is malformed whatever its bytes say: an SDK validation error whose message
+  // quotes the provider reply can contain "timeout" or "connection", and the word match below would re-bill the turn.
   if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) {
     return { kind: "invalid", retryable: false, status };
   }
@@ -452,18 +438,17 @@ export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScru
   return out;
 }
 
-/** One vendor refusal of a structured schema, matched on the upstream body. A row with `counts` names the
- *  ceiling the body quotes; any other row is a `vendor-refused` violation under the row's name. */
+// One vendor refusal of a structured schema, matched on the upstream body. A row with `counts` names the
+// ceiling the body quotes; any other row is a `vendor-refused` violation under the row's name.
 interface SchemaRejectionRow {
   readonly rule: string;
   readonly pattern: RegExp;
   readonly ceiling?: "optional-props" | "union-props";
 }
 
-/** The vendors' "schema too complex" refusals. Sources: the recorded Anthropic 400s (req_011CffjcY1wYWAdWZwDY7zPs,
- *  req_011CffjcWiZm184n3SZN3B1A); Anthropic's structured-outputs doc for the compile refusal; OpenAI's
- *  `invalid_json_schema` code; vLLM's xgrammar backend; llama.cpp's `json-schema-to-grammar.cpp` `check_errors`.
- *  A refusal the table misses logs `provider.schema_rejection_unmapped`, and its body becomes a new row. */
+// The vendors' "schema too complex" refusals. Sources: recorded Anthropic 400s; Anthropic's structured-outputs doc for the
+// compile refusal; OpenAI's `invalid_json_schema` code; vLLM's xgrammar backend; llama.cpp's `json-schema-to-grammar.cpp`
+// `check_errors`. A refusal the table misses logs `provider.schema_rejection_unmapped`, and its body becomes a new row.
 const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
   { rule: "anthropic-optional-props", pattern: /too many optional parameters \((\d+)\).*?limit: (\d+)/su, ceiling: "optional-props" },
   { rule: "anthropic-union-props", pattern: /too many parameters with union types \((\d+)(?!\d).*?limit: (\d+)/su, ceiling: "union-props" },
@@ -474,10 +459,10 @@ const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
   { rule: "gbnf-conversion", pattern: /JSON schema conversion failed/u },
 ];
 
-/** A 400 that names a schema, a grammar or the response format but matches no row: logged, never guessed at. */
+// A 400 that names a schema, a grammar or the response format but matches no row: logged, never guessed at.
 const SCHEMA_SHAPED_BODY = /schema|grammar|response_format/iu;
 
-/** The violation a matched row reports. */
+// The violation a matched row reports.
 function rejectionViolation(row: SchemaRejectionRow, match: RegExpExecArray, mode: WireSchemaMode): WireSchemaViolation {
   if (row.ceiling === undefined) {
     return { kind: "vendor-refused", mode, rule: row.rule };
@@ -527,14 +512,14 @@ export function withSchemaRejection(failure: ProviderError, error: unknown, ctx:
   return failure;
 }
 
-/** How far down an error's `cause` chain a typed failure may sit. The SDK wrappers nest one or two levels
- *  (`wrapResponseBodyStream` → `APICallError` → our error); the bound keeps a cyclic cause graph finite. */
+// How far down an error's `cause` chain a typed failure may sit. The SDK wrappers nest one or two levels
+// (`wrapResponseBodyStream` → `APICallError` → our error); the bound keeps a cyclic cause graph finite.
 const CAUSE_CHAIN_LIMIT = 8;
 
-/** The typed failure an SDK wrapper buried, if any. `@ai-sdk/provider-utils`'s `wrapResponseBodyStream` re-wraps
- *  a mid-stream error as `APICallError("Failed to process successful response", { cause })`, so a refusal a wire's
- *  own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
- *  `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first. */
+// The typed failure an SDK wrapper buried, if any. `@ai-sdk/provider-utils`'s `wrapResponseBodyStream` re-wraps
+// a mid-stream error as `APICallError("Failed to process successful response", { cause })`, so a refusal a wire's
+// own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
+// `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first.
 function causedProviderError(error: unknown): ProviderError | undefined {
   for (let at: unknown = error, depth = 0; isPlainObject(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
     if (at instanceof ProviderError) {
@@ -572,17 +557,16 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
   const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
-  // bare-string `error`, as LiteRouter sends, so a refusal would otherwise show its label alone.
+  // bare-string `error`, so a refusal would otherwise show its label alone.
   const words = refusalWords(upstreamBody(error), secrets);
   const safe = words ?? sanitizeApiError(redactSecretsFromText(errorMessage(error), secrets));
-  // Credential-bearing HTTP boundaries must never retain the raw thrown object: SDK/fetch errors can
-  // carry reflected bodies, headers and nested causes as enumerable fields that a later logger serializes.
-  // Keep the classified status and sanitized message, but replace that opaque graph with a safe cause.
+  // A credential-bearing boundary never retains the raw thrown object: SDK and fetch errors can carry reflected bodies,
+  // headers and nested causes as enumerable fields that a later logger serializes. It keeps the classified status and the
+  // sanitized message, with a safe cause in place of that graph.
   //
-  // The test is the caller's DECLARED nature, not `secrets.length`: a length test also un-guarded a
-  // credential-bearing boundary whose set happens to be empty at runtime (a no-auth custom_openai endpoint
-  // whose `includeBody` carries key-in-body auth mints `[]`), and that is precisely a keyed path. Only the
-  // explicit keyless spelling licenses retaining the raw graph.
+  // The test is the caller's declared nature, not `secrets.length`: a keyed path can hold an empty set (a no-auth custom
+  // endpoint whose `includeBody` carries key-in-body auth), and it must still be guarded. Only the explicit keyless
+  // constant licenses retaining the raw graph.
   const cause = secrets === NO_PROVIDER_SECRETS ? error : new Error(safe);
   return new ProviderError({
     kind,

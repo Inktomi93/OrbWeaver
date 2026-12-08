@@ -1,6 +1,6 @@
-// The `local-light` wire's sealed backend (D39 — the keyless "any box" tier, in-process transformers.js/ONNX on
-// its own worker thread). Serves ONLY embed / imageEmbed / rerank (the other methods are ABSENT — the
-// dispatcher's typed refusal). The prefetch handle rides beside the backend for the composition root.
+// The `local-light` wire's sealed backend (D39): the keyless tier, in-process transformers.js/ONNX on its own worker
+// thread. It serves only embed, imageEmbed and rerank; every other method is absent from `Backend<"local-light">`, so a
+// call to one fails `tsc`. The prefetch handle rides beside the backend for the composition root.
 
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -64,7 +64,7 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   }
   const scheduled = createScheduledCache(cache);
   // The lib keeps a model's files under `<cacheDir>/<model id>/`. With no cache directory configured the files' place is
-  // the lib's own, so a load is treated as on disk and awaited, the way every request waited before readiness existed.
+  // the lib's own, so a load is treated as on disk and awaited.
   const cacheDir = config.cacheDir === undefined ? undefined : resolve(config.cacheDir);
   // A finished load leaves a marker beside the model's files, one per slot, since a slot loads its own files.
   const markerOf = (dir: string, { slot, modelId }: LocalLightPrefetchTarget): string => join(dir, modelId, `${LOADED_MARKER_PREFIX}${slot}`);

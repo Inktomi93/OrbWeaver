@@ -1,9 +1,8 @@
-// Dispatch is a typed lookup: the backend of the request's wire, then the method its type says that backend has. A
-// connection's `api` was validated ∈ `PROVIDER.apis` at write and its wire address built once at resolve, so nothing
-// here asks which wire or api it holds. This file is also where the PROVIDER SPAN opens (`runTask`): the one seam
-// every task crosses, so wire time is timed exactly once and no dispatcher can forget — and where the caller's abort
-// signal is FLATTENED so its REASON never reaches a transport classifier (a cancellation whose reason merely contains
-// "timeout" would otherwise classify as a retryable server fault and be re-run).
+// Dispatch is a typed lookup: the backend of the request's wire, then the method its type says that backend has. The
+// connection's wire address was built once at resolve, so nothing here asks which wire or api it holds.
+// `runTask` is the one seam every task crosses, so it opens the provider span (wire time is timed once) and flattens the
+// caller's abort signal: a cancellation whose reason merely contains "timeout" would otherwise classify as a retryable
+// server fault and be re-run.
 
 import type { Wire } from "@orb/contracts/inference";
 import { flattenAbortSignal } from "#backends/http";
@@ -13,8 +12,8 @@ import type { Resolved } from "../contract/resolved.ts";
 import type { SpanAttrs, SpanFn } from "../contract/runtime.ts";
 import { unwiredWireMessage } from "./dispatch-copy.ts";
 
-/** Look up a WIRED backend, or fail-closed: a task resolving to an unwired wire is an operator error (a
- *  missing composition-root wire, a runtime that did not resolve), never a silent default. */
+/** Look up a wired backend, or fail closed: a task resolving to an unwired wire is an operator error (a missing
+ *  composition-root wire, a runtime that did not resolve), never a silent default. */
 export function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: string): Backend<W> {
   const backend = registry[wire];
   if (backend === undefined) {

@@ -1,17 +1,15 @@
-// The ONE rate-limit header parser for the hosted wires: the V4 `doStream` result exposes
-// `response.headers`, and the snapshot it yields is the same `RateLimitSnapshot` the agent-sdk wire fills from
-// its `rate_limit_event` frame, so a caller reads one shape whatever the wire. Two header FAMILIES, both
-// observed on the live API:
-//   • Anthropic — `anthropic-ratelimit-<axis>-{limit,remaining,reset}` for `requests`, `tokens`, `input-tokens`,
-//     `output-tokens`; `reset` is an RFC 3339 instant (`req_011CfEBkpjRWAjtLDifB2qpW`).
-//   • OpenAI-style — `x-ratelimit-{limit,remaining,reset}-<axis>` for `requests`, `tokens`; `reset` is a Go
-//     duration (`120ms`, `1ms`, `6m0s`) relative to now (`req_f68c8dc2e4a24908a2e5be64132edbc0`).
+// The one rate-limit header parser for the hosted wires. The snapshot it yields is the `RateLimitSnapshot` the agent-sdk
+// wire fills from its `rate_limit_event` frame, so a caller reads one shape whatever the wire. Two header families:
+//   • Anthropic: `anthropic-ratelimit-<axis>-{limit,remaining,reset}` for `requests`, `tokens`, `input-tokens`,
+//     `output-tokens`; `reset` is an RFC 3339 instant.
+//   • OpenAI-style: `x-ratelimit-{limit,remaining,reset}-<axis>` for `requests`, `tokens`; `reset` is a Go duration
+//     (`120ms`, `1ms`, `6m0s`) relative to now.
 //   plus `retry-after` (seconds, or an HTTP-date) on either.
-// NOT parsed, deliberately: the unsuffixed OpenRouter family (`x-ratelimit-limit` …) — OpenRouter returned NO
-// rate-limit header on a 200 (`gen-1789884256-ZeulFgkGknjAbAgCKe1S`); a family nobody observed is documented,
-// never guessed. `utilization` is the tightest axis (`1 − remaining/limit`), `rateLimitType` names it,
-// `resetsAt` is that axis's reset; `status` is `allowed` (the response WAS served) and `allowed_warning` from
-// `RATE_LIMIT_WARN_UTILIZATION` up — the canary threshold the wires emit a `rate_limit` event at.
+// The unsuffixed OpenRouter family (`x-ratelimit-limit` …) is not parsed on purpose: OpenRouter returned no rate-limit
+// header on a 200, and a family nobody observed is documented, never guessed. `utilization` is the tightest axis
+// (`1 − remaining/limit`), `rateLimitType` names it, `resetsAt` is that axis's reset; `status` is `allowed` (the response
+// was served) and `allowed_warning` from `RATE_LIMIT_WARN_UTILIZATION` up, the canary threshold the wires emit a
+// `rate_limit` event at.
 
 import type { ChatEvent, RateLimitSnapshot } from "#contract";
 
@@ -29,7 +27,7 @@ const STATUS_WARNING = "allowed_warning";
 // The utilization at which a hosted wire raises its `rate_limit` canary.
 const RATE_LIMIT_WARN_UTILIZATION = 0.8;
 
-/** The overage fields are the agent-sdk runtime's alone — no header states them. */
+// The overage fields are the agent-sdk runtime's alone — no header states them.
 const NO_OVERAGE = {
   isUsingOverage: undefined,
   overageStatus: undefined,
@@ -72,7 +70,7 @@ function asInstant(value: string): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
-/** `retry-after` is seconds (an integer) or an HTTP-date. */
+// `retry-after` is seconds (an integer) or an HTTP-date.
 function retryAfterAt(value: string, now: number): number | undefined {
   const seconds = /^\d+$/u.test(value.trim()) ? Number(value) : undefined;
   return seconds !== undefined ? now + seconds * MS_PER.s : asInstant(value);
@@ -128,7 +126,7 @@ function collectAxes(headers: Readonly<Record<string, string>>, now: number): { 
   return { axes, retryAt };
 }
 
-/** The tightest axis: the one with the highest `1 − remaining/limit`; ties keep the first seen. */
+// The tightest axis: the one with the highest `1 − remaining/limit`; ties keep the first seen.
 function tightest(axes: ReadonlyMap<string, Axis>): { name: string; axis: Axis; utilization: number } | undefined {
   let best: { name: string; axis: Axis; utilization: number } | undefined;
   for (const [name, axis] of axes) {

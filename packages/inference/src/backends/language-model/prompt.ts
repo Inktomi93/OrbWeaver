@@ -1,18 +1,17 @@
-// The assembled history → the Vercel V4 prompt the hosted wires share (`openai-compat`, `anthropic-messages` and
-// `google` hand the SDK the SAME `LanguageModelV4Prompt`; only the per-message `providerOptions` key differs). The
-// history rows ARE SDK messages (D45), so their parts pass through untouched. What this file still does is what the
-// SDK message cannot express:
-//   • the system prompt: the STATIC prefix + the DYNAMIC half, both in the leading system region where the prompt
-//     order put them — joined into one row, or two with `splitSystem`. A capability-kept mid-history `system` row is
-//     delivered as a real system message, never coerced to `user`;
-//   • the row facts (`name`, `wireMeta`, `toolExchange`) — no converter reads them, so each row goes out as the bare
-//     SDK message and the facts ride the plan's index maps: `body.ts` writes the `name` from `WirePlan.names`, and
-//     the cache placer reads `WirePlan.rows`;
-//   • an ASSISTANT `file` part — the openai-compatible and anthropic converters switch on `text | reasoning |
-//     tool-call` with no `file` arm, so on those wires the part leaves the prompt and `body.ts` re-attaches it from
+// The assembled history → the Vercel V4 prompt the hosted wires share (`openai-compat`, `anthropic-messages` and `google`
+// hand the SDK the same `LanguageModelV4Prompt`; only the per-message `providerOptions` key differs). The history rows
+// are SDK messages (D45), so their parts pass through untouched. This file adds what the SDK message cannot express:
+//   • the system prompt: the static prefix and the dynamic half, both in the leading system region where the prompt order
+//     put them, joined into one row or two with `splitSystem`. A capability-kept mid-history `system` row is delivered as
+//     a real system message, never coerced to `user`;
+//   • the row facts (`name`, `wireMeta`, `toolExchange`): no converter reads them, so each row goes out as the bare SDK
+//     message and the facts ride the plan's index maps. `packages/inference/src/backends/openai-compat/body.ts` writes the
+//     `name` from `WirePlan.names`, and the cache placer reads `WirePlan.rows`;
+//   • an assistant `file` part: the openai-compatible and anthropic converters switch on `text | reasoning | tool-call`
+//     with no `file` arm, so on those wires the part leaves the prompt and `body.ts` re-attaches it from
 //     `WirePlan.assistantMedia`; only Google's converter reads it in place (`includeAssistantMedia`);
-//   • an EMPTY row is dropped before the index is assigned, and a `tool` row fans out to one message per result, so
-//     the plan and the converted array agree by construction.
+//   • an empty row is dropped before the index is assigned, and a `tool` row fans out to one message per result, so the
+//     plan and the converted array agree by construction.
 
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
@@ -37,7 +36,7 @@ function withOptions(options: SharedV4ProviderOptions | undefined): { readonly p
   return options === undefined ? {} : { providerOptions: options };
 }
 
-/** The row's own message options with the route's row options laid over them, one provider key at a time. */
+// The row's own message options with the route's row options laid over them, one provider key at a time.
 function rowMessageOptions(own: SharedV4ProviderOptions | undefined, route: SharedV4ProviderOptions | undefined): SharedV4ProviderOptions | undefined {
   if (own === undefined || route === undefined) {
     return own ?? route;
@@ -49,7 +48,7 @@ function rowMessageOptions(own: SharedV4ProviderOptions | undefined, route: Shar
   return merged;
 }
 
-/** The resolved media of an assistant row's file parts, in order. */
+// The resolved media of an assistant row's file parts, in order.
 function mediaOf(row: HistoryRow<"assistant">): OutboundMedia[] {
   const out: OutboundMedia[] = [];
   for (const part of row.content) {
@@ -146,7 +145,7 @@ function pushHistoryRow(builder: PlanBuilder, row: ChatHistoryMessage, options: 
   }
 }
 
-/** Build the V4 prompt + the plan (see the header). Empty rows are dropped BEFORE indexing. */
+/** Build the V4 prompt and its plan. Empty rows are dropped before indexing. */
 export function buildWirePlan(args: BuildPromptArgs): WirePlan {
   const builder: PlanBuilder = {
     includeAssistantMedia: args.includeAssistantMedia === true,
@@ -162,10 +161,8 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
   if (leading.length > 0) {
     pushRow(builder, { role: "system", content: leading }, { role: "system", toolExchange: false, text: leading });
   }
-  // 4545: the dynamic block is DELIBERATELY left uncached. A second marker on it was measured at 764 cold against 552,
-  // breaking even at ~2.1 steps, but the block is the build's preamble and changes as the build writes; 4500 keeps the
-  // same preamble out of the cached static half (940 at 2× against 212 at 1×, break-even 9.4 steps) for a short build.
-  // Two placements, two rulings: do not read the 2.1-step figure as licence to fold the preamble into the static half.
+  // The dynamic half deliberately carries no cache marker: it changes between steps, and folding it into the cached static
+  // half would invalidate that half.
   if (split) {
     pushRow(builder, { role: "system", content: dynamicText }, { role: "system", toolExchange: false, text: dynamicText });
   }
@@ -219,7 +216,7 @@ export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: string,
   );
 }
 
-/** The provenance keys that name a Responses reasoning item. */
+// The provenance keys that name a Responses reasoning item.
 const RESPONSES_ITEM_KEYS: ReadonlySet<string> = new Set([PART_PROVENANCE_KEY.itemId, PART_PROVENANCE_KEY.reasoningEncryptedContent]);
 
 // A part without its Responses item: the encrypted item leaves, the reasoning prose and every other provenance stay.
@@ -254,11 +251,11 @@ function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly
   return [part];
 }
 
-/** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): an encrypted
- *  reasoning item rides only to a route that takes items of its origin back, on the connection that produced it, else
- *  the part keeps its prose without the item; a provider-executed call or result rides only to such a route, else it
- *  leaves. Returns a NEW prompt; rows and indices are unchanged, since a stored item rides only on a row that holds
- *  something else. */
+// The prompt with what the turns planner's item replay drops taken out (`planItemReplay` in `packages/inference/src/plan/turns.ts`): an encrypted
+// reasoning item rides only to a route that takes items of its origin back, on the connection that produced it, else
+// the part keeps its prose without the item; a provider-executed call or result rides only to such a route, else it
+// leaves. Returns a NEW prompt; rows and indices are unchanged, since a stored item rides only on a row that holds
+// something else.
 function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
   return prompt.map((message) =>
     message.role !== "assistant" ? message : { ...message, content: message.content.flatMap((part) => replayedPart(part, plan)) },
@@ -296,9 +293,9 @@ function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptio
   return { ...target, providerOptions: { ...target.providerOptions, [key]: { ...target.providerOptions?.[key], ...patch } } };
 }
 
-/** The row a breakpoint marked at `index` lands on: the converter spells an assistant row's text as a bare string with no
- *  breakpoint, so the marker moves to the nearest earlier row that holds one, a shorter prefix of the same history.
- *  -1 when no earlier row does. */
+// The row a breakpoint marked at `index` lands on: the converter spells an assistant row's text as a bare string with no
+// breakpoint, so the marker moves to the nearest earlier row that holds one, a shorter prefix of the same history.
+// -1 when no earlier row does.
 function breakpointRow(prompt: LanguageModelV4Prompt, index: number): number {
   let at = index;
   while (at >= 0 && prompt[at]?.role === "assistant") {
@@ -309,7 +306,7 @@ function breakpointRow(prompt: LanguageModelV4Prompt, index: number): number {
 
 /** Stamp a `providerOptions[key]` patch where `@ai-sdk/openai`'s Responses converter reads a prompt-cache breakpoint
  *  for each marked wire index: on a system message itself, on the last part of a user message, and on the result
- *  parts of a tool message (`@ai-sdk/openai@4.0.130` Responses converter, `promptCacheBreakpoint`). Returns a NEW
+ *  parts of a tool message (the converter's `promptCacheBreakpoint`). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
 export function withPartBreakpoints(prompt: LanguageModelV4Prompt, key: string, marked: ReadonlySet<number>, patch: JSONObject): LanguageModelV4Prompt {
   const rows = new Set([...marked].map((index) => breakpointRow(prompt, index)));
