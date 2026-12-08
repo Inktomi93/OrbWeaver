@@ -63,7 +63,7 @@ test("a capability refuses another kind's payload", () => {
   expect(capabilitySchema.parse({ kind: "embedding", embedding: EMBEDDING_FLOOR })).toEqual({ kind: "embedding", embedding: EMBEDDING_FLOOR });
 });
 
-// 4647: a generation row may declare only what a request path carries. Audio and file attachments are carried (4114);
+// A generation row may declare only what a request path carries. Audio and file attachments are carried;
 // `vector` is an embedding output that no chat turn can send.
 test("generation input refuses a modality no turn routes, and a stored guess list states nothing", () => {
   for (const modality of ["audio", "file"]) {
