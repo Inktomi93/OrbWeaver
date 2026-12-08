@@ -652,6 +652,31 @@ export const openaiRows = [
       cite: "developers.openai.com/api/docs/models/gpt-5-pro: reasoning effort high only (docs/law/model-matrix-openai.md, Thinking)",
     },
   },
+  // o1-pro has no row: OpenRouter no longer serves it and the probe key cannot reach it on OpenAI, so no level is evidenced.
+  {
+    match: { model: "^(openai/)?o3-pro$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"] } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "OpenRouter openai/o3-pro reasoning.effort xhigh: 400 upstream \"Supported values are: 'low', 'medium', and 'high'\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5)",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5\\.1-codex(-mini)?$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "OpenRouter models list 2026-12-08, openai/gpt-5.1-codex and -mini: reasoning mandatory, supported_efforts high/medium/low, default_effort medium (reports/inference-reasoning-audit/2026-12-08-verified.md, C5)",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5\\.(1-codex-max|2-codex)$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "developers.openai.com/api/docs/models/gpt-5.2-codex 'supports low, medium, high, and xhigh reasoning effort settings'; OpenRouter models list 2026-12-08, openai/gpt-5.1-codex-max and gpt-5.2-codex: mandatory, supported_efforts xhigh/high/medium/low, default_effort medium",
+    },
+  },
   // On OpenAI's own API the ids that take effort `none` take temperature and top_p with it, and only with it. OpenRouter
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {

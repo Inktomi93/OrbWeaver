@@ -3,7 +3,7 @@
 // connection. Each case names the matrix line it closes and holds a control that the cell is specific to the ids named.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -134,6 +134,22 @@ test("each reasoning id states its own effort set, and GPT-4o reasons not at all
     ["o3-mini"]: ["low", "medium", "high"],
   });
   expect((await factsOf(root, "gpt-4o")).reasoning.enabled).toBe(false);
+});
+
+test("o3-pro and the codex ids state the efforts they accept, so none reaches the wire as a level the model refuses", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const models = ["o3-pro", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5.1-codex-max", "gpt-5.2-codex"] as const;
+  const reasoning = (await factsOfEach(root, models)).map((facts) => facts.reasoning);
+  expect(Object.fromEntries(models.map((model, at) => [model, reasoning[at]]))).toMatchObject({
+    ["o3-pro"]: { mode: "effort", mandatory: true, effortLevels: ["low", "medium", "high"] },
+    ["gpt-5.1-codex"]: { mode: "effort", mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
+    ["gpt-5.1-codex-mini"]: { mode: "effort", mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
+    ["gpt-5.1-codex-max"]: { mode: "effort", mandatory: true, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+    ["gpt-5.2-codex"]: { mode: "effort", mandatory: true, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  });
+  // OpenRouter lists o3-pro as mandatory with no level list, so the row is what keeps xhigh off its wire there too.
+  const routed = generation((await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "openai/o3-pro" })).capability);
+  expect(routed.reasoning.effortLevels).toEqual(["low", "medium", "high"]);
 });
 
 test("gpt-oss on a Custom endpoint offers low, medium and high effort", async () => {
