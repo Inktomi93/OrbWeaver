@@ -33,7 +33,8 @@
 
 import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ProviderExecutedItem, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
-import type { PassageCounter, ReasoningReplayMode } from "@orb/contracts/inference";
+import type { PassageCounter, ReasoningReplayMode, SystemRowFacts } from "@orb/contracts/inference";
+import { systemRowFolds } from "@orb/contracts/inference";
 import type { AssistantContentPart, AttachmentVerdict, ChatHistoryMessage, GeneratedImage, ToolCallInput, UserContentPart, WireMeta } from "@orb/inference";
 import {
   cacheDepthCovering,
@@ -728,6 +729,26 @@ export function receivedToolExchangeMessages(input: {
   }
   parts.push(...receivedProse(input.content.slice(cursor), signatures));
   return [{ role: "assistant", toolExchange: true, content: parts }, ...input.records.map((record) => toolResultRow(record, { materialized: true }))];
+}
+
+/** The history of the next tool-recursion request: `history` with the tool `exchange` after it. A system note that
+ *  ends `history` stays at the end when the exchange would leave it inside the history on a route that folds a note
+ *  there, so the role floor changes nothing on the recursion request. Where the route takes the note inside the
+ *  history, the exchange follows it as sent. */
+export function appendToolExchange(
+  history: readonly ChatHistoryMessage[],
+  exchange: readonly ChatHistoryMessage[],
+  facts: SystemRowFacts,
+): ChatHistoryMessage[] {
+  const noteAt = history.findLastIndex((row) => row.role !== "system") + 1;
+  const appended = [...history, ...exchange];
+  const verdicts = systemRowFolds(
+    appended.map((row) => ({ role: row.role, live: row.role !== "system" || row.content.trim().length > 0 })),
+    facts,
+  );
+  return verdicts.slice(noteAt, history.length).some((verdict) => verdict !== null)
+    ? [...history.slice(0, noteAt), ...exchange, ...history.slice(noteAt)]
+    : appended;
 }
 
 function receivedProse(text: string, signatures: ContentSignatures): readonly AssistantContentPart[] {
