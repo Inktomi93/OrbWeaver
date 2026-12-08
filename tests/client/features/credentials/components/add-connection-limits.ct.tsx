@@ -28,6 +28,7 @@ import { channelName, holdServed, routeTrpc, SECTION_PROCEDURES, serveCorpusProc
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
 import {
@@ -285,7 +286,7 @@ test("a server that states no window asks for the real limits as it is added, re
 
   const connection = await addedConnection(caller, PROXY_PROVIDER);
   expect(connection.declared?.generation).toMatchObject({ context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } });
-  const after = await caller.connection.capabilities({ connectionId: connection.id, reach: "list" });
+  const after = capabilityReadOf(await caller.connection.capabilities({ connectionId: connection.id, reach: "list" }));
   expect(after.capability).toMatchObject({ generation: { context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } } });
   expect(contextLimitSource(requireGenerationRead(after))).toBe("override");
 });
@@ -377,7 +378,7 @@ test("a provider that states its window adds with no limits step", async ({ moun
   await expect(limitsStep(page)).toHaveCount(0);
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
   const added = await addedConnection(caller, ROUTER_PROVIDER);
-  const view = await caller.connection.capabilities({ reach: "full", connectionId: added.id });
+  const view = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: added.id }));
   expect(view.capability).toMatchObject({ generation: { context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } } });
   // The first chat model takes the Chat role.
   await expect.poll(() => chatBinding(caller)).toBe(added.id);
@@ -437,7 +438,7 @@ test("a stated window beside a guessed max output adds with no limits step", asy
   await expect(finish(page)).toBeVisible();
   await expect(limitsStep(page)).toHaveCount(0);
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
-  const view = await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, reach: "list" });
+  const view = capabilityReadOf(await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, reach: "list" }));
   // The premise: the window is stated and only the max output is a guess, beside an image answer that is a guess too.
   const read = requireGenerationRead(view);
   expect({
@@ -529,7 +530,7 @@ test("a model whose inputs nobody reports shows the image switch on as a guess, 
   expect(storedInput(connection.declared)).toContain("text");
   // The window box was left empty, so the guess stays on the window.
   expect(connection.declared?.generation?.context).toBeUndefined();
-  const after = await caller.connection.capabilities({ connectionId: connection.id, reach: "list" });
+  const after = capabilityReadOf(await caller.connection.capabilities({ connectionId: connection.id, reach: "list" }));
   expect(after.capability.kind === "generation" ? after.capability.generation.input : null).not.toContain("image");
 });
 
