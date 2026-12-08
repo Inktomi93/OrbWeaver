@@ -207,7 +207,7 @@ function anthropicOptions(
     [ANTHROPIC_OPTION_KEY.thinking]: thinking,
     ...(effort !== undefined ? ({ [ANTHROPIC_OPTION_KEY.effort]: effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...(turn.tools.parallelOff ? ({ disableParallelToolUse: true } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
-    ...(thinking?.type === BUDGET_THINKING_TYPE && turn.tools.tools !== undefined
+    ...(thinking.type === BUDGET_THINKING_TYPE && turn.tools.tools !== undefined
       ? ({ anthropicBeta: [INTERLEAVED_THINKING_BETA] } satisfies Partial<AnthropicLanguageModelOptions>)
       : {}),
     ...anthropicStructuredOptions(plan),
