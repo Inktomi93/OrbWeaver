@@ -16,6 +16,7 @@ function NavigationProbe(): ReactElement {
       <output aria-label={GUESSED_LIMITS_PROBE.editor}>
         {requested === null ? "" : `${requested.connectionId} ${String(requested.openAdvanced)} ${requested.fact ?? ""}`}
       </output>
+      <output aria-label={GUESSED_LIMITS_PROBE.serverParams}>{requested === null ? "" : String(requested.serverParams)}</output>
     </>
   );
 }

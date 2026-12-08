@@ -1,11 +1,13 @@
 // The wire carries the reset moment of a rate-limited provider failure beside its reason, and only that failure's; and
 // for a turn no route composes, the routes and the collided rows as data under the fixed line, never the planner's
-// sentence and never the connection's id.
+// sentence and never the connection's id; and for a turn the server refused for a fact about itself, that fact, which the
+// client reads back whole.
 // @subject packages/server/src/transport/trpc/error-mapping.ts
 // @subject packages/server/src/transport/trpc/trpc.ts
 
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
-import { IMAGE_REFUSAL_DETAIL_KEY, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
+import type { ServerFactFix } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, SERVER_FACT_DETAIL_KEYS, serverFactOf, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
@@ -84,4 +86,19 @@ test("a refused image request rides the rules it broke as data, each once, and a
   });
   expect(wireDataOf(refused).detail).toEqual({ [IMAGE_REFUSAL_DETAIL_KEY]: "ratio-unlisted,feature-refused" });
   expect(wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "bad body" })).detail).toBeUndefined();
+});
+
+test.for([
+  { kind: "sampler", knob: "topK" },
+  { kind: "parallel-control" },
+  { kind: "roles", floor: "semi-strict" },
+] as const satisfies readonly ServerFactFix[])("a refused server fact rides as data and reads back as the same fix: %o", (fact) => {
+  const wire = wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "the server refused it", serverFact: fact }));
+  expect(wire.detail).toMatchObject({ [SERVER_FACT_DETAIL_KEYS.kind]: fact.kind });
+  const { detail } = wire;
+  const read = serverFactOf((key) => {
+    const value: unknown = typeof detail === "object" && detail !== null ? Reflect.get(detail, key) : undefined;
+    return typeof value === "string" ? value : null;
+  });
+  expect(read).toEqual(fact);
 });

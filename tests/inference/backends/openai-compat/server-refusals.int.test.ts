@@ -4,12 +4,15 @@
 // the same words: the one that states the spelling names the fix and is not retried; the one that does not keeps the
 // shared classifier's reading. The jinja refusal answers only a turn that carries tools. Both apis also warn when a
 // metered service, or a route that cannot carry it, ignores an own-server feature.
-import type { ChatApi, ErrorSpelling } from "@orb/contracts/inference";
-import { LITEROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+// A refusal that names a fact about the server carries that fact with its connection fix: a 4xx body's `param` naming a
+// sampler or the parallel-calls field the turn sent, or the template's role refusal with the next stricter level.
+import type { ChatApi, ErrorSpelling, ServerFactFix } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, LITEROUTER_PROVIDER_ID, PARALLEL_TOOL_CALLS_FIELD, WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
-import { driveChat, driveRefusedChat, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
+import { chatCapability, driveChat, driveRefusedChat, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
 import { observeRuntimeTimers } from "../../roles/runtime.fixtures.ts";
 
 const TEMPLATE_WORDS = "System message must be at the beginning.";
@@ -133,4 +136,100 @@ test.for([
     },
   );
   expect(warningCodesOf(events).includes(WARNING_CODE.ownServerFeaturesIgnored)).toBe(warned);
+});
+
+// An own server that takes temperature and top-k, so a turn that sets both sends both.
+const TOP_K_SERVER = chatCapability({ sampling: { temperature: { min: 0, max: 2 }, topK: { min: 0, max: 200 } } });
+const SAMPLED: UserIntent = { temperature: 0.7, topK: 40 };
+const refusedField =
+  (param: string, status: number = HTTP_STATUS.badRequest) =>
+  (): Response =>
+    Response.json({ error: { message: "Unrecognized request argument supplied", type: "invalid_request_error", param } }, { status });
+
+interface FieldCase {
+  readonly name: string;
+  readonly param: string;
+  readonly params: UserIntent;
+  readonly tools?: true;
+  /** Whether the turn's request carried the field the server named. */
+  readonly sent: boolean;
+  readonly fact: ServerFactFix | null;
+}
+
+const FIELD_CASES: readonly FieldCase[] = [
+  { name: "a sampler the turn sent", param: DEFAULT_SAMPLER_KEYS.topK, params: SAMPLED, sent: true, fact: { kind: "sampler", knob: "topK" } },
+  {
+    name: "the parallel-calls field the turn sent",
+    param: PARALLEL_TOOL_CALLS_FIELD,
+    params: { advanced: { parallelToolCalls: false } },
+    tools: true,
+    sent: true,
+    fact: { kind: "parallel-control" },
+  },
+  // The server named a field this turn never sent, so nothing on the connection would change what it refused.
+  { name: "a sampler the turn did not send", param: DEFAULT_SAMPLER_KEYS.topK, params: { temperature: 0.7 }, sent: false, fact: null },
+  { name: "a field no fix reaches", param: "messages", params: SAMPLED, sent: true, fact: null },
+];
+
+test.for(FIELD_CASES)("a 400 whose body names $name states its server fact: $fact", async ({ param, params, tools, sent: carried, fact }) => {
+  const { error, sent } = await driveRefusedChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    { providerId: "custom-openai", capability: TOP_K_SERVER, params, refusal: refusedField(param), ...(tools === true ? { tools: [TOOL] } : {}) },
+  );
+  if (error === null) {
+    throw new Error("the refused turn settled with a reply");
+  }
+  // The control: the request carried exactly what the case says it sent.
+  expect(Object.hasOwn(sent[0]?.body ?? {}, param)).toBe(carried);
+  expect({ kind: error.kind, retryable: error.retryable, fact: error.serverFact ?? null }).toEqual({ kind: "invalid", retryable: false, fact });
+});
+
+test("a 5xx whose body names a sampler the turn sent is a server fault the turn retries, never a server fact", async () => {
+  const timer = observeRuntimeTimers();
+  const cancel = new AbortController();
+  const outcome = driveRefusedChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    {
+      providerId: "custom-openai",
+      capability: TOP_K_SERVER,
+      params: SAMPLED,
+      refusal: refusedField(DEFAULT_SAMPLER_KEYS.topK, HTTP_STATUS.internalServerError),
+      attempts: 3,
+      timers: timer.timers,
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+    },
+  );
+  try {
+    // Each retry asks for its wait besides the request's idle window; fire both waits so the attempts run out.
+    for (const _retry of [1, 2]) {
+      (await timer.next((window) => window.ms !== REQUEST_TIMEOUT_MS, cancel.signal)).fire();
+    }
+    const { error, sent } = await outcome;
+    expect(sent).toHaveLength(3);
+    expect({ kind: error?.kind, fact: error?.serverFact ?? null }).toEqual({ kind: "server", fact: null });
+  } finally {
+    cancel.abort();
+    await outcome.catch(() => undefined);
+  }
+});
+
+test.for([
+  { floor: "none", fact: { kind: "roles", floor: "merge" } },
+  { floor: "merge", fact: { kind: "roles", floor: "semi-strict" } },
+  // A turn that already ran at the strictest level has no stricter one to offer.
+  { floor: "strict", fact: null },
+] as const)("a template's role refusal on a turn run at $floor offers $fact", async ({ floor, fact }) => {
+  const turns = { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: floor, explicitPromptCache: false };
+  const { error } = await driveRefusedChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    {
+      providerId: "llama-cpp",
+      capability: chatCapability({ turns }),
+      refusal: () => Response.json({ error: { message: TEMPLATE_WORDS, type: "invalid_request_error" } }, { status: HTTP_STATUS.badRequest }),
+    },
+  );
+  if (error === null) {
+    throw new Error("the refused turn settled with a reply");
+  }
+  expect({ spelling: error.detail, fact: error.serverFact ?? null }).toEqual({ spelling: "chat-template-roles", fact });
 });

@@ -50,6 +50,7 @@ import type { AuditEntry, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
 import type {
   AgentConnectionCatalogParams,
+  ApplyServerFixParams,
   CatalogModelsParams,
   CheckConnectionDraftParams,
   ConnectionCapabilitiesParams,
@@ -159,6 +160,8 @@ export interface ConnectionService {
   readonly get: (params: GetConnectionParams) => Promise<ConnectionView>;
   readonly create: (params: CreateConnectionParams) => Promise<ConnectionView>;
   readonly update: (params: UpdateConnectionParams) => Promise<ConnectionView>;
+  /** Saves on the connection the fix a refused turn offered: tightens what it states, never loosens it. */
+  readonly applyServerFix: (params: ApplyServerFixParams) => Promise<ConnectionView>;
   readonly remove: (params: RemoveConnectionParams) => Promise<void>;
 
   // ── Model roles (`connection_bindings`)

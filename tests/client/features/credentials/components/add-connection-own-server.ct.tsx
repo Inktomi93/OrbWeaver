@@ -2,7 +2,8 @@
 // A Custom connection says which protocols its server answers under the dialog's More section, and the saved connection
 // carries those routes. Picking what runs behind the URL fills the ticks from that server's row and saves the pick, so
 // a vLLM box answers Responses and Messages without a tick by hand. The Protocol pin offers the protocols ticked, so a
-// Messages tick can carry every turn.
+// Messages tick can carry every turn. The dialog asks only the URL, "What is it?", the key and the model; everything
+// else waits under the collapsed More, which opens itself when a field inside it is refused.
 import type { ConnectionRoute, DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
 import { DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -13,8 +14,12 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
 import {
+  API_KEY_OPTIONAL_FIELD_NAME,
+  CONNECTION_HEADERS_FIELD_NAME,
+  CONNECTION_LABEL_FIELD_NAME,
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
+  MODEL_FIELD_NAME,
   OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
@@ -213,4 +218,42 @@ test("ticking another protocol after the list was read retires the list", async 
   await protocolSwitch(dialog, "anthropic-messages").click();
   // The list was read for the draft as it stood; a different server statement is a different draft.
   await expect(option).toHaveCount(0);
+});
+
+test("a Custom draft asks four things, and the rest waits under a collapsed More", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDraft(root, page, mount);
+  await expect(dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true })).toBeVisible();
+  await expect(dialog.getByLabel(API_KEY_OPTIONAL_FIELD_NAME, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(MODEL_FIELD_NAME, { exact: true }).first()).toBeVisible();
+  const more = dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  const folded = [
+    dialog.getByLabel(CONNECTION_HEADERS_FIELD_NAME, { exact: true }),
+    dialog.getByLabel(CONNECTION_LABEL_FIELD_NAME, { exact: true }),
+    protocolSwitch(dialog, "chat-completions"),
+  ];
+  for (const field of folded) {
+    await expect(field).toBeHidden();
+  }
+  // The control: the same fields are there, under More.
+  await more.click();
+  for (const field of folded) {
+    await expect(field).toBeVisible();
+  }
+});
+
+test("a refusal on a field under a closed More opens More on it", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const dialog = await openCustomDialog(root, page, mount);
+  const more = dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true });
+  await more.click();
+  await protocolSwitch(dialog, "chat-completions").click();
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByText(OWN_SERVER_COPY.noProtocol)).toBeVisible();
+  await expect(protocolSwitch(dialog, "chat-completions")).not.toBeChecked();
 });

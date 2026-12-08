@@ -12,6 +12,7 @@ export {
   judgesTheKey,
   providerErrorFromHttp,
   refusalWords,
+  refusedRequestFieldOf,
   withSchemaRejection,
 } from "./error-classify.ts";
 export {

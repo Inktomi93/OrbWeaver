@@ -26,6 +26,7 @@ const FULL = {
   imageRefusals: [{ cause: "ratio-unlisted", message: "carrier-model takes no 7:3 aspect ratio" }],
   partialItems: [FINISHED_ITEM, undefined],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
+  serverFact: { kind: "sampler", knob: "topK" },
   cause: new Error("the transport failure"),
 } satisfies Required<Init>;
 
