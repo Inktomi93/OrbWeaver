@@ -1,8 +1,9 @@
-import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
-import type { ShippedRowInput } from "../rows.ts";
 // Curated capability rows — embedders. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+
+import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const embeddersRows = [
   {

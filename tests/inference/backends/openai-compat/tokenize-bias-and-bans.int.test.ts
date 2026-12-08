@@ -3,7 +3,7 @@
 // ids only is sent each word's ids, one that takes word keys is sent the words as written, a word the tokenizer could
 // not answer for is dropped with a warning that names it, and a phrase the server cannot ban as a sequence is dropped
 // with a warning that says how many still rode. Id keys pass through without a tokenize call.
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -29,7 +29,7 @@ const vllmIds: Tokenize = (prompt) => Response.json({ tokens: toyIds(prompt), ["
 
 /** One turn on `providerId` at `baseUrl`, with a server whose `/tokenize` answers per `tokenize`. */
 async function turn(
-  providerId: "vllm" | "llama-cpp" | "custom-openai",
+  providerId: "vllm" | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID,
   baseUrl: string,
   params: Parameters<typeof runTurn>[1],
   tokenize: Tokenize = vllmIds,
@@ -38,7 +38,7 @@ async function turn(
 }
 
 async function runTurn(
-  target: { readonly providerId: "vllm" | "llama-cpp" | "custom-openai"; readonly baseUrl: string },
+  target: { readonly providerId: "vllm" | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID; readonly baseUrl: string },
   params: { readonly logitBias?: Record<string, number>; readonly bannedStrings?: string[] },
   tokenize: Tokenize,
 ): Promise<Turn> {
@@ -113,7 +113,7 @@ test("a server whose own bias takes word keys is sent the words as written with 
 });
 
 test("a row that names no tokenize endpoint drops every word with the reason, and an id key still rides", async () => {
-  const { body, events, tokenized } = await turn("custom-openai", CUSTOM_URL, { logitBias: { hello: 5, "7": 2 } });
+  const { body, events, tokenized } = await turn(CUSTOM_OPENAI_PROVIDER_ID, CUSTOM_URL, { logitBias: { hello: 5, "7": 2 } });
 
   expect(body["logit_bias"]).toStrictEqual({ "7": 2 });
   expect(warnings(events, "logitBias")).toMatchObject([{ message: 'logitBias entry "hello" ignored: this endpoint\'s row names no tokenize endpoint' }]);

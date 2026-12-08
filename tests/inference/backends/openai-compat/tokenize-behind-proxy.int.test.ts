@@ -6,7 +6,7 @@
 // editor names what the proxy answered for each word it kept back.
 
 import type { ProviderId, TokenizeResult } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, primaryRoute, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, primaryRoute, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
@@ -96,7 +96,13 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
       },
     }),
   );
-  const wired = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: MODEL, baseUrl: BASE_URL, declared: { kind: "generation" } });
+  const wired = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: MODEL,
+    baseUrl: BASE_URL,
+    declared: { kind: "generation" },
+  });
   const principal = await root.principalFor(root.ownerId);
   const { resolved } = await root.app.runtime.resolve({
     reach: "full",

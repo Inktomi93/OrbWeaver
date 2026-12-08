@@ -4,7 +4,15 @@
 // case builds its own request (as a buddy step or a side generation does, with no SHAPE behind it), sends it through the
 // real executor on a root whose provider edge is scripted, and reads the roles of the rows the provider received.
 import type { ChatApi, DeclaredCapability, GenerationCapability, RoleHandling, TranscriptChatApi, UserRoleHandling, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CHAT_APIS, carriesTranscript, inlineSpeaker, joinRoleText, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  CHAT_APIS,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  carriesTranscript,
+  inlineSpeaker,
+  joinRoleText,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { reasoningPart, toChatRequest } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -87,7 +95,13 @@ function builtinRowFor(wire: Wire, api: ChatApi): string {
 }
 
 const ROUTES: { readonly [A in TranscriptChatApi]: RouteCase } = {
-  "chat-completions": { wire: "openai-compat", providerId: "custom-openai", rowsOf: (body) => rowsAt(body, "messages"), assistant: "assistant", stop: "stop" },
+  "chat-completions": {
+    wire: "openai-compat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    rowsOf: (body) => rowsAt(body, "messages"),
+    assistant: "assistant",
+    stop: "stop",
+  },
   responses: {
     wire: "openai-compat",
     providerId: builtinRowFor("openai-compat", "responses"),
@@ -139,6 +153,8 @@ function isDeclared(capability: Partial<GenerationCapability> | DeclaredCapabili
 
 interface Sent {
   readonly rows: readonly WireRow[];
+  /** The role of the first message the provider received that is not a system row, whatever text it carries. */
+  readonly opensOn: unknown;
   readonly reshaped: number;
 }
 
@@ -169,6 +185,7 @@ async function send(
   const [body] = turn.sent.map((request) => request.body);
   return {
     rows: route.rowsOf(body).filter((row) => row.text.includes(MARK)),
+    opensOn: route.rowsOf(body).find((row) => row.role !== "system")?.role,
     reshaped: reshapedCount(turn.turn.events),
   };
 }
@@ -198,6 +215,24 @@ forEachNonEmpty(CHAT_APIS.filter(carriesTranscript), "composing apis", (api) => 
   test(`${route.wire}/${api}: a history that already meets the floor is sent as built, with no warning`, async () => {
     const sent = await send(api, LEGAL, stated("strict"));
     expect(sent.rows.map((row) => row.role)).toEqual(["user", route.assistant, "user"]);
+    expect(sent.reshaped).toBe(0);
+  });
+});
+
+// The step never writes the opening user row of a strict floor: that row is the preset's new-chat marker, text the user
+// owns, and no vendor's measured row refuses an assistant opening. A history that opens on the model reaches the wire as
+// built, with no reshape warning.
+const ASSISTANT_FIRST: readonly ChatHistoryMessage[] = [
+  { role: "assistant", content: [{ type: "text", text: `${MARK}-greeting` }] },
+  { role: "user", content: [{ type: "text", text: `${MARK}-c` }] },
+];
+
+forEachNonEmpty(CHAT_APIS.filter(carriesTranscript), "composing apis", (api) => {
+  const route = ROUTES[api];
+  test(`${route.wire}/${api}: a strict floor sends an assistant-first history as built, with no reshape warning`, async () => {
+    const sent = await send(api, ASSISTANT_FIRST, stated("strict"));
+    expect(sent.rows.map((row) => row.role)).toEqual([route.assistant, "user"]);
+    expect(sent.opensOn).toBe(route.assistant);
     expect(sent.reshaped).toBe(0);
   });
 });

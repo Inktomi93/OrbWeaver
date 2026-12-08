@@ -37,13 +37,13 @@ export const DIAGNOSTICS_ROUTES: Readonly<Record<ServerDiagnostics, { readonly w
  *  runs on the first route of the connection whose wire inspects, not on the leading protocol's diagnostics: a server
  *  that answers Messages first and chat completions second is tested through chat. A new wire fails `tsc` here until it
  *  says whether it inspects. */
-export const WIRE_INSPECT_API: Readonly<Record<Wire, ChatApi | null>> = {
+export const WIRE_INSPECT_API = {
   "openai-compat": "chat-completions",
   "anthropic-messages": null,
   "google-generative-ai": null,
   "agent-sdk": null,
   "local-light": null,
-};
+} as const satisfies Readonly<Record<Wire, ChatApi | null>>;
 
 /** Whether a route of `wire` that answers `api` (`null`: a route with no chat api, such as an embedder's) can be inspected. */
 export function inspectsOnRoute(wire: Wire, api: ChatApi | null): boolean {

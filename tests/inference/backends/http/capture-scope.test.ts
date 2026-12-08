@@ -4,7 +4,7 @@
 // are the ones a capability cell matches by (`identity/route-key.ts`).
 
 import type { RouteKey } from "@orb/contracts/inference";
-import { declaredPathSchema, providerIdSchema } from "@orb/contracts/inference";
+import { declaredPathSchema, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -25,7 +25,7 @@ const ANTHROPIC: RouteKey = {
   samplerEnvelope: null,
 };
 const OPENAI: RouteKey = {
-  provider: providerIdSchema.parse("openai"),
+  provider: providerIdSchema.parse(OPENAI_PROVIDER_ID),
   wire: "openai-compat",
   api: "chat-completions",
   path: null,

@@ -6,7 +6,7 @@
 // @subject packages/inference/src/route/select.ts
 // Model ids: the Chat-only list (gpt-5-search-api, gpt-4o-search-preview, the audio ids) is the set OpenAI serves on Chat alone, so those ids stay.
 import type { ChatApi, GenerationCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
-import { carriesTranscript, declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { carriesTranscript, declaredCapabilitySchema, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
 import { statedOnConnection } from "@orb/inference";
@@ -20,7 +20,7 @@ const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const VLLM: ProviderId = providerIdSchema.parse("vllm");
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };

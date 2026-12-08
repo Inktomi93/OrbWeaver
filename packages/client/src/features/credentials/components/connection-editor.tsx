@@ -115,6 +115,8 @@ export interface ConnectionEditorProps {
   readonly advancedOpen?: boolean | undefined;
   /** Scroll to this stated fact's row and move focus to it on arrival: a door named for one setting lands on it. */
   readonly focusFact?: ConnectionEditorFact | undefined;
+  /** Land with the tier that holds Server parameters expanded and focus in its form: the preset's add-a-parameter door. */
+  readonly serverParamsOpen?: boolean | undefined;
   /** Back out of the editor — the list section owns which view it shows. */
   readonly onDone: () => void;
   /** Return to the list after a successful removal, where the list restores focus to a live control. */
@@ -146,6 +148,7 @@ function ConnectionEditorBody({
   connectionId,
   advancedOpen,
   focusFact: arrivalFact,
+  serverParamsOpen,
   onDone,
   onRemoved,
   removalFinalFocus,
@@ -173,6 +176,9 @@ function ConnectionEditorBody({
     <AvailableConnectionEditorBody
       advancedOpen={advancedOpen}
       arrivalFact={arrivalFact}
+      serverParamsOpen={serverParamsOpen === true}
+      // A door that names a fact or the parameter form focuses it itself, so the editor stands down on arrival.
+      takesArrivalFocus={arrivalFact === undefined && serverParamsOpen !== true}
       connection={connection}
       connectionId={connectionId}
       invalidation={invalidation}
@@ -187,6 +193,8 @@ function ConnectionEditorBody({
 function AvailableConnectionEditorBody({
   advancedOpen,
   arrivalFact,
+  serverParamsOpen,
+  takesArrivalFocus,
   connection,
   connectionId,
   onDone,
@@ -194,8 +202,10 @@ function AvailableConnectionEditorBody({
   providers,
   trpc,
   invalidation,
-}: Omit<ConnectionEditorProps, "onRemoved" | "removalFinalFocus" | "focusFact"> & {
+}: Omit<ConnectionEditorProps, "onRemoved" | "removalFinalFocus" | "focusFact" | "serverParamsOpen"> & {
   readonly arrivalFact: ConnectionEditorFact | undefined;
+  readonly serverParamsOpen: boolean;
+  readonly takesArrivalFocus: boolean;
   readonly connection: ConnectionView;
   readonly provider: ProviderDef;
   readonly providers: readonly ProviderDef[];
@@ -271,9 +281,9 @@ function AvailableConnectionEditorBody({
   const imageSwitch = imageInputSwitch(capabilityView, declared);
   const busy = update.isPending;
   // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it. A
-  // door that names a fact has already focused that row, and this effect runs after the row's, so it stands down.
+  // door that names a fact or the parameter form has already focused it, and this effect runs after, so it stands down.
   const rootRef = useRef<HTMLDivElement>(null);
-  useFocusOnSwap(rootRef, arrivalFact === undefined);
+  useFocusOnSwap(rootRef, takesArrivalFocus);
 
   // A patch to an identity field of the user's embedder can rebuild their index, so the server is asked first; any other
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus returns
@@ -612,13 +622,13 @@ function AvailableConnectionEditorBody({
 
         <EditorTier
           badge={setBadge(diagnosticsSetCount(extras, transport))}
-          defaultOpen={false}
+          defaultOpen={serverParamsOpen}
           kicker="Extra request fields · Request & response shaping · reachability"
           title={CONNECTION_EDITOR_TIER_TITLES.diagnostics}
         >
           <Stack gap="block">
             {routeField}
-            <ConnectionParamsBlock busy={busy} onPatch={patch} ownServer={provider.auth === "endpoint"} stored={stored} />
+            <ConnectionParamsBlock busy={busy} focusForm={serverParamsOpen} onPatch={patch} ownServer={provider.auth === "endpoint"} stored={stored} />
             <ConnectionExtrasBlock
               busy={busy}
               extras={extras}

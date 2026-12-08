@@ -3,7 +3,9 @@
 // personalized list; a wrong route fails safe as unreachable. LiteRouter's and NanoGPT's 403 is no verdict on the key
 // unless its structured code names the key, the same rule a chat turn strikes by.
 // A declared path never carries the key off the row's origin, and a refusal's reason shows its decoded words, clean.
+
 import type { CredentialHealth } from "@orb/contracts/credentials";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -51,7 +53,7 @@ test("a NanoGPT key check whose route is gone reads unreachable with the 404, ne
 const FORBIDDEN_CHECKS = [
   { providerId: "literouter", url: "https://api.literouter.com/v1/models", status: "unreachable" },
   { providerId: "nanogpt", url: NANOGPT_KEY_CHECK_URL, status: "unreachable" },
-  { providerId: "openai", url: "https://api.openai.com/v1/models", status: "revoked" },
+  { providerId: OPENAI_PROVIDER_ID, url: "https://api.openai.com/v1/models", status: "revoked" },
 ] as const;
 
 test.for(FORBIDDEN_CHECKS)("a $providerId key check answered 403 reads $status", async ({ providerId, url, status }) => {

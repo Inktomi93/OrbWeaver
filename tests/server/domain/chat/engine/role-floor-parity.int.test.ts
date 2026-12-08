@@ -28,7 +28,7 @@ import {
   createCorpusProviderExecution,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
-import { anthropicSse, messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
+import { anthropicSse, messageEnd, messageStart, openAiResponsesServer, textBlock } from "@orb/testkit/node/helpers";
 import { invitePerson, personaRoom, seatPersona } from "../persona-cache-physical.ts";
 import { coreProse } from "./core-physical.ts";
 import { room as signedGroupRoom } from "./round-cue-replay.fixtures.ts";
@@ -44,11 +44,13 @@ const TRANSCRIPT = [
 ];
 /** The depth that puts a note inside the history, before an assistant row. */
 const INSIDE_HISTORY = 2;
-const CHAT_PATHS = ["/chat/completions", "/messages"] as const;
+const RESPONSES_PATH = "/responses";
+const GOOGLE_STREAM_PATH = ":streamGenerateContent";
+const CHAT_PATHS = ["/chat/completions", "/messages", RESPONSES_PATH, GOOGLE_STREAM_PATH] as const;
 
 /** A curated row: a built-in provider and a model its shipped rows state, or a Custom server the row only suggests for. */
 interface Row {
-  readonly provider: "anthropic" | "deepseek" | "custom-openai";
+  readonly provider: "anthropic" | "deepseek" | "google" | "openai" | "custom-openai";
   readonly model: ModelId;
 }
 
@@ -69,6 +71,9 @@ const ROWS: readonly { readonly name: string; readonly row: Row }[] = [
   ...STATED_ROWS,
   // The Gemini compat row takes every row as sent.
   { name: "Gemini through an own OpenAI-compatible server", row: { provider: "custom-openai", model: modelIdSchema.parse("models/gemini-3.1-flash-lite") } },
+  // Native Gemini folds every system row into user text (`semi-strict`), and the Responses route of the OpenAI row carries the history as input items.
+  { name: "Gemini on its own native API", row: { provider: "google", model: modelIdSchema.parse("gemini-3.1-flash-lite") } },
+  { name: "GPT-6 Luna on the OpenAI Responses route", row: { provider: "openai", model: modelIdSchema.parse("gpt-6-luna") } },
   // The OpenAI rows take system rows anywhere at the none floor.
   { name: "GPT-5.5 through an own OpenAI-compatible server", row: { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") } },
   // An unmeasured own server: every cell is the floor's guess.
@@ -107,6 +112,15 @@ function partTexts(content: unknown): readonly string[] {
   return Array.isArray(content) ? content.map((part: unknown) => (isPlainObject(part) && typeof part["text"] === "string" ? part["text"] : "")) : [];
 }
 
+/** One native Gemini stream frame that ends the reply. */
+function googleReply(text: string): Response {
+  const frame = {
+    candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
+    usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 6, totalTokenCount: 15 },
+  };
+  return new Response(`data: ${JSON.stringify(frame)}\n\n`, { headers: { "content-type": "text/event-stream" } });
+}
+
 async function roomOn(row: Row, options: RoomOptions = {}): Promise<ChatRoot> {
   await using construction = new AsyncDisposableStack();
   const nextReply = construction.use(finiteReplies("role floor parity", [REPLY])).take;
@@ -117,7 +131,7 @@ async function roomOn(row: Row, options: RoomOptions = {}): Promise<ChatRoot> {
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
-  const hosts = new Set([hostOf("anthropic"), hostOf("deepseek")]);
+  const hosts = new Set([hostOf("anthropic"), hostOf("deepseek"), hostOf("google"), hostOf("openai")]);
   const h = construction.use(
     await createChatRoot({
       memoryEnabled: false,
@@ -137,6 +151,13 @@ async function roomOn(row: Row, options: RoomOptions = {}): Promise<ChatRoot> {
           return await corpus.execute(request);
         }
         const text = nextReply();
+        if (path.endsWith(GOOGLE_STREAM_PATH)) {
+          return googleReply(text);
+        }
+        if (path.endsWith(RESPONSES_PATH)) {
+          using responses = openAiResponsesServer([], () => ({ kind: "text", text }));
+          return await responses.execute(request.clone());
+        }
         return path.endsWith("/messages")
           ? anthropicSse([messageStart(row.model, { input: 10 }), ...textBlock(0, text), ...messageEnd({ stopReason: "end_turn" })])
           : coreProse(text);

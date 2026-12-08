@@ -12,6 +12,7 @@ import type {
   ResolveTaskParams as ResolveAuthority,
   ResolveChatCapabilityParams,
   RoutableTask,
+  ServerFactFix,
   Task,
 } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
@@ -77,6 +78,13 @@ export interface CreateConnectionParams extends ActorParams, ConnectionFields {}
 export interface UpdateConnectionParams extends ActorParams {
   readonly connectionId: UserConnectionId;
   readonly patch: { readonly [K in keyof ConnectionFields]?: ConnectionFields[K] | undefined };
+}
+
+/** `applyServerFix` — save on the caller's own connection the fix a refused turn offered. */
+export interface ApplyServerFixParams extends ActorParams {
+  readonly connectionId: UserConnectionId;
+  readonly fix: ServerFactFix;
+  readonly signal: AbortSignal;
 }
 
 export interface RemoveConnectionParams extends ActorParams {

@@ -3,6 +3,7 @@
 // seconds; without one it waits the exponential backoff, which never equals that figure. The wait is announced on
 // the turn's event channel while it lasts, not when the turn settles.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_SECOND } from "@orb/kit/time";
@@ -19,7 +20,7 @@ const FIRST_BACKOFF_MS = 500;
 const REQUEST_TIMEOUT_MS = 50;
 
 const ROWS: readonly { readonly providerId: string; readonly wire: Wire; readonly api: ChatApi; readonly stop: string }[] = [
-  { providerId: "openai", wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
   { providerId: "openrouter", wire: "openai-compat", api: "chat-completions", stop: "stop" },
   { providerId: "nanogpt", wire: "openai-compat", api: "chat-completions", stop: "stop" },
   { providerId: "literouter", wire: "openai-compat", api: "chat-completions", stop: "stop" },
@@ -157,8 +158,8 @@ test.for(ROWS)("a $providerId $api 503 announces the retry while it waits and ra
 // A billing or spend-cap 429 shares the status with a rate limit and differs only in its body's code. No retry can
 // succeed until the user acts or the vendor resets the cap, so the turn fails once with the billing kind.
 const OPENAI_ROUTES = [
-  { providerId: "openai", wire: "openai-compat", api: "chat-completions", stop: "stop" },
-  { providerId: "openai", wire: "openai-compat", api: "responses", stop: "stop" },
+  { providerId: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "responses", stop: "stop" },
 ] as const satisfies readonly (typeof ROWS)[number][];
 const ANTHROPIC_ROW = { providerId: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", stop: "end_turn" } as const;
 

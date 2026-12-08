@@ -38,6 +38,7 @@ import type { ModelTasksRead } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
+import { takesPrefixMarkers } from "../plan/cache.ts";
 import { planTokenCount } from "../plan/tokens.ts";
 import { connectionRow, modelServerUrl } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
@@ -191,13 +192,15 @@ function unpinning<R extends Resolved>(resolved: R, others: readonly OfferedRout
   return { ...resolved, unpinnedRoutes };
 }
 
-/** The connection's prompt-cache settings on a route whose model folded to `capability`. */
+/** The connection's prompt-cache settings on a route whose model folded to `capability`. A connection that stored none
+ *  runs markers on only where the route takes them, so a default setup never asks for what the route cannot place; the
+ *  warning for an unplaceable marker is left to a setting the user chose. */
 function promptCacheOf(connection: UserConnection, capability: Capability): Resolved["promptCache"] {
-  return effectivePromptCache(
-    connection.promptCache,
-    capability.kind === "generation" ? capability.generation.turns?.promptCacheDefaultEnabled : undefined,
-    capability.kind === "generation" ? capability.generation.turns?.fixedCacheTtl : undefined,
-  );
+  if (capability.kind !== "generation") {
+    return effectivePromptCache(connection.promptCache);
+  }
+  const { turns } = capability.generation;
+  return effectivePromptCache(connection.promptCache, turns?.promptCacheDefaultEnabled ?? takesPrefixMarkers(turns), turns?.fixedCacheTtl);
 }
 
 /** Model-supported tasks from the same capability fold as execution, without opening credentials on a cached read. */

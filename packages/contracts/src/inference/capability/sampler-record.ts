@@ -46,7 +46,7 @@ export function samplerRecordOf(
 }
 
 /** `sampling` with `knob` taken at `record`'s range, or not taken. */
-function withTaken(sampling: SamplingCapability, knob: SamplerKnob, record: SamplerRecord): SamplingCapability {
+function withTaken(sampling: SamplingCapability, knob: SamplerKnob, record: Pick<SamplerRecord, "takes" | "range">): SamplingCapability {
   const { [knob]: _replaced, ...rest } = sampling;
   if (!record.takes) {
     return rest;
@@ -55,6 +55,18 @@ function withTaken(sampling: SamplingCapability, knob: SamplerKnob, record: Samp
     return record.range === undefined ? rest : { ...rest, [knob]: record.range };
   }
   return { ...rest, [knob]: true };
+}
+
+/** `declared` with `knob` taken, at `range` for a range knob, under the key the route already sends it as: only the
+ *  sampler set changes, stated whole from `sampling`, the set the connection reads now. */
+export function withSamplerTaken(
+  declared: DeclaredCapability | null,
+  sampling: SamplingCapability,
+  knob: SamplerKnob,
+  range: Range | undefined,
+): DeclaredCapability {
+  const { generation = {}, ...rest } = declared ?? {};
+  return { ...rest, generation: { ...generation, sampling: withTaken(sampling, knob, { takes: true, range }) } };
 }
 
 /** The route's entry with `knob` keyed `sentAs`; the default key states nothing, so it clears the entry's own. */

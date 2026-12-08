@@ -2,6 +2,7 @@
 // ONNX export from its curated row), the embedding probe's timeout and seed-vector reach, and the managed-compaction and
 // hub-id facts of the route. Each reads the route's wire, never the provider id.
 // @subject packages/inference/src/resolve/operation-capabilities.ts
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { localLightTargetOf, requiresHubModelId, supportsManagedCompaction } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -25,7 +26,7 @@ test("a built-in reranker's warm-up target carries its curated ONNX export, an e
   });
   const encoderTarget = localLightTargetOf(encoder, "embed");
   expect(encoderTarget).toEqual({ slot: "embed", modelId: ENCODER });
-  const hosted = await wireConnection(root, { task: "chat", providerId: "openai", model: "hosted-model", capability: generationCapability() });
+  const hosted = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "hosted-model", capability: generationCapability() });
   expect(localLightTargetOf(hosted, "embed")).toBeNull();
 });
 
@@ -49,7 +50,7 @@ test("only an in-process provider needs a hub model id, and only the agent runti
   const local = await wireConnection(root, { task: "rerank", providerId: "local-light", model: RERANKER });
   expect(requiresHubModelId(local.provider)).toBe(true);
   const subscription = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: "claude-opus-5-5" });
-  const compat = await wireConnection(root, { task: "chat", providerId: "openai", model: "plain-model", capability: generationCapability() });
+  const compat = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "plain-model", capability: generationCapability() });
   expect(supportsManagedCompaction(subscription)).toBe(true);
   expect(supportsManagedCompaction(compat)).toBe(false);
   expect(requiresHubModelId(compat.provider)).toBe(false);

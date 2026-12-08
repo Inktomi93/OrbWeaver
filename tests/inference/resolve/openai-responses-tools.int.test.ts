@@ -4,7 +4,7 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 
 import type { CapabilityExplanation } from "@orb/contracts/inference";
-import { leafAt, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
+import { leafAt, OPENAI_PROVIDER_ID, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
@@ -26,10 +26,10 @@ const server: typeof fetch = (input, init) => {
 test("a 6.2 tool task resolves on the Responses route, which states tools with the vendor's cite", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: server, secretBoxKey: SECRET_BOX_TEST_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openai", key: KEY });
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
   const principal = await root.principalFor(root.ownerId);
   const connect = async (api: "chat-completions" | "responses"): Promise<Awaited<ReturnType<typeof caller.connection.create>>> =>
-    await caller.connection.create({ providerId: providerIdSchema.parse("openai"), credentialId: credential.id, baseUrl: null, model: MODEL, api });
+    await caller.connection.create({ providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID), credentialId: credential.id, baseUrl: null, model: MODEL, api });
 
   // Chat is the strike: the same model on that api states no tools, which is why the route exists.
   const chat = await root.app.runtime.resolve({
@@ -69,10 +69,10 @@ test("a 6.2 tool task resolves on the Responses route, which states tools with t
 test("an auto connection falls through to the route that carries the task, and stays put when the first one serves it", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: server, secretBoxKey: SECRET_BOX_TEST_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openai", key: KEY });
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
   const principal = await root.principalFor(root.ownerId);
   const auto = await caller.connection.create({
-    providerId: providerIdSchema.parse("openai"),
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
     credentialId: credential.id,
     baseUrl: null,
     model: MODEL,
@@ -94,10 +94,10 @@ test("an auto connection falls through to the route that carries the task, and s
 test("an auto connection that falls through explains the winning route, exactly as the same connection pinned to it", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: server, secretBoxKey: SECRET_BOX_TEST_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openai", key: KEY });
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
   const principal = await root.principalFor(root.ownerId);
   const connect = async (api: "auto" | "responses"): Promise<Awaited<ReturnType<typeof caller.connection.create>>> =>
-    await caller.connection.create({ providerId: providerIdSchema.parse("openai"), credentialId: credential.id, baseUrl: null, model: MODEL, api });
+    await caller.connection.create({ providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID), credentialId: credential.id, baseUrl: null, model: MODEL, api });
   const explainOn = async (connectionId: UserConnectionId): Promise<CapabilityExplanation> =>
     await root.services.connection.explain({ principal, connectionId, task: "buddy", signal: new AbortController().signal });
 

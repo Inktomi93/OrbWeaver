@@ -272,6 +272,25 @@ export function badRequestCodeOf(error: unknown): string | undefined {
   return readStatusCode(error) === HTTP_STATUS.badRequest ? errorCodeBodySchema.safeParse(upstreamBody(error)).data?.error.code : undefined;
 }
 
+// OpenAI states the refused field in `error.param`; vLLM's error body states it under the same key, at the top level in
+// the releases before it nested the error object.
+const refusedParamBodySchema = z.union([
+  z.looseObject({ error: z.looseObject({ param: z.string().min(1) }) }).transform((body) => body.error.param),
+  z.looseObject({ param: z.string().min(1) }).transform((body) => body.param),
+]);
+
+/** The request field a 4xx answer's body names as refused (`param`), when the request the SDK sent carried that field
+ *  at its top level; `undefined` for any other status, a body that names none, or a field the request did not send. */
+export function refusedRequestFieldOf(error: unknown): string | undefined {
+  const status = readStatusCode(error);
+  if (status === undefined || status < HTTP_STATUS_CLASS.clientError || status >= HTTP_STATUS_CLASS.serverError) {
+    return undefined;
+  }
+  const param = refusedParamBodySchema.safeParse(upstreamBody(error)).data;
+  const sent = APICallError.isInstance(error) && isPlainObject(error.requestBodyValues) ? error.requestBodyValues : undefined;
+  return param !== undefined && sent !== undefined && Object.hasOwn(sent, param) ? param : undefined;
+}
+
 /** Google's `google.rpc.ErrorInfo` reasons that judge the API key itself: invalid, or refused by one of the key's own
  *  restrictions (https://docs.cloud.google.com/java/docs/reference/proto-google-common-protos/latest/com.google.api.ErrorReason).
  *  The project-scoped reasons (`CONSUMER_SUSPENDED`, `SERVICE_DISABLED`, `BILLING_DISABLED`) judge the account, not the key. */

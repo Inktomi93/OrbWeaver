@@ -2,6 +2,7 @@
 // leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
 import type { AttemptOutcome, ChatApi, DeclarableApi, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 import type { FactScope } from "./connection-route-scope.ts";
@@ -21,6 +22,12 @@ export const CONNECTION_NAME_FIELD_NAME = "Name";
 
 /** The label of the editor's field for the address of the user's own server. */
 export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
+
+/** The label of the extra-headers field, in the add dialog and the connection editor alike. */
+export const CONNECTION_HEADERS_FIELD_NAME = "Extra headers";
+
+/** The label of the add dialog's field for the connection's label. */
+export const CONNECTION_LABEL_FIELD_NAME = "Label";
 
 /** The label of the add dialog's pin on one protocol of the connection's. */
 export const PROTOCOL_PIN_FIELD_NAME = "Protocol";
@@ -415,7 +422,6 @@ export const CONNECTION_LIMITS_DESCRIPTION = "This server doesn't say, so what f
 // keyed by provider id and by whether the step asks for the max output, that replaces the general where-to-look line.
 // LiteRouter's list states a model's native window and usually its max output, but a plain or metered model runs at the
 // account's chat memory setting (its Model naming page), which no read states; the line names only what is unlisted.
-const LITEROUTER_PROVIDER_ID = "literouter";
 const CONNECTION_LIMITS_WHERE_BY_PROVIDER: ReadonlyMap<string, (asksOutput: boolean) => string> = new Map([
   [
     LITEROUTER_PROVIDER_ID,

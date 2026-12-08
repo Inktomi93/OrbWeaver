@@ -4,6 +4,7 @@
 // reshaped path, wherever the path runs (array items, map values, a quoted name), and an enum member the model wrote in
 // another case is restored.
 // @subject packages/inference/src/plan/reply.ts
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -66,7 +67,7 @@ test("a strict tool's reshaped optional comes back absent when the model answers
   // DeepSeek's shape: strict tools by default under the OpenAI strict grammar.
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "reshape-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
@@ -103,7 +104,7 @@ async function structuredReply(schema: z.ZodType, content: string): Promise<stri
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "reshape-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },

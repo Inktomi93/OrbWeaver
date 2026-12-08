@@ -31,6 +31,7 @@ import {
   providerIdSchema,
   resolvedConnectionViewSchema,
   routableTaskSchema,
+  serverFactFixSchema,
   TOKENIZE_WORD_CHARS_MAX,
   TOKENIZE_WORDS_MAX,
   taskSchema,
@@ -63,6 +64,14 @@ export const connectionRouter = t.router({
     .input(strictTwin(z.strictObject({ connectionId, patch: connectionFieldsSchema.partial() })))
     .output(strictTwin(connectionViewSchema))
     .mutation(({ ctx, input }) => ctx.services.connection.update({ principal: ctx.auth, connectionId: input.connectionId, patch: input.patch })),
+
+  // The fix a refused turn offered, saved on the caller's own connection; the domain verb computes it and writes through `update`.
+  applyServerFix: authedProcedure
+    .input(z.strictObject({ connectionId, fix: serverFactFixSchema }))
+    .output(strictTwin(connectionViewSchema))
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.connection.applyServerFix({ principal: ctx.auth, connectionId: input.connectionId, fix: input.fix, signal: procedureSignal(signal) }),
+    ),
 
   remove: authedProcedure
     .output(z.void())

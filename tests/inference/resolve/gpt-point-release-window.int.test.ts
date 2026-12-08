@@ -5,7 +5,7 @@
 // context and max output), so the window row derives the input cap from it, as its own `input-limit` attempt.
 // OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
 import type { GenerationLeaves, GenerationRead } from "@orb/contracts/inference";
-import { contextLimitSource, leafAt, outputLimitSource, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
+import { contextLimitSource, leafAt, OPENAI_PROVIDER_ID, outputLimitSource, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -34,7 +34,7 @@ async function directRead(
   const principal = await root.principalFor(root.ownerId);
   const created = await root.services.connection.create({
     principal,
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: null,
     model,

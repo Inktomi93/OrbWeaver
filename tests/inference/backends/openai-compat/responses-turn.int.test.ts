@@ -5,7 +5,14 @@
 // @subject packages/inference/src/backends/openai-compat/responses.ts
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  declaredCapabilitySchema,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  providerIdSchema,
+  VLLM_PROVIDER_ID,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
@@ -665,7 +672,7 @@ test("own-server samplers ride the /responses body inside the envelope the vLLM 
 // Reasoning replay without vendor storage: the body stays `store: false`, a route whose `reasoningItemReplay` is
 // `encrypted-content` asks for each reasoning item encrypted, and a later turn sends the item back as its encrypted
 // content. A route that takes none back drops the item by name, and its prose still rides.
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const ENCRYPTED = "enc-item-sealed-by-the-vendor";
 // An id `@ai-sdk/openai` has no catalog entry for, so the SDK adds no `include` of its own: what rides is the plan's.
 const OFF_CATALOG_MODEL = "orb-reasoner-1";
@@ -738,7 +745,7 @@ test("an OpenAI route stated to take no encrypted item sends the stored one nowh
   const input = JSON.stringify(refused.body["input"]);
   expect(input).not.toContain(ENCRYPTED);
   expect(input).not.toContain("rs-1");
-  expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+  expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: OPENAI_PROVIDER_ID, api: "responses" } }]);
 });
 
 test("an encrypted item goes back only on the connection whose key produced it; another connection to the same route drops it by name", async () => {
@@ -776,7 +783,7 @@ test("an encrypted item goes back only on the connection whose key produced it; 
   const elsewhereInput = JSON.stringify(elsewhereBody["input"]);
   expect(elsewhereInput).not.toContain(ENCRYPTED);
   expect(elsewhereInput).not.toContain("rs-1");
-  expect(replayDrops(elsewhere.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+  expect(replayDrops(elsewhere.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: OPENAI_PROVIDER_ID, api: "responses" } }]);
 
   expect(reasoningInput(homeBody)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
   expect(replayDrops(home.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
@@ -827,7 +834,7 @@ test("a vendor that cannot read the replayed encrypted item gets the request onc
   expect(inputs).toHaveLength(2);
   expect(inputs[0]).toContain(ENCRYPTED);
   expect(inputs[1]).not.toContain(ENCRYPTED);
-  expect(replayDrops(outcome.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+  expect(replayDrops(outcome.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: OPENAI_PROVIDER_ID, api: "responses" } }]);
 });
 
 test("any other refusal fails the turn with no second request, and a refusal of the stripped request fails it after exactly one", async () => {
@@ -883,7 +890,7 @@ test("a route that takes no provider-executed item drops a stored web search's c
   expect(input).not.toContain("SEALED-PAGE");
   expect(input).not.toContain("srvtoolu_1");
   expect(input).toContain("Aye.");
-  expect(replayDrops(events, REPLAY_DROP_FIELD.providerExecuted)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+  expect(replayDrops(events, REPLAY_DROP_FIELD.providerExecuted)).toMatchObject([{ route: { provider: OPENAI_PROVIDER_ID, api: "responses" } }]);
 });
 
 // A real `@ai-sdk/openai` stream: a completed web search whose action ran several queries has no single `query`, and the

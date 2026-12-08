@@ -8,13 +8,21 @@
 // notice's words is never refused. This is a vendor error signature on the row that states it, not a read of model prose.
 
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
-import type { ErrorSpelling, WireSchemaMode } from "@orb/contracts/inference";
+import type { ErrorSpelling, RoleHandling, ServerFactFix, WireSchemaMode } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, refusedFieldFact, roleLevelFor, stricterRoleHandling } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Clock } from "@orb/kit/time";
-import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, providerErrorFromHttp, sanitizeApiError, withSchemaRejection } from "#backends/http";
+import {
+  extractHttpErrorDiagnostic,
+  NO_PROVIDER_SECRETS,
+  providerErrorFromHttp,
+  refusedRequestFieldOf,
+  sanitizeApiError,
+  withSchemaRejection,
+} from "#backends/http";
 import { redactSecretsFromText } from "#backends/wire";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
-import { ProviderError } from "#contract";
+import { generationReadOf, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 
 /** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
@@ -42,6 +50,8 @@ interface ErrorWordsRefusal {
   readonly message: string;
   /** Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools. */
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
+  /** The connection fact the refusal names, which a stricter statement on the connection fixes. */
+  readonly fact?: "roles";
 }
 
 interface ReplyNoticeRefusal {
@@ -74,6 +84,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
     message: CHAT_TEMPLATE_ROLES_FIX,
     applies: () => true,
+    fact: "roles",
   },
   // At the dashboard's default memory settings, a plain or `:metered` id answers every turn with this notice, `stop`
   // and zero usage; a stream carries no usage frame at all.
@@ -104,6 +115,14 @@ interface SpelledRefusalArgs {
   readonly classified: ProviderError;
   readonly label: string;
   readonly carriesTools: boolean;
+  /** The message-handling level the turn ran at, which a roles fix tightens past. */
+  readonly roleLevel: () => RoleHandling;
+}
+
+// The fix a spelled refusal's fact takes: the next level stricter than the one the turn ran, while one exists.
+function spelledFact(refusal: ErrorWordsRefusal, roleLevel: () => RoleHandling): ServerFactFix | undefined {
+  const floor = refusal.fact === undefined ? undefined : stricterRoleHandling(roleLevel());
+  return floor === undefined ? undefined : { kind: "roles", floor };
 }
 
 // The first refusal the server's stated spellings recognize in this error, as the fix it needs and of the row's kind:
@@ -117,11 +136,13 @@ function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
     }
     const match = refusal.words.exec(text);
     if (match !== null) {
+      const serverFact = spelledFact(refusal, args.roleLevel);
       return new ProviderError({
         kind: refusal.kind,
         retryable: false,
         detail: spelling,
         message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
+        ...(serverFact === undefined ? {} : { serverFact }),
         ...(args.classified.apiErrorStatus !== undefined ? { apiErrorStatus: args.classified.apiErrorStatus } : {}),
         cause: args.classified,
       });
@@ -131,14 +152,24 @@ function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
 }
 
 interface TurnFailureContext {
-  readonly connection: Pick<Resolved, "features" | "model" | "wire">;
+  readonly connection: Pick<Resolved, "features" | "model" | "wire" | "capability" | "facts" | "connectionId">;
   readonly label: string;
   readonly secrets: ProviderScrubSet;
   readonly log: ProviderLogger;
   /** The structured plan's schema mode, read when the vendor refuses the schema. */
   readonly mode: WireSchemaMode;
   readonly carriesTools: boolean;
+  /** The preset's message-handling knob, which the turn ran clamped to the model's floor (`roleLevelFor`). */
+  readonly roleHandling: RoleHandling | undefined;
   readonly now: Clock;
+}
+
+// A request the server refused by field: the 4xx body names a field this request sent, and it is one the connection can
+// stop sending. Each sampler is matched by the key it rode under on this route, so a renamed sampler is found by its name.
+function withRefusedField(classified: ProviderError, error: unknown, connection: Pick<Resolved, "features">): ProviderError {
+  const field = classified.kind === "invalid" ? refusedRequestFieldOf(error) : undefined;
+  const serverFact = field === undefined ? null : refusedFieldFact(field, { ...DEFAULT_SAMPLER_KEYS, ...connection.features.samplerKeys });
+  return serverFact === null ? classified : new ProviderError({ ...classified.carried(), message: classified.message, serverFact, cause: classified.cause });
 }
 
 /** The one reading of a turn's failure on this wire, for the retry policy and for the caller: a `ProviderError` the
@@ -150,6 +181,7 @@ interface TurnFailureContext {
  *  judges nothing as a refusal. */
 export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) => ProviderError {
   const { connection, label, secrets } = ctx;
+  const roleLevel = (): RoleHandling => roleLevelFor(generationReadOf(connection, label), ctx.roleHandling);
   return (err) => {
     if (err instanceof ProviderError) {
       return err;
@@ -160,7 +192,10 @@ export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) =
       mode: ctx.mode,
       secrets,
     });
-    return spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools }) ?? classified;
+    return (
+      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools, roleLevel }) ??
+      withRefusedField(classified, err, connection)
+    );
   };
 }
 

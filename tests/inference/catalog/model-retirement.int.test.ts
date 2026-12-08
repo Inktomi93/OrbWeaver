@@ -4,13 +4,13 @@
 // row that announces none, or whose date is not a real day, still lists with no retirement.
 // Model ids: gpt-5-mini and gpt-5-nano stand for the models a vendor list announces a shutdown for, with gpt-6.1-terra and gpt-6-luna as the models that stay.
 import type { ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, providerDialect } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerDialect } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENAI = "openai";
+const OPENAI = OPENAI_PROVIDER_ID;
 const NANOGPT = "nanogpt";
-const CUSTOM_OPENAI = "custom-openai";
+const CUSTOM_OPENAI = CUSTOM_OPENAI_PROVIDER_ID;
 const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
 const SHUTDOWN_DAY = "2026-12-11";
 

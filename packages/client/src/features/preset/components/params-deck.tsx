@@ -84,6 +84,7 @@ import type { ParamsLimitsProps } from "./params-limits.tsx";
 import { ParamsLimits } from "./params-limits.tsx";
 import { SamplerOrder } from "./sampler-order.tsx";
 import { DrySequenceBreakers } from "./sequence-chips.tsx";
+import { ServerFactActions } from "./server-fact-actions.tsx";
 import { ServerParamsCluster } from "./server-params-cluster.tsx";
 
 type AppForm = AppFormInstance<PresetEditorValues>;
@@ -159,6 +160,7 @@ function ModelFedClusters({
       <SamplingCluster chatConnectionId={chatConnectionId} controls={controls} effective={effective} form={form} generation={generation} />
       <ReasoningCluster controls={controls} effective={effective} form={form} />
       <ServerParamsCluster form={form} params={effective.carriage.serverParams ?? []} />
+      <ServerFactActions chatConnectionId={chatConnectionId} generation={generation} />
     </>
   );
 }

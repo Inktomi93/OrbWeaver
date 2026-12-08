@@ -6,6 +6,7 @@
 // sent that body: the route is the row's or the connection's statement, never its provider. NanoGPT's `embedding-items` route sends one `input` item in the form the model's curated row
 // states, and a model whose row states no form is refused before any dial. No error text decides a retry.
 import type { Capability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ImageEmbedInput } from "@orb/contracts/role-clients";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -52,9 +53,9 @@ test.for([
   { row: "vllm", mrl: true, sent: [{ dimensions: true, messages: true }], refusal: "invalid" },
   { row: "openrouter", mrl: false, sent: [], refusal: "invalid" },
   // The Custom row bakes no image route: its server is unknown, so nothing is sent until the connection declares one.
-  { row: "custom-openai", mrl: false, sent: [], refusal: "invalid" },
+  { row: CUSTOM_OPENAI_PROVIDER_ID, mrl: false, sent: [], refusal: "invalid" },
   // A connection that declares vLLM's route is sent vLLM's body.
-  { row: "custom-openai", mrl: false, declared: { imageEmbedApi: "vllm-messages" }, sent: [{ dimensions: false, messages: true }], refusal: null },
+  { row: CUSTOM_OPENAI_PROVIDER_ID, mrl: false, declared: { imageEmbedApi: "vllm-messages" }, sent: [{ dimensions: false, messages: true }], refusal: null },
 ] as const)("a $row image embed with mrl $mrl sends the stated body and is refused as $refusal", async ({ row, mrl, sent, refusal, ...rest }) => {
   const server = embeddingServer();
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
@@ -135,7 +136,7 @@ test.for([
     const embedding = { ...jointEmbedding(false), ...(imageItem === undefined ? {} : { imageItem }) };
     const connection = await wireConnection(root, {
       task: "imageEmbed",
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       model: MODEL,
       baseUrl: LOCAL_URL,
       capability: { kind: "embedding", embedding },

@@ -30,6 +30,7 @@ import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inferen
 import {
   acceptsMidConversationSystem,
   declaredCapabilitySchema,
+  OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   turnsOf,
   WIRE_ADDS_THINKING_BUDGET,
@@ -287,7 +288,7 @@ export interface CrossRouteCase {
 
 const ANTHROPIC_KEYS = keyNamesOf("anthropic", true);
 const OPENROUTER_KEYS = keyNamesOf("openrouter", true);
-const OPENAI_KEYS = keyNamesOf("openai", true);
+const OPENAI_KEYS = keyNamesOf(OPENAI_PROVIDER_ID, true);
 const GOOGLE_KEYS = keyNamesOf("google", true);
 const DEEPSEEK_KEYS = keyNamesOf("deepseek", true);
 const NANOGPT_KEYS = keyNamesOf("nanogpt", true);
@@ -324,7 +325,7 @@ function claude(
 }
 
 function gpt(id: string, tier: LiveModel["tier"], stated: { readonly chat: StatedTurns; readonly responses: StatedTurns }): LiveModel {
-  const direct = { providerId: "openai", model: id, path: null, keyNames: OPENAI_KEYS };
+  const direct = { providerId: OPENAI_PROVIDER_ID, model: id, path: null, keyNames: OPENAI_KEYS };
   return {
     name: id,
     tier,

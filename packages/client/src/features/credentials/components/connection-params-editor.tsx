@@ -15,7 +15,7 @@ import type { SelectItems } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setActiveSection, setPresetEditorView } from "#state";
 import type { ParamDraft, ParamRefusal } from "../lib/connection-params-model.ts";
 import {
@@ -76,6 +76,8 @@ interface ParamsBlockProps {
   readonly stored: DeclaredCapability | null;
   readonly busy: boolean;
   readonly onPatch: (part: { readonly declared: DeclaredCapability | null }) => void;
+  /** Move focus to the form's first field on arrival: a door asked to add a parameter. */
+  readonly focusForm?: boolean | undefined;
 }
 
 export function ConnectionParamsBlock({
@@ -88,7 +90,13 @@ export function ConnectionParamsBlock({
   return ownServer ? <ParamsBlock {...props} /> : null;
 }
 
-function ParamsBlock({ stored, busy, onPatch }: ParamsBlockProps): ReactElement {
+function ParamsBlock({ stored, busy, onPatch, focusForm }: ParamsBlockProps): ReactElement {
+  const labelInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusForm === true) {
+      labelInput.current?.focus();
+    }
+  }, [focusForm]);
   const params = stored?.params ?? [];
   const [draft, setDraft] = useState<ParamDraft>(EMPTY_PARAM_DRAFT);
   // The key of the row the form edits; `null` adds a new one.
@@ -144,7 +152,7 @@ function ParamsBlock({ stored, busy, onPatch }: ParamsBlockProps): ReactElement 
       ))}
       <Row align="end" gap="field" stackBelow="cq-32" alignBelow="stretch-cq-32">
         <Field className="min-inline-0" grow="fill" label={SERVER_PARAM_FIELD_NAMES.label}>
-          <Input autoComplete="off" onValueChange={(next): void => patch({ label: next })} placeholder="Mirostat tau" value={draft.label} />
+          <Input autoComplete="off" onValueChange={(next): void => patch({ label: next })} placeholder="Mirostat tau" ref={labelInput} value={draft.label} />
         </Field>
         <Field className="min-inline-0" grow="fill" label={SERVER_PARAM_FIELD_NAMES.key}>
           <Input autoComplete="off" onValueChange={(next): void => patch({ key: next })} placeholder="mirostat_tau" value={draft.key} />

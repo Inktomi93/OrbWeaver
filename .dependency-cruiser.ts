@@ -860,6 +860,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/components/framed-link-pace.ts":
     "FRAMED_LINK_FREE_CANCELS and FRAMED_LINK_FIRST_WAIT_MS: the pace at which a routed frame's links raise the confirm again after Cancels",
   "packages/client/src/features/chat/lib/send-failure-copy.ts": "SEND_FAILED_TITLE: the toast a failed send raises for a reason the turn copy does not name",
+  "packages/client/src/features/chat/lib/server-fact-copy.ts":
+    "samplerRefusedLine and stopSendingSamplerName: the reply-failure line's server fact and its one-click fix, which the reply-failure suite reads back",
+  "packages/client/src/features/preset/lib/server-fact-actions-names.ts":
+    "ADD_SAMPLER_NAME, ADD_SAMPLER_PICK_LABEL and addSamplerSaveName: the preset screen's add-sampler action, which the deck suite drives",
   "packages/client/src/lib/card-import-copy.ts":
     "CARD_IMPORT_REFUSED_ONE and its siblings: the refusal sentence the character import dialog and the backup import both say for a picture that is not a card",
   "packages/client/src/lib/in-library-copy.ts":

@@ -2,7 +2,8 @@
 // The connection editor's Server parameters section refuses a body key that spells a knob the preset already draws, under
 // any case and separator, and offers that knob's own control in its place; a key no knob models is added and stored on the
 // connection, which the preset then draws. A name every object already has is refused with the reason, and a hosted
-// connection shows no section at all.
+// connection shows no section at all. A door that asks for the form (the preset's "Add a this-server parameter") lands
+// with the section's tier open and focus in the form.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import { forbiddenBodyKeyText } from "@orb/contracts/inference";
@@ -20,8 +21,10 @@ import {
   serverParamKnobRefusal,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
+import type { ConnectionLimitsStory } from "./_connection-limits-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
+const REQUEST_STORY = "tests/client/features/credentials/components/_connection-limits-stories/ConnectionLimitsStory";
 const READS = [
   "sessions.me",
   "settings.getAppSettingsWithOverrides",
@@ -135,4 +138,42 @@ test("a hosted connection shows no Server parameters section, and an own server 
     "true",
   );
   await expect(section).toHaveCount(0);
+});
+
+test("a door asking for the server parameters form lands with its tier open and focus in the form", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 43) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const row = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+    declared: { kind: "generation", server: { detectServer: false } },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "credentials.storageStatus", "search.spaceStatus"]));
+  await mount<typeof ConnectionLimitsStory>(REQUEST_STORY, {
+    width: 900,
+    appearance: appearanceSettingsSchema.parse({}),
+    requested: row.id,
+    serverParams: true,
+  });
+  await expect(page.getByRole("textbox", { name: SERVER_PARAM_FIELD_NAMES.label, exact: true })).toBeFocused();
+});
+
+test("a door asking for the editor without the form leaves the server parameters tier closed", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 47) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const row = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+    declared: { kind: "generation", server: { detectServer: false } },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "credentials.storageStatus", "search.spaceStatus"]));
+  await mount<typeof ConnectionLimitsStory>(REQUEST_STORY, { width: 900, appearance: appearanceSettingsSchema.parse({}), requested: row.id });
+  await expect(page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.diagnostics)}`, "u") })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: SERVER_PARAM_FIELD_NAMES.label, exact: true })).toBeHidden();
 });

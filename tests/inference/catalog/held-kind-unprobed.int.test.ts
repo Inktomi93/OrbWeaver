@@ -3,11 +3,12 @@
 // kind from what it holds and never from the `coldAs` stand-in an "everywhere" embedder preview asks with. OpenAI's
 // list reader has no probe: its chat model reads as the chat model it is, exactly as the same row on a compatible server.
 import type { Task } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENAI = "openai";
-const CUSTOM_OPENAI = "custom-openai";
+const OPENAI = OPENAI_PROVIDER_ID;
+const CUSTOM_OPENAI = CUSTOM_OPENAI_PROVIDER_ID;
 const CHAT_MODEL = "gpt-5-mini";
 const ROWS = [
   { id: CHAT_MODEL, object: "model", ["owned_by"]: "system" },

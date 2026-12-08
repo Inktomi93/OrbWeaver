@@ -5,7 +5,7 @@
 // stands in. A route that states no standard tier (a router, which bills and reports the tier it was asked for) never
 // warns.
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
@@ -13,7 +13,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const MODEL = "gpt-6-luna";
 
 /** The connection a case runs on; unset is the OpenAI row on {@link MODEL}. */

@@ -10,7 +10,7 @@
 // part), so no vendor byte can add a field there and `runAnthropicChatTurn` cannot be driven to one; an SDK upgrade is the
 // only source. Red: the fold or the drain ignoring the table, or the fold refusing an unanswered turn.
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
-import { DIALECTS, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DIALECTS, WARNING_CODE } from "@orb/contracts/inference";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { reasoningFieldsWitness } from "#inference/backends/anthropic-messages/chat.ts";
@@ -31,7 +31,7 @@ const USAGE = {
   outputTokens: { total: 4, text: 4, reasoning: undefined },
 } as const;
 const FINISH = { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: USAGE } as const;
-const PROVIDER = testProviderId("custom-openai");
+const PROVIDER = testProviderId(CUSTOM_OPENAI_PROVIDER_ID);
 const ROUTE = { provider: PROVIDER, wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null } as const;
 const ignore = (): void => undefined;
 const SILENT_LOG: InferenceLog = { debug: ignore, info: ignore, warn: ignore, error: ignore };

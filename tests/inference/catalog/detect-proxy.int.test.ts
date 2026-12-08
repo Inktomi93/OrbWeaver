@@ -5,7 +5,7 @@
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability } from "@orb/contracts/inference";
-import { contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -130,13 +130,13 @@ interface Resolution {
 interface ResolveOptions {
   readonly model?: string;
   /** The registered row the connection is authored under; a local server's own row detects too. */
-  readonly providerId?: "custom-openai" | "llama-cpp" | "koboldcpp" | "lm-studio" | "ollama" | typeof VLLM_PROVIDER_ID;
+  readonly providerId?: typeof CUSTOM_OPENAI_PROVIDER_ID | "llama-cpp" | "koboldcpp" | "lm-studio" | "ollama" | typeof VLLM_PROVIDER_ID;
 }
 
 /** Resolve one detecting endpoint row for chat against `routes`, and read what it asked, its folded features and window
  *  (or none when the resolve refused) and the detect answer it stored for the URL. The row declares its kind only, so
  *  any window comes from the server. */
-async function resolveAt(routes: Routes, { model = MODEL, providerId = "custom-openai" }: ResolveOptions = {}): Promise<Resolution> {
+async function resolveAt(routes: Routes, { model = MODEL, providerId = CUSTOM_OPENAI_PROVIDER_ID }: ResolveOptions = {}): Promise<Resolution> {
   const scripted = edge(routes);
   await using root = await createServerHarness({ providerFetch: scripted.fetch });
   const principal = await root.principalFor(root.ownerId);
@@ -539,7 +539,7 @@ test("after an update, an answer the earlier probes cached, naming a llama-swap 
     const principal = await earlier.principalFor(earlier.ownerId);
     const row = await earlier.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
@@ -585,7 +585,7 @@ test("after a restart, Inspect drops the model's cached upstream answer, so the 
     const principal = await first.principalFor(first.ownerId);
     const row = await first.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
@@ -632,7 +632,7 @@ async function resolveAfterStop(upstreamList: Route): Promise<Pick<Resolution, "
     const principal = await first.principalFor(first.ownerId);
     const row = await first.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
@@ -675,7 +675,7 @@ test("after a restart, a model named while loaded whose list was never stored is
 // llama.cpp's warm reads its list and then its native `/props` for the model, so its list warm sends the model's server
 // more than one request of its own, past the detect probes.
 const SERVERS_BEHIND_THE_PROXY = [
-  { name: "vLLM", providerId: "custom-openai", routes: { [`${UPSTREAM}/v1/models`]: (): Response => Response.json(VLLM_MODELS) } },
+  { name: "vLLM", providerId: CUSTOM_OPENAI_PROVIDER_ID, routes: { [`${UPSTREAM}/v1/models`]: (): Response => Response.json(VLLM_MODELS) } },
   {
     name: "llama.cpp",
     providerId: "llama-cpp",
@@ -730,7 +730,7 @@ test("a connection that opted out of detection never reads the model server its 
   const create = (detectServer: boolean): ReturnType<ServerTestHarness["services"]["connection"]["create"]> =>
     root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
@@ -760,7 +760,7 @@ test("Inspect in a running process drops the model server's held list, so the ne
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: BASE_URL,
     model: MODEL,
@@ -793,7 +793,7 @@ test("after a restart, a read that dials nothing still takes the facts of the mo
     const principal = await first.principalFor(first.ownerId);
     const row = await first.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
@@ -821,7 +821,7 @@ async function detectingRow(root: ServerTestHarness, ownerId: UserId): Promise<(
   const principal = await root.principalFor(ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: BASE_URL,
     model: MODEL,

@@ -12,6 +12,7 @@ import {
   GENERATION_FLOOR,
   isGuessed,
   leafAt,
+  OPENAI_PROVIDER_ID,
   outputLimitSource,
   requireGenerationRead,
   VLLM_PROVIDER_ID,
@@ -123,14 +124,14 @@ async function resolvedGeneration(root: ServerTestHarness, connectionId: Connect
 type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
 
 /** The capability, with its facts, a direct connection resolves to on `root`. */
-async function directView(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<CapabilityView> {
+async function directView(root: ServerTestHarness, providerId: "deepseek" | typeof OPENAI_PROVIDER_ID, model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
   return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
 }
 
-async function directCapability(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<Capability> {
+async function directCapability(root: ServerTestHarness, providerId: "deepseek" | typeof OPENAI_PROVIDER_ID, model: string): Promise<Capability> {
   return (await directView(root, providerId, model)).capability;
 }
 
@@ -235,7 +236,7 @@ test("an embedding connection's capability is the same with the router's snapsho
     using held = await freshDb();
     const lineage = routerRows === null ? {} : await warmRouter(held, routerRows);
     await using root = await createServerHarness({ db: held.db, providerFetch: edge(routerRows ?? []).fetch, ...lineage });
-    return await directCapability(root, "openai", EMBED_MODEL);
+    return await directCapability(root, OPENAI_PROVIDER_ID, EMBED_MODEL);
   };
   const cold = await capabilityWith(null);
   expect(cold.kind).toBe("embedding");

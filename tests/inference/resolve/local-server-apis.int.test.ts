@@ -3,7 +3,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { builtinProvider, CONNECTION_OP_CODES, coherentApis, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, coherentApis, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -31,9 +31,10 @@ test("a pin the row's server does not answer is refused at the write", async () 
   await using root = await createRuntimeRoot();
   // The positive control: the same row takes a pin it does answer.
   expect(
-    (await wireConnection(root, { task: "chat", providerId: providerIdSchema.parse("custom-openai"), model: "local-model", api: "chat-completions" })).api,
+    (await wireConnection(root, { task: "chat", providerId: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID), model: "local-model", api: "chat-completions" }))
+      .api,
   ).toBe("chat-completions");
   await expect(
-    wireConnection(root, { task: "chat", providerId: providerIdSchema.parse("custom-openai"), model: "local-model", api: "anthropic-messages" }),
+    wireConnection(root, { task: "chat", providerId: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID), model: "local-model", api: "anthropic-messages" }),
   ).rejects.toMatchObject({ code: CONNECTION_OP_CODES.apiIncoherent });
 });

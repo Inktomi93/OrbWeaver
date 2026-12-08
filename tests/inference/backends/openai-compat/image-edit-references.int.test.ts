@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/openai-compat/images.ts
 // An image edit that carries a reference picture sends it to the images edit route beside the source image, and an
 // edit with no reference sends the source alone, so the second picture is the reference and nothing else.
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -47,7 +47,7 @@ function service(posts: EditPost[]): typeof fetch {
 async function editConnection(root: ServerTestHarness): ReturnType<typeof wireConnection<"generateImage">> {
   return await wireConnection(root, {
     task: "generateImage",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: IMAGE_MODEL,
     baseUrl: BASE_URL,
     key: RUNTIME_KEY,

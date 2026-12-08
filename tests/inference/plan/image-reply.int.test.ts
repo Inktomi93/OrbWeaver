@@ -3,7 +3,7 @@
 // The shared image reply reader, run through the executor: a reply with fewer pictures than asked is named, and the
 // usage it reports is read in the images API's spelling, per-modality details included. The provider is scripted at
 // the transport edge only.
-import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderExecutor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -30,7 +30,7 @@ function onePicture(usage: Readonly<Record<string, unknown>>): typeof fetch {
 async function generate(
   usage: Readonly<Record<string, unknown>>,
   n: number,
-  providerId: "custom-openai" | "openrouter" = "custom-openai",
+  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | "openrouter" = CUSTOM_OPENAI_PROVIDER_ID,
 ): ReturnType<ProviderExecutor["generateImage"]> {
   await using root = await createRuntimeRoot({ providerFetch: onePicture(usage) });
   const connection = await wireConnection(root, {

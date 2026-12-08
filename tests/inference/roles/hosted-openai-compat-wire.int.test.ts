@@ -2,7 +2,7 @@
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
 import type { ModelDelta, PromptCacheSettings, SamplerKnob } from "@orb/contracts/inference";
-import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -462,7 +462,7 @@ const STRIKES: readonly {
   },
   {
     name: "an OpenAI 403",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     status: 403,
     body: { error: { message: "Forbidden", type: "invalid_request_error" } },
     kind: "auth_failed",

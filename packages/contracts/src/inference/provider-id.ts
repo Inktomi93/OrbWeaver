@@ -20,6 +20,10 @@ export const OPENROUTER_PROVIDER_ID = "openrouter";
 export const LITEROUTER_PROVIDER_ID = "literouter";
 /** The id of the built-in NanoGPT row: a router whose curated, measured and catalog rows are scoped to it. */
 export const NANOGPT_PROVIDER_ID = "nanogpt";
+/** The id of the built-in OpenAI row: the hosted API whose own models, window and pricing the curated rows state. */
+export const OPENAI_PROVIDER_ID = "openai";
+/** The id of the built-in Custom OpenAI-compatible row: the row a user's own server sits on, which states only the OpenAI standard. */
+export const CUSTOM_OPENAI_PROVIDER_ID = "custom-openai";
 export type ProviderId = Branded<"ProviderId">;
 export const providerIdSchema: z.ZodType<ProviderId, string> = z
   .string()

@@ -6,7 +6,14 @@
 // auto would carry the turn, and a pin that sent with a fallback names the route auto would send it on whole.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredCapabilitySchema,
+  OPENAI_PROVIDER_ID,
+  providerIdSchema,
+  VLLM_PROVIDER_ID,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
@@ -30,7 +37,7 @@ function requireRow(id: ConflictRowId): ConflictRow {
   return row;
 }
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
 const VLLM: ProviderId = providerIdSchema.parse(VLLM_PROVIDER_ID);
 
@@ -371,7 +378,7 @@ test("a one-route row offers no choice, so its turn goes where it went before", 
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: providerIdSchema.parse("custom-openai"),
+    providerId: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID),
     model: "local",
     baseUrl: RUNTIME_ENDPOINT,
     capability: generationCapability(),

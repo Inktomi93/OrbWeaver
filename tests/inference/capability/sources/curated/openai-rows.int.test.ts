@@ -5,7 +5,7 @@
 // that takes no `dimensions`. Responses refuses a `max_output_tokens` under 16, so a smaller cap reaches that route
 // raised to the floor, while Chat keeps it.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { maxInputTokensOf } from "@orb/contracts/inference";
+import { maxInputTokensOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -23,7 +23,7 @@ function generation(capability: Capability): GenerationCapability {
 
 test("chat-latest resolves as a non-reasoning chat model with its page's window, input and price", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const chat = await wireConnection(root, { task: "chat", providerId: "openai", model: "chat-latest" });
+  const chat = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "chat-latest" });
   const facts = generation(chat.capability);
 
   expect({
@@ -47,8 +47,8 @@ test("chat-latest resolves as a non-reasoning chat model with its page's window,
 
 test("text-embedding-ada-002 resolves 1536 wide and takes no dimensions, beside a text-embedding-3 model that does", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const ada = await wireConnection(root, { task: "embed", providerId: "openai", model: "text-embedding-ada-002" });
-  const small = await wireConnection(root, { task: "embed", providerId: "openai", model: "text-embedding-3-small" });
+  const ada = await wireConnection(root, { task: "embed", providerId: OPENAI_PROVIDER_ID, model: "text-embedding-ada-002" });
+  const small = await wireConnection(root, { task: "embed", providerId: OPENAI_PROVIDER_ID, model: "text-embedding-3-small" });
 
   const widthOf = (capability: Capability): { readonly dims?: number; readonly mrl?: boolean } =>
     capability.kind === "embedding" ? { dims: capability.embedding.dims, mrl: capability.embedding.mrl } : {};
@@ -76,7 +76,7 @@ async function sentCap(api: "chat-completions" | "responses"): Promise<unknown> 
 
 async function turnOn(api: "chat-completions" | "responses", providerFetch: typeof fetch): Promise<void> {
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-6-luna", api });
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api,

@@ -5,7 +5,14 @@
 // a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { Capability, ChatApi, Task, Wire } from "@orb/contracts/inference";
-import { CHAT_APIS, GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  CHAT_APIS,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  GENERATION_FLOOR,
+  LITEROUTER_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -122,7 +129,7 @@ const CASES: readonly Case[] = [
   ]),
   {
     task: "embed",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     answer: "a 403 for the model",
     status: HTTP_STATUS.forbidden,
     body: MODEL_REFUSAL_BODY,
@@ -220,10 +227,10 @@ test.for(UPLOAD_CASES)(
 // openai-compat or Messages runner re-voices it first. The Google route's own wire reads a 403 that names no key as a
 // refusal before the executor does (`classifyHttpAnswer`), so its row holds whichever reading runs.
 const RULED_CHAT_ROUTES: Readonly<Record<ChatApi, { readonly wire: Wire; readonly providerId: string } | null>> = {
-  "chat-completions": { wire: "openai-compat", providerId: "openrouter" },
-  responses: { wire: "openai-compat", providerId: "openrouter" },
-  "anthropic-messages": { wire: "anthropic-messages", providerId: "openrouter" },
-  "google-generative-ai": { wire: "google-generative-ai", providerId: "literouter" },
+  "chat-completions": { wire: "openai-compat", providerId: OPENROUTER_PROVIDER_ID },
+  responses: { wire: "openai-compat", providerId: OPENROUTER_PROVIDER_ID },
+  "anthropic-messages": { wire: "anthropic-messages", providerId: OPENROUTER_PROVIDER_ID },
+  "google-generative-ai": { wire: "google-generative-ai", providerId: LITEROUTER_PROVIDER_ID },
   // No row on the SDK route states the 403 rule; its 401 and 403 reach the same executor decision.
   "agent-sdk": null,
 };
@@ -261,7 +268,7 @@ test("a summarize batch on the Messages route refused by a 403 on one item keeps
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: MODEL,
     api: route.api,
     key: RUNTIME_KEY,
@@ -297,7 +304,7 @@ test("a chat turn the route cannot compose fails as uncomposable before it dials
   // One route, so the refusal is the backend's own and reaches the strike decision the executor makes for every task.
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: MODEL,
     key: RUNTIME_KEY,
     capability: generationCapability({

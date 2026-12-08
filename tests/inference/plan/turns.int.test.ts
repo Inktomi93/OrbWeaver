@@ -3,7 +3,7 @@
 // different modes each get their own plan.
 // @subject packages/inference/src/plan/turns.ts
 import type { ModelInfoApi, PrefillMode } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { composeTurn } from "#inference/plan/compose.ts";
 import type { TurnsAsk } from "#inference/plan/turns.ts";
@@ -117,7 +117,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
   },
   uncarried: async (root) => {
     // The responses api continues no trailing row; the seed has no row to ride, and says so under the plain fallback.
-    const responses = await planRoute(root, { providerId: "openai", model: "gpt-6-luna", api: "responses", capability: { turns: PREFILL_TURNS } });
+    const responses = await planRoute(root, { providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api: "responses", capability: { turns: PREFILL_TURNS } });
     expect(responses.connection.api).toBe("responses");
     const proposal = plan(responses, SEEDED);
     expect(proposal).toMatchObject({

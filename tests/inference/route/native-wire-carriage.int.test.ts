@@ -7,14 +7,14 @@
 // @subject packages/inference/src/plan/request.ts
 // Model ids: gpt-4.1 stays: the cases need a model that takes seed, stop and both penalties, which no GPT-6 id does.
 import type { ProviderId, ResolvedWarning, TranscriptChatApi } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
 

@@ -1,3 +1,4 @@
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
@@ -9,7 +10,7 @@ test("real resolved connections plan text-only and native-format turns without i
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "plan-presence-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
@@ -28,7 +29,7 @@ test("real resolved connections plan text-only and native-format turns without i
 test("two servers on the responses api plan one format on the carrier each route states", async () => {
   await using root = await createRuntimeRoot();
   const ask = { formats: [ANSWER_FORMAT] };
-  const openai = await planRoute(root, { providerId: "openai", capability: {}, api: "responses" });
+  const openai = await planRoute(root, { providerId: OPENAI_PROVIDER_ID, capability: {}, api: "responses" });
   const lmStudio = await planRoute(root, { providerId: "lm-studio", capability: {}, api: "responses" });
   expect([openai.connection.api, lmStudio.connection.api]).toEqual(["responses", "responses"]);
   expect(planStructuredFor(openai.connection, ask)).toMatchObject({ ok: true, responseFormat: { name: "answer", vehicle: "response-format" } });

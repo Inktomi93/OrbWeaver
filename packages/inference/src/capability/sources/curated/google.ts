@@ -2,7 +2,7 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // The current Gemini text model ids after `gemini-`, with the ids that serve one of them: the `-latest` aliases,
@@ -56,7 +56,7 @@ const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inp
 
 /** Google's OpenAI-compatible layer is reached two ways: the built-in row's compat route, and a user's `custom-openai` row
  *  pointed at it. Each compat fact holds on both. */
-const COMPAT_SCOPES = [{ provider: "google", api: "chat-completions" }, { provider: "custom-openai" }] as const;
+const COMPAT_SCOPES = [{ provider: "google", api: "chat-completions" }, { provider: CUSTOM_OPENAI_PROVIDER_ID }] as const;
 
 /** `row` on both compat scopes. `onGoogle` replaces the model pattern on the built-in row, whose catalog stores bare ids
  *  (`googleModelId`): a Gemma pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server

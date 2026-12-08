@@ -4,6 +4,7 @@
 // shared by every caller that waits on it. When the last waiter aborts, the request is aborted too, so no socket stays
 // open for a read nobody waits on, and a waiter that leaves while another still waits leaves the request running. Each
 // case holds the warm's request until it is aborted, aborts its callers, and reads the request's own signal.
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -115,7 +116,7 @@ test("the last waiter's abort ends a server's detect warm", async () => {
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "local-model",
@@ -157,7 +158,7 @@ test("a server's detect warm is one request for two callers, and runs until the 
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "local-model",

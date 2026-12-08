@@ -4,7 +4,7 @@
 // router's own charge as the call's measured cost, and takes no mask. The images API takes image bytes or a data URL, so a
 // remote reference URL is refused before any send. An image-output chat model carries each source as an `image_url` part
 // ahead of the prompt. Entry: the executor's `generateImage`, the host scripted.
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
@@ -46,12 +46,16 @@ function host(reply: object): Host {
 
 type Arm = "images-api" | "chat-modalities";
 
-function imageConnection(root: ServerTestHarness, providerId: "openrouter" | "custom-openai", arm: Arm): ReturnType<typeof wireConnection<"generateImage">> {
+function imageConnection(
+  root: ServerTestHarness,
+  providerId: "openrouter" | typeof CUSTOM_OPENAI_PROVIDER_ID,
+  arm: Arm,
+): ReturnType<typeof wireConnection<"generateImage">> {
   return wireConnection(root, {
     task: "generateImage",
     providerId,
     model: IMAGE_MODEL,
-    ...(providerId === "custom-openai" ? { baseUrl: "http://box.local:8080/v1" } : {}),
+    ...(providerId === CUSTOM_OPENAI_PROVIDER_ID ? { baseUrl: "http://box.local:8080/v1" } : {}),
     capability: EDITING_IMAGE_MODEL,
     declaredFeatures: { images: arm },
   });
@@ -122,7 +126,7 @@ test("the images API refuses a remote reference URL before any send, where the s
     return Promise.resolve(Response.json({ created: 1, data: [{ ["b64_json"]: PICTURE }] }));
   };
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await imageConnection(root, "custom-openai", "images-api");
+  const connection = await imageConnection(root, CUSTOM_OPENAI_PROVIDER_ID, "images-api");
   const image = makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), 2, 2);
   const { error } = await settledProviderError(() =>
     root.app.runtime.executor.generateImage({

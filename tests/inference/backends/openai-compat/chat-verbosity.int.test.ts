@@ -2,7 +2,7 @@
 // A chat-completions turn sends the preset's verbosity as the body's `verbosity` field on all three routes that build a
 // chat body (the vendor's own route, the permissive compatible route and the router's), but only for a model whose
 // capability lists that level; a level it does not list is dropped from the body with a warning on the turn.
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -16,8 +16,8 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
  *  the selector sends it there, so the vendor's and the router's rows use an id that states none (a chat-only audio id, an
  *  open-weight one) and the turn stays on chat completions, the subject here. */
 const ROUTES = [
-  { why: "the vendor's own route", providerId: "openai", model: "gpt-4o-audio-preview" },
-  { why: "the permissive compatible route", providerId: "custom-openai", model: "local-model" },
+  { why: "the vendor's own route", providerId: OPENAI_PROVIDER_ID, model: "gpt-4o-audio-preview" },
+  { why: "the permissive compatible route", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "local-model" },
   { why: "the router's route", providerId: "openrouter", model: "openai/gpt-oss-120b" },
 ] as const;
 

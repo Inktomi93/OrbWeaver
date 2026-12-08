@@ -2,7 +2,7 @@
 // owner: the edit resolves only when it is the same owner's edit of the same row the call names. Any other preview is
 // refused with the text a foreign or absent id gets, so a caller cannot tell a stranger's row from a missing one.
 // @subject packages/inference/src/resolve/resolve-task.ts
-import { userConnectionSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, userConnectionSchema } from "@orb/contracts/inference";
 import { testModelId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -12,8 +12,13 @@ const EDITED_MODEL = "edited-model";
 
 test("a preview resolves when it is the owner's edit of the named row, and any other preview is refused as that row not found", async () => {
   await using root = await createRuntimeRoot();
-  const saved = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: SAVED_MODEL, capability: generationCapability() });
-  const sibling = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "sibling-model", capability: generationCapability() });
+  const saved = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: SAVED_MODEL, capability: generationCapability() });
+  const sibling = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "sibling-model",
+    capability: generationCapability(),
+  });
   const principal = await root.principalFor(root.ownerId);
   const stranger = (await root.actor()).id;
   const row = userConnectionSchema.parse(await root.services.connection.get({ principal, connectionId: saved.connectionId }));

@@ -10,6 +10,7 @@ import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import type { DeclaredCapability } from "./capability/override.ts";
 import { ANTISLOP_FIELDS, DEFAULT_SAMPLER_KEYS, isBeltOwnedBodyKey, OUTPUT_CAP_FIELDS, REASONING_BUDGET_FIELDS, SAMPLER_ORDER_TOKENS } from "./features.ts";
 import { BUILTIN_PROVIDERS } from "./providers.ts";
+import { PARALLEL_TOOL_CALLS_FIELD } from "./server-fact.ts";
 
 /** The chat body keys the planner writes from the preset, the turn or the route: the output cap, tools and their
  *  choice, the structured format, reasoning, logprobs, word bias and the sampler order. */
@@ -18,7 +19,7 @@ export const PLANNED_BODY_KEYS = [
   ...REASONING_BUDGET_FIELDS,
   "tools",
   "tool_choice",
-  "parallel_tool_calls",
+  PARALLEL_TOOL_CALLS_FIELD,
   "response_format",
   "reasoning_effort",
   "chat_template_kwargs",

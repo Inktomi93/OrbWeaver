@@ -4,6 +4,7 @@
 // unbound, so the fold goes on.
 // @subject packages/inference/src/resolve/precedence.ts
 import type { BindingActor, Capability, Task } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -32,7 +33,7 @@ const MANIFEST = pluginManifestSchema.parse({
 function summarizeRow(root: ServerTestHarness, model: string): Promise<UserConnectionId> {
   return wireConnection(root, {
     task: "summarize",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model,
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },

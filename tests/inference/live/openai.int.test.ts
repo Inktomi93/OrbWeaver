@@ -5,14 +5,14 @@
 // for when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few tokens on the cheapest current chat model, with thinking off so they end in text.
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
-const PROVIDER = providerIdSchema.parse("openai");
+const PROVIDER = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("OpenAI", KEY_NAMES);

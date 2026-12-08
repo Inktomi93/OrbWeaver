@@ -3,7 +3,7 @@
 // whose Chat Completions route refuses function tools beside reasoning, and sends `none` on such a turn whatever the
 // connection's facts state. The facts here are a constructed declaration that states no "tools only with reasoning off"
 // restriction, so the planner asks for the set effort and the SDK rewrites it on the tools turn alone.
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -38,7 +38,7 @@ async function lowEffortTurn(withTools: boolean): Promise<Sent> {
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: providerIdSchema.parse("openai"),
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
     model: "gpt-6-luna",
     api: "chat-completions",
     capability: EFFORT_WITH_TOOLS,

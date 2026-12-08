@@ -2,7 +2,7 @@
 // @subject packages/inference/src/roles/runtime-reads.ts
 // A server's model list and its detect answer are held between reads, so a changed server shows its old window until the
 // admin refresh clears them. Clearing forgets them in memory and in the store, so a restart cannot read them back.
-import { contextLimitSource, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { endpointDetectKey } from "#inference/contract/catalog-keys.ts";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
@@ -11,7 +11,7 @@ const BASE_URL = "http://8.8.8.8:9999/v1";
 const MODEL = "owned/model";
 const FIRST_WINDOW = 8192;
 const SECOND_WINDOW = 16_384;
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 
 test("the admin refresh forgets a server's held list and detect answer, so the next read sees the server as it is now", async () => {
   let served = FIRST_WINDOW;

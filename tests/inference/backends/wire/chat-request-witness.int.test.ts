@@ -6,7 +6,7 @@
 // the turn must say so by name. A third walk does the same for each kind of attachment a history row carries.
 import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { ChatApi, Dialect, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, providerDefSchema, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type {
   AttachmentVerdict,
@@ -245,7 +245,7 @@ type WitnessTable = typeof CHAT_REQUEST_WITNESS;
 const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[W]]: RouteSetup } } = {
   "openai-compat": {
     "chat-completions": {
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       model: modelForWire("openai-compat"),
       declaredFeatures: { antislop: true, prefill: "prefix-flag" },
       capability: OPENAI_BREAKPOINTS,

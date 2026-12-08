@@ -3,7 +3,7 @@
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor } from "@orb/inference";
@@ -83,7 +83,7 @@ function routeLabel(route: ChatRoute): string {
 // protocol never takes over that protocol's cells. A bare wire runs on its reference row.
 const API_ROWS: Readonly<Record<ChatApi, string>> = {
   "chat-completions": OPENROUTER_PROVIDER_ID,
-  responses: "openai",
+  responses: OPENAI_PROVIDER_ID,
   "anthropic-messages": "anthropic",
   "google-generative-ai": "google",
   "agent-sdk": "claude-sub",
@@ -530,15 +530,24 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
 
 /** One hosted chat turn whose only scripted reply is `refusal`: the failure it settles with and every request it sent. A
  *  retry spends a reply the plan does not hold, so the plan refuses it and fails at disposal. A vLLM row asks its sleep
- *  probe before the turn, so `asksSleep` answers the probe awake ahead of the refusal. */
+ *  probe before the turn, so `asksSleep` answers the probe awake ahead of the refusal. A refusal the turn retries answers
+ *  each of its `attempts`. */
 export async function driveRefusedChat(
   route: ChatRoute,
-  options: Pick<ChatArmOptions, "providerId" | "model" | "tools"> & { readonly refusal: () => Response; readonly asksSleep?: true },
+  options: Pick<ChatArmOptions, "providerId" | "model" | "tools" | "params" | "capability" | "timers" | "requestTimeoutMs"> & {
+    readonly refusal: () => Response;
+    readonly asksSleep?: true;
+    readonly attempts?: number;
+  },
 ): Promise<{ readonly error: ProviderError | null; readonly sent: readonly RecordedRequest[] }> {
   const sent: RecordedRequest[] = [];
-  const replies = options.asksSleep === true ? [(): Response => Response.json({ ["is_sleeping"]: false }), options.refusal] : [options.refusal];
+  const refusals = Array.from({ length: options.attempts ?? 1 }, () => options.refusal);
+  const replies = options.asksSleep === true ? [(): Response => Response.json({ ["is_sleeping"]: false }), ...refusals] : refusals;
   using plans = new DisposableStack();
-  await using root = await conformanceRoot({ providerFetch: plans.use(scriptedResponses(replies, sent)).execute });
+  await using root = await conformanceRoot({
+    providerFetch: plans.use(scriptedResponses(replies, sent)).execute,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+  });
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
   const request = await chatRequestFor(root, route, { script: { deltas: [], stop: "stop", tokensIn: 0, tokensOut: 0 }, ...options }, sink);

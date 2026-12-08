@@ -2,6 +2,7 @@
 // What the connection's own reading rules do to a reply before the SDK parses it: a response map's dot paths pick the
 // text, the finish word and the token counts out of a vendor's own chunk shape, a row's reasoning keys rename the
 // reasoning field a server spells its own way.
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -29,7 +30,7 @@ async function turnOn(
   });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "local-model",
     baseUrl: "http://box.local:8000/v1",
     capability: generationCapability(),

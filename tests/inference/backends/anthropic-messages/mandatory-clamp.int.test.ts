@@ -4,7 +4,7 @@
 // model's own lowest level rides, whatever order its list reports the levels in.
 // @subject packages/inference/src/plan/reasoning.ts
 import type { EffortLevel } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoute } from "../../conformance/runtime.fixtures.ts";
@@ -33,7 +33,7 @@ const MESSAGES: Arm = {
 
 const CHAT_COMPLETIONS: Arm = {
   route: { wire: "openai-compat", api: "chat-completions" },
-  providerId: "openai",
+  providerId: OPENAI_PROVIDER_ID,
   effortOf: (body) => body["reasoning_effort"],
 };
 

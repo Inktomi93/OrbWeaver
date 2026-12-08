@@ -1,10 +1,11 @@
-import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
-import type { ShippedRowInput } from "../rows.ts";
 // Dated probe results measured through NanoGPT's chat-completions route. Every row names that route, so no other
 // provider inherits a measurement taken here. The probes and their outputs are the Probe rows in
 // `docs/law/nanogpt-api-surface.md`.
 // Replay: a reasoning forwarded to the model raises the turn's `prompt_tokens` by the padded thinking's length; one the
 // route drops leaves the count where it was without the thinking.
+
+import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredNanoGptRows = [
   {

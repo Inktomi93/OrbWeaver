@@ -5,7 +5,7 @@
 // @subject packages/inference/src/plan/reasoning.ts
 // @subject packages/inference/src/backends/google/chat.ts
 import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatResult } from "@orb/inference";
 import { textPart } from "@orb/inference";
@@ -86,7 +86,7 @@ test("Gemini 4 reasons by effort level: xhigh on Neon and Hydrogen only, never m
 test("Google's OpenAI-compatible layer states the same Gemini 4 levels and defaults, with no reasoning replay", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ data: [] })) });
   const reasoningOf = async (model: string): Promise<GenerationCapability["reasoning"]> =>
-    generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model })).capability).reasoning;
+    generation((await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model })).capability).reasoning;
 
   const neon = await reasoningOf("gemini-4-neon");
   expect(neon).toMatchObject({ mode: "effort", mandatory: true, replay: "none", defaultEffort: "high" });

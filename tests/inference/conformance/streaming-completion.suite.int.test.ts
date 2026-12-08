@@ -2,7 +2,7 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 import type { Wire } from "@orb/contracts/inference";
 
-import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, NORMALIZED_FINISH_REASONS, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -67,7 +67,7 @@ test("openai-compat/chat-completions — the plain dialect's cut is truncated, n
   const { error, value } = await settledProviderError(() =>
     driveChat(
       { wire: "openai-compat", api: "chat-completions" },
-      { providerId: "custom-openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
+      { providerId: CUSTOM_OPENAI_PROVIDER_ID, script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
     ),
   );
   expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
@@ -81,7 +81,10 @@ test("openai-compat/chat-completions — the OpenAI dialect's cut is truncated t
   // `@ai-sdk/openai`'s chat model raises no sentinel: it ends a cut stream with a synthesized finish, which the reducer
   // already reads as a cut. The kind and retryability are the plain dialect's; only the sentence is ours.
   const { error, value } = await settledProviderError(() =>
-    driveChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } }),
+    driveChat(
+      { wire: "openai-compat", api: "chat-completions" },
+      { providerId: OPENAI_PROVIDER_ID, script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
+    ),
   );
   expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
   expect(error?.kind).toBe("truncated");

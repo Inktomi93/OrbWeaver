@@ -4,7 +4,7 @@
 // switch: the reply reads the first call named for the format, so a second one would be lost. A server stated not to read
 // the field is sent nothing, exactly as a user's own one-call ask would be.
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoute } from "./runtime.fixtures.ts";
 import { CONFORMANCE_RESPONSE_FORMAT, chatCapability, driveChat, MAX_OUTPUT_TOKENS } from "./runtime.fixtures.ts";
@@ -16,9 +16,9 @@ const SCRIPT = { deltas: ["done"], stop: "stop", tokensIn: 9, tokensOut: 2 } as 
 
 /** The four OpenAI-shaped bodies: the compatible package, the OpenAI package's chat route, Responses and the router. */
 const BODIES: readonly { readonly body: string; readonly route: ChatRoute; readonly providerId: string }[] = [
-  { body: "compatible", route: { wire: "openai-compat", api: "chat-completions" }, providerId: "custom-openai" },
-  { body: "OpenAI-native chat", route: { wire: "openai-compat", api: "chat-completions" }, providerId: "openai" },
-  { body: "Responses", route: { wire: "openai-compat", api: "responses" }, providerId: "openai" },
+  { body: "compatible", route: { wire: "openai-compat", api: "chat-completions" }, providerId: CUSTOM_OPENAI_PROVIDER_ID },
+  { body: "OpenAI-native chat", route: { wire: "openai-compat", api: "chat-completions" }, providerId: OPENAI_PROVIDER_ID },
+  { body: "Responses", route: { wire: "openai-compat", api: "responses" }, providerId: OPENAI_PROVIDER_ID },
   { body: "OpenRouter", route: { wire: "openai-compat", api: "chat-completions" }, providerId: OPENROUTER_PROVIDER_ID },
 ];
 

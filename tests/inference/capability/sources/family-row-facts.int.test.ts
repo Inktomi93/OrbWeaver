@@ -9,13 +9,14 @@
 // documents them.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, EmbeddingCapability, GenerationCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OFFLINE = { providerFetch: (): Promise<Response> => Promise.reject(new Error("the capability read must not reach the network")) };
 
-async function chatFacts(root: ServerTestHarness, model: string, providerId = "custom-openai"): Promise<GenerationCapability> {
+async function chatFacts(root: ServerTestHarness, model: string, providerId = CUSTOM_OPENAI_PROVIDER_ID): Promise<GenerationCapability> {
   const { capability } = await wireConnection(root, { task: "chat", providerId, model });
   if (capability.kind !== "generation") {
     throw new Error(`${model} resolved as ${capability.kind}`);
@@ -23,7 +24,7 @@ async function chatFacts(root: ServerTestHarness, model: string, providerId = "c
   return capability.generation;
 }
 
-async function embedFacts(root: ServerTestHarness, model: string, providerId = "custom-openai"): Promise<EmbeddingCapability> {
+async function embedFacts(root: ServerTestHarness, model: string, providerId = CUSTOM_OPENAI_PROVIDER_ID): Promise<EmbeddingCapability> {
   const { capability }: { readonly capability: Capability } = await wireConnection(root, { task: "embed", providerId, model });
   if (capability.kind !== "embedding") {
     throw new Error(`${model} resolved as ${capability.kind}`);

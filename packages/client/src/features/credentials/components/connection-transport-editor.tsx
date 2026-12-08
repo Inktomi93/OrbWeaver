@@ -29,6 +29,7 @@ import { useState } from "react";
 import { MutedLine } from "#components";
 import { includeBodyText, parseIncludeBody } from "../lib/connection-editor-model.ts";
 import type { RouteTransportDoc as ConnectionTransportDoc } from "../lib/connection-route-scope.ts";
+import { CONNECTION_HEADERS_FIELD_NAME } from "../lib/credentials-names.ts";
 import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "../lib/pasted-fields.ts";
 
 /** The `responseMap` paths, in the pane's reading order with their plain-word names. A `Record` over the
@@ -121,7 +122,7 @@ function HeadersField({
 }): ReactElement {
   const [error, setError] = useState<string | null>(null);
   return (
-    <Field grow="fill" className="min-inline-0" description="One per line, as Name: value." error={error} label="Extra headers">
+    <Field grow="fill" className="min-inline-0" description="One per line, as Name: value." error={error} label={CONNECTION_HEADERS_FIELD_NAME}>
       <Textarea
         defaultValue={Object.entries(headers)
           .map(([name, value]) => `${name}: ${value}`)

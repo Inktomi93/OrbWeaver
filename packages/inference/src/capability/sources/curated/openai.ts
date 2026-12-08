@@ -2,7 +2,7 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
@@ -184,7 +184,7 @@ export const openaiRows = [
   // Only the hosts that serve OpenAI's own GPT families under their ids state it: a local engine's `gpt-` id is another
   // model. gpt-oss is open-weight and gpt-image draws pictures, and the audio and search models are Chat only
   // (docs/law/model-matrix-openai.md), so none of those has Responses as its vendor api.
-  ...(["openai", OPENROUTER_PROVIDER_ID, LITEROUTER_PROVIDER_ID] as const).map(
+  ...([OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, LITEROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
         match: { provider, model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}gpt-(?!oss|image)(?!.*(audio|search))` },
@@ -195,7 +195,7 @@ export const openaiRows = [
         },
       }) as const satisfies ShippedRowInput,
   ),
-  ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
+  ...([OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
         match: {
@@ -220,7 +220,7 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { provider: "openai", model: `^(${NATIVE_IMPLICIT_CACHE_IDS})$`, wire: "openai-compat" },
+    match: { provider: OPENAI_PROVIDER_ID, model: `^(${NATIVE_IMPLICIT_CACHE_IDS})$`, wire: "openai-compat" },
     generation: { turns: { promptCacheKey: true, promptCacheRetentions: ["in_memory"] } },
     evidence: {
       dated: "2026-10-05",
@@ -228,7 +228,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: `^(${EXTENDED_CACHE_IDS})$`, wire: "openai-compat" },
+    match: { provider: OPENAI_PROVIDER_ID, model: `^(${EXTENDED_CACHE_IDS})$`, wire: "openai-compat" },
     generation: { turns: { promptCacheRetentions: ["in_memory", "24h"] } },
     evidence: {
       dated: "2026-10-05",
@@ -236,7 +236,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: "^gpt-5\\.5$", wire: "openai-compat" },
+    match: { provider: OPENAI_PROVIDER_ID, model: "^gpt-5\\.5$", wire: "openai-compat" },
     generation: { turns: { promptCacheRetentions: ["24h"] } },
     evidence: {
       dated: "2026-10-05",
@@ -244,14 +244,14 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat" },
+    match: { provider: OPENAI_PROVIDER_ID, model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat" },
     generation: { turns: { promptCacheKey: true } },
     evidence: {
       dated: "2026-12-03",
       cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md#prompt-cache-keys: GPT-5.6 and later accept optional prompt_cache_key for separate cache accounting; it is not required for routing; developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-03): 'Cached input' and 'Cache writes' priced at 30-minute retention, so the 6.2 generation caches prompts",
     },
   },
-  ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
+  ...([OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
         match: {
@@ -268,7 +268,7 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { provider: "openai", model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat", api: "responses" },
+    match: { provider: OPENAI_PROVIDER_ID, model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat", api: "responses" },
     generation: { turns: { longCacheRetentionSeconds: TWELVE_HOURS_SECONDS } },
     evidence: {
       dated: "2026-12-06",
@@ -308,7 +308,7 @@ export const openaiRows = [
   },
   // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
   {
-    match: { provider: "openai", wire: "openai-compat", model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
     generation: { maxToolDefinitions: 128 },
     evidence: {
       dated: "2026-12-06",
@@ -318,7 +318,7 @@ export const openaiRows = [
   // The direct list names these families beside the chat models. None serves a turn this app sends on the chat routes,
   // so no list carries them. `gpt-audio*` stays listed: it serves a Chat turn that carries audio.
   {
-    match: { provider: "openai", wire: "openai-compat", model: `^${REALTIME_IDS}` },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^${REALTIME_IDS}` },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -327,7 +327,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", wire: "openai-compat", model: `^${TRANSCRIBE_IDS}` },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^${TRANSCRIBE_IDS}` },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -336,7 +336,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", wire: "openai-compat", model: `^${SPEECH_IDS}` },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^${SPEECH_IDS}` },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -345,7 +345,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", wire: "openai-compat", model: "^(omni|text)-moderation(-|$)" },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: "^(omni|text)-moderation(-|$)" },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -356,7 +356,7 @@ export const openaiRows = [
   // A Responses-only id answers nothing on Chat, so that route never carries a chat turn for it and the row's Responses
   // route does. Stated as no output on this api, which the task requirement reads.
   {
-    match: { provider: "openai", wire: "openai-compat", api: "chat-completions", model: RESPONSES_ONLY_IDS },
+    match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: RESPONSES_ONLY_IDS },
     generation: { output: { modalities: [] } },
     evidence: {
       dated: "2026-12-06",
@@ -391,7 +391,7 @@ export const openaiRows = [
   // call to call, so a continue keeps its cue. The `none` floor lets a history open on the assistant's greeting with no
   // user row first, measured separately (cite).
   {
-    match: { model: SWEPT_DIRECT_IDS, provider: "openai" },
+    match: { model: SWEPT_DIRECT_IDS, provider: OPENAI_PROVIDER_ID },
     generation: { turns: SWEPT_TURNS },
     evidence: {
       dated: "2026-10-03",
@@ -504,7 +504,7 @@ export const openaiRows = [
   {
     match: {
       ids: ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"],
-      provider: "openai",
+      provider: OPENAI_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
     },
@@ -523,7 +523,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions" },
     generation: { tools: null },
     evidence: {
       dated: "2026-12-03",
@@ -534,7 +534,7 @@ export const openaiRows = [
     // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
     // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
     // that it carries tools beside the reasoning the model mandates.
-    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "responses" },
+    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "responses" },
     generation: { tools: { parallel: true } },
     evidence: {
       dated: "2026-12-04",
@@ -652,7 +652,7 @@ export const openaiRows = [
   {
     match: {
       model: "^gpt-(5\\.1|5\\.2|5\\.4(-mini|-nano)?|5\\.5|5\\.6-(sol|terra|luna)|6-(sol|luna)|6\\.1-terra)$",
-      provider: "openai",
+      provider: OPENAI_PROVIDER_ID,
     },
     generation: {
       sampling: {
@@ -671,7 +671,7 @@ export const openaiRows = [
   // GPT-6 Sol and Luna take a seed at every effort beside the off-only pair. `sampling` is one stated set, so this row
   // restates the pair it extends.
   {
-    match: { model: "^gpt-6-(sol|luna)$", provider: "openai" },
+    match: { model: "^gpt-6-(sol|luna)$", provider: OPENAI_PROVIDER_ID },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, seed: true } },
     evidence: {
       dated: "2026-12-06",
@@ -807,7 +807,7 @@ export const openaiRows = [
   // The direct API takes a PDF as a file part on both routes. OpenRouter is not stated: its PDF input runs through its
   // own parser, which no row here has measured.
   {
-    match: { model: `^(${VISION_CHAT_IDS})$`, provider: "openai" },
+    match: { model: `^(${VISION_CHAT_IDS})$`, provider: OPENAI_PROVIDER_ID },
     generation: {
       input: ["text", "image", "file"],
     },
@@ -850,7 +850,7 @@ export const openaiRows = [
     ] as const
   ).map(
     ([model, max]): ShippedRowInput => ({
-      match: { model, provider: "openai", wire: "openai-compat", api: "responses" },
+      match: { model, provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "responses" },
       generation: { output: { maxTokens: { min: RESPONSES_MIN_OUTPUT, max } } },
       evidence: {
         dated: "2026-12-06",
@@ -893,7 +893,7 @@ export const openaiRows = [
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(
     ({ model, short, long }): ShippedRowInput => ({
-      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
+      match: { model: exactModel(model), provider: OPENAI_PROVIDER_ID, wire: "openai-compat" },
       features: {
         pricing: {
           inputPerMTok: short.input,
@@ -921,7 +921,7 @@ export const openaiRows = [
   ),
   ...OPENAI_FLAT_PRICES.map(
     ({ model, price }): ShippedRowInput => ({
-      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
+      match: { model: exactModel(model), provider: OPENAI_PROVIDER_ID, wire: "openai-compat" },
       features: {
         pricing: {
           inputPerMTok: price.input,
@@ -938,17 +938,17 @@ export const openaiRows = [
   // Token logprobs on the direct API. The non-reasoning ids return them on both routes; the reasoning ids that take
   // effort `none` return them only with it, and chat completions caps their depth at 5 where `/responses` takes 20.
   {
-    match: { model: `^${NON_REASONING_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat" },
+    match: { model: `^${NON_REASONING_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: "openai-compat" },
     generation: { logprobs: { maxDepth: 20 } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
   {
-    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions" },
     generation: { logprobs: { maxDepth: 5, offOnly: true } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
   {
-    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: "openai", wire: "openai-compat", api: "responses" },
+    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "responses" },
     generation: { logprobs: { maxDepth: 20, offOnly: true } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
