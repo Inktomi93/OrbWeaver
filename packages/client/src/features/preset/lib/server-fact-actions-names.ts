@@ -10,8 +10,6 @@ export const ADD_SAMPLER_PICK_LABEL = "Sampler";
 
 export const ADD_SAMPLER_FIELD_LABELS = { min: "Lowest value", max: "Highest value" } as const;
 
-export const ADD_SAMPLER_CANCEL_NAME = "Cancel";
-
 /** The save, named by what it does and where. */
 export function addSamplerSaveName(knobLabel: string, connectionLabel: string): string {
   return `Turn on ${knobLabel} for ${connectionLabel}`;

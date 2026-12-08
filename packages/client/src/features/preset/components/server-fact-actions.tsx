@@ -24,10 +24,9 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { useUpdateConnection } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { CONNECTIONS_LIST_ADDRESS } from "#lib";
+import { CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
 import { openConfigTo, requestConnectionEditor } from "#state";
 import {
-  ADD_SAMPLER_CANCEL_NAME,
   ADD_SAMPLER_FIELD_LABELS,
   ADD_SAMPLER_NAME,
   ADD_SAMPLER_PICK_LABEL,
@@ -156,7 +155,7 @@ function AddSampler({
           {addSamplerSaveName(knob === undefined ? "" : ADJUSTED_KNOB_NAMES[knob].label, connectionLabel)}
         </Button>
         <Button disabled={update.isPending} onClick={onDone} size="sm" type="button" variant="ghost">
-          {ADD_SAMPLER_CANCEL_NAME}
+          {DIALOG_VERBS.cancel}
         </Button>
       </Row>
     </Stack>
