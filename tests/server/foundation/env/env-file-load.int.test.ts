@@ -118,9 +118,10 @@ test.for(["AUTH_FALLBACK=owner", "AUTH_FALLBACK_TRUSTED_PEERS=172.16.0.0/12"])(
 
 // Only a shell's owner fallback outlives the in-app switch to password sign-in, so the server must tell it from the
 // launcher's single-user fill, which names the value it filled. A marker in .env would pass any export off as that fill.
-test("an owner fallback from the launch environment reads as exported unless the launcher's fill marker names it, and .env cannot hold the marker", ({
-  importStagingDir,
-}) => {
+// Six fresh processes, each loading the env module and the inference door it imports: past the default budget on a quiet box.
+test("an owner fallback from the launch environment reads as exported unless the launcher's fill marker names it, and .env cannot hold the marker", {
+  tags: "slow",
+}, ({ importStagingDir }) => {
   const exported = (processEnv: Readonly<Record<string, string>>): unknown => {
     const outcome = boot(importStagingDir, "fallback", undefined, processEnv);
     return "error" in outcome ? outcome.error : outcome.ownerFallbackExported;
