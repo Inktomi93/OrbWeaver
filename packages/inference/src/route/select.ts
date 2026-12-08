@@ -21,17 +21,16 @@
 // protocol's arm (`CHAT_API_TRANSCRIPT`) carries a prompt rather than a history, so a turn never moves between it and a
 // history route.
 
-import type { CachePolicyContext, ChatApi } from "@orb/contracts/inference";
+import type { CachePolicyContext, ChatApi, TranscriptChatApi } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
 import { planGoogleTurn } from "../backends/google/chat.ts";
 import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
 import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
-import type { ChatRequest, ChatTurnTask, SessionWire, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatRequest, ChatRequestOnApi, ChatTurnTask, SessionWire, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsSession, holdsTranscript } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
-import { assertNever } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { chatLabelOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
 import { carriesWhole, composeRefusalReason, presetTurnOn, uncomposableError } from "../plan/compose.ts";
@@ -114,21 +113,24 @@ function pinnedRefusalError(
 /** An offered route whose request carries the whole transcript. */
 type HistoryRoute = Exclude<OfferedRoute<ChatTurnTask>, { readonly wire: SessionWire }>;
 
+type Composed = ComposedTurn<ChatApi> | ComposeRefusal;
+
+/** The planner each transcript protocol's runner sends with, each taking only its own protocol's turn. */
+const PLANNERS: { readonly [A in TranscriptChatApi]: (req: ChatRequestOnApi<A>) => Composed } = {
+  "chat-completions": (req) => planChatCompletionsTurn(req).composed,
+  responses: (req) => planResponsesTurn(req).composed,
+  "anthropic-messages": (req) => planAnthropicTurn(req).composed,
+  "google-generative-ai": (req) => planGoogleTurn(req).composed,
+};
+
+function plannedOn<A extends TranscriptChatApi>(req: ChatRequestOnApi<A>): Composed {
+  const api: A = req.connection.api;
+  return PLANNERS[api](req);
+}
+
 /** The turn composed on `route` by the planner that route's runner sends with. */
-function composedOn(req: TranscriptChatRequest, route: HistoryRoute): ComposedTurn<ChatApi> | ComposeRefusal {
-  const connection = onRoute(req.connection, route);
-  switch (connection.api) {
-    case "chat-completions":
-      return planChatCompletionsTurn({ ...req, connection }).composed;
-    case "responses":
-      return planResponsesTurn({ ...req, connection }).composed;
-    case "anthropic-messages":
-      return planAnthropicTurn({ ...req, connection }).composed;
-    case "google-generative-ai":
-      return planGoogleTurn({ ...req, connection }).composed;
-    default:
-      return assertNever(connection, "composedOn");
-  }
+function composedOn(req: TranscriptChatRequest, route: HistoryRoute): Composed {
+  return plannedOn({ ...req, connection: onRoute(req.connection, route) });
 }
 
 // A pinned turn on its api's routes, chosen among as `auto` chooses. A pin that composes sends, whatever it gives up;

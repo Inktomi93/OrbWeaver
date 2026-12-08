@@ -84,6 +84,10 @@ function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | 
   // a server that reports no inputs would otherwise stop here.
   // The step reads and writes the facts of the route the connection resolved on, as the editor opens on it.
   const [asks] = useState(() => {
+    // A row with no server URL has no model facts to guess, so the add asks nothing; its editor says what it needs.
+    if (view.state === "no-server-url") {
+      return null;
+    }
     const route = declaredKeyOfRoute(view.route);
     const routeView = routeDeclaredOf(props.declared, route);
     const limits = guessedLimits(view, routeView);
@@ -91,13 +95,13 @@ function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | 
     return { route, routeView, limits, image: image?.provenance === "assumed" ? image : undefined };
   });
   const { onDone } = props;
-  const nothingToAsk = asks.limits.length === 0;
+  const nothingToAsk = asks === null || asks.limits.length === 0;
   useEffect(() => {
     if (nothingToAsk) {
       onDone();
     }
   }, [nothingToAsk, onDone]);
-  return nothingToAsk ? null : <LimitsForm {...props} image={asks.image} limits={asks.limits} route={asks.route} routeView={asks.routeView} />;
+  return asks === null || nothingToAsk ? null : <LimitsForm {...props} image={asks.image} limits={asks.limits} route={asks.route} routeView={asks.routeView} />;
 }
 
 function LimitsForm({

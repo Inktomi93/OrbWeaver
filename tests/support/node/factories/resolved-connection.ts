@@ -195,5 +195,15 @@ export function makeCachePolicy(overrides: Partial<CachePolicy> = {}): CachePoli
   };
 }
 
-/** The `connection.capabilities` wire view: a generation capability that is its own baseline, no warnings,
- *  the neutral cache policy and the chat task. */
+/** The read a capability answer carries, for a row the case gave a server URL; the other state fails the case here, by
+ *  name, rather than at a later property read. */
+export function capabilityReadOf<A extends { readonly state: string }>(answer: A): Extract<A, { readonly state: "read" }> {
+  if (!isRead(answer)) {
+    throw new Error(`expected a capability read, got the ${answer.state} state`);
+  }
+  return answer;
+}
+
+function isRead<A extends { readonly state: string }>(answer: A): answer is Extract<A, { readonly state: "read" }> {
+  return answer.state === "read";
+}

@@ -10,7 +10,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, capabilityReadOf, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { ADAPTIVE_DEFAULT_EFFORT } from "#inference/contract/resolve.ts";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -37,7 +37,9 @@ test("Haiku 5.5 on OpenRouter takes a forced and a named choice over a list that
   const toolsOf = async (model: string): Promise<GenerationCapability["tools"]> => {
     const created = await root.services.connection.create({ principal, providerId: OPENROUTER_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model });
     const read = requireGenerationRead(
-      await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+      capabilityReadOf(
+        await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+      ),
     );
     return read.generation.tools;
   };
@@ -196,7 +198,7 @@ test("OpenRouter's Claude route marks a block under the cache minimum, since the
     model: SONNET_5_5.row.id,
   });
   const read = requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
   expect(read.generation.turns).toMatchObject({ promptCacheFormat: "cache-control", marksUnderCacheMinimum: true });
 });

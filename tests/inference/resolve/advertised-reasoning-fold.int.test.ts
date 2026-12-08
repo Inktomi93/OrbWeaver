@@ -5,6 +5,7 @@
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER = "openrouter";
@@ -34,12 +35,14 @@ async function generationOf(model: string, row: Record<string, unknown>): Promis
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model });
-  const { capability } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: created.id,
-    signal: new AbortController().signal,
-  });
+  const { capability } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: created.id,
+      signal: new AbortController().signal,
+    }),
+  );
   if (capability.kind !== "generation") {
     throw new Error(`${model} resolved as ${capability.kind}`);
   }

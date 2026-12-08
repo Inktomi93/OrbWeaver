@@ -29,9 +29,10 @@ const SIDE_GEN_POSTURE = "side-gen";
  *  the payload's own content. */
 const PROSE_REASONING_TAGS = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT } as const;
 
-/** Send an item's turn through the batch's own chat turn, which sits under the wire the turn is addressed by. The item's
- *  route was chosen among that wire's routes only, so the lookup finds it. */
-async function sendOn<W extends ChatWire>(turns: WireChatTurns, wire: W, req: ChatRequestOn<W>): Promise<ChatResult> {
+/** Send an item's turn through the batch's own chat turn, which sits under the wire the turn's own connection is
+ *  addressed by. The item's route was chosen among that wire's routes only, so the lookup finds it. */
+async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequestOn<W> & { readonly connection: { readonly wire: W } }): Promise<ChatResult> {
+  const wire: W = req.connection.wire;
   const turn = turns[wire];
   if (turn === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `a side-generation item was routed off its batch's wire, onto ${wire}` });
@@ -143,7 +144,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         signal: req.signal,
       });
       const routed = routedChatRequest(asked, (route) => route.wire === connection.wire);
-      const result = await sendOn(deps.chatTurns, routed.connection.wire, routed);
+      const result = await sendOn(deps.chatTurns, routed);
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
           seen.add(warningKey(event));

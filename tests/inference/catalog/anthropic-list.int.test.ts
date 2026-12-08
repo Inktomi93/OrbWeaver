@@ -6,6 +6,7 @@
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { namedItems, refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "./anthropic-models.fixtures.ts";
@@ -40,7 +41,9 @@ async function saved(root: ServerTestHarness, model: string): Promise<{ readonly
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: ANTHROPIC, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: ANTHROPIC, credentialId: credential.id, baseUrl: null, model });
-  const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  const view = capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
   return { capability: generation(view.capability) };
 }
 

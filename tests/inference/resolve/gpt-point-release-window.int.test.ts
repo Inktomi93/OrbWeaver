@@ -7,6 +7,7 @@
 import type { GenerationLeaves, GenerationRead } from "@orb/contracts/inference";
 import { contextLimitSource, leafAt, OPENAI_PROVIDER_ID, outputLimitSource, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER = "openrouter";
@@ -42,7 +43,7 @@ async function directRead(
     declared: { kind: "generation", server: { detectServer: false } },
   });
   return requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
 }
 
@@ -138,7 +139,7 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model: SOL });
   const read = requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
 
   expect(read.generation.context).toMatchObject({ window: 1_050_000, maxInputTokens: 922_000 });

@@ -8,7 +8,7 @@ import type { Capability, PromptCacheSettings, Task } from "@orb/contracts/infer
 import { BUILTIN_PROVIDERS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
@@ -57,7 +57,7 @@ async function savedConnection<T extends Task>(root: LiveRoot, task: T, model: s
     allowBackground: true,
     ...(promptCache === undefined ? {} : { promptCache }),
   });
-  const { capability } = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  const { capability } = capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, reach: "held" });
   return { connection: resolvedFor(resolved, task), capability };
 }

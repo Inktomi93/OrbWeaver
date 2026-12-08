@@ -13,6 +13,7 @@ import type { SamplerKnob } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import type { BUILTIN_PROVIDER_ROWS } from "#contracts/inference/builtin-providers.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, RUNTIME_TOKEN } from "../roles/runtime.fixtures.ts";
 
@@ -228,12 +229,14 @@ async function samplersOf(row: (typeof BUILTIN_PROVIDERS)[number], model: string
   const credential = key === undefined ? null : await root.services.credentials.add({ principal, provider: row.id, key });
   const baseUrl = row.auth === "endpoint" ? RUNTIME_ENDPOINT : null;
   const created = await root.services.connection.create({ principal, providerId: row.id, credentialId: credential?.id ?? null, baseUrl, model });
-  const { capability } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: created.id,
-    signal: new AbortController().signal,
-  });
+  const { capability } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: created.id,
+      signal: new AbortController().signal,
+    }),
+  );
   return takenKnobs(capability.kind === "generation" ? capability.generation.sampling : undefined);
 }
 

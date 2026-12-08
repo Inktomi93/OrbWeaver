@@ -97,7 +97,7 @@ function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem,
 }
 
 interface PostArgs {
-  readonly req: ImageEmbedRequest;
+  readonly req: ImageEmbedRequest<"openai-compat">;
   /** The call's {@link taskPostFetch}: the user's body and the capture ride every send. */
   readonly fetch: typeof fetch;
   readonly label: string;
@@ -113,7 +113,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   const post = (body: Record<string, unknown>): Promise<EmbeddingsResponse> =>
     fetchJson({
       fetch: args.fetch,
-      url: openAiPath(connection.baseUrl ?? "", EMBEDDINGS_PATH),
+      url: openAiPath(connection.baseUrl, EMBEDDINGS_PATH),
       method: "POST",
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       body,
@@ -126,7 +126,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
+function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
   slot?.record({
     inputCount: 1,

@@ -7,6 +7,7 @@ import { contextLimitSource, requireGenerationRead } from "@orb/contracts/infere
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 
 const BASE_URL = "http://127.0.0.1:11434/v1";
 const OLLAMA_MODEL = "qwen3.8:27b";
@@ -48,7 +49,7 @@ test("the list read of a just-added local row fetches its list and loads nothing
   // The create reads the list itself (the add dialog binds Chat from the tasks it returns), so the window counts both.
   const beforeList = server.requested.length;
   const row = await caller.connection.create({ providerId: "ollama", baseUrl: BASE_URL, credentialId: null, model: OLLAMA_MODEL, label: "Local Ollama" });
-  const listed = await caller.connection.capabilities({ connectionId: row.id, reach: "list" });
+  const listed = capabilityReadOf(await caller.connection.capabilities({ connectionId: row.id, reach: "list" }));
   const listRequests = server.requested.slice(beforeList);
   expect(listRequests).toEqual(expect.arrayContaining(["/v1/models", "/api/show"]));
   expect(listRequests).not.toContain(MODEL_LOADING_PATH);
@@ -57,7 +58,7 @@ test("the list read of a just-added local row fetches its list and loads nothing
 
   // Positive control: the plain read is the full warm a turn runs, and it does load the model; it agrees on the window.
   const beforeFull = server.requested.length;
-  const full = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
+  const full = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: row.id }));
   expect(server.requested.slice(beforeFull)).toContain(MODEL_LOADING_PATH);
   expect(full.capability).toMatchObject({ kind: "generation", generation: { context: { window: PINNED_WINDOW } } });
 });
@@ -68,10 +69,10 @@ test("a server whose model list states the window is not asked for it, and a lat
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({ providerId: "custom-openai", baseUrl: BASE_URL, credentialId: null, model: VLLM_MODEL, label: "Local vLLM" });
 
-  const listed = await caller.connection.capabilities({ connectionId: row.id, reach: "list" });
+  const listed = capabilityReadOf(await caller.connection.capabilities({ connectionId: row.id, reach: "list" }));
   expect(listed.capability).toMatchObject({ kind: "generation", generation: { context: { window: VLLM_WINDOW } } });
   expect(contextLimitSource(requireGenerationRead(listed))).toBe("reported");
 
-  const full = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
+  const full = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: row.id }));
   expect(full.capability).toMatchObject({ kind: "generation", generation: { context: { window: VLLM_WINDOW } } });
 });

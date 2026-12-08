@@ -5,13 +5,19 @@
 // connection already states writes nothing.
 
 import type { ConnectionView } from "@orb/contracts/inference";
-import { withServerFix } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, withServerFix } from "@orb/contracts/inference";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { ConnectionService } from "../contract/service.ts";
 
 export function createApplyServerFix(verbs: Pick<ConnectionService, "capabilities" | "get" | "update">): ConnectionService["applyServerFix"] {
   return async ({ principal, connectionId, fix, signal }): Promise<ConnectionView> => {
-    const { capability } = await verbs.capabilities({ principal, connectionId, signal, reach: "held" });
+    const read = await verbs.capabilities({ principal, connectionId, signal, reach: "held" });
     const row = await verbs.get({ principal, connectionId });
+    // With no server URL there is no capability to fold the fix over, so it cannot be stated.
+    if (read.state === "no-server-url") {
+      throw new DomainOperationError(CONNECTION_OP_CODES.baseUrlShape, `${row.label}'s provider names no server URL, so its fix cannot be saved.`);
+    }
+    const { capability } = read;
     const declared = capability.kind === "generation" ? withServerFix(row.declared ?? null, capability.generation, fix) : null;
     return declared === null ? row : await verbs.update({ principal, connectionId, patch: { declared } });
   };

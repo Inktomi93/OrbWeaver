@@ -130,11 +130,15 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       signal: params.signal,
       reach: params.reach,
     });
+    if (read.state === "no-server-url") {
+      return read;
+    }
     const cache = resolveCachePolicy({
       context: read.cacheContext,
       ...(read.capability.kind === "generation" ? { generation: requireGenerationRead(read) } : {}),
     });
     return {
+      state: read.state,
       cache: cache.plan,
       cacheWarnings: cache.warnings,
       warnings: read.warnings,

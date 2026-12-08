@@ -6,6 +6,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -123,7 +124,7 @@ async function readOf(root: ServerTestHarness, model: string): Promise<Generatio
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
   return requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
 }
 

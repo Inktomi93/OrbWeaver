@@ -16,7 +16,7 @@ import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { OpenAiServer } from "@orb/testkit/node/helpers";
-import { openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
@@ -114,13 +114,15 @@ function generationOf(capability: Capability): Extract<Capability, { kind: "gene
   return capability.generation;
 }
 
-type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
+type CapabilityView = Extract<Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>, { readonly state: "read" }>;
 
 async function connectionView(root: ServerTestHarness, model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: nanoGpt().id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model });
-  return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  return capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
 }
 
 async function connectionCapability(root: ServerTestHarness, model: string): Promise<Capability> {
@@ -277,7 +279,7 @@ async function turnUsage(
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model, declared });
   const signal = new AbortController().signal;
   // The capability read warms the list the turn's resolve then reads.
-  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
   const turn = await root.app.runtime.executor.runChatTurn({
     connection: transcriptConnection(resolvedFor(resolved, "chat")),
@@ -502,7 +504,7 @@ async function resolvedOn(root: ServerTestHarness, model: string, task: "embed" 
     allowBackground: true,
   });
   const signal = new AbortController().signal;
-  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   return (await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, reach: "held" })).resolved;
 }
 

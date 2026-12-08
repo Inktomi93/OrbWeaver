@@ -8,6 +8,7 @@ import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { textRoom, wireOf, wireText } from "../scenario-physical.ts";
 
 // What the imported SillyTavern preset asks for: far above the floor a server that reports nothing gets.
@@ -46,7 +47,7 @@ async function bindProxy(h: ChatRoot, window: number | null): Promise<number> {
     declared: { kind: "generation", server: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const view = await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id });
+  const view = capabilityReadOf(await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id }));
   if (view.capability.kind !== "generation") {
     throw new Error("The proxy connection did not resolve a generation model");
   }

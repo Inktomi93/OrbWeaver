@@ -7,7 +7,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { transcriptConnection } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, transcriptConnection } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -55,7 +55,9 @@ test("the live model list states each model's window, output ceiling and thinkin
     baseUrl: null,
     model: "claude-sonnet-5-5",
   });
-  const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  const view = capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
   expect(generation(view.capability).reasoning).toMatchObject({ mode: "adaptive", mandatory: false, offMode: "between-tools" });
 });
 

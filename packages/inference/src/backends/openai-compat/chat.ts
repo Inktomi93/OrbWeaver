@@ -38,7 +38,7 @@ import {
   placeExplicitCacheMarkers,
   requestFieldWarnings,
 } from "#backends/wire";
-import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
+import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -207,7 +207,7 @@ export function openAiCompatCachePolicy(req: OpenAiCompatChatRequest): ReturnTyp
 
 /** Compose a chat-completions turn without sending it. The runner sends this plan, and the route selector composes
  *  the same plan to decide whether this route carries the turn, so both read one ask. */
-export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
+export function planChatCompletionsTurn(req: ChatRequestOnApi<"chat-completions">): ChatCompletionsTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
   const policy = openAiCompatCachePolicy(req);
@@ -223,7 +223,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
 }
 
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
-export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
+export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-completions">, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
   const label = chatLabelOf(connection);
   const generation = generationOf(connection, label);
