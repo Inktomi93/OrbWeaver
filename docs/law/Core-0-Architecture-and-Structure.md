@@ -132,7 +132,7 @@ packages/server/src/
 │   └── jobs/             in-server background workers (workload poll loop)
 ├── domain/           BUSINESS LOGIC — one folder per feature, IDENTICAL template (§4)
 │   └── <feature>/
-├── infra/            external adapters (I/O) — providers / auth / storage / crypto / network
+├── infra/            external adapters (I/O) — auth / storage / crypto / network / media
 ├── foundation/       read DOWN into by all; never reaches up — env · config · observability
 └── primitives/       server-only PURE primitives (zero I/O, zero domain, no state, no env)
 ```
