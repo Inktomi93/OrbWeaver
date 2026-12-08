@@ -1,5 +1,6 @@
-// A preset's one meaning per sampler reaches each server in that server's own spelling: an off the server states no
-// spelling for, or already runs, is left out with no warning; an off or "whole context" takes the server's value; a value
+// A preset's one meaning per sampler reaches each server in that server's own spelling: an off the server already runs
+// (its protocol's default, or a stated one) is left out with no warning, and an off it states no spelling for on a knob it
+// takes and runs on, or does not know to run off, is left out and named; an off or "whole context" takes the server's value; a value
 // past the server's hard range rides at its end with a warning that names the knob and the number; and a "whole
 // context" a server states no spelling for is dropped by name. Each case runs a chat turn against the curated row of a
 // real server kind, or a Custom connection that declares its own spelling.
@@ -68,7 +69,10 @@ const OLLAMA_DONE = JSON.stringify({ model: OLLAMA_MODEL, message: { role: "assi
 
 /** One chat turn on an Ollama connection, whose turn goes out on the native `/api/chat` route with its samplers in
  *  `options`; the options the server received and the turn's warnings. */
-async function sendToOllama(params: UserIntent): Promise<{ readonly options: unknown; readonly warnings: readonly ResolvedWarning[] }> {
+async function sendToOllama(
+  params: UserIntent,
+  declared?: DeclaredCapability,
+): Promise<{ readonly options: unknown; readonly warnings: readonly ResolvedWarning[] }> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -80,7 +84,13 @@ async function sendToOllama(params: UserIntent): Promise<{ readonly options: unk
       return new Response(OLLAMA_DONE, { headers: { "content-type": "application/x-ndjson" } });
     },
   });
-  const connection = await wireConnection(root, { task: "chat", providerId: OLLAMA, model: OLLAMA_MODEL, baseUrl: OLLAMA_URL, declaredFeatures: {} });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: OLLAMA,
+    model: OLLAMA_MODEL,
+    baseUrl: OLLAMA_URL,
+    ...(declared === undefined ? { declaredFeatures: {} } : { declared }),
+  });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",
@@ -243,6 +253,83 @@ test("an LM Studio turn sends each off in LM Studio's own spelling, whatever the
   expect(samplerWarnings(sent.warnings)).toEqual([]);
   // Control: a value on the scale rides as the preset states it.
   expect((await send(LM_STUDIO, { topK: 40 })).body["top_k"]).toBe(40);
+});
+
+const IMPORTED_PRESET = {
+  topK: 0,
+  topP: 1,
+  minP: 0,
+  repetitionPenalty: 1,
+  frequencyPenalty: 0,
+  presencePenalty: 0,
+  typicalP: 1,
+  topA: 0,
+  repetitionPenaltyRange: 0,
+} satisfies UserIntent;
+
+/** A hosted router's model that lists the parameters it takes, as a real NanoGPT model does: the OpenAI standard's. */
+const LISTED_STANDARD_SET = declaredCapabilitySchema.parse({
+  kind: "generation",
+  server: { detectServer: false },
+  generation: {
+    sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, frequencyPenalty: { min: -2, max: 2 }, presencePenalty: { min: -2, max: 2 } },
+  },
+});
+
+/** The knobs a turn's sampler warnings name that the connection's model does take: the drops that tell the user an off
+ *  did not reach a knob the server runs. */
+function warnedKnobsTaken(sent: Sent): readonly (string | undefined)[] {
+  const taken = Object.keys(sent.generation?.sampling ?? {});
+  return droppedKnobs(sent.warnings).filter((knob) => knob !== undefined && taken.includes(knob));
+}
+
+test("an imported preset's offs raise no drop warning for a knob the server runs off by its protocol or does not take", async () => {
+  const custom = await send(CUSTOM, IMPORTED_PRESET);
+  // Control: Custom takes the standard's three and none of the other six, so the silence covers both an off the protocol
+  // already runs and an off for a knob the server never applies.
+  expect(Object.keys(custom.generation?.sampling ?? {})).toEqual(expect.arrayContaining(["topP", "frequencyPenalty", "presencePenalty"]));
+  expect(Object.keys(custom.generation?.sampling ?? {})).not.toContain("topK");
+  expect(droppedKnobs(custom.warnings)).toEqual([]);
+
+  const router = await send(NANOGPT, IMPORTED_PRESET, LISTED_STANDARD_SET);
+  expect(Object.keys(router.generation?.sampling ?? {})).toEqual(expect.arrayContaining(["topP", "frequencyPenalty", "presencePenalty"]));
+  expect(droppedKnobs(router.warnings)).toEqual([]);
+});
+
+test("a value that is not an off still names a knob the server does not take", async () => {
+  const sent = await send(CUSTOM, { topK: 40, minP: 0, repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW });
+  // The off for min-p stays silent beside them.
+  expect(droppedKnobs(sent.warnings)).toEqual(["topK", "repetitionPenaltyRange"]);
+});
+
+test("an off for a knob the server takes and runs on by default is named, whether the default is stated or unknown", async () => {
+  const taking = (generation: object): DeclaredCapability =>
+    declaredCapabilitySchema.parse({
+      kind: "generation",
+      server: { detectServer: false },
+      generation: { sampling: { topK: { min: 0, max: 200 } }, ...generation },
+    });
+  // No spelling for off and a stated default of 0: the server runs top-k off already, so the off is left out silently.
+  const off = await send(CUSTOM, { topK: 0 }, taking({ samplingDefaults: { topK: 0 } }));
+  expect(off.body).not.toHaveProperty("top_k");
+  expect(warnedKnobsTaken(off)).toEqual([]);
+  // Control: the same server stating a default of 40 runs top-k on, and the user's off is named.
+  const on = await send(CUSTOM, { topK: 0 }, taking({ samplingDefaults: { topK: 40 } }));
+  expect(on.body).not.toHaveProperty("top_k");
+  expect(warnedKnobsTaken(on)).toEqual(["topK"]);
+  // And a default nobody states is not known to be off.
+  expect(warnedKnobsTaken(await send(CUSTOM, { topK: 0 }, taking({})))).toEqual(["topK"]);
+});
+
+test("an Ollama connection whose top-k states no off and runs on by default is named when the preset turns it off", async () => {
+  const stated = declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { samplingDefaults: { topK: 40 }, samplerSpellings: { topK: {} } },
+  });
+  const sent = await sendToOllama({ topK: 0, topP: 1 }, stated);
+  expect(sent.options).not.toHaveProperty("top_k");
+  expect(droppedKnobs(sent.warnings)).toEqual(["topK"]);
 });
 
 test("a KoboldCpp connection that states its own defaults is sent each off by that statement, not by the stock flags", async () => {

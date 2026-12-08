@@ -215,8 +215,15 @@ function unspelledReason(meaning: UnspelledMeaning): string {
 
 /** The turn's samplers in the server's own spelling ({@link SAMPLER_MEANINGS} into `samplerSpellings`): an off the
  *  server already runs is left out; an off or special value takes the server's spelling; a value on the scale takes its
- *  unit; and an off or special meaning the server states no spelling for is named in a drop warning. */
-function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | undefined, warnings: ResolvedWarning[]): ResolvedSampling {
+ *  unit; and an off or special meaning the server states no spelling for is named in a drop warning. An off warns only
+ *  for a knob the plan sends (`rides`): an off for one the route sends nowhere loses nothing, and the route's own drop
+ *  warning already names it. */
+function spellValues(
+  sampling: ResolvedSampling,
+  values: SamplerValueSpelling | undefined,
+  rides: (knob: SamplerKnob) => boolean,
+  warnings: ResolvedWarning[],
+): ResolvedSampling {
   if (values === undefined) {
     return sampling;
   }
@@ -228,7 +235,7 @@ function spellValues(sampling: ResolvedSampling, values: SamplerValueSpelling | 
     }
     const result = spellNumber(knob, value, values);
     spelled[knob] = "value" in result ? result.value : undefined;
-    if ("unspelled" in result) {
+    if ("unspelled" in result && (result.unspelled !== OFF_MEANING || rides(knob))) {
       warnings.push(droppedWarning(knob, unspelledReason(result.unspelled)));
     }
   }
@@ -411,7 +418,7 @@ function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: Resolved
  *  options or the body. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
   const unsent = plan.unsent ?? [];
-  const entries = Object.entries(spellValues(values.sampling, plan.values, warnings));
+  const entries = Object.entries(spellValues(values.sampling, plan.values, (knob) => knobRides(plan, knob), warnings));
   const sampling: ResolvedSampling = Object.fromEntries(entries.filter(([name]) => !unsent.some((knob) => knob === name)));
   const withheld = entries.filter(([name, value]) => value !== undefined && unsent.some((knob) => knob === name));
   warnings.push(...withheld.map(([name]) => droppedWarning(name, UNSENT)));
