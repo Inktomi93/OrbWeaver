@@ -2826,7 +2826,8 @@ const EXECUTOR_BOUNDARIES = [
     comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
     severity: "error",
     from: {
-      path: [`${INFERENCE}backends/([^/]+)/`, `${INFERENCE}(catalog|capability/sources/[^/]+)/openrouter\\.ts$`],
+      // An OpenRouter module is judged by its file or directory name, not its location, so a move keeps it in scope.
+      path: [`${INFERENCE}backends/([^/]+)/`, `${INFERENCE}(?:.*/|)openrouter[^/]*(?:/|$)`],
       pathNot: `${INFERENCE}backends/agent-sdk/`,
     },
     to: { path: `${INFERENCE}backends/agent-sdk/`, reachable: true },
