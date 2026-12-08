@@ -21,7 +21,7 @@ import {
   DECLARABLE_APIS,
   DECLARED_PROTOCOLS,
   declaredPathSchema,
-  LOCAL_LIGHT_SEED_ROWS,
+  LOCAL_LIGHT_MODELS,
   providerDialect,
   providerDisplayLabel,
   SERVER_TYPE_ROWS,
@@ -331,7 +331,7 @@ const WIRE_MODEL_EXAMPLES: Record<Wire, string> = {
   "google-generative-ai": "gemini-3-flash-preview",
   "agent-sdk": "opus",
   // A builtin catalog is closed, so its example is a model it actually runs: the seeded encoder's id.
-  "local-light": LOCAL_LIGHT_SEED_ROWS[0].model,
+  "local-light": LOCAL_LIGHT_MODELS.encoder,
 };
 
 export function modelIdExample(provider: ProviderDef): string {

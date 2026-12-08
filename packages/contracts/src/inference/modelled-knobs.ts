@@ -8,6 +8,7 @@
 import type { SamplerKnob } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import type { DeclaredCapability } from "./capability/override.ts";
+import { bodyKeyName } from "./capability/override.ts";
 import { ANTISLOP_FIELDS, DEFAULT_SAMPLER_KEYS, isBeltOwnedBodyKey, OUTPUT_CAP_FIELDS, REASONING_BUDGET_FIELDS, SAMPLER_ORDER_TOKENS } from "./features.ts";
 import { BUILTIN_PROVIDERS } from "./providers.ts";
 import { PARALLEL_TOOL_CALLS_FIELD } from "./server-fact.ts";
@@ -32,11 +33,6 @@ export type PlannedBodyKey = (typeof PLANNED_BODY_KEYS)[number];
 /** A preset knob a request field can be: a sampler, or one of the antislop proxy's two. */
 export type ModelledKnob = SamplerKnob | "slopList" | "slopStrength";
 
-/** The name two spellings of one field share. */
-export function modelledKeyName(key: string): string {
-  return key.toLowerCase().replaceAll(/[-_]/g, "");
-}
-
 /** The keys a built-in row takes `knob` under beside the shared spelling: its route's own key and its aliases. */
 function rowSpellings(knob: SamplerKnob): string[] {
   return BUILTIN_PROVIDERS.flatMap((row) =>
@@ -52,15 +48,15 @@ const SPELLINGS: readonly (readonly [string, ModelledKnob])[] = [
   [ANTISLOP_FIELDS.slopStrength, "slopStrength"],
 ];
 
-const MODELLED_KNOBS: ReadonlyMap<string, ModelledKnob> = new Map(SPELLINGS.map(([key, knob]) => [modelledKeyName(key), knob]));
+const MODELLED_KNOBS: ReadonlyMap<string, ModelledKnob> = new Map(SPELLINGS.map(([key, knob]) => [bodyKeyName(key), knob]));
 
 /** The preset knob `bodyKey` is a spelling of on any server the app knows, or `undefined` for a field no knob models. */
 export function modelledKnobOf(bodyKey: string): ModelledKnob | undefined {
-  return MODELLED_KNOBS.get(modelledKeyName(bodyKey));
+  return MODELLED_KNOBS.get(bodyKeyName(bodyKey));
 }
 
 const PLANNED_NAMES: ReadonlySet<string> = new Set(
-  [...PLANNED_BODY_KEYS, ...Object.values(SAMPLER_ORDER_TOKENS).map((spelling) => spelling.key)].map(modelledKeyName),
+  [...PLANNED_BODY_KEYS, ...Object.values(SAMPLER_ORDER_TOKENS).map((spelling) => spelling.key)].map(bodyKeyName),
 );
 
 /** Who holds a body key: the wire, the planner, a preset knob, or a parameter the connection declares. */
@@ -76,7 +72,7 @@ function renamedKnobOf(name: string, declared: DeclaredCapability | null | undef
     const renamed = SAMPLER_KNOBS.find(
       (knob) =>
         knob !== except &&
-        [features?.samplerKeys?.[knob], ...(features?.samplerAliases?.[knob] ?? [])].some((key) => key !== undefined && modelledKeyName(key) === name),
+        [features?.samplerKeys?.[knob], ...(features?.samplerAliases?.[knob] ?? [])].some((key) => key !== undefined && bodyKeyName(key) === name),
     );
     if (renamed !== undefined) {
       return renamed;
@@ -86,7 +82,7 @@ function renamedKnobOf(name: string, declared: DeclaredCapability | null | undef
 }
 
 function ownerOf(key: string, declared: DeclaredCapability | null | undefined, except: SamplerKnob | undefined): BodyKeyOwner | undefined {
-  const name = modelledKeyName(key);
+  const name = bodyKeyName(key);
   if (isBeltOwnedBodyKey(key)) {
     return { kind: "wire" };
   }
@@ -108,6 +104,6 @@ export function samplerKeyOwner(knob: SamplerKnob, key: string, declared: Declar
   if (owner !== undefined) {
     return owner;
   }
-  const name = modelledKeyName(key);
-  return declared?.params?.some((param) => modelledKeyName(param.key) === name) === true ? { kind: "param" } : undefined;
+  const name = bodyKeyName(key);
+  return declared?.params?.some((param) => bodyKeyName(param.key) === name) === true ? { kind: "param" } : undefined;
 }

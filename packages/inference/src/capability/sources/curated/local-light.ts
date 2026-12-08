@@ -2,10 +2,8 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
-
-const JINA_EMBED_IDS = [LOCAL_LIGHT_SEED_ROWS[0].model] as const;
 
 export const localLightExecutionRows = [
   {
@@ -21,7 +19,7 @@ export const localLightExecutionRows = [
 export const localLightRows = [
   {
     match: {
-      ids: [...JINA_EMBED_IDS],
+      ids: [LOCAL_LIGHT_MODELS.encoder],
       wire: "local-light",
     },
     kind: "embedding",
@@ -40,13 +38,13 @@ export const localLightRows = [
     },
   },
   {
-    match: { ids: [...JINA_EMBED_IDS], provider: "local-light" },
+    match: { ids: [LOCAL_LIGHT_MODELS.encoder], provider: "local-light" },
     catalog: { name: "Jina CLIP v2", description: "Default. Embeds text and images in one space." },
     kind: "embedding",
   },
   {
     match: {
-      ids: ["cross-encoder/ettin-reranker-32m-v1"],
+      ids: [LOCAL_LIGHT_MODELS.reranker],
       provider: "local-light",
     },
     catalog: { name: "Ettin reranker 32M", description: "Default. Best ranking; reads up to 2,048 tokens." },
@@ -73,7 +71,7 @@ export const localLightRows = [
   },
   {
     match: {
-      ids: ["cross-encoder/ettin-reranker-17m-v1"],
+      ids: [LOCAL_LIGHT_MODELS.lightReranker],
       provider: "local-light",
     },
     catalog: { name: "Ettin reranker 17M", description: "Lighter and faster, for small machines. Reads up to 2,048 tokens." },
@@ -92,7 +90,7 @@ export const localLightRows = [
   },
   {
     match: {
-      ids: ["Xenova/ms-marco-MiniLM-L-6-v2"],
+      ids: [LOCAL_LIGHT_MODELS.earlierReranker],
       provider: "local-light",
     },
     catalog: { name: "MiniLM reranker", description: "The earlier default. Fastest, but reads only 512 tokens." },

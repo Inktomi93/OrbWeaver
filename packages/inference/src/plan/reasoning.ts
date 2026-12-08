@@ -50,6 +50,7 @@ import type {
 import {
   ANTHROPIC_EFFORTS,
   EFFORT_OFF,
+  ENABLE_THINKING_KWARG,
   GOOGLE_THINKING_LEVEL,
   GOOGLE_UNLISTED_THINKING_LEVEL,
   OPENROUTER_BUDGET_KEY,
@@ -611,7 +612,6 @@ function wireEffortOf(effort: EffortLevel, maxLiteral: boolean): EffortLevel {
   return effort === "max" && !maxLiteral ? "xhigh" : effort;
 }
 
-const ENABLE_THINKING_KWARG = "enable_thinking";
 const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 const THINKING_SWITCH_NONE = "none";
 const EFFORT_WORD_SWITCH = "reasoning_effort";
@@ -809,7 +809,7 @@ function anthropicEffortOf(effort: EffortLevel | undefined, args: SpellArgs): An
   }
   const found = ANTHROPIC_EFFORTS.find((word) => word === effort);
   if (found === undefined) {
-    dropEffort(args, `turn effort "${effort}" ignored: the anthropic wire spells low | medium | high | xhigh | max`);
+    dropEffort(args, `turn effort "${effort}" ignored: the anthropic wire spells ${ANTHROPIC_EFFORTS.join(" | ")}`);
   }
   return found;
 }
@@ -854,9 +854,11 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
     return { spelling: spell({ includeThoughts }), trait: "on" };
   }
   const listed = args.generation.reasoning.effortLevels !== undefined;
-  const thinkingLevel = (listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL)[effort];
+  const levelTable = listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL;
+  const thinkingLevel = levelTable[effort];
   if (thinkingLevel !== effort) {
-    const levels = listed ? "minimal | low | medium | high | xhigh" : "low | medium | high on a model whose row lists no levels";
+    const spelled = [...new Set(Object.values(levelTable))].join(" | ");
+    const levels = listed ? spelled : `${spelled} on a model whose row lists no levels`;
     if (args.effortAsked) {
       args.warnings.push({
         code: WARNING_CODE.effortClamped,

@@ -35,6 +35,7 @@ import {
   catalogReaderOf,
   connectionPromptCache,
   connectionTasks,
+  DEFAULT_MODEL_KIND,
   routeTasks,
   taskDef,
   WIRE_DEFS,
@@ -220,7 +221,7 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
     behaved = await warmedOrCached(ctx, provider, connection, { reach: "list", signal: UNABORTED_READ });
     held = kindFactsHeld(ctx, provider, behaved, connection);
   }
-  const kind = (!held && read.reach === "held" ? read.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
+  const kind = (!held && read.reach === "held" ? read.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? DEFAULT_MODEL_KIND;
   // The ceiling is the REGISTERED row's, not the detected server's: detection states facts, never the tasks a
   // deployment's row declares it serves.
   const tasks = connectionTasks(provider, kind);

@@ -6,14 +6,13 @@ import type {
   CatalogReader,
   CatalogRefreshOutcome,
   ModelCatalogEntry,
-  ModelKind,
   ProviderAvailability,
   ProviderDef,
   ProviderId,
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionTasks, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
 import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf } from "#backends/openai-compat";
@@ -40,8 +39,6 @@ import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
 import { sharedWarmSignal } from "./catalog-warms.ts";
 
-// The kind a row whose model no evidence describes is read as.
-const DEFAULT_MODEL_KIND: ModelKind = "generation";
 // The catalog refresh is the operator's own action, which no caller's abort ends.
 const REFRESH_SIGNAL: AbortSignal = new AbortController().signal;
 

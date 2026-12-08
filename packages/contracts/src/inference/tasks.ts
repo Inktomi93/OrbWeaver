@@ -49,6 +49,15 @@ export type TaskDef = TaskDefFields & ({ readonly routable: true; readonly rides
  *  embedder they bind; this is only the width a default install's space has. */
 export const BUILT_IN_EMBED_DIMS = 1024;
 
+/** The model ids of the curated `local-light` rows, spelled once: the seed and the curated rows read these, never a
+ *  position in the seed list. */
+export const LOCAL_LIGHT_MODELS = {
+  encoder: "jinaai/jina-clip-v2",
+  reranker: "cross-encoder/ettin-reranker-32m-v1",
+  lightReranker: "cross-encoder/ettin-reranker-17m-v1",
+  earlierReranker: "Xenova/ms-marco-MiniLM-L-6-v2",
+} as const;
+
 /** The two rows every user is SEEDED with, a convenience and never a special row: the local-light encoder and
  *  reranker, both ordinary `user_connections` on the `local-light`
  *  provider with a `user` binding for `embed` / `rerank`. The ids are the curated `local-light` rows'. The label
@@ -58,12 +67,12 @@ export const BUILT_IN_EMBED_DIMS = 1024;
  *  `earlierLabels` are labels a previous release seeded the row under: with `label`, the only labels that mark an
  *  unslotted row as the seed's own, so a row the user made is never adopted. */
 export const LOCAL_LIGHT_SEED_ROWS = [
-  { task: "embed", model: "jinaai/jina-clip-v2", label: "Built-in embeddings", earlierModels: [], earlierLabels: ["local-light · encoder"] },
+  { task: "embed", model: LOCAL_LIGHT_MODELS.encoder, label: "Built-in embeddings", earlierModels: [], earlierLabels: ["local-light · encoder"] },
   {
     task: "rerank",
-    model: "cross-encoder/ettin-reranker-32m-v1",
+    model: LOCAL_LIGHT_MODELS.reranker,
     label: "Built-in reranker",
-    earlierModels: ["Xenova/ms-marco-MiniLM-L-6-v2"],
+    earlierModels: [LOCAL_LIGHT_MODELS.earlierReranker],
     earlierLabels: ["local-light · reranker"],
   },
 ] as const;

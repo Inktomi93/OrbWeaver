@@ -286,9 +286,10 @@ export type DeclaredParamType = DeclaredParam["type"];
 /** Every control type, in the order the schema lists them, so a new variant is a new member here. */
 export const DECLARED_PARAM_TYPES: readonly DeclaredParamType[] = declaredParamSchema.options.map((option) => option.shape.type.value);
 
-/** The key two parameters are the same field under: the request reads a server's fields as written, but a user reads
- *  `min-p`, `min_p` and `MinP` as one name, so the list holds only one of them. */
-export function declaredParamKeyName(key: string): string {
+/** The name two spellings of one request body field share: the request reads a server's fields as written, but a user
+ *  reads `min-p`, `min_p` and `MinP` as one name, so a declared list holds only one of them and a key owner check
+ *  (`modelled-knobs.ts`) compares by it. */
+export function bodyKeyName(key: string): string {
   return key.toLowerCase().replaceAll(/[-_]/g, "");
 }
 
@@ -304,7 +305,7 @@ export const declaredParamsSchema = z
   .superRefine((params, ctx) => {
     const seen = new Set<string>();
     params.forEach((param, index) => {
-      const name = declaredParamKeyName(param.key);
+      const name = bodyKeyName(param.key);
       if (seen.has(name)) {
         ctx.addIssue({ code: "custom", path: [index, "key"], message: declaredTwiceText(param.key) });
       }

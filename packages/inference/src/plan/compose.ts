@@ -62,6 +62,7 @@ import type {
   ToolsProposal,
   TurnOption,
 } from "../contract/compose.ts";
+import { ENABLE_THINKING_KWARG } from "../contract/compose.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -80,7 +81,6 @@ import { structuredTargetOf } from "./target.ts";
 import { carriesParallelOff, planTools } from "./tools.ts";
 import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
-const ENABLE_THINKING_KEY = "enable_thinking";
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
 const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "required", "forced"];
 const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
@@ -100,7 +100,7 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
   // The measured vLLM interlock. A mandatory model is never told off, and a thinking switch the user's own body
   // decides stays theirs, so neither collides.
   "prefill-suppresses-thinking": ({ connection, generation }) =>
-    connection.features.prefillSuppressesThinking && generation?.reasoning.mandatory !== true && !userDecidesTemplateKwarg(connection, ENABLE_THINKING_KEY),
+    connection.features.prefillSuppressesThinking && generation?.reasoning.mandatory !== true && !userDecidesTemplateKwarg(connection, ENABLE_THINKING_KWARG),
   "requires-reasoning-off": ({ generation }) => generation?.tools?.requiresReasoningOff === true,
   "tools-uncarried": ({ connection }) => !structuredTargetOf(connection).toolsSupported,
   "prefill-refused-with-tools": ({ connection }) => connection.features.prefillWithTools === "refused",

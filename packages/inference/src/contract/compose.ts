@@ -100,6 +100,9 @@ export type AnthropicThinking =
       readonly blockBinding?: { readonly prefixMismatchBehavior: "drop_block" } | undefined;
     };
 
+/** The `chat_template_kwargs` key a compatible server's template reads as its thinking switch. */
+export const ENABLE_THINKING_KWARG = "enable_thinking";
+
 /** The effort words the Anthropic SDK spells. */
 export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
