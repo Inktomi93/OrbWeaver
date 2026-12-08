@@ -29,5 +29,3 @@ export const SENT_AS_FIELD_LABELS = {
   min: "Lowest the server takes",
   max: "Highest the server takes",
 } as const;
-
-export const SENT_AS_CANCEL_NAME = "Cancel";

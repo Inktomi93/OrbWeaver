@@ -23,11 +23,10 @@ import { useState } from "react";
 import { useUpdateConnection } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
-import { sentAsRefusalText } from "#lib";
+import { DIALOG_VERBS, sentAsRefusalText } from "#lib";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import type { KnobBinding } from "../lib/sampling-knob-catalog.ts";
 import {
-  SENT_AS_CANCEL_NAME,
   SENT_AS_FIELD_LABELS,
   sentAsChangeName,
   sentAsEditorTitle,
@@ -163,7 +162,7 @@ function SentAsEditor({
           {sentAsSaveName(connectionLabel)}
         </Button>
         <Button disabled={update.isPending} onClick={onDone} size="sm" type="button" variant="ghost">
-          {SENT_AS_CANCEL_NAME}
+          {DIALOG_VERBS.cancel}
         </Button>
       </Row>
     </Stack>
