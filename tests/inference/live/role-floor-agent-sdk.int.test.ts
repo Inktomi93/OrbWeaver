@@ -18,7 +18,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
-import { ownedTempDir, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { ownedTempDir, resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason } from "./live-key.fixtures.ts";
 import { ALICE, BOB, KNOCK, NOTE, WAIT, WAVE } from "./role-floor.fixtures.ts";
@@ -125,7 +125,7 @@ test("a same-role run seeds a real Claude Code process as alternating frames, an
       toChatRequest({
         chatId,
         signal: new AbortController().signal,
-        connection: { ...resolved, task: "chat" },
+        connection: resolvedFor(resolved, "chat"),
         params: {},
         systemPrompt: { static: "Answer in one short line.", dynamic: "" },
         history: [...HISTORY],

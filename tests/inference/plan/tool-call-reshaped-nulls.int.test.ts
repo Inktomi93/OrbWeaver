@@ -10,6 +10,7 @@ import type { ChatTool } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
@@ -74,8 +75,7 @@ test("a strict tool's reshaped optional comes back absent when the model answers
   });
 
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -110,8 +110,7 @@ async function structuredReply(schema: z.ZodType, content: string): Promise<stri
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

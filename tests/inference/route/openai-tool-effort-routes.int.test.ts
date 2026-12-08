@@ -10,7 +10,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -63,11 +63,10 @@ async function run(execute: typeof fetch, expected: OfferedApi, turn: Turn): Pro
   // The api the chat engine passes: the one the connection resolved to, never a coercion of it.
   const { api } = connection;
   if (api !== "responses" && api !== "chat-completions") {
-    throw new Error(`the OpenAI row resolved to ${String(api)}, which is no endpoint this suite scripts`);
+    throw new Error(`the OpenAI row resolved to ${api}, which is no endpoint this suite scripts`);
   }
   await root.app.runtime.executor.runChatTurn({
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: turn.params ?? {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

@@ -3,7 +3,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { reasoningPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
 
@@ -88,8 +88,7 @@ test("a replayed assistant reasoning part carries its OpenRouter reasoning_detai
     capability: generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } }),
   });
   await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

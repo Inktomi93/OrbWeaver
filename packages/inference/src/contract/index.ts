@@ -1,7 +1,7 @@
 export type { AgentSdkSessionTotals, AgentToolServer, SessionEntryWriter } from "./agent.ts";
 export type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 export type {
-  ProviderBackend,
+  Backend,
   ProviderExecutor,
   WireCaptureControl,
   WireCaptureScope,
@@ -16,13 +16,16 @@ export type {
   AssistantContentPart,
   ChatHistoryMessage,
   ChatRequest,
+  ChatRequestOn,
   ChatResult,
   ChatTool,
   ChatToolDefinition,
   ChatToolExecution,
   ChatToolOffer,
   ChatTurnInput,
+  ChatTurnTask,
   ChatTurnTools,
+  ChatWire,
   ChosenRoute,
   ForcedToolRoundInput,
   GenerationObservationCallback,
@@ -32,7 +35,6 @@ export type {
   HistoryRow,
   OpenAiCompatChatRequest,
   OutboundMedia,
-  ResponsesChatRequest,
   ToolCallInput,
   TranscriptChatRequest,
   UserContentPart,
@@ -46,6 +48,8 @@ export {
   GenerationObservationPersistenceError,
   historyCarriesImage,
   historyRowText,
+  holdsSession,
+  holdsTranscript,
   mediaKindOf,
   mediaKindOfType,
   mediaPart,
@@ -61,7 +65,7 @@ export {
 } from "./chat.ts";
 export type { ChatPosture } from "./chat-posture.ts";
 export { postureOfTask } from "./chat-posture.ts";
-export type { DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
+export type { DiagnosticRequest, DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
 export type { ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
 export { ProviderError, SCHEMA_REJECTED_DETAIL } from "./errors.ts";
 export type { ChatEvent, ChatRunnerEvent, RateLimitSnapshot, RefusalEvent } from "./events.ts";
@@ -71,7 +75,7 @@ export type { GoogleBackend, GoogleBackendDeps, GoogleCall } from "./google.ts";
 export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
-export type { OwnServerRefusalCause, Resolved, ResponseMap } from "./resolved.ts";
+export type { OwnServerRefusalCause, Resolved, ResolvedOn, ResponseMap } from "./resolved.ts";
 export { chatLabelOf, generationOf, generationReadOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
 export type {
   EmbeddingExecution,

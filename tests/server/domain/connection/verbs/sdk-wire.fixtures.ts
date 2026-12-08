@@ -9,7 +9,7 @@ import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
-import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
+import { createSdkProcessSpawner, resolvedFor } from "@orb/testkit/node/helpers";
 import type { SdkWireHold } from "./sdk-wire-hold.ts";
 import { SDK_WIRE_HOLD_MARK } from "./sdk-wire-hold.ts";
 
@@ -121,5 +121,5 @@ export async function resolvedForChat(
     reach: "held",
   });
   await root.settleBackground();
-  return { ...resolved, task: "chat" };
+  return resolvedFor(resolved, "chat");
 }

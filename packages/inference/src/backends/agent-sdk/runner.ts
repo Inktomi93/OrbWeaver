@@ -237,7 +237,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     log: log.base,
     knobs: gen.knobs,
     generation,
-    api: req.api,
+    api: req.connection.api,
     providerId: connection.providerId,
     requestedModel: connection.model,
     requestedParams: { ...req.params },
@@ -318,10 +318,10 @@ function captureAgentSdkWire(
     terminalMounted: boolean;
   },
 ): void {
-  captureOf(deps, { connection: req.connection, chatId: req.chatId, buddyStep: req.buddyStep, api: req.api, turnId: ctx.gen.turnId })?.sink({
+  captureOf(deps, { connection: req.connection, chatId: req.chatId, buddyStep: req.buddyStep, api: req.connection.api, turnId: ctx.gen.turnId })?.sink({
     chatId: req.chatId,
     buddyStep: req.buddyStep,
-    api: req.api,
+    api: req.connection.api,
     wire: req.connection.wire,
     providerId: req.connection.providerId,
     model: req.connection.model,

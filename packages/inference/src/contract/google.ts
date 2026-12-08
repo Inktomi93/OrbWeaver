@@ -1,8 +1,8 @@
 import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
-import type { ProviderBackend, WireCaptureScope } from "./backend.ts";
+import type { Backend, WireCaptureScope } from "./backend.ts";
 import type { ModelsDial } from "./diagnostics.ts";
-import type { Resolved } from "./resolved.ts";
+import type { ResolvedOn } from "./resolved.ts";
 import type { InferenceDeps } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 
@@ -27,7 +27,7 @@ export interface GoogleBackendDeps {
 }
 
 export interface GoogleCall {
-  readonly connection: Resolved;
+  readonly connection: ResolvedOn<"google-generative-ai">;
   readonly deps: GoogleBackendDeps;
   readonly label: string;
   readonly api: string;
@@ -42,8 +42,4 @@ export interface GoogleCall {
   readonly warnings: ResolvedWarning[];
 }
 
-export type GoogleBackend = {
-  readonly [K in "wire" | "runChatTurn" | "summarize" | "structured" | "embed" | "imageEmbed" | "generateImage" | "probe" | "listModels"]: NonNullable<
-    ProviderBackend[K]
-  >;
-};
+export type GoogleBackend = Backend<"google-generative-ai">;

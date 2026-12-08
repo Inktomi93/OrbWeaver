@@ -12,7 +12,7 @@ import { curatedPricing, curatedRows } from "../capability/sources/curated/loade
 import { fetchAnthropicModels, fetchGoogleModels, listAnthropicModels, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
-import type { BackendRegistry, ProviderBackend, WireCaptureScope } from "../contract/backend.ts";
+import type { Backend, BackendRegistry, WireCaptureScope } from "../contract/backend.ts";
 import type { LocalLightBackend } from "../contract/local-light.ts";
 import type { OpenAiCompatBackend } from "../contract/openai-backend.ts";
 import type { BackendDef } from "../contract/registry.ts";
@@ -20,22 +20,6 @@ import type { InferenceDeps } from "../contract/runtime.ts";
 import { runSideGen } from "./index.ts";
 
 const ALWAYS = (): null => null;
-
-class RefreshingBackendRegistry extends Map<Wire, ProviderBackend> {
-  private readonly refresh: () => void;
-  constructor(refresh: () => void) {
-    super();
-    this.refresh = refresh;
-  }
-  override get(wire: Wire): ProviderBackend | undefined {
-    this.refresh();
-    return super.get(wire);
-  }
-  override has(wire: Wire): boolean {
-    this.refresh();
-    return super.has(wire);
-  }
-}
 
 //  Unreachable from `server` BY DESIGN — the package's exports map carries only the root (`.`), so there is
 //  no `registry` subpath at all: that is what seals wire→backend dispatch inside this package at RESOLVE
@@ -121,24 +105,20 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
   const refreshAgent = (): void => {
     if (!cancelled && agentSdk === undefined && BACKEND_DEFS["agent-sdk"].needs(deps) === null) {
       agentSdk = createAgent();
-      registry.set("agent-sdk", agentSdk.backend);
       skipped.delete("agent-sdk");
     }
   };
-  const built: Readonly<Record<Wire, ProviderBackend | undefined>> = {
+  // The agent runtime can appear after boot, so its entry re-checks its need on every read.
+  const registry: BackendRegistry = {
     "openai-compat": openAiCompat.backend,
     "anthropic-messages": anthropic,
     "google-generative-ai": createGoogleBackend(shared),
-    "agent-sdk": agentSdk?.backend,
+    get "agent-sdk"(): Backend<"agent-sdk"> | undefined {
+      refreshAgent();
+      return agentSdk?.backend;
+    },
     "local-light": localLight.backend,
   };
-  const registry = new RefreshingBackendRegistry(refreshAgent);
-  for (const wire of WIRES) {
-    const backend = built[wire];
-    if (backend !== undefined) {
-      registry.set(wire, backend);
-    }
-  }
   const cancel = (): void => {
     cancelled = true;
     agentSdk?.cancel();

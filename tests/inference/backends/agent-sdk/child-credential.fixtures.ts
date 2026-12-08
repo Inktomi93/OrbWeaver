@@ -18,7 +18,7 @@ import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
-import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 
 /** A suite's own root builder: the shipped runtime's or the rebuilt one's. */
@@ -279,7 +279,7 @@ export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChat
     const turn = await root.app.runtime.executor.runChatTurn(
       chatRequest({
         signal,
-        connection: { ...resolved, task: "chat" },
+        connection: resolvedFor(resolved, "chat"),
         params: { advanced: { claudeEnv: { ...PLANTED_ENV, ...PLANTED_KNOBS } } },
         systemPrompt: { static: "", dynamic: "" },
         history: [{ role: "user", content: [{ type: "text", text: "hello" }] }],

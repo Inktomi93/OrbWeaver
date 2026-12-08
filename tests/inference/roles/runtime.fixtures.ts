@@ -27,7 +27,7 @@ import type { ControlledTimers, ProviderDefFlatInput } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
-import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
 
@@ -226,7 +226,7 @@ export async function runtimeConnection<T extends Task>(
   const credential = key === undefined ? null : await root.services.credentials.add({ principal, provider: fields.providerId, key });
   const row = await root.services.connection.create({ ...connection, principal, credentialId: credential?.id ?? null });
   const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task, connectionId: row.id, reach: "held" });
-  return { ...resolved, task };
+  return resolvedFor(resolved, task);
 }
 
 export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFields, "baseUrl" | "credentialId" | "declared" | "transport"> {

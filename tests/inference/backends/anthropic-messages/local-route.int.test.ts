@@ -7,7 +7,7 @@ import { providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_ORIGIN = "http://127.0.0.1:8703";
@@ -26,8 +26,7 @@ async function sentOn(providerId: string, connection: { readonly baseUrl: string
   const resolved = await wireConnection(root, { task: "chat", providerId, model: MODEL, api: "anthropic-messages", ...connection });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection: resolved,
+    connection: transcriptConnection(resolved),
     params: {},
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],

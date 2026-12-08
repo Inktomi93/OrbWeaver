@@ -44,7 +44,11 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
     params: {},
     signal: new AbortController().signal,
   });
-  expect(request).toMatchObject({ api: "chat-completions", toolChoice: { type: "required" }, systemPrompt: { static: "You use tools.", dynamic: "" } });
+  expect(request).toMatchObject({
+    connection: { api: "chat-completions" },
+    toolChoice: { type: "required" },
+    systemPrompt: { static: "You use tools.", dynamic: "" },
+  });
 
   const none = await wireConnection(root, {
     task: "chat",

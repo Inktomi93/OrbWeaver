@@ -12,7 +12,7 @@ import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { ownedTempDir, resolvedFor } from "@orb/testkit/node/helpers";
 import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "#inference/backends/local-light/local-light-copy.ts";
 
 const PROCESSED = "scripted kernel: the processor of ";
@@ -84,7 +84,7 @@ test("a stored model id that is a path or a URL is refused before the worker loa
   if (resolved === null) {
     throw new Error("the seeded owner resolved no embed connection");
   }
-  const connection: Resolved<"embed"> = { ...resolved, task: "embed" };
+  const connection: Resolved<"embed"> = resolvedFor(resolved, "embed");
   const embedAs = (model: string): Promise<unknown> =>
     root.app.runtime.executor.embed({ connection: { ...connection, model: modelIdSchema.parse(model) }, input: ["a lighthouse keeper"], signal });
 

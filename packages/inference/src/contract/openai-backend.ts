@@ -15,11 +15,11 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { ProviderBackend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
+import type { Backend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
 import type { PlannedChatBody } from "./compose.ts";
 import type { ProviderScrubSet } from "./errors.ts";
 import type { WitnessLog } from "./http.ts";
-import type { ConnectionTransport, Resolved } from "./resolved.ts";
+import type { ConnectionTransport, ResolvedOn } from "./resolved.ts";
 import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
@@ -105,7 +105,7 @@ export interface OpenAiCompatBackendDeps {
 }
 
 export interface OpenAiCompatBackend {
-  readonly backend: ProviderBackend;
+  readonly backend: Backend<"openai-compat">;
   /** The reachability probe the availability read consults for `auth: endpoint` rows (§4). */
   readonly reachability: ReachabilityProber;
   /** The per-(server, model, word) tokenize cache: the turn's word-keyed logit bias and the editor's read. */
@@ -131,7 +131,7 @@ export interface ModelCall {
   readonly responseCacheSettings?: ResponseCacheSettings | undefined;
   readonly translateResponse?: WrapFetchArgs["translateResponse"];
   readonly imageDetail?: ImageDetail | undefined;
-  readonly connection: Resolved;
+  readonly connection: ResolvedOn<"openai-compat">;
   readonly deps: TransportDeps;
   readonly label: string;
   readonly api: string;

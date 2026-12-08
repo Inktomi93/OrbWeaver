@@ -6,7 +6,7 @@
 import { modelCatalogEntrySchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiServer, RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
@@ -68,8 +68,7 @@ test("a turn on a -1 row records cost unrecorded, and a turn on a priced row rec
   const turnCost = async (model: string): Promise<{ readonly costUsd: number | null; readonly costProvenance: string }> => {
     const connection = await wireConnection(root, { task: "chat", providerId: "openrouter", model });
     const turn = await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },

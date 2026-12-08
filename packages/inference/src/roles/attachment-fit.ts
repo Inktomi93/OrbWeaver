@@ -180,7 +180,7 @@ export function fitAttachmentsToRoute(req: ChatRequest): ChatRequest {
   if (!carriesHistory(req)) {
     return req;
   }
-  const converter = converterOf(req.connection, req.api);
+  const converter = converterOf(req.connection, req.connection.api);
   if (converter === null) {
     return req;
   }

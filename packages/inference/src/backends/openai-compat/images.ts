@@ -81,10 +81,7 @@ async function runRouterImages(
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the router's image route takes no mask` });
   }
   const { connection } = call;
-  const baseUrl = connection.baseUrl;
-  if (baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the connection carries no base URL` });
-  }
+  const { baseUrl } = connection;
   const references = await Promise.all(
     plan.sources.map(async (image) => ({ type: IMAGE_URL_PART, [IMAGE_URL_PART]: { url: await toImageUrl(image, deps.normalize) } })),
   );
@@ -217,7 +214,7 @@ async function runChatModalities(
 // this base, so no URL it builds leaves the base's origin. A redirect is followed (`configuredEndpointFetchFor` in
 // packages/server/src/infra/network/egress.ts): the fetch drops `Authorization` on a cross-origin hop, so the bearer key
 // stays, but a row's own credential header in `transport.headers` would be forwarded to the redirect's host.
-function imageConnection(connection: ImageGenerateRequest["connection"]): ImageGenerateRequest["connection"] {
+function imageConnection(connection: ImageGenerateRequest<"openai-compat">["connection"]): ImageGenerateRequest<"openai-compat">["connection"] {
   const imageBase = builtinImageBaseUrl(connection.providerId);
   return imageBase === undefined ? connection : { ...connection, baseUrl: imageBase };
 }
@@ -236,7 +233,7 @@ function sendPlan(plan: OpenAiCompatImagePlan, req: ImageGenerateRequest, deps: 
   }
 }
 
-export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, deps: ImagesDeps): Promise<ImageGenerateResult> {
+export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"openai-compat">, deps: ImagesDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, OPENAI_COMPAT_IMAGES);

@@ -12,7 +12,7 @@ import { textPart } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THOUGHT = "Weighing the two readings.";
@@ -58,8 +58,7 @@ async function geminiTurn(model: string, params: UserIntent): Promise<SentTurn> 
   const connection = await wireConnection(root, { task: "chat", providerId: "google", model });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [textPart("Hello.")] }],

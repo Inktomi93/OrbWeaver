@@ -1,0 +1,16 @@
+{
+  "resolved-narrowed-by-wire.connection-narrowed": [
+    {
+      "cardinality": {
+        "arm": "history"
+      },
+      "count": 1
+    },
+    {
+      "cardinality": {
+        "arm": "prompt"
+      },
+      "count": 1
+    }
+  ]
+}

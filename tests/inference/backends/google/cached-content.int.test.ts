@@ -9,6 +9,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -55,8 +56,7 @@ async function turnWith(root: ServerTestHarness, asked: Asked): Promise<Awaited<
   return await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "google-generative-ai",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: asked.system ?? "", dynamic: asked.dynamic ?? "" },
       history: [

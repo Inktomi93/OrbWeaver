@@ -10,6 +10,7 @@ import { routeOriginOf } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { providerItemPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -51,8 +52,7 @@ async function geminiTurn(
   const stored = items({ google: routeOriginOf(gemini.route), anthropic: routeOriginOf(claude.route) });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection: gemini,
+    connection: transcriptConnection(gemini),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [

@@ -16,7 +16,7 @@ import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
-import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
+import { holdsSession, messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { SseEvent } from "./transport.fixtures.ts";
@@ -42,7 +42,6 @@ const ids = createSeededIds();
 export const CONFORMANCE_TASKS = ["chat", "structured", "embed"] as const satisfies readonly Task[];
 
 // The door names the request union and the executor, so a wire's request and a task's request are read off them.
-type RequestOnApi<Api extends ChatRequest["api"]> = ChatRequest & { readonly api: Api };
 type EmbedRequest = Parameters<ProviderExecutor["embed"]>[0];
 type StructuredRequest = Parameters<ProviderExecutor["structured"]>[0];
 type ConformanceTask = (typeof CONFORMANCE_TASKS)[number];
@@ -426,7 +425,6 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     },
   });
   const common = {
-    connection,
     params: options.params ?? {},
     systemPrompt: { static: CONFORMANCE_SYSTEM_PROMPT, dynamic: "" },
     chatId: sink.chatId,
@@ -443,25 +441,16 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  if (wire === "agent-sdk") {
+  // The connection's protocol picks the arm, as the product's own request projection does.
+  if (holdsSession(connection)) {
     return {
       ...common,
-      api: "agent-sdk",
+      connection,
       prompt: CONFORMANCE_PROMPT,
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
-    } satisfies RequestOnApi<"agent-sdk">;
+    };
   }
-  const hosted = hostedOf(options);
-  if (wire === "anthropic-messages") {
-    return { ...common, api: "anthropic-messages", ...hosted } satisfies RequestOnApi<"anthropic-messages">;
-  }
-  if (wire === "google-generative-ai") {
-    return { ...common, api: "google-generative-ai", ...hosted };
-  }
-  if (api === "responses") {
-    return { ...common, api: "responses", ...hosted } satisfies RequestOnApi<"responses">;
-  }
-  return { ...common, api: "chat-completions", ...hosted } satisfies RequestOnApi<"chat-completions">;
+  return { ...common, connection, ...hostedOf(options) };
 }
 
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {

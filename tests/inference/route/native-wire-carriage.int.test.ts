@@ -11,7 +11,7 @@ import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_C
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
@@ -56,8 +56,7 @@ async function sentOn(providerId: ProviderId, model: string, api: TranscriptChat
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, { task: "chat", providerId, model, api });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: api === "auto" ? "chat-completions" : api,
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

@@ -11,7 +11,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -42,8 +42,7 @@ async function chatBody(row: Partial<Connection>, chatId: ChatId): Promise<Recor
   const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? DEEPSEEK, model: "deepseek-v4-pro" });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     chatId,
     params: {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
@@ -74,8 +73,7 @@ async function responsesBody(row: Partial<Connection>, chatId: ChatId): Promise<
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "responses",
-    connection,
+    connection: transcriptConnection(connection),
     chatId,
     params: {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },

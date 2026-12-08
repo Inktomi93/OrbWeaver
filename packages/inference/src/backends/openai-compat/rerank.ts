@@ -171,11 +171,11 @@ const RERANK_BODIES: Readonly<Record<RerankRequestShape, (args: BodyArgs) => Pro
   "text-query-image-documents": textQueryImageDocumentsBody,
 };
 
-export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps): Promise<RerankResult> {
+export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">, deps: RerankDeps): Promise<RerankResult> {
   const { connection } = req;
   const label = `${connection.providerId} rerank (${connection.model})`;
   const path = connection.features.rerankPath;
-  if (path === undefined || connection.baseUrl === null) {
+  if (path === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's row declares no rerank path` });
   }
   if (connection.capability.kind !== "rerank") {

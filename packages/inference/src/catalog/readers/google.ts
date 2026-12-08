@@ -59,6 +59,14 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
   ];
 }
 
+/** A draft may name no server yet; a list read needs one. */
+function dialUrl(dial: ModelsDial): string {
+  if (dial.baseUrl === null) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection carries no base URL" });
+  }
+  return dial.baseUrl;
+}
+
 export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelCatalogEntry[]> {
   if (dial.secret === null || dial.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google model discovery requires an API key" });
@@ -69,7 +77,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
   const seen = new Set<string>();
   let pageToken: string | undefined;
   do {
-    const url = new URL(`${googleBaseUrl(dial.baseUrl)}/models`);
+    const url = new URL(`${googleBaseUrl(dialUrl(dial))}/models`);
     if (pageToken !== undefined) {
       url.searchParams.set("pageToken", pageToken);
     }

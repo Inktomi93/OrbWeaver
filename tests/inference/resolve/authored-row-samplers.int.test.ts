@@ -9,6 +9,7 @@ import { makeProviderRowInput, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { curatedRows } from "#inference/capability/sources/curated/loader.ts";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
@@ -85,8 +86,7 @@ test("a temperature set on an authored OpenAI-compatible row reaches the request
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await authoredConnection(root);
   await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     chatId: await seedRecallRoom(await root.internalCallerFor(root.ownerId)),
     params: { temperature: TEMPERATURE },

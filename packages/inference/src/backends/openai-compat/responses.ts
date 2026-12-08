@@ -50,7 +50,7 @@ import {
   upstreamRoutingBody,
   VENDOR_METADATA_WITNESS,
 } from "#backends/wire";
-import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
+import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { chatLabelOf, generationOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
@@ -163,7 +163,7 @@ interface ResponsesTurnPlan {
 
 /** Compose a `/responses` turn without sending it. The runner sends this plan, and the route selector composes the
  *  same plan to decide whether this route carries the turn, so both read one ask. */
-export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan {
+export function planResponsesTurn(req: OpenAiCompatChatRequest): ResponsesTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection, "responses"));
   const policy = openAiCompatCachePolicy(req);
@@ -180,7 +180,7 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
 }
 
 /** Runs one `/responses` turn (the api-narrowed arm this file serves). */
-export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
+export async function runOpenAiCompatResponsesTurn(req: OpenAiCompatChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
   const label = chatLabelOf(connection, "responses");
   const generation = generationOf(connection, label);
@@ -263,7 +263,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     connection,
     deps: deps.transport,
     label,
-    api: req.api,
+    api: req.connection.api,
     plan,
     chatBody: NO_CHAT_BODY,
     foldSameRole: false,
@@ -408,7 +408,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     log,
     knobs,
     generation,
-    api: req.api,
+    api: req.connection.api,
     providerId: connection.providerId,
     requestedModel: connection.model,
     requestedParams: { ...req.params },

@@ -5,6 +5,7 @@ import type { ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOOKUP: ChatTool = {
@@ -33,8 +34,7 @@ test("a Gemini tool call with no vendor id takes the next id from the runtime's 
   const expected = createSeededIds(root.ids.snapshot()).next("");
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [textPart("Is it raining?")] }],

@@ -7,7 +7,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inferenc
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, toyIds } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, toyIds, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -68,8 +68,7 @@ async function runTurn(
   });
   const result = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "system", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "hi" }] }],

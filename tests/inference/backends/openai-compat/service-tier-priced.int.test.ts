@@ -10,7 +10,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
@@ -77,8 +77,7 @@ async function tierWarnings(api: OpenAiApi, server: { readonly execute: typeof f
   const connection = await wireConnection(root, { task: "chat", ...row, api, ...(extras === undefined ? {} : { extras }) });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     chatId: makeChatId(),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

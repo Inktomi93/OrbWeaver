@@ -17,7 +17,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -81,8 +81,7 @@ async function turn(scripted: Scripted, options: Turn = {}): Promise<{ readonly 
   });
   const result = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: options.params ?? {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: options.history ?? [ASK],

@@ -103,7 +103,9 @@ export interface WireDef {
   readonly takesDialect: boolean;
 }
 
-export const WIRE_DEFS: Record<Wire, WireDef> = {
+// `as const satisfies` keeps each row's literal `serves`, `apis` and `runtime`, so a backend's type derives from its
+// wire's row (`WireTask`); the exported value keeps the plain `WireDef` shape every reader expects.
+const wireDefinitions = {
   "google-generative-ai": {
     apis: ["google-generative-ai"],
     serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "buddy"],
@@ -158,7 +160,20 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     rerankNeedsPath: false,
     takesDialect: false,
   },
-};
+} as const satisfies Record<Wire, WireDef>;
+
+export const WIRE_DEFS: Readonly<Record<Wire, WireDef>> = wireDefinitions;
+
+/** The tasks a wire's backend implements, as a type: a backend that misses one fails `tsc`. */
+export type WireTask<W extends Wire> = (typeof wireDefinitions)[W]["serves"][number];
+/** The chat protocols a wire speaks, as a type; `never` on a wire with none. */
+export type WireApi<W extends Wire> = (typeof wireDefinitions)[W]["apis"][number];
+/** The wires whose backend implements at least one of `T`. */
+export type WiresServing<T extends Task> = { [W in Wire]: [Extract<WireTask<W>, T>] extends [never] ? never : W }[Wire];
+/** A route's server URL on wire `W`: a wire that runs over HTTP always dials one; the others dial none. */
+export type WireBaseUrl<W extends Wire> = W extends Wire ? ((typeof wireDefinitions)[W]["runtime"] extends "http" ? string : null) : never;
+/** The wire whose row lists chat protocol `A`; each protocol belongs to exactly one wire. */
+export type WireOfApi<A extends ChatApi> = { [W in Wire]: A extends WireApi<W> ? W : never }[Wire];
 
 /** Wires whose SDK grows the output cap by a manual thinking budget itself: `@ai-sdk/anthropic` sends
  *  `max_tokens = maxOutputTokens + budget_tokens` on `thinking.type: "enabled"`, so the funnel must not add it too. The

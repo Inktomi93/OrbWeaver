@@ -16,6 +16,7 @@ import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { captureCookieAuth, createServerHarness, makeAssetBytes, seedAdminProvider } from "@orb/testkit/node/composed";
+import { resolvedFor } from "@orb/testkit/node/helpers";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { proseOverrideFromLegacy } from "#contracts/prose-slot/index.ts";
 import { SIZE_PRESETS } from "#server/domain/imagery/substrate/size.ts";
@@ -451,7 +452,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
   });
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
   const { resolved } = await root.services.connection.resolve({ reach: "full", principal, task: "generateImage", signal: new AbortController().signal });
-  const nativeConnection: Resolved<"generateImage"> = { ...resolved, task: "generateImage" };
+  const nativeConnection: Resolved<"generateImage"> = resolvedFor(resolved, "generateImage");
   const native = await root.app.runtime.executor.generateImage({
     signal: new AbortController().signal,
     connection: nativeConnection,

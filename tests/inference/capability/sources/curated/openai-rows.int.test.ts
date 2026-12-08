@@ -9,7 +9,7 @@ import { maxInputTokensOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../../roles/runtime.fixtures.ts";
 
 const OFFLINE = { providerFetch: (): Promise<Response> => Promise.reject(new Error("a resolve must not reach the network")) };
@@ -79,8 +79,7 @@ async function turnOn(api: "chat-completions" | "responses", providerFetch: type
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     chatId: makeChatId(),
     params: { maxOutputTokens: SMALL_CAP, effort: "none" },
     systemPrompt: { static: "", dynamic: "" },

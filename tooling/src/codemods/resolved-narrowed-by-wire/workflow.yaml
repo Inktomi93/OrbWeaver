@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/codemod/codemod/refs/heads/main/schemas/workflow.json
+version: "1"
+nodes:
+  - id: resolved-narrowed-by-wire
+    name: Requests read the protocol from their connection
+    type: automatic
+    steps:
+      - name: Chat request literals drop the api
+        js-ast-grep:
+          js_file: scripts/codemod.ts
+          base_path: "."
+          language: "typescript"
+          include: ["tests/**/*.ts"]
+          exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"]
+      - name: Re-tasked connections go through the resolver's narrowing
+        js-ast-grep:
+          js_file: scripts/retask.ts
+          base_path: "."
+          language: "typescript"
+          include: ["tests/**/*.ts"]
+          exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"]
+      - name: Chat request literals narrow their connection to their arm
+        js-ast-grep:
+          js_file: scripts/arm-connection.ts
+          base_path: "."
+          language: "typescript"
+          include: ["tests/**/*.ts"]
+          exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"]

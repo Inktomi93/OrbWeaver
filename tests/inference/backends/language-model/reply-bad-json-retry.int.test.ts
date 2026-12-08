@@ -7,6 +7,7 @@
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const REQUEST_TIMEOUT_MS = 50;
@@ -54,8 +55,7 @@ async function retriedAfter(first: Attempt): Promise<{ readonly waitMs: number; 
   });
   const outcome = root.app.runtime.executor.runChatTurn({
     signal: cancel.signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "hi" }] }],

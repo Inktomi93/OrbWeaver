@@ -30,6 +30,7 @@ import {
   textBlock,
   thinkingBlock,
   toolUseBlock,
+  transcriptConnection,
   warningCodes,
   webSearchBlocks,
 } from "@orb/testkit/node/helpers";
@@ -77,8 +78,8 @@ function refusalReply(model: string): AnthropicStreamEvent[] {
   ];
 }
 
-// The door names the request, so the choice a hosted request carries is read off it (the agent-sdk wire has none).
-type ToolChoice = NonNullable<(ChatRequest & { readonly api: "anthropic-messages" })["toolChoice"]>;
+// The door names the request, so the choice a history request carries is read off it (the session arm has none).
+type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
 
 interface Drive {
   readonly model: string;
@@ -134,8 +135,7 @@ async function drive(options: Drive): Promise<Driven> {
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     params: options.params ?? { effort: "high" },
     systemPrompt: options.systemPrompt ?? { static: "You are a helpful assistant.", dynamic: "" },
     history: options.history ?? [ASK],
@@ -496,8 +496,7 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
   const refused = await root.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "anthropic-messages",
-      connection,
+      connection: transcriptConnection(connection),
       params: { effort: "high" },
       systemPrompt: { static: "S.", dynamic: "" },
       history: [
@@ -1197,32 +1196,4 @@ test("a task budget extra rides output_config under its beta, and a malformed or
     event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored && event.key !== undefined ? [event.key] : [],
   );
   expect(ignored.toSorted((left, right) => left.localeCompare(right))).toEqual(["inferenceGeo", "speed"]);
-});
-
-test("a chat request naming another api is refused by the Messages backend before any request leaves", async () => {
-  const recorded: RecordedRequest[] = [];
-  await using root = await createRuntimeRoot({
-    providerFetch: async (input, init) => {
-      recorded.push(await recordRequest(input, init));
-      return anthropicSse(textReply("claude-opus-5-5"));
-    },
-  });
-  const connection = await wireConnection(root, {
-    task: "chat",
-    providerId: "anthropic",
-    model: "claude-opus-5-5",
-    baseUrl: null,
-    key: "sk-ant-not-a-real-key",
-  });
-  await expect(
-    root.app.runtime.executor.runChatTurn({
-      signal: new AbortController().signal,
-      api: "chat-completions",
-      connection,
-      params: {},
-      systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
-      history: [ASK],
-    }),
-  ).rejects.toMatchObject({ kind: "invalid", retryable: false, message: 'anthropic-messages backend received api="chat-completions"' });
-  expect(recorded).toEqual([]);
 });

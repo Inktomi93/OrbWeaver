@@ -10,7 +10,7 @@ import { mediaPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const MODEL = "gpt-6-luna";
@@ -35,8 +35,7 @@ async function turnOn(api: OpenAiApi, providerFetch: typeof fetch): Promise<void
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: MODEL, api });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: HISTORY,

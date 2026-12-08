@@ -53,12 +53,9 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   });
   expect(implicit.resolved.connectionId).toBe(connection.connectionId);
   expect(explicit.resolved.connectionId).toBe(implicit.resolved.connectionId);
-  if (implicit.resolved.task !== "embed") {
-    throw new Error("the real binding did not resolve its embedding task");
-  }
   const result = await root.app.runtime.executor.embed({
     signal: new AbortController().signal,
-    connection: { ...implicit.resolved, task: implicit.resolved.task },
+    connection: implicit.resolved,
     input: witness,
   });
   expect(result.vectors[0]).toEqual(new Float32Array([1, 0, 0]));

@@ -10,7 +10,7 @@ import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
@@ -86,8 +86,7 @@ async function sentOn(model: string, api: TranscriptChatApi | "auto"): Promise<S
   });
   const connection = await wireConnection(root, { task: "chat", providerId: GOOGLE, model, api, capability });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: api === "auto" ? NATIVE : api,
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: STATED,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

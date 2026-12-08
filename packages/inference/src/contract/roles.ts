@@ -3,7 +3,7 @@
 // `connection` + `signal`. RESULT shapes live in `@orb/contracts/providers`, not redeclared here.
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
-import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task } from "@orb/contracts/inference";
+import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task, WiresServing } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RerankResult, SummarizeResult } from "@orb/contracts/providers";
 import type {
@@ -21,7 +21,7 @@ import type { ModelId } from "@orb/kit/ids";
 import type { GenerationObservationCallback } from "./chat.ts";
 import type { GeneratedImage } from "./generation.ts";
 
-import type { Resolved } from "./resolved.ts";
+import type { Resolved, ResolvedOn } from "./resolved.ts";
 
 /** The base deadline of one remote embed request when its row states none. */
 const DEFAULT_EMBED_REQUEST_TIMEOUT_MS = 120_000;
@@ -43,13 +43,14 @@ export function embedRequestTimeoutMs(features: Pick<EndpointFeatures, "requestT
 /** The tasks that take a request through this file — every task but chat. */
 type RoleTask = Exclude<Task, "chat">;
 
-interface TaskRequestCommon<T extends RoleTask> {
-  readonly connection: Resolved<T>;
+interface TaskRequestCommon<T extends RoleTask, W extends WiresServing<T>> {
+  /** The connection on a route of wire `W`: one wire's backend reads its own wire's address. */
+  readonly connection: ResolvedOn<W, T>;
   readonly signal: AbortSignal;
 }
 
 /** Text embedding. Empty/whitespace inputs filter to `null` in the result. */
-export interface EmbedRequest extends TaskRequestCommon<"embed"> {
+export interface EmbedRequest<W extends WiresServing<"embed"> = WiresServing<"embed">> extends TaskRequestCommon<"embed", W> {
   readonly embeddingAccounting?: EmbeddingAccounting | undefined;
   readonly input: string | readonly string[];
   /** Output dimensionality an MRL model is asked for; the funnel decides it from the capability. */
@@ -62,7 +63,7 @@ export interface EmbedRequest extends TaskRequestCommon<"embed"> {
  *  base64 string of packed little-endian float32s. `backends/wire/embedding-decode` is the one reader. */
 export type WireEmbedding = number[] | string;
 
-export interface RerankRequest extends TaskRequestCommon<"rerank"> {
+export interface RerankRequest<W extends WiresServing<"rerank"> = WiresServing<"rerank">> extends TaskRequestCommon<"rerank", W> {
   readonly embeddingAccounting?: EmbeddingAccounting | undefined;
   readonly query: RerankQuery;
   readonly instruction?: string | undefined;
@@ -70,7 +71,7 @@ export interface RerankRequest extends TaskRequestCommon<"rerank"> {
   readonly topN?: number | undefined;
 }
 
-export interface ImageEmbedRequest extends TaskRequestCommon<"imageEmbed"> {
+export interface ImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresServing<"imageEmbed">> extends TaskRequestCommon<"imageEmbed", W> {
   readonly embeddingAccounting?: EmbeddingAccounting | undefined;
   readonly input: ImageEmbedInput;
 }
@@ -88,7 +89,7 @@ export type TaskSampling = Readonly<Omit<RolePresetParams, "maxOutputTokens">> &
 
 /** SUMMARIZE IS SUMMARIZATION — a prose task. Schema-constrained generation is the DISTINCT `structured`
  *  task (owner ruling); this request carries NO `responseFormat`, by type. */
-export interface SummarizeRequest extends TaskRequestCommon<"summarize">, TaskSampling {
+export interface SummarizeRequest<W extends WiresServing<"summarize"> = WiresServing<"summarize">> extends TaskRequestCommon<"summarize", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** The room's character and user names, with their words, that a server's slop list must leave alone. Absent on a
@@ -97,7 +98,7 @@ export interface SummarizeRequest extends TaskRequestCommon<"summarize">, TaskSa
 }
 
 /** The one-shot SCHEMA-CONSTRAINED primitive. Same batch shape as summarize; `responseFormat` REQUIRED. */
-export interface StructuredRequest extends TaskRequestCommon<"structured">, TaskSampling {
+export interface StructuredRequest<W extends WiresServing<"structured"> = WiresServing<"structured">> extends TaskRequestCommon<"structured", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** The room's character and user names, with their words, that a server's slop list must leave alone. Absent on a
@@ -112,7 +113,7 @@ interface ImageEditInput {
   readonly references?: readonly (Uint8Array | string)[] | undefined;
 }
 
-export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage"> {
+export interface ImageGenerateRequest<W extends WiresServing<"generateImage"> = WiresServing<"generateImage">> extends TaskRequestCommon<"generateImage", W> {
   readonly prompt: string;
   readonly n?: number | undefined;
   readonly negativePrompt?: string | undefined;

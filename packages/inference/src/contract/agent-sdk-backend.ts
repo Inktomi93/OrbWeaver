@@ -9,7 +9,7 @@ import type { ZodRawShape } from "zod";
 import { z } from "zod";
 import type { AgentSdkSessionTotals } from "./agent.ts";
 import type { AgentSdkExecution, AgentSdkLifetime, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
-import type { ProviderBackend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
+import type { Backend, WireCaptureScope, WireCaptureSink } from "./backend.ts";
 import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "./chat.ts";
 import type { ProviderError, ProviderScrubSet } from "./errors.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
@@ -65,7 +65,7 @@ export interface AgentSdkBackendDeps {
 }
 
 export interface AgentSdkBackend extends AgentSdkLifetime {
-  readonly backend: ProviderBackend;
+  readonly backend: Backend<"agent-sdk">;
   /** The daemon catalog under a USER's token — the resolver's `warmAgentSdk` arm (no host credential exists to
    *  run it under, so the scheduled workload dropped this lane; the result is process-wide because the model
    *  list is not per-user). */

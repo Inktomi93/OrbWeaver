@@ -9,6 +9,7 @@ import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { DEFAULT_MAX_ATTEMPTS } from "#inference/backends/http/retry.ts";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
@@ -81,8 +82,7 @@ async function chatTurn(providerId: HostedRow, reply: () => Response, effort?: "
   const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
   const deltas: ModelDelta[] = [];
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     // The delta callback is a chat room's stream, so the turn names one.
     chatId: await seedRecallRoom(await root.internalCallerFor(root.ownerId)),
@@ -149,8 +149,7 @@ test("a NanoGPT tool call streamed in argument pieces comes back as one call wit
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -184,8 +183,7 @@ test("a NanoGPT error frame after streamed text fails the turn in the service's 
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
     const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -219,8 +217,7 @@ test.for(FRAME_KINDS)("a NanoGPT error frame with status $status fails the turn 
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
     const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -250,8 +247,7 @@ test.for(Object.entries(STATUSLESS_FRAMES))("a NanoGPT error frame with %s fails
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
     const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -325,8 +321,7 @@ test.for(REFUSALS)("a $providerId $answer answer fails the turn as $kind without
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
     const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -494,8 +489,7 @@ test.for(STRIKES)("$name fails the turn as $kind once, and strikes the key: $str
   const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
   const settled = await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -547,8 +541,7 @@ test.for(FRAME_STRIKES)(
     const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     const settled = await settledProviderError(() =>
       root.app.runtime.executor.runChatTurn({
-        api: "chat-completions",
-        connection,
+        connection: transcriptConnection(connection),
         signal: new AbortController().signal,
         params: {},
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -577,8 +570,7 @@ test.for(HOSTED_ROWS)("a %s 403 shows its decoded words with no markup, control 
   const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
   const settled = await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -618,8 +610,7 @@ test("a NanoGPT 429 is retried before anything streams, and a limit that holds f
   const cancel = new AbortController();
   const outcome = settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],
@@ -677,8 +668,7 @@ test.for(RETRY_AFTER_FORMS)("a NanoGPT 429 whose Retry-After is $form schedules 
   });
   const cancel = new AbortController();
   const outcome = root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
@@ -730,8 +720,7 @@ async function samplerTurn(providerId: HostedRow, listed: Record<string, unknown
   await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     signal,
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -820,8 +809,7 @@ async function nanoGptClaudeMessages(promptCache: PromptCacheSettings | undefine
     ...(promptCache === undefined ? {} : { promptCache }),
   });
   await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

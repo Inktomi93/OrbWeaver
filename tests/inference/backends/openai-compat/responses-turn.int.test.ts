@@ -23,7 +23,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
@@ -135,8 +135,7 @@ async function send(
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "responses",
-    connection,
+    connection: transcriptConnection(connection),
     params: options.params ?? {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
@@ -761,8 +760,7 @@ test("an encrypted item goes back only on the connection whose key produced it; 
   const turn = async (connection: Resolved<"chat">, rows: readonly ChatHistoryMessage[]): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "responses",
-      connection,
+      connection: transcriptConnection(connection),
       params: { effort: "medium" } satisfies UserIntent,
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
       history: rows,
@@ -811,8 +809,7 @@ async function replayAgainst(
   const outcome = await root.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "responses",
-      connection,
+      connection: transcriptConnection(connection),
       params: { effort: "medium" } satisfies UserIntent,
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
       history: sent,
