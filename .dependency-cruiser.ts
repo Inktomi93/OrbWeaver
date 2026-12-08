@@ -491,15 +491,13 @@ const TEST_CONSTANT_HOMES = {
     "CHUNK: the rows one rebuild page reads, which the rebuild yield suite sizes a library of several pages by",
   "packages/server/src/domain/automation/contract/analysis.ts":
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
-  "packages/server/src/domain/automation/verbs/check-rule-update.ts":
-    "STALE_RULE_FINGERPRINT: the refusal a tune names a row that moved since it was read with, which the buddy approval suite asserts",
   // No automation door exposes the per-event resolver; the offered-trigger suite drives it directly through this file.
   "packages/server/src/domain/automation/substrate/fact-resolver.ts":
     "resolveTrigger: the taxonomy filter and cascade-depth builder every offered trigger resolves through",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
-    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult, TOOL_RESULT_CHARS_MAX, clipNote, verbatimRefusal, unrunRefusal and failedChecksReason: the tool-result clip and verbatim store the bounds property drives at the cap, and the sentences the build suite asserts",
+    "BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult, TOOL_RESULT_CHARS_MAX, clipNote, verbatimRefusal, unrunRefusal and failedChecksReason: the tool-result clip and verbatim store the bounds property drives at the cap, and the sentences the build suite asserts",
   // No door runs the settings-tools registration check: it refuses before a tool exists, so the suite forces it here.
   "packages/server/src/domain/buddy/verbs/expert-tools.ts":
     "requireSettingsPlaced: the catalog placement assertion registration runs, which the expert-tools suite forces with a phantom setting",
@@ -568,7 +566,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/credentials/lib/connections-copy.ts": "ADD_CONNECTION_NAME: the add-connection button's name",
   "packages/client/src/features/credentials/lib/credentials-names.ts": "SAVED_KEYS_EMPTY_TITLE and SAVED_KEYS_EMPTY_DESCRIPTION: the Saved keys empty state",
   "packages/client/src/features/credentials/lib/sampler-grid-names.ts":
-    "SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE, SAMPLER_SAVE_NAME and samplerEditName: the sampler grid's field labels, title and control names, which the grid suite reads back",
+    "SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE and samplerEditName: the sampler grid's field labels, title and edit names, which the grid suite reads back",
   "packages/client/src/lib/body-key-owner-names.ts":
     "sentAsTakenText: the refusal a sent-as editor shows for a key another owner holds, which the deck suite reads back",
   "packages/client/src/features/preset/lib/sent-as-names.ts":
@@ -628,8 +626,6 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/settings/substrate/merge.ts":
     "deepMergePlain: the section-patch merge whose tagged-value replacement its unit suite drives directly, which the settings door does not forward",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
-  "packages/server/src/foundation/observability/tracing.ts": "getTraceByRequestId: the trace ring read the span suites assert through",
-  "packages/server/src/primitives/serde/databank/index.ts": "DATABANK_SCHEMA_KIND: the sibling envelope kind a chat bundle refuses as foreign",
   "packages/server/src/primitives/serde/chat/index.ts":
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
   "packages/server/src/primitives/serde/buddy/index.ts":
@@ -724,7 +720,7 @@ const TEST_CONSTANT_HOMES = {
     "APPEARANCE_ACCESSIBILITY_SUBCATEGORY: the Accessibility section's model, whose setting names its pane and its tests both read",
   "packages/client/src/features/auth/lib/reauth-names.ts": "REAUTH_MODAL_TITLE: the re-auth prompt's title, which its landing test names the dialog by",
   "packages/client/src/features/plugin/lib/buddy-approval-copy.ts":
-    "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
+    "BUDDY_INSTALL_ENABLE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
   "packages/client/src/features/buddy/lib/buddy-copy.ts":
     "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
   "packages/client/src/features/buddy/lib/history-copy.ts":
@@ -768,7 +764,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/forms/editor/autosave-status-names.ts": "AUTOSAVE_SAVED_TEXT and its siblings: the words the shared autosave readout prints",
   "packages/client/src/forms/entity-form-base.ts": "DEFAULT_DEBOUNCE_MS: the autosave debounce a held-window case waits past to see a second write",
   "packages/client/src/features/character/lib/character-names.ts":
-    "CHARACTER_SEARCH_NAME and its siblings: the accessible names the Characters library, editor and dialogs print",
+    "CHARACTER_EDITOR_NAME and its siblings: the accessible names the Characters library, editor and dialogs print",
   "packages/client/src/lib/character-facet-labels.ts":
     "CHARACTER_FACET_LABELS: the names of a card's text fields, which the editor's facet rows and a macro diagnostic's field name both print",
   "packages/client/src/features/character/lib/character-refusal-notice.ts":
@@ -789,7 +785,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/lib/stamp-copy.ts":
     "STAMP_LEADS and its members (CREATED_STAMP_LEAD, EDITED_STAMP_LEAD and the rest): the words the stamps on library and admin rows open with",
   "packages/client/src/lib/macro-diagnostic-names.ts":
-    "MACRO_DIAGNOSTIC_SLOT and macroPositionWords: the slot and the position words of a macro diagnostic line, which the macro field and drawer suites read",
+    "MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS and macroLineWords: the slot, the severity words and the line words of a macro diagnostic, which the macro field and drawer suites read",
   "packages/client/src/lib/dialog-verbs.ts": "DIALOG_VERBS: the exit and commit words every dialog prints, which the surface walk drivers locate controls by",
   "packages/client/src/routes/route-pending-names.ts":
     "ROUTE_PENDING_NAME: the router's pending mark, which a slow-guard case reads to prove the window is open",
@@ -801,7 +797,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/chat/lib/transcript-copy.ts":
     "CHAT_PRINT_COVERAGE and the history pager's status line: the transcript copy a print or pager case reads",
   "packages/client/src/features/chat/lib/message-readout-names.ts":
-    "ESTIMATED_COST_WORD and its siblings: the word and modality split the metadata row prints beside a reply's cost and tokens",
+    "UNPRICED_COST_WORDS and its siblings: the words, ids and modality split the metadata row prints beside a reply's cost and tokens",
   "packages/client/src/features/chat/lib/chat-surface-names.ts":
     "CHAT_CLEAR_SEARCH_NAME and its siblings: the chat list, composer, gallery, injection and members names",
   "packages/client/src/features/chat/lib/chat-attach-names.ts":
@@ -839,7 +835,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/discovery/lib/corpus-computed-copy.ts":
     "CORPUS_COMPUTED_LEAD and CORPUS_EMBEDDING_SPACE_LEAD: the words the stamp under each Corpus result list opens with",
   "packages/client/src/features/app-shell/lib/app-shell-names.ts":
-    "BUG_REPORT_NAME and its siblings: the bug report door and form, the command chip, the skip link, the You sheet groups and the Background section's names",
+    "SKIP_TO_CONTENT_NAME and its siblings: the command chip, the skip link, the You sheet groups and the Background section's names",
   "packages/client/src/features/user-admin/lib/user-admin-names.ts":
     "ADMIN_APPROVALS_NOTE and its siblings: the Admin pane's approvals, sessions, embed and reset names, the Users sort labels and its override field names",
   "packages/client/src/features/user-admin/lib/admin-create-user-labels.ts":
@@ -886,7 +882,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/refinery/lib/refinery-names.ts":
     "REFINERY_VERSIONS_NAME, refineryCompareToggleName and REFINERY_VERSION_LOADING_TEXT: the context pane's version history names",
   "packages/client/src/features/refinery/lib/stage-mode-names.ts":
-    "SETUP_MODE_ROWS and SETUP_ANALYZE_CUSTOM_TEXT: the Setup tab's mode picker names and the line a stage on a saved schema prints",
+    "SETUP_MODE_ROWS, SETUP_CUSTOM_SCHEMA_TEXT and SCORE_MODE_LABELS: the Setup tab's mode picker names, the line a stage on a saved schema prints and the score modes' labels",
   "packages/client/src/features/refinery/lib/schema-line.ts":
     "savedSchemaLine and schemaVersionText: the lines that name a saved schema's version in the Setup row and the schema editor",
   "packages/client/src/features/refinery/lib/setup-door-names.ts":
@@ -1039,15 +1035,11 @@ const TEST_CONSTANT_HOMES = {
     "EMBED_KNOB_DROPPED_LOG: the log message a dropped embed knob is written under, which the role client's log suite filters the ring by",
   "packages/inference/src/backends/openai-compat/server-refusals.ts":
     "CHAT_TEMPLATE_ROLES_FIX: the fix a chat template's role refusal is re-voiced as, which the side-generation suite reads on a summarize turn",
-  "packages/inference/src/backends/openai-compat/chat-shapes.ts":
-    "PARALLEL_TOOL_CALLS_KEY: the body field a one-call turn sends, which the structured tool suite reads the captured body by",
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
   "packages/inference/src/catalog/readers/nanogpt.ts": "NANOGPT_DETAILED_PATH: the path of the NanoGPT list the live and scripted suites read the request by",
-  "packages/inference/src/capability/sources/curated/anthropic.ts":
-    "OPENROUTER_ANTHROPIC_UPSTREAM: the upstream an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/capability/sources/curated/loader.ts":
     "curatedRows: the curated rows a route and model read, whose winning cite the authored-row sampler suite compares with the fold's and which no inference door forwards apart from the folded capability",
   "packages/inference/src/capability/sources/measured/loader.ts":
@@ -1081,7 +1073,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
-    "ANTHROPIC_EFFORTS, COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
+    "ANTHROPIC_EFFORTS, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/route/select.ts":
@@ -2999,5 +2991,30 @@ const config = {
     },
   },
 } satisfies IConfiguration;
+
+/** Every path or path pattern the admission tables name, by table, and the test-constant rows with their reasons:
+ *  `tests/tooling/native-config-paths.test.ts` fails a row that names nothing, since a moved file leaves its row silent. */
+export const ADMISSIONS = {
+  TEST_CONSTANT_HOMES,
+  paths: {
+    ENTRY_DRIVERS: Object.keys(ENTRY_DRIVERS).map((name) => `packages/server/src/entry/${name}`),
+    BOOT_GRANT_IMPORTERS: Object.keys(BOOT_GRANT_IMPORTERS),
+    VISIBILITY_REGISTRY_IMPORTERS: Object.keys(VISIBILITY_REGISTRY_IMPORTERS),
+    MODULE_LOADER_RESOLVERS: Object.keys(MODULE_LOADER_RESOLVERS),
+    NODE_TEST_SIDE_FILES: Object.keys(NODE_TEST_SIDE_FILES),
+    ROOT_FILES_TESTS_LOAD: Object.keys(ROOT_FILES_TESTS_LOAD),
+    MOUNT_SUPPORT_FILES: Object.keys(MOUNT_SUPPORT_FILES),
+    MOUNT_HELPER_FILES: Object.keys(MOUNT_HELPER_FILES),
+    BROWSER_PACKAGE_ROOT_FILES: Object.keys(BROWSER_PACKAGE_ROOT_FILES),
+    SUBPATH_LEAF_IMPORTERS,
+    ROWS_IMPORTERS,
+    TEST_CONSTANT_HOMES: Object.keys(TEST_CONSTANT_HOMES),
+    SERVER_TEST_REACHES: Object.entries(SERVER_TEST_REACHES).flatMap(([test, modules]) => [
+      test,
+      ...Object.keys(modules).map((module) => `packages/server/src/${module}`),
+    ]),
+    PACKAGE_TEST_REACHES: Object.entries(PACKAGE_TEST_REACHES).flatMap(([test, modules]) => [test, ...Object.keys(modules)]),
+  },
+} as const;
 
 export default config;
