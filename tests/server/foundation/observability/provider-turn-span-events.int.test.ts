@@ -4,7 +4,7 @@
 import { createObservabilityRings, initTracing, withRequestSpan } from "@orb/server/foundation/observability";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiServer, toolUseBlock } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiServer, toolUseBlock, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../../inference/roles/runtime.fixtures.ts";
 
 const MODEL = "claude-opus-5";
@@ -21,8 +21,7 @@ async function turnSpanEvents(requestId: string, reply: readonly AnthropicStream
   const runTurn = (): Promise<unknown> =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "anthropic-messages",
-      connection,
+      connection: transcriptConnection(connection),
       params: { effort: "high" },
       systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
@@ -48,8 +47,7 @@ async function fingerprintSpanEvents(requestId: string): Promise<SpanEvents> {
   const runTurn = (): Promise<unknown> =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

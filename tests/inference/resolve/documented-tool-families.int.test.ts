@@ -18,7 +18,7 @@ import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } 
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, createServerHarness, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const CUSTOM: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
@@ -63,8 +63,7 @@ async function turnOn(
   { toolChoice = MODEL_DECIDES, params = {} }: TurnAsk = {},
 ): Promise<Sent> {
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -181,7 +180,7 @@ async function sendOnLocal(local: LocalServer, model: string, ask?: TurnAsk): Pr
     task: "chat",
     connectionId: row.id,
   });
-  return await turnOn(root, { ...resolved, task: "chat" }, recorded, ask);
+  return await turnOn(root, resolvedFor(resolved, "chat"), recorded, ask);
 }
 
 test("LM Studio sends the tools of a model its v0 list marks tool_use, and drops them for one it does not", async () => {
@@ -284,8 +283,7 @@ async function messagesBodyOn(server: LocalServer, model: string, toolChoice: To
     connectionId: row.id,
   });
   await root.app.runtime.executor.runChatTurn({
-    api: "anthropic-messages",
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

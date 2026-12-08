@@ -9,6 +9,7 @@
 import type { ChatApi } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
@@ -56,8 +57,7 @@ for (const route of ROUTES) {
     expect(stated, `${route.model} on ${route.api} states no logprob depth`).toBeGreaterThan(0);
     try {
       const turn = await root.app.runtime.executor.runChatTurn({
-        api: route.api,
-        connection,
+        connection: transcriptConnection(connection),
         signal: new AbortController().signal,
         params: { logprobs: stated ?? 0, effort: "none", maxOutputTokens: MAX_OUTPUT_TOKENS },
         systemPrompt: { static: "Answer with the list only.", dynamic: "" },

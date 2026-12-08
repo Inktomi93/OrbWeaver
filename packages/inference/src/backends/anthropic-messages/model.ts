@@ -19,7 +19,6 @@ import { isPlainObject } from "@orb/kit/guards";
 import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmptyKeyHeader } from "#backends/http";
 import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
 import type { Resolved } from "#contract";
-import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
 import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
@@ -48,11 +47,8 @@ export function supportsToolInputExamples(connection: Pick<Resolved, "features">
   return connection.features.toolInputExamples;
 }
 
-export function anthropicBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): string {
-  if (connection.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
-  }
-  const origin = connection.baseUrl.replace(TRAILING_SLASH_RE, "");
+export function anthropicBaseUrl(baseUrl: string): string {
+  const origin = baseUrl.replace(TRAILING_SLASH_RE, "");
   return origin.endsWith(V1_PATH) ? origin : `${origin}${V1_PATH}`;
 }
 
@@ -60,7 +56,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const { connection, deps } = call;
   const planned = call.plannedSchema;
   const provider = createAnthropic({
-    baseURL: anthropicBaseUrl(connection, call.label),
+    baseURL: anthropicBaseUrl(connection.baseUrl),
     // SECURITY: an unset `apiKey` makes the SDK read the process's ANTHROPIC_API_KEY and send it to this row's base URL,
     // which a keyless row's user chose. The shipped entry scrubs key variables at boot; this holds for any process that
     // builds the runtime without that scrub. The fetch below drops the empty key line a keyless row then gets.

@@ -67,7 +67,7 @@ export type ModelTasksRead =
   | { readonly reach: Exclude<FactsReach, "held">; readonly coldAs?: never; readonly listWhenCold?: never };
 
 export interface InferenceRuntime {
-  readonly resolve: (args: ResolveArgs) => Promise<ResolveOutcome>;
+  readonly resolve: <T extends Task>(args: ResolveArgs<T>) => Promise<ResolveOutcome<T>>;
   readonly availability: (args: ResolveArgs) => Promise<SendAvailability>;
   /** The availability verdict's no-I/O half for a row that already resolved: a local-light model whose latest
    *  load failed reads `model-load-failed`. The Connections readout asks it without probing endpoints. */

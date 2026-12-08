@@ -14,7 +14,7 @@ import { reasoningPart, textPart } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -68,8 +68,7 @@ async function turnOn(
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history,

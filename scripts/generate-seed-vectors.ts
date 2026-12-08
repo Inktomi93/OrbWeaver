@@ -101,9 +101,6 @@ try {
     principal: author,
     connectionId: encoder.connectionId,
   });
-  if (imageEncoder.task !== "imageEmbed") {
-    throw new Error("The local encoder did not resolve as an image embedder");
-  }
   for (const handle of avatars) {
     const avatar = await readSeedAvatar(handle);
     if (avatar === null) {
@@ -115,7 +112,7 @@ try {
       avatar.bytes,
       await built.runtime.executor.imageEmbed({
         signal,
-        connection: { ...imageEncoder, task: imageEncoder.task },
+        connection: imageEncoder,
         input: { kind: "image", input: avatar.bytes },
       }),
     );

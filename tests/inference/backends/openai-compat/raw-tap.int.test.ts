@@ -13,6 +13,7 @@ import { ProviderError } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { PROVIDER_UNMODELLED_EVENT } from "#inference/backends/http/provider-log.ts";
 import { MAX_WITNESSES_PER_TURN } from "#inference/backends/wire/unmodelled-witness.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -121,8 +122,7 @@ async function scriptedTurns(route: ScriptedRoute, sses: readonly string[]): Pro
     try {
       const turn = await root.app.runtime.executor.runChatTurn({
         signal: new AbortController().signal,
-        api: route.api,
-        connection,
+        connection: transcriptConnection(connection),
         params: {},
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
         history: [USER_LINE],

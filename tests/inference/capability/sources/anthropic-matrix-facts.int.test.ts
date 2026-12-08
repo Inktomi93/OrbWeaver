@@ -10,7 +10,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { ADAPTIVE_DEFAULT_EFFORT } from "#inference/contract/resolve.ts";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -88,8 +88,7 @@ async function requestSentOn(model: string, params: UserIntent = {}): Promise<Re
   const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],

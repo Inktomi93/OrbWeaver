@@ -7,17 +7,7 @@ import type { Wire } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
-import type {
-  AnthropicChatRequest,
-  ChatRequest,
-  ChatResult,
-  ListModelsRequest,
-  ModelsDial,
-  ProviderBackend,
-  StructuredRequest,
-  SummarizeRequest,
-} from "#contract";
-import { ProviderError } from "#contract";
+import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
 import type { AnthropicBackendDeps, AnthropicTransportDeps } from "#src/contract/anthropic-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
@@ -25,11 +15,7 @@ import { runAnthropicChatTurn } from "./chat.ts";
 
 export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
-const ANTHROPIC_WIRE: Wire = "anthropic-messages";
-
-function isAnthropicChatRequest(req: ChatRequest): req is AnthropicChatRequest {
-  return req.api === "anthropic-messages";
-}
+const ANTHROPIC_WIRE = "anthropic-messages" satisfies Wire;
 
 function dialOf(req: ListModelsRequest): ModelsDial {
   const { connection } = req;
@@ -43,7 +29,7 @@ function dialOf(req: ListModelsRequest): ModelsDial {
   };
 }
 
-export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBackend {
+export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<typeof ANTHROPIC_WIRE> {
   const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: AnthropicTransportDeps = {
     fetch: deps.fetch,
@@ -62,22 +48,16 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     loggedWitnesses: createWitnessLog(),
     routePricing: deps.routePricing,
   };
-  const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
-    if (!isAnthropicChatRequest(req)) {
-      return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `anthropic-messages backend received api="${req.api}"` }));
-    }
-    return runAnthropicChatTurn(req, chatDeps);
-  };
-  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
+  const runChatTurn = (req: AnthropicChatRequest): Promise<ChatResult> => runAnthropicChatTurn(req, chatDeps);
+  const sideGen = (req: SummarizeRequest<typeof ANTHROPIC_WIRE> | StructuredRequest<typeof ANTHROPIC_WIRE>): Promise<SummarizeResult> =>
     deps.runSideGen(req, {
-      runChatTurn,
+      chatTurns: { [ANTHROPIC_WIRE]: runChatTurn },
       concurrency: req.connection.features.concurrency.summarize,
       normalize,
       log: deps.log,
       now: deps.now,
     });
   return {
-    wire: ANTHROPIC_WIRE,
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,

@@ -7,7 +7,7 @@ import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inferen
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const SESSION_HEADER = "x-session-id";
@@ -33,8 +33,7 @@ async function bodyOf(entry: {
   });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     ...(entry.chat ? { chatId } : {}),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

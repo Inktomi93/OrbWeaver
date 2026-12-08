@@ -4,21 +4,23 @@
 // row's key is revoked, named by why) · `unavailable` (the
 // wire's backend is not wired) · `runtime-missing` (the agent-sdk wire with no `claude` executable) ·
 // `requirement-unmet` · `background-refused` · `model-load-failed` (a local-light row whose model's latest
-// load failed) · `endpoint-unreachable` (an `auth: endpoint` row whose reachability probe says down — a
+// load failed) · `endpoint-unreachable` (a row whose HTTP route names no server, or an `auth: endpoint` row whose reachability probe says down — a
 // SLEEPING server on a row whose folded `features.sleep` is set reads AVAILABLE, it wakes on the turn;
 // without it, sleeping IS down).
 
 import { revokedKeyCause } from "@orb/contracts/credentials";
-import type { SendAvailability } from "@orb/contracts/inference";
+import type { SendAvailability, UnavailableCause } from "@orb/contracts/inference";
 import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import type { BackendRegistry } from "../contract/backend.ts";
+import type { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { LocalLightModelCache, ReachabilityProbe } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.ts";
 import { isResolveRefusal, NoConnectionError, resolveTask } from "./resolve-task.ts";
+import { NoServerUrlError } from "./route-address.ts";
 
 /** What the endpoint probe can say about a row's server — the axis, homed ONCE (§7.5). */
 const UNAVAILABLE_RUNTIME: SendAvailability = { available: false, cause: "runtime-missing" };
@@ -40,6 +42,14 @@ export function loadVerdict(loadFailed: LocalLightLoadFailed, resolved: Resolved
   return WIRE_DEFS[resolved.wire].runtime === "in-process" && loadFailed(resolved.model) ? { available: false, cause: "model-load-failed" } : AVAILABLE;
 }
 
+// A row that names no server has no endpoint to reach: the cause the readout already words for a server it cannot reach.
+function refusalCause(err: ProviderError): UnavailableCause {
+  if (err instanceof NoConnectionError) {
+    return "no-connection";
+  }
+  return err instanceof NoServerUrlError ? "endpoint-unreachable" : "requirement-unmet";
+}
+
 async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<Resolved | SendAvailability> {
   try {
     return (await resolveTask(ctx, args)).resolved;
@@ -52,7 +62,7 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
     if (!isResolveRefusal(err)) {
       throw err;
     }
-    return { available: false, cause: err instanceof NoConnectionError ? "no-connection" : "requirement-unmet" };
+    return { available: false, cause: refusalCause(err) };
   }
 }
 
@@ -62,7 +72,7 @@ function staticVerdict(ctx: ResolverContext, registry: BackendRegistry, resolved
   if (WIRE_DEFS[resolved.wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined) {
     return UNAVAILABLE_RUNTIME;
   }
-  if (!registry.has(resolved.wire)) {
+  if (registry[resolved.wire] === undefined) {
     return { available: false, cause: "unavailable" };
   }
   if (!resolved.requirement.ok) {

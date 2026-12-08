@@ -5,6 +5,7 @@
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const EVENT_STREAM = { "content-type": "text/event-stream" };
@@ -39,8 +40,7 @@ async function turnOn(
   });
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "hi" }] }],

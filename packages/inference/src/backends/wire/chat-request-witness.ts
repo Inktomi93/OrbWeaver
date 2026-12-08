@@ -1,6 +1,6 @@
-import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
+import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire, WireOfApi } from "@orb/contracts/inference";
 import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind, TranscriptChatRequest } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatWire, HistoryMediaKind, TranscriptChatRequest } from "#contract";
 import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
@@ -13,8 +13,7 @@ type ChatRequestKey = KeysOfUnion<ChatRequest>;
 
 /** The keys a request carries that are not statements to the model, each with what it is instead. */
 const CHAT_REQUEST_PLUMBING = {
-  api: "the arm's discriminant: the protocol the route speaks",
-  connection: "the resolved route the turn runs on",
+  connection: "the resolved route the turn runs on, whose wire picks the arm and whose api names the protocol",
   signal: "the caller's abort",
   onEvent: "the caller's event sink",
   onDelta: "the caller's delta sink",
@@ -61,7 +60,7 @@ export type ChatRequestField = (typeof CHAT_REQUEST_FIELDS)[number];
  *  a key, so `tsc` fails at each row until the key is listed and witnessed. */
 type Unlisted = Exclude<ChatRequestKey, ChatRequestField | ChatPlumbing>;
 
-type ArmOf<A extends ChatApi> = ChatRequest & { readonly api: A };
+type ArmOf<A extends ChatApi> = ChatRequestOn<Extract<WireOfApi<A>, ChatWire>>;
 type StatedOf<A extends ChatApi> = Extract<keyof ArmOf<A>, ChatRequestField>;
 
 // A chat field rides or is dropped; no route refuses a turn over one.
@@ -248,7 +247,7 @@ const HISTORY_STATES: Readonly<Record<HistoryMessageField, (row: ChatHistoryMess
  *  channel for, as `history.<field>`. */
 function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): ResolvedWarning[] {
   const rows: Readonly<Partial<Record<ChatApi, HistoryWitness>>> = HISTORY_MESSAGE_WITNESS[req.connection.wire];
-  const witness = rows[req.api];
+  const witness = rows[req.connection.api];
   if (witness === undefined) {
     return [];
   }
@@ -335,7 +334,7 @@ export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial
   const { route } = req.connection;
   const fields = CHAT_REQUEST_FIELDS.flatMap((field) => {
     const reason = droppedReason(witness, field);
-    return reason === undefined || ownDropCode(field, req.api) !== undefined || !STATES[field](req)
+    return reason === undefined || ownDropCode(field, req.connection.api) !== undefined || !STATES[field](req)
       ? []
       : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
   });

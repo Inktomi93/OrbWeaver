@@ -240,7 +240,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
       if (!carriesHistory(req) || upload === undefined) {
         return { request: req, reused: [] };
       }
-      const referenceKey = fileReferenceKeyOf(req.connection, req.api);
+      const referenceKey = fileReferenceKeyOf(req.connection, req.connection.api);
       const carries = req.history.some((row) => row.role === "user" && row.content.some((part) => inlineDocumentOf(part) !== null));
       if (referenceKey === null || !carries) {
         return { request: req, reused: [] };

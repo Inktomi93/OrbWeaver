@@ -23,7 +23,7 @@ import {
   turnAbortSignal,
 } from "#backends/http";
 import { credentialHealthOfList, redactHeaders, redactSecretsFromText } from "#backends/wire";
-import type { ChatPosture, DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
+import type { ChatPosture, DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
@@ -42,13 +42,6 @@ const PING_POSTURE = "side-gen" satisfies ChatPosture;
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
-function requireBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): string {
-  if (connection.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
-  }
-  return connection.baseUrl;
-}
-
 function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
   const path = connection.features.creditsPath;
   if (path === undefined) {
@@ -58,7 +51,7 @@ function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
 }
 
 interface ReadArgs {
-  readonly connection: Resolved;
+  readonly connection: ResolvedOn<"openai-compat">;
   /** Under the base URL, or a path from its origin (a row's `keyCheckPath`). */
   readonly path: string | { readonly fromOrigin: DeclaredPath };
   readonly label: string;
@@ -71,8 +64,7 @@ function readUrl(baseUrl: string, path: ReadArgs["path"]): string {
 
 async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise<unknown> {
   const { connection, path, label, signal } = args;
-  const baseUrl = requireBaseUrl(connection, label);
-  const url = readUrl(baseUrl, path);
+  const url = readUrl(connection.baseUrl, path);
   const result = await fetchJson({
     fetch: deps.fetch,
     url,
@@ -93,7 +85,7 @@ function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
 /** Credential health by the cheapest authenticated read the row admits: the row's `keyCheckPath` where it states one
  *  (a service whose models list answers without a key), `/models` elsewhere, judged by the one key check
  *  ({@link credentialHealthOfList}). */
-export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<CredentialHealth> {
+export function probeOpenAiCompat(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<CredentialHealth> {
   return credentialHealthOfList(
     req,
     () => authenticatedRead(deps, { connection: req.connection, path: keyCheckPathOf(req.connection), label: "credential probe", signal: req.signal }),
@@ -102,7 +94,7 @@ export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: Diagnostic
 }
 
 /** The account's credit read, where the server states one (`features.creditsPath`). */
-export async function accountCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
+export async function accountCredits(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<AccountCredits> {
   const label = "account credits";
   const path = requireCreditsPath(req.connection, label);
   const parsed = creditsSchema.parse(await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
@@ -203,9 +195,8 @@ function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "max
  * tools, structured output, cache markers). `ok` means the call came back as a reply the chat path reads. The
  * request is shown as sent, and the response as the server sent it, scrubbed before it is display-eligible.
  */
-export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequestCommon, deps: InspectDeps): Promise<EndpointInspection> {
+export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai-compat">, deps: InspectDeps): Promise<EndpointInspection> {
   const { connection } = req;
-  requireBaseUrl(connection, INSPECT_LABEL);
   const secrets = resolvedScrubSet(connection);
   const observed: Observed = {};
   const model = languageModelFor({

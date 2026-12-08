@@ -36,7 +36,6 @@ import {
 import type { MetadataTable } from "#backends/wire";
 import { upstreamEchoOf, VENDOR_METADATA_WITNESS, withResponsesLogprobs } from "#backends/wire";
 import type { Resolved } from "#contract";
-import { ProviderError } from "#contract";
 import type { ModelCall, ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -129,18 +128,9 @@ export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Tr
   return { chatOptions, fingerprint, deltaHandling, metadataFields };
 }
 
-/** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
-function baseUrlOf(call: ModelCall): string {
-  const baseUrl = call.connection.baseUrl;
-  if (baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the connection carries no base URL` });
-  }
-  return baseUrl;
-}
-
 /** The chat base for this call: the resolved route's base URL, its own path already joined by the resolve. */
 function chatBaseOf(call: ModelCall): string {
-  return openAiPath(baseUrlOf(call), "");
+  return openAiPath(call.connection.baseUrl, "");
 }
 
 interface Transport {
@@ -214,7 +204,7 @@ function nativeWindow(call: ModelCall): number | undefined {
  *  translated back underneath `wrapFetch`. */
 function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
   const { connection, deps } = call;
-  const baseUrl = baseUrlOf(call);
+  const baseUrl = call.connection.baseUrl;
   const args = shapeArgs(call);
   const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
   const samplerKeys = samplerBodyKeys(connection.features);
@@ -334,7 +324,7 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffort
   };
   const rowHeaders = authHeaders(call.connection.credential.secret, call.connection.transport?.headers);
   return createOpenAI({
-    baseURL: openAiPath(baseUrlOf(call), ""),
+    baseURL: openAiPath(call.connection.baseUrl, ""),
     apiKey: call.connection.credential.secret ?? "",
     // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching); its
     // plan's header set replaces the row's own replay headers, so a lifetime the plan dropped is not sent as typed.

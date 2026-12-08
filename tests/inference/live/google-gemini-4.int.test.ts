@@ -7,6 +7,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
@@ -26,8 +27,7 @@ test("Gemini 4 Hydrogen takes a picked level, returns a thought summary, and acc
   const connection = await wireConnection(root, { task: "chat", providerId: "google", model: MODEL, key: KEY });
   const turnAt = (params: UserIntent): Promise<ChatResult> =>
     root.app.runtime.executor.runChatTurn({
-      api: "google-generative-ai",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params,
       systemPrompt: { static: "Answer with the final number only.", dynamic: "" },

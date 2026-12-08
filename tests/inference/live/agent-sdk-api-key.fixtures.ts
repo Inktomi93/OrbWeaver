@@ -8,7 +8,7 @@ import type { ProviderErrorKind, toChatRequest } from "@orb/inference";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
-import { ownedTempDir, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { ownedTempDir, resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { keyFromNames, keyNamesOf, noKeyReason } from "./live-key.fixtures.ts";
 
 const KEY_NAMES = keyNamesOf("anthropic");
@@ -71,7 +71,7 @@ export async function liveApiKeyTurn(
     const turn = await root.app.runtime.executor.runChatTurn(
       chatRequest({
         signal: new AbortController().signal,
-        connection: { ...resolved, task: "chat" },
+        connection: resolvedFor(resolved, "chat"),
         params: {},
         systemPrompt: { static: "", dynamic: "" },
         history: [{ role: "user", content: [{ type: "text", text: "Reply with the single word OK." }] }],

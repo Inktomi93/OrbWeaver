@@ -13,7 +13,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { RecordedModel } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { routerHost } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -108,8 +108,7 @@ async function routerTurn(model: RecordedModel, toolChoice: ToolChoice = MODEL_D
     connectionId: row.id,
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     signal: new AbortController().signal,
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

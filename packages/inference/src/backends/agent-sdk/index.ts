@@ -5,21 +5,10 @@
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelCatalogEntry, Wire } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
-import type {
-  AgentToolServer,
-  ChatRequest,
-  ChatResult,
-  DiagnosticRequestCommon,
-  ProviderBackend,
-  Resolved,
-  SpawnIdentity,
-  StructuredRequest,
-  SummarizeRequest,
-} from "#contract";
-import { ProviderError } from "#contract";
+import type { AgentSdkChatRequest, AgentToolServer, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, AgentToolSpec, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
@@ -29,6 +18,8 @@ import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
 import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
+
+const AGENT_SDK_WIRE = "agent-sdk" satisfies Wire;
 
 /** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
  *  else about the model is known here. */
@@ -68,24 +59,16 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   };
   const logged = createWitnessLog();
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);
-  const chatTurn = (req: ChatRequest): Promise<ChatResult> => {
-    if (req.api !== "agent-sdk") {
-      return Promise.reject(
-        new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk backend received a non-agent-sdk request (api="${req.api}")` }),
-      );
-    }
-    return runChatTurn(req, resolved, { sessions, logged }, logFor(req.connection));
-  };
-  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> => {
+  const chatTurn = (req: AgentSdkChatRequest): Promise<ChatResult> => runChatTurn(req, resolved, { sessions, logged }, logFor(req.connection));
+  const sideGen = (req: SummarizeRequest<typeof AGENT_SDK_WIRE> | StructuredRequest<typeof AGENT_SDK_WIRE>): Promise<SummarizeResult> => {
     const concurrency = req.connection.features.concurrency.summarize;
-    return deps.runSideGen(req, { runChatTurn: chatTurn, concurrency, normalize: normalizeImageBytes, log: deps.log, now: deps.now });
+    return deps.runSideGen(req, { chatTurns: { [AGENT_SDK_WIRE]: chatTurn }, concurrency, normalize: normalizeImageBytes, log: deps.log, now: deps.now });
   };
-  const backend: ProviderBackend = {
-    wire: "agent-sdk",
+  const backend: Backend<typeof AGENT_SDK_WIRE> = {
     runChatTurn: chatTurn,
     summarize: sideGen,
     structured: sideGen,
-    verifyAuth: (req: DiagnosticRequestCommon): Promise<VerifyAuthResult> => verifyAuth(req, resolved),
+    verifyAuth: (req): Promise<VerifyAuthResult> => verifyAuth(req, resolved),
   };
   return {
     backend,

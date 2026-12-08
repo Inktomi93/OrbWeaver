@@ -18,13 +18,20 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshHeldDb } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, openAiResponsesServer, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import {
+  anthropicSse,
+  anthropicTextReply,
+  openAiResponsesServer,
+  openAiServer,
+  recordRequest,
+  resolvedFor,
+  transcriptConnection,
+} from "@orb/testkit/node/helpers";
 import { UPLOAD_DEADLINE_MS } from "#inference/roles/document-upload.ts";
 import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const MODEL = "deepseek-flash";
 // The three protocols DeepSeek serves a document on.
-type UploadApi = Extract<ChatApi, "chat-completions" | "responses" | "anthropic-messages">;
 const ASK = "What does the attached report say?";
 const FILE_ID = "file-api-0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 const FRESH_FILE_ID = "file-api-ffeeddccbbaa99887766554433221100";
@@ -141,14 +148,12 @@ interface TurnOptions {
 
 function turn(
   root: ServerTestHarness,
-  api: UploadApi,
   connection: Resolved<"chat">,
   options: TurnOptions = {},
 ): ReturnType<ServerTestHarness["app"]["runtime"]["executor"]["runChatTurn"]> {
   return root.app.runtime.executor.runChatTurn({
     signal: options.signal ?? new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: options.history ?? HISTORY,
@@ -159,7 +164,7 @@ function turn(
 async function reresolve(root: ServerTestHarness, connectionId: Resolved["connectionId"]): Promise<Resolved<"chat">> {
   const principal = await root.principalFor(root.ownerId);
   const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId, reach: "held" });
-  return { ...resolved, task: "chat" };
+  return resolvedFor(resolved, "chat");
 }
 
 function warningCodes(events: readonly ChatEvent[]): string[] {
@@ -207,8 +212,8 @@ test("a DeepSeek PDF uploads once, is reused on the next turn and after a restar
   const first = await (async (): Promise<Pick<ServerTestHarness, "ownerId" | "ids" | "clock"> & { readonly connectionId: Resolved["connectionId"] }> => {
     await using root = await createRuntimeRoot({ db: held.db, providerFetch });
     const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-    await turn(root, "chat-completions", connection, { onEvent: (event) => events.push(event) });
-    await turn(root, "chat-completions", connection);
+    await turn(root, connection, { onEvent: (event) => events.push(event) });
+    await turn(root, connection);
     return { ownerId: root.ownerId, ids: root.ids, clock: root.clock, connectionId: connection.connectionId };
   })();
 
@@ -221,7 +226,7 @@ test("a DeepSeek PDF uploads once, is reused on the next turn and after a restar
     connectionId: first.connectionId,
     reach: "held",
   });
-  await turn(restarted, "chat-completions", { ...resolved, task: "chat" });
+  await turn(restarted, resolvedFor(resolved, "chat"));
 
   expect(uploads).toEqual([{ url: UPLOAD_URL, fields: ["purpose", "file"], purpose: "text_recognition", file: PDF_TEXT }]);
   expect(recorded.map((request) => userParts("chat-completions", request.body))).toEqual(
@@ -255,8 +260,7 @@ test("a server that parses documents by upload, on a row with no key, has the PD
   const events: ChatEvent[] = [];
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: HISTORY,
@@ -271,7 +275,7 @@ test("a server that parses documents by upload, on a row with no key, has the PD
 
   // A turn that carries no PDF on the same row has nothing withheld.
   const plain: ChatEvent[] = [];
-  await turn(root, "chat-completions", connection, {
+  await turn(root, connection, {
     history: [{ role: "user", content: [{ type: "text", text: ASK }] }],
     onEvent: (event) => plain.push(event),
   });
@@ -285,7 +289,7 @@ test("a DeepSeek PDF rides Responses as an input_file naming the uploaded id", a
   using server = openAiResponsesServer(recorded, () => ({ kind: "text", text: "A report." }));
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), server.execute) });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "responses" });
-  await turn(root, "responses", connection);
+  await turn(root, connection);
 
   expect(uploads).toHaveLength(1);
   expect(recorded.map((request) => userParts("responses", request.body))).toEqual([
@@ -306,7 +310,7 @@ test("a DeepSeek PDF rides Messages as a document with a file source, under the 
   };
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), messages) });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "anthropic-messages" });
-  await turn(root, "anthropic-messages", connection);
+  await turn(root, connection);
 
   expect(uploads).toHaveLength(1);
   const [sent] = recorded;
@@ -328,7 +332,7 @@ test("one PDF on two rows of a turn uploads once, is charged once, and both rows
   if (row === undefined) {
     throw new Error("the fixture history is empty");
   }
-  await turn(root, "chat-completions", connection, { history: [row, { role: "assistant", content: [{ type: "text", text: "Read it." }] }, row] });
+  await turn(root, connection, { history: [row, { role: "assistant", content: [{ type: "text", text: "Read it." }] }, row] });
 
   expect(uploads).toHaveLength(1);
   expect(sentFileIds(recorded)).toEqual([[FILE_ID, FILE_ID]]);
@@ -349,8 +353,8 @@ test("the same PDF on a second key uploads again under that key", async () => {
   await using root = await createRuntimeRoot({ providerFetch });
   const first = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
   const second = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-second-account" });
-  await turn(root, "chat-completions", first);
-  await turn(root, "chat-completions", second);
+  await turn(root, first);
+  await turn(root, second);
 
   expect(bearers).toEqual(["Bearer sk-first-account", "Bearer sk-second-account"]);
   expect(sentFileIds(recorded)).toEqual([[FILE_ID], [FRESH_FILE_ID]]);
@@ -369,13 +373,13 @@ test("a replaced key uploads the PDF again, because the new key may sign in to a
   }, chat.execute);
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   const { credentialId } = connection.credential;
   if (credentialId === null) {
     throw new Error("the DeepSeek row carries no key");
   }
   await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId, key: "sk-second-account" });
-  await turn(root, "chat-completions", await reresolve(root, connection.connectionId));
+  await turn(root, await reresolve(root, connection.connectionId));
 
   expect(bearers).toEqual(["Bearer sk-first-account", "Bearer sk-second-account"]);
   expect(sentFileIds(recorded)).toEqual([[FILE_ID], [FRESH_FILE_ID]]);
@@ -393,10 +397,10 @@ test("a stored file the vendor no longer holds is forgotten and uploaded again w
     providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), refusingFiles(deleted, chat.execute, refused), fileLookup(deleted, looked)),
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   // The user deletes the file at the vendor.
   deleted.add(FILE_ID);
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
 
   expect(uploads).toHaveLength(2);
   expect(refused).toEqual([FILE_ID]);
@@ -408,7 +412,7 @@ test("a stored file the vendor no longer holds is forgotten and uploaded again w
   // A vendor that refuses the fresh upload too fails the turn after one more upload, never a loop.
   deleted.add(FRESH_FILE_ID);
   deleted.add(THIRD_FILE_ID);
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("invalid");
+  expect(await outcomeOf(turn(root, connection))).toBe("invalid");
   expect(refused).toEqual([FILE_ID, FRESH_FILE_ID, THIRD_FILE_ID]);
   expect(uploads).toHaveLength(3);
 });
@@ -429,10 +433,10 @@ test("a stored file the vendor still holds is not uploaded again when the vendor
     providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), refusingFiles(refusing, chat.execute, refused), lookup),
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   refusing.add(FILE_ID);
 
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("invalid");
+  expect(await outcomeOf(turn(root, connection))).toBe("invalid");
   expect(looked).toEqual([`GET ${FILE_ID}`]);
   expect(uploads).toHaveLength(1);
   // The vendor still holds the file, so the request is sent once and the refusal is the turn's own.
@@ -440,7 +444,7 @@ test("a stored file the vendor still holds is not uploaded again when the vendor
 
   // A lookup that fails says nothing about the file, so the stored id is kept and the turn fails on the lookup.
   lookupBusy = true;
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("server");
+  expect(await outcomeOf(turn(root, connection))).toBe("server");
   expect(uploads).toHaveLength(1);
 });
 
@@ -464,7 +468,7 @@ test("a turn stopped during the parse stops at once, the upload still lands, and
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(upload, chat.execute) });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
   const stop = new AbortController();
-  const stopped = outcomeOf(turn(root, "chat-completions", connection, { signal: stop.signal }));
+  const stopped = outcomeOf(turn(root, connection, { signal: stop.signal }));
   await received.promise;
   stop.abort();
   // The turn ends while the vendor is still parsing.
@@ -473,7 +477,7 @@ test("a turn stopped during the parse stops at once, the upload still lands, and
   await root.settleBackground();
   // The runtime's supervisor held the upload to its end: its charge is on the spend before any later turn joins it.
   expect((await root.services.stats.overview(root.ownerId))?.costUsd).toBeCloseTo(PARSE_USD, 12);
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
 
   // The vendor received, parsed and billed one upload.
   expect(arrived).toBe(1);
@@ -492,7 +496,7 @@ test("an upload with no answer fails the turn at its own deadline and charges no
     });
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(silent, chat.execute), timers: timer.timers });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  const pending = outcomeOf(turn(root, "chat-completions", connection));
+  const pending = outcomeOf(turn(root, connection));
   const window = await timer.next((candidate) => candidate.ms === UPLOAD_DEADLINE_MS, new AbortController().signal);
   window.fire();
 
@@ -513,7 +517,7 @@ test("a turn already stopped sends no upload", async () => {
   const stop = new AbortController();
   stop.abort();
 
-  expect(await outcomeOf(turn(root, "chat-completions", connection, { signal: stop.signal }))).toBe("aborted");
+  expect(await outcomeOf(turn(root, connection, { signal: stop.signal }))).toBe("aborted");
   expect(arrived).toBe(0);
   expect(recorded).toEqual([]);
 });
@@ -539,11 +543,7 @@ test("turns that send the same PDF on two keys, or two PDFs on one key, while up
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(upload, chat.execute) });
   const first = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
   const second = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-second-account" });
-  await Promise.all([
-    turn(root, "chat-completions", first),
-    turn(root, "chat-completions", second),
-    turn(root, "chat-completions", first, { history: OTHER_HISTORY }),
-  ]);
+  await Promise.all([turn(root, first), turn(root, second), turn(root, first, { history: OTHER_HISTORY })]);
 
   expect(uploads).toHaveLength(3);
   expect(sentFileIds(recorded).flat().toSorted(compareIds)).toEqual([FILE_ID, FRESH_FILE_ID, THIRD_FILE_ID].toSorted(compareIds));
@@ -566,10 +566,10 @@ test("a refusal that blames no file leaves the stored id alone and is sent once"
     ),
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   refusing.add(FILE_ID);
 
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("context_overflow");
+  expect(await outcomeOf(turn(root, connection))).toBe("context_overflow");
   // The failure is not one a missing file answers with, so the vendor is not asked about the file.
   expect(looked).toEqual([]);
   expect(refused).toEqual([FILE_ID]);
@@ -588,7 +588,7 @@ test("a PDF uploaded on this turn, whose request the vendor refuses, is not look
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
 
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("invalid");
+  expect(await outcomeOf(turn(root, connection))).toBe("invalid");
   expect(looked).toEqual([]);
   expect(refused).toEqual([FILE_ID]);
   expect(uploads).toHaveLength(1);
@@ -607,17 +607,17 @@ test("a stored id in the server's own spelling is asked about as it stands: kept
     providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), refusingFiles(refusing, chat.execute, refused), fileLookup(deleted, looked)),
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   refusing.add(ODD_FILE_ID);
 
   // The vendor still holds the file and refuses the request for its own reason: the id stays.
-  expect(await outcomeOf(turn(root, "chat-completions", connection))).toBe("invalid");
+  expect(await outcomeOf(turn(root, connection))).toBe("invalid");
   expect(looked).toEqual([`GET ${ODD_FILE_ID}`]);
   expect(uploads).toHaveLength(1);
 
   // Once the vendor answers 404 for it, the id goes and the document uploads again.
   deleted.add(ODD_FILE_ID);
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   expect(looked).toEqual([`GET ${ODD_FILE_ID}`, `GET ${ODD_FILE_ID}`]);
   expect(uploads).toHaveLength(2);
   expect(sentFileIds(recorded)).toEqual([[ODD_FILE_ID], [FRESH_FILE_ID]]);
@@ -644,7 +644,7 @@ test("an upload that finishes after its key was replaced charges the parse and k
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(upload, chat.execute) });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
   const stop = new AbortController();
-  const stopped = outcomeOf(turn(root, "chat-completions", connection, { signal: stop.signal }));
+  const stopped = outcomeOf(turn(root, connection, { signal: stop.signal }));
   await received.promise;
   stop.abort();
   expect(await stopped).toBe("aborted");
@@ -659,7 +659,7 @@ test("an upload that finishes after its key was replaced charges the parse and k
   // The vendor billed the parse, so its charge stays on the spend.
   expect((await root.services.stats.overview(root.ownerId))?.costUsd).toBeCloseTo(PARSE_USD, 12);
 
-  await turn(root, "chat-completions", await reresolve(root, connection.connectionId));
+  await turn(root, await reresolve(root, connection.connectionId));
   expect(uploads).toHaveLength(2);
   expect(sentFileIds(recorded)).toEqual([[FRESH_FILE_ID]]);
   expect((await root.services.stats.overview(root.ownerId))?.costUsd).toBeCloseTo(2 * PARSE_USD, 12);
@@ -677,9 +677,9 @@ test("a stored id that is a dot segment is never asked about, is forgotten, and 
     providerFetch: deepseekEdge(uploadEndpoint(uploads, fileIds.take), refusingFiles(refusing, chat.execute, refused), fileLookup(new Set(), looked)),
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
   refusing.add(DOT_FILE_ID);
-  await turn(root, "chat-completions", connection);
+  await turn(root, connection);
 
   // The vendor refused the stored id, and a lookup of `..` would have read the server's root as a file.
   expect(refused).toEqual([DOT_FILE_ID]);
@@ -710,7 +710,7 @@ test("a turn on a replaced key uploads on its own instead of joining the old key
   await using root = await createRuntimeRoot({ providerFetch: deepseekEdge(upload, chat.execute) });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions", key: "sk-first-account" });
   const stop = new AbortController();
-  const stopped = outcomeOf(turn(root, "chat-completions", connection, { signal: stop.signal }));
+  const stopped = outcomeOf(turn(root, connection, { signal: stop.signal }));
   await received.promise;
   stop.abort();
   expect(await stopped).toBe("aborted");
@@ -720,7 +720,7 @@ test("a turn on a replaced key uploads on its own instead of joining the old key
   }
   await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId, key: "sk-second-account" });
   // The new key's turn starts while the old key's parse is still running.
-  const replaced = outcomeOf(turn(root, "chat-completions", await reresolve(root, connection.connectionId)));
+  const replaced = outcomeOf(turn(root, await reresolve(root, connection.connectionId)));
   try {
     await expect.poll(() => bearers.length, { timeout: 2000 }).toBe(2);
   } finally {

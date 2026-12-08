@@ -84,7 +84,6 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   const embedSpace = (modelId: ModelId): string => embedSpaceOf(modelId, resolveEmbedDtype(config.embedDtype));
   return {
     backend: {
-      wire: "local-light",
       embed: createLocalLightEmbed(ready, embedSpace),
       rerank: createLocalLightRerank(ready),
       imageEmbed: createLocalLightImageEmbed(ready, embedSpace),

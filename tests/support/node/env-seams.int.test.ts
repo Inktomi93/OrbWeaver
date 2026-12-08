@@ -23,6 +23,7 @@ import { createTestEnv } from "./env.ts";
 import type { RawEnvInput } from "./env-seams.ts";
 import { ENV_SEAMS } from "./env-seams.ts";
 import { makeAssetBytes } from "./factories/asset.ts";
+import { sessionConnection } from "./factories/resolved-connection.ts";
 import { createCorpusHarness, expect, test } from "./fixtures.ts";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
 import { createTestLogger } from "./test-logger.ts";
@@ -113,13 +114,9 @@ async function agentChildEnvs(hostEnv?: Readonly<Record<string, string>>): Promi
     task: "chat",
     reach: "held",
   });
-  if (resolved.task !== "chat") {
-    throw new Error("the shell-isolation control did not resolve its chat task");
-  }
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "agent-sdk",
-    connection: { ...resolved, task: resolved.task },
+    connection: sessionConnection(resolved),
     params: {},
     prompt: CORPUS_SDK_QUERY,
     systemPrompt: { static: "", dynamic: "" },

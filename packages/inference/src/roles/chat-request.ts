@@ -1,14 +1,11 @@
 // `toChatRequest` — the ONE projection from a backend-neutral chat turn (`ChatTurnInput`) onto the `ChatRequest`
-// arm the connection's api reads. The caller hands over a history array and its tools as definitions plus an
+// arm the connection's wire reads. The caller hands over a history array and its tools as definitions plus an
 // execute callback; how those reach a backend — Agent SDK seed frames, a prompt and an MCP server, or a
 // `tools[]` array on a history wire — is decided here and in the backend's own projection, never by the caller
-// (D177). `ChatRequest` and every backend are unchanged: this sits in front
-// of them.
-
-import type { ChatApi, TranscriptChatApi } from "@orb/contracts/inference";
+// (D177).
 import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
-import type { ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput, ChatTurnTools } from "../contract/chat.ts";
-import { ProviderError } from "../contract/errors.ts";
+import type { ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput, ChatTurnTools, TranscriptChatRequest } from "../contract/chat.ts";
+import { holdsSession } from "../contract/chat.ts";
 
 /** A definition as an array wire declares it — the `ChatTool` it extends, without the zod shape only the MCP
  *  projection reads. */
@@ -37,11 +34,10 @@ function arrayWireTools(tools: ChatTurnTools | undefined): readonly ChatTool[] |
 /** The HISTORY-ARRAY wires (chat-completions / anthropic-messages): the transcript travels as real rows, the
  *  tools as declarations the caller's own loop answers (`execute` is never called — the calls come back on
  *  `ChatResult.toolCalls` with `finishReason: "tool"`), and the array-only knobs ride as-is. */
-function toArrayWireChatRequest(input: ChatTurnInput, api: TranscriptChatApi): ChatRequest {
+function toArrayWireChatRequest(input: ChatTurnInput, connection: TranscriptChatRequest["connection"]): TranscriptChatRequest {
   const tools = arrayWireTools(input.tools);
   return {
-    api,
-    connection: input.connection,
+    connection,
     params: input.params,
     ...(input.posture !== undefined ? { posture: input.posture } : {}),
     responseCache: input.responseCache,
@@ -70,23 +66,8 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: TranscriptChatApi): C
   };
 }
 
-/** One projection per chat api — a mapped Record, so a new `CHAT_APIS` member is a missing key here and fails
- *  `tsc` (§5.5). */
-const PROJECTIONS: Record<ChatApi, (input: ChatTurnInput) => ChatRequest> = {
-  "agent-sdk": toAgentSdkChatRequest,
-  "chat-completions": (input) => toArrayWireChatRequest(input, "chat-completions"),
-  responses: (input) => toArrayWireChatRequest(input, "responses"),
-  "google-generative-ai": (input) => toArrayWireChatRequest(input, "google-generative-ai"),
-  "anthropic-messages": (input) => toArrayWireChatRequest(input, "anthropic-messages"),
-};
-
-/** Project a neutral chat turn onto its connection's request arm. A chat-task connection with no chat api (an
- *  embedding-kind row bound to `chat`) is refused: the resolver's `requirementMet` refuses it upstream, so here it
- *  is an invariant, never a branch a caller handles. */
+/** Project a neutral chat turn onto the request arm its connection's wire reads. */
 export function toChatRequest(input: ChatTurnInput): ChatRequest {
-  const api = input.connection.api;
-  if (api === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `connection ${input.connection.connectionId} carries no chat api` });
-  }
-  return PROJECTIONS[api](input);
+  const { connection } = input;
+  return holdsSession(connection) ? toAgentSdkChatRequest(input, connection) : toArrayWireChatRequest(input, connection);
 }

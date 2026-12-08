@@ -48,6 +48,7 @@ import { endpointEntryFor, kindFactsHeld, statedKind } from "./fact-readers.ts";
 import { heldFacts, warmedOrCached, warmFacts } from "./fact-warm.ts";
 import { foldBindings } from "./precedence.ts";
 import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
+import { NoServerUrlError, routeAddress } from "./route-address.ts";
 
 export class NoConnectionError extends ProviderError {
   constructor(message: string) {
@@ -57,9 +58,10 @@ export class NoConnectionError extends ProviderError {
 }
 
 /** The one definition of a resolve that ended in no usable row: no binding or no such row ({@link NoConnectionError}),
- *  or a row whose kind cannot serve the task (`forbidden`). Any other failure of a resolve is a fault, not an answer. */
+ *  a row whose HTTP route names no server ({@link NoServerUrlError}), or a row whose kind cannot serve the task
+ *  (`forbidden`). Any other failure of a resolve is a fault, not an answer. */
 export function isResolveRefusal(error: unknown): error is ProviderError {
-  return error instanceof NoConnectionError || (error instanceof ProviderError && error.kind === "forbidden");
+  return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
 }
 
 /** THE ONE refusal TEXT every id-taking belt in this package answers a foreign or absent connection id with —
@@ -168,27 +170,30 @@ function alternativeRoutes(provider: ProviderDef, chosen: SelectedRoute, task: T
     .filter((slot) => slot.route !== chosen.route || slot.api !== chosen.api);
 }
 
-/** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
- *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
-function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): R {
-  const { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache, extras, transport } = resolved;
-  const own: OfferedRoute = { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache, extras, transport };
-  const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen ? own : sliceOf(candidate)));
+/** `resolved` offering every route that carries its task, in row order: the chosen one as `own` (the resolved fields'
+ *  route), every other through `sliceOf`. One route is no choice, so it offers none. */
+function offering<T extends Task, C>(
+  resolved: Resolved<T>,
+  carrying: readonly C[],
+  chosen: { readonly candidate: C; readonly own: OfferedRoute<T> },
+  sliceOf: (candidate: C) => OfferedRoute<T>,
+): Resolved<T> {
+  const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen.candidate ? chosen.own : sliceOf(candidate)));
   if (first === undefined || second === undefined) {
     return resolved;
   }
-  const routes: OfferedRoutes = [first, second, ...rest];
+  const routes: OfferedRoutes<T> = [first, second, ...rest];
   return { ...resolved, routes };
 }
 
 /** A pinned `resolved` carrying its row's carrying routes of other apis, in row order. None is no offer, so it carries
  *  none. */
-function unpinning<R extends Resolved>(resolved: R, others: readonly OfferedRoute[]): R {
+function unpinning<T extends Task>(resolved: Resolved<T>, others: readonly OfferedRoute<T>[]): Resolved<T> {
   const [first, ...rest] = others;
   if (first === undefined) {
     return resolved;
   }
-  const unpinnedRoutes: UnpinnedRoutes = [first, ...rest];
+  const unpinnedRoutes: UnpinnedRoutes<T> = [first, ...rest];
   return { ...resolved, unpinnedRoutes };
 }
 
@@ -323,14 +328,10 @@ async function resolveTaskFold<T extends Task>(
   const chosen = carrying[0] ?? first;
   const requirement = carries(chosen);
   const {
-    wire,
-    dialect,
-    api,
     model,
     factsModel,
     features,
     route,
-    baseUrl,
     extras,
     transport,
     record: foldedRecord,
@@ -352,22 +353,22 @@ async function resolveTaskFold<T extends Task>(
   const capability = valuesOf(record);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const modelServer = modelServerUrl(ctx, behaved, connection);
+  const address = routeAddress(chosen, args.task, provider.id);
+  const facts = explainOf(record);
+  const promptCache = promptCacheOf(connection, capability);
   const resolved: Resolved<T> = {
+    ...address,
     task: args.task,
     ownerId: connection.ownerId,
     connectionId: connection.id,
     providerId: provider.id,
-    wire,
-    dialect,
-    api,
     route,
     model,
     capability,
-    facts: explainOf(record),
+    facts,
     requirement,
     provider,
     credential,
-    baseUrl,
     features,
     extras,
     transport,
@@ -375,17 +376,15 @@ async function resolveTaskFold<T extends Task>(
     // receives a field the user declared for their own, whatever reached the store.
     ...(connection.declared?.params === undefined || provider.auth !== "endpoint" ? {} : { serverParams: connection.declared.params }),
     allowBackground: connection.allowBackground,
-    promptCache: promptCacheOf(connection, capability),
+    promptCache,
     factsModel,
     ...(refused !== undefined && refused.features.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
     ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
-  const sliceOf = (candidate: (typeof others)[number]): OfferedRoute => ({
-    wire: candidate.wire,
-    dialect: candidate.dialect,
-    api: candidate.api,
+  const own: OfferedRoute<T> = { ...address, route, model, factsModel, features, capability, facts, requirement, promptCache, extras, transport };
+  const sliceOf = (candidate: (typeof others)[number]): OfferedRoute<T> => ({
+    ...routeAddress(candidate, args.task, provider.id),
     route: candidate.route,
-    baseUrl: candidate.baseUrl,
     model: candidate.model,
     factsModel: candidate.factsModel,
     features: candidate.features,
@@ -396,7 +395,7 @@ async function resolveTaskFold<T extends Task>(
     extras: candidate.extras,
     transport: candidate.transport,
   });
-  const routed = offering(resolved, carrying, chosen, sliceOf);
+  const routed = offering(resolved, carrying, { candidate: chosen, own }, sliceOf);
   const offered = pinned ? unpinning(routed, others.filter((candidate) => candidate.api !== selected.api).map(sliceOf)) : routed;
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {

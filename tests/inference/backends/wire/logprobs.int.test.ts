@@ -13,6 +13,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { JsonValue } from "@orb/kit/json";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Write two words." }] };
@@ -153,8 +154,7 @@ async function sentTurn(route: Route, params: UserIntent, sse: string): Promise<
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: route.api,
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],

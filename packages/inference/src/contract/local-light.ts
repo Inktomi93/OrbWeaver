@@ -1,6 +1,6 @@
 import type { RerankOnnx } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import type { ProviderBackend } from "./backend.ts";
+import type { Backend } from "./backend.ts";
 import type { LoadTransformersKernel } from "./local-light-kernel.ts";
 import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightModelSlot, LocalLightWorkerOptions } from "./runtime.ts";
 
@@ -14,7 +14,7 @@ export interface LocalLightBackendDeps {
 }
 
 export interface LocalLightBackend {
-  readonly backend: ProviderBackend;
+  readonly backend: Backend<"local-light">;
   readonly prefetch: LocalLightPrefetchHandle;
   readonly readiness: LocalLightReadinessHandle;
   /** THE ACTIVE local-light embedding space tag for a model id — the same string the embed results carry. */

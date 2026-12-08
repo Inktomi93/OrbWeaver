@@ -10,6 +10,7 @@ import { SDK_SCRIPT_IDENTITY_TYPE } from "./contract/sdk-process.ts";
 import { CORPUS_SDK_HOLD, CORPUS_SDK_QUERY, CORPUS_SDK_REPLY, CORPUS_SDK_REUSE } from "./corpus-sdk-protocol.ts";
 import { seedCorpusSdkActor, seedCorpusSdkSessions } from "./corpus-sdk-sessions.ts";
 import { createCorpusSdkExecution } from "./corpus-sdk-wire.ts";
+import { sessionConnection } from "./factories/resolved-connection.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
 
@@ -29,10 +30,7 @@ test("native resumed transcript identities replay without dropping distinct chil
       task: "chat",
       reach: "held",
     });
-    if (resolved.task !== "chat") {
-      throw new Error("native SDK identity control lost its chat task");
-    }
-    const connection = { ...resolved, task: resolved.task };
+    const connection = resolved;
     const first = await root.app.runtime.executor.runChatTurn(
       toChatRequest({
         signal: new AbortController().signal,
@@ -52,8 +50,7 @@ test("native resumed transcript identities replay without dropping distinct chil
     for (const prompt of [CORPUS_SDK_REUSE, CORPUS_SDK_REUSE]) {
       const result = await root.app.runtime.executor.runChatTurn({
         signal: new AbortController().signal,
-        api: "agent-sdk",
-        connection,
+        connection: sessionConnection(connection),
         chatId: chat.id,
         params: {},
         prompt,
@@ -139,14 +136,10 @@ test("native SDK root disposal joins its actual held child before closing the co
     task: "chat",
     reach: "held",
   });
-  if (resolved.task !== "chat") {
-    throw new Error("native SDK disposal did not resolve its actual task");
-  }
   const turn = root.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "agent-sdk",
-      connection: { ...resolved, task: resolved.task },
+      connection: sessionConnection(resolved),
       params: {},
       prompt: CORPUS_SDK_HOLD,
       systemPrompt: { static: "", dynamic: "" },

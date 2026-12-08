@@ -8,6 +8,7 @@ import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const PROVIDER = "literouter";
@@ -57,8 +58,7 @@ async function chatFailure(root: ServerTestHarness): Promise<ProviderError> {
   });
   return await failureOf(() =>
     root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "Answer.", dynamic: "" },

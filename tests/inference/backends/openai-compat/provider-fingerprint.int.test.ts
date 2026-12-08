@@ -11,7 +11,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from 
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task" | "model" | "providerId"> & {
@@ -36,8 +36,7 @@ async function send(row: Connection, answer: OpenAiReply): Promise<ChatResult> {
   });
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: [USER_LINE],

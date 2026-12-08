@@ -7,6 +7,7 @@
 import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -44,8 +45,7 @@ test("a strict Claude takes two players' rows and a preset note as one user mess
   });
   const turn = async (): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
-      api: "anthropic-messages",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: { maxOutputTokens: MAX_TOKENS },
       systemPrompt: { static: CACHED_PREFIX, dynamic: "" },
@@ -94,8 +94,7 @@ test.for(PARTS_ROUTES)("$name accepts a merged same-role run as parts and answer
   let turn: ChatResult;
   try {
     turn = await root.app.runtime.executor.runChatTurn({
-      api: route.api,
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       // The merge knob asks every model for the merging level, so a model whose own floor takes adjacent rows still gets the run.
       params: { maxOutputTokens: MAX_TOKENS, ...MERGE_KNOB },

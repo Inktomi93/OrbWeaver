@@ -11,7 +11,7 @@ import type { AppCaller, Fixtures } from "@orb/testkit/node";
 import { test as baseTest } from "@orb/testkit/node";
 import { backfillCustomBake, freshDb, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import type { SdkScriptSpawn } from "@orb/testkit/node/helpers";
-import { createSdkProcessSpawner, TEST_BASE_URL, TEST_PROVIDER_ID, terminalSseLine } from "@orb/testkit/node/helpers";
+import { createSdkProcessSpawner, resolvedFor, TEST_BASE_URL, TEST_PROVIDER_ID, terminalSseLine, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 
 export { seedRecallRoom as fundingRoom } from "@orb/testkit/node/composed";
@@ -399,7 +399,7 @@ export async function fundingConnection<T extends Task>(args: {
     principal: await args.harness.principalFor(args.harness.ownerId),
     reach: args.reach,
   });
-  return { ...resolved, task };
+  return resolvedFor(resolved, task);
 }
 
 export type BackgroundTask = Exclude<Task, "chat" | "generateImage">;
@@ -424,26 +424,26 @@ export async function pinGeneration(
 }
 export const EXECUTE: Record<BackgroundTask, Execute> = {
   embed: (runtime, connection) =>
-    runtime.executor.embed({ signal: new AbortController().signal, connection: { ...connection, task: "embed" }, input: "funding control" }),
+    runtime.executor.embed({ signal: new AbortController().signal, connection: resolvedFor(connection, "embed"), input: "funding control" }),
   imageEmbed: (runtime, connection) =>
     runtime.executor.imageEmbed({
       signal: new AbortController().signal,
-      connection: { ...connection, task: "imageEmbed" },
+      connection: resolvedFor(connection, "imageEmbed"),
       input: { kind: "text", input: "funding control" },
     }),
   rerank: (runtime, connection) =>
     runtime.executor.rerank({
       signal: new AbortController().signal,
-      connection: { ...connection, task: "rerank" },
+      connection: resolvedFor(connection, "rerank"),
       query: "control",
       documents: [{ id: "document", text: "control" }],
     }),
   summarize: (runtime, connection) =>
-    runtime.executor.summarize({ signal: new AbortController().signal, connection: { ...connection, task: "summarize" }, inputs: INPUTS }),
+    runtime.executor.summarize({ signal: new AbortController().signal, connection: resolvedFor(connection, "summarize"), inputs: INPUTS }),
   structured: (runtime, connection) =>
     runtime.executor.structured({
       signal: new AbortController().signal,
-      connection: { ...connection, task: "structured" },
+      connection: resolvedFor(connection, "structured"),
       inputs: INPUTS,
       responseFormat: FORMAT,
     }),
@@ -451,8 +451,7 @@ export const EXECUTE: Record<BackgroundTask, Execute> = {
   buddy: (runtime, connection) =>
     runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "chat-completions",
-      connection: { ...connection, task: "buddy" },
+      connection: transcriptConnection(resolvedFor(connection, "buddy")),
       params: {},
       systemPrompt: { static: INPUT.systemPrompt, dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: INPUT.userPrompt }] }],

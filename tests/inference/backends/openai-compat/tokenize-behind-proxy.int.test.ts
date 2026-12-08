@@ -15,7 +15,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, toyIds, toyPieces, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, resolvedFor, toyIds, toyPieces, transcriptConnection, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { ProxyReadiness } from "#inference/backends/openai-compat/tokenize-copy.ts";
 import { PROXY_READINESS, proxySilentLine, TOKENIZER_GATE_REASONS } from "#inference/backends/openai-compat/tokenize-copy.ts";
@@ -113,7 +113,7 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
   });
   return {
     root,
-    connection: { ...resolved, task: "chat" },
+    connection: resolvedFor(resolved, "chat"),
     asked,
     chats,
     stop: (): void => {
@@ -135,8 +135,7 @@ async function turnOnStoppedModel(params: UserIntent): Promise<{ readonly body: 
   subject.stop();
   await subject.root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection: subject.connection,
+    connection: transcriptConnection(subject.connection),
     params,
     systemPrompt: { static: "system", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "hi" }] }],

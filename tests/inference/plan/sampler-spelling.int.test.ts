@@ -18,7 +18,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const LLAMA_CPP = providerIdSchema.parse("llama-cpp");
@@ -53,8 +53,7 @@ async function send(providerId: ProviderId, params: UserIntent, declared?: Decla
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
@@ -100,8 +99,7 @@ async function sendToOllama(
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

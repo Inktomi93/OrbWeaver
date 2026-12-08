@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import { vi } from "vitest";
 import { z } from "zod";
 import { nonEmpty, present } from "../iso/non-empty.ts";
+import { resolvedFor, sessionConnection } from "./factories/resolved-connection.ts";
 import { expect, test } from "./fixtures.ts";
 import { createSdkProcessIdentity, createSdkProcessSpawner } from "./sdk-process.ts";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
@@ -41,7 +42,7 @@ async function savedSummarizer(harness: Awaited<ReturnType<typeof createServerHa
   expect(resolved.api).toBe("agent-sdk");
   expect(resolved.task).toBe("summarize");
   await harness.settleBackground();
-  return { ...resolved, task: "summarize" };
+  return resolvedFor(resolved, "summarize");
 }
 
 test("synchronous SDK execution refusal releases the already-armed side-generation idle timer", async () => {
@@ -731,14 +732,10 @@ test("a turn that ends with no result frame logs the child's stderr tail", async
     principal,
     reach: "held",
   });
-  if (resolved.task !== "chat") {
-    throw new Error("the saved native connection did not resolve its chat task");
-  }
   const failure = await harness.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "agent-sdk",
-      connection: { ...resolved, task: resolved.task },
+      connection: sessionConnection(resolved),
       posture: "side-gen",
       params: {},
       prompt: "SDK_NO_RESULT_FRAME",
@@ -781,16 +778,12 @@ test.each(["chat", "verify"] as const)("default native startup diagnostics use s
     principal,
     reach: "held",
   });
-  if (resolved.task !== "chat") {
-    throw new Error("native projection did not resolve its actual chat task");
-  }
-  const chat = { ...resolved, task: resolved.task };
+  const chat = resolved;
   const request = ((): Promise<ChatResult | VerifyAuthResult> => {
     if (operation === "chat") {
       return harness.app.runtime.executor.runChatTurn({
         signal: new AbortController().signal,
-        api: "agent-sdk",
-        connection: chat,
+        connection: sessionConnection(chat),
         posture: "side-gen",
         params: {},
         prompt: "not physically dispatched",
@@ -874,14 +867,10 @@ test("default native concurrent exit does not relabel an unrelated caller event 
     principal,
     reach: "held",
   });
-  if (resolved.task !== "chat") {
-    throw new Error("caller failure did not resolve its actual chat task");
-  }
   const observed = await harness.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "agent-sdk",
-      connection: { ...resolved, task: resolved.task },
+      connection: sessionConnection(resolved),
       posture: "side-gen",
       params: {},
       prompt: "SDK_CONCURRENT_CALLER_FAILURE",

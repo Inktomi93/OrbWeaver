@@ -42,7 +42,19 @@ export { makePluginRow, makePluginScriptedPage } from "./factories/plugin-view.t
 export { makePortableChat, makePortableGame, makePortableMessage, makePortableTurnSnapshot } from "./factories/portable-chat.ts";
 export { makePresetDetail, makePresetSummary } from "./factories/preset-view.ts";
 export { principal } from "./factories/principal.ts";
-export { makeCachePolicy, makeResolved, makeResolvedView, TEST_BASE_URL, TEST_OWNER_ID, TEST_PROVIDER_ID } from "./factories/resolved-connection.ts";
+export {
+  carriesHistory,
+  holdsSession,
+  makeCachePolicy,
+  makeResolved,
+  makeResolvedView,
+  resolvedFor,
+  sessionConnection,
+  TEST_BASE_URL,
+  TEST_OWNER_ID,
+  TEST_PROVIDER_ID,
+  transcriptConnection,
+} from "./factories/resolved-connection.ts";
 export { makeTagView } from "./factories/tag-view.ts";
 export type { FakeAcme } from "./fake-acme.ts";
 export { startFakeAcme } from "./fake-acme.ts";

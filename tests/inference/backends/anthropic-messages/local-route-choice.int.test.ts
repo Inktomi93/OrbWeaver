@@ -12,7 +12,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, recordRequest, warningCodes } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, recordRequest, transcriptConnection, warningCodes } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_ORIGIN = "http://127.0.0.1:8703";
@@ -33,7 +33,7 @@ const THINKER: Capability = generationCapability({
   reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 16_000 }, effortLevels: ["low", "medium", "high"] },
 });
 
-type ToolChoice = NonNullable<(ChatRequest & { readonly api: "anthropic-messages" })["toolChoice"]>;
+type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
 
 interface Turn {
   readonly sent: RecordedRequest;
@@ -59,8 +59,7 @@ async function turnOn(providerId: string, options: { readonly toolChoice?: ToolC
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     params: options.params ?? {},
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],

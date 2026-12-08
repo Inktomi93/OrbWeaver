@@ -5,29 +5,37 @@
 // transport's plain fetches (§8.2), reached through the same door.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { ModelListing } from "@orb/contracts/inference";
+import type { Dialect, ModelListing, Task, Wire } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { ProviderScrubSet } from "./errors.ts";
-import type { Resolved } from "./resolved.ts";
+import type { ResolvedBase, ResolvedOn } from "./resolved.ts";
 
 /** What every diagnostic round-trip takes: the probe, the credit read, the endpoint inspector (the ACTUAL shaped
  *  request, headers redacted, plus the raw response) and the agent-sdk sign-in verify (a tiny SDK turn under THIS
  *  user's agent-sdk row). */
-export interface DiagnosticRequestCommon {
-  readonly connection: Resolved;
+export interface DiagnosticRequest<W extends Wire = Wire> {
+  readonly connection: ResolvedOn<W>;
   readonly signal: AbortSignal;
 }
+
+/** A diagnostic request on any wire, as the diagnostics door takes it. */
+export type DiagnosticRequestCommon = DiagnosticRequest;
 
 /** What a model-list read needs from a connection: which wire and provider, whose credential, which server.
  *  Narrower than `Resolved` on purpose — a DRAFT (no row, no model, no capability yet) lists through the same
  *  backend method, so the request never carries fields a draft would have to invent. */
-type CatalogTarget = Pick<Resolved, "wire" | "dialect" | "ownerId" | "providerId" | "provider" | "baseUrl" | "credential" | "transport">;
+type CatalogTarget<W extends Wire> = Pick<ResolvedBase<Task>, "ownerId" | "providerId" | "provider" | "credential" | "transport"> & {
+  readonly wire: W;
+  readonly dialect: Dialect;
+  /** A draft may name no server yet; the list read answers that itself. */
+  readonly baseUrl: string | null;
+};
 
 /** The connection's model list by the provider's `catalog` strategy: `GET <baseUrl>/v1/models` (+ the
  *  OR-shaped enrichment where the dialect says so) or the daemon's `supportedModels()`. A failed or empty
  *  list is `{ listed: false, reason }` — the pane offers a typed id and says why. */
-export interface ListModelsRequest {
-  readonly connection: CatalogTarget;
+export interface ListModelsRequest<W extends Wire = Wire> {
+  readonly connection: CatalogTarget<W>;
   readonly signal: AbortSignal;
 }
 

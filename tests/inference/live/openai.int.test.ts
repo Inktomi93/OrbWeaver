@@ -7,7 +7,7 @@
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { makeChatId } from "@orb/testkit/node/helpers";
+import { makeChatId, transcriptConnection } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -54,8 +54,7 @@ test("the OpenAI row's chat body is accepted and carries the cache key and the s
   });
   try {
     const turn = await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       chatId,
       signal: new AbortController().signal,
       params: { maxOutputTokens: MAX_TOKENS, effort: "none" },

@@ -5,7 +5,7 @@ import { toChatRequest } from "@orb/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { expect } from "@orb/testkit/node";
-import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
+import { resolvedFor, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { fundingConnection, test } from "./runtime-funding.fixtures.ts";
 
 test("a current credential linkage cannot silently reroute a captured execution", async ({ app, harness, ownerCaller, fundingProvider }) => {
@@ -28,10 +28,10 @@ test("a current credential linkage cannot silently reroute a captured execution"
     principal: await harness.principalFor(harness.ownerId),
     connectionId: captured.connectionId,
   });
-  await app.runtime.executor.summarize({ ...request, connection: { ...fresh.resolved, task: "summarize" } });
+  await app.runtime.executor.summarize({ ...request, connection: resolvedFor(fresh.resolved, "summarize") });
   expect(fundingProvider.calls).toHaveLength(2);
   await ownerCaller.credentials.remove({ credentialId: second.id });
-  await expect(app.runtime.executor.summarize({ ...request, connection: { ...fresh.resolved, task: "summarize" } })).toThrowProviderError("invalid");
+  await expect(app.runtime.executor.summarize({ ...request, connection: resolvedFor(fresh.resolved, "summarize") })).toThrowProviderError("invalid");
   expect(fundingProvider.calls).toHaveLength(2);
 });
 

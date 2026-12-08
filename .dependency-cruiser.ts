@@ -459,6 +459,8 @@ const TEST_CONSTANT_HOMES = {
     "MAX_SEED_SALT and SESSION_PERSIST_FAILED_MESSAGE: the salted ids a seed walks before its turn runs fresh, which the salt ceiling suite sizes its returns to the seed by, and the warn line a refused session entry insert leaves, which the persist-failure suite reads back",
   "packages/inference/src/backends/agent-sdk/catalog-copy.ts":
     "DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, the step names and the timed-out and teardown words: the windows and lines the model listing's deadline suite fires and reads back",
+  "packages/inference/src/resolve/route-address.ts":
+    "routeAddress: the resolver's one narrowing of a folded route to its wire address, which the testkit's resolved-connection fixtures run so a fixture cannot pair a wire with an api or URL the resolver refuses",
   "packages/inference/src/roles/document-upload.ts":
     "UPLOAD_DEADLINE_MS: the window a document upload with no answer is cut at, which the upload suite fires by its length",
   "packages/inference/src/backends/agent-sdk/wire-read-copy.ts":

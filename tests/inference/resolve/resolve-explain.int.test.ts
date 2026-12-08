@@ -9,7 +9,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "../catalog/anthropic-models.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -197,11 +197,10 @@ test("a declared window keeps the floor it replaced, and the winning values are 
   expect(resolved.capability.kind).toBe("generation");
   // The ollama row's chat route is the OpenAI-compatible wire, translated to `/api/chat` by the native switch.
   if (resolved.api !== "chat-completions") {
-    throw new Error(`the ollama row resolved to ${String(resolved.api)}`);
+    throw new Error(`the ollama row resolved to ${resolved.api}`);
   }
   await root.app.runtime.executor.runChatTurn({
-    api: resolved.api,
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     signal: new AbortController().signal,
     chatId: await seedRecallRoom(await root.internalCallerFor(root.ownerId)),
     params: { temperature: TEMPERATURE, maxOutputTokens: 999_999 },

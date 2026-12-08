@@ -12,7 +12,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
@@ -43,8 +43,7 @@ async function chatBody(
   const connection = await wireConnection(root, { api: "chat-completions", ...row, task: "chat", providerId, model: turn.model ?? MODEL });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     chatId,
     params: turn.params ?? {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },

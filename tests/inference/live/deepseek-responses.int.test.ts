@@ -5,6 +5,7 @@
 // `E2E_LIVE=1` runs it, and it skips naming the keys it looked for when none is set. It spends fractions of a cent.
 
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
@@ -25,8 +26,7 @@ test("a live reasoned turn folds the vendor's raw reasoning dialect into reasoni
     key: KEY,
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "responses",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: { effort: "high", maxOutputTokens: 600 },
     systemPrompt: { static: "Show the multiplication, then state the product.", dynamic: "" },
@@ -57,8 +57,7 @@ test("a live forced-tool round rides `effort: none` and returns the vendor's cal
     key: KEY,
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "responses",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: { effort: "none", maxOutputTokens: 300 },
     systemPrompt: { static: "Use the tool for any weather question.", dynamic: "" },

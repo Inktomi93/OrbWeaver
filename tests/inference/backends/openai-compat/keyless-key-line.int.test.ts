@@ -10,7 +10,7 @@ import { OPENAI_PROVIDER_ID, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/co
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY, runtimeConnection, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 // The header a bearer key rides on, as HTTP names it; the recorder lowercases header names.
@@ -53,21 +53,19 @@ async function sentOnEndpoint(
     ...(held.key === undefined ? {} : { key: held.key }),
     ...(held.headers === undefined ? {} : { transport: { headers: held.headers } }),
   });
-  return await turnRequest(root, connection, "chat-completions", recorded);
+  return await turnRequest(root, connection, recorded);
 }
 
 async function turnRequest(
   root: Awaited<ReturnType<typeof createRuntimeRoot>>,
   connection: Awaited<ReturnType<typeof runtimeConnection<"chat">>>,
-  api: "chat-completions" | "responses",
   recorded: readonly RecordedRequest[],
 ): Promise<RecordedRequest> {
   // What the resolve read before the turn (a models list) is no part of it.
   const before = recorded.length;
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
@@ -94,7 +92,7 @@ test("a keyless openai-dialect row sends no empty Bearer line on chat or on Resp
   using responses = openAiResponsesServer(recorded, () => ({ kind: "text", text: "ok" }));
   await using root = await createRuntimeRoot({ providerFetch: responses.execute });
   const connection = await wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: MODEL, api: "responses", baseUrl: USER_BASE });
-  expect((await turnRequest(root, connection, "responses", recorded)).headers[BEARER_HEADER]).toBeUndefined();
+  expect((await turnRequest(root, connection, recorded)).headers[BEARER_HEADER]).toBeUndefined();
   // The control: a keyed Responses connection on the same server and route sends its key.
   const keyed = await wireConnection(root, {
     task: "chat",
@@ -104,7 +102,7 @@ test("a keyless openai-dialect row sends no empty Bearer line on chat or on Resp
     baseUrl: USER_BASE,
     key: RUNTIME_KEY,
   });
-  expect((await turnRequest(root, keyed, "responses", recorded)).headers[BEARER_HEADER]).toBe(`Bearer ${RUNTIME_KEY}`);
+  expect((await turnRequest(root, keyed, recorded)).headers[BEARER_HEADER]).toBe(`Bearer ${RUNTIME_KEY}`);
 });
 
 test("an auth header the keyless connection configures goes out as configured", async () => {

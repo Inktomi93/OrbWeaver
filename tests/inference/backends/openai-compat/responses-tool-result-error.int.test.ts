@@ -7,7 +7,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { toolCallPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const REPLY: ResponsesReply = { kind: "text", text: "Noted." };
@@ -36,8 +36,7 @@ async function turnWith(output: { readonly type: "text" | "error-text"; readonly
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "responses",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: history(output),

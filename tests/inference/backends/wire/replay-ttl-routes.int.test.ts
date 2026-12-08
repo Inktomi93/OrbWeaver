@@ -10,7 +10,7 @@ import type { ChatApi } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { unusableReplayTtlWarning } from "#inference/plan/cache.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -46,8 +46,7 @@ async function turnOn(api: (typeof APIS)[number], headers: Record<string, string
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api,
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

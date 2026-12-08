@@ -1,14 +1,17 @@
 import type { SummarizeResult } from "@orb/contracts/providers";
 import type { Clock } from "@orb/kit/time";
-import type { ChatRequest, ChatResult } from "./chat.ts";
+import type { ChatRequestOn, ChatResult, ChatWire } from "./chat.ts";
 import type { StructuredRequest, SummarizeRequest } from "./roles.ts";
 import type { InferenceLog } from "./runtime.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
+/** The chat turn of the backend running a batch, under its own wire's key: the batch sends every item on that wire. */
+export type WireChatTurns = { readonly [W in ChatWire]?: (req: ChatRequestOn<W>) => Promise<ChatResult> };
+
 /** What the loop needs from the backend that serves the task. */
 export interface SideGenDeps {
   /** The wire's own chat turn. */
-  readonly runChatTurn: (req: ChatRequest) => Promise<ChatResult>;
+  readonly chatTurns: WireChatTurns;
   /** How many items run at once. */
   readonly concurrency: number;
   readonly normalize: NormalizeImageBytes;

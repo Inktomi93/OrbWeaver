@@ -38,7 +38,7 @@ function imageConfigOf(plan: GoogleImagePlan, extra: JSONValue | undefined): JSO
   return { ...(isJsonObject(extra) ? extra : {}), ...(plan.imageConfig satisfies GoogleLanguageModelOptions["imageConfig"]) };
 }
 
-export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: GoogleBackendDeps): Promise<ImageGenerateResult> {
+export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, GOOGLE_IMAGES);

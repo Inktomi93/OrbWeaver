@@ -145,14 +145,11 @@ function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | un
   });
 }
 
-export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
+export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
   const { connection } = req;
   const label = `${connection.providerId} imageEmbed (${connection.model})`;
   if (connection.capability.kind !== "embedding" || !canEmbedImages(connection.capability.embedding)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's model does not embed images` });
-  }
-  if (connection.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
   }
   // The body is the server's route (`features.imageEmbedApi`); a server that states none is never sent a guessed shape.
   const route = connection.features.imageEmbedApi;

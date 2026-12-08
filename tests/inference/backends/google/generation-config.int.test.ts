@@ -10,6 +10,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { mediaPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -49,8 +50,7 @@ async function turnOn(
   const connection = await wireConnection(root, { task: "chat", providerId: "google", model: MODEL, ...fields });
   const result = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection,
+    connection: transcriptConnection(connection),
     params: turn.replyMedia === undefined ? {} : { replyMedia: turn.replyMedia },
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: turn.history,
@@ -91,8 +91,7 @@ test("a verbosity the row states is dropped with a warning naming Gemini, and a 
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection: stated,
+    connection: transcriptConnection(stated),
     params: { verbosity: "low" },
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: TEXT_ROW,

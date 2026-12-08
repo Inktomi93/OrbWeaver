@@ -8,7 +8,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { APP_MARKERS_UNSUPPORTED_WARNING } from "#inference/plan/cache.ts";
 import { createRuntimeRoot, wireConnection } from "./runtime.fixtures.ts";
 
@@ -29,8 +29,7 @@ async function eventsOf(promptCache: PromptCacheSettings | undefined): Promise<r
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

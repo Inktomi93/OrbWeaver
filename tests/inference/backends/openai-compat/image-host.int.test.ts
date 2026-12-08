@@ -8,6 +8,7 @@ import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { resolvedFor } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -43,7 +44,7 @@ async function literouterImage(root: ServerTestHarness): Promise<Resolved<"gener
   const signal = new AbortController().signal;
   await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, reach: "held" });
-  return { ...resolved, task: "generateImage" };
+  return resolvedFor(resolved, "generateImage");
 }
 
 function generate(root: ServerTestHarness, connection: Resolved<"generateImage">): ReturnType<ProviderExecutor["generateImage"]> {

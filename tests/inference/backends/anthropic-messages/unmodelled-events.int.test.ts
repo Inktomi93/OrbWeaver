@@ -10,7 +10,7 @@ import type { ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
-import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
+import { messageEnd, messageStart, textBlock, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 // One chat turn on the direct Anthropic wire against a scripted SSE reply. A provider rejection is RETURNED rather than
@@ -88,8 +88,7 @@ async function turnOf(events: readonly Scripted[]): Promise<Turned> {
   const running = root.app.runtime.executor
     .runChatTurn({
       signal: new AbortController().signal,
-      api: "anthropic-messages",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

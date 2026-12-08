@@ -46,7 +46,7 @@ export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z
 
 // Why a task cannot be served deterministically right now — the composer's pre-send verdict, the
 //  picker's row state. `no-connection` = no binding in the fold or the bound row was deleted/unset;
-//  `endpoint-unreachable` = reachability says down or a wake timed out;
+//  `endpoint-unreachable` = reachability says down, a wake timed out, or the row names no server URL;
 //  `runtime-missing` = the wire's runtime is absent on this box (the bundled `claude` executable does not
 //  resolve); `background-refused` = a background task on a row whose
 //  `allowBackground` is off (`canFund`); `requirement-unmet` = the row's model cannot do the task;

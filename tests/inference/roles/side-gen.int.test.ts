@@ -23,7 +23,16 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, SLEEP_PROBE_SUFFIX, textMessage } from "@orb/testkit/node/helpers";
+import {
+  anthropicSse,
+  anthropicTextReply,
+  openAiServer,
+  recordRequest,
+  resolvedFor,
+  SLEEP_PROBE_SUFFIX,
+  textMessage,
+  transcriptConnection,
+} from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
 import { CHAT_TEMPLATE_ROLES_FIX } from "#inference/backends/openai-compat/server-refusals.ts";
@@ -270,8 +279,7 @@ test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable serv
   const chat = await wireConnection(root, { task: "chat", providerId: "vllm", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL, declaredFeatures });
   const turn = (signal?: AbortSignal): ReturnType<ProviderExecutor["runChatTurn"]> =>
     executor.runChatTurn({
-      api: "chat-completions",
-      connection: chat,
+      connection: transcriptConnection(chat),
       params: {},
       systemPrompt: { static: "S.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Go." }] }],
@@ -295,11 +303,9 @@ for (const providerId of ["anthropic", "google"] as const) {
       declaredFeatures: { requestTimeoutMs: 50 },
       key: "test-key",
     });
-    const api = providerId === "google" ? "google-generative-ai" : "anthropic-messages";
     const turn = (signal?: AbortSignal): ReturnType<ProviderExecutor["runChatTurn"]> =>
       executor.runChatTurn({
-        api,
-        connection,
+        connection: transcriptConnection(connection),
         params: {},
         systemPrompt: { static: "S.", dynamic: "" },
         history: [{ role: "user", content: [{ type: "text", text: "Go." }] }],
@@ -895,7 +901,7 @@ test("(11) a Utility preset's Max context 16384 on an unpinned Ollama native row
     task: "summarize",
     connectionId: row.id,
   });
-  const connection = { ...resolved, task: "summarize" as const };
+  const connection = resolvedFor(resolved, "summarize");
   expect(connection.capability).toMatchObject({ kind: "generation", generation: { context: { window: 4096, sendsWindow: true, trained: 32_768 } } });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], maxContextTokens: 16_384 });
   expect(recorded[0]?.body["options"]).toMatchObject({ ["num_ctx"]: 16_384 });
@@ -923,7 +929,7 @@ test("(12) a Utility preset's Max context of 100 on an Ollama native row with no
     task: "summarize",
     connectionId: row.id,
   });
-  const connection = { ...resolved, task: "summarize" as const };
+  const connection = resolvedFor(resolved, "summarize");
   // Control: no trained maximum, so the route is not settable and the window is the floor's guess.
   expect(contextLimitSource(requireGenerationRead(connection))).toBe("guessed");
   expect(connection.capability).not.toHaveProperty("generation.context.trained");
