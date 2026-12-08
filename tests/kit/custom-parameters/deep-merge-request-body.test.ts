@@ -33,13 +33,15 @@ test.for(FORBIDDEN_KEYS)("a %s key in user-authored extras never reaches the mer
   const extras = authored(
     `{${JSON.stringify(key)}:{"${POLLUTED}":true},"temperature":0.5,"nested":{${JSON.stringify(key)}:{"${POLLUTED}":true},"top_k":40},"fresh":{"list":[{${JSON.stringify(key)}:{"${POLLUTED}":true}}]}}`,
   );
-  const merged = deepMergeRequestBody({ model: "m", nested: { ["top_p"]: 0.9 } }, extras);
+  const dropped: string[] = [];
+  const merged = deepMergeRequestBody({ model: "m", nested: { ["top_p"]: 0.9 } }, extras, (path) => dropped.push(path));
 
   expect(keysOf(merged)).not.toContain(key);
   expect(keysOf(merged)).not.toContain(POLLUTED);
   expect(Object.hasOwn(Object.prototype, POLLUTED)).toBe(false);
   // Positive control: the user's ordinary extras are merged, nested ones beside the base's.
   expect(merged).toEqual({ model: "m", temperature: 0.5, nested: { ["top_p"]: 0.9, ["top_k"]: 40 }, fresh: { list: [{}] } });
+  expect(dropped.toSorted()).toEqual([key, `fresh.list.0.${key}`, `nested.${key}`].toSorted());
 });
 
 test.for(FORBIDDEN_KEYS)("each dropped %s key is reported by its path, at every depth and inside a copied subtree", (key) => {
@@ -55,11 +57,18 @@ test("a value the patch only inherits, from a prototype an assigned __proto__ se
   // The assignment a caller that copies user keys one by one would make: it re-parents `patch` and leaves no own key.
   Reflect.set(patch, "__proto__", { model: "hijack" });
   expect(Reflect.get(patch, "model")).toBe("hijack");
-  expect(deepMergeRequestBody({ model: "m" }, patch)).toEqual({ model: "m", temperature: 0.5 });
+  const dropped: string[] = [];
+  expect(deepMergeRequestBody({ model: "m" }, patch, (path) => dropped.push(path))).toEqual({ model: "m", temperature: 0.5 });
+  // The re-parented patch holds no forbidden own key, so nothing was dropped: the inherited value is simply never read.
+  expect(dropped).toEqual([]);
 });
 
 test.for(FORBIDDEN_KEYS)("a %s key on the base side never reaches the merged body either", (key) => {
-  const merged = deepMergeRequestBody(authored(`{${JSON.stringify(key)}:{"${POLLUTED}":true},"model":"m"}`), { temperature: 0.5 });
+  const dropped: string[] = [];
+  const merged = deepMergeRequestBody(authored(`{${JSON.stringify(key)}:{"${POLLUTED}":true},"model":"m"}`), { temperature: 0.5 }, (path) =>
+    dropped.push(path),
+  );
+  expect(dropped).toEqual([key]);
   expect(keysOf(merged)).not.toContain(key);
   expect(keysOf(merged)).not.toContain(POLLUTED);
   expect(merged).toEqual({ model: "m", temperature: 0.5 });

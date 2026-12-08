@@ -215,17 +215,14 @@ const declaredParamBase = {
     .string()
     .trim()
     .min(1)
-    .max(MAX_PARAM_KEY_LENGTH, { error: BODY_KEY_LENGTH_TEXT })
-    .regex(DECLARED_PARAM_KEY_PATTERN, { error: BODY_KEY_SHAPE_TEXT })
-    .refine((key) => !isForbiddenKey(key), { error: (issue) => forbiddenBodyKeyText(String(issue.input)) }),
+    .superRefine((key, ctx) => {
+      const issue = bodyKeyNameIssue(key);
+      if (issue !== undefined) {
+        ctx.addIssue({ code: "custom", message: issue });
+      }
+    }),
   label: z.string().trim().min(1).max(MAX_PARAM_LABEL_LENGTH),
 };
-
-const selectValueSchema = z.union([z.string().min(1).max(MAX_SELECT_OPTION_LENGTH, { error: OPTION_LENGTH_TEXT }), z.number()]);
-
-const selectOptionSchema = z
-  .object({ value: selectValueSchema, label: z.string().trim().min(1).max(MAX_SELECT_OPTION_LENGTH, { error: OPTION_LENGTH_TEXT }).optional() })
-  .strip();
 
 /** A bound pair is ordered, and a default sits inside whichever bounds it states. */
 function boundsIssue(param: { readonly min?: number | undefined; readonly max?: number | undefined; readonly default: number }): string | undefined {
@@ -246,9 +243,13 @@ function refineBounds(param: { readonly min?: number | undefined; readonly max?:
   }
 }
 
+const selectValueSchema = z.union([z.string().min(1), z.number()]);
+
+const selectOptionSchema = z.object({ value: selectValueSchema, label: z.string().trim().min(1).optional() }).strip();
+
 /** A parameter a server takes that this app's vocabulary does not model: the label the preset shows, the body key it is
  *  sent under, the control its value type draws and the default a preset that states nothing sends. The connection
- *  describes the server; the preset keeps the value. */
+ *  describes the server; the preset keeps the value. The read shape: a write also meets {@link declaredParamWriteSchema}. */
 export const declaredParamSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -277,7 +278,7 @@ export const declaredParamSchema = z.discriminatedUnion("type", [
     .object({
       ...declaredParamBase,
       type: z.literal("select"),
-      options: z.array(selectOptionSchema).min(1).max(MAX_SELECT_OPTIONS, { error: OPTION_COUNT_TEXT }),
+      options: z.array(selectOptionSchema).min(1),
       default: selectValueSchema,
     })
     .strip()
@@ -286,7 +287,7 @@ export const declaredParamSchema = z.discriminatedUnion("type", [
         ctx.addIssue({ code: "custom", path: ["default"], message: "the default is not one of the options" });
       }
     }),
-  z.object({ ...declaredParamBase, type: z.literal("text"), default: z.string().max(MAX_PARAM_TEXT_LENGTH, { error: TEXT_VALUE_LENGTH_TEXT }) }).strip(),
+  z.object({ ...declaredParamBase, type: z.literal("text"), default: z.string() }).strip(),
 ]);
 export type DeclaredParam = z.infer<typeof declaredParamSchema>;
 
@@ -322,12 +323,73 @@ export const declaredParamsSchema = z
     });
   });
 
+interface BoundIssue {
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+}
+
+// The text and choice bounds a write meets: each text value rides every turn's request. The read schemas leave them out,
+// so a row stored before a bound existed, or under a wider one, still reads; its next write meets the bound.
+function paramBoundIssues(param: DeclaredParam): BoundIssue[] {
+  switch (param.type) {
+    case "number":
+    case "slider":
+    case "toggle":
+      return [];
+    case "text":
+      return param.default.length > MAX_PARAM_TEXT_LENGTH ? [{ path: ["default"], message: TEXT_VALUE_LENGTH_TEXT }] : [];
+    case "select": {
+      const tooLong = (value: string | number | undefined): boolean => typeof value === "string" && value.length > MAX_SELECT_OPTION_LENGTH;
+      return [
+        ...param.options.flatMap((option, index) =>
+          (["value", "label"] as const)
+            .filter((field) => tooLong(option[field]))
+            .map((field) => ({ path: ["options", index, field], message: OPTION_LENGTH_TEXT })),
+        ),
+        ...(tooLong(param.default) ? [{ path: ["default"], message: OPTION_LENGTH_TEXT }] : []),
+        ...(param.options.length > MAX_SELECT_OPTIONS ? [{ path: ["options"], message: OPTION_COUNT_TEXT }] : []),
+      ];
+    }
+    default:
+      return param satisfies never;
+  }
+}
+
+function addBoundIssues(issues: readonly BoundIssue[], at: readonly (string | number)[], ctx: z.RefinementCtx): void {
+  for (const { path, message } of issues) {
+    ctx.addIssue({ code: "custom", path: [...at, ...path], message });
+  }
+}
+
+/** {@link declaredParamSchema} with the bounds a write meets: the editor's check of one parameter. */
+export const declaredParamWriteSchema = declaredParamSchema.superRefine((param, ctx) => addBoundIssues(paramBoundIssues(param), [], ctx));
+
+/** {@link declaredParamsSchema} with the bounds a write meets: what a connection create, update or draft takes. */
+export const declaredParamsWriteSchema = declaredParamsSchema.superRefine((params, ctx) => {
+  params.forEach((param, index) => {
+    addBoundIssues(paramBoundIssues(param), [index], ctx);
+  });
+});
+
 /** What a preset stores for a declared parameter: the value its control holds. */
-export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string().max(MAX_PARAM_TEXT_LENGTH, { error: TEXT_VALUE_LENGTH_TEXT })]);
+export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string()]);
 export type DeclaredParamValue = z.infer<typeof declaredParamValueSchema>;
 
-/** A preset's stored values, by body key. Keys no declared parameter of the Chat connection names are never sent. */
-export const declaredParamValuesSchema = z.record(z.string().min(1).max(MAX_PARAM_KEY_LENGTH, { error: BODY_KEY_LENGTH_TEXT }), declaredParamValueSchema);
+/** A preset's stored values, by body key. Keys no declared parameter of the Chat connection names are never sent. The read
+ *  shape: a preset save meets {@link declaredParamValuesWriteSchema}. */
+export const declaredParamValuesSchema = z.record(z.string().min(1), declaredParamValueSchema);
+
+/** {@link declaredParamValuesSchema} with the bounds a preset save meets on each key and each text value. */
+export const declaredParamValuesWriteSchema = declaredParamValuesSchema.superRefine((values, ctx) => {
+  for (const [key, value] of Object.entries(values)) {
+    if (key.length > MAX_PARAM_KEY_LENGTH) {
+      ctx.addIssue({ code: "custom", path: [key], message: BODY_KEY_LENGTH_TEXT });
+    }
+    if (typeof value === "string" && value.length > MAX_PARAM_TEXT_LENGTH) {
+      ctx.addIssue({ code: "custom", path: [key], message: TEXT_VALUE_LENGTH_TEXT });
+    }
+  }
+});
 
 /** The value a turn sends for `param`: the stored one when it fits the control (a number clamped into the range, a select
  *  value that is still an option), else the default. A value stored under another connection's parameter of the same key
@@ -452,6 +514,9 @@ export const declaredCapabilitySchema = declaredCapabilityPatchSchema
   })
   .strip();
 export type DeclaredCapability = z.infer<typeof declaredCapabilitySchema>;
+
+/** {@link declaredCapabilitySchema} with the bounds a connection write meets; a stored row reads through the read shape. */
+export const declaredCapabilityWriteSchema = declaredCapabilitySchema.extend({ params: declaredParamsWriteSchema.optional() });
 
 /** The entry a declaration states for one route, or `undefined` when it states none. */
 export function declaredRouteOf(declared: DeclaredCapability | null | undefined, route: DeclaredRouteKey): DeclaredRoute | undefined {

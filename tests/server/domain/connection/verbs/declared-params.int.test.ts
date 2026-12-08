@@ -20,6 +20,7 @@ import {
   hostedServerParamsText,
   leadingRouteKey,
   MAX_PARAM_KEY_LENGTH,
+  MAX_PARAM_TEXT_LENGTH,
   OUTPUT_CAP_FIELDS,
   providerIdSchema,
   VLLM_PROVIDER_ID,
@@ -172,6 +173,30 @@ test.for([NOT_ONE_NAME, PAST_THE_BOUND])("a sent-as name or an extra spelling %s
     await expect(attempt).rejects.toThrow(reason);
     await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared } })).rejects.toThrow(reason);
   }
+});
+
+test("a declared text default past its bound is refused at create, update and the draft check, and one at the bound saves", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const fields = { principal, providerId: CUSTOM, credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
+  const text = (value: string): DeclaredParam => ({ type: "text", key: "grammar", label: "Grammar", default: value });
+  const atBound = text("x".repeat(MAX_PARAM_TEXT_LENGTH));
+  const past = declaring(text("x".repeat(MAX_PARAM_TEXT_LENGTH + 1)));
+
+  // The control: a value at the bound saves and reads back.
+  const row = await root.services.connection.create({ ...fields, declared: declaring(atBound) });
+  expect(row.declared?.params).toEqual([atBound]);
+
+  const create = root.services.connection.create({ ...fields, declared: past });
+  await expect(create).rejects.toMatchObject(refusal);
+  await expect(create).rejects.toThrow(String(MAX_PARAM_TEXT_LENGTH));
+  await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared: past } })).rejects.toMatchObject(refusal);
+  const draft = await root.services.connection.checkDraft({
+    principal,
+    draft: { providerId: CUSTOM, baseUrl: LOCAL_BASE, model: fields.model, declared: past },
+  });
+  expect(draft.admitted).toBe(false);
+  expect((await root.services.connection.get({ principal, connectionId: row.id })).declared?.params).toEqual([atBound]);
 });
 
 test("an extra spelling another owner holds is refused like a sent-as name", async () => {

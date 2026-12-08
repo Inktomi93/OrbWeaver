@@ -14,7 +14,7 @@ import type { BodyKeyOwner, DeclaredCapability, ProviderDef, SamplerKnob } from 
 import {
   bodyKeyNameIssue,
   CONNECTION_OP_CODES,
-  declaredCapabilitySchema,
+  declaredCapabilityWriteSchema,
   hostedServerParamsText,
   MAX_PARAM_KEY_LENGTH,
   paramKeyOwner,
@@ -39,7 +39,7 @@ function ownerText(owner: BodyKeyOwner): string {
 }
 
 export function requireDeclaredParams(provider: Pick<ProviderDef, "auth" | "label">, declared: DeclaredCapability | null | undefined): void {
-  const shape = declaredCapabilitySchema.shape.params.safeParse(declared?.params);
+  const shape = declaredCapabilityWriteSchema.shape.params.safeParse(declared?.params);
   if (!shape.success) {
     throw new DomainOperationError(CONNECTION_OP_CODES.declaredParamRefused, shape.error.issues.map((issue) => issue.message).join("; "));
   }
