@@ -4,15 +4,16 @@
 // image or an OpenRouter rerank or image, refused for its model, leaves the key alone and fails in the service's own words;
 // a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
 import { PDF_MIME } from "@orb/contracts/assets";
-import type { Capability, Task } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { Capability, ChatApi, Task, Wire } from "@orb/contracts/inference";
+import { CHAT_APIS, GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { settledProviderError } from "../conformance/runtime.fixtures.ts";
+import { driveRefusedChat, hostedScript, settledProviderError } from "../conformance/runtime.fixtures.ts";
+import { eventResponse } from "../conformance/transport.fixtures.ts";
 import { createRuntimeRoot, generationCapability, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY, wireConnection } from "./runtime.fixtures.ts";
 
 const MODEL = "vendor/model";
@@ -214,6 +215,79 @@ test.for(UPLOAD_CASES)(
     expect(requests.filter((line) => line === `POST ${UPLOAD_PATH}`)).toHaveLength(1);
   },
 );
+
+// A chat turn's 403 meets the executor's one strike decision on every route of a row whose 403 judges nothing; no
+// openai-compat or Messages runner re-voices it first. The Google route's own wire reads a 403 that names no key as a
+// refusal before the executor does (`classifyHttpAnswer`), so its row holds whichever reading runs.
+const RULED_CHAT_ROUTES: Readonly<Record<ChatApi, { readonly wire: Wire; readonly providerId: string } | null>> = {
+  "chat-completions": { wire: "openai-compat", providerId: "openrouter" },
+  responses: { wire: "openai-compat", providerId: "openrouter" },
+  "anthropic-messages": { wire: "anthropic-messages", providerId: "openrouter" },
+  "google-generative-ai": { wire: "google-generative-ai", providerId: "literouter" },
+  // No row on the SDK route states the 403 rule; its 401 and 403 reach the same executor decision.
+  "agent-sdk": null,
+};
+
+test.for(CHAT_APIS.flatMap((api) => [RULED_CHAT_ROUTES[api]].flatMap((row) => (row === null ? [] : [{ api, ...row }]))))(
+  "a $providerId chat turn on $api answered a 403 for the model fails as invalid in the service's words",
+  async ({ api, wire, providerId }) => {
+    const { error, sent } = await driveRefusedChat(
+      { wire, api },
+      { providerId, model: MODEL, refusal: () => Response.json(MODEL_REFUSAL_BODY, { status: HTTP_STATUS.forbidden }) },
+    );
+    const settled = present(error);
+    expect({ kind: settled.kind, status: settled.apiErrorStatus, named: settled.message.includes(MODEL_REFUSAL), sent: sent.length }).toEqual({
+      kind: "invalid",
+      status: HTTP_STATUS.forbidden,
+      named: true,
+      sent: 1,
+    });
+  },
+);
+
+// A batch's 403 on a row whose 403 judges nothing is re-voiced as a refusal by the executor, which must keep the items the
+// batch already finished: each is billed, and a caller re-sends only the items the failure does not carry.
+const FINISHED_REPLY = "The first scene, summarized.";
+const REFUSED_PROMPT = "The second scene.";
+
+test("a summarize batch on the Messages route refused by a 403 on one item keeps the finished item and leaves the key alone", async () => {
+  const route = { wire: "anthropic-messages", api: "anthropic-messages" } as const;
+  const providerFetch: typeof fetch = async (input, init) => {
+    const sent = await new Request(input, init).text();
+    return sent.includes(REFUSED_PROMPT)
+      ? Response.json(MODEL_REFUSAL_BODY, { status: HTTP_STATUS.forbidden })
+      : eventResponse(hostedScript(route, { deltas: [FINISHED_REPLY], stop: "end_turn", tokensIn: 5, tokensOut: 4 }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "summarize",
+    providerId: "openrouter",
+    model: MODEL,
+    api: route.api,
+    key: RUNTIME_KEY,
+    capability: generationCapability(),
+  });
+  const settled = await settledProviderError(() =>
+    root.app.runtime.executor.summarize({
+      signal: new AbortController().signal,
+      connection,
+      inputs: [
+        { systemPrompt: "Summarize.", userPrompt: "The first scene." },
+        { systemPrompt: "Summarize.", userPrompt: REFUSED_PROMPT },
+      ],
+    }),
+  );
+  const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+  expect(others).toEqual([]);
+  expect(credential?.revokedReason ?? null).toBeNull();
+  const error = present(settled.error);
+  expect({ kind: error.kind, status: error.apiErrorStatus, named: error.message.includes(MODEL_REFUSAL) }).toEqual({
+    kind: "invalid",
+    status: HTTP_STATUS.forbidden,
+    named: true,
+  });
+  expect(error.partialItems?.map((item) => item?.text)).toEqual([FINISHED_REPLY, undefined]);
+});
 
 test("a chat turn the route cannot compose fails as uncomposable before it dials, is never retried, and leaves the key alone", async () => {
   // Any dial is a defect here: the planner refuses the turn before a request exists.

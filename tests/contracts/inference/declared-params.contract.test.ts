@@ -5,12 +5,18 @@
 // object already has is refused as a parameter's key, with the reason.
 import type { ProviderDef, SamplerKnob } from "@orb/contracts/inference";
 import {
+  bodyKeyNameIssue,
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
   declaredParamsSchema,
   declaredParamValueOf,
+  declaredParamValuesSchema,
   declaredTwiceText,
   forbiddenBodyKeyText,
+  MAX_PARAM_KEY_LENGTH,
+  MAX_PARAM_TEXT_LENGTH,
+  MAX_SELECT_OPTION_LENGTH,
+  MAX_SELECT_OPTIONS,
   modelledKnobOf,
   SAMPLER_KNOBS,
 } from "@orb/contracts/inference";
@@ -70,6 +76,55 @@ test.for(FORBIDDEN_KEYS)("%s is refused as a parameter's key, with the reason", 
   // The control: the same parameter under a free name parses.
   expect(declaredParamsSchema.safeParse([SLIDER]).success).toBe(true);
   expect(issuesOf(declaredParamsSchema.safeParse([{ ...SLIDER, key }]))).toEqual([forbiddenBodyKeyText(key)]);
+});
+
+// Every turn carries a declared text value, so each string a declaration or a preset stores has a bound; one past it is
+// refused at its own field and names the bound.
+const TEXT = { type: "text", key: "grammar", label: "Grammar", default: "" } as const;
+const SELECT = { type: "select", key: "mode", label: "Mode", options: [{ value: "a" }], default: "a" } as const;
+const pastText = "x".repeat(MAX_PARAM_TEXT_LENGTH + 1);
+const pastOption = "x".repeat(MAX_SELECT_OPTION_LENGTH + 1);
+
+/** Where a parse refused `value`, and whether each reason names `bound`. */
+function refusalAt(result: ReturnType<typeof declaredParamsSchema.safeParse>, bound: number): { readonly paths: string[]; readonly named: boolean } {
+  const issues = result.error?.issues ?? [];
+  return { paths: issues.map((issue) => issue.path.join(".")), named: issues.length > 0 && issues.every((issue) => issue.message.includes(String(bound))) };
+}
+
+test("a declared text default, a choice's value and label, and the choice count are bounded", () => {
+  expect(declaredParamsSchema.safeParse([{ ...TEXT, default: "x".repeat(MAX_PARAM_TEXT_LENGTH) }]).success).toBe(true);
+  expect(
+    declaredParamsSchema.safeParse([{ ...SELECT, options: Array.from({ length: MAX_SELECT_OPTIONS }, (_, value) => ({ value })), default: 0 }]).success,
+  ).toBe(true);
+  expect(refusalAt(declaredParamsSchema.safeParse([{ ...TEXT, default: pastText }]), MAX_PARAM_TEXT_LENGTH)).toEqual({ paths: ["0.default"], named: true });
+  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options: [{ value: pastOption }], default: pastOption }]), MAX_SELECT_OPTION_LENGTH)).toEqual({
+    paths: ["0.options.0.value", "0.default"],
+    named: true,
+  });
+  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options: [{ value: "a", label: pastOption }] }]), MAX_SELECT_OPTION_LENGTH)).toEqual({
+    paths: ["0.options.0.label"],
+    named: true,
+  });
+  const options = Array.from({ length: MAX_SELECT_OPTIONS + 1 }, (_, value) => ({ value }));
+  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options, default: 0 }]), MAX_SELECT_OPTIONS)).toEqual({ paths: ["0.options"], named: true });
+});
+
+test("a preset's stored text value and its key are bounded", () => {
+  expect(declaredParamValuesSchema.safeParse({ grammar: "x".repeat(MAX_PARAM_TEXT_LENGTH) }).success).toBe(true);
+  expect(declaredParamValuesSchema.safeParse({ grammar: pastText }).error?.issues.map((issue) => issue.path.join("."))).toEqual(["grammar"]);
+  expect(declaredParamValuesSchema.safeParse({ ["k".repeat(MAX_PARAM_KEY_LENGTH + 1)]: 1 }).success).toBe(false);
+});
+
+test("a body key name is one name, bounded, and never a name every object has", () => {
+  expect(bodyKeyNameIssue("rep_pen")).toBeUndefined();
+  expect(bodyKeyNameIssue("min-p")).toBeUndefined();
+  for (const key of FORBIDDEN_KEYS) {
+    expect(bodyKeyNameIssue(key)).toBe(forbiddenBodyKeyText(key));
+  }
+  expect(bodyKeyNameIssue("options.top_k")).toBeDefined();
+  expect(bodyKeyNameIssue("k".repeat(MAX_PARAM_KEY_LENGTH + 1))).toBeDefined();
+  // The same rule a declared parameter's key meets.
+  expect(issuesOf(declaredParamsSchema.safeParse([{ ...SLIDER, key: "options.top_k" }]))).toEqual([bodyKeyNameIssue("options.top_k")]);
 });
 
 test("a stored value is read through the declaration: a number is clamped, anything of another type or off the options is the default", () => {

@@ -11,14 +11,7 @@ import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import type { ErrorSpelling, WireSchemaMode } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Clock } from "@orb/kit/time";
-import {
-  extractHttpErrorDiagnostic,
-  forbiddenAsRefusal,
-  NO_PROVIDER_SECRETS,
-  providerErrorFromHttp,
-  sanitizeApiError,
-  withSchemaRejection,
-} from "#backends/http";
+import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, providerErrorFromHttp, sanitizeApiError, withSchemaRejection } from "#backends/http";
 import { redactSecretsFromText } from "#backends/wire";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
@@ -149,17 +142,17 @@ interface TurnFailureContext {
 }
 
 /** The one reading of a turn's failure on this wire, for the retry policy and for the caller: a `ProviderError` the
- *  stream drain already typed meets only the 403 rule, else the HTTP failure is classified, its schema refusal named, and a
+ *  stream drain already typed passes through, else the HTTP failure is classified, its schema refusal named, and a
  *  spelling the server states re-voiced as its fix.
  *
- *  @remarks SECURITY: both paths meet the same 403 rule ({@link forbiddenAsRefusal}), or an error frame that only
- *  refuses the request would strike the stored key. */
+ *  @remarks SECURITY: a 403 stays `auth_failed` here. Whether it strikes the stored key is the executor's one decision
+ *  for every wire and task (`settleFailure` in `packages/inference/src/roles/executor.ts`), which re-voices a 403 that
+ *  judges nothing as a refusal. */
 export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) => ProviderError {
   const { connection, label, secrets } = ctx;
-  const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
   return (err) => {
     if (err instanceof ProviderError) {
-      return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
+      return err;
     }
     const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: ctx.now }), err, {
       log: ctx.log,
@@ -167,10 +160,7 @@ export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) =
       mode: ctx.mode,
       secrets,
     });
-    return (
-      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools }) ??
-      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
-    );
+    return spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools }) ?? classified;
   };
 }
 

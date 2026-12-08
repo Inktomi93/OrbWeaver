@@ -17,7 +17,7 @@ import type {
   SamplerWireFormat,
   SamplingCapability,
 } from "@orb/contracts/inference";
-import { isRangeSampler, SAMPLER_KNOBS, SAMPLER_MEANINGS, samplerKeyOwner, samplerRecordOf } from "@orb/contracts/inference";
+import { isRangeSampler, SAMPLER_KNOBS, SAMPLER_MEANINGS, samplerRecordOf } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
@@ -31,7 +31,7 @@ import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { sentAsTakenText } from "#lib";
+import { sentAsRefusalText } from "#lib";
 import {
   SAMPLER_CANCEL_NAME,
   SAMPLER_FIELD_LABELS,
@@ -236,13 +236,13 @@ function SamplerRecordEditor({
   const formatItems: SelectItems = formats.map((format) => ({ value: format, label: FORMAT_LABELS[format] }));
   const label = ADJUSTED_KNOB_NAMES[knob].label;
   const sentAs = draft.sentAs.trim();
-  // The write seam refuses a key another owner holds; the editor says so before the save, naming that owner.
-  const owner = sentAs === "" ? undefined : samplerKeyOwner(knob, sentAs, declared);
+  // The editor says what the write seam would refuse before the save: a name no request field can be, or one another owner holds.
+  const refusal = sentAs === "" ? undefined : sentAsRefusalText(knob, sentAs, declared);
   return (
     <Stack gap="row">
       <Text voice="label">{samplerEditorTitle(label)}</Text>
       <SwitchCell busy={busy} checked={draft.takes} label={SAMPLER_FIELD_LABELS.takes} onChange={(takes): void => setDraft({ ...draft, takes })} />
-      <Field error={owner === undefined ? undefined : sentAsTakenText(sentAs, owner)} label={SAMPLER_FIELD_LABELS.sentAs}>
+      <Field error={refusal} label={SAMPLER_FIELD_LABELS.sentAs}>
         <Input
           aria-label={SAMPLER_FIELD_LABELS.sentAs}
           autoComplete="off"
@@ -316,7 +316,7 @@ function SamplerRecordEditor({
         </Field>
       ) : null}
       <Row gap="field">
-        <Button disabled={busy || sentAs === "" || owner !== undefined} onClick={(): void => onSave({ ...draft, sentAs })} size="sm" type="button">
+        <Button disabled={busy || sentAs === "" || refusal !== undefined} onClick={(): void => onSave({ ...draft, sentAs })} size="sm" type="button">
           {SAMPLER_SAVE_NAME}
         </Button>
         <Button disabled={busy} onClick={onCancel} size="sm" type="button" variant="ghost">

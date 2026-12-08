@@ -5,10 +5,12 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredRouteKey } from "@orb/contracts/inference";
-import { builtinProvider, declaredRouteKeyOf, declaredRouteOf, leadingRouteKey, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { bodyKeyNameIssue, builtinProvider, declaredRouteKeyOf, declaredRouteOf, leadingRouteKey, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { present } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
@@ -79,7 +81,12 @@ test("a custom server's grid has a row for every sampler knob, and an edited row
   await expect(grid.getByRole("button")).toHaveCount(SAMPLER_KNOBS.length);
 
   await grid.getByRole("button", { name: samplerEditName(TOP_K), exact: true }).click();
-  await page.getByRole("textbox", { name: SAMPLER_FIELD_LABELS.sentAs, exact: true }).fill(OWN_TOP_K_KEY);
+  const sentAs = page.getByRole("textbox", { name: SAMPLER_FIELD_LABELS.sentAs, exact: true });
+  // A name no request can carry is refused where it is typed with the write seam's reason, and cannot be saved.
+  await sentAs.fill(FORBIDDEN_KEYS[0]);
+  await expect(page.getByText(present(bodyKeyNameIssue(FORBIDDEN_KEYS[0])), { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: SAMPLER_SAVE_NAME, exact: true })).toBeDisabled();
+  await sentAs.fill(OWN_TOP_K_KEY);
   await page.getByRole("textbox", { name: SAMPLER_FIELD_LABELS.off, exact: true }).fill(String(OWN_TOP_K_OFF));
   await page.getByRole("button", { name: SAMPLER_SAVE_NAME, exact: true }).click();
 

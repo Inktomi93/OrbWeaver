@@ -42,6 +42,22 @@ test.for(FORBIDDEN_KEYS)("a %s key in user-authored extras never reaches the mer
   expect(merged).toEqual({ model: "m", temperature: 0.5, nested: { ["top_p"]: 0.9, ["top_k"]: 40 }, fresh: { list: [{}] } });
 });
 
+test.for(FORBIDDEN_KEYS)("each dropped %s key is reported by its path, at every depth and inside a copied subtree", (key) => {
+  const dropped: string[] = [];
+  const extras = authored(`{${JSON.stringify(key)}:1,"nested":{${JSON.stringify(key)}:2,"kept":3},"fresh":{"list":[{${JSON.stringify(key)}:4}]}}`);
+  const merged = deepMergeRequestBody({ nested: { base: 1 } }, extras, (path) => dropped.push(path));
+  expect(merged).toEqual({ nested: { base: 1, kept: 3 }, fresh: { list: [{}] } });
+  expect(dropped.toSorted()).toEqual([key, `fresh.list.0.${key}`, `nested.${key}`].toSorted());
+});
+
+test("a value the patch only inherits, from a prototype an assigned __proto__ set, never overrides a base field", () => {
+  const patch: Record<string, unknown> = { temperature: 0.5 };
+  // The assignment a caller that copies user keys one by one would make: it re-parents `patch` and leaves no own key.
+  Reflect.set(patch, "__proto__", { model: "hijack" });
+  expect(Reflect.get(patch, "model")).toBe("hijack");
+  expect(deepMergeRequestBody({ model: "m" }, patch)).toEqual({ model: "m", temperature: 0.5 });
+});
+
 test.for(FORBIDDEN_KEYS)("a %s key on the base side never reaches the merged body either", (key) => {
   const merged = deepMergeRequestBody(authored(`{${JSON.stringify(key)}:{"${POLLUTED}":true},"model":"m"}`), { temperature: 0.5 });
   expect(keysOf(merged)).not.toContain(key);

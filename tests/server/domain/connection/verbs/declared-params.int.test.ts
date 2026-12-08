@@ -9,6 +9,7 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { BeltOwnedBodyKey, DeclaredCapability, DeclaredParam, DeclaredRouteKey, ProviderDef } from "@orb/contracts/inference";
 import {
+  bodyKeyNameIssue,
   borrowedRoutes,
   builtinProvider,
   CONNECTION_OP_CODES,
@@ -18,11 +19,13 @@ import {
   forbiddenBodyKeyText,
   hostedServerParamsText,
   leadingRouteKey,
+  MAX_PARAM_KEY_LENGTH,
   OUTPUT_CAP_FIELDS,
   providerIdSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -150,6 +153,25 @@ test.for(FORBIDDEN_KEYS)("%s is refused as a parameter, a sent-as name and an ex
     await expect(attempt).rejects.toThrow(reason);
   }
   expect((await root.services.connection.get({ principal, connectionId: row.id })).declared?.params).toEqual([slider("tail_free")]);
+});
+
+// A sent-as name rides every turn as a body key and echoes into its refusal, so it meets a parameter key's rule.
+const NOT_ONE_NAME = "options.top_k";
+const PAST_THE_BOUND = "k".repeat(MAX_PARAM_KEY_LENGTH + 1);
+
+test.for([NOT_ONE_NAME, PAST_THE_BOUND])("a sent-as name or an extra spelling %s is refused at create and update, with the reason", async (key) => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const fields = { principal, providerId: CUSTOM, credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
+  const reason = present(bodyKeyNameIssue(key));
+  // The control: a free name saves.
+  const row = await root.services.connection.create({ ...fields, declared: sentAs(OWN_TOP_K) });
+  for (const declared of [sentAs(key), spelledAlso(key)]) {
+    const attempt = root.services.connection.create({ ...fields, declared });
+    await expect(attempt).rejects.toMatchObject({ code: CONNECTION_OP_CODES.samplerKeyRefused, detail: { knob: "topK", key } });
+    await expect(attempt).rejects.toThrow(reason);
+    await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared } })).rejects.toThrow(reason);
+  }
 });
 
 test("an extra spelling another owner holds is refused like a sent-as name", async () => {

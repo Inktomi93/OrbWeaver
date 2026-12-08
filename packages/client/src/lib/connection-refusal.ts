@@ -15,6 +15,7 @@ import {
   SAMPLER_KEY_REFUSAL_REASON,
   SAMPLER_KEY_REFUSAL_STEP,
 } from "./connection-refusal-words.ts";
+import { embedRefusalOf } from "./embedder-rebuild.ts";
 import { trpcErrorReason } from "./trpc-error-reason.ts";
 
 const CONNECTION_REFUSAL_TARGETS = ["label", "provider", "api", "baseUrl", "model", "credential", "route", "connection"] as const;
@@ -120,6 +121,14 @@ const EDITOR_PLACED_TARGETS = ["label", "baseUrl", "model"] as const satisfies r
 /** Whether the editor holds a control for the refusal's target, so the refusal is said under that field. */
 export function editorPlacesRefusal(target: ConnectionRefusalTarget): boolean {
   return EDITOR_PLACED_TARGETS.some((placed) => placed === target);
+}
+
+/** The toast for a failed connection update: an embedder refusal is said under the row that made it, a refusal the
+ *  write names says its own words, and any other failure is `fallback`. A name, Server URL or model refusal is toasted
+ *  too: the editor that places it on a field declares its line, and the toast skips a failure only while that line
+ *  shows, so a consumer with no such line (or an editor closed before the failure landed) still says it. */
+export function connectionUpdateToast(fallback: string): (error: unknown) => string | null {
+  return (error) => (embedRefusalOf(error) === null ? (connectionFieldRefusalOf(error)?.copy ?? fallback) : null);
 }
 
 /** What the editor says for a refusal. A refused field was dropped for the saved value, so its line quotes the draft, gives

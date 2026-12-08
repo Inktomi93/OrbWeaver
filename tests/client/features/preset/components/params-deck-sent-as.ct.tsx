@@ -6,6 +6,7 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredRouteKey } from "@orb/contracts/inference";
 import {
+  bodyKeyNameIssue,
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
   declaredRouteKeyOf,
@@ -17,8 +18,9 @@ import {
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
-import { noticeToast, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
@@ -32,7 +34,6 @@ import {
   wholeContextName,
 } from "#client/features/preset/lib/sent-as-names.ts";
 import { sentAsTakenText } from "#client/lib/body-key-owner-names.ts";
-import { SAMPLER_KEY_REFUSAL_REASON, SAMPLER_KEY_REFUSAL_STEP } from "#client/lib/connection-refusal-words.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -55,6 +56,7 @@ const MIN_P = ADJUSTED_KNOB_NAMES.minP.label;
 const WINDOW = ADJUSTED_KNOB_NAMES.repetitionPenaltyRange.label;
 const SAMPLING = { temperature: { min: 0, max: 2 }, minP: { min: 0, max: 1 } };
 const OWN_MIN_P_KEY = "minp";
+const NOT_ONE_NAME = "options.min_p";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -109,10 +111,13 @@ test("a slider names the field its server reads, and a changed field and range a
   await field.fill(DEFAULT_SAMPLER_KEYS.temperature);
   await expect(page.getByText(sentAsTakenText(DEFAULT_SAMPLER_KEYS.temperature, { kind: "knob", knob: "temperature" }), { exact: true })).toBeVisible();
   await expect(save).toBeDisabled();
-  // A name no request can carry passes the editor's owner check, and the server's refusal is said in plain words.
-  await field.fill(FORBIDDEN_KEYS[0]);
-  await save.click();
-  await expect(noticeToast(page, { title: `${SAMPLER_KEY_REFUSAL_REASON}. ${SAMPLER_KEY_REFUSAL_STEP}` })).toBeVisible();
+  // A name no request can carry, and a path, are refused where they are typed with the write seam's reason, and cannot
+  // be saved.
+  for (const key of [FORBIDDEN_KEYS[0], NOT_ONE_NAME]) {
+    await field.fill(key);
+    await expect(page.getByText(present(bodyKeyNameIssue(key)), { exact: true })).toBeVisible();
+    await expect(save).toBeDisabled();
+  }
   await field.fill(OWN_MIN_P_KEY);
   await page.getByRole("textbox", { name: SENT_AS_FIELD_LABELS.max, exact: true }).fill("0.5");
   await page.getByRole("button", { name: sentAsSaveName(VLLM_LABEL), exact: true }).click();

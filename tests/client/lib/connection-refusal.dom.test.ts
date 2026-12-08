@@ -2,7 +2,7 @@
 // connection write's refusal through. Layer: client lib (node, dom). Red: the editor line for a refusal of a control it has
 // no picker for falling back to the add form's "pick" words, or the saved-key copy claiming a key is not the caller's
 // when the server answers one code for a key that is foreign and for one that no longer exists.
-import { connectionEditorRefusalLine, connectionFieldRefusalOf } from "@orb/client/lib";
+import { connectionEditorRefusalLine, connectionFieldRefusalOf, connectionUpdateToast, editorPlacesRefusal } from "@orb/client/lib";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -47,6 +47,19 @@ test("a refused field quotes the draft it dropped and gives the reason, with no 
     expect(refusal.copy).not.toBe(`${refusal.reason}.`);
     expect(line).not.toContain(refusal.copy);
   }
+});
+
+// A connection update outside the editor (the first-model setup, the composer's switch to Auto, a preset's sent-as line),
+// or one whose editor closed before the failure landed, has no field line: its toast says the refusal's words.
+test("a refused name, Server URL or model on a connection update says its words in the toast, and other failures say the fallback", () => {
+  const fallback = "the update's own failure line";
+  const toast = connectionUpdateToast(fallback);
+  for (const reason of [CONNECTION_OP_CODES.labelEmpty, CONNECTION_OP_CODES.baseUrlShape, CONNECTION_OP_CODES.modelNotInCatalog]) {
+    const refusal = refusalOf(reason);
+    expect(editorPlacesRefusal(refusal.target), reason).toBe(true);
+    expect(toast({ data: { code: "BAD_REQUEST", reason } })).toBe(refusal.copy);
+  }
+  expect(toast(new Error("network down"))).toBe(fallback);
 });
 
 test("a refused server parameter and a refused sent-as name read in plain words, never as the generic save failure", () => {

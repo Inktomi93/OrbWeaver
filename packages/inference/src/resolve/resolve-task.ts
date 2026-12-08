@@ -368,7 +368,9 @@ async function resolveTaskFold<T extends Task>(
     features,
     extras,
     transport,
-    ...(connection.declared?.params === undefined ? {} : { serverParams: connection.declared.params }),
+    // The write gate admits parameters on an endpoint row only; this read holds the same line, so a vendor's server never
+    // receives a field the user declared for their own, whatever reached the store.
+    ...(connection.declared?.params === undefined || provider.auth !== "endpoint" ? {} : { serverParams: connection.declared.params }),
     allowBackground: connection.allowBackground,
     promptCache: promptCacheOf(connection, capability),
     factsModel,

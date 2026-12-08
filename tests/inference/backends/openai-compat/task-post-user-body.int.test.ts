@@ -8,6 +8,9 @@
 // result's warnings, and on the log for a task whose result has no warnings channel.
 import type { Capability } from "@orb/contracts/inference";
 import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
+import type { JsonObject } from "@orb/kit/json";
+import { jsonObjectSchema } from "@orb/kit/json";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -62,6 +65,41 @@ test("the router's /images POST carries the user's body, and a belt-owned key st
   const [sent] = nonEmpty(server.bodies);
   expect(sent).toEqual({ model: "vendor/painter", prompt: "a lake", n: 1, provider: ZDR, ["probe_field"]: "x" });
   expect(result.warnings.filter((warning) => warning.code === WARNING_CODE.customParametersIgnored)).toMatchObject([{ key: "model" }]);
+});
+
+// A name every object already has is no request field: the user's body drops it at any depth and says so, and it never
+// reaches a field the wire keeps through an inherited value.
+const HIJACK = "hijack-model";
+
+test.for(FORBIDDEN_KEYS)("a %s key in the user's body or the row's includeBody is dropped with a warning naming where it sat", async (key) => {
+  const sentText: string[] = [];
+  const providerFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init);
+    if (request.method === "GET") {
+      return Response.json({ object: "list", data: [] });
+    }
+    sentText.push(await request.text());
+    return Response.json({ data: [{ ["b64_json"]: PICTURE }], usage: { ["prompt_tokens"]: 1, ["completion_tokens"]: 1 } });
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const authored = (text: string): JsonObject => jsonObjectSchema.parse(JSON.parse(text));
+  const connection = await wireConnection(root, {
+    task: "generateImage",
+    providerId: "openrouter",
+    model: "vendor/painter",
+    key: ROUTER_KEY,
+    extras: authored(`{${JSON.stringify(key)}:{"model":"${HIJACK}"},"probe_field":"x","nested":{${JSON.stringify(key)}:1,"kept":2}}`),
+    transport: { includeBody: authored(`{${JSON.stringify(key)}:{"model":"${HIJACK}"},"endpoint_field":"y"}`) },
+    capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
+    declaredFeatures: { images: "images-api" },
+  });
+  const result = await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" });
+  const [sent] = nonEmpty(sentText);
+  // Positive control: the ordinary fields of both bodies ride.
+  expect(jsonBody.parse(JSON.parse(sent))).toMatchObject({ model: "vendor/painter", ["probe_field"]: "x", nested: { kept: 2 }, ["endpoint_field"]: "y" });
+  expect({ forbidden: sent.includes(JSON.stringify(key)), hijacked: sent.includes(HIJACK) }).toEqual({ forbidden: false, hijacked: false });
+  const ignored = result.warnings.filter((warning) => warning.code === WARNING_CODE.customParametersIgnored).map((warning) => warning.key);
+  expect(ignored).toEqual(expect.arrayContaining([key, `nested.${key}`]));
 });
 
 test("a rerank POST carries the user's body, and the belt-owned key it kept is logged once", async () => {
