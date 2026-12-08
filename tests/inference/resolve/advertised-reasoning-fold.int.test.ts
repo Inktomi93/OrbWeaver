@@ -63,3 +63,12 @@ test("a model with no curated mode keeps the catalog's effort picker, whatever i
   expect(statesKnob(generation, "effort")).toBe(true);
   expect(statesKnob(generation, "thinkingBudgetTokens")).toBe(false);
 });
+
+test("Gemini 3 on OpenRouter keeps the effort picker even where the catalog says it takes a token budget", async () => {
+  const model = "google/gemini-3-flash-preview";
+  const generation = await generationOf(model, reasoningRow(model, true));
+  expect(generation.reasoning.mode).toBe("effort");
+  expect(statesKnob(generation, "effort")).toBe(true);
+  // The thinking signature still rides back, as on the direct route.
+  expect(generation.reasoning.replay).toBe("signed");
+});

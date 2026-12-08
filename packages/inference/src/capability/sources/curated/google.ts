@@ -188,12 +188,22 @@ export const googleRows = [
       cite: "docs/law/model-matrix-google-gemini.md (probe), on the OpenAI-compatible layer: parallel_tool_calls false answers 200 and two calls still come back; tool_choice required beside a json_schema response format answers 400 'Forced function calling (ANY mode) with a response mime type: application/json is unsupported'; response_format json_object answers 200 with valid JSON",
     },
   }),
+  // Gemini 2.5 thinks on a token budget; Gemini 3 and later take a thinking level, which the route rows spell, so a
+  // catalog that says a Gemini 3 id takes a budget cannot turn it back into a budget model.
   {
-    match: { model: "^(google/|models/)?gemini-(2[-.]5|3)(?!.*(transcribe|tts|live))" },
-    generation: { reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 32_000 }, replay: "signed" } },
+    match: { model: "^(google/|models/)?gemini-2[-.]5(?!.*(transcribe|tts|live))" },
+    generation: { reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 24_576 }, replay: "signed" } },
     evidence: {
-      dated: "2026-09-30",
-      cite: "https://aistudio.google.com/docs/thinking: Gemini 2.5 and 3 support thinking; route rows spell budget versus effort",
+      dated: "2026-12-08",
+      cite: "OpenRouter google/gemini-2.5-flash-lite reasoning.max_tokens 32000 went upstream as thinkingBudget 24576 (gen-1796754075-5bXk3xcVATQYtBEeyaae, reports/inference-reasoning-audit/2026-12-08-verified.md, C3); 2.5 Pro and Flash are retired on the direct API (docs/law/google-gemini-api-surface.md, Models)",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-3(?!.*(transcribe|tts|live))" },
+    generation: { reasoning: { enabled: true, replay: "signed" } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "https://aistudio.google.com/docs/thinking: Gemini 3 thinks under a thinking level and returns thought signatures; no budget control is documented (reports/inference-reasoning-audit/2026-12-08-verified.md, C4)",
     },
   },
   {
