@@ -3,7 +3,7 @@
 // route data, so two servers on one api that state different carriages each get their own plan.
 // @subject packages/inference/src/plan/sampling.ts
 import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplingRangeKnob } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
 import { knobRides, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
@@ -180,6 +180,22 @@ test("a knob rides exactly where the writer sends it, and is dropped exactly whe
   expect(knobRides(held.option, "temperature")).toBe(false);
   expect(knobRides(held.option, "topP")).toBe(true);
   expect(dropped(spell(withheld, { sampling: MIXED }).warnings)).toEqual(["temperature"]);
+});
+
+test("an off for a sampler the route sends nowhere loses nothing and is not named", async () => {
+  await using root = await createRuntimeRoot();
+  // vLLM here states no off for top-k, and on an options carriage top-k rides nowhere.
+  const options = await planRoute(root, {
+    providerId: "vllm",
+    capability: { samplerSpellings: { topK: {} } },
+    declaredFeatures: { samplerCarriage: "options" },
+  });
+  expect(dropped(spell(options, { sampling: { topK: 0 } }).warnings)).toEqual([]);
+  // Only an off is silent there: a whole-context window the server has no spelling for is still named, ridden or not.
+  expect(dropped(spell(options, { sampling: { repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW } }).warnings)).toEqual(["repetitionPenaltyRange"]);
+  // Control: on the body carriage the route sends top-k, so the off that cannot be spelled is named.
+  const body = await planRoute(root, { providerId: "vllm", capability: { samplerSpellings: { topK: {} } }, declaredFeatures: { samplerCarriage: "body" } });
+  expect(dropped(spell(body, { sampling: { topK: 0 } }).warnings)).toEqual(["topK"]);
 });
 
 test("on an options carriage with an envelope the envelope's own knobs ride, and a word bias rides nowhere: the writer sends it in neither", async () => {

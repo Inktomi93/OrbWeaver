@@ -449,7 +449,33 @@ export const localServerRows = [
 
 /** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its
  *  model: an unknown server gets the OpenAI standard, a proxied hosted model keeps its family's (D68). */
+/** What the OpenAI standard runs off when a request leaves a sampler unset: `top_p` 1 and both penalties 0. A server
+ *  that spells its own off, or runs another default, states it on a row of its own, which replaces the knob's record. */
+const OPENAI_STANDARD_OFFS = {
+  topP: { defaultOff: true },
+  frequencyPenalty: { defaultOff: true },
+  presencePenalty: { defaultOff: true },
+} as const satisfies SamplerSpellings;
+
 export const customEndpointRows = [
+  {
+    // The protocol's own defaults hold for every server on it, hosted or not, until a row or a connection states others,
+    // so an unspelled off on these knobs is a default the server already runs.
+    match: { model: ANY_MODEL, api: CHAT_BODY },
+    generation: { samplerSpellings: OPENAI_STANDARD_OFFS },
+    evidence: {
+      dated: "2026-12-07",
+      cite: "platform.openai.com/docs/api-reference/chat/create (top_p defaults to 1, frequency_penalty and presence_penalty to 0)",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, api: "responses" },
+    generation: { samplerSpellings: { topP: OPENAI_STANDARD_OFFS.topP } },
+    evidence: {
+      dated: "2026-12-07",
+      cite: "platform.openai.com/docs/api-reference/responses/create (top_p defaults to 1)",
+    },
+  },
   {
     match: { model: ANY_MODEL, provider: "custom-openai", api: CHAT_BODY },
     generation: { sampling: OPENAI_STANDARD_SAMPLING },
