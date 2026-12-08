@@ -2,7 +2,14 @@
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
 import type { ModelDelta, PromptCacheSettings, SamplerKnob } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  LITEROUTER_PROVIDER_ID,
+  NANOGPT_PROVIDER_ID,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  SHIPPED_PROMPT_CACHE,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -25,7 +32,7 @@ import {
   wireConnection,
 } from "./runtime.fixtures.ts";
 
-const HOSTED_ROWS = ["nanogpt", "literouter"] as const;
+const HOSTED_ROWS = [NANOGPT_PROVIDER_ID, LITEROUTER_PROVIDER_ID] as const;
 type HostedRow = (typeof HOSTED_ROWS)[number];
 
 const CHAT_URLS: Record<HostedRow, string> = {
@@ -110,7 +117,11 @@ test.for(HOSTED_ROWS)("a %s turn streams under the key and ends with the stream'
 });
 
 test("a NanoGPT turn sends the chosen effort as reasoning_effort and streams the reasoning back apart from the reply", async () => {
-  const { recorded, deltas } = await chatTurn("nanogpt", () => streamOf([{ role: "assistant", reasoning: "Weighing it." }, { content: "Done." }]), "high");
+  const { recorded, deltas } = await chatTurn(
+    NANOGPT_PROVIDER_ID,
+    () => streamOf([{ role: "assistant", reasoning: "Weighing it." }, { content: "Done." }]),
+    "high",
+  );
   expect(recorded[0]?.body["reasoning_effort"]).toBe("high");
   expect(deltas.map(kindAndText)).toEqual([
     { kind: "reasoning", text: "Weighing it." },
@@ -147,7 +158,7 @@ test("a NanoGPT tool call streamed in argument pieces comes back as one call wit
     recorded,
   );
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+  const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
   const turn = await root.app.runtime.executor.runChatTurn({
     connection: transcriptConnection(connection),
     signal: new AbortController().signal,
@@ -181,7 +192,7 @@ test("a NanoGPT error frame after streamed text fails the turn in the service's 
   const settled = await settledProviderError(async () => {
     using server = scriptedResponses([reply], recorded);
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
-    const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+    const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
@@ -215,7 +226,7 @@ test.for(FRAME_KINDS)("a NanoGPT error frame with status $status fails the turn 
   const settled = await settledProviderError(async () => {
     using server = scriptedResponses([reply], recorded);
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
-    const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+    const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
@@ -245,7 +256,7 @@ test.for(Object.entries(STATUSLESS_FRAMES))("a NanoGPT error frame with %s fails
   const settled = await settledProviderError(async () => {
     using server = scriptedResponses([reply], recorded);
     await using root = await createRuntimeRoot({ providerFetch: server.execute });
-    const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+    const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
     return await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
@@ -284,22 +295,22 @@ const REFUSALS: readonly {
 }[] = [
   {
     answer: "missing key",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 401,
     body: { error: { message: "Invalid Authentication", type: "invalid_request_error", code: "missing_api_key", status: 401 } },
     kind: "auth_failed",
   },
   {
     answer: "wrong key",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 401,
     body: { error: { message: "Invalid session", type: "invalid_api_key", code: "invalid_api_key", status: 401 } },
     kind: "auth_failed",
   },
-  { answer: "empty balance", providerId: "nanogpt", status: 402, body: NANOGPT_EMPTY_BALANCE, kind: "billing" },
+  { answer: "empty balance", providerId: NANOGPT_PROVIDER_ID, status: 402, body: NANOGPT_EMPTY_BALANCE, kind: "billing" },
   {
     answer: "unlisted effort",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 400,
     body: {
       error: {
@@ -311,7 +322,7 @@ const REFUSALS: readonly {
     },
     kind: "invalid",
   },
-  { answer: "wrong key", providerId: "literouter", status: 401, body: { error: "[LiteRouter] Invalid or missing API key" }, kind: "auth_failed" },
+  { answer: "wrong key", providerId: LITEROUTER_PROVIDER_ID, status: 401, body: { error: "[LiteRouter] Invalid or missing API key" }, kind: "auth_failed" },
 ];
 
 test.for(REFUSALS)("a $providerId $answer answer fails the turn as $kind without a retry", async ({ providerId, status, body, kind }) => {
@@ -345,7 +356,7 @@ test("a LiteRouter stream that names its reasoning twice and repeats its stop on
       chunk({ content: "", role: "assistant" }, "stop"),
       chunk({ content: "", role: "assistant" }, "stop", usage),
     ]);
-  const { deltas, turn } = await chatTurn("literouter", live, "high");
+  const { deltas, turn } = await chatTurn(LITEROUTER_PROVIDER_ID, live, "high");
   expect(deltas.map(kindAndText)).toEqual([
     { kind: "reasoning", text: "Weighing" },
     { kind: "reasoning", text: " it." },
@@ -370,7 +381,7 @@ const STRIKES: readonly {
 }[] = [
   {
     name: "a LiteRouter 403 for a misspelled model",
-    providerId: "literouter",
+    providerId: LITEROUTER_PROVIDER_ID,
     status: 403,
     body: { error: LITEROUTER_MISSPELLED },
     kind: "invalid",
@@ -378,7 +389,7 @@ const STRIKES: readonly {
   },
   {
     name: "a LiteRouter 403 for the plan cooldown",
-    providerId: "literouter",
+    providerId: LITEROUTER_PROVIDER_ID,
     status: 403,
     body: { error: LITEROUTER_COOLDOWN },
     kind: "invalid",
@@ -386,7 +397,7 @@ const STRIKES: readonly {
   },
   {
     name: "a LiteRouter 401",
-    providerId: "literouter",
+    providerId: LITEROUTER_PROVIDER_ID,
     status: 401,
     body: { error: "[LiteRouter] Invalid or missing API key" },
     kind: "auth_failed",
@@ -394,7 +405,7 @@ const STRIKES: readonly {
   },
   {
     name: "a NanoGPT 403 that declines the request for this account",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 403,
     body: {
       error: {
@@ -408,7 +419,7 @@ const STRIKES: readonly {
   },
   {
     name: "a NanoGPT 401",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 401,
     body: { error: { message: "Invalid session", type: "invalid_api_key", code: "invalid_api_key", status: 401 } },
     kind: "auth_failed",
@@ -417,7 +428,7 @@ const STRIKES: readonly {
   // A 403 whose structured code names the key judges it; words alone never do. The key check reads the same bodies.
   {
     name: "a NanoGPT 403 whose code names a wrong key",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 403,
     body: NANOGPT_FORBIDDEN_BODIES.wrongKey,
     kind: "auth_failed",
@@ -425,7 +436,7 @@ const STRIKES: readonly {
   },
   {
     name: "a NanoGPT 403 whose code names a missing key",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 403,
     body: NANOGPT_FORBIDDEN_BODIES.missingKey,
     kind: "auth_failed",
@@ -433,7 +444,7 @@ const STRIKES: readonly {
   },
   {
     name: "a NanoGPT 403 for a model the account cannot use",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 403,
     body: NANOGPT_FORBIDDEN_BODIES.unsupportedModel,
     kind: "invalid",
@@ -441,7 +452,7 @@ const STRIKES: readonly {
   },
   {
     name: "a NanoGPT 403 whose words name the key",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     status: 403,
     body: NANOGPT_FORBIDDEN_BODIES.keyWordsOnly,
     kind: "invalid",
@@ -449,7 +460,7 @@ const STRIKES: readonly {
   },
   {
     name: "a LiteRouter 403 whose words name the key",
-    providerId: "literouter",
+    providerId: LITEROUTER_PROVIDER_ID,
     status: 403,
     body: { error: "[LiteRouter] Invalid or missing API key" },
     kind: "invalid",
@@ -466,7 +477,7 @@ const STRIKES: readonly {
   // OpenRouter answers 403 for a guardrail, budget, moderation or permission block, and 401 for a bad key.
   {
     name: "an OpenRouter 403 for a guardrail block",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     status: 403,
     body: { error: { message: "Forbidden", code: 403 } },
     kind: "invalid",
@@ -474,7 +485,7 @@ const STRIKES: readonly {
   },
   {
     name: "an OpenRouter 401",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     status: 401,
     body: { error: { message: "No auth credentials found", code: 401 } },
     kind: "auth_failed",
@@ -512,14 +523,14 @@ const FRAME_POSITIONS = [
   { position: "before any text", lead: [] },
 ] as const;
 const FRAME_VERDICTS = [
-  { providerId: "nanogpt", status: 403, code: "model_not_allowed" },
-  { providerId: "nanogpt", status: 403, code: "invalid_api_key" },
-  { providerId: "nanogpt", status: 401, code: "unauthorized" },
-  { providerId: "literouter", status: 403, code: "model_not_allowed" },
-  { providerId: "literouter", status: 403, code: "invalid_api_key" },
-  { providerId: "literouter", status: 401, code: "unauthorized" },
-  { providerId: "openrouter", status: 403, code: "model_not_allowed" },
-  { providerId: "openrouter", status: 401, code: "unauthorized" },
+  { providerId: NANOGPT_PROVIDER_ID, status: 403, code: "model_not_allowed" },
+  { providerId: NANOGPT_PROVIDER_ID, status: 403, code: "invalid_api_key" },
+  { providerId: NANOGPT_PROVIDER_ID, status: 401, code: "unauthorized" },
+  { providerId: LITEROUTER_PROVIDER_ID, status: 403, code: "model_not_allowed" },
+  { providerId: LITEROUTER_PROVIDER_ID, status: 403, code: "invalid_api_key" },
+  { providerId: LITEROUTER_PROVIDER_ID, status: 401, code: "unauthorized" },
+  { providerId: OPENROUTER_PROVIDER_ID, status: 403, code: "model_not_allowed" },
+  { providerId: OPENROUTER_PROVIDER_ID, status: 401, code: "unauthorized" },
 ] as const satisfies readonly {
   readonly providerId: string;
   readonly status: number;
@@ -602,7 +613,7 @@ test("a NanoGPT 429 is retried before anything streams, and a limit that holds f
   await using root = await createRuntimeRoot({ providerFetch: server.execute, timers: timer.timers });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "vendor/chat-model",
     capability: EFFORT_CAPABILITY,
     declaredFeatures: { requestTimeoutMs: REQUEST_TIMEOUT_MS },
@@ -661,7 +672,7 @@ test.for(RETRY_AFTER_FORMS)("a NanoGPT 429 whose Retry-After is $form schedules 
   await using root = await createRuntimeRoot({ providerFetch: server.execute, timers: timer.timers });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "vendor/chat-model",
     capability: EFFORT_CAPABILITY,
     declaredFeatures: { requestTimeoutMs: REQUEST_TIMEOUT_MS },
@@ -778,7 +789,7 @@ const NANOGPT_WIRE = {
 const UNNAMED_SAMPLER: SetSampler = { xtcProbability: 0.5 };
 
 test("a NanoGPT turn sends every sampler its docs name with the user's value, and leaves out and reports one they do not", async () => {
-  const turn = await samplerTurn("nanogpt", { id: "vendor/routed-model", object: "model" }, { ...NANOGPT_SAMPLERS, ...UNNAMED_SAMPLER });
+  const turn = await samplerTurn(NANOGPT_PROVIDER_ID, { id: "vendor/routed-model", object: "model" }, { ...NANOGPT_SAMPLERS, ...UNNAMED_SAMPLER });
   expect(wireSamplers(turn, Object.keys(NANOGPT_WIRE))).toEqual(NANOGPT_WIRE);
   expect(turn.body["xtc_probability"]).toBeUndefined();
   expect(turn.dropped).toEqual(["xtcProbability"]);
@@ -788,7 +799,7 @@ const LITEROUTER_ROW = { id: "lr/routed-model", object: "model", type: "chat", v
 
 test("a LiteRouter turn on a model its list leaves undescribed sends temperature, and leaves out and reports top_p", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9 };
-  const turn = await samplerTurn("literouter", LITEROUTER_ROW, set);
+  const turn = await samplerTurn(LITEROUTER_PROVIDER_ID, LITEROUTER_ROW, set);
   expect(turn.body["temperature"]).toBe(0.7);
   expect(turn.body["top_p"]).toBeUndefined();
   expect(turn.dropped).toEqual(["topP"]);
@@ -804,7 +815,7 @@ async function nanoGptClaudeMessages(promptCache: PromptCacheSettings | undefine
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: NANOGPT_CLAUDE,
     ...(promptCache === undefined ? {} : { promptCache }),
   });
@@ -831,7 +842,7 @@ test("a Claude turn on NanoGPT carries cache markers once the connection turns c
 test("a LiteRouter turn on a model its list describes sends the samplers the list names in place of the row's", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9, minP: 0.05, repetitionPenalty: 1.1 };
   const listed = { ...LITEROUTER_ROW, ["supported_parameters"]: ["max_tokens", "temperature", "top_p", "min_p"] };
-  const turn = await samplerTurn("literouter", listed, set);
+  const turn = await samplerTurn(LITEROUTER_PROVIDER_ID, listed, set);
   expect(wireSamplers(turn, ["temperature", "top_p", "min_p"])).toEqual({ temperature: 0.7, ["top_p"]: 0.9, ["min_p"]: 0.05 });
   expect(turn.body["repetition_penalty"]).toBeUndefined();
   expect(turn.dropped).toEqual(["repetitionPenalty"]);
@@ -848,14 +859,18 @@ const DECLARED_SAMPLERS = {
 
 test("a NanoGPT turn on a model whose list declares its samplers sends those and leaves out and reports top_k", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9, topK: 40, minP: 0.05, mirostatMode: 2 };
-  const turn = await samplerTurn("nanogpt", { id: "vendor/declared-samplers", ["sampling_parameters"]: DECLARED_SAMPLERS }, set);
+  const turn = await samplerTurn(NANOGPT_PROVIDER_ID, { id: "vendor/declared-samplers", ["sampling_parameters"]: DECLARED_SAMPLERS }, set);
   expect(wireSamplers(turn, ["temperature", "top_p", "min_p"])).toEqual({ temperature: 0.7, ["top_p"]: 0.9, ["min_p"]: 0.05 });
   expect(turn.body["top_k"]).toBeUndefined();
   expect(turn.dropped).toEqual(["topK", "mirostatMode"]);
 });
 
 test("a NanoGPT turn on a model whose list status is unknown keeps every sampler the chat page names", async () => {
-  const turn = await samplerTurn("nanogpt", { id: "vendor/unknown-samplers", ["sampling_parameters"]: { status: "unknown" } }, { topK: 40, mirostatMode: 2 });
+  const turn = await samplerTurn(
+    NANOGPT_PROVIDER_ID,
+    { id: "vendor/unknown-samplers", ["sampling_parameters"]: { status: "unknown" } },
+    { topK: 40, mirostatMode: 2 },
+  );
   expect(wireSamplers(turn, ["top_k", "mirostat_mode"])).toEqual({ ["top_k"]: 40, ["mirostat_mode"]: 2 });
   expect(turn.dropped).toEqual([]);
 });
@@ -877,13 +892,13 @@ test("a NanoGPT reply that names dropped samplers shows a warning for each, and 
   const usage = { ["prompt_tokens"]: TOKENS_IN, ["completion_tokens"]: TOKENS_OUT, ["total_tokens"]: TOKENS_IN + TOKENS_OUT };
   const final = chunk({}, "stop", usage);
   const reply = (): Response => eventResponse([chunk({ role: "assistant", content: "Hi" }, null), { ...final, data: { ...final.data, ...SAMPLER_REPORT } }]);
-  const { turn } = await chatTurn("nanogpt", reply);
+  const { turn } = await chatTurn(NANOGPT_PROVIDER_ID, reply);
   const left = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting ? [event.knob] : []));
   expect(left).toEqual(["topA", "typicalP", "mirostatMode", "mirostatTau"]);
   const ranOtherwise = turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkCompatibility);
   expect(ranOtherwise).toEqual([expect.objectContaining({ message: expect.stringContaining('"top_p" at 0.01 where 0 was asked') })]);
   // Positive control: a reply that names none shows none.
-  const quiet = await chatTurn("nanogpt", () => streamOf([{ role: "assistant", content: "Hi" }]));
+  const quiet = await chatTurn(NANOGPT_PROVIDER_ID, () => streamOf([{ role: "assistant", content: "Hi" }]));
   expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
   expect(quiet.turn.reply).toBe("Hi");
 });

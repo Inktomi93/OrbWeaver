@@ -1,6 +1,6 @@
 import { DIALOG_VERBS } from "@orb/client/lib";
 import type { ProviderDef } from "@orb/contracts/inference";
-import { providerDisplayLabel } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerDisplayLabel } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -61,7 +61,7 @@ async function savedKeySubject(
   },
   label: string,
 ): Promise<string> {
-  const row = (await caller.connection.providersAvailable()).find((candidate) => candidate.provider.id === "openai");
+  const row = (await caller.connection.providersAvailable()).find((candidate) => candidate.provider.id === OPENAI_PROVIDER_ID);
   if (row === undefined) {
     throw new Error("The provider registry has no openai row");
   }
@@ -87,8 +87,8 @@ for (const regime of REGIMES) {
       await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: regime.appearance });
-      const credential = await caller.credentials.add({ provider: "openai", key: SECRET, label: KEY_LABEL });
-      await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model: MODEL, label: CONNECTION_LABEL });
+      const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: SECRET, label: KEY_LABEL });
+      await caller.connection.create({ providerId: OPENAI_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model: MODEL, label: CONNECTION_LABEL });
       const routes = await routeTrpc(page, {
         ...serveCorpusProcedures(caller, READS),
         ...serveCorpusProcedures(caller, ["credentials.replace", "credentials.markRevokedByUser", "credentials.clearRevoked", "credentials.remove"]),
@@ -165,8 +165,14 @@ for (const regime of REGIMES) {
       await using root = await createServerHarness({ startJobs: false, providerFetch, secretBoxKey: Buffer.alloc(32, 17) });
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: regime.appearance });
-      const key = await caller.credentials.add({ provider: "openai", key: SECRET });
-      const connection = await caller.connection.create({ providerId: "openai", credentialId: key.id, baseUrl: null, model: MODEL, label: CONNECTION_LABEL });
+      const key = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: SECRET });
+      const connection = await caller.connection.create({
+        providerId: OPENAI_PROVIDER_ID,
+        credentialId: key.id,
+        baseUrl: null,
+        model: MODEL,
+        label: CONNECTION_LABEL,
+      });
       const routes = await routeTrpc(page, {
         ...serveCorpusProcedures(caller, READS),
         ...serveCorpusProcedures(caller, ["connection.update", "connection.embedSpaceChangePreview"]),
@@ -224,7 +230,7 @@ test("a key the provider revoked keeps its own reason until the confirm clears i
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const appearance = appearanceSettingsSchema.parse({});
-  const credential = await caller.credentials.add({ provider: "openai", key: SECRET, label: KEY_LABEL });
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: SECRET, label: KEY_LABEL });
   await root.services.credentials.recordProbeOutcome({
     principal: await root.principalFor(root.ownerId),
     credential: await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId: credential.id, providerId: credential.provider }),

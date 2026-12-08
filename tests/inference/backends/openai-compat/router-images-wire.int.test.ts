@@ -4,7 +4,7 @@
 // router's own charge as the call's measured cost, and takes no mask. The images API takes image bytes or a data URL, so a
 // remote reference URL is refused before any send. An image-output chat model carries each source as an `image_url` part
 // ahead of the prompt. Entry: the executor's `generateImage`, the host scripted.
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
@@ -48,7 +48,7 @@ type Arm = "images-api" | "chat-modalities";
 
 function imageConnection(
   root: ServerTestHarness,
-  providerId: "openrouter" | typeof CUSTOM_OPENAI_PROVIDER_ID,
+  providerId: typeof OPENROUTER_PROVIDER_ID | typeof CUSTOM_OPENAI_PROVIDER_ID,
   arm: Arm,
 ): ReturnType<typeof wireConnection<"generateImage">> {
   return wireConnection(root, {
@@ -70,7 +70,7 @@ const referenceUrls = (body: RecordedRequest["body"]): readonly unknown[] =>
 test("a router edit sends the ratio, the seed and each source as an input reference, and records the router's own charge as the call's cost", async () => {
   const { posts, providerFetch } = host({ data: [{ ["b64_json"]: PICTURE }], usage: { ["prompt_tokens"]: 20, ["completion_tokens"]: 1290, cost: CHARGE_USD } });
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await imageConnection(root, "openrouter", "images-api");
+  const connection = await imageConnection(root, OPENROUTER_PROVIDER_ID, "images-api");
   const source = makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), 2, 2);
   const result = await root.app.runtime.executor.generateImage({
     signal: new AbortController().signal,
@@ -97,7 +97,7 @@ test("a router edit sends the ratio, the seed and each source as an input refere
 test("a router image request with no edit sends no input references, and one that names a mask is refused before any send", async () => {
   const { posts, providerFetch } = host({ data: [{ ["b64_json"]: PICTURE }] });
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await imageConnection(root, "openrouter", "images-api");
+  const connection = await imageConnection(root, OPENROUTER_PROVIDER_ID, "images-api");
   await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: PROMPT });
   expect(posts).toHaveLength(1);
   expect(present(posts[0]).body).not.toHaveProperty("input_references");
@@ -150,7 +150,7 @@ test("an image-output chat model on the router carries each edit source as an im
     ],
   });
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await imageConnection(root, "openrouter", "chat-modalities");
+  const connection = await imageConnection(root, OPENROUTER_PROVIDER_ID, "chat-modalities");
   const image = makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), 2, 2);
   await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: PROMPT, edit: { image, references: [REFERENCE] } });
   const messages = posts[0]?.body["messages"];

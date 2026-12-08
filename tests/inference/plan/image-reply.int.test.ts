@@ -3,7 +3,7 @@
 // The shared image reply reader, run through the executor: a reply with fewer pictures than asked is named, and the
 // usage it reports is read in the images API's spelling, per-modality details included. The provider is scripted at
 // the transport edge only.
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderExecutor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -30,13 +30,13 @@ function onePicture(usage: Readonly<Record<string, unknown>>): typeof fetch {
 async function generate(
   usage: Readonly<Record<string, unknown>>,
   n: number,
-  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | "openrouter" = CUSTOM_OPENAI_PROVIDER_ID,
+  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | typeof OPENROUTER_PROVIDER_ID = CUSTOM_OPENAI_PROVIDER_ID,
 ): ReturnType<ProviderExecutor["generateImage"]> {
   await using root = await createRuntimeRoot({ providerFetch: onePicture(usage) });
   const connection = await wireConnection(root, {
     task: "generateImage",
     providerId,
-    ...(providerId === "openrouter" ? { key: ROUTER_KEY } : {}),
+    ...(providerId === OPENROUTER_PROVIDER_ID ? { key: ROUTER_KEY } : {}),
     model: IMAGE_MODEL,
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
     declaredFeatures: { images: "images-api" },
@@ -95,7 +95,7 @@ test("a request the plan refuses fails before it leaves, as an invalid request a
   const connection = await wireConnection(root, {
     task: "generateImage",
     // OpenRouter's images route carries a ratio, so a ratio the row does not list is refused, not dropped.
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: IMAGE_MODEL,
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] }, image: { aspectRatios: ["1:1"] } }),
     declaredFeatures: { images: "images-api" },
@@ -116,7 +116,7 @@ test("the router's image route reads its usage in the chat spelling, per modalit
       ["output_tokens"]: 1,
     },
     1,
-    "openrouter",
+    OPENROUTER_PROVIDER_ID,
   );
   expect(result.usage).toMatchObject({
     tokensIn: TEXT_TOKENS + IMAGE_IN_TOKENS,

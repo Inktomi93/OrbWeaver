@@ -2,6 +2,7 @@
 // The Prompt rack names entries that break the prompt cache only for a chat connection that caches prompts, and then in
 // one quiet line with a count and a disclosure, so on a phone the first entry is still on the first screen.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { mintPromptSectionId } from "@orb/contracts/preset";
 import type { PresetId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -34,7 +35,7 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 /** A chat connection that caches prompts on its own, or one that states nothing about caching. */
 async function chatConnection(caller: Caller, caches: boolean): Promise<void> {
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",

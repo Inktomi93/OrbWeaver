@@ -6,7 +6,7 @@
 // a statement for a route the row stopped offering.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
-import { adminRouteMatchOf, primaryRoute, providerDefSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { adminRouteMatchOf, CUSTOM_OPENAI_PROVIDER_ID, primaryRoute, providerDefSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -51,7 +51,7 @@ const READS = [
 // states its window.
 const PROXY_HOST = "llm.example.com";
 const PROXY_URL = `https://${PROXY_HOST}/v1`;
-const PROXY_PROVIDER = "custom-openai";
+const PROXY_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const PROXY_KEY = "synthetic-add-model-key-never-returned";
 const SEED_MODEL = "vendor/seed-model";
 const SEED_LABEL = "Seed proxy";

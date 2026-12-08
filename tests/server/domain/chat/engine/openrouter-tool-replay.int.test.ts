@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
 // @subject packages/server/src/domain/chat/substrate/wire-history.ts
 import { spawn } from "node:child_process";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -36,7 +36,7 @@ const bodySchema = z.object({ messages: z.array(assistantRowSchema.loose()) });
 // The case starts a real plugin child, so its runtime is the child's boot and not its work: it takes the slow budget
 // rather than the 5 second default that a loaded box overruns.
 test("a tool call's reasoning details return on the answering leg and from the stored turn", { tags: ["slow"] }, async () => {
-  const hostedUrl = `${(builtinProvider("openrouter")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const hostedUrl = `${(builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const bodies: z.infer<typeof bodySchema>[] = [];
   await using h = await createChatRoot({
     memoryEnabled: false,
@@ -60,10 +60,10 @@ test("a tool call's reasoning details return on the answering leg and from the s
         : sse(delta({ role: "assistant", content: "Answered." }), terminalSseLine({ finishReason: "stop", delta: {} }));
     },
   });
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openrouter", key: "controlled-replay-key" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENROUTER_PROVIDER_ID, key: "controlled-replay-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "controlled-replay-model",

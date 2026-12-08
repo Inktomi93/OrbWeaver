@@ -4,7 +4,7 @@
 // engine: Enter on Override moves focus into the editor, Esc leaves it, and a switch keeps focus while its write is pending.
 
 import { factRowId } from "@orb/client/lib";
-import { declaredRouteOf } from "@orb/contracts/inference";
+import { declaredRouteOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -51,7 +51,7 @@ test("the own-server switches and what they need fit a phone at 200% text", asyn
   });
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: LABEL });
+  await caller.connection.create({ providerId: VLLM_PROVIDER_ID, credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: LABEL });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: PHONE_WIDTH, appearance: appearanceSettingsSchema.parse({}) });
   await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
@@ -76,7 +76,7 @@ test("Enter on Override moves focus into the editor, Esc leaves it, and a switch
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const vllm = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",

@@ -3,7 +3,14 @@
 // A built-in row whose service answers images on another host than chat names that host beside the row, and the image
 // call goes there with the row's key. The host comes only from the built-in row's id, so a Custom connection on the
 // same chat base URL, or a plugin row under the same name, keeps its own base URL.
-import { builtinImageBaseUrl, CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  builtinImageBaseUrl,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  GENERATION_FLOOR,
+  LITEROUTER_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -39,8 +46,14 @@ function service(seen: Seen[], refusal?: { readonly status: number; readonly bod
 
 async function literouterImage(root: ServerTestHarness): Promise<Resolved<"generateImage">> {
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "literouter", key: RUNTIME_KEY });
-  const row = await root.services.connection.create({ principal, providerId: "literouter", credentialId: credential.id, baseUrl: null, model: IMAGE_MODEL });
+  const credential = await root.services.credentials.add({ principal, provider: LITEROUTER_PROVIDER_ID, key: RUNTIME_KEY });
+  const row = await root.services.connection.create({
+    principal,
+    providerId: LITEROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: IMAGE_MODEL,
+  });
   const signal = new AbortController().signal;
   await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, reach: "held" });
@@ -59,7 +72,7 @@ test("a LiteRouter image goes to its image host with the row's key, in the OpenA
   const posts = seen.filter((request) => request.body !== null);
   expect(posts).toEqual([
     {
-      url: `${builtinImageBaseUrl("literouter")}/images/generations`,
+      url: `${builtinImageBaseUrl(LITEROUTER_PROVIDER_ID)}/images/generations`,
       authorization: `Bearer ${RUNTIME_KEY}`,
       body: expect.objectContaining({ model: IMAGE_MODEL, prompt: "a lake at dusk", n: 1, size: `${SIZE.width}x${SIZE.height}` }),
     },
@@ -133,7 +146,7 @@ test("OpenRouter's images route carries the ratio and seed on its own body field
   await using root = await createRuntimeRoot({ providerFetch: service(seen) });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: IMAGE_MODEL,
     capability: IMAGE_CAPABILITY,
     declaredFeatures: { images: "images-api" },
@@ -175,7 +188,7 @@ test("an OpenRouter chat-completions image wire carries the ratio in image_confi
       seed: SEED,
     });
 
-  const openRouter = await ask("openrouter");
+  const openRouter = await ask(OPENROUTER_PROVIDER_ID);
   expect(openRouter.warnings).toEqual([]);
   expect(seen[0]?.body).toMatchObject({ ["image_config"]: { ["aspect_ratio"]: RATIO }, seed: SEED });
 
@@ -190,7 +203,7 @@ test("an OpenRouter chat-completions image wire carries the ratio in image_confi
 
 test("only a bare built-in id names an image host, so a plugin row under the LiteRouter name has none", () => {
   expect({
-    builtin: builtinImageBaseUrl("literouter"),
+    builtin: builtinImageBaseUrl(LITEROUTER_PROVIDER_ID),
     plugin: builtinImageBaseUrl("plugin:router/literouter"),
     custom: builtinImageBaseUrl(CUSTOM_OPENAI_PROVIDER_ID),
   }).toEqual({

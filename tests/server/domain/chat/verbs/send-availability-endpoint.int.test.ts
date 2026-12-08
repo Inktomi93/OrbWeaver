@@ -3,12 +3,12 @@
 // The composer's pre-send verdict against a physical endpoint: the model list says a server is up or down, and the
 // sleep route, which many OpenAI-compatible servers and proxies do not serve, says only whether it is asleep.
 import type { RoomSendAvailability } from "@orb/contracts/chat";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
 
-const ENGINE_PROVIDER = "vllm";
+const ENGINE_PROVIDER = VLLM_PROVIDER_ID;
 const MODELS_PATH = "/v1/models";
 
 /** A captured llama-swap `GET /v1/models` body: extra fields beside the OpenAI row, and no `max_model_len`. */

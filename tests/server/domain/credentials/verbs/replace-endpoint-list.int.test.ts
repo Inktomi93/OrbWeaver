@@ -4,7 +4,7 @@
 // releases the list the old secret read, so the next read asks the new secret, and a read in flight when the key
 // changes never re-seeds the old secret's answer. Removing the key drops the list it read from storage.
 
-import { requireGenerationRead } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import { CATALOG_SETTINGS_PREFIX } from "@orb/contracts/settings";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -72,9 +72,15 @@ interface KeyedRow {
 /** A custom endpoint row on the old key. */
 async function keyedRow(root: ServerTestHarness): Promise<KeyedRow> {
   const principal = await root.principalFor(root.ownerId);
-  const key = await root.services.credentials.add({ principal, provider: "custom-openai", key: OLD_KEY });
+  const key = await root.services.credentials.add({ principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: OLD_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
-  const row = await caller.connection.create({ providerId: "custom-openai", baseUrl: BASE_URL, credentialId: key.id, model: MODEL, label: "Keyed vLLM" });
+  const row = await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: BASE_URL,
+    credentialId: key.id,
+    model: MODEL,
+    label: "Keyed vLLM",
+  });
   return { credentialId: key.id, connectionId: row.id };
 }
 

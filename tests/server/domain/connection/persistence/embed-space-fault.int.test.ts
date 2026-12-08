@@ -4,6 +4,7 @@
 // Storage is the subject: the stored key's sealed bytes are damaged in place, a state no verb writes.
 // @subject packages/server/src/domain/connection/substrate/embed-space.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { userCredentials } from "@orb/db";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
 import { expect, test } from "@orb/testkit/node";
@@ -17,10 +18,10 @@ test("a stored key that no longer decrypts fails a space-moving write instead of
   await using root = await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_TEST_KEY });
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "custom-openai", key: "embed-space-fault-key" });
+  const credential = await root.services.credentials.add({ principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: "embed-space-fault-key" });
   const encoder = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "fault-encoder",

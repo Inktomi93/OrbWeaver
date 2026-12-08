@@ -7,6 +7,7 @@
 import { CONNECTIONS_LIST_ADDRESS } from "@orb/client/lib";
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -56,7 +57,7 @@ test("adding Top K for the own server states it on the Chat connection, and the 
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 37) });
   const caller = await root.internalCallerFor(root.ownerId);
   const box = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: LOCAL_BASE,
     model: "box-model",
@@ -95,8 +96,8 @@ test("adding Top K for the own server states it on the Chat connection, and the 
 test("a hosted vendor's Chat connection offers no add-sampler action", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 41) });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openrouter", key: "sk-or-synthetic" });
-  const hosted = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: "vendor/model" });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "sk-or-synthetic" });
+  const hosted = await caller.connection.create({ providerId: OPENROUTER_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model: "vendor/model" });
   await caller.connection.setBinding({ task: "chat", connectionId: hosted.id });
   const preset = await caller.preset.create({ name: "Hosted", kind: "generation" });
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
@@ -111,7 +112,7 @@ test("adding a this-server parameter asks for the Chat connection's parameter fo
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 53) });
   const caller = await root.internalCallerFor(root.ownerId);
   const box = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: LOCAL_BASE,
     model: "box-model",

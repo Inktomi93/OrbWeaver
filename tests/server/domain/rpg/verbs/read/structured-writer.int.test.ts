@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 // @subject packages/server/src/domain/rpg/verbs/read/get-game.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -20,7 +21,7 @@ import {
 async function bindToolRow(h: ChatRoot, namedChoice: boolean): Promise<void> {
   const row = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

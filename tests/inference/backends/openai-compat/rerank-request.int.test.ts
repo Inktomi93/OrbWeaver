@@ -4,7 +4,7 @@
 // takes a string query, a document with an image as `{ text, image }`, and no instruction field, and refuses an image
 // query before any dial. A server the user describes takes whichever body its row states.
 import type { Capability, RerankRequestShape } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RerankQuery } from "@orb/contracts/role-clients";
 import type { ProviderErrorKind } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -20,14 +20,14 @@ const DOCUMENTS = [
 ];
 
 /** The row a case reranks on: a built-in server by its id, or the user's own server stating the body it takes. */
-type RerankRow = "vllm" | "openrouter" | { readonly states: RerankRequestShape };
+type RerankRow = typeof VLLM_PROVIDER_ID | typeof OPENROUTER_PROVIDER_ID | { readonly states: RerankRequestShape };
 
 /** Where the rerank connection points: a built-in row by its id, or the user's own server stating the body it takes. */
 function targetOf(row: RerankRow): Pick<Parameters<typeof wireConnection>[1], "providerId" | "baseUrl" | "key" | "declaredFeatures"> {
-  if (row === "openrouter") {
+  if (row === OPENROUTER_PROVIDER_ID) {
     return { providerId: row, key: "router-key" };
   }
-  if (row === "vllm") {
+  if (row === VLLM_PROVIDER_ID) {
     return { providerId: row, baseUrl: LOCAL_URL };
   }
   return { providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: LOCAL_URL, declaredFeatures: { rerankPath: "/rerank", rerankRequest: row.states } };
@@ -54,7 +54,7 @@ async function rerankBody(row: RerankRow, query: RerankQuery): Promise<{ readonl
 }
 
 test("a vLLM rerank sends content arrays and the instruction", async () => {
-  const { bodies, refusal } = await rerankBody("vllm", "where is the lake");
+  const { bodies, refusal } = await rerankBody(VLLM_PROVIDER_ID, "where is the lake");
   expect(refusal).toBeNull();
   expect(bodies).toEqual([
     {
@@ -75,7 +75,7 @@ test("a vLLM rerank sends content arrays and the instruction", async () => {
 });
 
 test("an OpenRouter rerank sends a string query, a document image as { text, image }, and no instruction", async () => {
-  const { bodies, refusal } = await rerankBody("openrouter", "where is the lake");
+  const { bodies, refusal } = await rerankBody(OPENROUTER_PROVIDER_ID, "where is the lake");
   expect(refusal).toBeNull();
   expect(bodies).toEqual([
     {
@@ -88,8 +88,8 @@ test("an OpenRouter rerank sends a string query, a document image as { text, ima
 
 test("an OpenRouter rerank with an image query is refused before any dial; vLLM sends it", async () => {
   const imageQuery = { text: "this lake", image: IMAGE_URL };
-  expect(await rerankBody("openrouter", imageQuery)).toEqual({ bodies: [], refusal: "invalid" });
-  expect((await rerankBody("vllm", imageQuery)).bodies).toHaveLength(1);
+  expect(await rerankBody(OPENROUTER_PROVIDER_ID, imageQuery)).toEqual({ bodies: [], refusal: "invalid" });
+  expect((await rerankBody(VLLM_PROVIDER_ID, imageQuery)).bodies).toHaveLength(1);
 });
 
 // The body follows the row's statement, not the provider: the user's own server stating OpenRouter's body is sent it, and

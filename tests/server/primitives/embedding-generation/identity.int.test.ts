@@ -10,13 +10,18 @@ import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Capability, EmbeddingImageItem, EndpointFeatures } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
+  CUSTOM_OPENAI_PROVIDER_ID,
   declaredCapabilitySchema,
   declaredRouteKeysOf,
   EMBEDDING_FLOOR,
   endpointFeaturesSchema,
   isGuessed,
   leafAt,
+  NANOGPT_PROVIDER_ID,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
   providerDialect,
+  VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -40,7 +45,7 @@ const STATED: EmbeddingCapability = {
 /** The connection the id is minted for: one fixed encoder, whose capability varies per arm. */
 const CONNECTION = {
   connectionId: "conn_fixture",
-  providerId: "openrouter",
+  providerId: OPENROUTER_PROVIDER_ID,
   model: "vendor/embedding-model",
   api: null,
   wire: "openai-compat",
@@ -206,7 +211,7 @@ interface StoredEncoder {
 const STORED_ENCODERS: readonly StoredEncoder[] = [
   {
     name: "a hosted OpenAI embedder at its native width",
-    connection: { providerId: "openai", model: "text-embedding-3-small", baseUrl: "https://api.openai.com/v1" },
+    connection: { providerId: OPENAI_PROVIDER_ID, model: "text-embedding-3-small", baseUrl: "https://api.openai.com/v1" },
     embedding: { dims: 1536, mrl: true, maxInputTokens: 8191, input: ["text"], output: ["vector"], instructionAware: false },
     space: "text-embedding-3-small",
     fingerprint: "7008423e131a6775ead39e3f674a34839f2e42b2e96cc120b6f2df81982a429c",
@@ -215,7 +220,7 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
   },
   {
     name: "a self-hosted instruction-aware embedder with a scaffold and a precision",
-    connection: { providerId: "vllm", model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
+    connection: { providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
     embedding: {
       dims: 2048,
       mrl: true,
@@ -234,7 +239,7 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
   },
   {
     name: "the same encoder read cold, its window at the floor and no batch bound",
-    connection: { providerId: "vllm", model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
+    connection: { providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
     embedding: {
       dims: 2048,
       mrl: true,
@@ -385,7 +390,7 @@ const TEXT_ONLY = { mrl: false, output: ["vector"], instructionAware: false } as
 
 const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
   {
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "qwen/qwen3-embedding-8b",
     declared: { ...TEXT_ONLY, dims: 4096, input: ["text"] },
     storedWithWholeFeatures: "6f9c27359796a0f9eb9aa1d468f9c2782cb6001040f9abcd9dbc9e89fea1963d",
@@ -413,7 +418,7 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     narrowed: "0a09175408019d430a0ed35fdd7069399766353fa36df6b56c033dd37e83ac99",
   },
   {
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "cohere/embed-5-fast",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "b7ea3a49cfc749288d46157bb8257251d118d5e1170b5aae8c2a204087a686da",
@@ -423,7 +428,7 @@ const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
     narrowed: "6caae1ac2c073ef77e3e833ad0530ee7e309a5d6b27646e2cca5ee6d99a7a3c4",
   },
   {
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
     declared: { ...TEXT_ONLY, dims: 2048 },
     storedWithWholeFeatures: "edf659542c4233fffc32637e5f61e4ab08c7cbc0cde5ca4d4a703bac117d2c72",
@@ -628,7 +633,7 @@ test.for([
     storedWithWholeFeatures: "6ca3276eba1ff1c776ef70121b06fd367d083a596c740674f035844741ef2ce3",
   },
 ] as const)("a NanoGPT text generation stored before the narrowing under $declared is served", async ({ imageEmbedApi, storedWithWholeFeatures }) => {
-  const { resolved, space } = await productionGeneration("nanogpt", "cohere/embed-5-fast", {
+  const { resolved, space } = await productionGeneration(NANOGPT_PROVIDER_ID, "cohere/embed-5-fast", {
     embedding: NANOGPT_TEXT_EMBEDDING,
     ...(imageEmbedApi === undefined ? {} : { imageEmbedApi }),
   });
@@ -655,7 +660,7 @@ test.for([
   { stored: "under vllm-messages", fingerprint: MESSAGES_IMAGE_GENERATION, readUnder: "vllm-messages", served: "legacy" },
   { stored: "under vllm-messages", fingerprint: MESSAGES_IMAGE_GENERATION, readUnder: "embedding-items", served: null },
 ] as const)("a NanoGPT image generation stored $stored is $served when the route is $readUnder", async ({ fingerprint, readUnder, served }) => {
-  const { resolved, space } = await productionGeneration("nanogpt", "cohere/embed-5-fast", {
+  const { resolved, space } = await productionGeneration(NANOGPT_PROVIDER_ID, "cohere/embed-5-fast", {
     embedding: NANOGPT_IMAGE_EMBEDDING,
     via: "imageEmbed",
     ...(readUnder === undefined ? {} : { imageEmbedApi: readUnder }),
@@ -695,28 +700,28 @@ const WHOLE_CAPABILITY_ENCODERS: readonly {
   },
   {
     name: "OpenRouter",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "probe-embedder",
     declaration: { embedding: WHOLE_CAPABILITY_EMBEDDING },
     stored: "a3cfd093643b08765b7bc7ea67aa2495a1e3e2c0abee0a6d6114349ff177441d",
   },
   {
     name: "OpenAI",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "probe-embedder",
     declaration: { embedding: WHOLE_CAPABILITY_EMBEDDING },
     stored: "98ae0e2765f6f752b0ad78808bec60d6586c1d8ed9a8ff8f361eb6a65ea1f1c3",
   },
   {
     name: "NanoGPT",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "probe-embedder",
     declaration: { embedding: WHOLE_CAPABILITY_EMBEDDING },
     stored: "8821d2a5483cc28c760c7e39579b1beddde042f65ec864777de4635ffe91a8fe",
   },
   {
     name: "vLLM",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "probe-embedder",
     declaration: { embedding: WHOLE_CAPABILITY_EMBEDDING, baseUrl: ENDPOINT },
     stored: "e41d2c4be31c3dcb02ac19db3a7f2c370023149563da8880e5fd81e502a4e481",
@@ -751,7 +756,7 @@ const WHOLE_CAPABILITY_ENCODERS: readonly {
   },
   {
     name: "a custom OpenAI endpoint",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "probe-embedder",
     declaration: { embedding: WHOLE_CAPABILITY_EMBEDDING, baseUrl: ENDPOINT },
     stored: "a4c046820df514397bad1ff833f15cfb20d39c3e959d03bb6e15db81b4657538",
@@ -765,7 +770,7 @@ const WHOLE_CAPABILITY_ENCODERS: readonly {
   },
   {
     name: "a self-hosted instruction-aware vLLM encoder",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "Qwen/Qwen3-VL-Embedding-2B",
     declaration: {
       baseUrl: "http://127.0.0.1:8704/v1",
@@ -785,7 +790,7 @@ const WHOLE_CAPABILITY_ENCODERS: readonly {
   },
   {
     name: "a custom endpoint whose window the scheme had to guess",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "cold-embedder",
     declaration: { baseUrl: ENDPOINT, embedding: { dims: 1024, mrl: false, input: ["text"], output: ["vector"], instructionAware: false } },
     stored: "de961494e02c6c2b911c19041e5071edd60aa0d6b587b0f59f2cc36d36d78b51",
@@ -820,7 +825,7 @@ test.for(WHOLE_CAPABILITY_ENCODERS)(
 // route. The library stays served while today's route is the body it was embedded with, and a route declared afterwards moves it.
 const IMAGE_ENDPOINTS = {
   vllm: "http://127.0.0.1:8704/v1",
-  "custom-openai": "http://box.local:8080/v1",
+  [CUSTOM_OPENAI_PROVIDER_ID]: "http://box.local:8080/v1",
 } as const;
 const IMAGE_EMBEDDING: Partial<EmbeddingCapability> = {
   dims: 1024,
@@ -835,28 +840,28 @@ const IMAGE_ITEM_EMBEDDING: Partial<EmbeddingCapability> = { ...IMAGE_EMBEDDING,
 test.for([
   {
     stored: "the row's own route",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     fingerprint: "76622ddbef321bfb60b773a24466ce7a125aae4375fd12b09231134d14bffbe3",
     readUnder: undefined,
     served: "legacy",
   },
   {
     stored: "the row's own route",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     fingerprint: "76622ddbef321bfb60b773a24466ce7a125aae4375fd12b09231134d14bffbe3",
     readUnder: "embedding-items",
     served: null,
   },
   {
     stored: "a declared embedding-items",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     fingerprint: "2bf3455d7338bb2cbdb487d68f20c72e235fe8196d60e6e992f494a8851a0b85",
     readUnder: "embedding-items",
     served: "legacy",
   },
   {
     stored: "a declared embedding-items",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     fingerprint: "2bf3455d7338bb2cbdb487d68f20c72e235fe8196d60e6e992f494a8851a0b85",
     readUnder: undefined,
     served: null,
@@ -865,35 +870,35 @@ test.for([
   // served; a connection that declares none embeds no image, and the library holds a body it cannot send.
   {
     stored: "the row's own route",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
     readUnder: undefined,
     served: null,
   },
   {
     stored: "the row's own route",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
     readUnder: "vllm-messages",
     served: "legacy",
   },
   {
     stored: "the row's own route",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "b5ccc5f78b41320fc8899f2825ca5aa4fc3baa7c9ba5c779b78821410211104f",
     readUnder: "embedding-items",
     served: null,
   },
   {
     stored: "a declared embedding-items",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "9bbd61f799344175cdef18881236ff83e09c497f03319d6e19580db3d984ef09",
     readUnder: "embedding-items",
     served: "legacy",
   },
   {
     stored: "a declared embedding-items",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "9bbd61f799344175cdef18881236ff83e09c497f03319d6e19580db3d984ef09",
     readUnder: undefined,
     served: null,
@@ -915,17 +920,32 @@ test.for([
 
 // The whole-capability scheme sent every openai-compatible image embed as vLLM's messages body and stated no route.
 test.for([
-  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: undefined, served: "legacy" },
-  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: "vllm-messages", served: "legacy" },
-  { providerId: "vllm", fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: "embedding-items", served: null },
-  { providerId: "custom-openai", fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9", readUnder: undefined, served: "legacy" },
+  { providerId: VLLM_PROVIDER_ID, fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: undefined, served: "legacy" },
   {
-    providerId: "custom-openai",
+    providerId: VLLM_PROVIDER_ID,
+    fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a",
+    readUnder: "vllm-messages",
+    served: "legacy",
+  },
+  { providerId: VLLM_PROVIDER_ID, fingerprint: "fe89491e4fa77b1443bcc598f494e7add07e6b5b32b2a3512661410d8341785a", readUnder: "embedding-items", served: null },
+  {
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9",
+    readUnder: undefined,
+    served: "legacy",
+  },
+  {
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9",
     readUnder: "vllm-messages",
     served: "legacy",
   },
-  { providerId: "custom-openai", fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9", readUnder: "embedding-items", served: null },
+  {
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    fingerprint: "0ea2e8353fca931a0cf02195616725da463c7e14d9665151695e1777f94d9db9",
+    readUnder: "embedding-items",
+    served: null,
+  },
 ] as const)(
   "a $providerId image generation the whole-capability scheme stored is $served when the route is $readUnder",
   async ({ providerId, fingerprint, readUnder, served }) => {

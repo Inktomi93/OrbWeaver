@@ -4,7 +4,7 @@
 
 import type { TurnOutcome } from "@orb/contracts/chat";
 import { parseVariantMetadata, VARIANT_METADATA_REASONING_MS_KEY } from "@orb/contracts/chat";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { characterStats, chatGenerationObservations, dailyStats, messages, messageVariants, modelStats, ownerStats } from "@orb/db";
 import { createFrozenClock, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -167,7 +167,7 @@ async function reasoningRoom(windows: readonly number[]): Promise<
   construction.defer(unsubscribe);
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -201,7 +201,7 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
     { text: "the user speaks next", usage: { promptTokens: 4, completionTokens: 6, cacheReadTokens: 0, cacheWriteTokens: 0 } },
   ];
   using plan = finiteReplies("physical stats", replies);
-  const endpoint = builtinProvider("openai")?.baseUrl;
+  const endpoint = builtinProvider(OPENAI_PROVIDER_ID)?.baseUrl;
   if (endpoint === undefined) {
     throw new Error("the canonical OpenAI provider has no fixed endpoint");
   }
@@ -252,10 +252,10 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
       );
     },
   });
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openai", key: "controlled-stats-native-openai-token" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENAI_PROVIDER_ID, key: "controlled-stats-native-openai-token" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "gpt-6.2-sol",

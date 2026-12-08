@@ -1,5 +1,6 @@
 // @subject packages/server/src/domain/refinery/verbs/schema-plan.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { NoConnectionError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createPlanSchema, createResolveStructuredBinding } from "@orb/server/domain/refinery";
@@ -18,7 +19,7 @@ test("cached resolution carries the row-derived Principal and only NoConnection 
   const credential = await makeResolvedSecret(harness, {
     ownerId,
     credentialId: null,
-    providerId: testProviderId("custom-openai"),
+    providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID),
   });
   const resolved = makeResolved({ task: "structured", allowBackground: false, credential });
   const resolve = vi.fn<Parameters<typeof createResolveStructuredBinding>[0]["resolve"]>().mockResolvedValue({ resolved, warnings: [] });
@@ -39,7 +40,7 @@ test("unbound and background refusal precede preset reads, while a funded vehicl
   const credential = await makeResolvedSecret(harness, {
     ownerId: TEST_OWNER_ID,
     credentialId: null,
-    providerId: testProviderId("custom-openai"),
+    providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID),
   });
   const params = vi.fn<Parameters<typeof createPlanSchema>[0]["resolveUtilityPresetParams"]>().mockResolvedValue(undefined);
   const resolveStructuredBinding = vi.fn<Parameters<typeof createPlanSchema>[0]["resolveStructuredBinding"]>().mockResolvedValue(null);

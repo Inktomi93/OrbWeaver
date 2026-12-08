@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
@@ -100,8 +101,14 @@ for (const regime of REGIMES) {
           });
           await caller.plugin.setEnabled({ pluginId: plugin.id, enabled: false });
         } else {
-          const credential = await caller.credentials.add({ provider: "openai", key: "synthetic-layout-key" });
-          connection = await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+          const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: "synthetic-layout-key" });
+          connection = await caller.connection.create({
+            providerId: OPENAI_PROVIDER_ID,
+            credentialId: credential.id,
+            baseUrl: null,
+            model: MODEL,
+            label: LABEL,
+          });
         }
         expect((await caller.connection.providersAvailable()).some((row) => row.provider.id === connection.providerId)).toBe(!unavailable);
         await routeTrpc(page, serveCorpusProcedures(caller, READS));

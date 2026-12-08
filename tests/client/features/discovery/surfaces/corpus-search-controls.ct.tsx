@@ -3,7 +3,7 @@
 // answered while its model downloads shows that and asks again by itself.
 // @subject packages/client/src/features/discovery/components/corpus-search-results.tsx
 
-import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { SEARCH_MODEL_DOWNLOADING } from "@orb/contracts/search";
 import { createShellAmbientReads, holdCorpusProcedure, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -79,7 +79,7 @@ async function seededHarness(withReranker: boolean): Promise<Awaited<ReturnType<
   } else {
     const reranker = await root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: RERANK_MODEL,

@@ -1,6 +1,8 @@
 // The timeline events an Anthropic chat turn adds to the active span, read from the trace ring the composed
 // root's executor reports into. A scripted SSE endpoint is the only fake.
 // @subject packages/server/src/foundation/observability/tracing.ts
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createObservabilityRings, initTracing, withRequestSpan } from "@orb/server/foundation/observability";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
@@ -43,7 +45,7 @@ async function fingerprintSpanEvents(requestId: string): Promise<SpanEvents> {
   initTracing();
   using server = openAiServer([], () => ({ fingerprint: FINGERPRINT }));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "span-model" });
+  const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "span-model" });
   const runTurn = (): Promise<unknown> =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,

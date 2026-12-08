@@ -11,7 +11,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { assetIdsInContent, contentSpanRaw } from "@orb/kit/content";
 import type { AssetId, ChatId, Handle, MessageId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
@@ -64,7 +64,7 @@ async function openBox(): Promise<Box> {
   const { owner, secondUserId } = await seedCorpusActors(root);
   const imageConnection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,

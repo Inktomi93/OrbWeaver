@@ -15,6 +15,7 @@ import type {
 } from "@orb/contracts/inference";
 import {
   builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
   describeRoute,
   foldRouteFeatures,
   primaryRoute,
@@ -42,7 +43,7 @@ export { carriesHistory, holdsSession } from "../../../../packages/inference/src
 const viewIds = createIdSource(createSeededIds().next);
 
 /** The default keyless endpoint provider a test connection resolves through. */
-export const TEST_PROVIDER_ID = "custom-openai";
+export const TEST_PROVIDER_ID = CUSTOM_OPENAI_PROVIDER_ID;
 export const TEST_BASE_URL = "http://127.0.0.1:8703/v1";
 export const TEST_OWNER_ID: UserId = castId<UserId>("user_test_owner");
 /**

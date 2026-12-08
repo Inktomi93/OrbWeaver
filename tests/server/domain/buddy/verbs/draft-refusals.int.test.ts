@@ -14,6 +14,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_KINDS, BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, seedChat } from "@orb/testkit/node/composed";
@@ -33,7 +34,13 @@ const RULE = {
 const settings = (key: string, value: unknown): object => ({ changes: [{ section: "chat", key, value }] });
 const instance = (key: string, value: unknown): object => ({ changes: [{ key, value }] });
 const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
-const CONNECTION = { label: "Notes box", providerId: "custom-openai", baseUrl: "https://models.example/v1", model: "notes-model", declared: DECLARED };
+const CONNECTION = {
+  label: "Notes box",
+  providerId: CUSTOM_OPENAI_PROVIDER_ID,
+  baseUrl: "https://models.example/v1",
+  model: "notes-model",
+  declared: DECLARED,
+};
 
 // The roles a minted account holds; the owner is the root's own account.
 type MemberRole = Exclude<UserRole, "owner">;

@@ -2,7 +2,7 @@
 // a public catalog on pick, a hosted catalog once a key is pasted, the key field is left with a changed key, or a saved
 // key is chosen. A key typed by hand is never read while it is being typed. An own server still waits for the press.
 import type { ProviderDef } from "@orb/contracts/inference";
-import { modelListingSchema, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
+import { modelListingSchema, OPENROUTER_PROVIDER_ID, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
 import type { TrpcInput } from "@orb/testkit/ct";
 import { absenceWindow, createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -25,7 +25,7 @@ const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "cr
 const ADD = { name: ADD_CONNECTION_NAME, exact: true } as const;
 const PASTED_KEY = "synthetic-pasted-key";
 const SAVED_KEY_FIELD_NAME = "Saved key";
-const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse("openrouter");
+const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 // Long enough that a request the dialog was going to send has been sent.
 const SETTLE_WINDOW_MS = 1200;
 // A slow typist: a pause between keystrokes longer than any timer-based read would wait.

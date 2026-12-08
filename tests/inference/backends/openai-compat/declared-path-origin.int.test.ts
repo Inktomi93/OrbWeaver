@@ -4,6 +4,8 @@
 // origin. The backends join each path to the server root as a string and check nothing more: the features parse is
 // the guard, and a resolved feature set holds only paths it minted (`tests/contracts/inference/declared-path.test-d.ts`).
 // So every path here enters through the parse, the odd legal ones stay on the origin, and a host suffix never gets in.
+
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import type { ProviderDefFlatInput } from "@orb/testkit/iso";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -56,7 +58,7 @@ async function rerankWith(seen: Seen[], asleep: boolean, declaredFeatures: Provi
   await using root = await createRuntimeRoot(engine(seen, asleep));
   const connection = await wireConnection(root, {
     task: "rerank",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "vendor/reranker",
     baseUrl: ENGINE_ROOT,
     key: RUNTIME_KEY,

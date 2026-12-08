@@ -1,5 +1,6 @@
 // Native connection writers and routed reads own every projection; only physical vendor recipes are scripted.
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { auditLogs, connectionBindings, settings, userConnections, userCredentials } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { seedCorpusActors } from "./corpus-actors.ts";
@@ -150,10 +151,10 @@ async function effects(root: ServerTestHarness): Promise<ConnectionEffects> {
 async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness["ownerId"], key: string, model: string): Promise<OwnedConnection> {
   const principal = await root.principalFor(ownerId);
   const caller = await root.internalCallerFor(ownerId);
-  const credential = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key });
+  const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key });
   const row = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.view.id,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     model,
@@ -211,7 +212,7 @@ async function catalogReads(root: ServerTestHarness, parties: ConnectionParties,
   const { caller, other, own, foreign } = parties;
   wire.models(CORPUS_CONNECTION_KEY);
   const savedDraft = await caller.connection.draftCatalogModels({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     credentialId: own.credential.view.id,
   });
@@ -285,10 +286,10 @@ async function diagnosticReads(parties: ConnectionParties, wire: Wire): Promise<
 
 async function accountReads(root: ServerTestHarness, caller: Caller, wire: Wire): Promise<ConnectionAccount> {
   const principal = await root.principalFor(root.ownerId);
-  const credential = await seedUserCredentialRows(root, { principal, provider: "openrouter", key: CORPUS_CONNECTION_HOSTED_KEY });
+  const credential = await seedUserCredentialRows(root, { principal, provider: OPENROUTER_PROVIDER_ID, key: CORPUS_CONNECTION_HOSTED_KEY });
   const row = await seedUserConnectionRows(root, {
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.view.id,
     baseUrl: null,
     model: CORPUS_CONNECTION_HOSTED_MODEL,
@@ -297,7 +298,7 @@ async function accountReads(root: ServerTestHarness, caller: Caller, wire: Wire)
   const hosted = { credential, row, view: await caller.connection.get({ connectionId: row.id }) };
   // A saved catalog may be warm; refresh owns the physical fetch before the query reads its native cache.
   wire.hostedCatalog();
-  const refresh = await caller.connection.refreshCatalog({ providerId: "openrouter" });
+  const refresh = await caller.connection.refreshCatalog({ providerId: OPENROUTER_PROVIDER_ID });
   const catalog = await caller.connection.catalogModels({ connectionId: row.id });
   const nullRefresh = await caller.connection.refreshCatalog({ providerId: "claude-sub" });
   wire.credits();
@@ -332,7 +333,7 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
   const principal = await root.principalFor(root.ownerId);
   const blocked = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: own.credential.view.id,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     model: CORPUS_CONNECTION_MODEL,
@@ -353,16 +354,16 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
     refused(other.connection.setBinding({ task: "chat", connectionId: own.row.id })),
     refused(
       caller.connection.draftCatalogModels({
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         baseUrl: CORPUS_CONNECTION_ENDPOINT,
         credentialId: foreign.credential.view.id,
         key: CORPUS_CONNECTION_KEY,
       }),
     ),
-    refused(caller.connection.draftCatalogModels({ providerId: "custom-openai", baseUrl: "not-an-http-url" })),
-    refused(caller.connection.draftCatalogModels({ providerId: "custom-openai" })),
+    refused(caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: "not-an-http-url" })),
+    refused(caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID })),
     refused(caller.connection.draftCatalogModels({ providerId: "corpus-unknown-provider" })),
-    refused(caller.connection.draftCatalogModels({ providerId: "openrouter", baseUrl: CORPUS_CONNECTION_ENDPOINT })),
+    refused(caller.connection.draftCatalogModels({ providerId: OPENROUTER_PROVIDER_ID, baseUrl: CORPUS_CONNECTION_ENDPOINT })),
     refused(caller.connection.verifyAuth({ connectionId: own.row.id })),
     refused(caller.connection.accountCredits({ connectionId: own.row.id })),
     refused(caller.connection.setBinding({ task: "summarize", connectionId: blocked.id })),
@@ -372,7 +373,7 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
   const requestsAfter = wire.requests.length;
   const disposable = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     model: CORPUS_CONNECTION_MODEL,
@@ -392,7 +393,11 @@ export async function seedCorpusConnection(root: ServerTestHarness, actors: Acto
   const other = await root.internalCallerFor(actors.secondUserId);
   const beforeDraft = await effects(root);
   wire.models(CORPUS_CONNECTION_KEY);
-  const rawDraft = await caller.connection.draftCatalogModels({ providerId: "custom-openai", baseUrl: CORPUS_CONNECTION_ENDPOINT, key: CORPUS_CONNECTION_KEY });
+  const rawDraft = await caller.connection.draftCatalogModels({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: CORPUS_CONNECTION_ENDPOINT,
+    key: CORPUS_CONNECTION_KEY,
+  });
   const draft = { listing: rawDraft, before: beforeDraft, after: await effects(root) };
   const own = await ownedEndpoint(root, root.ownerId, CORPUS_CONNECTION_KEY, CORPUS_CONNECTION_MODEL);
   const foreign = await ownedEndpoint(root, actors.secondUserId, CORPUS_CONNECTION_FOREIGN_KEY, CORPUS_CONNECTION_FOREIGN_MODEL);

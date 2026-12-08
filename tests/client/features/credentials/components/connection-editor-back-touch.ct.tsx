@@ -3,6 +3,7 @@
 // phone it reaches the touch floor on both axes, measured as the extent a press lands on and not as the painted box.
 
 import { sectionBackName } from "@orb/client/lib";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { hitExtent, touchFloorPx } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -35,7 +36,7 @@ test("the back link to Connections reaches the touch floor on both axes under a 
   await using root = await createServerHarness({ secretBoxKey: Buffer.alloc(32, 17), startJobs: false });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-back-link-model",

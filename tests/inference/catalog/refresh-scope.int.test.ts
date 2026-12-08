@@ -2,7 +2,7 @@
 // read at its own URL and leaves an endpoint on another host held, while an endpoint provider (no URL of its own) drops
 // every endpoint's list. Each case counts the list requests each host answers across resolves.
 // @subject packages/inference/src/roles/catalog-mirrors.ts
-import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -36,7 +36,7 @@ test("refreshing a fixed-URL provider re-reads its own list and leaves an endpoi
   const counts: Counts = {};
   await using root = await createRuntimeRoot({ providerFetch: listing(counts) });
   const hosted = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "listed-model", key: "hosted-key" });
-  const box = await wireConnection(root, { task: "chat", providerId: "vllm", model: "listed-model", baseUrl: BOX });
+  const box = await wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: "listed-model", baseUrl: BOX });
   const ids = [hosted.connectionId, box.connectionId];
 
   await resolveBoth(root, ids);

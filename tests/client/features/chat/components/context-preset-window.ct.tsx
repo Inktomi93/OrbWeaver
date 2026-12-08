@@ -7,6 +7,7 @@
 // product's verbs.
 
 import { MAX_CONTEXT_NAME } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {
@@ -72,7 +73,7 @@ async function corpusRoot(): Promise<Harness> {
  *  give the host's default preset a Max context, so the room's turns run under it. */
 async function presetOverProxy(host: Caller, window: number | null): Promise<void> {
   const connection = await host.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

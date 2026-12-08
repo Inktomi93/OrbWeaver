@@ -1,7 +1,14 @@
 // The sign-in verdict reads the backend and key source the check reached, so a reply from the wrong route or under another
 // credential than the row's own sign-in is not "signed in". The balance is offered only on a row that states a credit read.
 import type { AgentSdkAuth } from "@orb/contracts/inference";
-import { AGENT_SDK_AUTHS, builtinProvider, declaredCapabilitySchema, providerDefSchema } from "@orb/contracts/inference";
+import {
+  AGENT_SDK_AUTHS,
+  builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredCapabilitySchema,
+  OPENROUTER_PROVIDER_ID,
+  providerDefSchema,
+} from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import type { VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
@@ -48,7 +55,7 @@ test("an absent account probe does not flag a backend nobody reported", () => {
 });
 
 test("the balance is offered on each row that states a credit read, and on no other", () => {
-  const [router, custom] = [builtinProvider("openrouter"), builtinProvider("custom-openai")];
+  const [router, custom] = [builtinProvider(OPENROUTER_PROVIDER_ID), builtinProvider(CUSTOM_OPENAI_PROVIDER_ID)];
   if (router === undefined || custom === undefined) {
     throw new Error("the OpenRouter and custom rows are built in");
   }
@@ -57,7 +64,7 @@ test("the balance is offered on each row that states a credit read, and on no ot
 });
 
 test("a connection's own diagnostics statement decides the account checks over its row's, as the server's dispatch does", () => {
-  const [router, subscription] = [builtinProvider("openrouter"), builtinProvider("claude-sub")];
+  const [router, subscription] = [builtinProvider(OPENROUTER_PROVIDER_ID), builtinProvider("claude-sub")];
   if (router === undefined || subscription === undefined) {
     throw new Error("the OpenRouter and subscription rows are built in");
   }

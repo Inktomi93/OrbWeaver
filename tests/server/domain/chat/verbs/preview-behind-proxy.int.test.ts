@@ -5,6 +5,7 @@
 // model loaded and otherwise fits on the estimate. A turn is about to start the model anyway, so it counts there
 // whatever the proxy reports.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -93,7 +94,7 @@ async function proxiedRoom(turns: number): Promise<ProxiedRoom> {
   );
   const row = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: `http://${PROXY_HOST}/v1`,
     model: MODEL,

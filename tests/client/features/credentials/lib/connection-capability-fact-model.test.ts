@@ -11,6 +11,7 @@ import {
   declaredCapabilitySchema,
   EMBEDDING_IMAGE_ITEMS,
   modelIdSchema,
+  OPENROUTER_PROVIDER_ID,
   providerIdSchema,
   STRUCTURED_SHAPES,
   WARNING_CODE,
@@ -31,7 +32,7 @@ import {
 
 const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);
 const ROUTE: RouteKey = {
-  provider: providerIdSchema.parse("openrouter"),
+  provider: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
   wire: "openai-compat",
   api: null,
   path: null,

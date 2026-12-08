@@ -1,7 +1,7 @@
 // @subject packages/server/src/foundation/observability/debug/routes.ts
 // The wire outcome and RPG trace routes build each row from the fields they name, so a field the ring grows
 // does not leak through a whole-record dump. Each read goes over HTTP behind the debug token.
-import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { RpgTraceEvent } from "@orb/contracts/rpg";
 import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -65,7 +65,7 @@ test("the wire outcome route answers every named outcome field, including each w
   });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

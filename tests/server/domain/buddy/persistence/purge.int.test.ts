@@ -13,7 +13,7 @@
 
 import { BUDDY_MEMORY_KINDS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { WorkloadKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import { assets, buddyDrawnSheets, buddyHatchRows, buddyHatchRuns, workloads } from "@orb/db";
@@ -92,7 +92,7 @@ test.for(Object.entries(REMOVALS))(
       await caller.buddy.hatch({ grants: [...GRANTS], connectionId: await buddyModel(caller) });
       const connection = await harness.services.connection.create({
         principal,
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,

@@ -6,7 +6,7 @@
 
 import { factRowId, PROVIDER_TASK_LABELS, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
-import { builtinProvider, capabilityFactsSchema, providerIdSchema, sameKeys } from "@orb/contracts/inference";
+import { builtinProvider, capabilityFactsSchema, OPENROUTER_PROVIDER_ID, providerIdSchema, sameKeys } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -41,7 +41,7 @@ const OUTPUT_ROW = factRowId(["generation", "output", "maxTokens", "max"]);
 
 /** The router's list: one chat row that states its reply cap, so the opening explanation names the list as its source. */
 function routerWire(): typeof fetch {
-  const router = builtinProvider(providerIdSchema.parse("openrouter"));
+  const router = builtinProvider(providerIdSchema.parse(OPENROUTER_PROVIDER_ID));
   if (router?.baseUrl === undefined) {
     throw new Error("the explain-task CT needs the hosted OpenRouter row");
   }
@@ -98,8 +98,14 @@ test("switching the explain task moves the Advanced rows with the block, and the
     networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
-  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({
+    providerId: OPENROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: MODEL,
+    label: LABEL,
+  });
   await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
   const perTask = {
     connection: {
@@ -137,8 +143,14 @@ test("the explain block shows a pending state from the pick until the picked tas
     networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
-  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({
+    providerId: OPENROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: MODEL,
+    label: LABEL,
+  });
   await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
   // The picked task's answer is held until the test releases it, so the window between the pick and the answer is observable.
   const held = Promise.withResolvers<void>();
@@ -186,8 +198,14 @@ test("switching back to a task already read neither shows a skeleton nor moves t
     networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
-  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({
+    providerId: OPENROUTER_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: MODEL,
+    label: LABEL,
+  });
   await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
   const perTask = {
     connection: {
@@ -253,8 +271,14 @@ for (const width of EXPLAIN_WIDTHS) {
         networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       });
       const caller = await root.internalCallerFor(root.ownerId);
-      const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
-      const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+      const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-task-key" });
+      const created = await caller.connection.create({
+        providerId: OPENROUTER_PROVIDER_ID,
+        credentialId: credential.id,
+        baseUrl: null,
+        model: MODEL,
+        label: LABEL,
+      });
       await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
       const counted = {
         connection: {

@@ -1,6 +1,7 @@
 // The backend every registered surface may ask for when mounted alone. Corpus-captured procedures answer by exact request
 // input, so an uncaptured request fails the owning test; every other procedure is answered by the corpus root's own server.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
@@ -139,7 +140,7 @@ export async function hatchFamiliarFor(root: Awaited<ReturnType<typeof createCor
   }
   const caller = await root.internalCallerFor(root.ownerId);
   const model = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

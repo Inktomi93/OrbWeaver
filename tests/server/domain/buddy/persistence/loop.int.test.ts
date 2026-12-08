@@ -7,7 +7,7 @@
 // @subject packages/db/src/buddy/schema.ts
 
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { buddyBuilds, buddyLoopEntries } from "@orb/db/buddy-schema";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -53,7 +53,7 @@ test("a session's record and builds go with its session, the buddy's with the bu
     await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
     const connection = await root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

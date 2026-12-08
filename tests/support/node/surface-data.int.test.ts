@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { RATE_LIMIT_CAP_MIN } from "@orb/contracts/settings";
 import {
@@ -166,7 +167,7 @@ async function sourceDataset(parent: string, withEmbeddings = false): Promise<So
   });
   const owner = await root.principalFor(root.ownerId);
   await root.services.admin.resetPassword({ principal: owner, userId: owner.userId, password: SOURCE_PASSWORD });
-  await root.services.credentials.add({ principal: owner, provider: "custom-openai", key: SOURCE_SECRET });
+  await root.services.credentials.add({ principal: owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: SOURCE_SECRET });
   await root.app.sessions.create({ userId: owner.userId });
   const card = await root.services.character.create({
     principal: owner,

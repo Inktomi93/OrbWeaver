@@ -2,7 +2,7 @@
 // @subject packages/client/src/features/credentials/lib/model-picker-model.ts
 // A picker row states the input and the output price a catalog lists for its model, and its detail line the cache
 // prices where the catalog lists them; an unpriced model's row states no price at all.
-import { modelListingSchema, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
+import { modelListingSchema, OPENROUTER_PROVIDER_ID, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -12,7 +12,7 @@ import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
 const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "credentials.list", "credentials.storageStatus"] as const;
-const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse("openrouter");
+const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const UNPRICED = { contextLength: null };
 // The router's own listing, USD per token: $3 in, $15 out and $0.3 cache read per million tokens, no cache write price.
 const CATALOG = modelListingSchema.parse({

@@ -15,6 +15,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -32,7 +33,13 @@ const ids = createSeededIds();
 const DRAFTED_HOST = "notes-7c2e.drafted.example";
 const SECRETS = { key: "sk-reach-canary-41d7", header: "hdr-reach-canary-0f3a", extra: "extra-reach-canary-9b62" } as const;
 const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
-const CONNECTION = { label: "Notes box", providerId: "custom-openai", baseUrl: `https://${DRAFTED_HOST}/v1`, model: "notes-model", declared: DECLARED };
+const CONNECTION = {
+  label: "Notes box",
+  providerId: CUSTOM_OPENAI_PROVIDER_ID,
+  baseUrl: `https://${DRAFTED_HOST}/v1`,
+  model: "notes-model",
+  declared: DECLARED,
+};
 const RULE = {
   name: "Count edits",
   chatId: null,
@@ -90,9 +97,9 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
   const principal = await root.principalFor(adminId);
   await caller.buddy.hatch({ grants: [...GRANTS], connectionId: await buddyModel(caller) });
   // A keyed connection with a secret header and body field, so a leak has a path to take.
-  const key = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.key });
+  const key = await caller.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: SECRETS.key });
   await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: key.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

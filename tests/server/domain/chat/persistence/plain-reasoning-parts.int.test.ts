@@ -4,13 +4,13 @@
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
 import { PLAIN_REASONING_PROVENANCE } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { messageVariants } from "@orb/db";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
-const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
+const NANOGPT: ProviderId = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 const KIMI = "moonshotai/kimi-k3";
 const THOUGHT = "The keeper asked after the ledger; it was kept at dawn.";
 const ANSWER = "The ledger is kept.";

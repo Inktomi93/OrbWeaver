@@ -3,7 +3,7 @@
 // The text tasks require text output, so a model whose list states image output only serves image generation and no
 // chat, and a model whose output nothing states keeps the floor's text and every chat task. A new row nothing describes
 // reads its server's list as it is created, since the add dialog binds Chat from the tasks the create returns.
-import { CUSTOM_OPENAI_PROVIDER_ID, unavailableCauseSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, unavailableCauseSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -46,7 +46,7 @@ async function created(
 
 test("a LiteRouter image model created before any list read serves image generation and no chat", async () => {
   await using root = await createRuntimeRoot({ providerFetch: service(LITEROUTER_ROWS) });
-  expect((await created(root, "literouter", IMAGE_MODEL)).tasks).toEqual(["generateImage"]);
+  expect((await created(root, LITEROUTER_PROVIDER_ID, IMAGE_MODEL)).tasks).toEqual(["generateImage"]);
 });
 
 test("a LiteRouter image model created after the add dialog's list read serves the same", async () => {
@@ -54,12 +54,12 @@ test("a LiteRouter image model created after the add dialog's list read serves t
   const principal = await root.principalFor(root.ownerId);
   const listing = await root.services.connection.draftCatalogModels({
     principal,
-    providerId: "literouter",
+    providerId: LITEROUTER_PROVIDER_ID,
     key: RUNTIME_KEY,
     signal: new AbortController().signal,
   });
   expect(listing.listed).toBe(true);
-  expect((await created(root, "literouter", IMAGE_MODEL)).tasks).toEqual(["generateImage"]);
+  expect((await created(root, LITEROUTER_PROVIDER_ID, IMAGE_MODEL)).tasks).toEqual(["generateImage"]);
 });
 
 test("a Custom model whose output nothing states keeps every chat task", async () => {
@@ -72,7 +72,7 @@ test.for([
   { model: IMAGE_MODEL, chat: false, image: true },
 ])("an OpenRouter model whose catalog states its output serves chat only when that output is text ($model)", async ({ model, chat, image }) => {
   await using root = await createRuntimeRoot({ providerFetch: service(OPENROUTER_ROWS) });
-  const { tasks } = await created(root, "openrouter", model);
+  const { tasks } = await created(root, OPENROUTER_PROVIDER_ID, model);
   expect({ chat: tasks.includes("chat"), image: tasks.includes("generateImage") }).toEqual({ chat, image });
 });
 
@@ -82,7 +82,7 @@ test("a Chat binding made before the list said the model makes images reads unav
   const up = { list: false };
   await using root = await createRuntimeRoot({ providerFetch: service(LITEROUTER_ROWS, up) });
   const principal = await root.principalFor(root.ownerId);
-  const row = await created(root, "literouter", IMAGE_MODEL);
+  const row = await created(root, LITEROUTER_PROVIDER_ID, IMAGE_MODEL);
   expect(row.tasks).toContain("chat");
   await root.services.connection.setBinding({ principal, task: "chat", connectionId: row.id });
   up.list = true;

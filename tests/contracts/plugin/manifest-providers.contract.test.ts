@@ -1,5 +1,7 @@
 // A manifest's provider rows are a trust edge: the id stays inside the plugin's own namespace, a row cannot name a wire
 // the host does not implement, and a fixed baseUrl is egress the manifest must declare and the owner must consent to.
+
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { makeProviderRowInput, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -52,7 +54,7 @@ test("a flat authored provider row still parses, as one route with its feature l
 
 test("a provider id outside the plugin's own namespace, or declared twice, is refused", () => {
   expect(issuePaths(manifest({ providers: [provider({ id: pluginProviderId("other", "hosted") })] }))).toContain("providers.0.id");
-  expect(issuePaths(manifest({ providers: [provider({ id: "openrouter" })] }))).toContain("providers.0.id");
+  expect(issuePaths(manifest({ providers: [provider({ id: OPENROUTER_PROVIDER_ID })] }))).toContain("providers.0.id");
   expect(issuePaths(manifest({ providers: [provider(), provider()] }))).toContain("providers.1.id");
 });
 

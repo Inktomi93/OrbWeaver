@@ -3,7 +3,7 @@
 // ids only is sent each word's ids, one that takes word keys is sent the words as written, a word the tokenizer could
 // not answer for is dropped with a warning that names it, and a phrase the server cannot ban as a sequence is dropped
 // with a warning that says how many still rode. Id keys pass through without a tokenize call.
-import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -29,7 +29,7 @@ const vllmIds: Tokenize = (prompt) => Response.json({ tokens: toyIds(prompt), ["
 
 /** One turn on `providerId` at `baseUrl`, with a server whose `/tokenize` answers per `tokenize`. */
 async function turn(
-  providerId: "vllm" | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID,
+  providerId: typeof VLLM_PROVIDER_ID | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID,
   baseUrl: string,
   params: Parameters<typeof runTurn>[1],
   tokenize: Tokenize = vllmIds,
@@ -38,7 +38,7 @@ async function turn(
 }
 
 async function runTurn(
-  target: { readonly providerId: "vllm" | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID; readonly baseUrl: string },
+  target: { readonly providerId: typeof VLLM_PROVIDER_ID | "llama-cpp" | typeof CUSTOM_OPENAI_PROVIDER_ID; readonly baseUrl: string },
   params: { readonly logitBias?: Record<string, number>; readonly bannedStrings?: string[] },
   tokenize: Tokenize,
 ): Promise<Turn> {
@@ -84,7 +84,7 @@ const warnings = (events: readonly ChatEvent[], knob: string): ChatEvent[] =>
   events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped && event.knob === knob);
 
 test("a server that takes ids only is sent each word's ids, an id key passes through untokenized, and the word is asked once", async () => {
-  const { body, tokenized } = await turn("vllm", VLLM_URL, { logitBias: { hello: 5, "42": -1 } });
+  const { body, tokenized } = await turn(VLLM_PROVIDER_ID, VLLM_URL, { logitBias: { hello: 5, "42": -1 } });
 
   expect(body["logit_bias"]).toStrictEqual({ ...Object.fromEntries(toyIds("hello").map((id) => [String(id), 5])), "42": -1 });
   expect(tokenized).toStrictEqual(["hello"]);
@@ -92,7 +92,7 @@ test("a server that takes ids only is sent each word's ids, an id key passes thr
 
 test("a word the tokenizer could not answer for is dropped with a warning that names it, while the other words ride", async () => {
   const flaky: Tokenize = (prompt) => (prompt === "oops" ? new Response("boom", { status: 500 }) : vllmIds(prompt));
-  const { body, events } = await turn("vllm", VLLM_URL, { logitBias: { hello: 5, oops: 3 } }, flaky);
+  const { body, events } = await turn(VLLM_PROVIDER_ID, VLLM_URL, { logitBias: { hello: 5, oops: 3 } }, flaky);
 
   expect(body["logit_bias"]).toStrictEqual(Object.fromEntries(toyIds("hello").map((id) => [String(id), 5])));
   const dropped = warnings(events, "logitBias");
@@ -131,7 +131,7 @@ test("a vLLM phrase ban keeps the phrases whose space-led form is as long and st
     [" same", [1, 5]],
   ]);
   const byText: Tokenize = (prompt) => Response.json({ tokens: ids.get(prompt) ?? [], ["token_strs"]: null });
-  const { body, events } = await turn("vllm", VLLM_URL, { bannedStrings: ["kept", "fused", "same"] }, byText);
+  const { body, events } = await turn(VLLM_PROVIDER_ID, VLLM_URL, { bannedStrings: ["kept", "fused", "same"] }, byText);
 
   expect(Object.values(body)).toContainEqual(["kept"]);
   expect(warnings(events, "bannedStrings")).toMatchObject([{ cause: "sequence", partial: { dropped: 2, sent: 1 } }]);
@@ -139,7 +139,7 @@ test("a vLLM phrase ban keeps the phrases whose space-led form is as long and st
 
 test("a phrase whose tokenizer did not answer is dropped with the tokenizer named as the cause", async () => {
   const down: Tokenize = () => new Response("boom", { status: 500 });
-  const { body, events } = await turn("vllm", VLLM_URL, { bannedStrings: ["her spine"] }, down);
+  const { body, events } = await turn(VLLM_PROVIDER_ID, VLLM_URL, { bannedStrings: ["her spine"] }, down);
 
   expect(Object.values(body)).not.toContainEqual(["her spine"]);
   const [dropped] = warnings(events, "bannedStrings");

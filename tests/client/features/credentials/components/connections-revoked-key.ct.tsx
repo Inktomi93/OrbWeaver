@@ -9,6 +9,7 @@
 import { ROLE_ROWS_ORDERED, ROLE_STATUS_LABELS } from "@orb/client/lib";
 import type { CredentialHealth, CredRevokedReason } from "@orb/contracts/credentials";
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -37,7 +38,7 @@ const HEALTHY_LABEL = "Healthy utility";
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
-const STRUCK_PROVIDER = testProviderId("openai");
+const STRUCK_PROVIDER = testProviderId(OPENAI_PROVIDER_ID);
 const REMOTE_FAILURE = { status: "unreachable", checkedAt: 0, reason: "scripted remote transport failure" } satisfies CredentialHealth;
 const PROVIDER_REJECTED = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
 
@@ -79,10 +80,16 @@ for (const reason of CRED_REVOKED_REASONS) {
     const principal = await root.principalFor(root.ownerId);
     const caller = await root.internalCallerFor(root.ownerId);
     const struck = await root.services.credentials.add({ principal, provider: STRUCK_PROVIDER, key: "sk-struck-fixture-key-000000000000" });
-    const healthy = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
-    const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-6-luna", label: STRUCK_LABEL });
+    const healthy = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "sk-or-healthy-fixture-key-0000000000" });
+    const chat = await caller.connection.create({
+      providerId: OPENAI_PROVIDER_ID,
+      credentialId: struck.id,
+      baseUrl: null,
+      model: "gpt-6-luna",
+      label: STRUCK_LABEL,
+    });
     await caller.connection.create({
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: healthy.id,
       baseUrl: null,
       model: "openai/gpt-6-luna",

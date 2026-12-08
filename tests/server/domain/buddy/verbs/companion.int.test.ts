@@ -21,7 +21,7 @@ import {
   BUDDY_TEMPERAMENT_STATS,
   buddyFavouriteFood,
 } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
@@ -120,7 +120,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
 
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -176,7 +176,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

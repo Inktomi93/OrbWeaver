@@ -3,7 +3,7 @@
 // parallel switch each wire carries or names as ignored.
 // @subject packages/inference/src/plan/tools.ts
 import type { ChatApi, ParallelToolControl, Wire } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { forcesToolRound, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -48,7 +48,7 @@ function plan(route: PlanRoute, ask: ToolsAsk): ToolsProposal {
  *  in-process `local-light` wire serves embeddings only, so no chat route reaches the planner there. Each wire names a
  *  provider row, a model the planner reads no curated cell of, and the api its turns compose on. */
 const CHAT_WIRES: { readonly [W in Exclude<Wire, "local-light">]: { readonly provider: Provider; readonly model?: string; readonly api: ChatApi } } = {
-  "openai-compat": { provider: "vllm", api: "chat-completions" },
+  "openai-compat": { provider: VLLM_PROVIDER_ID, api: "chat-completions" },
   "anthropic-messages": { provider: "anthropic", api: "anthropic-messages" },
   "google-generative-ai": { provider: "google", api: "google-generative-ai" },
   "agent-sdk": { provider: "claude-sub", api: "agent-sdk" },
@@ -145,7 +145,7 @@ test("a row that gives a forced choice up never justifies dropping the tools of 
 
 test("a route that carries tools sends them under the choice the caller stated", async () => {
   await using root = await createRuntimeRoot();
-  const route = await planRoute(root, { providerId: "vllm", capability: {} });
+  const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
   const option = (tools: ToolsOption["tools"], choice: ToolsOption["choice"]): ToolsOption => ({ tools, choice, terminal: false, parallelOff: false });
   // No tools rides nothing and no choice, even when the ask states a choice that forces nothing.
   expect(accepted(plan(route, {}))).toEqual([{ tag: "demanded", option: option(undefined, undefined), trait: "absent", warnings: [] }]);
@@ -177,13 +177,16 @@ test("a forced choice with no tool to force is refused with its reason, on every
     }
   }
   // Control: a choice that forces nothing, with no tools, rides nothing and the turn composes.
-  const route = await planRoute(root, { providerId: "vllm", capability: {} });
+  const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
   expect(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { tools: [], toolChoice: { type: "auto" } })).ok).toBe(true);
 });
 
 test("a choice the model cannot carry gives way in the planner, loudly, with no fallback for compose to weigh", async () => {
   await using root = await createRuntimeRoot();
-  const unforced = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, requiredChoice: false, namedChoice: false } } });
+  const unforced = await planRoute(root, {
+    providerId: VLLM_PROVIDER_ID,
+    capability: { tools: { parallel: true, requiredChoice: false, namedChoice: false } },
+  });
   expect(accepted(plan(unforced, { tools: TOOLS, toolChoice: FORCED }))).toEqual([
     {
       tag: "demanded",
@@ -197,11 +200,11 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
     { code: WARNING_CODE.toolChoiceDowngraded, message: expect.stringContaining('"tool:lookup"') },
   ]);
   // A server that takes `required` but not a named tool keeps the one and downgrades the other.
-  const unnamed = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, namedChoice: false } } });
+  const unnamed = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { tools: { parallel: true, namedChoice: false } } });
   expect(accepted(plan(unnamed, { tools: TOOLS, toolChoice: FORCED }))[0]).toMatchObject({ option: { choice: FORCED }, trait: "forced" });
   expect(accepted(plan(unnamed, { tools: TOOLS, toolChoice: NAMED }))).toMatchObject([{ option: { choice: { type: "auto" } }, trait: "offered" }]);
   // A `none` the server cannot carry withholds the tools, since offered tools would stay callable.
-  const noNone = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, noneChoice: false } } });
+  const noNone = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { tools: { parallel: true, noneChoice: false } } });
   expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: { type: "none" } }))).toEqual([
     {
       tag: "demanded",
@@ -222,11 +225,11 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
  *  route data: two servers on the chat-completions api that state different controls each get their own answer. */
 const PARALLEL_CASES: { readonly [C in ParallelToolControl]: (root: Root) => Promise<void> } = {
   "field-where-honoured": async (root) => {
-    const route = await planRoute(root, { providerId: "vllm", capability: {} });
+    const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
     expect(route.connection.features.parallelToolControl).toBe("field-where-honoured");
     expect(accepted(plan(route, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { parallelOff: true }, warnings: [] });
     // A server that does not read the field is not sent it, and the turn says so.
-    const unread = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, parallelControl: false } } });
+    const unread = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { tools: { parallel: true, parallelControl: false } } });
     expect(accepted(plan(unread, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({
       option: { parallelOff: false },
       warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }],
@@ -294,7 +297,12 @@ test("a withdrawn set carries no parallel warning: the switch governs only tools
 test("a forced round asks the tools planner: a toolless route and a model that refuses forcing both say no", async () => {
   await using root = await createRuntimeRoot();
   const chat = (capability: Parameters<typeof generationCapability>[0]): ReturnType<typeof wireConnection<"chat">> =>
-    wireConnection(root, { task: "chat", providerId: providerIdSchema.parse("vllm"), model: "plan-model", capability: generationCapability(capability) });
+    wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse(VLLM_PROVIDER_ID),
+      model: "plan-model",
+      capability: generationCapability(capability),
+    });
   expect(forcesToolRound(await chat({ tools: undefined }), TOOLS)).toBe(false);
   expect(forcesToolRound(await chat({ tools: { parallel: true, requiredChoice: false } }), TOOLS)).toBe(false);
   // No tool to force is no forced round.

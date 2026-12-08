@@ -5,6 +5,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { MessageView } from "@orb/contracts/chat";
 import { parseVariantMetadata, TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { characterStats, dailyStats, messages, messageVariants, modelStats, ownerStats, statsCanonVersions } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -84,7 +85,7 @@ for (const [operation, unselected] of [
     await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
     const connection = await root.services.connection.create({
       principal: actors.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

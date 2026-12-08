@@ -1,11 +1,11 @@
 // @subject packages/inference/src/capability/synthesize.ts
 // A model list's statement describes one kind. A connection that declares a kind other than the list row's must not
 // fold that row into its own kind: an embedding row's input limit is no fact about a reranker.
-import { RERANK_FLOOR } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, RERANK_FLOOR } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 const EMBED_MODEL = "vendor/embed-model";
 const RERANK_MODEL = "vendor/rerank-model";
 const EMBED_WINDOW = 32_000;

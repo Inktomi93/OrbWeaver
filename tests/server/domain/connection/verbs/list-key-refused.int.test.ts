@@ -3,7 +3,7 @@
 // key by, so the dialog can name the fix and refuse to save on it; any other failed list says nothing about the key.
 // Both doors run through the composed root: the dialog's draft list and a saved connection's list.
 import type { ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, modelIdSchema, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -17,11 +17,11 @@ const PROSE_ONLY_BODY = { error: "Invalid API key" };
 
 // `openai` judges every 401 and 403; `nanogpt` reads a 403 as the key's only when its structured code names the key.
 const CASES = [
-  { provider: "openai", status: HTTP_STATUS.unauthorized, body: CODED_KEY_BODY, keyRefused: true },
-  { provider: "openai", status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: true },
-  { provider: "openai", status: HTTP_STATUS.internalServerError, body: CODED_KEY_BODY, keyRefused: false },
-  { provider: "nanogpt", status: HTTP_STATUS.forbidden, body: CODED_KEY_BODY, keyRefused: true },
-  { provider: "nanogpt", status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: false },
+  { provider: OPENAI_PROVIDER_ID, status: HTTP_STATUS.unauthorized, body: CODED_KEY_BODY, keyRefused: true },
+  { provider: OPENAI_PROVIDER_ID, status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: true },
+  { provider: OPENAI_PROVIDER_ID, status: HTTP_STATUS.internalServerError, body: CODED_KEY_BODY, keyRefused: false },
+  { provider: NANOGPT_PROVIDER_ID, status: HTTP_STATUS.forbidden, body: CODED_KEY_BODY, keyRefused: true },
+  { provider: NANOGPT_PROVIDER_ID, status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: false },
 ] as const;
 
 function refusing(status: number, body: unknown): typeof fetch {
@@ -52,7 +52,7 @@ test.for(CASES)("a $provider list answered $status reads keyRefused $keyRefused 
 // NanoGPT's models list answers without a key, so a draft key is judged by the row's key check, a free keyed read. A
 // refusal names the key; a check with no verdict (a 5xx, a 403 that names no key, the network) marks the list
 // unchecked and keeps it.
-const NANOGPT_KEY_CHECK = BUILTIN_PROVIDERS.find((row) => row.id === "nanogpt")?.features?.keyCheckPath ?? "";
+const NANOGPT_KEY_CHECK = BUILTIN_PROVIDERS.find((row) => row.id === NANOGPT_PROVIDER_ID)?.features?.keyCheckPath ?? "";
 const NETWORK_DOWN = "network";
 const KEY_CHECKS = [
   { answer: "a 401", check: { status: HTTP_STATUS.unauthorized, body: CODED_KEY_BODY }, reads: { listed: false, keyRefused: true, keyUnchecked: false } },
@@ -89,7 +89,7 @@ test.for(KEY_CHECKS)("a NanoGPT draft key whose key check answers $answer reads 
     networkExecution: { fetch: scripted, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const listing = await caller.connection.draftCatalogModels({ providerId: providerIdSchema.parse("nanogpt"), key: DRAFT_KEY });
+  const listing = await caller.connection.draftCatalogModels({ providerId: providerIdSchema.parse(NANOGPT_PROVIDER_ID), key: DRAFT_KEY });
   const flags = listing.listed
     ? { listed: true, keyRefused: false, keyUnchecked: listing.keyUnchecked === true }
     : { listed: false, keyRefused: listing.keyRefused === true, keyUnchecked: false };

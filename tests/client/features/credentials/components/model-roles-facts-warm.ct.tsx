@@ -3,7 +3,7 @@
 // turn, the editor's capability read, an inspection) refreshes it through the user bus: the Needs rail moves from the
 // cold answer to the warmed one with no other refetch.
 import { ROLE_ROWS_ORDERED } from "@orb/client/lib";
-import { BUILTIN_PROVIDERS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -14,7 +14,7 @@ import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { ModelRolesBusStory } from "./_model-roles-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_model-roles-stories/ModelRolesBusStory";
-const PROVIDER = "nanogpt";
+const PROVIDER = NANOGPT_PROVIDER_ID;
 const MODEL = "vendor/captioner";
 const KEY = "synthetic-facts-warm-key";
 const CAPTION_CLAUSE = "image input";

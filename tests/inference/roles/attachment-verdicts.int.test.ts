@@ -6,7 +6,7 @@
 
 import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { attachableTypesOf, attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { planRoute } from "../plan/plan.fixtures.ts";
@@ -20,7 +20,7 @@ const TYPES = [WAV_MIME, PDF_MIME, PLAIN_TEXT_MIME, "image/png", "video/mp4", "a
 
 const VERDICTS: readonly (readonly [Provider, readonly string[]])[] = [
   // The compatible converter: everything but a recording that is not WAV or MP3.
-  ["vllm", ["carried", "carried", "carried", "carried", "carried", "withheld", "carried"]],
+  [VLLM_PROVIDER_ID, ["carried", "carried", "carried", "carried", "carried", "withheld", "carried"]],
   // OpenAI's own chat converter: pictures, WAV and PDF ride; a text file rides as the turn's text; a video does not.
   [OPENAI_PROVIDER_ID, ["carried", "carried", "as-text", "carried", "withheld", "withheld", "as-text"]],
   // Ollama's native chat keeps pictures and text, and loses a PDF, a recording and a video.
@@ -45,7 +45,7 @@ test("a model that states no file input still reads a text file as the turn's te
   };
   expect(await verdicts("anthropic")).toEqual(["as-text", "withheld", "carried"]);
   expect(await verdicts("ollama")).toEqual(["as-text", "withheld", "carried"]);
-  expect(await verdicts("vllm")).toEqual(["as-text", "withheld", "carried"]);
+  expect(await verdicts(VLLM_PROVIDER_ID)).toEqual(["as-text", "withheld", "carried"]);
   // The agent runtime has no text arm, so the text file leaves with the rest.
   expect(await verdicts("claude-sub")).toEqual(["withheld", "withheld", "carried"]);
 });

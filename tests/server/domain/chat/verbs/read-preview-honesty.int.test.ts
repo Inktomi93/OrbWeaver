@@ -4,6 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { DEFAULT_GROUP_CONFIG } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_GUIDED_ACTIONS, DEFAULT_PROMPT_CONFIG, promptSectionIdSchema, TEMPLATE_DEFS } from "@orb/contracts/preset";
@@ -124,7 +125,7 @@ test("the budget ceiling is the bound connection's window, or the preset's cap w
   const bindWindow = async (window?: number): Promise<void> => {
     const connection = await h.root.services.connection.create({
       principal: h.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: `window-${window ?? "undeclared"}`,

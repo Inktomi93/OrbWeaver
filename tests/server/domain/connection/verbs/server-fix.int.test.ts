@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/connection/verbs/server-fix.ts
 
 import type { DeclaredCapability, ServerFactFix } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, DEFAULT_SAMPLER_KEYS } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -14,7 +14,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { capabilityReadOf, openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 
 const LOCAL_BASE = "http://127.0.0.1:8703/v1";
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const TOP_K = DEFAULT_SAMPLER_KEYS.topK;
 const TEMPERATURE = DEFAULT_SAMPLER_KEYS.temperature;
 const SAMPLING = { temperature: { min: 0, max: 2 }, topK: { min: 0, max: 200 } };

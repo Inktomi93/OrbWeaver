@@ -13,6 +13,7 @@
 
 import process from "node:process";
 import { REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
@@ -159,7 +160,7 @@ async function openRoom(
   // their leg instead of being fitted out of the prompt.
   const wide = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

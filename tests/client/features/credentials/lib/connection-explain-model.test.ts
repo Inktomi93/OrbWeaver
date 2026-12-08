@@ -5,14 +5,21 @@
 
 import { factRowId, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, FactSource, RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { countMechanismLine, explainLeaves, explainRows } from "#client/features/credentials/lib/connection-explain-model.ts";
 import { FACT_NAMES } from "#client/features/credentials/lib/credentials-names.ts";
 
-const ROUTE: RouteKey = { provider: providerIdSchema.parse("vllm"), wire: "openai-compat", api: null, path: null, nativeChat: null, samplerEnvelope: null };
+const ROUTE: RouteKey = {
+  provider: providerIdSchema.parse(VLLM_PROVIDER_ID),
+  wire: "openai-compat",
+  api: null,
+  path: null,
+  nativeChat: null,
+  samplerEnvelope: null,
+};
 const STATED: FactSource = "advertised";
 
 function explanationOf(overrides: Parameters<typeof makeGenerationCapability>[0], options: MakeFactsOptions): CapabilityExplanation {

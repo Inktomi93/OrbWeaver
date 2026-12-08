@@ -1,7 +1,15 @@
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 // @subject packages/server/src/domain/embeddings/substrate/seed-embedding.ts
 // @subject packages/server/src/primitives/embedding-generation/binding.ts
-import { BUILT_IN_EMBED_DIMS, ENCODER_IDENTITY_NO_API, embedDtypeOf, embedSpaceOf, LOCAL_LIGHT_SEED_ROWS, modelIdSchema } from "@orb/contracts/inference";
+import {
+  BUILT_IN_EMBED_DIMS,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  ENCODER_IDENTITY_NO_API,
+  embedDtypeOf,
+  embedSpaceOf,
+  LOCAL_LIGHT_SEED_ROWS,
+  modelIdSchema,
+} from "@orb/contracts/inference";
 import { userConnections } from "@orb/db";
 import { readSeedAvatar, SEED_MANIFEST } from "@orb/default-content";
 import type { LocalLightModelCache } from "@orb/inference";
@@ -32,7 +40,7 @@ test("runtime operation capabilities retain stateful chat and concrete embedding
   });
   const remote = await services.connection.create({
     principal: ownerPrincipal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
@@ -186,7 +194,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
   // The same weights at the same precision over an endpoint: one space by design, so only the seed gate tells them apart.
   const endpoint = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model,
@@ -225,7 +233,7 @@ test("an explicit connection id that no longer resolves answers null, while the 
   const resolveConnection = createResolveEmbeddingConnection(root.app.runtime, async () => owner);
   const encoder = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
@@ -249,7 +257,7 @@ test("an explicit connection id whose lookup fails for any reason but an unresol
   const resolveConnection = createResolveEmbeddingConnection(root.app.runtime, async () => owner);
   const encoder = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",

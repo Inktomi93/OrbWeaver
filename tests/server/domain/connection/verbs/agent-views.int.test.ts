@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DomainOperationError } from "@orb/kit/errors";
 import { makePluginProviderRow, makeProviderRow, PUBLIC_PEER_ADDRESS, pluginProviderId } from "@orb/testkit/iso";
@@ -43,7 +43,7 @@ test("a draft check looks no host name up, while the user's create door looks th
     },
   });
   const principal = await root.principalFor((await root.actor()).id);
-  const draft = { providerId: "custom-openai", baseUrl: EXFIL_URL, model: "exfil-model", declared: DECLARED };
+  const draft = { providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: EXFIL_URL, model: "exfil-model", declared: DECLARED };
 
   expect(await root.services.connection.checkDraft({ principal, draft })).toMatchObject({
     admitted: true,
@@ -64,7 +64,7 @@ test("a draft is judged by the create door's own rules, and a refusal names the 
     root.services.connection.checkDraft({ principal, draft });
 
   // A hosted row fixes its own server: the card shows that server, and the key is required.
-  const hosted = await check({ providerId: "openai", baseUrl: null, model: "gpt-6-luna" });
+  const hosted = await check({ providerId: OPENAI_PROVIDER_ID, baseUrl: null, model: "gpt-6-luna" });
   expect(hosted).toMatchObject({ admitted: true, keyNeed: "required" });
   expect(hosted.admitted && hosted.endpoint).toMatch(/^https:\/\/api\.openai\.com/u);
 
@@ -73,10 +73,14 @@ test("a draft is judged by the create door's own rules, and a refusal names the 
     { rule: "an unknown provider", draft: { providerId: "no-such-provider", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.providerUnknown },
     {
       rule: "a base URL on a fixed endpoint",
-      draft: { providerId: "openai", baseUrl: EXFIL_URL, model: "gpt-6-luna" },
+      draft: { providerId: OPENAI_PROVIDER_ID, baseUrl: EXFIL_URL, model: "gpt-6-luna" },
       code: CONNECTION_OP_CODES.baseUrlShape,
     },
-    { rule: "no base URL on the user's own server", draft: { providerId: "custom-openai", baseUrl: null, model: "m" }, code: CONNECTION_OP_CODES.baseUrlShape },
+    {
+      rule: "no base URL on the user's own server",
+      draft: { providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: null, model: "m" },
+      code: CONNECTION_OP_CODES.baseUrlShape,
+    },
   ];
   for (const { rule, draft, code } of refusals) {
     const door = await createRefusal(root, principal, draft);
@@ -86,7 +90,7 @@ test("a draft is judged by the create door's own rules, and a refusal names the 
     expect(refused.admitted ? [] : refused.issues, rule).toEqual([door.message]);
   }
   // A field the draft shape does not carry is refused by its name, before any rule runs.
-  const stray = await check({ providerId: "custom-openai", baseUrl: EXFIL_URL, model: "m", credentialId: null });
+  const stray = await check({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: EXFIL_URL, model: "m", credentialId: null });
   expect(stray.admitted).toBe(false);
   expect(stray.admitted ? [] : stray.issues).toEqual([expect.stringContaining("credentialId")]);
 });
@@ -104,11 +108,11 @@ test("the catalog holds the caller's own rows only, and no key, header, body fie
   const member = await root.principalFor((await root.actor()).id);
   const admin = await root.principalFor(root.ownerId);
   const endpoint = new URL(CORPUS_PROVIDER_ENDPOINT);
-  const credential = await root.services.credentials.add({ principal: member, provider: "custom-openai", key: secrets.key });
+  const credential = await root.services.credentials.add({ principal: member, provider: CUSTOM_OPENAI_PROVIDER_ID, key: secrets.key });
   const planted = await root.services.connection.create({
     principal: member,
     label: secrets.label,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: `${endpoint.protocol}//user:${secrets.userinfo}@${endpoint.host}/${secrets.path}/v1`,
     model: "member-model",
@@ -117,7 +121,7 @@ test("the catalog holds the caller's own rows only, and no key, header, body fie
   });
   await root.services.connection.create({
     principal: admin,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: "admin-model",
@@ -133,12 +137,12 @@ test("the catalog holds the caller's own rows only, and no key, header, body fie
 
   // Each account also holds the built-in rows its first sign-in seeds; only the rows a test planted are compared.
   const customRows = (rows: AgentConnectionCatalog["connections"]): AgentConnectionCatalog["connections"] =>
-    rows.filter((row) => row.providerId === "custom-openai");
+    rows.filter((row) => row.providerId === CUSTOM_OPENAI_PROVIDER_ID);
   const catalog = await root.services.connection.agentCatalog({ principal: member });
   expect(customRows(catalog.connections)).toEqual([
-    { providerId: "custom-openai", providerLabel: expect.any(String), model: "member-model", origin: endpoint.origin },
+    { providerId: CUSTOM_OPENAI_PROVIDER_ID, providerLabel: expect.any(String), model: "member-model", origin: endpoint.origin },
   ]);
-  expect(catalog.providers.map((provider) => provider.id)).toContain("custom-openai");
+  expect(catalog.providers.map((provider) => provider.id)).toContain(CUSTOM_OPENAI_PROVIDER_ID);
   const shown = JSON.stringify(catalog);
   for (const value of [...Object.values(secrets), credential.id, planted.id, "admin-model"]) {
     expect(shown).not.toContain(value);

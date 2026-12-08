@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
 // @subject packages/server/src/domain/rpg/chat-ops/flush.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
@@ -26,7 +27,7 @@ test("a withheld terminal channel and mounted-but-empty calls take distinguishab
     if (guarded) {
       const connection = await h.root.services.connection.create({
         principal: h.owner,
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,

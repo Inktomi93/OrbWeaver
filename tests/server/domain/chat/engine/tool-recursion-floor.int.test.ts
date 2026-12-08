@@ -5,7 +5,7 @@
 // whose first reply calls a tool; the provider's replies are the only scripted edge.
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { builtinProvider, modelIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, modelIdSchema, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -49,7 +49,7 @@ async function opusRoom(): Promise<ChatRoot> {
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
-  const host = new URL(present(builtinProvider("openrouter")?.baseUrl)).hostname;
+  const host = new URL(present(builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl)).hostname;
   const h = construction.use(
     await createChatRoot({
       memoryEnabled: false,
@@ -70,10 +70,10 @@ async function opusRoom(): Promise<ChatRoot> {
       },
     }),
   );
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openrouter", key: "controlled-router-key" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENROUTER_PROVIDER_ID, key: "controlled-router-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: MODEL,

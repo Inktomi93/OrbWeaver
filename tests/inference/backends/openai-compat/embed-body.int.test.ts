@@ -4,6 +4,7 @@
 // one (`takesInputType`, curated for Perplexity v2 and NanoGPT's Cohere and Nemotron), spelled in the model's own words
 // (`inputTypes`). Two models on the same openai-compat server state different facts.
 import type { Capability } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -52,7 +53,7 @@ async function embedBodies(spec: EmbedCase): Promise<readonly Record<string, unk
   };
   const connection = await wireConnection(root, {
     task: "embed",
-    providerId: spec.providerId ?? "vllm",
+    providerId: spec.providerId ?? VLLM_PROVIDER_ID,
     model: spec.model,
     // A hosted provider has a fixed endpoint and refuses a stored one.
     baseUrl: spec.providerId === undefined ? LOCAL_URL : null,
@@ -98,25 +99,25 @@ test.for([
   },
   {
     name: "NanoGPT's Cohere Embed 5 query embed is sent its own query word",
-    spec: { model: "cohere/embed-5-fast", providerId: "nanogpt", mrl: false, inputType: "query", refusesMissingInputType: true },
+    spec: { model: "cohere/embed-5-fast", providerId: NANOGPT_PROVIDER_ID, mrl: false, inputType: "query", refusesMissingInputType: true },
     dimensions: undefined,
     inputType: "search_query",
   },
   {
     name: "NanoGPT's Cohere Embed 5 document embed is sent its own document word",
-    spec: { model: "cohere/embed-5-pro", providerId: "nanogpt", mrl: false, inputType: "document", refusesMissingInputType: true },
+    spec: { model: "cohere/embed-5-pro", providerId: NANOGPT_PROVIDER_ID, mrl: false, inputType: "document", refusesMissingInputType: true },
     dimensions: undefined,
     inputType: "search_document",
   },
   {
     name: "NanoGPT's Nemotron query embed is sent query",
-    spec: { model: "nvidia/Nemotron-3.5-Embed-1B-BF16", providerId: "nanogpt", mrl: false, inputType: "query", refusesMissingInputType: true },
+    spec: { model: "nvidia/Nemotron-3.5-Embed-1B-BF16", providerId: NANOGPT_PROVIDER_ID, mrl: false, inputType: "query", refusesMissingInputType: true },
     dimensions: undefined,
     inputType: "query",
   },
   {
     name: "NanoGPT's Nemotron document embed is sent document",
-    spec: { model: "nvidia/Nemotron-3.5-Embed-8B-BF16", providerId: "nanogpt", mrl: false, inputType: "document", refusesMissingInputType: true },
+    spec: { model: "nvidia/Nemotron-3.5-Embed-8B-BF16", providerId: NANOGPT_PROVIDER_ID, mrl: false, inputType: "document", refusesMissingInputType: true },
     dimensions: undefined,
     inputType: "document",
   },

@@ -8,6 +8,7 @@ import {
   declaredCapabilitySchema,
   isGuessed,
   leafAt,
+  NANOGPT_PROVIDER_ID,
   outputLimitSource,
   requireGenerationRead,
   TOOLS_PARAMETER,
@@ -22,7 +23,7 @@ import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-cop
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const NANOGPT = BUILTIN_PROVIDERS.find((provider) => provider.id === "nanogpt");
+const NANOGPT = BUILTIN_PROVIDERS.find((provider) => provider.id === NANOGPT_PROVIDER_ID);
 const STATED_MODEL = "vendor/stated-limits";
 const STATED_NAME = "Stated Limits";
 const UNSTATED_MODEL = "vendor/unlisted-limits";

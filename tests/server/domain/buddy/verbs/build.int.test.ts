@@ -18,7 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { BuddyStepRecord } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
@@ -127,7 +127,7 @@ type Bind = (
 const localModel: Bind = async (root, principal) =>
   await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -144,7 +144,7 @@ const localModel: Bind = async (root, principal) =>
 const reasoningModel: Bind = async (root, principal) =>
   await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -328,12 +328,12 @@ test("on a metered service the money limit stops a build, and each priced step i
 }, async () => {
   const priced = { ...USAGE, costUsd: 0.25 };
   using replies = finiteReplies("money-cap", [bash("echo one", priced), bash("echo two", priced), bash("echo three", priced)]);
-  const hosted = builtinProvider("openrouter")?.baseUrl ?? "";
+  const hosted = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "";
   await using build = await buildRoot(corpus(replies, hosted).execute, async (harness, principal) => {
-    const credential = await harness.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+    const credential = await harness.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "controlled-buddy-key" });
     return await harness.services.connection.create({
       principal,
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: credential.id,
       baseUrl: null,
       model: CORPUS_TEXT_MODEL,
@@ -1857,7 +1857,7 @@ test("a step's record names the window it ran in and who stated it: a declared w
   const floored = await build.another();
   const windowed = await root.services.connection.create({
     principal: floored.principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -2078,7 +2078,7 @@ test("a metered open state names its priced spend and a money-only limit, and a 
     // The compaction's own call is priced so the hosted schema sees a total beside its cost.
     step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", priced),
   ]);
-  const hosted = builtinProvider("openrouter")?.baseUrl ?? "";
+  const hosted = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "";
   const provider = corpus(replies, hosted);
   let root: ServerTestHarness | undefined;
   // Each model call takes a whole cooldown, as a real build's step does, so the build's landing line may speak after
@@ -2089,10 +2089,10 @@ test("a metered open state names its priced spend and a money-only limit, and a 
     return await provider.execute(request);
   };
   await using build = await buildRoot(edge, async (harness, principal) => {
-    const credential = await harness.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+    const credential = await harness.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "controlled-buddy-key" });
     return await harness.services.connection.create({
       principal,
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: credential.id,
       baseUrl: null,
       model: CORPUS_TEXT_MODEL,

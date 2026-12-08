@@ -1,6 +1,6 @@
 // @subject packages/server/src/domain/chat/engine/recover-narrative.ts
 // @subject packages/server/src/domain/rpg/chat-ops/flush.ts
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
@@ -30,7 +30,7 @@ async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly
   );
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

@@ -2,7 +2,7 @@
 // Read outcomes through the authenticated debug door after real native execution and physical failures.
 import type { TurnOutcome } from "@orb/contracts/chat";
 import type { CapabilityOverride } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { messageVariants } from "@orb/db";
 import { ProviderError } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
@@ -118,7 +118,7 @@ async function withHttpRoom(
   });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

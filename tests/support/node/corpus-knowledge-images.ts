@@ -1,6 +1,7 @@
 // Valid bundled avatar pixels enter real storage, native GIF decoding and both image embedding lenses.
 import type { AssetKind } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { assets } from "@orb/db";
 import { loadAssetKinds } from "@orb/db/query";
 import { readSeedAvatar } from "@orb/default-content";
@@ -39,7 +40,7 @@ export async function seedCorpusKnowledgeImages(root: ServerTestHarness): Promis
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_EMBED_MODEL,

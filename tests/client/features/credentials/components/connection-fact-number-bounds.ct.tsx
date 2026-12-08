@@ -4,6 +4,7 @@
 // the confirm that says the user's search index will be deleted; only a preview that could not be read keeps that confirm.
 
 import { DIALOG_VERBS, factRowId, REINDEX_CONFIRM_COPY } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -53,7 +54,13 @@ async function openAdvanced(page: Page, label: string): Promise<void> {
 }
 
 async function seedVllm(caller: Caller): Promise<Awaited<ReturnType<Caller["connection"]["create"]>>> {
-  return await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: VLLM_LABEL });
+  return await caller.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: VLLM_LABEL,
+  });
 }
 
 test("a vector width that is no whole count above zero is refused where it is typed, and the preview is never asked", async ({ mount, page }) => {
@@ -61,7 +68,7 @@ test("a vector width that is no whole count above zero is refused where it is ty
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
     label: EMBEDDER_LABEL,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9/v1",
     model: "own-embedder",

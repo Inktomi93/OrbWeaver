@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
 import { spawn } from "node:child_process";
 import type { ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -87,7 +87,7 @@ const ROUTES = [
   },
   {
     route: "NanoGPT",
-    provider: providerIdSchema.parse("nanogpt"),
+    provider: providerIdSchema.parse(NANOGPT_PROVIDER_ID),
     model: "moonshotai/kimi-k3",
     list: (url: URL): unknown => ({ object: "list", data: url.pathname.endsWith("/models") ? [KIMI_ON_NANOGPT] : [] }),
     thinks: { ["reasoning_content"]: THOUGHT },
@@ -95,7 +95,7 @@ const ROUTES = [
   },
   {
     route: "LiteRouter",
-    provider: providerIdSchema.parse("literouter"),
+    provider: providerIdSchema.parse(LITEROUTER_PROVIDER_ID),
     model: "kimi-k3:full-context",
     list: (url: URL): unknown => ({ object: "list", data: url.pathname.endsWith("/models") ? [KIMI_ON_LITEROUTER] : [] }),
     thinks: { ["reasoning_content"]: THOUGHT },

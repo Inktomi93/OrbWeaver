@@ -2,6 +2,7 @@
 // The Presets readout tags a guessed output cap as estimated like the guessed window, leaves a stated one untagged, and
 // with no model set for chat says so plainly with a door to Connections instead of a Retry.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -36,7 +37,7 @@ async function openReadout(page: Page, mount: PlaywrightTestArgs["mount"], root:
   const caller = await root.internalCallerFor(root.ownerId);
   if (stated !== "unbound") {
     const connection = await caller.connection.create({
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: "http://127.0.0.1:8080/v1",
       model: "witness-model",

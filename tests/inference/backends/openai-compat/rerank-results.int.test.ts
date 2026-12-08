@@ -3,6 +3,7 @@
 // the server's hits (an index into what was SENT) back to the caller's ids, best score first. A side past the model's
 // window is cut client-side and the cut is logged; the server is asked for nothing about truncation.
 import type { Capability } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument } from "@orb/contracts/role-clients";
 import { expect, test } from "@orb/testkit/node";
@@ -41,7 +42,7 @@ async function rerank(
   await using root = await createRuntimeRoot({ providerFetch, logLevel: "warn" });
   const connection = await wireConnection(root, {
     task: "rerank",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     baseUrl: LOCAL_URL,
     model: "vendor/reranker",
     capability: options.capability ?? TEXT_ONLY,

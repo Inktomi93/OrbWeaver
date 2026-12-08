@@ -5,13 +5,13 @@
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 
 import type { RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { measuredRows } from "#inference/capability/sources/measured/loader.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 // One model per measured row family: opus-5 (sampler row), opus-4.8 (sampler row), sonnet-5.5 (mandatory reasoning).
 const MEASURED_MODELS = ["anthropic/claude-opus-5", "anthropic/claude-opus-4.8", "anthropic/claude-sonnet-5.5"] as const;
 

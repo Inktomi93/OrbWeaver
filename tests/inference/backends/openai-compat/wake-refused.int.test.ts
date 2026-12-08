@@ -3,7 +3,7 @@
 // the bounded wake poll, and the poll decides. Here the server's egress refuses the POST (its host resolves to a
 // never-admissible address for that one request) while another client wakes the engine, so the poll finds it up and
 // the task runs. A wake POST that rejected the task with the raw refusal would skip the poll.
-import { declaredCapabilitySchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
@@ -68,7 +68,7 @@ async function rerankOn(subject: Engine): Promise<ProviderError | null> {
   await using root = await createRuntimeRoot(subject.options);
   const connection = await wireConnection(root, {
     task: "rerank",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "vendor/reranker",
     baseUrl: ENGINE_ROOT,
     key: RUNTIME_KEY,

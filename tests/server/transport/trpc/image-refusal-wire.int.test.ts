@@ -5,7 +5,7 @@
 // model whose row lists one ratio: the planner, the imagery verb, the executor and the error mapping are production, and
 // the provider's transport is never reached.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import { IMAGE_REFUSAL_DETAIL_KEY, imageRefusalCausesOf } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, imageRefusalCausesOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -39,9 +39,9 @@ test("a ratio the image model does not list is refused on the wire with its caus
       env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
     },
   });
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openrouter", key: "image-refusal-key" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENROUTER_PROVIDER_ID, key: "image-refusal-key" });
   const image = await h.caller.connection.create({
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "picture-maker",

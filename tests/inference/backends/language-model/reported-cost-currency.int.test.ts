@@ -1,6 +1,8 @@
 // @subject packages/inference/src/backends/language-model/result.ts
 // A charge the usage frame reports is recorded as dollars only when it is in dollars. NanoGPT names the currency beside
 // `usage.cost`, and reports `XNO` when a Nano balance paid (`docs/law/nanogpt-api-surface.md`, Chat Completions response).
+
+import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -13,7 +15,7 @@ async function turnReporting(usage: NonNullable<OpenAiReply["usage"]>): Promise<
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ usage }));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
-  const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model" });
+  const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model" });
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),

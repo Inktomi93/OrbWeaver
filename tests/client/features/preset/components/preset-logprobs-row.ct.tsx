@@ -4,6 +4,7 @@
 // stores.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -44,7 +45,7 @@ type Caller = Awaited<ReturnType<Awaited<ReturnType<typeof freshRoot>>["internal
 /** A local chat connection bound for chat; `scored` states that its route returns token logprobs. */
 async function chatConnection(caller: Caller, scored: boolean): Promise<void> {
   const connection = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: `${LOCAL_ORIGIN}/v1`,
     model: "witness-model",

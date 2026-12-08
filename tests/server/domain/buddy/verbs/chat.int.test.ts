@@ -7,7 +7,14 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider, providerDefSchema } from "@orb/contracts/inference";
+import {
+  BUDDY_TASK,
+  builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  NANOGPT_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  providerDefSchema,
+} from "@orb/contracts/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -94,7 +101,7 @@ test("a chat turn that names bash is answered unknown by the registry and touche
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -140,7 +147,7 @@ function textOf(content: unknown): string {
 async function bindWindow(root: ServerTestHarness, principal: Principal, window: number): Promise<void> {
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -318,7 +325,7 @@ function openRouterChatSse(...frames: readonly object[]): Response {
 }
 
 test("a chat turn on OpenRouter keeps the details a call carried and the next round replays them", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const hostedUrl = `${(builtinProvider("openrouter")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const hostedUrl = `${(builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const callArguments = JSON.stringify({ condition: "true", global: false });
   const bodies: z.infer<typeof openRouterChatBodySchema>[] = [];
   const openRouter: typeof fetch = async (input, init) => {
@@ -348,10 +355,10 @@ test("a chat turn on OpenRouter keeps the details a call carried and the next ro
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "controlled-chat-openrouter-key" });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "controlled-chat-openrouter-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "controlled-chat-openrouter-model",
@@ -378,7 +385,7 @@ const nanoGptChatBodySchema = z.object({
 });
 
 test("a chat turn on NanoGPT sends a call's plain thinking back on the round that answers it", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const hostedUrl = `${(builtinProvider("nanogpt")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const hostedUrl = `${(builtinProvider(NANOGPT_PROVIDER_ID)?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const callArguments = JSON.stringify({ condition: "true", global: false });
   const bodies: z.infer<typeof nanoGptChatBodySchema>[] = [];
   const nanoGpt: typeof fetch = async (input, init) => {
@@ -410,10 +417,10 @@ test("a chat turn on NanoGPT sends a call's plain thinking back on the round tha
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
-  const credential = await root.services.credentials.add({ principal, provider: "nanogpt", key: "controlled-chat-nanogpt-key" });
+  const credential = await root.services.credentials.add({ principal, provider: NANOGPT_PROVIDER_ID, key: "controlled-chat-nanogpt-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "controlled-chat-nanogpt-model",

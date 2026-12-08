@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 // @subject packages/server/src/domain/connection/verbs/bindings.ts
 // @subject packages/server/src/domain/connection/verbs/diagnostics.ts
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -12,7 +12,7 @@ test("create refuses an api the provider does not serve, and use-for-everything 
   const ownerPrincipal = await root.principalFor(root.ownerId);
   const fields = {
     principal: ownerPrincipal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",
@@ -33,7 +33,7 @@ test("diagnostics resolve embedding rows under their canonical kind task", async
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",

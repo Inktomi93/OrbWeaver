@@ -3,7 +3,7 @@
 // composed product over real loopback HTTP: a listed model is taken, an engine that is down falls back or refuses by
 // the caller's choice, and admission touches the stage's allowlist only when asked.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
 import { expect, test } from "@orb/testkit/tooling";
 import { LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "../../../../tooling/src/floor/http/local-engine.ts";
@@ -18,7 +18,7 @@ const ENGINE_WINDOW = 32_768;
 // The address is the caller's (each case below passes its own peer), so the only fixed fact is the wire identity the
 // row is authored under — the id the engine's listing and the wire captures are read under.
 test("the local engine is seeded under the vllm provider", () => {
-  expect(LOCAL_ENGINE_PROVIDER).toBe("vllm");
+  expect(LOCAL_ENGINE_PROVIDER).toBe(VLLM_PROVIDER_ID);
 });
 
 /** A multi-user stage's allowlist floor is empty, so a loopback engine is refused until it is admitted. */

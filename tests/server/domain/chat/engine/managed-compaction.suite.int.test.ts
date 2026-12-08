@@ -1,6 +1,8 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // @subject packages/server/src/domain/chat/verbs/compaction.ts
 // Native executable receipts distinguish app-owned markers from foreground dispatch through the real root.
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_COMPACT_INSTRUCTIONS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -103,7 +105,7 @@ test("the stateless route under the same blown fit never requests or stamps a ma
   await using fixture = await sdkRoom({ history: 16 });
   const stateless = await fixture.h.root.services.connection.create({
     principal: fixture.h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

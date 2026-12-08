@@ -2,6 +2,7 @@
 import process from "node:process";
 import type { ChatInspection, DebugErrorsResponse, RpgTracesResponse, WireCapture } from "@orb/contracts/debug";
 import { chatInspectionSchema, debugErrorsResponseSchema, rpgTracesResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterHandle, CharacterId, ChatId, MessageId, MessageVariantId, RpgCheckpointId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -291,7 +292,7 @@ export async function pinChatToLocalEngine(): Promise<{ readonly connectionId: U
 
 const TAPE_CONNECTION_LABEL = "e2e provider tape";
 /** The provider a tape connection is authored under; wire captures are filed under the same id. */
-export const TAPE_PROVIDER_ID = "custom-openai";
+export const TAPE_PROVIDER_ID = CUSTOM_OPENAI_PROVIDER_ID;
 
 /** The row a tape peer (`tape-provider.ts`) is reached through: a custom endpoint naming the peer's model, with the tool
  *  calls the recorded upstream makes declared, and background work allowed so a role bound to it may be a

@@ -2,6 +2,8 @@
 // A preset's Max context tokens outranks a guessed window: a connection whose server states no window never cuts a
 // chat's history to the guess once the preset asks for more. A stated window (here, the user's own override) still
 // bounds the same preset, so the guess yielding is the guess's doing and not a missing bound.
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
 import { makePromptConfig } from "@orb/testkit/iso";
@@ -39,7 +41,7 @@ function longRoom(replies: readonly string[], asks: { readonly maxContextTokens:
  *  does; `window` is the user's own override of the window, when given. */
 async function bindProxy(h: ChatRoot, window: number | null): Promise<number> {
   const connection = await h.caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

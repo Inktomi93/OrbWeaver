@@ -1,10 +1,11 @@
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const MODEL_COUNT = 30;
 const PICKED_INDEX = Math.floor(MODEL_COUNT / 2);
 const models = Array.from({ length: MODEL_COUNT }, (_, index) => ({

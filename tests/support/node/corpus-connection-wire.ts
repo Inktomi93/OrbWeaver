@@ -1,6 +1,6 @@
 // Finite physical vendor bytes only; native catalog, credential, capability and accounting owners remain installed.
 
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { z } from "zod";
 import { PUBLIC_PEER_ADDRESS } from "../iso/network.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
@@ -50,7 +50,7 @@ interface CorpusConnectionWire {
 }
 
 function hostedBaseUrl(): string {
-  const provider = builtinProvider("openrouter");
+  const provider = builtinProvider(OPENROUTER_PROVIDER_ID);
   if (provider?.baseUrl === undefined) {
     throw new Error("canonical OpenRouter provider has no fixed endpoint");
   }

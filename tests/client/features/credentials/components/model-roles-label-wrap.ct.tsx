@@ -2,7 +2,7 @@
 // A connection's label wraps at a phone's width and 200% text without a line that opens on the separator's dot, and a
 // model id that has to split falls at a slash. Each role's picker and its open list read the one label.
 import { ROLE_ROWS_ORDERED } from "@orb/client/lib";
-import { CONNECTION_LABEL_SEPARATOR } from "@orb/contracts/inference";
+import { CONNECTION_LABEL_SEPARATOR, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -15,7 +15,7 @@ import { connectionRolePickerName } from "#client/components/shared-control-name
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory";
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const TEXT_200 = 2;
 // Letters and digits only, so the only break a browser can take inside it is one at a slash; each segment fits a line.
 const SLASHED_MODEL = "vendorlab/familytuned/instruct2025";

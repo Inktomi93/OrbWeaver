@@ -3,7 +3,7 @@
 // control the model does not state stays off the room (D68); a drop of one it states is announced.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { CapabilityOverride } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
@@ -29,7 +29,7 @@ type DeclaredGeneration = NonNullable<CapabilityOverride["generation"]>;
 async function bindDeclared(h: ChatRoot, generation: DeclaredGeneration): Promise<void> {
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -177,7 +177,7 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
   await using h = await coreHttpRoom([response], { promptConfig: makePromptConfig({ params: { bannedStrings: [phrase] } }) });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

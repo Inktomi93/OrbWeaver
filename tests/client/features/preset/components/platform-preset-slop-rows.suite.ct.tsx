@@ -2,6 +2,7 @@
 // The slop list and strength rows, which only an antislop connection offers, fit a phone width in every engine: neither box
 // leaves the viewport, and the page never scrolls sideways.
 
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -37,7 +38,7 @@ test("the slop list and strength stay inside a phone width", async ({ mount, pag
   });
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: `${LOCAL_ORIGIN}/v1`,
     model: "witness-model",

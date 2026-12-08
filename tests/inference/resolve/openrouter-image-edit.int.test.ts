@@ -2,11 +2,13 @@
 // The router's catalog is the only source for an uncurated image model, and a model that takes an image and returns
 // one is an editor. The advertised tier writes that fact at `image.edit`; any other spelling is stripped by the
 // patch schema, so every such model read as unable to edit and `editImage` refused it.
+
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 
 /** The router's model list answers `rows` on its chat list and nothing on any side list. */
 function catalog(rows: readonly Record<string, unknown>[]): typeof fetch {

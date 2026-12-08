@@ -9,6 +9,7 @@
 // bundle download.
 import { spawn } from "node:child_process";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { absenceWindow, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -171,7 +172,7 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
   const principal = await root.principalFor(user.id);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

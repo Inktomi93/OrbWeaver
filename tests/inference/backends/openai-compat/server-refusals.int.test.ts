@@ -7,7 +7,15 @@
 // A refusal that names a fact about the server carries that fact with its connection fix: a 4xx body's `param` naming a
 // sampler or the parallel-calls field the turn sent, or the template's role refusal with the next stricter level.
 import type { ChatApi, ErrorSpelling, ServerFactFix } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, LITEROUTER_PROVIDER_ID, PARALLEL_TOOL_CALLS_FIELD, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  DEFAULT_SAMPLER_KEYS,
+  LITEROUTER_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  PARALLEL_TOOL_CALLS_FIELD,
+  VLLM_PROVIDER_ID,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -40,10 +48,18 @@ const CASES: readonly Case[] = [
     tools: false,
     fix: "chat-template-roles",
   },
-  { providerId: "vllm", api: "responses", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, asksSleep: true, fix: "chat-template-roles" },
-  { providerId: "openrouter", api: "chat-completions", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, fix: null },
+  {
+    providerId: VLLM_PROVIDER_ID,
+    api: "responses",
+    words: TEMPLATE_WORDS,
+    status: HTTP_STATUS.badRequest,
+    tools: false,
+    asksSleep: true,
+    fix: "chat-template-roles",
+  },
+  { providerId: OPENROUTER_PROVIDER_ID, api: "chat-completions", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, fix: null },
   { providerId: "llama-cpp", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, fix: "llama-cpp-jinja" },
-  { providerId: "vllm", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, asksSleep: true, fix: null },
+  { providerId: VLLM_PROVIDER_ID, api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, asksSleep: true, fix: null },
   { providerId: "llama-cpp", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: false, fix: null },
 ];
 
@@ -123,8 +139,8 @@ test.for([
   { providerId: "deepseek", api: "chat-completions", warned: true },
   { providerId: "deepseek", api: "responses", warned: true },
   // An own server keeps the antislop proxy only on a route whose plan builds the whole body (D359).
-  { providerId: "vllm", api: "chat-completions", warned: false },
-  { providerId: "vllm", api: "responses", warned: true },
+  { providerId: VLLM_PROVIDER_ID, api: "chat-completions", warned: false },
+  { providerId: VLLM_PROVIDER_ID, api: "responses", warned: true },
 ] as const)("a $providerId $api turn that states an own-server feature warns that it was ignored: $warned", async ({ providerId, api, warned }) => {
   const { events } = await driveChat(
     { wire: "openai-compat", api },
@@ -132,7 +148,7 @@ test.for([
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId,
       declared: { kind: "generation", routes: [{ route: { wire: "openai-compat", api, path: null }, features: { antislop: true } }] },
-      ...(providerId === "vllm" ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
+      ...(providerId === VLLM_PROVIDER_ID ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
     },
   );
   expect(warningCodesOf(events).includes(WARNING_CODE.ownServerFeaturesIgnored)).toBe(warned);
@@ -174,7 +190,7 @@ const FIELD_CASES: readonly FieldCase[] = [
 test.for(FIELD_CASES)("a 400 whose body names $name states its server fact: $fact", async ({ param, params, tools, sent: carried, fact }) => {
   const { error, sent } = await driveRefusedChat(
     { wire: "openai-compat", api: "chat-completions" },
-    { providerId: "custom-openai", capability: TOP_K_SERVER, params, refusal: refusedField(param), ...(tools === true ? { tools: [TOOL] } : {}) },
+    { providerId: CUSTOM_OPENAI_PROVIDER_ID, capability: TOP_K_SERVER, params, refusal: refusedField(param), ...(tools === true ? { tools: [TOOL] } : {}) },
   );
   if (error === null) {
     throw new Error("the refused turn settled with a reply");
@@ -190,7 +206,7 @@ test("a 5xx whose body names a sampler the turn sent is a server fault the turn 
   const outcome = driveRefusedChat(
     { wire: "openai-compat", api: "chat-completions" },
     {
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       capability: TOP_K_SERVER,
       params: SAMPLED,
       refusal: refusedField(DEFAULT_SAMPLER_KEYS.topK, HTTP_STATUS.internalServerError),

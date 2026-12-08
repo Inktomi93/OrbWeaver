@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH, BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -291,7 +291,7 @@ async function draftTurn(
   const buddy = await buddyOf(root, who);
   const connection = await root.services.connection.create({
     principal: buddy.principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

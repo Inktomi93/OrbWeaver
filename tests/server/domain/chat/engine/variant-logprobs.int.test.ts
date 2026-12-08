@@ -10,6 +10,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { TokenLogprob } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, MessageId, MessageVariantId } from "@orb/kit/ids";
@@ -97,7 +98,7 @@ async function scoredRoom(root: Harness, asked: readonly unknown[]): Promise<Sco
   // The corpus connection, stating the route's logprob depth as a user's own declaration would.
   const scored = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

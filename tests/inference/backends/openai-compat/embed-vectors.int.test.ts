@@ -9,6 +9,7 @@
 // fee, and is recorded unpriced when no price or no count stands behind it. Entry: the executor's `embed`, one scripted
 // vLLM-style server.
 import type { EmbeddingCapability, TokenPricing } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { EmbeddingCallRow } from "@orb/contracts/stats";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -71,7 +72,7 @@ async function embed(spec: Embed): Promise<Driven> {
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, {
     task: "embed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: MODEL,
     baseUrl: LOCAL_URL,
     capability: capabilityOf(spec),

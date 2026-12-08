@@ -1,4 +1,6 @@
 // @subject packages/inference/src/backends/openai-compat/reasoning.ts
+
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { reasoningPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +18,7 @@ test("an OpenRouter side-generation spells an explicit off as effort none on the
   const capability = generationCapability({ reasoning: { mode: "budget", enabled: true, effortLevels: ["high"] } });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "vendor/budget-model", capability }),
+    connection: await wireConnection(root, { task: "summarize", providerId: OPENROUTER_PROVIDER_ID, model: "vendor/budget-model", capability }),
     inputs: [ITEM],
     effort: "none",
     maxTokens: 128,
@@ -31,7 +33,7 @@ test("an OpenRouter side-generation on an adaptive model sends the chosen effort
   const capability = generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5", capability }),
+    connection: await wireConnection(root, { task: "summarize", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5.5", capability }),
     inputs: [ITEM],
     effort: "high",
     maxTokens: 128,
@@ -46,7 +48,7 @@ test("an OpenRouter adaptive row's max effort reaches the wire although the prov
   const capability = generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high", "max"] } });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5", capability }),
+    connection: await wireConnection(root, { task: "summarize", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5.5", capability }),
     inputs: [ITEM],
     effort: "max",
     maxTokens: 128,
@@ -82,7 +84,7 @@ test("a replayed assistant reasoning part carries its OpenRouter reasoning_detai
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "anthropic/claude-sonnet-5.5",
     api: "chat-completions",
     capability: generationCapability({ reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high"] } }),

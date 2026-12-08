@@ -5,7 +5,7 @@
 // A declared path never carries the key off the row's origin, and a refusal's reason shows its decoded words, clean.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -41,18 +41,18 @@ async function keyCheck(root: ServerTestHarness, providerId: string): Promise<Cr
 test("a NanoGPT key the personalized list refuses reads revoked, though the models list answers keyless", async () => {
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot({ providerFetch: host(seen, NANOGPT_KEY_CHECK_URL, HTTP_STATUS.unauthorized) });
-  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status: "revoked" });
+  expect(await keyCheck(root, NANOGPT_PROVIDER_ID)).toMatchObject({ status: "revoked" });
   expect(seen).toContainEqual({ url: NANOGPT_KEY_CHECK_URL, authorization: `Bearer ${RUNTIME_KEY}` });
 });
 
 test("a NanoGPT key check whose route is gone reads unreachable with the 404, neither revoked nor healthy", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_STATUS.notFound) });
-  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status: "unreachable", httpStatus: HTTP_STATUS.notFound });
+  expect(await keyCheck(root, NANOGPT_PROVIDER_ID)).toMatchObject({ status: "unreachable", httpStatus: HTTP_STATUS.notFound });
 });
 
 const FORBIDDEN_CHECKS = [
-  { providerId: "literouter", url: "https://api.literouter.com/v1/models", status: "unreachable" },
-  { providerId: "nanogpt", url: NANOGPT_KEY_CHECK_URL, status: "unreachable" },
+  { providerId: LITEROUTER_PROVIDER_ID, url: "https://api.literouter.com/v1/models", status: "unreachable" },
+  { providerId: NANOGPT_PROVIDER_ID, url: NANOGPT_KEY_CHECK_URL, status: "unreachable" },
   { providerId: OPENAI_PROVIDER_ID, url: "https://api.openai.com/v1/models", status: "revoked" },
 ] as const;
 
@@ -71,12 +71,12 @@ const CODED_FORBIDDEN_CHECKS = [
 
 test.for(CODED_FORBIDDEN_CHECKS)("a NanoGPT key check answered 403 with $answer reads $status, as a chat turn judges it", async ({ body, status }) => {
   await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_STATUS.forbidden, body) });
-  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status, ...(status === "unreachable" ? { httpStatus: HTTP_STATUS.forbidden } : {}) });
+  expect(await keyCheck(root, NANOGPT_PROVIDER_ID)).toMatchObject({ status, ...(status === "unreachable" ? { httpStatus: HTTP_STATUS.forbidden } : {}) });
 });
 
 test("a LiteRouter key check answered 401 reads revoked", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host([], "https://api.literouter.com/v1/models", HTTP_STATUS.unauthorized) });
-  expect(await keyCheck(root, "literouter")).toMatchObject({ status: "revoked" });
+  expect(await keyCheck(root, LITEROUTER_PROVIDER_ID)).toMatchObject({ status: "revoked" });
 });
 
 test("a key check's reason shows the refusal's decoded words with no markup, control character, bidi override or key", async () => {
@@ -85,7 +85,7 @@ test("a key check's reason shows the refusal's decoded words with no markup, con
       new Response(`{"error":"${ESCAPED_HAZARD_WORDS.wire}"}`, { status: HTTP_STATUS.unauthorized, headers: { "content-type": "application/json" } }),
     );
   await using root = await createRuntimeRoot({ providerFetch: refusal });
-  const health = await keyCheck(root, "literouter");
+  const health = await keyCheck(root, LITEROUTER_PROVIDER_ID);
   expect(health.status).toBe("revoked");
   const reason = "reason" in health ? health.reason : "";
   for (const word of ESCAPED_HAZARD_WORDS.visible) {
@@ -124,14 +124,14 @@ test("a connection that declares an off-origin key check path is refused, and a 
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot(anyHost(seen));
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "nanogpt", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: NANOGPT_PROVIDER_ID, key: RUNTIME_KEY });
   // The router's input parse is the boundary a declared feature crosses.
   const caller = await root.internalCallerFor(root.ownerId);
-  const fields = { providerId: "nanogpt", credentialId: credential.id, baseUrl: null, model: "vendor/chat-model" };
+  const fields = { providerId: NANOGPT_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model: "vendor/chat-model" };
   for (const { path } of OFF_ORIGIN_PATHS) {
     await expect(caller.connection.create({ ...fields, declared: { server: { keyCheckPath: path } } })).rejects.toThrow(/keyCheckPath/u);
   }
-  expect((await caller.connection.list()).map((connection) => connection.providerId)).not.toContain("nanogpt");
+  expect((await caller.connection.list()).map((connection) => connection.providerId)).not.toContain(NANOGPT_PROVIDER_ID);
   const plain = await caller.connection.create({ ...fields, declared: { server: { keyCheckPath: "/api/v1/check" } } });
   expect(await caller.connection.probe({ connectionId: plain.id })).toMatchObject({ status: "ok" });
   // Legal path characters a URL could misread as an authority resolve on the row's origin too. The key's throttle answers

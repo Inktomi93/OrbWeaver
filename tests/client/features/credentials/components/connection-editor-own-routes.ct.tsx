@@ -4,7 +4,7 @@
 // be stated there.
 
 import type { ConnectionRoute, DeclarableApi, DeclaredRoute } from "@orb/contracts/inference";
-import { DECLARED_PROTOCOLS } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DECLARED_PROTOCOLS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -28,7 +28,7 @@ const READS = [
   "connection.update",
   "connection.embedSpaceChangePreview",
 ] as const;
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const LABEL = "Own Responses box";
 const CHAT_KEY = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 const RESPONSES_KEY = { wire: "openai-compat", api: "responses", path: null } as const;

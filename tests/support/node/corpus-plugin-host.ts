@@ -1,7 +1,7 @@
 // Native guest returns are retained in private plugin KV, never projected into the portable corpus.
 
 import { characterCardV3Schema } from "@orb/contracts/character";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
@@ -172,7 +172,7 @@ h.ui.registerCommand({name:"emit",describe:"Publish installer-scoped private dat
     enable: true,
   });
   const imageConnection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_PLUGIN_HOST_IMAGE_MODEL,

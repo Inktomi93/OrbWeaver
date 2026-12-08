@@ -6,7 +6,7 @@
 // without a key, so its refusal comes from the row's key check, and a key check with no verdict warns and still adds.
 // Each list is read by the composed root's real draft catalog door over a scripted provider transport.
 import type { ProviderId } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -45,7 +45,7 @@ const TYPED_MODEL = "vendor/chat-model";
 const PUBLIC_ADDRESS = "93.184.215.14";
 const REFUSAL_BODY = { error: { message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key" } };
 const LIST_BODY = { object: "list", data: [{ id: TYPED_MODEL, object: "model" }] };
-const NANOGPT = providerIdSchema.parse("nanogpt");
+const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 const NANOGPT_KEY_CHECK = BUILTIN_PROVIDERS.find((row) => row.id === NANOGPT)?.features?.keyCheckPath ?? "";
 
 type MountFn = PlaywrightTestArgs["mount"];
@@ -99,7 +99,7 @@ async function typeKeyAndLeave(
 
 const REFUSING = [
   {
-    providerId: providerIdSchema.parse("openai"),
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
     transport: service({ status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }, { status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }),
   },
   { providerId: NANOGPT, transport: service({ status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }, { status: 200, body: LIST_BODY }) },

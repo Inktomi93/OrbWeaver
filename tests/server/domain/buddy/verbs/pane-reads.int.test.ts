@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { BuddyDb } from "@orb/db";
 import type { BuddyBranchId, CharacterHandle, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
@@ -113,10 +113,11 @@ async function paneRoot(replies: { readonly take: () => Completion }, buddyDb?: 
       return { principal: await root.principalFor(user.id), caller };
     },
     bindModel: async ({ principal, caller }, declared, hosted): Promise<void> => {
-      const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: "openrouter", key: "pane-reads-key" });
+      const credential =
+        hosted === undefined ? null : await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "pane-reads-key" });
       const connection = await root.services.connection.create({
         principal,
-        providerId: hosted === undefined ? "custom-openai" : "openrouter",
+        providerId: hosted === undefined ? CUSTOM_OPENAI_PROVIDER_ID : OPENROUTER_PROVIDER_ID,
         credentialId: credential?.id ?? null,
         baseUrl: hosted === undefined ? CORPUS_PROVIDER_ENDPOINT : null,
         model: CORPUS_TEXT_MODEL,

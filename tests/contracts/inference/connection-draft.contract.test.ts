@@ -2,7 +2,7 @@
 // refused by name, a key nested anywhere is refused by the deep-strict parse, and a drafted base URL holds no user
 // name, password, query, fragment or look-alike host. The fields the draft does carry parse as the door parses them.
 import type { ConnectionDraft } from "@orb/contracts/inference";
-import { connectionDraftSchema, connectionFieldsSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, connectionDraftSchema, connectionFieldsSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { z } from "zod";
 
@@ -20,7 +20,7 @@ const DOOR_ONLY_VALUES = {
 
 const DRAFT = {
   label: "Home vLLM",
-  providerId: "custom-openai",
+  providerId: CUSTOM_OPENAI_PROVIDER_ID,
   baseUrl: "http://127.0.0.1:8000/v1",
   model: "qwen3.8-27b",
   api: "auto",

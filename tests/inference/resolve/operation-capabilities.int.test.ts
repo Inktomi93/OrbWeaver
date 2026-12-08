@@ -2,7 +2,7 @@
 // ONNX export from its curated row), the embedding probe's timeout and seed-vector reach, and the managed-compaction and
 // hub-id facts of the route. Each reads the route's wire, never the provider id.
 // @subject packages/inference/src/resolve/operation-capabilities.ts
-import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { localLightTargetOf, requiresHubModelId, supportsManagedCompaction } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -35,7 +35,7 @@ test("an in-process route probes its width on the local ceiling and seeds vector
   const local = await wireConnection(root, { task: "rerank", providerId: "local-light", model: RERANKER });
   const hosted = await wireConnection(root, {
     task: "embed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "embedder",
     baseUrl: "http://box.local:8080/v1",
     capability: { kind: "embedding", embedding: { dims: 3, maxInputTokens: 2048, mrl: false, instructionAware: false, input: ["text"], output: ["vector"] } },

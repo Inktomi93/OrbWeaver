@@ -6,7 +6,7 @@
 // sent that body: the route is the row's or the connection's statement, never its provider. NanoGPT's `embedding-items` route sends one `input` item in the form the model's curated row
 // states, and a model whose row states no form is refused before any dial. No error text decides a retry.
 import type { Capability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ImageEmbedInput } from "@orb/contracts/role-clients";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -48,10 +48,10 @@ function embeddingServer(): {
 }
 
 test.for([
-  { row: "vllm", mrl: false, sent: [{ dimensions: false, messages: true }], refusal: null },
+  { row: VLLM_PROVIDER_ID, mrl: false, sent: [{ dimensions: false, messages: true }], refusal: null },
   // An MRL model is asked for its width; the 400 that names `dimensions` fails the call instead of a silent re-ask.
-  { row: "vllm", mrl: true, sent: [{ dimensions: true, messages: true }], refusal: "invalid" },
-  { row: "openrouter", mrl: false, sent: [], refusal: "invalid" },
+  { row: VLLM_PROVIDER_ID, mrl: true, sent: [{ dimensions: true, messages: true }], refusal: "invalid" },
+  { row: OPENROUTER_PROVIDER_ID, mrl: false, sent: [], refusal: "invalid" },
   // The Custom row bakes no image route: its server is unknown, so nothing is sent until the connection declares one.
   { row: CUSTOM_OPENAI_PROVIDER_ID, mrl: false, sent: [], refusal: "invalid" },
   // A connection that declares vLLM's route is sent vLLM's body.
@@ -59,7 +59,7 @@ test.for([
 ] as const)("a $row image embed with mrl $mrl sends the stated body and is refused as $refusal", async ({ row, mrl, sent, refusal, ...rest }) => {
   const server = embeddingServer();
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
-  const target = row === "openrouter" ? { key: "router-key" } : { baseUrl: LOCAL_URL };
+  const target = row === OPENROUTER_PROVIDER_ID ? { key: "router-key" } : { baseUrl: LOCAL_URL };
   const connection = await wireConnection(root, {
     task: "imageEmbed",
     providerId: row,
@@ -107,7 +107,7 @@ test.for([
     await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
     const connection = await wireConnection(root, {
       task: "imageEmbed",
-      providerId: "nanogpt",
+      providerId: NANOGPT_PROVIDER_ID,
       model,
       declared: { kind: "embedding", embedding: { dims: 2, maxInputTokens: 2048, mrl: false, ...(sent.length === 0 ? { input: ["text", "image"] } : {}) } },
     });

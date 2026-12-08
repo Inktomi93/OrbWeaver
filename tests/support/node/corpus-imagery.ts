@@ -2,7 +2,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import { imageryGenerations, imageryImportCalls } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -43,7 +43,7 @@ export async function seedCorpusImagery(root: ServerTestHarness, foreignUserId: 
   await caller.chat.commitMessage({ chatId: room.chat.id, content: "The witness stands beside the loom.", timeZone: UTC_TIME_ZONE });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_IMAGE_MODEL,

@@ -4,6 +4,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
 import { extractedPromptSchema, generatedPictureSchema, generationProvenanceSchema } from "@orb/contracts/imagery";
 import type { Task } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { assets, imageryGenerations } from "@orb/db";
 import type { Handle } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -139,10 +140,10 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const previous = await caller.connection.listBindings();
-  const credential = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: CORPUS_VARIANT_KEY });
+  const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: CORPUS_VARIANT_KEY });
   const connectionBase = {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.row.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     allowBackground: true,

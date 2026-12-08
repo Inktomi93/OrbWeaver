@@ -3,6 +3,7 @@
 // a composed server whose keys are added and replaced through the production verbs on a frozen clock. Layer: Playwright CT. Red: a row with no stamp, or
 // a replaced key that still reads as when it was added.
 
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -32,8 +33,8 @@ test.use({ viewport: { width: 1280, height: 900 } });
 test("a saved key says when it was added, and when it was last replaced once it has been", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
-  const untouched = await caller.credentials.add({ provider: "openai", key: "synthetic-untouched-key", label: UNTOUCHED_LABEL });
-  const rotated = await caller.credentials.add({ provider: "openai", key: "synthetic-rotated-key", label: ROTATED_LABEL });
+  const untouched = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: "synthetic-untouched-key", label: UNTOUCHED_LABEL });
+  const rotated = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: "synthetic-rotated-key", label: ROTATED_LABEL });
   root.clock.advance(MS_PER_DAY * 3);
   await caller.credentials.replace({ credentialId: rotated.id, key: "synthetic-rotated-key-two" });
   const keys = await caller.credentials.list();

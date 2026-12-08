@@ -5,7 +5,15 @@
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
-import { adminRouteMatchOf, CONNECTION_OP_CODES, declaredRouteKeySchema, primaryRoute, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  adminRouteMatchOf,
+  CONNECTION_OP_CODES,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredRouteKeySchema,
+  primaryRoute,
+  providerDefSchema,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { makeProviderRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -32,7 +40,7 @@ async function refusalOf(attempt: Promise<unknown>): Promise<Error> {
 test("an entry for a route the row lacks, or a second entry for one route, is refused at create and at update", async () => {
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
-  const fields = { principal, providerId: "custom-openai", credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
+  const fields = { principal, providerId: CUSTOM_OPENAI_PROVIDER_ID, credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
 
   // The positive control: an entry for the row's own route is taken and reads back.
   const row = await root.services.connection.create({ ...fields, declared: declaring([PRICED]) });

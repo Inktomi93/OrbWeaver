@@ -3,6 +3,8 @@
 // (`previewAssembly`), name how the fit counted their figures: measured where the bound route's tokenize endpoint
 // answered, the estimate where the route has none. Each reads the counter of the connection the room is bound to,
 // through the composed server; only the provider's HTTP edge is scripted.
+
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -46,7 +48,7 @@ async function room(): Promise<ChatRoot> {
   });
 }
 
-async function bind(h: ChatRoot, providerId: "vllm" | "custom-openai"): Promise<void> {
+async function bind(h: ChatRoot, providerId: typeof VLLM_PROVIDER_ID | typeof CUSTOM_OPENAI_PROVIDER_ID): Promise<void> {
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId,
@@ -67,12 +69,12 @@ async function readouts(h: ChatRoot): Promise<{ divider: unknown; preview: unkno
 
 test("a room bound to a route whose tokenize endpoint answers reads both context readouts as measured", async () => {
   await using h = await room();
-  await bind(h, "vllm");
+  await bind(h, VLLM_PROVIDER_ID);
   expect(await readouts(h)).toEqual({ divider: MEASURED, preview: MEASURED });
 });
 
 test("a room bound to a route with no tokenize endpoint reads both context readouts as the estimate", async () => {
   await using h = await room();
-  await bind(h, "custom-openai");
+  await bind(h, CUSTOM_OPENAI_PROVIDER_ID);
   expect(await readouts(h)).toEqual({ divider: ESTIMATED, preview: ESTIMATED });
 });

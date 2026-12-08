@@ -11,7 +11,15 @@
 // width ends.
 
 import { factRowId } from "@orb/client/lib";
-import { declaredRouteOf, MODEL_INFO_APIS, OWN_SERVER_FEATURES, PROVIDER_ITEM_REPLAYS, REASONING_ITEM_REPLAYS } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredRouteOf,
+  MODEL_INFO_APIS,
+  OWN_SERVER_FEATURES,
+  PROVIDER_ITEM_REPLAYS,
+  REASONING_ITEM_REPLAYS,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -97,7 +105,7 @@ const saveOf = (row: Locator): Locator => row.getByRole("button", { name: namePr
 
 async function seed(caller: Caller): Promise<{ readonly vllm: Awaited<ReturnType<Caller["connection"]["create"]>> }> {
   const vllm = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",
@@ -189,7 +197,7 @@ test("a custom server's chat route is offered the envelope, which a server with 
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "own-model",
@@ -210,7 +218,7 @@ test("an own server pinned to the Responses protocol is offered the sampler enve
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",
@@ -231,7 +239,7 @@ test("a vLLM row keeps the envelope when its tokenize endpoint is declared other
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",

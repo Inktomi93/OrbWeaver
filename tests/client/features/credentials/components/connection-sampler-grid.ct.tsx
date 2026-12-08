@@ -5,7 +5,16 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredRouteKey } from "@orb/contracts/inference";
-import { bodyKeyNameIssue, builtinProvider, declaredRouteKeyOf, declaredRouteOf, leadingRouteKey, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import {
+  bodyKeyNameIssue,
+  builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredRouteKeyOf,
+  declaredRouteOf,
+  leadingRouteKey,
+  SAMPLER_KNOBS,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -33,7 +42,7 @@ const READS = [
   "connection.embedSpaceChangePreview",
 ] as const;
 const WIDTH = 1280;
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const CUSTOM_LABEL = "Custom box";
 const VLLM_LABEL = "vLLM box";
 const TOP_K = ADJUSTED_KNOB_NAMES.topK.label;
@@ -104,7 +113,13 @@ test("a custom server's grid has a row for every sampler knob, and an edited row
 test("a hosted connection shows no sampler grid, and an own server beside it does", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 53) });
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: VLLM_LABEL });
+  await caller.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: VLLM_LABEL,
+  });
   const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-grid-key" });
   await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: "Opus" });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));

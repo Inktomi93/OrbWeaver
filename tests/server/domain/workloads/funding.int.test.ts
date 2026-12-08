@@ -10,6 +10,7 @@
 // @subject packages/server/src/domain/chat/memory/backfill/backfill.ts
 // @subject packages/server/src/domain/chat/workload-contributions.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { CADENCE_INTERVAL_MS, WORKLOAD_RUN_ACCOUNT_DISABLED, WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL } from "@orb/contracts/workloads";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -56,7 +57,7 @@ for (const withdrawal of ["consent", "credential"] as const) {
     await card(root, owner);
     const credential = await root.services.credentials.add({
       principal: owner,
-      provider: "custom-openai",
+      provider: CUSTOM_OPENAI_PROVIDER_ID,
       key: "workload-funding-test-key",
     });
     await root.services.connection.update({ principal: owner, connectionId: connections.text.id, patch: { credentialId: credential.id } });

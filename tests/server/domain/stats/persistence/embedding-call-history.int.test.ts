@@ -4,7 +4,7 @@
 // The owner reads the embedding_calls history the real executor writes: each paid call with its task, wire, inputs, tokens,
 // cost provenance, outcome and the connection it ran under, newest first, and nobody else's.
 
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { embeddingCalls } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -140,7 +140,7 @@ openRouterTest(
   async ({ app, fundingProvider, harness, ownerCaller }) => {
     const statedUsd = 0.0005;
     fundingProvider.embeddingCost(statedUsd);
-    const provider = providerIdSchema.parse("openrouter");
+    const provider = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
     const credential = await ownerCaller.credentials.add({ provider, key: FUNDING_KEY });
     // The declared price would estimate 0.000002 for the one-token input, so the stated charge is what shows.
     const embedding = await fundingConnection({
@@ -172,7 +172,7 @@ openRouterTest(
   async ({ app, fundingProvider, harness, ownerCaller }) => {
     const statedUsd = 0.0004;
     fundingProvider.embeddingCost(statedUsd);
-    const provider = providerIdSchema.parse("openrouter");
+    const provider = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
     const credential = await ownerCaller.credentials.add({ provider, key: FUNDING_KEY });
     // The declared price would estimate 0.004002 from its fee on the two search units the router reports, so the stated charge is what shows.
     const reranker = await fundingConnection({

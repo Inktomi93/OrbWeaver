@@ -14,7 +14,7 @@
 // Model ids: each row is the router's own listing for one named model where the list and the author disagree, so the earlier ids (gemini-2.5-flash, qwen3.5-plus, kimi-k2.7-code) stay beside the current ones.
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -27,8 +27,8 @@ import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
-const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
-const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
+const NANOGPT: ProviderId = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
+const LITEROUTER: ProviderId = providerIdSchema.parse(LITEROUTER_PROVIDER_ID);
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
 const LOOKUP: ChatTool = {

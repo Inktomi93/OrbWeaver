@@ -3,7 +3,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { EndpointFeatures, PromptCacheSettings, RoutableTask, StructuredShape } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { NativeHttpBindings } from "@orb/server/infra/network";
 import { createSeededIds, finiteReplies } from "@orb/testkit/iso";
@@ -200,10 +200,10 @@ export async function saveSpeakerConnection(
   if (task === "rerank") {
     model = B_RERANK_MODEL;
   }
-  const credential = await h.root.services.credentials.add({ principal, provider: "custom-openai", key });
+  const credential = await h.root.services.credentials.add({ principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key });
   const connection = await h.root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl,
     model,

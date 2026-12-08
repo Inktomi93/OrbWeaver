@@ -11,6 +11,7 @@
 import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { dispatchCommandKey } from "@orb/testkit/browser/spec";
 import type { TrpcRoutes } from "@orb/testkit/ct";
@@ -125,7 +126,7 @@ async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdg
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

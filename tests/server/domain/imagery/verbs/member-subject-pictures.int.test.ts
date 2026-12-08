@@ -11,6 +11,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -67,7 +68,7 @@ function withEditRoute(wire: RoomExecution): {
 async function bindEditingImageModel(root: ServerTestHarness, owner: Principal): Promise<void> {
   const editing = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,
@@ -345,7 +346,7 @@ test("a lane that funds itself names a host character outside the room and its p
   // The member funds its own extraction, as a plugin installer or a rule author does, under a template that names {{char}}.
   const own = await root.services.connection.create({
     principal: room.member,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HOST_MODEL,

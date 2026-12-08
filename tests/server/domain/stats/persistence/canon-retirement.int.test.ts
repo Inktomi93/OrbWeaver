@@ -11,6 +11,7 @@
 import type { CharacterDetail } from "@orb/contracts/character";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import { dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
@@ -86,7 +87,7 @@ async function twoPaidRooms(options: Parameters<typeof textRoom>[1] = {}, laterR
 async function bindPricedConnection(h: ChatRoot): Promise<void> {
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

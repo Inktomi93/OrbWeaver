@@ -4,13 +4,14 @@
 // when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few hundredths of a cent on the cheapest listed model.
 import type { ErrorSpelling, ModelListing } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
-const PROVIDER = "literouter";
+const PROVIDER = LITEROUTER_PROVIDER_ID;
 const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("LiteRouter", KEY_NAMES);

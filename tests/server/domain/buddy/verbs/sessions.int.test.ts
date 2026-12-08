@@ -7,7 +7,7 @@
 // sweep removes the workspace rows a removal left behind. A session whose build is still running is never deleted:
 // the branch would lose the commit the build's end makes.
 
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -130,7 +130,7 @@ test("deleting a session while its build runs is refused, and the build's end st
   const principal = await root.principalFor(buddy.id);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

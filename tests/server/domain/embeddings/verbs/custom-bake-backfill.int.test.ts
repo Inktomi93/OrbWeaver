@@ -8,7 +8,7 @@
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { BUILT_IN_EMBED_DIMS, modelIdSchema } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -41,7 +41,7 @@ async function imageEmbedOn(declared: DeclaredCapability): Promise<{ readonly er
   const owner = await root.principalFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: MODEL,

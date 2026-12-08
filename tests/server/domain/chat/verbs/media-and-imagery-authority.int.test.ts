@@ -4,7 +4,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE, TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { ProviderError } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
@@ -218,7 +218,7 @@ test("a member's picture request spends neither the Utility nor the image connec
   const member = await root.principalFor((await root.actor()).id);
   const imageConnection = await root.services.connection.create({
     principal: host,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: imageModel,

@@ -4,6 +4,7 @@
 // model draws no such state.
 
 import { CONNECTIONS_LIST_ADDRESS } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PresetId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -74,7 +75,7 @@ test("a model bound for chat draws no no-model state, and the sampling knobs ren
   await using root = await createServerHarness({ startJobs: false });
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",

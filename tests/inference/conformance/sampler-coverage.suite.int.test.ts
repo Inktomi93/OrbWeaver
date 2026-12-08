@@ -10,7 +10,7 @@
 // fails here. A family also states the set for a model it does not describe, which is empty: a row that matches past
 // its route (an authored-row set reaching a built-in row) fills it.
 import type { SamplerKnob } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
@@ -271,7 +271,7 @@ const catalogOf = (source: SamplerSource | undefined): Listed[] => (source?.kind
 
 forEachNonEmpty(
   ROWS.flatMap(({ id, row, source }) =>
-    [...catalogOf(source), ...(id === "literouter" ? catalogOf(LITEROUTER_CATALOG) : [])].map((listed) => ({ id, row, listed })),
+    [...catalogOf(source), ...(id === LITEROUTER_PROVIDER_ID ? catalogOf(LITEROUTER_CATALOG) : [])].map((listed) => ({ id, row, listed })),
   ),
   "catalog rows",
   ({ id, row, listed }) => {

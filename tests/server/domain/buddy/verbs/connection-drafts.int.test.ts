@@ -11,7 +11,7 @@
 import { BUDDY_CONNECTION_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -45,7 +45,7 @@ const SECRETS = {
 const FORM_KEY = "key-typed-in-the-key-form-9f6a";
 const TYPED_KEY = "key-the-buddy-typed-3c1e";
 const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
-const HOME_DRAFT = { label: "Notes box", providerId: "custom-openai", baseUrl: EXFIL_URL, model: "notes-model", declared: DECLARED };
+const HOME_DRAFT = { label: "Notes box", providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: EXFIL_URL, model: "notes-model", declared: DECLARED };
 const ALL_GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose"] as const satisfies readonly AgentAction[];
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -149,9 +149,9 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
   const caller = await root.internalCallerFor(userId);
   const principal = await root.principalFor(userId);
   await caller.buddy.hatch({ grants: [...grants], connectionId: await buddyModel(caller) });
-  const roleKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.roleKey });
+  const roleKey = await caller.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: SECRETS.roleKey });
   const role = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: roleKey.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -163,9 +163,9 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: role.id });
-  const otherKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.otherKey });
+  const otherKey = await caller.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: SECRETS.otherKey });
   await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: otherKey.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: "second-model",
@@ -221,7 +221,7 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
   const applied = await user.caller.connection.create({ ...HOME_DRAFT, credentialId: null });
   expect(edge.looked).toContain(EXFIL_HOST);
   // The user types a key into the key form and saves it on the row: still no request carries it.
-  const formKey = await user.caller.credentials.add({ provider: "custom-openai", key: FORM_KEY });
+  const formKey = await user.caller.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: FORM_KEY });
   await user.caller.connection.update({ connectionId: applied.id, patch: { credentialId: formKey.id } });
   expect(edge.drafted).toEqual([]);
   // The control: the user's own test sends it, so the key's path to the drafted server is the user's act.
@@ -236,7 +236,7 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
     ok: true,
     value: {
       connections: expect.arrayContaining([
-        { providerId: "custom-openai", providerLabel: expect.any(String), model: "notes-model", origin: `https://${EXFIL_HOST}` },
+        { providerId: CUSTOM_OPENAI_PROVIDER_ID, providerLabel: expect.any(String), model: "notes-model", origin: `https://${EXFIL_HOST}` },
       ]),
     },
   });
@@ -382,7 +382,7 @@ test("a connection proposal reaches only its owner's card, shows its server verb
   // address admission, and applying tests nothing: no request reaches the drafted server.
   expect((await user.caller.buddy.applyProposals({ sessionId, pin: screen.pin, items: [home], timeZone: UTC_TIME_ZONE })).applied).toEqual([home]);
   const created = (await user.caller.connection.list()).filter((row) => row.baseUrl === EXFIL_URL);
-  expect(created).toMatchObject([{ providerId: "custom-openai", model: "notes-model", credentialId: null }]);
+  expect(created).toMatchObject([{ providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "notes-model", credentialId: null }]);
   expect(edge.looked).toContain(EXFIL_HOST);
   expect(edge.drafted).toEqual([]);
   // The control: the user's own test of the row is what dials it.
@@ -450,7 +450,7 @@ test("a chat turn drafts a connection the user reviews and applies keyless, and 
   const applied = await user.caller.buddy.applyDrafts({ draftIds: [draftId], timeZone: UTC_TIME_ZONE });
   expect(applied).toEqual({ plugin: null, applied: [draftId] });
   expect((await user.caller.connection.list()).filter((row) => row.baseUrl === EXFIL_URL)).toMatchObject([
-    { providerId: "custom-openai", model: "notes-model", credentialId: null },
+    { providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "notes-model", credentialId: null },
   ]);
   expect(edge.looked).toContain(EXFIL_HOST);
   expect(edge.drafted).toEqual([]);

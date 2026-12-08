@@ -3,7 +3,7 @@
 // the dialog's model list sends the typed headers, so a server that refuses a headerless read lists, and the saved
 // connection keeps them as its transport headers. A headerless draft is refused by that same server, so the list a
 // person sees is the proof the header rode the read.
-import { providerDisplayLabel } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, providerDisplayLabel } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -41,7 +41,7 @@ const READS = [
 ] as const;
 const GATEWAY_HOST = "gateway.example.com";
 const GATEWAY_URL = `https://${GATEWAY_HOST}/v1`;
-const GATEWAY_PROVIDER = "custom-openai";
+const GATEWAY_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const GATEWAY_MODEL = "vendor/gated-model";
 const TOKEN_HEADER = "X-Gateway-Token";
 const TOKEN = "synthetic-gateway-token";

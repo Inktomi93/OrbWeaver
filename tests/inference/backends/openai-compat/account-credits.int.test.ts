@@ -2,7 +2,7 @@
 // The credit read and the key check are server facts: a row states the path its credits and its key check read from the
 // base URL's origin, and the wire reads the row, never the provider. Two servers on the openai-compat wire state
 // different paths, and a third states none.
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -26,7 +26,7 @@ test("each server's credit read and key check go to the path its row states, and
   const { diagnostics } = root.app.runtime;
   const signal = new AbortController().signal;
 
-  const router = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "vendor/chat-model" });
+  const router = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "vendor/chat-model" });
   expect(await diagnostics.accountCredits({ connection: router, signal })).toEqual({ total: 25, used: 4 });
   await diagnostics.probe({ connection: router, signal });
   expect(server.urls).toEqual(["https://openrouter.ai/api/v1/credits", "https://openrouter.ai/api/v1/credits"]);

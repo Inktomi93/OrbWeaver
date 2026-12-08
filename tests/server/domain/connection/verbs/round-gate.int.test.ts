@@ -4,6 +4,7 @@
 // on a reason, keeping the reply and usage; an array wire hands its calls back to the caller's loop and never asks.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatToolDefinition, ToolCallInput } from "@orb/inference";
 import { textPart, toChatRequest } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -100,7 +101,7 @@ async function arrayConnection(root: ServerTestHarness): Promise<Awaited<ReturnT
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

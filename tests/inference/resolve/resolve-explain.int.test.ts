@@ -4,7 +4,14 @@
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
 import type { CapabilityExplanation, LeafAttempt } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, ESTIMABLE_TURNS, providerIdSchema, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  ESTIMABLE_TURNS,
+  OPENROUTER_PROVIDER_ID,
+  providerIdSchema,
+  SYSTEM_ROW_PLACEMENT,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
@@ -218,10 +225,10 @@ test("a declared window keeps the floor it replaced, and the winning values are 
 test("a route-stated sampler records the route stage, above every tier", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: ROUTE_MODEL }]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "vllm", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: VLLM_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: RUNTIME_ENDPOINT,
     model: ROUTE_MODEL,
@@ -261,10 +268,10 @@ test("a route-stated sampler records the route stage, above every tier", async (
 test("a prefix-flag continue records the route's reasoning seed above the declared fold", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: ROUTE_MODEL }]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "vllm", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: VLLM_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: RUNTIME_ENDPOINT,
     model: ROUTE_MODEL,
@@ -294,10 +301,10 @@ test("a prefix-flag continue records the route's reasoning seed above the declar
 test("a hosted model list's window is the advertised source, above the floor it replaced", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([HOSTED_ROW]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: HOSTED_MODEL,
@@ -324,17 +331,17 @@ test("a hosted model list's window is the advertised source, above the floor it 
   expect(explanation.model).toBe(HOSTED_MODEL);
   expect(explanation.capability).toMatchObject({ kind: "generation" });
   // The explanation names the route its facts were folded for.
-  expect(explanation.route).toMatchObject({ provider: "openrouter", wire: "openai-compat" });
+  expect(explanation.route).toMatchObject({ provider: OPENROUTER_PROVIDER_ID, wire: "openai-compat" });
 });
 
 test("a Claude model whose list already states schema output is decided by the list, over the curated row", async () => {
   const claudeRow = { ...HOSTED_ROW, id: CLAUDE_MODEL, ["supported_parameters"]: ["temperature", "structured_outputs"] };
   await using root = await createRuntimeRoot({ providerFetch: catalog([claudeRow]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: CLAUDE_MODEL,
@@ -394,10 +401,10 @@ async function anthropicMisses(rows: readonly unknown[]): Promise<ReturnType<typ
 test("a catalog the warm could not read records no catalog miss", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the catalog host is down")) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: HOSTED_MODEL,
@@ -414,10 +421,10 @@ test("a catalog the warm could not read records no catalog miss", async () => {
 test("a model list with no row for the model names the miss instead of showing a bare floor", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([{ ...HOSTED_ROW, id: "vendor/other-model" }]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: HOSTED_MODEL,
@@ -489,7 +496,7 @@ test("a Custom connection pointed at vLLM still takes its turn cells from its ow
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "google/gemini-3.1-pro-preview",
-    declared: { serverType: providerIdSchema.parse("vllm") },
+    declared: { serverType: providerIdSchema.parse(VLLM_PROVIDER_ID) },
   });
   const explanation = await root.services.connection.explain({
     principal,
@@ -543,7 +550,7 @@ test("a shipped row for a named server keeps the curated turn cells of the model
   // The same id and the same family row as the Custom case above: only the registered row differs.
   const connection = await root.services.connection.create({
     principal,
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "google/gemini-3.1-pro-preview",

@@ -1,7 +1,7 @@
 // @subject packages/client/src/features/credentials/components/connection-editor-purpose.tsx
 import { connectionSummary, factRowId, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { RoutableTask } from "@orb/contracts/inference";
-import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -95,7 +95,7 @@ const DECLARED_OVER_MEASUREMENT = { kind: "generation", generation: { sampling: 
 async function openRouterRow(
   declared: typeof DECLARED_OVER_MEASUREMENT | null,
 ): Promise<{ readonly harness: AsyncDisposable; readonly caller: object; readonly authConfig: string; readonly summary: string }> {
-  const provider = builtinProvider(providerIdSchema.parse("openrouter"));
+  const provider = builtinProvider(providerIdSchema.parse(OPENROUTER_PROVIDER_ID));
   if (provider?.baseUrl === undefined) {
     throw new Error("The warnings witness requires the hosted OpenRouter row");
   }

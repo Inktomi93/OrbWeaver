@@ -11,6 +11,7 @@ import {
   estimatedCostOf,
   generationUsageLegSchema,
   isNotionalLeg,
+  OPENROUTER_PROVIDER_ID,
   projectGenerationUsage,
   ratesFor,
   routeKeySchema,
@@ -224,7 +225,7 @@ test("every other unpriced estimate states its own reason", () => {
 
 /** A route on `wire` with no path or envelope: what a call that named its route stores. */
 function routeOn(wire: Wire): RouteKey {
-  return routeKeySchema.parse({ provider: "openrouter", wire, api: null, path: null, nativeChat: null, samplerEnvelope: null });
+  return routeKeySchema.parse({ provider: OPENROUTER_PROVIDER_ID, wire, api: null, path: null, nativeChat: null, samplerEnvelope: null });
 }
 
 /** A leg that ran on a route over `wire`, or, given `{ historic }`, one stored before legs named their route. */
@@ -236,7 +237,7 @@ function legOf(
     ...usageRow(FLAT),
     ...cost,
     model: "leg-model",
-    provider: "openrouter",
+    provider: OPENROUTER_PROVIDER_ID,
     ...(typeof ran === "string" ? { route: routeOn(ran) } : { route: null, wire: ran.historic }),
     observedAt: FROZEN_AT_MS,
     contextWindow: null,

@@ -1,12 +1,13 @@
 // A wire read is disabled, or enabled with at least one capture. Enabled and empty is a failure with its diagnostics.
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { wireCaptureRead } from "./wire-read.ts";
 
 const capture = (model: string): WireCapture =>
-  wireCaptureSchema.parse({ api: "chat-completions", wire: "openai-compat", providerId: "vllm", model, at: 1, body: {} });
+  wireCaptureSchema.parse({ api: "chat-completions", wire: "openai-compat", providerId: VLLM_PROVIDER_ID, model, at: 1, body: {} });
 
 test("disabled capture is a skip with its reason, never an empty success", ({ ids }) => {
   const read = wireCaptureRead({ enabled: false, count: 0, captures: [] }, ids.typeId(ID_PREFIX.chat));

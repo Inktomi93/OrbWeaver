@@ -7,7 +7,7 @@
 // @subject packages/server/src/domain/workloads/engine/runner.ts
 
 import { importStartedSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { StartWorkloadInput, WorkloadKind } from "@orb/contracts/workloads";
 import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS, workloadResultSchemaOf } from "@orb/contracts/workloads";
@@ -88,7 +88,7 @@ async function buddyBuild(root: ServerTestHarness): Promise<WorkloadId> {
   await owner.buddy.hatch({ grants: [], connectionId: await buddyModel(owner) });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

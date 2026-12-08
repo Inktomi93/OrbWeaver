@@ -5,7 +5,7 @@
 // no answer.
 
 import { factRowId } from "@orb/client/lib";
-import { builtinProvider, providerIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID, providerIdSchema, STRUCTURED_SHAPES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -60,7 +60,7 @@ const namePrefix = (spelled: string): RegExp => new RegExp(`^${RegExp.escape(spe
 
 /** The router's model list: one chat row per id, stating a structured-outputs parameter only where `parameters` names it. */
 function routerWire(models: readonly { readonly id: string; readonly parameters: readonly string[] }[]): typeof fetch {
-  const router = builtinProvider(providerIdSchema.parse("openrouter"));
+  const router = builtinProvider(providerIdSchema.parse(OPENROUTER_PROVIDER_ID));
   if (router?.baseUrl === undefined) {
     throw new Error("the structured-shapes CT needs the hosted OpenRouter row");
   }
@@ -105,8 +105,14 @@ for (const layout of WIDTHS) {
         networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       });
       const caller = await root.internalCallerFor(root.ownerId);
-      const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-structured-key" });
-      const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+      const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-structured-key" });
+      const created = await caller.connection.create({
+        providerId: OPENROUTER_PROVIDER_ID,
+        credentialId: credential.id,
+        baseUrl: null,
+        model: MODEL,
+        label: LABEL,
+      });
       await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
       await routeTrpc(page, serveCorpusProcedures(caller, READS));
       await mount<typeof ConnectionActionGroupsStory>(STORY, { width: layout.width, appearance: appearanceSettingsSchema.parse({}) });
@@ -162,7 +168,7 @@ test.describe("on a phone", () => {
     await using root = await createServerHarness({ secretBoxKey: Buffer.alloc(32, 17), startJobs: false });
     const caller = await root.internalCallerFor(root.ownerId);
     await caller.connection.create({
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       credentialId: null,
       baseUrl: "http://127.0.0.1:8000/v1",
       model: "own-structured-model",
@@ -186,7 +192,7 @@ test.describe("on a phone", () => {
     await using root = await createServerHarness({ secretBoxKey: Buffer.alloc(32, 17), startJobs: false });
     const caller = await root.internalCallerFor(root.ownerId);
     const created = await caller.connection.create({
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       credentialId: null,
       baseUrl: "http://127.0.0.1:8000/v1",
       model: "own-unstated-model",
@@ -228,9 +234,9 @@ test.describe("on a phone", () => {
       networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
     });
     const caller = await root.internalCallerFor(root.ownerId);
-    const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-claude-key" });
+    const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-claude-key" });
     for (const { label, model } of CLAUDE_CASES) {
-      const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model, label });
+      const created = await caller.connection.create({ providerId: OPENROUTER_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model, label });
       await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
     }
     await routeTrpc(page, serveCorpusProcedures(caller, READS));

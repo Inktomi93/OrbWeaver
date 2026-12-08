@@ -1,6 +1,7 @@
 // @subject tests/support/node/corpus-stats-settings.ts
 // @subject packages/server/src/domain/settings/verbs/duplicate-theme.ts
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { assertReferentialIntegrity } from "@orb/db";
 import { seedThemes } from "@orb/server/entry/boot";
@@ -78,7 +79,7 @@ test("native stats preserve nonzero retained history and user preferences surviv
   expect(stats.outside.output).toEqual([]);
   expect(stats.byModel.output.find((model) => model.model === CORPUS_TEXT_MODEL)).toMatchObject({
     model: CORPUS_TEXT_MODEL,
-    provider: "custom-openai",
+    provider: CUSTOM_OPENAI_PROVIDER_ID,
     generations: 3,
     charactersUsedWith: 2,
     tokensOut: 45,

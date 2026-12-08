@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import type { AgentAction } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -65,7 +65,7 @@ async function memberWithBuddy(root: ServerTestHarness): Promise<Caller> {
   await caller.buddy.hatch({ connectionId: await buddyModel(caller), grants: [...DRAFT_GRANTS] });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(member.id),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

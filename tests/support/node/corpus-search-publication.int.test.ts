@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { healthResponseSchema } from "@orb/contracts/diagnostics";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import {
   fieldSearchResultSchema,
   searchSpaceStatusSchema,
@@ -222,7 +223,7 @@ test("settled search publication survives native authenticated clone reads and r
     });
     expect.soft(() => parseCorpusWire(serialized.replace(sectionMarker, memberPublished))).toThrow("retrieval cohort mismatch");
     const secret = 'native-search-"credential"\\959';
-    const credential = await seedUserCredentialRows(root, { principal: actors.owner, provider: "custom-openai", key: secret });
+    const credential = await seedUserCredentialRows(root, { principal: actors.owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: secret });
     const secrets = [...authentication.secrets, secret, credential.row.ciphertext, credential.row.iv, credential.row.tag];
     const witness = images.cards[0];
     assert(witness !== undefined);
@@ -239,7 +240,7 @@ test("settled search publication survives native authenticated clone reads and r
     expect(() => serializeCorpusWire(malformed, secrets)).toThrow("Corpus publication contains private material");
     const temporary = await seedUserConnectionRows(root, {
       principal: actors.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_EMBED_MODEL,

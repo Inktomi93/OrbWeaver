@@ -5,6 +5,7 @@
 // because its /beta route carries it.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -51,7 +52,7 @@ test("an own server's chat route shows Min-P, and a hosted protocol with no fiel
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 23) });
   const caller = await root.internalCallerFor(root.ownerId);
   const own = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "witness-model",

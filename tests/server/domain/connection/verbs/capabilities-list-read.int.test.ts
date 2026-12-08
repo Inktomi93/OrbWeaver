@@ -3,7 +3,7 @@
 // load no model, never the per-model probe that can load or wake one. What it states about the model's window is then
 // the window a later chat turn resolves, so a server that states its window is never asked for it.
 
-import { contextLimitSource, requireGenerationRead } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -67,7 +67,13 @@ test("a server whose model list states the window is not asked for it, and a lat
   const server = recordingServer(vllmAnswers);
   await using root = await createServerHarness({ startJobs: false, providerFetch: server.fetch });
   const caller = await root.internalCallerFor(root.ownerId);
-  const row = await caller.connection.create({ providerId: "custom-openai", baseUrl: BASE_URL, credentialId: null, model: VLLM_MODEL, label: "Local vLLM" });
+  const row = await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: BASE_URL,
+    credentialId: null,
+    model: VLLM_MODEL,
+    label: "Local vLLM",
+  });
 
   const listed = capabilityReadOf(await caller.connection.capabilities({ connectionId: row.id, reach: "list" }));
   expect(listed.capability).toMatchObject({ kind: "generation", generation: { context: { window: VLLM_WINDOW } } });

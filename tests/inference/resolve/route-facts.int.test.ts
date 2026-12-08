@@ -3,7 +3,7 @@
 // route cannot carry them: OpenRouter's chat route compresses the chat on its side, and a prefix-flag continue (DeepSeek's
 // /beta route) carries a seeded chain of thought. A route that does neither states neither.
 import type { ApiFeatures, Capability, GenerationCapability } from "@orb/contracts/inference";
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -84,7 +84,7 @@ function generationIn(capability: Capability | undefined): GenerationCapability 
 }
 
 test("OpenRouter's chat route offers provider-side compression and no reasoning seed", async () => {
-  const generation = await generationOf("openrouter", PLAIN_MODEL);
+  const generation = await generationOf(OPENROUTER_PROVIDER_ID, PLAIN_MODEL);
   expect(generation.contextCompression).toBe(true);
   expect(statesKnob(generation, "providerContextCompression")).toBe(true);
   expect(generation.reasoning.seedable).toBeUndefined();
@@ -109,25 +109,25 @@ test("DeepSeek's plain chat route states no seed, and its offered /beta route, t
 });
 
 test("the parallel tool-call switch is stated only for a model the listing says calls tools in parallel", async () => {
-  const serial = await generationOf("nanogpt", PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: false } });
+  const serial = await generationOf(NANOGPT_PROVIDER_ID, PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: false } });
   expect(serial.tools?.parallel).toBe(false);
   expect(statesKnob(serial, "parallelToolCalls")).toBe(false);
-  const parallel = await generationOf("nanogpt", PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: true } });
+  const parallel = await generationOf(NANOGPT_PROVIDER_ID, PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: true } });
   expect(parallel.tools?.parallel).toBe(true);
   expect(statesKnob(parallel, "parallelToolCalls")).toBe(true);
 });
 
 test("OpenRouter's list claims parallel tool calls only for a model that lists the switch", async () => {
-  const serial = await generationOf("openrouter", PLAIN_MODEL, { ["supported_parameters"]: ["tools"] });
+  const serial = await generationOf(OPENROUTER_PROVIDER_ID, PLAIN_MODEL, { ["supported_parameters"]: ["tools"] });
   expect(serial.tools?.parallel).toBe(false);
   expect(statesKnob(serial, "parallelToolCalls")).toBe(false);
-  const parallel = await generationOf("openrouter", PLAIN_MODEL, { ["supported_parameters"]: ["tools", "parallel_tool_calls"] });
+  const parallel = await generationOf(OPENROUTER_PROVIDER_ID, PLAIN_MODEL, { ["supported_parameters"]: ["tools", "parallel_tool_calls"] });
   expect(parallel.tools?.parallel).toBe(true);
   expect(statesKnob(parallel, "parallelToolCalls")).toBe(true);
 });
 
 test("a plain hosted route states neither route control", async () => {
-  const generation = await generationOf("nanogpt", PLAIN_MODEL);
+  const generation = await generationOf(NANOGPT_PROVIDER_ID, PLAIN_MODEL);
   expect(statesKnob(generation, "providerContextCompression")).toBe(false);
   expect(statesKnob(generation, "reasoningSeed")).toBe(false);
 });

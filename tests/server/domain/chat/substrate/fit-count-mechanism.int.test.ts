@@ -5,7 +5,7 @@
 // is scripted.
 import type { ChatReasoningPart, ProviderExecutedItem } from "@orb/contracts/chat";
 import type { PassageCounter } from "@orb/contracts/inference";
-import { REASONING_REPLAY_FLOOR } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, REASONING_REPLAY_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
@@ -40,7 +40,10 @@ function box(tokenizes: boolean): typeof fetch {
   };
 }
 
-async function counterFor(root: ServerTestHarness, providerId: "vllm" | "custom-openai"): Promise<PassageCounter<AbortSignal>> {
+async function counterFor(
+  root: ServerTestHarness,
+  providerId: typeof VLLM_PROVIDER_ID | typeof CUSTOM_OPENAI_PROVIDER_ID,
+): Promise<PassageCounter<AbortSignal>> {
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
@@ -99,19 +102,19 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
 
 test("a route whose tokenize endpoint answers fits on measured numbers and says so", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: box(true), secretBoxKey: SECRET_BOX_TEST_KEY });
-  const fit = await fitWith(await counterFor(root, "vllm"));
+  const fit = await fitWith(await counterFor(root, VLLM_PROVIDER_ID));
   expect({ mechanism: fit.countMechanism, notice: fit.notice }).toEqual({ mechanism: MEASURED, notice: null });
 });
 
 test("a route with no tokenize endpoint fits on the estimate and says so", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: box(true), secretBoxKey: SECRET_BOX_TEST_KEY });
-  const fit = await fitWith(await counterFor(root, "custom-openai"));
+  const fit = await fitWith(await counterFor(root, CUSTOM_OPENAI_PROVIDER_ID));
   expect({ mechanism: fit.countMechanism, notice: fit.notice }).toEqual({ mechanism: ESTIMATED, notice: null });
 });
 
 test("a tokenize endpoint that fails leaves the fit on the estimate, and the fit names the estimate, not the endpoint", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: box(false), secretBoxKey: SECRET_BOX_TEST_KEY });
-  const counter = await counterFor(root, "vllm");
+  const counter = await counterFor(root, VLLM_PROVIDER_ID);
   // The route plans to measure; the fit's numbers still came from the estimate.
   expect(counter.mechanism).toBe(MEASURED);
   const fit = await fitWith(counter);

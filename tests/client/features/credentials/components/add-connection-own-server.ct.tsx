@@ -5,7 +5,7 @@
 // Messages tick can carry every turn. The dialog asks only the URL, "What is it?", the key and the model; everything
 // else waits under the collapsed More, which opens itself when a field inside it is refused.
 import type { ConnectionRoute, DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
-import { DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -50,7 +50,7 @@ const READS = [
 ] as const;
 const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const MODEL = "box/served-model";
 const MESSAGES_MODEL = "box/served-by-messages";
 const ANTHROPIC_VERSION_HEADER = "anthropic-version";

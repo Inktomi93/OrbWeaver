@@ -1,6 +1,8 @@
 // The top-level body keys the user's own body settles, and whether it decides the chat-template kwargs. A computed field
 // never lands over a key the user owns; a route that merges no extras lets only the transport's own lists settle a key.
 // @subject packages/inference/src/plan/turns.ts
+
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { userDecidesTemplateKwarg, userOwnedBodyKeys } from "#inference/plan/turns.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -18,7 +20,7 @@ function connect(
 ): ReturnType<typeof wireConnection<"chat">> {
   return wireConnection(root, {
     task: "chat",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "owned-body-model",
     capability: generationCapability(),
     ...(input.extras === undefined ? {} : { extras: input.extras }),

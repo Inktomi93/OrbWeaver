@@ -4,6 +4,7 @@
 // endpoint floor, so its note says assumed; a server that states the silence says it plainly; one that states prose survives
 // carries no note.
 import { factRowId } from "@orb/client/lib";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -46,7 +47,7 @@ test("the tool-calls row names the silenced prose in the words its source earns,
   const caller = await root.internalCallerFor(root.ownerId);
   for (const [index, { label, tools }] of CASES.entries()) {
     await caller.connection.create({
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       credentialId: null,
       baseUrl: `http://127.0.0.1:${8000 + index}/v1`,
       model: "own-model",

@@ -1,6 +1,7 @@
 // Native react admission and registry execution drive the engine's actual second depth and folded lineage.
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig } from "../iso/preset-config.ts";
 import { CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
@@ -36,7 +37,7 @@ export async function seedCorpusRpgRecursion(root: ServerTestHarness): Promise<C
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: RPG_RECURSION_MODEL,

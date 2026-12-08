@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { TokenPricing } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -39,7 +39,7 @@ const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
 // A metered provider's connection carries a cost: a money limit applies to it and each of the buddy's calls charges the
 // ledger. `hosted` reports each call's money on the wire, a whole number of dollars here so sums stay exact; `estimating`
 // reports none, so its calls are charged at the connection's declared price.
-const HOSTED_PROVIDERS = { hosted: "openrouter", estimating: "literouter" } as const;
+const HOSTED_PROVIDERS = { hosted: OPENROUTER_PROVIDER_ID, estimating: LITEROUTER_PROVIDER_ID } as const;
 type Hosted = keyof typeof HOSTED_PROVIDERS;
 const STEP_USD = 2;
 const priced = (reply: CorpusProviderCompletion, costUsd: number): CorpusProviderCompletion => ({ ...reply, usage: { ...USAGE, costUsd } });
@@ -111,7 +111,7 @@ async function limitUser(root: ServerTestHarness, hosted?: Hosted, pricing?: Tok
   const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: HOSTED_PROVIDERS[hosted], key: "limit-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: hosted === undefined ? "custom-openai" : HOSTED_PROVIDERS[hosted],
+    providerId: hosted === undefined ? CUSTOM_OPENAI_PROVIDER_ID : HOSTED_PROVIDERS[hosted],
     credentialId: credential?.id ?? null,
     baseUrl: hosted === undefined ? CORPUS_PROVIDER_ENDPOINT : null,
     model: CORPUS_TEXT_MODEL,

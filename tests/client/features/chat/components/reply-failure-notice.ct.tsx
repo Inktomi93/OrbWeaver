@@ -19,7 +19,7 @@ import {
   UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
 import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { CHAT_APIS, DEFAULT_SAMPLER_KEYS, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -147,7 +147,7 @@ async function failingRoom(
   const host = await root.internalCallerFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -560,7 +560,7 @@ async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserCon
   const host = await root.internalCallerFor(root.ownerId);
   const connection = pinned
     ? await host.connection.create({
-        providerId: "openai",
+        providerId: OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: null,
         model: "gpt-6-sol",
@@ -569,7 +569,7 @@ async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserCon
         declared: { kind: "generation", server: { detectServer: false } },
       })
     : await host.connection.create({
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,

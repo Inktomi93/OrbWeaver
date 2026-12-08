@@ -2,7 +2,7 @@
 // whose references dangle or whose labels contradict degrades per its plane instead of failing the whole restore.
 
 import type { PendingGenerationObservationInput } from "@orb/contracts/chat";
-import { generationUsageLegSchema, generationUsageSchema } from "@orb/contracts/inference";
+import { generationUsageLegSchema, generationUsageSchema, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PortableParse, PortableParseFailure } from "@orb/contracts/portability";
 import { CHAT_BUNDLE_SCHEMA_KIND, DATABANK_SCHEMA_KIND } from "@orb/contracts/portability";
 import { rpgSheetSchema } from "@orb/contracts/rpg";
@@ -95,7 +95,7 @@ function message(over: Partial<PortableChatMessage> = {}): PortableChatMessage {
     idx: 0,
     content: "The bridge gave way.",
     model: "gpt-4",
-    provider: "openai",
+    provider: OPENAI_PROVIDER_ID,
     tokensIn: 120,
     tokensOut: 42,
     tokenProvenance: "measured",

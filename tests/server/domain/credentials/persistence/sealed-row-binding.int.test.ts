@@ -4,7 +4,7 @@
 // this suite failing; a row read under another owner or another provider fails as the typed decrypt refusal.
 import { createCipheriv } from "node:crypto";
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { userCredentials } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
@@ -12,8 +12,8 @@ import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 
-const PROVIDER = providerIdSchema.parse("custom-openai");
-const OTHER_PROVIDER = providerIdSchema.parse("openrouter");
+const PROVIDER = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
+const OTHER_PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const SECRET = "aad-binding-credential-material";
 const GOLDEN_SECRET = "aad-binding-golden-credential-material";
 // A fixed nonce for the independently sealed row only; the box draws a fresh one per encrypt.

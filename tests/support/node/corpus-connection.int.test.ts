@@ -1,6 +1,13 @@
 // @subject tests/support/node/corpus-connection.ts
 // @subject tests/support/node/corpus-connection-wire.ts
-import { BUDDY_TASK, CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, ROUTABLE_TASKS } from "@orb/contracts/inference";
+import {
+  BUDDY_TASK,
+  CONNECTION_OP_CODES,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  LOCAL_LIGHT_SEED_ROWS,
+  OPENROUTER_PROVIDER_ID,
+  ROUTABLE_TASKS,
+} from "@orb/contracts/inference";
 import { assertReferentialIntegrity } from "@orb/db";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { createFrozenClock } from "../iso/clock.ts";
@@ -94,13 +101,13 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.capabilities.summary).toMatchObject({
     task: "summarize",
     connectionId: result.own.row.id,
-    route: { provider: "custom-openai" },
+    route: { provider: CUSTOM_OPENAI_PROVIDER_ID },
     model: CORPUS_CONNECTION_MODEL,
   });
   expect(result.capabilities.chat).toMatchObject({
     task: "chat",
     connectionId: result.own.row.id,
-    route: { provider: "custom-openai" },
+    route: { provider: CUSTOM_OPENAI_PROVIDER_ID },
     model: CORPUS_CONNECTION_MODEL,
   });
   expect(result.capabilities.view.capability).toMatchObject({ kind: "generation", generation: { input: ["text"], context: { window: 32_768 } } });
@@ -118,7 +125,7 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.capabilities.updated.label).toBe("Retained native connection witness");
   expect(result.capabilities.preview.reindex).toBe(false);
   expect(result.capabilities.requestsAfterPreview).toBe(result.capabilities.requestsBeforePreview);
-  expect(result.capabilities.providers.some((row) => row.provider.id === "custom-openai" && row.available)).toBe(true);
+  expect(result.capabilities.providers.some((row) => row.provider.id === CUSTOM_OPENAI_PROVIDER_ID && row.available)).toBe(true);
   for (const listing of [result.catalogs.rawDraft, result.catalogs.savedDraft, result.catalogs.saved]) {
     expect(listing).toMatchObject({ listed: true, models: [{ id: CORPUS_CONNECTION_MODEL }] });
   }
@@ -227,7 +234,7 @@ test("native connection corpus spends its recipes after legitimate memory and pe
     // A row nothing describes reads the hosted catalog as it is created, so the catalog read after it is a memory hit.
     wire.hostedCatalog();
     const connection = await caller.connection.create({
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: null,
       baseUrl: null,
       model: CORPUS_CONNECTION_HOSTED_MODEL,

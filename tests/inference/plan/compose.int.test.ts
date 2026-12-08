@@ -7,8 +7,10 @@ import {
   COMPOSE_AXES,
   CUSTOM_OPENAI_PROVIDER_ID,
   OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
   PROTOCOL_DEFAULT_FEATURES,
   providerDefSchema,
+  VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -49,7 +51,7 @@ function refusal(turn: ComposedTurn<ChatApi> | ComposeRefusal): ComposeRefusal {
 
 function vllm(root: Root, transport?: Parameters<typeof planRoute>[1]["transport"]): Promise<PlanRoute> {
   return planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
     ...(transport === undefined ? {} : { transport }),
   });
@@ -290,7 +292,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     expect(off.structured.responseFormat?.vehicle).toBe("forced-tool");
   },
   "tools-uncarried-offered": async (root) => {
-    const toolless = await planRoute(root, { providerId: "vllm", capability: { tools: undefined } });
+    const toolless = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { tools: undefined } });
     const turn = composed(composeTurn("chat-completions", toolless.connection, toolless.generation, askOf(toolless, { tools: [LOOKUP_TOOL] })));
     expect(turn.structured.tools).toBeUndefined();
     expect(turn.chosen.tools).toEqual({ tag: "fallback", trait: "absent" });
@@ -304,7 +306,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     expect([kept.structured.tools?.map((tool) => tool.name), kept.fallbacks]).toEqual([[LOOKUP_TOOL.name], []]);
   },
   "tools-uncarried-required": async (root) => {
-    const toolless = await planRoute(root, { providerId: "vllm", capability: { tools: undefined } });
+    const toolless = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { tools: undefined } });
     // A forced choice and terminal declarations are both turns that cannot go without their tools.
     for (const ask of [
       { tools: [LOOKUP_TOOL], toolChoice: FORCED },
@@ -331,7 +333,11 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   },
   "continue-uncarried": async (root) => {
     // The vLLM responses route cannot continue a trailing row: it rides plain, and the fallback says the continuation was lost.
-    const responses = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } });
+    const responses = await planRoute(root, {
+      providerId: VLLM_PROVIDER_ID,
+      api: "responses",
+      capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
+    });
     const turn = composed(composeTurn("responses", responses.connection, responses.generation, askOf(responses, { endsOnAssistant: true, params: OFF })));
     expect(turn.turns).toEqual({ stamp: { kind: "none" } });
     expect(turn.chosen.turns).toEqual({ tag: "fallback", trait: "plain-trailing-row" });
@@ -407,7 +413,10 @@ test("a route whose model takes no prefill refuses a trailing assistant row befo
 test("the vLLM interlock holds only where the server would be told off: a mandatory model and a thinking switch the user's body owns keep thinking on a prefill", async () => {
   await using root = await createRuntimeRoot();
   const ask = { endsOnAssistant: true, params: HIGH } as const;
-  const mandatory = await planRoute(root, { providerId: "vllm", capability: { reasoning: { ...EFFORT_REASONING, mandatory: true }, turns: PREFILL_TURNS } });
+  const mandatory = await planRoute(root, {
+    providerId: VLLM_PROVIDER_ID,
+    capability: { reasoning: { ...EFFORT_REASONING, mandatory: true }, turns: PREFILL_TURNS },
+  });
   const theirs = await vllm(root, { includeBody: { ["chat_template_kwargs"]: { ["enable_thinking"]: true } } });
   for (const route of [mandatory, theirs]) {
     const turn = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, ask)));
@@ -434,7 +443,11 @@ test("the prefill fit answers what the prefill-stamp-with-tools row decides, fro
   expect(turn.fallbacks.map((fallback) => fallback.row)).toEqual(["prefill-stamp-with-tools"]);
   // Controls: no tools keeps the stamp, and a second server on the same api that honors both keeps it beside tools.
   expect(prefillFitFor(refusing.connection, { tools: "absent" })).toEqual({ honored: true });
-  const honoring = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefillWithTools: "honored" } });
+  const honoring = await planRoute(root, {
+    providerId: VLLM_PROVIDER_ID,
+    capability: { turns: PREFILL_TURNS },
+    declaredFeatures: { prefillWithTools: "honored" },
+  });
   expect(prefillFitFor(honoring.connection, { tools: "forced" })).toEqual({ honored: true });
   const both = composed(
     composeTurn("chat-completions", honoring.connection, honoring.generation, askOf(honoring, { endsOnAssistant: true, params: OFF, tools: [LOOKUP_TOOL] })),
@@ -444,14 +457,14 @@ test("the prefill fit answers what the prefill-stamp-with-tools row decides, fro
 
 test("the preset carriage names each axis carried, given up for a row, or refused, and each sampler the route carries or drops", async () => {
   await using root = await createRuntimeRoot();
-  const route = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
+  const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
   const { carriage } = presetCarriageOf(route.connection, { effort: "high", temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(route.connection, false));
   expect(carriage.axes.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
   expect(carriage.axes.sampling).toEqual({ status: "carried", tag: "demanded", trait: "stated" });
   expect([carriage.controls.temperature.status, carriage.controls.minP.status]).toEqual(["carried", "carried"]);
   // A second server on the same api whose row states an options-only carriage drops min-p and keeps temperature.
   const optionsOnly = await planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS },
     declaredFeatures: { samplerCarriage: "options" },
   });
@@ -460,14 +473,17 @@ test("the preset carriage names each axis carried, given up for a row, or refuse
   expect(dropped.controls.minP).toEqual({ status: "refused", code: "route-drops" });
   // A turn whose picked effort can think past its reply cap warns that the reply may end empty, and the carriage carries
   // that warning to the screen; the same effort under a cap with room warns of nothing.
-  const deep = await planRoute(root, { providerId: "vllm", capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } } });
+  const deep = await planRoute(root, {
+    providerId: VLLM_PROVIDER_ID,
+    capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } },
+  });
   const cramped = presetCarriageOf(deep.connection, { effort: "max", maxOutputTokens: 256 }, cachePolicyContextOf(deep.connection, false)).carriage;
   expect(cramped.warnings).toEqual([expect.objectContaining({ code: WARNING_CODE.effortMayFillOutputCap })]);
   expect(carriage.warnings).toEqual([]);
   // A route whose stated reasoning channel its api cannot hold refuses the reasoning axis by its planner, with the
   // planner's reason for the operator's log, and every other axis reports itself blocked rather than carried.
   const misfit = await planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     api: "responses",
     capability: { reasoning: EFFORT_REASONING },
     declaredFeatures: { reasoningChannel: "openrouter-block" },
@@ -569,11 +585,11 @@ async function profiles(root: Root): Promise<readonly Profile[]> {
     { api: "chat-completions", route: await reasoningOffTools(root, ["schema"]) },
     { api: "chat-completions", route: await reasoningOffTools(root, ["json-object"]) },
     { api: "google-generative-ai", route: await planRoute(root, { providerId: "google", capability: { reasoning: EFFORT_REASONING } }) },
-    { api: "chat-completions", route: await planRoute(root, { providerId: "openrouter", capability: { reasoning: EFFORT_REASONING } }) },
+    { api: "chat-completions", route: await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } }) },
     { api: "chat-completions", route: await deepseekChat(root, ["json-object"]) },
     {
       api: "responses",
-      route: await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } }),
+      route: await planRoute(root, { providerId: VLLM_PROVIDER_ID, api: "responses", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } }),
     },
     {
       api: "anthropic-messages",

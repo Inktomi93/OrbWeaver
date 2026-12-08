@@ -1,4 +1,5 @@
 import type { ModelCatalogEntry } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry, resolvedLength, settledBox } from "@orb/testkit/browser/spec";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -87,9 +88,9 @@ const catalogNetwork = {
 };
 
 async function seedHosted(caller: Caller, missing: boolean, label: string): ReturnType<Caller["connection"]["create"]> {
-  const credential = await caller.credentials.add({ provider: "openrouter", key: KEY });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: KEY });
   const connection = await caller.connection.create({
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: NORMAL.id,

@@ -5,7 +5,7 @@
 // at its transport edge only: the planner, the route selector and the error mapping are production.
 import { UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import { builtinProvider, modelIdSchema, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
+import { builtinProvider, modelIdSchema, OPENAI_PROVIDER_ID, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -44,7 +44,7 @@ function openAiProse(text: string): Response {
 }
 
 test("a pinned route that cannot compose the turn is refused on the wire with the route auto would send it on", async () => {
-  const endpoint = builtinProvider("openai")?.baseUrl;
+  const endpoint = builtinProvider(OPENAI_PROVIDER_ID)?.baseUrl;
   if (endpoint === undefined) {
     throw new Error("OpenAI provider has no endpoint");
   }
@@ -71,10 +71,10 @@ test("a pinned route that cannot compose the turn is refused on the wire with th
       env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
     },
   });
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openai", key: "controlled-corpus-key" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENAI_PROVIDER_ID, key: "controlled-corpus-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: MODEL,

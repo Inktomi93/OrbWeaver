@@ -7,6 +7,7 @@ import { automationRuleUpdateSchema } from "@orb/contracts/automation";
 import { DOCUMENT_SCOPE_SOURCES } from "@orb/contracts/databank";
 import { healthResponseSchema } from "@orb/contracts/diagnostics";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { TAG_TARGET_TYPES } from "@orb/contracts/tag";
 import { assertReferentialIntegrity } from "@orb/db";
 import { CHAT_WARNING_CODES } from "../../../packages/contracts/src/chat/bus.ts";
@@ -437,7 +438,7 @@ test("native library projections retain canonical usage, ordering, intake and re
   Reflect.deleteProperty(regexDrift.regexLibrary.reads.usage.output, "rooms");
   expect(() => serializeCorpusWire(regexDrift, authentication.secrets)).toThrow("rooms");
   const secret = 'native-library-"credential"\\959';
-  const credential = await seedUserCredentialRows(root, { principal: actors.owner, provider: "custom-openai", key: secret });
+  const credential = await seedUserCredentialRows(root, { principal: actors.owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: secret });
   const secrets = [...authentication.secrets, secret, credential.row.ciphertext, credential.row.iv, credential.row.tag];
   expect(parseCorpusWire(serializeCorpusWire(captured, secrets))).toEqual(parsed);
   const caller = await root.internalCallerFor(root.ownerId);

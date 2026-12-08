@@ -2,6 +2,7 @@
 // rows. An unmeasured model runs the merging floor unless the preset's role handling says otherwise, so the default inlines.
 // @subject packages/server/src/domain/chat/assembly/names.ts
 
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
@@ -45,7 +46,7 @@ async function room(promptConfig: PromptConfig): Promise<ChatRoot> {
   );
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

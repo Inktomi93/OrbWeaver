@@ -12,6 +12,7 @@
 //   · Anthropic's bare `source` part, and its web-search fallback, carry the SAME citation again
 //     (`@ai-sdk/anthropic@4.0.115`), so the fold keeps the block-associated copy and skips the bare one.
 
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
@@ -46,7 +47,14 @@ function resultContext(): ResultContext {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
-    route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
+    route: {
+      provider: testProviderId(OPENROUTER_PROVIDER_ID),
+      wire: "openai-compat",
+      api: "chat-completions",
+      path: null,
+      nativeChat: null,
+      samplerEnvelope: null,
+    },
     connectionId: makeResolvedView().connectionId,
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,

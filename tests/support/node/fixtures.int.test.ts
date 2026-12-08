@@ -10,6 +10,7 @@
 // Also proves the happy paths (owner round-trip; admin passes the gate) and that these callers ride the
 // REAL tRPC error mapping — the matchers see genuine ladder-thrown TRPCErrors, not ducks.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { brandedId } from "@orb/kit/ids";
 import { describe } from "vitest";
 import { PUBLIC_PEER_ADDRESS } from "../iso/network.ts";
@@ -77,7 +78,7 @@ describe("the owner happy path", () => {
 // `createServices()` — before any test body runs. A fallback to `globalThis.fetch` would leave a composed-real
 // test unable to spy the transport and let it reach a real engine listening on the box.
 const DRAFT_ENDPOINT = "https://models.example.invalid/v1";
-const DRAFT_PROVIDER = "custom-openai";
+const DRAFT_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 
 const addressed = test.extend<Pick<Fixtures, "networkExecution">>({
   networkExecution: async ({}, use): Promise<void> => {

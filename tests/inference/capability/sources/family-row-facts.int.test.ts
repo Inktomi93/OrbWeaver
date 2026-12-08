@@ -9,7 +9,7 @@
 // documents them.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, EmbeddingCapability, GenerationCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -143,8 +143,8 @@ test("each open embedder states its native width, input cap and whether it trunc
 test("the hosted embedders that take a query kind state its spelling and how an image rides", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
   expect((await embedFacts(root, "perplexity/pplx-embed-v2")).takesInputType).toBe(true);
-  const cohere = await embedFacts(root, "cohere/embed-5", "nanogpt");
-  const nemotron = await embedFacts(root, "nvidia/nemotron-3.5-embed", "nanogpt");
+  const cohere = await embedFacts(root, "cohere/embed-5", NANOGPT_PROVIDER_ID);
+  const nemotron = await embedFacts(root, "nvidia/nemotron-3.5-embed", NANOGPT_PROVIDER_ID);
   expect([cohere.input, cohere.inputTypes, cohere.imageItem]).toEqual([
     ["text", "image"],
     { query: "search_query", document: "search_document", image: "image" },

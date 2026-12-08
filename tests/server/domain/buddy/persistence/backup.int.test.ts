@@ -42,6 +42,7 @@ import {
   OWNER_HANDLES_KEY,
 } from "@orb/contracts/identity";
 import { stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
@@ -201,7 +202,7 @@ async function setBuddyEnabled(root: ServerTestHarness, enabled: boolean): Promi
 async function boxModel(root: ServerTestHarness, userId: UserId): Promise<UserConnectionId> {
   const connection = await root.services.connection.create({
     principal: await root.principalFor(userId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

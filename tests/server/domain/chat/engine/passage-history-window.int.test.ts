@@ -1,6 +1,6 @@
 // @subject packages/server/src/domain/chat/substrate/wire-history.ts
 // @subject packages/inference/src/backends/openai-compat/tokens.ts
-import { modelIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appendedBy, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { TranscriptLine } from "@orb/testkit/node/composed";
@@ -61,7 +61,7 @@ test("a tokenizing connection fits the delivered numeric ledger inside its decla
   });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: ledgerModel,

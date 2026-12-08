@@ -4,7 +4,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -80,7 +80,7 @@ export async function allowCorpusEndpoint(root: ServerTestHarness): Promise<void
 export async function seedImageBinding(root: ServerTestHarness, host: Principal, credentialId: UserCredentialId): Promise<void> {
   const image = await root.services.connection.create({
     principal: host,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,
@@ -114,10 +114,10 @@ export async function policyRoom(
   const member = await root.principalFor((await root.actor()).id);
   await allowCorpusEndpoint(root);
   await seedCorpusConnections(root, host);
-  const credential = await root.services.credentials.add({ principal: host, provider: "custom-openai", key: HOST_KEY });
+  const credential = await root.services.credentials.add({ principal: host, provider: CUSTOM_OPENAI_PROVIDER_ID, key: HOST_KEY });
   const utility = await root.services.connection.create({
     principal: host,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HOST_MODEL,

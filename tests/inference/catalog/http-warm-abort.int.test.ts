@@ -4,7 +4,7 @@
 // shared by every caller that waits on it. When the last waiter aborts, the request is aborted too, so no socket stays
 // open for a read nobody waits on, and a waiter that leaves while another still waits leaves the request running. Each
 // case holds the warm's request until it is aborted, aborts its callers, and reads the request's own signal.
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -129,10 +129,10 @@ test("the last waiter's abort ends the OpenRouter catalog warm", async () => {
   const warm = holding((url) => url.pathname.endsWith("/models"));
   await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const row = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "vendor/chat-model",
@@ -172,10 +172,10 @@ test("the OpenRouter catalog warm is one request for two callers, and runs until
   const warm = holding((url) => url.pathname.endsWith("/models"));
   await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const row = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "vendor/chat-model",

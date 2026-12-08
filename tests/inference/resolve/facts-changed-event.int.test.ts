@@ -7,7 +7,7 @@
 // row that moved to another list, or was saved onto another server, hears nothing more of the one it left, and a
 // removed row's owner is told nothing more, even when a read of the row was still waiting on its host.
 import type { ConnectionView, ProviderId } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, providerDialect, providerIdSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, NANOGPT_PROVIDER_ID, providerDialect, providerIdSchema } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -18,7 +18,7 @@ import { freshDb, hearUserBus } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, createServerHarness, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const NANOGPT = providerIdSchema.parse("nanogpt");
+const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 const OWN_SERVER = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const MODEL = "vendor/captioner";
 const FACTS_CHANGED: UserBusEvent = { type: "connectionFactsChanged" };

@@ -7,6 +7,7 @@
 // @subject packages/server/src/domain/embeddings/verbs/record-usage.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { embeddingCalls } from "@orb/db";
 import type { LocalLightModelCache } from "@orb/inference";
 import { NoConnectionError, ProviderError } from "@orb/inference";
@@ -33,7 +34,7 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   };
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await runtimeConnection(root, "embed", {
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model,
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
@@ -117,7 +118,7 @@ async function embedWithFirstBatchHeld(count: number): Promise<readonly number[]
   };
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await runtimeConnection(root, "embed", {
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model,
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
@@ -168,7 +169,7 @@ test("concurrent image-embed batches write their ledger rows in send order, whic
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, {
     task: "imageEmbed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model,
     baseUrl: "http://box.local:8080/v1",
     capability: {

@@ -8,7 +8,16 @@
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
 import type { ConnectionRoute, DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
-import { borrowedRoutes, CONNECTION_OP_CODES, declaredPathSchema, providerIdSchema, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  borrowedRoutes,
+  CONNECTION_OP_CODES,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredPathSchema,
+  OPENAI_PROVIDER_ID,
+  providerIdSchema,
+  serverTypeRowOf,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -17,7 +26,7 @@ import { capabilityReadOf, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers
 
 const BOX_BASE = "http://box.acme.test/v1";
 const MODEL = "box-model";
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const ANTHROPIC_VERSION_HEADER = "anthropic-version";
 // Each list states the model's retirement in its own field.
 const RETIRES = "2031-01-01";
@@ -178,9 +187,9 @@ test("a route outside the three protocols, an unknown server type and either sta
       code: CONNECTION_OP_CODES.declaredRouteIncoherent,
     });
   }
-  await expect(onCustom(owning({ serverType: providerIdSchema.parse("openai") }))).rejects.toMatchObject(refusal);
+  await expect(onCustom(owning({ serverType: providerIdSchema.parse(OPENAI_PROVIDER_ID) }))).rejects.toMatchObject(refusal);
   await expect(
-    caller.connection.create({ providerId: "openai", credentialId: null, baseUrl: null, model: MODEL, declared: owning({ ownRoutes: [CHAT] }) }),
+    caller.connection.create({ providerId: OPENAI_PROVIDER_ID, credentialId: null, baseUrl: null, model: MODEL, declared: owning({ ownRoutes: [CHAT] }) }),
   ).rejects.toMatchObject(refusal);
 });
 
@@ -302,8 +311,10 @@ test("a draft that states Messages first lists through the Anthropic list, and a
   expect(picked.listed).toBe(true);
 
   // A draft that lists is a draft that saves: the refusals of `create` hold here.
-  await expect(caller.connection.draftCatalogModels({ providerId: "openai", declared: { ownRoutes: [CHAT] } })).rejects.toMatchObject(refusal);
-  await expect(caller.connection.draftCatalogModels({ ...draft, declared: { serverType: providerIdSchema.parse("openai") } })).rejects.toMatchObject(refusal);
+  await expect(caller.connection.draftCatalogModels({ providerId: OPENAI_PROVIDER_ID, declared: { ownRoutes: [CHAT] } })).rejects.toMatchObject(refusal);
+  await expect(caller.connection.draftCatalogModels({ ...draft, declared: { serverType: providerIdSchema.parse(OPENAI_PROVIDER_ID) } })).rejects.toMatchObject(
+    refusal,
+  );
 });
 
 test("changing the server type on a saved connection lends the new type's routes and keeps the connection's own statements", async () => {

@@ -7,7 +7,7 @@
 // built fields, the row's `includeBody` lands after it, and a belt-owned key stays ours and is told: on the image
 // result's warnings, and on the log for a task whose result has no warnings channel.
 import type { Capability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -54,7 +54,7 @@ test("the router's /images POST carries the user's body, and a belt-owned key st
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "vendor/painter",
     key: ROUTER_KEY,
     extras: EXTRAS,
@@ -90,7 +90,7 @@ async function sendImage(key: string, bodies: { readonly extras: JsonObject; rea
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "vendor/painter",
     key: ROUTER_KEY,
     extras: bodies.extras,
@@ -123,7 +123,7 @@ test("a rerank POST carries the user's body, and the belt-owned key it kept is l
   const capability: Capability = { kind: "rerank", rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false } };
   const connection = await wireConnection(root, {
     task: "rerank",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "vendor/reranker",
     key: ROUTER_KEY,
     extras: EXTRAS,
@@ -144,7 +144,7 @@ test("an image embed POST carries the user's body and then the row's includeBody
   await using root = await createRuntimeRoot({ providerFetch: server.providerFetch });
   const connection = await wireConnection(root, {
     task: "imageEmbed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "joint-embedder",
     baseUrl: LOCAL_URL,
     extras: { priority: 3, ["probe_field"]: "x" },
