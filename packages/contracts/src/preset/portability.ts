@@ -7,7 +7,8 @@ import { importTextSchema } from "../import/preview.ts";
 
 /** ok:false + error for a malformed upload; created:false when the file content-matched an owned preset
  *  and that row was reused. `name` is the name the preset landed under; `renamedFrom` is the file's own
- *  name when a different same-named preset forced a collision suffix. */
+ *  name when a different same-named preset forced a collision suffix. `notes` names each field of the file the preset
+ *  landed without, and why, one line per field. */
 const [imported, refused] = portableImportOutcomeSchema.options;
 
 /** A script the write door refused, by its clipped name and the door's reason. */
@@ -15,7 +16,7 @@ const refusedScriptSchema = z.strictObject({ name: importTextSchema, reason: imp
 /** The names of the sections a SillyTavern preset gained for orb's own slots (memory, databank and the rest). */
 const addedSectionsSchema = z.array(z.string()).readonly();
 export const presetImportOutcomeSchema = z.discriminatedUnion("ok", [
-  imported.omit({ notes: true }).extend({
+  imported.extend({
     presetId: typeIdSchema(ID_PREFIX.preset).exactOptional(),
     name: z.string().exactOptional(),
     renamedFrom: z.string().nullable().exactOptional(),
@@ -26,7 +27,7 @@ export const presetImportOutcomeSchema = z.discriminatedUnion("ok", [
       .exactOptional(),
     addedSections: addedSectionsSchema.exactOptional(),
   }),
-  refused.omit({ notes: true }).extend({
+  refused.extend({
     presetId: z.never().exactOptional(),
     name: z.never().exactOptional(),
     renamedFrom: z.never().exactOptional(),

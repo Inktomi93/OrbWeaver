@@ -17,7 +17,7 @@
 // a script the reader refuses is named in the outcome beside the lift's own refusals.
 
 import type { ImportAnswer } from "@orb/contracts/import";
-import { clipImportText } from "@orb/contracts/import";
+import { clipImportText, importNoteLine } from "@orb/contracts/import";
 import type { ImportPresets, PresetImportFile, PresetImportOutcome } from "@orb/contracts/preset";
 import { OWNED_PRESET_KIND, parsePresetFile, presetContentKey } from "@orb/contracts/preset";
 import type { RegexScriptCard, RegexScriptRefusal } from "@orb/contracts/regex";
@@ -112,12 +112,15 @@ function decide(library: PresetLibrary, { decoded, scriptsKey }: KeyedFile, newI
     return { answer: { reuse: null, keys: [] }, outcome: { ok: false, error: parsed?.error ?? UNREADABLE_FILE } };
   }
   const configKey = presetContentKey(parsed.config);
+  // What the file carried that the preset lands without, named by its clipped field in every outcome the file has.
+  const leftOut = parsed.leftOut.map(({ field, reason }) => importNoteLine({ field: clipImportText(field), reason }));
+  const notes = leftOut.length === 0 ? {} : { notes: leftOut };
   const keys = scriptsKey === null ? [configKey] : [configKey, scriptsKey];
   const same = library.byConfig.get(configKey)?.find((entry) => scriptsKey === null || entry.scriptsKey === scriptsKey);
   if (same !== undefined) {
     return {
       answer: { reuse: same.owned ? "library" : "upload", keys },
-      outcome: { ok: true, created: false, presetId: same.row.id, name: same.row.name, renamedFrom: null },
+      outcome: { ok: true, created: false, presetId: same.row.id, name: same.row.name, renamedFrom: null, ...notes },
     };
   }
   const row: LandedPreset = { id: newId(), name: nextFreeName(parsed.name, library.takenNames) };
@@ -125,7 +128,7 @@ function decide(library: PresetLibrary, { decoded, scriptsKey }: KeyedFile, newI
   enter(library, configKey, { row, scriptsKey: scriptsKey ?? NO_SCRIPTS_KEY, owned: false });
   return {
     answer: { reuse: null, keys },
-    outcome: { ok: true, created: true, presetId: row.id, name: row.name, renamedFrom: row.name === parsed.name ? null : parsed.name },
+    outcome: { ok: true, created: true, presetId: row.id, name: row.name, renamedFrom: row.name === parsed.name ? null : parsed.name, ...notes },
     create: { row, parsed },
   };
 }
