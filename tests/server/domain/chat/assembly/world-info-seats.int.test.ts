@@ -161,7 +161,7 @@ async function sendAndReadWire(h: Room, content: string): Promise<string> {
   expect(generation).toHaveLength(1);
   const body = completionSchema.parse(JSON.parse(await present(generation[0]).text()));
   return body.messages
-    .map((message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text ?? "").join("")))
+    .map((message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text ?? "").join("\n")))
     .join("\n");
 }
 

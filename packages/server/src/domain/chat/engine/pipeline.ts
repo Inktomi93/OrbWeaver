@@ -898,7 +898,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // also rides back a picture the MODEL itself drew, per its own `message_assets` inline-reply link),
   // ride hidden/choices/unknown spans VERBATIM ({wire: full} — the model keeps its own memory), and collapse
   // card spans to the deterministic stub (except the M2 keep-last-X newest). This runs DOWNSTREAM of SHAPE
-  // (squash joins with `\n\n` before tokenization — fences/tags survive the join) and of every string-body
+  // (a squashed system run joins with `\n\n` before tokenization — fences/tags survive the join) and of every string-body
   // regex pass (§3.9 pin: a promptOnly/AI_OUTPUT script sees the FULL card bytes; the stub replaces them for
   // the wire below it). All six connection modes consume the resulting ChatHistoryMessage[], so the collapse is
   // uniform per backend.

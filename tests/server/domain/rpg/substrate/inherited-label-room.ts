@@ -19,12 +19,20 @@ export async function requestText(request: Request): Promise<string> {
   if (!Array.isArray(messages)) {
     throw new Error("the native turn has no message list");
   }
+  // A same-role run arrives as one message with a text part per row.
   return messages
-    .map((message) => {
-      if (message === null || typeof message !== "object" || Array.isArray(message) || typeof message["content"] !== "string") {
+    .flatMap((message) => {
+      const content = message !== null && typeof message === "object" && !Array.isArray(message) ? message["content"] : undefined;
+      if (typeof content === "string") {
+        return [content];
+      }
+      const texts = Array.isArray(content)
+        ? content.map((part) => (part !== null && typeof part === "object" && !Array.isArray(part) ? part["text"] : undefined))
+        : [];
+      if (texts.length === 0 || texts.some((text) => typeof text !== "string")) {
         throw new Error("the text-only turn has non-text native message content");
       }
-      return message["content"];
+      return texts.flatMap((text) => (typeof text === "string" ? [text] : []));
     })
     .join("\n\n");
 }

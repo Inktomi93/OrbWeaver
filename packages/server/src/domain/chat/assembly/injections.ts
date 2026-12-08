@@ -67,10 +67,10 @@ export function frameInjection(role: MessageRole, content: string, originalRole?
 }
 
 /** Collapse maximal runs of consecutive same-depth system-role injections into one entry, joining content
- *  with the blank-line separator `squashSameRole` uses. Same depth ⇒ the entries splice adjacent (equal
+ *  with `joinRoleText`, as SHAPE's squash joins a system run. Same depth ⇒ the entries splice adjacent (equal
  *  distance from the tail), so this matches OUTPUT adjacency; a different depth or a non-system entry
  *  breaks the run. The first entry keeps its extra fields (role/depth/order); later entries contribute
- *  only content — mirroring `squashSameRole`'s first-wins merge. */
+ *  only content. */
 function squashSystemNotes(sorted: readonly { inj: ChatInjection; depth: number }[]): { inj: ChatInjection; depth: number }[] {
   const out: { inj: ChatInjection; depth: number }[] = [];
   for (const entry of sorted) {

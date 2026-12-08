@@ -3,6 +3,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GroupConfigInput } from "@orb/contracts/chat";
 import { SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
+import { resolveProseText } from "@orb/contracts/prose";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readRoomCanon } from "@orb/testkit/node/composed";
@@ -156,7 +157,11 @@ test.for([
   expect(await speakerInputs(f.peer.requests, B_UTILITY_MODEL)).toHaveLength(scene.explicit ? 0 : 1);
   const chat = await speakerInputs(f.peer.requests, B_CHAT_MODEL);
   expect(chat).toHaveLength(1);
-  expect(chat[0]?.messages.find(({ role }) => role !== "system")?.content).toBe(openingOf("hello"));
+  // The marker and the stored opening row ride one user message with a part each.
+  expect(chat[0]?.messages.find(({ role }) => role !== "system")?.content).toEqual([
+    { type: "text", text: resolveProseText("preset.format.newChatMarker", {}) },
+    { type: "text", text: "hello" },
+  ]);
   expect(f.events.filter(({ type }) => type === "warning")).toEqual(
     scene.failure ? [{ type: "warning", chatId: h.chatId, code: "smart_arbitration_degraded" }] : [],
   );

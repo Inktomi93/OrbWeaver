@@ -51,7 +51,7 @@ import type {
   StructuredVehicle,
   TranscriptChatApi,
 } from "@orb/contracts/inference";
-import { carriesTranscript, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
@@ -474,7 +474,7 @@ export interface AgentSeedTurn {
 }
 
 /** How a multi-row prompt tail joins into the one `prompt` string an agent-sdk turn sends. */
-export const AGENT_PROMPT_TAIL_JOINER = "\n\n";
+export const AGENT_PROMPT_TAIL_JOINER = ROLE_MERGE_SEPARATOR;
 
 /** THE CONTINUATION STUB — the one `prompt` an agent-sdk turn sends when the transcript has no trailing USER
  *  row. Host-authored, session-only, never persisted; it carries NO role label so content cannot imitate a

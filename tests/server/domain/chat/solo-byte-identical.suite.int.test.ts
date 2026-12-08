@@ -89,7 +89,11 @@ test("the wire request is BYTE-identical: untouched solo room vs fully group-con
   expect(grouped.body).toBe(solo.body);
   expect(solo.body).toContain("well met, traveler");
   expect(historyLines(solo.body)).toEqual([
-    `${resolveProseText("preset.format.newChatMarker", {})}\n\nhello there`,
+    // The new-chat marker SHAPE assembles and the stored row it opens are one turn with a part each.
+    [
+      { type: "text", text: resolveProseText("preset.format.newChatMarker", {}) },
+      { type: "text", text: "hello there" },
+    ],
     "well met, traveler",
     // The stored row and the cue SHAPE adds are one turn with a part each.
     [

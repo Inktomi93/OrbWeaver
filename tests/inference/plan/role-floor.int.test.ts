@@ -122,8 +122,8 @@ function stated(roleHandlingFloor: RoleHandling): Partial<GenerationCapability> 
 /** A connection that declares no turn cell, so every cell is the floor's guess. */
 const ESTIMATED: DeclaredCapability = { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } };
 
-/** The same unmeasured floor on a server that caches by explicit block markers: the turn's level also decides whether
- *  the prefix keeps block ends, and with them whether the body's same-role fold runs. */
+/** The same unmeasured floor on a server that caches by explicit block markers: the markers decide nothing about the
+ *  level, so the knob alone decides whether the body's same-role fold runs. */
 const ESTIMATED_MARKERS: DeclaredCapability = {
   ...ESTIMATED,
   generation: {
@@ -238,10 +238,35 @@ test.for(LEVEL_CASES)("chat-completions: $name", async ({ capability, knob, join
   expect(sent.rows.map((row) => row.role)).toEqual(joins ? ["user", "assistant"] : ["user", "user", "assistant"]);
 });
 
-// A row that carries more than its role and text keeps its own message where the step groups a run itself (Gemini
-// sends one content per row): grouping would put one row's options, hint, tool exchange or reasoning on the whole run.
 const user = (text: string): ChatHistoryMessage => ({ role: "user", content: [{ type: "text", text }] });
 const reply = (text: string): ChatHistoryMessage => ({ role: "assistant", content: [{ type: "text", text }] });
+
+// On a slotted floor a model that takes system rows anywhere still gets one only between the user's side and an
+// assistant row: a note after a reply folds into the user text that follows it, and the in-slot control stays.
+const SLOTTED_ANYWHERE: Partial<GenerationCapability> = {
+  reasoning: { mode: "none", enabled: false },
+  turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "slotted", explicitPromptCache: false },
+};
+const SLOT_CASES: readonly { readonly name: string; readonly history: readonly ChatHistoryMessage[]; readonly roles: readonly string[] }[] = [
+  {
+    name: "a note after a reply folds into the user turn after it",
+    history: [user(`${MARK}-a`), reply(`${MARK}-b`), { role: "system", content: NOTE }, user(`${MARK}-c`)],
+    roles: ["user", "assistant", "user"],
+  },
+  {
+    name: "a note between the user's side and a reply stays a system row",
+    history: [user(`${MARK}-a`), { role: "system", content: NOTE }, reply(`${MARK}-b`), user(`${MARK}-c`)],
+    roles: ["user", "system", "assistant", "user"],
+  },
+];
+
+test.for(SLOT_CASES)("chat-completions on a slotted floor: $name", async ({ history, roles }) => {
+  const sent = await send("chat-completions", history, SLOTTED_ANYWHERE);
+  expect(sent.rows.map((row) => row.role)).toEqual(roles);
+});
+
+// A row that carries more than its role and text keeps its own message where the step groups a run itself (Gemini
+// sends one content per row): grouping would put one row's options, hint, tool exchange or reasoning on the whole run.
 const GUARD_CASES: readonly { readonly name: string; readonly history: readonly ChatHistoryMessage[]; readonly rows: number }[] = [
   { name: "two plain user rows group into one content", history: [user(`${MARK}-a1`), user(`${MARK}-a2`), reply(`${MARK}-b1`), user(`${MARK}-c`)], rows: 3 },
   {

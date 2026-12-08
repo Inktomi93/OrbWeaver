@@ -1,8 +1,8 @@
 // The role-floor step: any history a caller hands a transcript turn leaves legal for the model's resolved turn facts.
 // SHAPE arranges the chat room's history (names, injections, scoping, the preset knob); this step is the guarantee for
 // every caller, so a buddy step, a side generation or a forced round meets the same floor. It reads the level through
-// `roleLevelFor` and the system-row rule through `midHistorySystemFold` and `trailingSystemFold`, the homes SHAPE also
-// calls, so a history SHAPE built is already legal and passes untouched:
+// `roleLevelFor`, the system-row rule through `systemRowFolds` and the adjacency rule through `sameRoleRuns`, the homes
+// SHAPE also calls, so a history SHAPE built is already legal and passes untouched:
 //
 //   1. fold a system row the level or the model does not take where it sits into bare user text;
 //   2. at every level but `none`, inline each speaker name into its row (`inlineSpeaker`), so two speakers' rows can
@@ -15,18 +15,18 @@
 // A row that carries a tool part, reasoning, its own options or a wire hint keeps its own message and its name,
 // because grouping would move what belongs to one row onto the whole run.
 
-import type { ResolvedWarning, RoleHandling, SystemRowPlacement } from "@orb/contracts/inference";
+import type { ResolvedWarning, RoleHandling, SystemRowFacts } from "@orb/contracts/inference";
 import {
   inlineSpeaker,
   joinRoleText,
-  midHistorySystemFold,
   roleLevelFor,
   SYSTEM_ROW_PLACEMENT,
-  trailingSystemFold,
+  sameRoleRuns,
+  systemRowFolds,
   turnsLevelFor,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, HistoryRole, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatHistoryMessage, TranscriptChatRequest } from "../contract/chat.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import type { FlooredHistory } from "../contract/v4.ts";
 
@@ -60,34 +60,14 @@ function isLive(row: ChatHistoryMessage): boolean {
   return row.content.some((part) => part.type !== "text" || part.text.trim().length > 0);
 }
 
-/** The role of the nearest row in `rows` (walked in the order given) that reaches the wire as a non-system row. */
-function nearestRole(rows: readonly ChatHistoryMessage[]): HistoryRole | undefined {
-  return rows.find((row) => row.role !== "system" && isLive(row))?.role;
-}
-
-interface FoldFacts {
-  readonly placement: SystemRowPlacement;
-  readonly midConversationSystem: boolean;
-  readonly historySystemRows: boolean;
-}
-
-// Whether the system row at `index` folds. A run after the last delivered row is the trailing run; every other run sits
-// inside the history. Verdicts read the input rows, so a fold never becomes the neighbour that makes the next row legal.
-// No row is put ahead of a trailing run here, so it is never cued.
-function folds(rows: readonly ChatHistoryMessage[], index: number, lastDelivered: number, facts: FoldFacts): boolean {
-  if (index > lastDelivered) {
-    return trailingSystemFold(facts.placement, facts.midConversationSystem, rows[lastDelivered]?.role, false) !== undefined;
-  }
-  const before = nearestRole(rows.slice(0, index).toReversed());
-  const after = nearestRole(rows.slice(index + 1));
-  return midHistorySystemFold(facts.placement, before, after, facts.historySystemRows) !== null;
-}
-
-function foldSystemRows(rows: readonly ChatHistoryMessage[], facts: FoldFacts): { readonly rows: readonly ChatHistoryMessage[]; readonly folded: number } {
-  const lastDelivered = rows.findLastIndex((row) => row.role !== "system" && isLive(row));
+function foldSystemRows(rows: readonly ChatHistoryMessage[], facts: SystemRowFacts): { readonly rows: readonly ChatHistoryMessage[]; readonly folded: number } {
+  const verdicts = systemRowFolds(
+    rows.map((row) => ({ role: row.role, live: isLive(row) })),
+    facts,
+  );
   let folded = 0;
   const out = rows.map((row, index): ChatHistoryMessage => {
-    if (row.role !== "system" || !isLive(row) || !folds(rows, index, lastDelivered, facts)) {
+    if (row.role !== "system" || (verdicts[index] ?? null) === null) {
       return row;
     }
     folded += 1;
@@ -107,11 +87,10 @@ function isPlainRow(row: ChatHistoryMessage): boolean {
   return row.role === "system" || row.content.every((part) => JOINABLE_PARTS.has(part.type));
 }
 
-function joins(previous: ChatHistoryMessage, row: ChatHistoryMessage, wireGroups: boolean): boolean {
-  if (previous.role !== row.role || !isPlainRow(previous) || !isPlainRow(row) || !isLive(previous) || !isLive(row)) {
-    return false;
-  }
-  return row.role === "system" || !wireGroups;
+// Whether the row may share a message with its same-role neighbours here. Where the wire groups user and assistant runs
+// itself, only a system run joins.
+function joins(row: ChatHistoryMessage, wireGroups: boolean): boolean {
+  return isPlainRow(row) && isLive(row) && (row.role === "system" || !wireGroups);
 }
 
 type JoinedPart = Extract<ChatHistoryMessage, { readonly role: "user" }>["content"][number];
@@ -166,16 +145,15 @@ function isJoinedPart(part: Extract<ChatHistoryMessage, { readonly role: "assist
 // The rows as the wire receives them: each same-role run one turn. Grouping only spells turns the history already holds,
 // so it raises no warning.
 function groupSameRole(rows: readonly ChatHistoryMessage[], wireGroups: boolean): readonly ChatHistoryMessage[] {
-  const out: ChatHistoryMessage[] = [];
-  for (const row of rows) {
-    const previous = out.at(-1);
-    if (previous !== undefined && joins(previous, row, wireGroups)) {
-      out[out.length - 1] = joinRows(previous, row);
-      continue;
-    }
-    out.push(row);
+  const runs = sameRoleRuns(rows.map((row) => ({ role: row.role, joins: joins(row, wireGroups) })));
+  if (runs.length === rows.length) {
+    return rows;
   }
-  return out.length === rows.length ? rows : out;
+  return runs.flatMap((run) => {
+    const members = run.flatMap((index) => rows[index] ?? []);
+    const [head, ...rest] = members;
+    return head === undefined ? [] : [rest.reduce(joinRows, head)];
+  });
 }
 
 function reshapedWarning(folded: number, inlined: number): ResolvedWarning {
@@ -195,7 +173,7 @@ export function flooredRowsOf(req: TranscriptChatRequest): FlooredRows {
   const knob = req.params.advanced?.roleHandling;
   const level = roleLevelFor(read, knob);
   const { midConversationSystem, historySystemRows } = turnsLevelFor(read, knob);
-  const fold = foldSystemRows(req.history, { placement: SYSTEM_ROW_PLACEMENT[level], midConversationSystem, historySystemRows });
+  const fold = foldSystemRows(req.history, { placement: SYSTEM_ROW_PLACEMENT[level], midConversationSystem, historySystemRows, cued: false });
   const named = level === "none" ? { rows: fold.rows, inlined: 0 } : inlineNames(fold.rows);
   const unchanged = fold.folded === 0 && named.inlined === 0;
   return { level, rows: unchanged ? req.history : named.rows, warnings: unchanged ? [] : [reshapedWarning(fold.folded, named.inlined)] };

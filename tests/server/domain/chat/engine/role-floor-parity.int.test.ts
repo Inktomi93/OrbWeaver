@@ -11,6 +11,7 @@ import type { DeclaredCapability } from "@orb/contracts/inference";
 import { builtinProvider, inlineSpeaker, modelIdSchema, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
+import { resolveProseText } from "@orb/contracts/prose";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
@@ -296,13 +297,11 @@ test.for(KNOB_CASES)("$name", async ({ knob, grouped }) => {
     },
   );
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
-  // The stored row and the user's turn: one message whose last part is the turn, or two messages. The new-chat marker
-  // SHAPE assembles above the first stored row rides in whichever message that row opens.
+  // The new-chat marker SHAPE assembles, the stored row and the user's turn: one message with a part each, or three
+  // messages. Each keeps its own bytes either way.
   const rows = bodyRows(nonEmpty(await chatBodies(h))[0]).filter((row) => row.role === "user");
-  const stored = grouped ? nonEmpty(rows)[0].parts : nonEmpty(rows).at(-2)?.parts;
-  expect(rows.at(-1)?.parts.at(-1)).toBe("We wait.");
-  expect(stored?.at(0)?.endsWith(OPEN_USER_ROW)).toBe(true);
-  expect(rows.at(-1)?.parts).toHaveLength(grouped ? 2 : 1);
+  const marker = resolveProseText("preset.format.newChatMarker", {});
+  expect(rows.map(({ parts }) => parts)).toEqual(grouped ? [[marker, OPEN_USER_ROW, "We wait."]] : [[marker], [OPEN_USER_ROW], ["We wait."]]);
   expect(await reshapes(h)).toBe(0);
 });
 
@@ -336,28 +335,69 @@ function injectingPreset(): PromptConfig {
   };
 }
 
-const FLOOR_ROWS: readonly { readonly name: string; readonly row: Row }[] = [
-  { name: "a strict model (Claude Haiku 4.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-haiku-4-5") } },
-  { name: "a slotted model (Claude Opus 5.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") } },
+const CUSTOM_CHAT: Row = { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") };
+const FLOOR_ROWS: readonly {
+  readonly name: string;
+  readonly row: Row;
+  readonly declared?: DeclaredCapability;
+  readonly knob?: "merge";
+  readonly merges: boolean;
+}[] = [
+  { name: "a strict model (Claude Haiku 4.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-haiku-4-5") }, merges: true },
+  { name: "a slotted model (Claude Opus 5.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") }, merges: true },
+  { name: "a merge knob on a none floor", row: CUSTOM_CHAT, declared: NONE_FLOOR, knob: "merge", merges: true },
+  { name: "a none floor", row: CUSTOM_CHAT, declared: NONE_FLOOR, merges: false },
 ];
 
-test.for(FLOOR_ROWS)("$name: a preset's rows at depths 0, 1 and 3 keep their places and order, and the step adds nothing", async ({ row }) => {
-  await using h = await roomOn(row, { promptConfig: injectingPreset() });
-  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
-  const body = nonEmpty(await chatBodies(h))[0];
-  const at = (text: string): number => body.indexOf(JSON.stringify(text).slice(1, -1));
-  for (const { id } of INJECTED) {
-    expect(at(textOf(id)), id).toBeGreaterThan(-1);
-    expect(body, id).not.toContain(JSON.stringify(inlineSpeaker(DEFAULT_PERSONA_NAME, textOf(id))).slice(1, -1));
-  }
-  // Depth 3 sits above depth 1, the shared depth keeps the preset's order, and depth 0 follows the user's turn.
-  expect(at(textOf("inj-assistant-3"))).toBeLessThan(at(textOf("inj-user-1")));
-  expect(at(textOf("inj-user-1"))).toBeLessThan(at(textOf("inj-system-1")));
-  expect(at("We wait.")).toBeLessThan(at(textOf("inj-system-0")));
-  const roles = bodyRows(body).map((entry) => entry.role);
-  expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(true);
-  expect(await reshapes(h)).toBe(0);
-});
+/** Whether `part` is `text` as written, or with one speaker's name inlined ahead of it. */
+function carriesWhole(part: string, text: string): boolean {
+  return part === text || (part.endsWith(`: ${text}`) && !part.slice(0, -text.length).includes("\n"));
+}
+
+test.for(FLOOR_ROWS)(
+  "$name: a preset's rows at depths 0, 1 and 3 keep their places, order and bytes, and the preview names each row's source",
+  async ({ row, declared, knob, merges }) => {
+    const preset = injectingPreset();
+    await using h = await roomOn(row, {
+      ...(declared === undefined ? {} : { declared }),
+      promptConfig: { ...preset, params: { ...preset.params, ...(knob === undefined ? {} : { advanced: { roleHandling: knob } }) } },
+    });
+    expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
+    const body = nonEmpty(await chatBodies(h))[0];
+    const at = (text: string): number => body.indexOf(JSON.stringify(text).slice(1, -1));
+    const parts = bodyRows(body).flatMap((entry) => entry.parts);
+    for (const { id } of INJECTED) {
+      expect(at(textOf(id)), id).toBeGreaterThan(-1);
+      // No injection rides inside a player's text or under a speaker's name.
+      expect(
+        nonEmpty(parts.filter((part) => part.includes(textOf(id)))).every(
+          (part) => !part.endsWith(`: ${textOf(id)}`) && TRANSCRIPT.every(({ content }) => !part.includes(content)),
+        ),
+        id,
+      ).toBe(true);
+      expect(body, id).not.toContain(JSON.stringify(inlineSpeaker(DEFAULT_PERSONA_NAME, textOf(id))).slice(1, -1));
+    }
+    // Each stored row is a whole part of its own, its speaker at most written ahead of it.
+    for (const { content } of TRANSCRIPT) {
+      expect(
+        parts.some((part) => carriesWhole(part, content)),
+        content,
+      ).toBe(true);
+    }
+    // Depth 3 sits above depth 1, the shared depth keeps the preset's order, and depth 0 follows the user's turn.
+    expect(at(textOf("inj-assistant-3"))).toBeLessThan(at(textOf("inj-user-1")));
+    expect(at(textOf("inj-user-1"))).toBeLessThan(at(textOf("inj-system-1")));
+    expect(at("We wait.")).toBeLessThan(at(textOf("inj-system-0")));
+    // A merging level makes every same-role run one message; a none floor sends the rows as built.
+    const roles = bodyRows(body).map((entry) => entry.role);
+    expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(merges);
+    expect(await reshapes(h)).toBe(0);
+    // The preview's rows each name their one source: the stored rows, the turn and its reply are canon, and nothing else.
+    const trace = await h.root.services.chat.getShapeTrace({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+    expect(trace.rows.filter(({ source }) => source !== "canon" && source !== "assembled")).toEqual([]);
+    expect(trace.rows.filter(({ source }) => source === "canon")).toHaveLength(TRANSCRIPT.length + 2);
+  },
+);
 
 // A stated none floor with explicit cache markers on, under a stricter preset knob: SHAPE keeps the stored rows of a
 // user run apart, and the step must not join them. The Custom connection serves its own Messages route; the hosted

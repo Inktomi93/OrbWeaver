@@ -15,7 +15,7 @@ test("the trace counts each stage's rows, the merges between them, and names eac
   await using h = await textRoom([REPLY], { promptConfig: { ...DEFAULT_PROMPT_CONFIG, namesBehavior: "content" } });
   const { chatId, owner } = h;
   const chat = h.root.services.chat;
-  // Two adjacent user rows the squash joins, then a turn and its reply.
+  // Two adjacent user rows, then a turn and its reply.
   await chat.commitMessage({ principal: owner, chatId, content: "prelude one" });
   await chat.commitMessage({ principal: owner, chatId, content: "prelude two" });
   expect((await chat.send({ principal: owner, chatId, content: "alpha" })).aborted).toBe(false);
@@ -27,22 +27,26 @@ test("the trace counts each stage's rows, the merges between them, and names eac
   const trace = await chat.getShapeTrace({ principal: owner, chatId, signal: new AbortController().signal });
 
   // Canon: prelude one, prelude two, alpha, the reply, the spaces. Injected: the marker and the note on top. The squash
-  // drops the spaces row and joins the marker into the first stored row; each stored row keeps its own row, which the
-  // wire groups into one turn. The name stamp gives the spaces row its label, so the next count holds it.
-  expect(trace.stageCounts).toEqual({ withTail: 5, injected: 7, squashed: 5, named: 6 });
-  expect(trace.squashMerges).toBe(2);
+  // drops the spaces row and joins no user row: the marker and each stored row keep their own rows, which the wire
+  // groups into one turn. The name stamp gives the spaces row its label, so the next count holds it.
+  expect(trace.stageCounts).toEqual({ withTail: 5, injected: 7, squashed: 6, named: 7 });
+  // The spaces row the squash drops is the one row fewer.
+  expect(trace.squashMerges).toBe(1);
 
   const [character] = h.characters;
   const voice = character?.name ?? "";
   expect(voice).not.toBe("");
+  // Every delivered row names its one source: the marker is assembly's own, and no row hides an injection in a player's.
   expect(trace.rows.map(({ chars, ...row }) => row)).toEqual([
-    { role: "user", source: "merged", kind: "standard" },
+    { role: "user", source: "assembled" },
+    { role: "user", source: "canon", kind: "standard" },
     { role: "user", source: "canon", kind: "standard" },
     { role: "user", source: "canon", kind: "standard" },
     { role: "assistant", name: voice, source: "canon", kind: "standard" },
-    // The note is a system row the level folds into user text; it lands beside the spaces row and joins it.
-    { role: "user", source: "merged", kind: "standard", folded: "level" },
+    // The note is a system row the level folds into user text; it leads the spaces row it sits above.
+    { role: "user", source: "assembled", folded: "level" },
+    { role: "user", source: "canon", kind: "standard" },
   ]);
   // The reply's size is its labelled text.
-  expect(trace.rows[3]?.chars).toBe(`${voice}: ${REPLY}`.length);
+  expect(trace.rows[4]?.chars).toBe(`${voice}: ${REPLY}`.length);
 });

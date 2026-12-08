@@ -140,9 +140,9 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
   await partial.closed;
   const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
   expect(kept).toMatchObject({ content: KEPT, tokenProvenance: "estimated", costProvenance: "estimated" });
-  // The estimate: 71 in x 1 + 8 out x 2 = 87 micro-dollars at CORE_RATES.
-  expect(kept).toMatchObject({ tokensIn: 71, tokensOut: 8 });
-  const priced = 0.000_087;
+  // The estimate: 74 in x 1 + 8 out x 2 = 90 micro-dollars at CORE_RATES.
+  expect(kept).toMatchObject({ tokensIn: 74, tokensOut: 8 });
+  const priced = 0.000_09;
   expect(kept.costUsd).toBeCloseTo(priced, 12);
   // Every stats grain counts the whole cost as estimated, and a rebuild from canon agrees on each.
   const live = await statsViews(h);
@@ -175,15 +175,15 @@ test("a Stop on a turn's first call stores the cut call as the reply's only leg,
   }
   const variant = present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0));
   const legs = parseVariantMetadata(variant.metadata).usageLegs ?? [];
-  // The cut call's estimate: 71 in x 1 + 8 out x 2 = 87 micro-dollars at CORE_RATES.
+  // The cut call's estimate: 74 in x 1 + 8 out x 2 = 90 micro-dollars at CORE_RATES.
   expect(legs).toMatchObject([
-    { tokensIn: 71, tokensOut: 8, tokenProvenance: "estimated", costProvenance: "estimated", terminalReason: USER_STOP, modelCalls: 1 },
+    { tokensIn: 74, tokensOut: 8, tokenProvenance: "estimated", costProvenance: "estimated", terminalReason: USER_STOP, modelCalls: 1 },
   ]);
-  expect(legs[0]?.costUsd).toBeCloseTo(0.000_087, 12);
+  expect(legs[0]?.costUsd).toBeCloseTo(0.000_09, 12);
   const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
   // No call completed, so the reply's cost is the cut leg's, never a sum the missing completed cost would leave unpriced.
-  expect(kept).toMatchObject({ tokensIn: 71, tokensOut: 8, costProvenance: "estimated" });
-  expect(kept.costUsd).toBeCloseTo(0.000_087, 12);
+  expect(kept).toMatchObject({ tokensIn: 74, tokensOut: 8, costProvenance: "estimated" });
+  expect(kept.costUsd).toBeCloseTo(0.000_09, 12);
 });
 
 /** Stop a turn on its second call, after a first call that completed with a character reaction and reported `usage`
@@ -251,9 +251,9 @@ test("a kept reply stopped after a completed tool call bills that call's priced 
   expect(kept.content.endsWith(KEPT)).toBe(true);
   expect(kept.toolCalls).toHaveLength(1);
   // The completed call's 4 in and 2 out are part of the reply's counts, and the cost covers both calls at the price.
-  // 4 + 71 in x 1 and 2 + 8 out x 2 = 95 micro-dollars at CORE_RATES.
-  expect(kept).toMatchObject({ tokensIn: 75, tokensOut: 10 });
-  expect(kept.costUsd).toBeCloseTo(0.000_095, 12);
+  // 4 + 74 in x 1 and 2 + 8 out x 2 = 98 micro-dollars at CORE_RATES.
+  expect(kept).toMatchObject({ tokensIn: 78, tokensOut: 10 });
+  expect(kept.costUsd).toBeCloseTo(0.000_098, 12);
 });
 
 test("a kept reply's exported cost is the summed estimate, with no breakdown the two calls could not share", async () => {
@@ -305,8 +305,8 @@ test("a kept reply stopped after a completed tool call holds a leg for each bill
   expect(live.models).toMatchObject([both]);
   expect(live.days).toMatchObject([both]);
   expect(live.overview).toMatchObject(both);
-  // 75 in x 1 + 10 out x 2 = 95 micro-dollars at CORE_RATES.
-  expect(live.overview?.costUsd).toBeCloseTo(0.000_095, 12);
+  // 78 in x 1 + 10 out x 2 = 98 micro-dollars at CORE_RATES.
+  expect(live.overview?.costUsd).toBeCloseTo(0.000_098, 12);
   expect(live.characters[0]?.estimatedCostUsd).toBeCloseTo(present(kept.costUsd), 12);
   // The rebuild folds the same two legs, its estimated samples included, to the same views.
   expect(rebuilt).toEqual(live);
@@ -363,9 +363,9 @@ test("a Stop that keeps no reply still records the cut call's spend as an estima
   const live = await h.root.services.stats.overview(h.owner.userId);
   // Nothing streamed, so the estimate is the prompt the call sent and no output.
   expect(live).toMatchObject({ tokensOut: 0, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
-  // 71 in x 1 = 71 micro-dollars at CORE_RATES.
-  expect(live?.tokensIn).toBe(71);
-  expect(live?.costUsd).toBeCloseTo(0.000_071, 12);
+  // 74 in x 1 = 74 micro-dollars at CORE_RATES.
+  expect(live?.tokensIn).toBe(74);
+  expect(live?.costUsd).toBeCloseTo(0.000_074, 12);
   expect(live?.estimatedCostUsd).toBe(live?.costUsd);
   const views = await statsViews(h);
   expect(views.models).toMatchObject([{ generations: 0, tokensOut: 0, tokensOutProvenance: "estimated" }]);

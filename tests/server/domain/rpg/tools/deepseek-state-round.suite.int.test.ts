@@ -11,7 +11,8 @@
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 
 import { promises as dnsPromises } from "node:dns";
-import type { ConnectionApi } from "@orb/contracts/inference";
+import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
+import type { ConnectionApi, DeclaredCapability } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_STATE_ROUND_FAILED_SUMMARY, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -135,9 +136,14 @@ async function deepseekRoom(
   replies: readonly CoreWireReply[],
   vehicle: "tools" | "structured",
   live: boolean,
-  options: { readonly mode?: "cheap" | "folded"; readonly api?: Exclude<ConnectionApi, "auto">; readonly promptConfig?: PromptConfig } = {},
+  options: {
+    readonly mode?: "cheap" | "folded";
+    readonly api?: Exclude<ConnectionApi, "auto">;
+    readonly promptConfig?: PromptConfig;
+    readonly declared?: DeclaredCapability;
+  } = {},
 ): Promise<DeepseekRoom> {
-  const { mode = "cheap", api = "chat-completions", promptConfig } = options;
+  const { mode = "cheap", api = "chat-completions", promptConfig, declared } = options;
   await using construction = new AsyncDisposableStack();
   const nextReply = construction.use(finiteReplies("deepseek round", replies)).take;
   const corpus = createCorpusProviderExecution({
@@ -216,6 +222,7 @@ async function deepseekRoom(
     baseUrl: null,
     model: DEEPSEEK_MODEL,
     api,
+    ...(declared === undefined ? {} : { declared }),
   });
   await room.root.services.connection.setBinding({ principal: room.owner, task: "chat", connectionId: connection.id });
   await room.root.services.rpg.createGame({ principal: room.owner, chatId: room.chatId, mode: "lite" });
@@ -824,6 +831,91 @@ test("a folded foreground that emits its own state calls folds them with NO seco
   expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "folded", fallbackReason: null }));
   const view = await h.root.services.rpg.getTrackerView(params);
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
+});
+
+// A strict floor stated on the row: every same-role run is one message, and a row of a tool exchange keeps its own.
+const STRICT_FLOOR: DeclaredCapability = { kind: "generation", generation: { turns: { roleHandlingFloor: "strict" } }, server: { detectServer: false } };
+
+/** A foreground answer that reacts with a chat tool, which the turn runs and recurses on. */
+const reactReply: CoreWireReply = () =>
+  coreSse([
+    coreFrame({
+      choices: [
+        {
+          delta: {
+            content: "Aria grins.",
+            ["tool_calls"]: [
+              {
+                index: 0,
+                id: "react_0",
+                type: "function",
+                function: { name: CHAT_REACT_TOOL_NAME, arguments: JSON.stringify(reactToolArgsSchema.parse({ character: "Aria", emoji: "👍" })) },
+              },
+            ],
+          },
+        },
+      ],
+    }),
+    terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 1200, completionTokens: 40 } }),
+  ]);
+
+/** Each message of a chat-completions body: its role, its text parts, its tool-call ids and the call it answers. */
+function wireMessages(
+  body: Record<string, unknown> | undefined,
+): readonly { role: unknown; texts: readonly unknown[]; calls: readonly unknown[]; answers: unknown }[] {
+  const messages = jsonValueSchema.parse(body?.["messages"] ?? []);
+  return (Array.isArray(messages) ? messages : []).flatMap((message) => {
+    if (message === null || typeof message !== "object" || Array.isArray(message)) {
+      return [];
+    }
+    const content = message["content"];
+    const texts = Array.isArray(content)
+      ? content.map((part) => (part !== null && typeof part === "object" && !Array.isArray(part) ? part["text"] : part))
+      : [content];
+    const calls = Array.isArray(message["tool_calls"])
+      ? message["tool_calls"].map((call) => (call !== null && typeof call === "object" && !Array.isArray(call) ? call["id"] : call))
+      : [];
+    return [{ role: message["role"], texts, calls, answers: message["tool_call_id"] }];
+  });
+}
+
+test("on a strict floor a folded turn that runs a chat tool before its state call keeps the call and its answer apart, and folds the state", async () => {
+  await using h = await deepseekRoom([reactReply, deepseekToolCallReply([SCENE_TOOL], "Corvin takes the rusted sword from the rack.")], "tools", false, {
+    mode: "folded",
+    declared: STRICT_FLOOR,
+  });
+  await h.root.services.chat.setReactionsEnabled({ principal: h.owner, chatId: h.chatId, enabled: true });
+  await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: true });
+  const params = turnParams(h);
+  const turn = await runTurn(h, params);
+  // The chat tool's recursion is the second dial; the state call folds on it, so no round follows.
+  expect(turn).toHaveLength(2);
+  const recursion = wireMessages((await bodiesOf(turn))[1]).slice(1);
+  // The opening user run is one message with a part per row: the new-chat marker, then the game notes in their frame.
+  expect(recursion.map(({ role }) => role)).toEqual(["user", "assistant", "tool"]);
+  expect(recursion[0]?.texts).toHaveLength(2);
+  // The reply that called the tool keeps its text and its call in one message, and the answer rides its own tool row.
+  expect(recursion[1]).toMatchObject({ texts: ["Aria grins."], calls: ["react_0"] });
+  expect(recursion[2]).toMatchObject({ answers: "react_0" });
+  const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
+  expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "folded", fallbackReason: null }));
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+});
+
+test("on a strict floor the cheap round sends its one prompt with its tools un-forced and lands state", async () => {
+  await using h = await deepseekRoom(
+    [(): Response => coreProse("Corvin takes the rusted sword from the rack."), deepseekToolCallReply([SCENE_TOOL], null)],
+    "tools",
+    false,
+    { declared: STRICT_FLOOR },
+  );
+  const params = turnParams(h);
+  const turn = await runTurn(h, params);
+  expect(turn).toHaveLength(2);
+  const round = (await bodiesOf(turn))[1];
+  expect(wireMessages(round).map(({ role }) => role)).toEqual(["system", "user"]);
+  expect(round?.["tool_choice"]).toBe("auto");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
 });
 
 test.skipIf(PROBE_KEY === null)(

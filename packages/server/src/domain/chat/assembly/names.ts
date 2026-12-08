@@ -20,8 +20,7 @@
 // `name` into its content as a `Name: ` prefix, then DELETES the name field — before the squash pass runs.
 // By the time it merges, no name field exists to interfere with anything.
 //
-// Ours kept it, and `squashSameRole` refuses to merge two rows carrying distinct names. Two consequences,
-// both live:
+// Ours kept it, and a name field kept two speakers' rows from sharing one turn. Two consequences:
 //   • On a model whose `roleHandlingFloor` is `strict` (Anthropic hard-errors on adjacent same-role, and an
 //     UNSET floor clamps to strict — so this is the DEFAULT), a multi-speaker round emitted a request the
 //     provider rejects.

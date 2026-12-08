@@ -11,10 +11,11 @@
 // user tail (the group or continuation cue) is placed so the rows around it stay legal: before a trailing system
 // run, never after it.
 //
-// A MERGING LEVEL KEEPS STORED ROWS APART. The level still makes each same-role run one turn, but inference
-// spells the turn: the role-floor step (`@orb/inference` `roleFloorTurnOf`) and the wire make the run one message
-// with one part per row, so each speaker's boundary survives and a block a prior call marked never grows. A row
-// assembled for this turn (an injection, a cue) still joins the stored row beside it as text.
+// A MERGING LEVEL KEEPS USER AND ASSISTANT ROWS APART. The level still makes each same-role run one turn, but
+// inference spells the turn: the role-floor step (`@orb/inference` `roleFloorTurnOf`) and the wire make the run one
+// message with one part per row, so a stored row keeps its bytes, an injection or a cue never rides inside a
+// player's text, and a block a prior call marked never grows. Only a system run joins here (`role-squash`). The
+// system-row rule is `systemRowFolds` and the adjacency rule `sameRoleRuns`, the homes the step also calls.
 
 import type {
   AssembleContext,
@@ -30,7 +31,7 @@ import type {
 } from "@orb/contracts/chat";
 import { PROMPT_KINDS } from "@orb/contracts/chat";
 import type { RoleHandling } from "@orb/contracts/inference";
-import { midHistorySystemFold, ROLE_MERGE_SEPARATOR, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, trailingSystemFold } from "@orb/contracts/inference";
+import { SYSTEM_ROW_PLACEMENT, systemRowFolds, TURNS_FLOOR } from "@orb/contracts/inference";
 import type { NamesBehavior } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
@@ -151,11 +152,10 @@ interface ShapeOutput {
   /** The cue SHAPE delivered as this turn's tail (the group, speaker or continuation cue) and its role, or null.
    *  The commit stamps both on the reply so a prefix-bound carry can replay them (D262). */
   cue: DeliveredCue | null;
-  /** The new-chat marker SHAPE placed at the top of `history`, or null when the turn has none. `mergeSeparator`
-   *  is the squash separator when this turn's level merges the marker into an adjacent user row, else null. The
-   *  history fit trims the oldest rows first, so it places the marker again at the head of the rows it keeps
+  /** The new-chat marker SHAPE placed at the top of `history`, or null when the turn has none. The history fit trims
+   *  the oldest rows first, so it places the marker again at the head of the rows it keeps
    *  (`substrate/wire-history` keepNewChatMarkerAtHead). */
-  newChatMarker: { readonly content: string; readonly mergeSeparator: string | null } | null;
+  newChatMarker: { readonly content: string } | null;
   /** The injections the splice placed, in the order the prompt places them, with the content each sent. The turn records
    *  these as what it sent. A row whose content is empty never reaches the prompt and is left out. */
   sentInjections: ChatInjection[];
@@ -239,12 +239,6 @@ function foldEntry(entry: DeliveryEntry, reason: ShapeFoldReason, prose: ProseOv
   entry.folded = reason;
 }
 
-/** The role of the nearest non-system row in `entries` (walked in the order given) that reaches the wire, or
- *  undefined. A row that converts to nothing is dropped after SHAPE, so it is never the neighbour. */
-function nearestRole(entries: readonly DeliveryEntry[], convertsToEmpty: (content: string) => boolean): MessageRole | undefined {
-  return entries.find((entry) => isLive(entry) && entry.row.role !== "system" && !convertsToEmpty(entry.row.content))?.row.role;
-}
-
 /**
  * THE DELIVERY RULE for system-role rows, and the placement of SHAPE's own user tail. A system run is a maximal
  * run of adjacent system rows; each run keeps its author's position and either stays a real `system` row or
@@ -273,29 +267,6 @@ interface DeliveryOptions {
   readonly prose: ProseOverrides | undefined;
   readonly convertsToEmptyWireRow: ShapeInput["convertsToEmptyWireRow"];
   readonly cueReplay: CueReplay | undefined;
-}
-
-/** Fold every run INSIDE the history that the level or the model does not take, and return the folded rows.
- *  Every verdict is taken before any row folds, so a folded row never becomes the user neighbour that makes the
- *  next row look legal. */
-function foldMidArrayRuns(entries: readonly DeliveryEntry[], lastNonSystem: number, opts: DeliveryOptions): DeliveryEntry[] {
-  const placement = SYSTEM_ROW_PLACEMENT[opts.level];
-  const reasons = entries.map((entry, index): ShapeFoldReason | null => {
-    if (index >= lastNonSystem || entry.row.role !== "system" || !isLive(entry)) {
-      return null;
-    }
-    const before = nearestRole(entries.slice(0, index).toReversed(), opts.convertsToEmptyWireRow);
-    const after = nearestRole(entries.slice(index + 1), opts.convertsToEmptyWireRow);
-    return midHistorySystemFold(placement, before, after, opts.historySystemRows);
-  });
-  return entries.filter((entry, index) => {
-    const reason = reasons[index];
-    if (reason === null || reason === undefined) {
-      return false;
-    }
-    foldEntry(entry, reason, opts.prose);
-    return true;
-  });
 }
 
 /** Move each folded note inside the history up to just before the first stored row of the user text above it,
@@ -332,14 +303,6 @@ function leadTarget(entries: readonly DeliveryEntry[], from: number, joins: bool
     }
   }
   return to;
-}
-
-/** Why the TRAILING run folds, or undefined when it stays. SHAPE's user tail goes before a kept run, so under
- *  `slotted` the run is out of its slot only when no user row can precede it (a prefill turn ending on the
- *  model's own reply). */
-function trailingFold(lastRole: MessageRole | undefined, opts: DeliveryOptions): ShapeFoldReason | undefined {
-  const cued = opts.groupNudge !== null || ((lastRole === undefined || lastRole === "assistant") && !opts.assistantPrefill);
-  return trailingSystemFold(SYSTEM_ROW_PLACEMENT[opts.level], opts.midConversationSystem, lastRole, cued);
 }
 
 /** The last row before the end of `entries` that reaches the wire as a user or assistant row. */
@@ -381,16 +344,32 @@ function deliverSystemRows(rows: readonly WireRow[], opts: DeliveryOptions): Del
   const systemCue = opts.cueReplay?.turnScoped === true && SYSTEM_ROW_PLACEMENT[opts.level] !== "fold";
   const stored: DeliveryEntry[] = rows.map((row, index) => ({ row, origin: index }));
   const entries = opts.cueReplay === undefined ? stored : replayCues(stored, opts.cueReplay.cues, systemCue);
-  const lastNonSystem = lastDeliveredIndex(entries);
-  leadUserText(entries, foldMidArrayRuns(entries, lastNonSystem, opts), opts.merges);
-
-  const trailing = entries.slice(lastNonSystem + 1).filter((entry) => entry.row.role === "system" && isLive(entry));
-  const trailingReason = trailing.length === 0 ? undefined : trailingFold(entries[lastNonSystem]?.row.role, opts);
-  if (trailingReason !== undefined) {
-    for (const entry of trailing) {
-      foldEntry(entry, trailingReason, opts.prose);
+  // A row that converts to nothing is dropped after SHAPE, so it is never a system row's neighbour.
+  const live = (entry: DeliveryEntry): boolean => isLive(entry) && (entry.row.role === "system" || !opts.convertsToEmptyWireRow(entry.row.content));
+  const lastNonSystem = entries.findLastIndex((entry) => live(entry) && entry.row.role !== "system");
+  const lastRole = entries[lastNonSystem]?.row.role;
+  const cued = opts.groupNudge !== null || ((lastRole === undefined || lastRole === "assistant") && !opts.assistantPrefill);
+  const verdicts = systemRowFolds(
+    entries.map((entry) => ({ role: entry.row.role, live: live(entry) })),
+    { placement: SYSTEM_ROW_PLACEMENT[opts.level], midConversationSystem: opts.midConversationSystem, historySystemRows: opts.historySystemRows, cued },
+  );
+  const notes: DeliveryEntry[] = [];
+  const trailing: DeliveryEntry[] = [];
+  let trailingReason: ShapeFoldReason | undefined;
+  entries.forEach((entry, index) => {
+    const reason = verdicts[index] ?? null;
+    if (index > lastNonSystem && entry.row.role === "system" && live(entry)) {
+      trailing.push(entry);
+      trailingReason = reason ?? undefined;
     }
-  }
+    if (reason !== null) {
+      foldEntry(entry, reason, opts.prose);
+      if (index < lastNonSystem) {
+        notes.push(entry);
+      }
+    }
+  });
+  leadUserText(entries, notes, opts.merges);
 
   const lastDelivered = entries[lastDeliveredIndex(entries)];
   const endsOnAssistant = lastDelivered === undefined || lastDelivered.row.role === "assistant";
@@ -503,12 +482,11 @@ function preSquashRowFacts(namedInput: readonly WireRow[], origins: readonly Row
   });
 }
 
-/** How this turn squashes same-role runs: whether the level merges at all, and whether stored rows stay apart
- *  inside a merged run (the file header's caching wire). */
+/** How this turn squashes same-role runs: whether the level merges at all, and which stored rows replay a tool
+ *  exchange. */
 interface SquashMode {
   readonly replayToolMessageIds?: ReadonlySet<MessageId> | undefined;
   readonly merges: boolean;
-  readonly canonApart: boolean;
 }
 
 /** The SAME grouping `runSquash` applies, as INPUT INDICES per delivered row — the delivered-row trace needs
@@ -602,7 +580,7 @@ export function shape(input: ShapeInput): ShapeOutput {
   // every other level squashes. The level also decides where a system row may stay one (`deliverSystemRows`).
   const level = input.roleHandlingLevel ?? TURNS_FLOOR.roleHandlingFloor;
   const merges = level !== "none";
-  const squash: SquashMode = { merges, canonApart: merges, replayToolMessageIds: input.replayToolMessageIds };
+  const squash: SquashMode = { merges, replayToolMessageIds: input.replayToolMessageIds };
 
   // The splice re-roles a depth-1 assistant injection that would merge into the last committed row before this
   // turn's own row (the last row of `withTail`).
@@ -614,10 +592,9 @@ export function shape(input: ShapeInput): ShapeOutput {
       : rows.filter((r) => r.content.trim().length > 0 || (r.messageId !== undefined && input.replayToolMessageIds?.has(r.messageId) === true));
 
   // 2. splice in_chat by depth (every system injection stays a bare system row at its author's position) →
-  // 3. name-stamp → 4. deliver system rows + place the user tail → 5. squash same-role.
-  // Name-stamp runs before the squash so adjacent distinct-character rows keep each speaker's label inside a
-  // merged block instead of collapsing under the first author's name. The reported `squashed`/`named` stages
-  // are the pre-delivery squashes (labels are role-adjacency-neutral annotations).
+  // 3. name-stamp → 4. deliver system rows + place the user tail → 5. squash same-role (system runs only).
+  // Name-stamp runs before the squash so each speaker's label is in the row the step groups into a turn. The
+  // reported `squashed`/`named` stages are the pre-delivery squashes (labels are role-adjacency-neutral annotations).
   const injected = spliceInChatInjections(withTail, input.injections, resolveContent, {
     allowAssistantPrefill: input.assistantPrefill === true,
     keepSystemRows: true,
@@ -677,7 +654,7 @@ export function shape(input: ShapeInput): ShapeOutput {
     cacheBreakpointFromEnd: breakpoint.offsetFromEnd,
     breakpointDecision: breakpoint.decision,
     cue: delivery.cue,
-    newChatMarker: marker === undefined ? null : { content: marker.content, mergeSeparator: merges ? ROLE_MERGE_SEPARATOR : null },
+    newChatMarker: marker === undefined ? null : { content: marker.content },
     sentInjections: sentInChatInjections(input.injections ?? [], { historyLength: withTail.length, allowAssistantPrefill: input.assistantPrefill === true })
       .map((injection) => ({ ...injection, content: resolveContent(injection.content) }))
       .filter((injection) => injection.content.trim().length > 0),

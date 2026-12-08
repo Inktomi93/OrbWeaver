@@ -1,4 +1,5 @@
 // Only vendor response bytes vary; room policy, persistence and assembly belong to the real graph.
+import { joinRoleText } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ChatId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -105,16 +106,24 @@ export function wireText(body: JsonValue): string {
   return leaves(body).join("\n");
 }
 
-/** The first non-system message text of a physical request: a seeded history's opening row, behind the new-chat marker. */
+/** The first non-system message text of a physical request: a seeded history's opening row, behind the new-chat marker.
+ *  A message of text parts (a same-role run, one part per row) reads as a string-only route sends it. */
 export function openingText(body: JsonValue | undefined): string {
   if (body === undefined || body === null || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body["messages"])) {
     throw new Error("the actual native request has no messages");
   }
   const row = body["messages"].find((message) => message !== null && typeof message === "object" && !Array.isArray(message) && message["role"] !== "system");
-  if (row === null || typeof row !== "object" || Array.isArray(row) || typeof row["content"] !== "string") {
+  const content = row !== null && typeof row === "object" && !Array.isArray(row) ? row["content"] : undefined;
+  if (typeof content === "string") {
+    return content;
+  }
+  const texts = Array.isArray(content)
+    ? content.flatMap((part) => (part !== null && typeof part === "object" && !Array.isArray(part) && typeof part["text"] === "string" ? [part["text"]] : []))
+    : [];
+  if (texts.length === 0) {
     throw new Error("the actual native request has no text history row");
   }
-  return row["content"];
+  return joinRoleText(texts);
 }
 
 /** The opening row's text when the history's first line is `text`. */

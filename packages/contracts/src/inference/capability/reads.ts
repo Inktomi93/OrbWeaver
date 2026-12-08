@@ -382,9 +382,9 @@ function onUserSide(role: NeighbourRole | undefined): boolean {
   return role === "user" || role === "tool";
 }
 
-/** Why a system row inside the history folds, or null when it stays a system row. `before` and `after` are the
- *  roles of the nearest rows on each side that reach the wire as non-system rows. */
-export function midHistorySystemFold(
+// Why a system row inside the history folds, or null when it stays a system row. `before` and `after` are the roles
+// of the nearest rows on each side that reach the wire as non-system rows.
+function midHistorySystemFold(
   placement: SystemRowPlacement,
   before: NeighbourRole | undefined,
   after: NeighbourRole | undefined,
@@ -399,21 +399,81 @@ export function midHistorySystemFold(
   return historySystemRows ? null : "mid-array";
 }
 
-/** Why the system run that ends the history folds, or undefined when it stays. `cued` is true when the caller
- *  puts a user row ahead of the run, which puts a run that follows an assistant row back in its slot. */
-export function trailingSystemFold(
+// Why the system run that ends the history folds, or null when it stays. `cued` is true when the caller puts a user
+// row ahead of the run, which puts a run that follows an assistant row back in its slot.
+function trailingSystemFold(
   placement: SystemRowPlacement,
   midConversationSystem: boolean,
   lastRole: NeighbourRole | undefined,
   cued: boolean,
-): SystemRowFold | undefined {
+): SystemRowFold | null {
   if (placement === "fold") {
     return "level";
   }
   if (!midConversationSystem) {
     return "tail";
   }
-  return placement === "slot" && !onUserSide(lastRole) && !cued ? "slot" : undefined;
+  return placement === "slot" && !onUserSide(lastRole) && !cued ? "slot" : null;
+}
+
+/** A history row as the system-row rule reads it. A row that is not `live` reaches the wire as nothing, so it is no
+ *  neighbour and never folds. */
+export interface FoldRow {
+  readonly role: NeighbourRole;
+  readonly live: boolean;
+}
+
+/** The facts of the turn the system-row rule reads. `cued`: the caller puts a user row ahead of a system run that
+ *  ends the history. */
+export interface SystemRowFacts {
+  readonly placement: SystemRowPlacement;
+  readonly midConversationSystem: boolean;
+  readonly historySystemRows: boolean;
+  readonly cued: boolean;
+}
+
+/** Why each row of `rows` reaches the wire as user text, index-aligned, or null where it does not: every live system
+ *  row inside the history and every one in the run that ends it. The one home of the rule: SHAPE and the inference
+ *  role-floor step both read it. Every verdict reads the input rows, so a fold never becomes the neighbour that makes
+ *  the next row legal. */
+export function systemRowFolds(rows: readonly FoldRow[], facts: SystemRowFacts): readonly (SystemRowFold | null)[] {
+  const delivered = (row: FoldRow | undefined): boolean => row?.live === true && row.role !== "system";
+  const lastDelivered = rows.findLastIndex(delivered);
+  return rows.map((row, index) => {
+    if (row.role !== "system" || !row.live) {
+      return null;
+    }
+    if (index > lastDelivered) {
+      return trailingSystemFold(facts.placement, facts.midConversationSystem, rows[lastDelivered]?.role, facts.cued);
+    }
+    const before = rows.slice(0, index).findLast(delivered)?.role;
+    const after = rows.slice(index + 1).find(delivered)?.role;
+    return midHistorySystemFold(facts.placement, before, after, facts.historySystemRows);
+  });
+}
+
+/** A history row as the same-role rule reads it. `joins` is false for a row that keeps its own message: a tool
+ *  exchange, a row with reasoning, options or a wire hint of its own, or one the caller keeps apart. */
+export interface RunRow {
+  readonly role: NeighbourRole;
+  readonly joins: boolean;
+}
+
+/** The input indices of each turn `rows` makes: adjacent rows of one role whose `joins` holds share a turn, and a
+ *  tool row never shares one. The one home of the adjacency rule: SHAPE joins the system runs it delivers, and the
+ *  inference role-floor step makes each other run one message of parts. */
+export function sameRoleRuns(rows: readonly RunRow[]): readonly (readonly number[])[] {
+  const runs: number[][] = [];
+  rows.forEach((row, index) => {
+    const open = runs.at(-1);
+    const head = open === undefined ? undefined : rows[open[0] ?? -1];
+    if (open !== undefined && head !== undefined && head.role === row.role && head.joins && row.joins && row.role !== "tool") {
+      open.push(index);
+      return;
+    }
+    runs.push([index]);
+  });
+  return runs;
 }
 
 /** A speaker's line with the name inlined ahead of the text. A merging level carries names this way, because a name
