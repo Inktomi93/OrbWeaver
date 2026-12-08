@@ -32,7 +32,7 @@ import {
 export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
 export type { SummarizeResult } from "@orb/contracts/providers";
 export { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
-export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "#backends/wire";
+export { cacheDepthCovering, rowIndexAtCacheDepth } from "#backends/wire";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";

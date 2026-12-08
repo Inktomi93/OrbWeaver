@@ -38,7 +38,6 @@ test("unsupported replay retains configured retention while the producer clears 
     ttl: null,
     cacheSystem: false,
     historyDepth: null,
-    preservesBlockEnds: false,
   });
   expect(resolved.plan.implicit).toEqual({ supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: "24h" });
   expect(resolved.plan.replay).toEqual({ supported: false, enabled: false, ttlSeconds: 300, refresh: false });
@@ -63,7 +62,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
     ttl: "1h",
     cacheSystem: false,
     historyDepth: null,
-    preservesBlockEnds: true,
   });
   expect(automatic.warnings).toEqual([
     {
@@ -79,7 +77,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
     ttl: null,
     cacheSystem: false,
     historyDepth: null,
-    preservesBlockEnds: false,
   });
   expect(unsupported.warnings).toEqual([
     {
@@ -108,7 +105,6 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
     ttl: "5m",
     cacheSystem: true,
     historyDepth: 5,
-    preservesBlockEnds: true,
   });
   expect(manual.warnings).toEqual([{ code: WARNING_CODE.cacheControlAdjusted, message: fixedRetentionWarning("5m", "1h") }]);
   const withoutSafeDepth = resolveCachePolicy({ context, generation: makeGenerationRead(generation) });

@@ -33,7 +33,7 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatHistoryMessage, ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
 import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
 import type {
@@ -63,10 +63,12 @@ import { generationReadOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
 import type { StructuredFit, StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
 import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
+import type { FlooredHistory } from "../contract/v4.ts";
 import { resolveCachePolicy } from "./cache.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
-import { roleFloorTurnOf } from "./role-floor.ts";
+import type { SameRoleCarriage } from "./role-floor.ts";
+import { flooredRowsOf, roleFloorTurnOf } from "./role-floor.ts";
 import { knobRides, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
@@ -397,15 +399,16 @@ export function composeAskOf(req: TranscriptChatRequest, plan: { readonly endsOn
     replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache,
-    roleFloor: roleFloorTurnOf(req, cache).warnings,
+    roleFloor: flooredRowsOf(req).warnings,
   };
 }
 
 /** The history a transcript backend lays out: the request's own, made legal for the route's role floor
- *  ({@link roleFloorTurnOf}). Every backend that composes reads its history here and its ask from {@link composeAskOf},
- *  so the body it sends and the warning the turn reports come from one step. */
-export function floorHistoryOf(req: TranscriptChatRequest, cache: ResolvedCachePolicy): readonly ChatHistoryMessage[] {
-  return roleFloorTurnOf(req, cache).history;
+ *  ({@link roleFloorTurnOf}) on a wire whose same-role carriage the backend states. Every backend that composes reads
+ *  its history here and its ask from {@link composeAskOf}, so the body it sends and the warning the turn reports come
+ *  from one step. */
+export function floorHistoryOf(req: TranscriptChatRequest, carriage: SameRoleCarriage): FlooredHistory {
+  return roleFloorTurnOf(req, carriage).history;
 }
 
 /** The carriers a structured candidate rules out. */

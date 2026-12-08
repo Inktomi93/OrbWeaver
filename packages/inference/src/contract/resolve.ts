@@ -13,7 +13,6 @@ import type {
   ResolvedWarning,
   SamplerStage,
   SamplingRangeKnob,
-  UserRoleHandling,
   Verbosity,
 } from "@orb/contracts/inference";
 
@@ -115,7 +114,6 @@ export interface ResolveCachePolicyInput {
   readonly request?: ResponseCacheControl | undefined;
   readonly fresh?: boolean | undefined;
   readonly requestedDepth?: number | undefined;
-  readonly requestedRoleHandling?: UserRoleHandling | undefined;
 }
 
 export interface ResolvedCachePolicy {

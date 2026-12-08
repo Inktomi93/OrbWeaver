@@ -4,6 +4,7 @@ import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind, TranscriptChatR
 import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
+import { flooredRowsOf } from "#src/plan/role-floor.ts";
 import { DOCUMENT_NEEDS_KEY_REASON, NO_PART_REASON } from "./withheld-copy.ts";
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
@@ -251,10 +252,12 @@ function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): Reso
   if (witness === undefined) {
     return [];
   }
+  // The rows the route lays out: a speaker the role floor wrote into the text reached the model.
+  const history = flooredRowsOf(req).rows;
   return HISTORY_MESSAGE_FIELDS.flatMap((field) => {
     const verdict = witness[field];
     const label = `history.${field}`;
-    return verdict === "carried" || !req.history.some(HISTORY_STATES[field])
+    return verdict === "carried" || !history.some(HISTORY_STATES[field])
       ? []
       : [
           {

@@ -5,6 +5,7 @@
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { joinRoleText } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -16,8 +17,6 @@ import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
-/** Text parts of one message join with a blank line, as the same-role fold separates rows. */
-const PART_SEPARATOR = "\n\n";
 /** The `/api/chat` body key the thinking switch rides under; the applied-effort reader reads the same key back. */
 export const OLLAMA_THINK_KEY = "think";
 
@@ -58,7 +57,8 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
     return { text: content ?? "", images: [] };
   }
   const parts = Array.isArray(content) ? content.filter(isPlainObject) : [];
-  const text = parts.flatMap((part) => (part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : [])).join(PART_SEPARATOR);
+  // `/api/chat` takes one string per message, so a run the same-role fold made one message of parts joins here.
+  const text = joinRoleText(parts.flatMap((part) => (part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : [])));
   const images = parts.filter((part) => part["type"] === "image_url").map((part) => imageData(part, label));
   return { text, images };
 }

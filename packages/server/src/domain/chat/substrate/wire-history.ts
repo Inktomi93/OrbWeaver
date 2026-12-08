@@ -34,16 +34,7 @@
 import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ProviderExecutedItem, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
 import type { PassageCounter, ReasoningReplayMode } from "@orb/contracts/inference";
-import type {
-  AssistantContentPart,
-  AttachmentVerdict,
-  ChatHistoryMessage,
-  GeneratedImage,
-  HistoryRow,
-  ToolCallInput,
-  UserContentPart,
-  WireMeta,
-} from "@orb/inference";
+import type { AssistantContentPart, AttachmentVerdict, ChatHistoryMessage, GeneratedImage, ToolCallInput, UserContentPart, WireMeta } from "@orb/inference";
 import {
   cacheDepthCovering,
   mediaPart,
@@ -52,7 +43,6 @@ import {
   reasoningPartsFor,
   rowIndexAtCacheDepth,
   textPart,
-  thoughtSignatureOf,
   toolCallPart,
   toolResultRow,
   toolResultText,
@@ -1017,31 +1007,10 @@ export function dropEmptyWireRows(
 /** The new-chat marker SHAPE placed, derived from `shapeTurn` like {@link ShapedHistoryRow}. */
 type NewChatMarker = ReturnType<typeof shapeTurn>["newChatMarker"];
 
-/** Place SHAPE's new-chat marker at the head of the rows the history fit KEPT. It opens the first row that reaches
- *  the wire when that row is a user row and the turn's level merges (SHAPE's own squash separator); a leading row
- *  that converts to nothing is skipped, because {@link dropEmptyWireRows} removes it next. In every other case the
- *  marker rides as its own user row. A row added at the head leaves every cache depth below it unchanged: depths
- *  count from the end. */
+/** Place SHAPE's new-chat marker at the head of the rows the history fit KEPT, as its own user row: the role-floor step
+ *  or the wire makes it one message with a user row after it. A row added at the head leaves every cache depth below
+ *  it unchanged: depths count from the end. */
 function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<NewChatMarker>): WireRow[] {
-  const at = kept.findIndex((wire) => !isEmptyWireRow(wire));
-  const head = kept[at];
-  const opening = head?.prefixRows?.[0] ?? head?.row;
-  if (head !== undefined && opening?.role === "user" && marker.mergeSeparator !== null) {
-    const lead = `${marker.content}${marker.mergeSeparator}`;
-    const [first, ...parts] = opening.content;
-    const content: UserContentPart[] =
-      first?.type === "text" && thoughtSignatureOf(first) === undefined ? [textPart(lead + first.text), ...parts] : [textPart(lead), ...opening.content];
-    const opened: HistoryRow<"user"> = { ...opening, content };
-    const frames = [opened, ...[...(head.prefixRows ?? []), head.row].slice(1)];
-    const costContent = lead + head.costRow.content;
-    const merged: WireRow = {
-      ...head,
-      row: frames.at(-1) ?? head.row,
-      ...(head.prefixRows === undefined ? {} : { prefixRows: frames.slice(0, -1) }),
-      costRow: { ...head.costRow, content: costContent, extraTokens: extraFrameTokens(frames, costContent) },
-    };
-    return kept.map((wire, index) => (index === at ? merged : wire));
-  }
   const row: ChatHistoryMessage = { role: "user", content: [textPart(marker.content)] };
   return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, droppedKinds: new Set<DroppedAttachment>() }, ...kept];
 }

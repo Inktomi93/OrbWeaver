@@ -127,6 +127,16 @@ export async function room(): Promise<
 // (the first speaker's included) folded into one assistant turn. The seeded owner line follows, joined with the live send.
 export const OPENING_HISTORY = [
   { role: "user", content: [{ type: "text", text: resolveProseText("preset.format.newChatMarker", {}) }] },
-  { role: "assistant", content: [{ type: "text", text: "Aria: Aria waves.\n\nBran: Bran nods." }] },
+  // Each stored reply keeps its own block in the one assistant turn, and so does each stored owner line.
+  {
+    role: "assistant",
+    content: [
+      { type: "text", text: "Aria: Aria waves." },
+      { type: "text", text: "Bran: Bran nods." },
+    ],
+  },
 ];
-export const OPENING_OWNER_LINE = "Where to?\n\nGo on.";
+export const OPENING_OWNER_PARTS = [
+  { type: "text", text: "Where to?" },
+  { type: "text", text: "Go on." },
+];

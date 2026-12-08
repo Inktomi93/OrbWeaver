@@ -168,7 +168,12 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
   const generation = generationOf(connection, chatLabelOf(connection, "responses"));
   const policy = openAiCompatCachePolicy(req);
   // A marker plan splits the system prompt, as chat does, so the static half stays a row of its own for the marker.
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: floorHistoryOf(req, policy), splitSystem: policy.plan.prefix.action === "markers" });
+  // The converter sends one input message per row, so the step makes each same-role run one message of parts.
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    history: floorHistoryOf(req, { wireGroupsSameRole: false }),
+    splitSystem: policy.plan.prefix.action === "markers",
+  });
   const composed = composeTurn("responses", connection, generation, composeAskOf(req, plan, policy));
   return { policy, plan: replayedPlan(plan, composed), composed };
 }

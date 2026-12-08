@@ -33,7 +33,6 @@ const prefixCacheSchemas = {
     ttl: z.null(),
     cacheSystem: z.literal(false),
     historyDepth: z.null(),
-    preservesBlockEnds: z.literal(false),
   }),
   "automatic-request": z.strictObject({
     action: z.literal(PREFIX_CACHE_ACTIONS[2]),
@@ -41,7 +40,6 @@ const prefixCacheSchemas = {
     ttl: z.enum(PROMPT_CACHE_TTLS).nullable(),
     cacheSystem: z.literal(false),
     historyDepth: z.null(),
-    preservesBlockEnds: z.boolean(),
   }),
   markers: z.strictObject({
     action: z.literal(PREFIX_CACHE_ACTIONS[1]),
@@ -49,7 +47,6 @@ const prefixCacheSchemas = {
     ttl: z.enum(PROMPT_CACHE_TTLS).nullable(),
     cacheSystem: z.boolean(),
     historyDepth: z.int().nonnegative().nullable(),
-    preservesBlockEnds: z.boolean(),
   }),
 } satisfies { [K in (typeof PREFIX_CACHE_ACTIONS)[number]]: z.ZodType<{ readonly action: K }> };
 const { none: noPrefixCacheSchema, ...activePrefixCacheSchemas } = prefixCacheSchemas;

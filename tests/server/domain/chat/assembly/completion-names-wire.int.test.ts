@@ -84,5 +84,7 @@ test("the default floor inlines the speaker, so no name field reaches the wire",
   await using h = await room({ ...DEFAULT_PROMPT_CONFIG, namesBehavior: "completion" });
   const rows = await userRowsOnWire(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: PROBE }));
   expect(rows.map(({ name }) => name)).toEqual(rows.map(() => undefined));
-  expect(rows.some(({ content }) => typeof content === "string" && content.includes(`${DEFAULT_PERSONA_NAME}: ${PROBE}`))).toBe(true);
+  // The run is one message whose parts are its rows; the turn's own row carries its speaker in its text.
+  const parts = rows.flatMap(({ content }) => (Array.isArray(content) ? content.filter(isPlainObject).map((part) => part["text"]) : [content]));
+  expect(parts).toContain(`${DEFAULT_PERSONA_NAME}: ${PROBE}`);
 });

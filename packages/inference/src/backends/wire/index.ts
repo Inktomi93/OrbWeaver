@@ -8,7 +8,6 @@ export {
   cacheDepthCovering,
   explicitCachePlan,
   placeExplicitCacheMarkers,
-  preservesCacheBlockEnds,
   rowIndexAtCacheDepth,
 } from "./cache-control.ts";
 export { ATTACHMENT_DROP_CODES, CHAT_REQUEST_WITNESS, requestFieldWarnings } from "./chat-request-witness.ts";

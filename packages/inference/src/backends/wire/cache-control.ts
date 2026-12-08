@@ -2,17 +2,14 @@
 // Conversational depth ignores within-turn tool exchanges and never moves authored prompt content.
 
 import type { JSONObject } from "@ai-sdk/provider";
-import type { CachePolicy, GenerationCapability, GenerationRead, PromptCacheTtl } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, PromptCacheTtl } from "@orb/contracts/inference";
 import { cacheMinTokensOf } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import { estimateTokens } from "@orb/kit/tokens";
-import type { HistoryRole, Resolved } from "#contract";
+import type { HistoryRole } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
-import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "../http/provider-log.ts";
-import { cachePolicyContextOf } from "../http/response-cache.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {
   return { type: EPHEMERAL, ...(ttl === null ? {} : { ttl }) };
@@ -32,19 +29,6 @@ function cachePlanForAction(policy: CachePolicy, action: CachePolicy["prefix"]["
   return policy.prefix.action === action
     ? { directive: anthropicCacheDirective(policy.prefix.ttl), cacheSystem: policy.prefix.cacheSystem, historyDepth: policy.prefix.historyDepth ?? undefined }
     : null;
-}
-
-/** SHAPE and the compatible wire fold consume the same admitted prefix action and effective role floor. */
-export function preservesCacheBlockEnds(
-  connection: Pick<Resolved, "route" | "features" | "promptCache" | "transport" | "wire" | "dialect" | "extras">,
-  generation: GenerationRead,
-  params: UserIntent,
-): boolean {
-  return resolveCachePolicy({
-    context: cachePolicyContextOf(connection, false),
-    generation,
-    requestedRoleHandling: params.advanced?.roleHandling,
-  }).plan.prefix.preservesBlockEnds;
 }
 
 // ── The breakpoint DEPTH axis ────────────────────────────────────────────────────────────────────────────

@@ -78,13 +78,14 @@ interface GoogleTurnPlan {
 export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
+  // The converter sends one content per row, so the step makes each same-role run one content of parts.
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: floorHistoryOf(req, { wireGroupsSameRole: false }), includeAssistantMedia: true });
   const cache = resolveCachePolicy({
     context: cachePolicyContextOf(connection, false),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
   });
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: floorHistoryOf(req, cache), includeAssistantMedia: true });
   const composed = composeTurn(GOOGLE_WIRE, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), composed };
 }

@@ -1,7 +1,7 @@
 // Native Anthropic input carries the cache proof; only response bytes and canonical-host DNS are supplied.
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { builtinProvider, SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
+import { builtinProvider, joinRoleText, SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { createBookSchema, createEntrySchema } from "@orb/contracts/world-info";
 import type { JsonValue } from "@orb/kit/json";
@@ -175,12 +175,14 @@ export function nativeText(value: JsonValue): string {
   return value !== null && typeof value === "object" && typeof value["text"] === "string" ? value["text"] : "";
 }
 
-/** Label and placement assertions consume the actual vendor messages, including native mid-history system rows. */
+/** Label and placement assertions consume the actual vendor messages, including native mid-history system rows. A
+ *  message of blocks (a same-role run, one block per row) reads as a string-only route sends it. */
 export function messageText(row: JsonValue): string {
   if (row === null || typeof row !== "object" || Array.isArray(row)) {
     throw new Error("the native persona input contains a non-message");
   }
-  return nativeText(row["content"] ?? null);
+  const content = row["content"] ?? null;
+  return Array.isArray(content) ? joinRoleText(content.map(nativeText)) : nativeText(content);
 }
 
 /** The room's real invite and acceptance establish a consenting actor, not a synthesized Principal. */

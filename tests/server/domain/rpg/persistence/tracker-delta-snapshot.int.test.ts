@@ -15,7 +15,8 @@ import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
 import { rpgTrackerValueSchema } from "#contracts/rpg/tracker.ts";
 import { coreFrame, coreSse } from "../../chat/engine/core-physical.ts";
-import { TURN_SCENE_TOOL, turnRpgRoom, turnWireBody } from "../../chat/verbs/turn-rpg-physical.ts";
+import { TURN_SCENE_TOOL, turnRpgRoom } from "../../chat/verbs/turn-rpg-physical.ts";
+import { requestText } from "../substrate/inherited-label-room.ts";
 
 const MANA = rpgTrackerDefSchema.parse({ key: "mana", label: "Mana", shape: "meter", write: "delta", subject: "actor", max: 10, hint: "fuels spellcasting" });
 const FOCUS = rpgTrackerDefSchema.parse({ key: "focus", label: "Focus", shape: "meter", write: "delta", subject: "actor", max: 10, hint: "steadies the hand" });
@@ -35,22 +36,6 @@ const UNSET = rpgTrackerDefSchema.parse({ key: "bond", label: "Bond", shape: "te
 const TRACKERS = [MANA, FOCUS, SEALED, TRUST, LOADOUT, UNSET];
 const SCENE = "The still observatory";
 const MARKERS = { delta: "[tracker-delta-wire]", cel: "[tracker-cel-wire]", cast: "[tracker-cast-wire]", scene: "[tracker-scene-wire]" } as const;
-
-async function requestText(request: Request): Promise<string> {
-  const body = await turnWireBody(request);
-  const messages = body["messages"];
-  if (!Array.isArray(messages)) {
-    throw new Error("the native tracker turn has no message list");
-  }
-  return messages
-    .map((message) => {
-      if (message === null || typeof message !== "object" || Array.isArray(message) || typeof message["content"] !== "string") {
-        throw new Error("the text-only tracker turn has non-text native message content");
-      }
-      return message["content"];
-    })
-    .join("\n\n");
-}
 
 function fragment(wire: string, marker: string): string {
   const parts = wire.split(marker);

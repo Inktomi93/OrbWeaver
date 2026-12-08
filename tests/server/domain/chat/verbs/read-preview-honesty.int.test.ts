@@ -96,8 +96,8 @@ test("the budget partitions the next turn by source, prices each seated card by 
   const pivotId = DEFAULT_PROMPT_CONFIG.sections.find((section) => section.type === "marker" && section.marker === "chat_history")?.id;
   const pivot = budget.sections.find(({ sectionId }) => sectionId === pivotId);
   expect(pivot?.tokens).toBe(history?.tokens);
-  // One send is one user turn and its reply, so the fit keeps two rows.
-  expect(pivot?.rows).toHaveLength(2);
+  // One send is one user turn and a reply from each seated character; each stored reply keeps its own row.
+  expect(pivot?.rows).toHaveLength(3);
   const rack = DEFAULT_PROMPT_CONFIG.sections.map(({ id }) => id);
   const priced = budget.sections.map(({ sectionId }) => sectionId);
   expect(nonEmpty(priced).every((id) => rack.includes(id))).toBe(true);

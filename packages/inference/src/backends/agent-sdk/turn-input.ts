@@ -302,6 +302,16 @@ function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): Agen
 function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
   const paired = pairedToolCallIds(rows);
   const seed: AgentSeedTurn[] = [];
+  // A same-role run is one frame with a block per row, so the seed alternates as the wire requires; no row reaches
+  // this backend through the role-floor step, which makes the run one message on every other wire.
+  const push = (frame: AgentSeedTurn): void => {
+    const last = seed.at(-1);
+    if (last?.role === frame.role) {
+      seed[seed.length - 1] = { role: frame.role, content: [...last.content, ...frame.content] };
+      return;
+    }
+    seed.push(frame);
+  };
   let i = 0;
   while (i < rows.length) {
     const row = rows[i];
@@ -312,14 +322,14 @@ function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
     if (row.role === "tool") {
       const run = foldToolRun(rows, i, paired);
       if (run.content.length > 0) {
-        seed.push({ role: AGENT_SEED_FRAMES.tool.frame, content: run.content });
+        push({ role: AGENT_SEED_FRAMES.tool.frame, content: run.content });
       }
       i = run.next;
       continue;
     }
     const content = seedBlocksFor(row, paired);
     if (content.length > 0) {
-      seed.push({ role: AGENT_SEED_FRAMES[row.role].frame, content });
+      push({ role: AGENT_SEED_FRAMES[row.role].frame, content });
     }
     i += 1;
   }

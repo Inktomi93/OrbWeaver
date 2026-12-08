@@ -5,6 +5,7 @@
 // vendor 400, so each case states the frames a history becomes, the prompt it asks with, and the pairing rule that keeps
 // the wire from seeing half a tool exchange.
 import { mintToolCallId } from "@orb/contracts/chat";
+import { joinRoleText } from "@orb/contracts/inference";
 import type { AssistantContentPart, ChatHistoryMessage, UserContentPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -16,7 +17,7 @@ import {
   EMPTY_TOOL_RESULT_COPY,
   GREETING_USER_COPY,
 } from "#inference/backends/agent-sdk/seed-copy.ts";
-import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER } from "#inference/contract/chat.ts";
+import { AGENT_CONTINUATION_PROMPT_STUB } from "#inference/contract/chat.ts";
 import { runTurn } from "./turn.fixtures.ts";
 
 const seedFrameSchema = z.object({ message: z.object({ role: z.enum(["user", "assistant"]), content: z.array(z.looseObject({ type: z.string() })) }) });
@@ -107,8 +108,7 @@ test("a call whose answer is not in the tool rows right after it, and an answer 
   expect(separated.frames).toEqual([
     { role: "user", content: [text("first")] },
     { role: "assistant", content: [text(`calling${callMarker}`)] },
-    { role: "user", content: [text("interrupt")] },
-    { role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.tool}: ${resultMarker}`)] },
+    { role: "user", content: [text("interrupt"), text(`${AGENT_ROW_LABEL_COPY.tool}: ${resultMarker}`)] },
   ]);
   const orphan = await seedOf([
     userRow("first"),
@@ -215,8 +215,7 @@ test("an approval part in a tool row leaves its marker under the tool label, and
     userRow("c"),
   ]);
   expect(earlier.frames).toEqual([
-    { role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.system}: Earlier rule`)] },
-    { role: "user", content: [text("a")] },
+    { role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.system}: Earlier rule`), text("a")] },
     { role: "assistant", content: [text("b")] },
   ]);
   expect(earlier.prompt).toBe("c");
@@ -244,6 +243,21 @@ test("a history with no trailing user row seeds whole and asks the continuation 
   ]);
   expect(open.prompt).toBe(AGENT_CONTINUATION_PROMPT_STUB);
   const tail = await seedOf([userRow("a"), assistantRow({ type: "text", text: "b" }), userRow("c"), userRow("d")]);
-  expect(tail.prompt).toBe(`c${AGENT_PROMPT_TAIL_JOINER}d`);
+  expect(tail.prompt).toBe(joinRoleText(["c", "d"]));
   expect(tail.frames).toHaveLength(2);
+});
+
+test("a run of same-role rows inside the seed is one frame that keeps a block per row, so the seed alternates", { tags: "slow" }, async () => {
+  const seeded = await seedOf([
+    userRow("We knock."),
+    userRow("Mira: We wait."),
+    assistantRow({ type: "text", text: "Aria: The door opens." }),
+    assistantRow({ type: "text", text: "Bran: Bran nods." }),
+    userRow("Go on."),
+  ]);
+  expect(seeded.frames).toEqual([
+    { role: "user", content: [text("We knock."), text("Mira: We wait.")] },
+    { role: "assistant", content: [text("Aria: The door opens."), text("Bran: Bran nods.")] },
+  ]);
+  expect(seeded.prompt).toBe("Go on.");
 });

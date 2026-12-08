@@ -630,9 +630,9 @@ test("on a route that declares no tool carriage a stored tool exchange replays a
   ]);
   await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   await bindUncarriedToolsRow(h);
-  // The prompt preview reads the same route fact: its delivered history holds one assistant row, the two merged.
+  // The prompt preview reads the same route fact: each stored reply keeps its own row, and the wire makes them one turn.
   const trace = await h.root.services.chat.getShapeTrace({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
-  expect(trace.rows.filter((row) => row.role === "assistant")).toHaveLength(1);
+  expect(trace.rows.filter((row) => row.role === "assistant")).toHaveLength(2);
   const warnings: string[] = [];
   using subscription = new DisposableStack();
   subscription.defer(

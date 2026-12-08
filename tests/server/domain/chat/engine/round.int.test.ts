@@ -1,7 +1,9 @@
 // @subject packages/server/src/domain/chat/engine/round.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GroupConfig, TurnOutcome } from "@orb/contracts/chat";
+import { joinRoleText } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
+import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -32,6 +34,20 @@ async function room(group: Partial<GroupConfig> = {}, names = ["Aria", "Bran"], 
   });
 }
 
+// A message's text: a string, or a same-role run's text parts in order, one per row.
+function textOf(content: JsonValue | undefined): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  const texts = Array.isArray(content)
+    ? content.map((part) => (part !== null && typeof part === "object" && !Array.isArray(part) && typeof part["text"] === "string" ? part["text"] : undefined))
+    : [];
+  if (texts.length === 0 || texts.some((text) => text === undefined)) {
+    throw new Error("the text-only round emitted a non-text physical message");
+  }
+  return joinRoleText(texts.flatMap((text) => text ?? []));
+}
+
 // Inspect physical JSON rather than reconstructing an engine request or its assembly inputs.
 async function inputs(h: ChatRoot): Promise<readonly (readonly { readonly role: string; readonly content: string }[])[]> {
   const requests = h.requests.filter((request) => request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions"));
@@ -42,16 +58,10 @@ async function inputs(h: ChatRoot): Promise<readonly (readonly { readonly role: 
         throw new Error("the physical chat request has no message list");
       }
       return body["messages"].map((message) => {
-        if (
-          message === null ||
-          typeof message !== "object" ||
-          Array.isArray(message) ||
-          typeof message["role"] !== "string" ||
-          typeof message["content"] !== "string"
-        ) {
-          throw new Error("the text-only round emitted a non-text physical message");
+        if (message === null || typeof message !== "object" || Array.isArray(message) || typeof message["role"] !== "string") {
+          throw new Error("the text-only round emitted a message with no role");
         }
-        return { role: message["role"], content: message["content"] };
+        return { role: message["role"], content: textOf(message["content"]) };
       });
     }),
   );

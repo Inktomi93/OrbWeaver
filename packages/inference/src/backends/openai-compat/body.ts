@@ -30,11 +30,11 @@
 //      gen-1790135929 vs gen-1790135933, read the history). The provider converter writes assistant and tool
 //      rows as strings with a message-level marker, and the history breakpoints land on those rows. A row with
 //      no text part (a tool-call row) passes its marker to the nearest earlier row with text.
-//   9. the same-role fold (after rule 8, only when the admitted prefix plan preserves block ends at a merging
-//      role floor): consecutive plain user or assistant rows become ONE message with one text
-//      part per row, each row's marker still on its own last part. SHAPE keeps the stored rows of a run apart on
-//      such a wire, so a marked row keeps its bytes and its end when the run grows; this fold keeps the wire
-//      alternating without joining their text. It adds and removes no row, so the tail is whatever SHAPE sent.
+//   9. the same-role fold (after rule 8, at every merging role level): consecutive plain user or assistant rows
+//      become ONE message with one text part per row, each row's marker still on its own last part. SHAPE and the
+//      role-floor step keep a run's rows apart for this wire, so a marked row keeps its bytes and its end when the
+//      run grows, and the SDK's converter never joins an assistant run's text with no separator. It adds and
+//      removes no row, so the tail is whatever the history sent.
 // Rules 3 to 9 compute their keys after the user's own body (rules 1 and 2) and never over it: a top-level key
 // an admitted `extras` entry, `includeBody` or `excludeBody` settled stays as the user set it (a `messages` array
 // included, which no row rule rewrites), and so does a `chat_template_kwargs.enable_thinking` the user stated.

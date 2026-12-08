@@ -28,7 +28,8 @@ export const B_HOST_KEY = "owned-speaker-host-key";
 
 const completionSchema = z.object({
   model: z.string(),
-  messages: z.array(z.object({ role: z.string(), content: z.string() })),
+  // A same-role run arrives as one message with a text part per row.
+  messages: z.array(z.object({ role: z.string(), content: z.union([z.string(), z.array(z.object({ type: z.literal("text"), text: z.string() }))]) })),
   ["response_format"]: z.object({ ["json_schema"]: z.object({ name: z.string() }) }).optional(),
   temperature: z.number().optional(),
   ["max_tokens"]: z.number().optional(),

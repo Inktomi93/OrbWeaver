@@ -394,6 +394,27 @@ test("(6) a direct Anthropic summarize carries the connection's inference geogra
   expect(recorded.map(({ body }) => body["metadata"])).toEqual(funders.map((owner) => ({ ["user_id"]: anthropicOwnerDigest(owner) })));
 });
 
+test("a structured item on a strict-floor model keeps its native schema vehicle and sends its one user turn as written", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: anthropicServer(recorded) });
+  // Claude Haiku 4.5's curated floor is strict.
+  const connection = await wireConnection(root, {
+    task: "structured",
+    providerId: "anthropic",
+    model: "claude-haiku-4-5",
+    baseUrl: null,
+    key: "sk-ant-not-a-real-key",
+  });
+  const format: ResponseFormat = { name: "row", schema: projectJsonSchema(z.object({ ok: z.boolean() })) };
+  await root.app.runtime.executor
+    .structured({ signal: new AbortController().signal, connection, inputs: [ITEM], responseFormat: format })
+    .catch((error: unknown) => error);
+  const { body } = nonEmpty(recorded)[0];
+  expect(body["output_config"]).toEqual({ format: { type: "json_schema", schema: expect.objectContaining({ properties: { ok: { type: "boolean" } } }) } });
+  expect(body["tools"]).toBeUndefined();
+  expect(body["messages"]).toEqual([{ role: "user", content: [{ type: "text", text: ITEM.userPrompt }] }]);
+});
+
 const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
 
 function agentFrames(model: string, structuredOutput?: unknown): Record<string, unknown>[] {

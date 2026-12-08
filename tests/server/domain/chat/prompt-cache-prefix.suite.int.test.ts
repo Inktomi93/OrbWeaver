@@ -169,7 +169,13 @@ test("solo second-call system and native history have the canonical golden shape
   expect(inputSystemBlocks(inputs[0] ?? null).map(withoutCacheDirective)).toEqual(goldenBlocks);
   expect(inputSystemBlocks(inputs[1] ?? null).map(withoutCacheDirective)).toEqual(goldenBlocks);
   expect(inputMessages(inputs[1] ?? null).map(withoutCacheDirective)).toEqual([
-    { role: "user", content: [{ type: "text", text: `${newChatMarker}\n\nhi` }] },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: newChatMarker },
+        { type: "text", text: "hi" },
+      ],
+    },
     { role: "assistant", content: [{ type: "text", text: "Hello there." }] },
     { role: "user", content: [{ type: "text", text: "my name is Alex" }] },
   ]);
