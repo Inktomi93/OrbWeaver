@@ -194,7 +194,7 @@ export const googleRows = [
     generation: { reasoning: { displayModes: ["omitted"] } },
     evidence: {
       dated: "2026-12-08",
-      cite: "native Gemini includeThoughts false returned no thought part at 239 thought tokens (responseId V0sYa4aJLuTxsNYP1Y_jwAk; control VEsYa9jIEuLAn88PwK21oQc), reports/inference-reasoning-audit/2026-12-08-verified.md, C9",
+      cite: "native Gemini includeThoughts false returned no thought part at 239 thought tokens (responseId V0sYa4aJLuTxsNYP1Y_jwAk; control VEsYa9jIEuLAn88PwK21oQc), reports/inference-reasoning-audit/2026-12-08-verified.md, C9; streamed, no thought part on gemini-3-flash-preview, 3.1-pro-preview, 4-neon and 3.5-flash-lite (SogYa_GdKZDbjdoPjvqHgQI, UYgYa-exKL3p2OMPva7K2A8, ZYgYa4XaMo-um9cPlZat0A0, cYgYa-bKHJDbjdoPtPab-QY; each control with thoughts)",
     },
   },
   // Gemini 2.5 thinks on a token budget; Gemini 3 and later take a thinking level, which the route rows spell, so a
