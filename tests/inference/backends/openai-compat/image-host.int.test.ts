@@ -3,7 +3,7 @@
 // A built-in row whose service answers images on another host than chat names that host beside the row, and the image
 // call goes there with the row's key. The host comes only from the built-in row's id, so a Custom connection on the
 // same chat base URL, or a plugin row under the same name, keeps its own base URL.
-import { builtinImageBaseUrl, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinImageBaseUrl, CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -72,7 +72,7 @@ test("a Custom connection on LiteRouter's chat base URL sends its image to that 
   await using root = await createRuntimeRoot({ providerFetch: service(seen) });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: IMAGE_MODEL,
     baseUrl: LITEROUTER_CHAT_BASE,
     key: RUNTIME_KEY,
@@ -180,7 +180,7 @@ test("an OpenRouter chat-completions image wire carries the ratio in image_confi
 
   // A compatible server's chat reply carries no picture this scripted endpoint spells, so the turn ends refused; what
   // matters here is the body it sent.
-  await settledProviderError(() => ask("custom-openai"));
+  await settledProviderError(() => ask(CUSTOM_OPENAI_PROVIDER_ID));
   const compatible = present(seen[1]).body;
   expect(compatible).toMatchObject({ seed: SEED });
   expect(compatible).not.toHaveProperty("image_config");
@@ -191,7 +191,7 @@ test("only a bare built-in id names an image host, so a plugin row under the Lit
   expect({
     builtin: builtinImageBaseUrl("literouter"),
     plugin: builtinImageBaseUrl("plugin:router/literouter"),
-    custom: builtinImageBaseUrl("custom-openai"),
+    custom: builtinImageBaseUrl(CUSTOM_OPENAI_PROVIDER_ID),
   }).toEqual({
     builtin: "https://image.literouter.com/v1",
     plugin: undefined,

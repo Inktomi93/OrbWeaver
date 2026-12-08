@@ -12,7 +12,7 @@
 // Model ids: each row is the vendor's documented tool behaviour for one named generation (grok-4.3, kimi-k2.6, glm-4.x and 5.1, Llama 3.1), so earlier ids stay beside the current ones.
 
 import type { DeclaredCapability, GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -21,7 +21,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, createServerHarness, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
-const CUSTOM: ProviderId = providerIdSchema.parse("custom-openai");
+const CUSTOM: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const VLLM: ProviderId = providerIdSchema.parse(VLLM_PROVIDER_ID);
 const LM_STUDIO: ProviderId = providerIdSchema.parse("lm-studio");
 

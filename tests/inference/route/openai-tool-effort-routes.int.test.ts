@@ -5,7 +5,7 @@
 // endpoint is unscripted, so a turn sent there fails the case.
 // Model ids: the GPT-5 roster is the set the matrix lists as taking tools only at effort none on Chat; GPT-6.2 astra is the current id that takes none on Chat.
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -14,7 +14,7 @@ import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 type OfferedApi = Extract<ChatApi, "chat-completions" | "responses">;
 const ENDPOINT_PATH: { readonly [A in OfferedApi]: string } = { "chat-completions": "/chat/completions", responses: "/responses" };
 

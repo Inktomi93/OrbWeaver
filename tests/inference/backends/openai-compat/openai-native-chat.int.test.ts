@@ -6,7 +6,7 @@
 // options, the compatible route writes them as raw body keys, and a row's own `extras` (a service tier among them)
 // ride either route's body. A turn through each, over one gated capability, must send the same controls.
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
@@ -19,8 +19,8 @@ type Connection = Parameters<typeof wireConnection<"chat">>[1];
 
 const SYSTEM_TEXT = "You are a fixture.";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
-const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse("custom-openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
+const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const SERVICE_TIER = "flex";
 // gpt-5.4 stays: the SDK drops prompt_cache_retention from a GPT-6 body, and these cases need a model that still sends it.
 const MODEL = "gpt-5.4";

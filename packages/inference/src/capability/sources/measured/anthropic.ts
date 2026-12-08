@@ -1,11 +1,11 @@
-import type { ShippedRowInput } from "../rows.ts";
-
 // DATED PROBE RECEIPTS ONLY — script, date and request id — for the DIRECT anthropic-messages wire. A measured row here
 // outranks the curated cell and its stated `sampling` set REPLACES the curated one, so each row states every knob the
 // API honoured for its models on this wire, and a knob it refused stays unstated (D68). The probe sends each field
 // alone on a `max_tokens: 4` request; a 400 naming the field is a refusal, a 400 naming a range is the span, and a 200
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
 // Same authoring form as every row module: `as const satisfies`, zod-parsed at load.
+
+import type { ShippedRowInput } from "../rows.ts";
 
 const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
 

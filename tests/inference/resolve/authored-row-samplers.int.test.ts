@@ -3,7 +3,7 @@
 // the Custom endpoint's sampler set through the `origin` match member. A Messages-wire authored row is not an
 // OpenAI-compatible server and takes none.
 import type { ProviderId, RouteKey, SamplerKnob } from "@orb/contracts/inference";
-import { leafAt, modelIdSchema, providerIdSchema, SAMPLER_KNOBS, winnerOf } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, leafAt, modelIdSchema, providerIdSchema, SAMPLER_KNOBS, winnerOf } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { makeProviderRowInput, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +16,7 @@ import { createRuntimeRoot, OPENROUTER_MESSAGES, wireConnection } from "../roles
 
 const AUTHORED = makeProviderRowInput("acme-box", { label: "Acme box" });
 const AUTHORED_ID = providerIdSchema.parse(AUTHORED.id);
-const CUSTOM_ID = providerIdSchema.parse("custom-openai");
+const CUSTOM_ID = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const PLAIN_MODEL = "vendor/plain-model";
 const TEMPERATURE = 0.7;
 

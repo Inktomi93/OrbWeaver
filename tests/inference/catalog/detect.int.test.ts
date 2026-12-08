@@ -1,3 +1,4 @@
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { endpointDetectKey } from "#inference/contract/catalog-keys.ts";
@@ -30,7 +31,7 @@ async function detectSnapshotAfterResolve(modelsReply: () => Response): Promise<
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: BASE_URL,
     model: "owned-model",

@@ -4,7 +4,7 @@
 // the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
 import type { ChatApi, EffortLevel, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -444,7 +444,7 @@ test("Ollama's think is the level the model names, true where it names none and 
 
 test("a budget on an effort-word route whose row names no budget field is dropped by name, and rides where it names one", async () => {
   await using root = await createRuntimeRoot();
-  const unnamed = await planRoute(root, { providerId: "openai", capability: { reasoning: BUDGET_REASONING } });
+  const unnamed = await planRoute(root, { providerId: OPENAI_PROVIDER_ID, capability: { reasoning: BUDGET_REASONING } });
   expect(unnamed.connection.features.reasoningBudgetField).toBeUndefined();
   const dropped = first("chat-completions", unnamed, { thinkingBudgetTokens: 2048 });
   expect(dropped.option.spelling).toMatchObject({ channel: "effort-word", budgetBody: {} });
@@ -465,7 +465,7 @@ test("a budget on an effort-word route whose row names no budget field is droppe
 test("a route whose channel its api cannot hold is refused by the demanded read with the planner's reasons", async () => {
   await using root = await createRuntimeRoot();
   const misfit = await planRoute(root, {
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     capability: { reasoning: EFFORT_REASONING },
     declaredFeatures: { reasoningChannel: "openrouter-block" },
   });

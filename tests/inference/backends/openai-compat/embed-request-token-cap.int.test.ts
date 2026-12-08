@@ -3,6 +3,7 @@
 // (`docs/law/openai-api-surface-replies.md`, Embeddings). Long inputs on the built-in OpenAI row split into requests under that
 // cap, so every input still gets its vector.
 import type { Capability } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -37,7 +38,7 @@ test("long inputs on the OpenAI row split into requests under the vendor's reque
     kind: "embedding",
     embedding: { dims: 2, maxInputTokens: 8192, mrl: false, input: ["text"], output: ["vector"], instructionAware: false },
   };
-  const connection = await wireConnection(root, { task: "embed", providerId: "openai", model: "text-embedding-3-small", baseUrl: null, capability });
+  const connection = await wireConnection(root, { task: "embed", providerId: OPENAI_PROVIDER_ID, model: "text-embedding-3-small", baseUrl: null, capability });
   const texts = Array.from({ length: INPUTS }, (_value, i) => `input ${String(i)} ${"word ".repeat(WORDS_PER_INPUT - 2).trim()}`);
 
   const { vectors } = await root.app.runtime.executor.embed({ connection, input: texts, signal: new AbortController().signal });

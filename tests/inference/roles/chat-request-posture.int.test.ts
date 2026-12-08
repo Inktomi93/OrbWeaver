@@ -3,6 +3,7 @@
 // reasoning side generation's output cap grows to hold the reasoning beside the stated answer, where a chat turn sends
 // the stated cap as-is. Each case projects one `ChatTurnInput` through `toChatRequest` and reads the cap the route sent.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatTurnInput } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -22,7 +23,7 @@ interface PostureRoute {
 }
 
 const ROUTES: readonly PostureRoute[] = [
-  { wire: "openai-compat", api: "chat-completions", providerId: "custom-openai", capKey: "max_tokens" },
+  { wire: "openai-compat", api: "chat-completions", providerId: CUSTOM_OPENAI_PROVIDER_ID, capKey: "max_tokens" },
   { wire: "agent-sdk", api: "agent-sdk", providerId: "claude-sub", capKey: "maxTokens" },
 ];
 

@@ -4,7 +4,7 @@
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
 import type { CapabilityExplanation, LeafAttempt } from "@orb/contracts/inference";
-import { ESTIMABLE_TURNS, providerIdSchema, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, ESTIMABLE_TURNS, providerIdSchema, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
@@ -447,7 +447,7 @@ test("an own server holds the floor for a turn cell a shipped row states, and th
   // that row describes Google's API, so here it is a suggestion and the cells hold the floor.
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "google/gemini-3.1-pro-preview",
@@ -486,7 +486,7 @@ test("a Custom connection pointed at vLLM still takes its turn cells from its ow
   // The registered row decides: the picked server lends its features, not the authority over the turn cells.
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "google/gemini-3.1-pro-preview",
@@ -511,7 +511,7 @@ test("a turn cell a connection declares reaches the funnel as stated, over the s
   const principal = await root.principalFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: RUNTIME_ENDPOINT,
     model: "google/gemini-3.1-pro-preview",

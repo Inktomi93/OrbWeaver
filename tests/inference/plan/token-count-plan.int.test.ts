@@ -3,7 +3,7 @@
 // server's own spelling; any other route takes the labelled estimate and names every cause it cannot measure. The
 // door's counter and the explain view read the same plan. Connections are resolved by production from stored rows, and
 // only the server's HTTP edge is scripted.
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
@@ -40,7 +40,7 @@ function box(asked: string[]): typeof fetch {
   };
 }
 
-function local(root: ServerTestHarness, providerId: "vllm" | "llama-cpp" | "koboldcpp" | "custom-openai"): Promise<Resolved<"chat">> {
+function local(root: ServerTestHarness, providerId: "vllm" | "llama-cpp" | "koboldcpp" | typeof CUSTOM_OPENAI_PROVIDER_ID): Promise<Resolved<"chat">> {
   return wireConnection(root, { task: "chat", providerId, model: MODEL, baseUrl: BOX });
 }
 
@@ -75,7 +75,7 @@ test.for([
 test("a compatible route with no tokenize endpoint takes the labelled estimate, names why, and dials nothing", async () => {
   const asked: string[] = [];
   await using root = await createRuntimeRoot({ providerFetch: box(asked) });
-  const connection = await local(root, "custom-openai");
+  const connection = await local(root, CUSTOM_OPENAI_PROVIDER_ID);
 
   expect(planTokenCount(connection)).toEqual({ mechanism: ESTIMATED, unmeasured: ["no-tokenize-endpoint"] });
   const counter = root.app.runtime.catalogs.passageCounter(connection, "turn");

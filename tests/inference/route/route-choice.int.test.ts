@@ -4,7 +4,7 @@
 // routes are the resolver's own, so the row's order and each route's folded facts are production's.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, OPENAI_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
@@ -33,8 +33,8 @@ async function profiles(root: Root): Promise<readonly Resolved<"chat">[]> {
   const on = (label: string, providerId: string, model: string, declared: DeclaredCapability): Promise<Resolved<"chat">> =>
     wireConnection(root, { task: "chat", label, providerId: providerIdSchema.parse(providerId), model, api: "auto", declared });
   return [
-    await on("tools on responses", "openai", "gpt-6.2-sol", STATED_KIND_ONLY),
-    await on("tools need reasoning off on chat", "openai", "gpt-6-luna", STATED_KIND_ONLY),
+    await on("tools on responses", OPENAI_PROVIDER_ID, "gpt-6.2-sol", STATED_KIND_ONLY),
+    await on("tools need reasoning off on chat", OPENAI_PROVIDER_ID, "gpt-6-luna", STATED_KIND_ONLY),
     await on("prefix-flag continue", "deepseek", "deepseek-v4-pro", STATED_KIND_ONLY),
     await on("Claude behind a router whose native route is last", "openrouter", "anthropic/claude-sonnet-5.5", STATED_KIND_ONLY),
     await on("thinking off under prefill", VLLM_PROVIDER_ID, "qwen3.8-27b", declaring({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS })),

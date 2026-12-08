@@ -1,7 +1,8 @@
-import type { ShippedRowInput } from "../rows.ts";
 // DATED PROBE RECEIPTS for the direct `google-generative-ai` wire. A measured row outranks the model list's advertised
 // limits, so a row here states only what a live call answered against the list's own number. The probe sent raw
 // `generateContent` calls with the operator key; its capture is banked in `docs/law/google-gemini-api-surface.md`.
+
+import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredGoogleRows = [
   {

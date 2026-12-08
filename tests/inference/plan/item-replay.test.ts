@@ -3,7 +3,7 @@
 // count per reason, and the vendor is asked to encrypt this turn's reasoning only where a reasoning turn will be taken back.
 // @subject packages/inference/src/plan/turns.ts
 import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
-import { reasoningItemOriginOf, routeOriginOf, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, reasoningItemOriginOf, routeOriginOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
@@ -27,9 +27,9 @@ interface Routes {
 }
 
 async function routes(root: Awaited<ReturnType<typeof createRuntimeRoot>>): Promise<Routes> {
-  const openai = (await planRoute(root, { providerId: "openai", api: "responses", capability: CAPABILITY })).connection;
+  const openai = (await planRoute(root, { providerId: OPENAI_PROVIDER_ID, api: "responses", capability: CAPABILITY })).connection;
   const anthropic = (await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: CAPABILITY })).connection;
-  const sibling = (await planRoute(root, { providerId: "openai", api: "responses", model: "sibling-model", capability: CAPABILITY })).connection;
+  const sibling = (await planRoute(root, { providerId: OPENAI_PROVIDER_ID, api: "responses", model: "sibling-model", capability: CAPABILITY })).connection;
   return {
     openai,
     anthropic,

@@ -6,7 +6,7 @@
 // and names the dropped setting. Each case runs the production executor with only the provider's bytes scripted.
 import type { TokenLogprob } from "@orb/contracts/chat";
 import type { Capability, ChatApi, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -19,7 +19,7 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
 const EVENT_STREAM = { "content-type": "text/event-stream" };
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
 const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 const DEPTH = 2;
 

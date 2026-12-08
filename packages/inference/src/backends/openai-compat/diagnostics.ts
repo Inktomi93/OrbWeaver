@@ -5,6 +5,7 @@
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { DeclaredPath } from "@orb/contracts/inference";
+import { WIRE_INSPECT_API } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
@@ -36,7 +37,7 @@ const PING_CONTENT = "ping";
 const PING_MAX_TOKENS = 16;
 const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
-const INSPECT_API = "chat-completions";
+const INSPECT_API = WIRE_INSPECT_API["openai-compat"];
 const PING_POSTURE = "side-gen" satisfies ChatPosture;
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });

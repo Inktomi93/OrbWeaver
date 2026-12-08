@@ -4,7 +4,7 @@
 // the id a request sends or the embedding space tag, so a fold can never move a vector space (decision 7).
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import { embedDtypeOf, embedSpaceOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -21,7 +21,7 @@ function generation(capability: Capability): GenerationCapability {
 }
 
 function chatOn(root: ServerTestHarness, model: string): Promise<Resolved<"chat">> {
-  return wireConnection(root, { task: "chat", providerId: "openai", model });
+  return wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model });
 }
 
 test("a dated snapshot reads its generation's explicit prompt-cache cell, and the request still sends the dated id", async () => {
@@ -56,8 +56,8 @@ test("a dashed version spelling reads the cell its dotted spelling names", async
 
 test("the embedding space tag keeps the connection's own spelling while the facts read the folded key", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const dated = await wireConnection(root, { task: "embed", providerId: "openai", model: "text-embedding-3-large-2025-01-01" });
-  const undated = await wireConnection(root, { task: "embed", providerId: "openai", model: "text-embedding-3-large" });
+  const dated = await wireConnection(root, { task: "embed", providerId: OPENAI_PROVIDER_ID, model: "text-embedding-3-large-2025-01-01" });
+  const undated = await wireConnection(root, { task: "embed", providerId: OPENAI_PROVIDER_ID, model: "text-embedding-3-large" });
 
   // The control: the fold ran, so the dated id reads the undated model's curated width.
   expect(dated.factsModel).toBe("text-embedding-3-large");

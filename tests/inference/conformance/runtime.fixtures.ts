@@ -3,7 +3,7 @@
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor } from "@orb/inference";
@@ -83,7 +83,7 @@ function routeLabel(route: ChatRoute): string {
 // protocol never takes over that protocol's cells. A bare wire runs on its reference row.
 const API_ROWS: Readonly<Record<ChatApi, string>> = {
   "chat-completions": OPENROUTER_PROVIDER_ID,
-  responses: "openai",
+  responses: OPENAI_PROVIDER_ID,
   "anthropic-messages": "anthropic",
   "google-generative-ai": "google",
   "agent-sdk": "claude-sub",

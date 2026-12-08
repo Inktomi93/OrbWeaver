@@ -5,7 +5,7 @@
 
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -51,7 +51,7 @@ function plan(connection: Resolved<"generateImage">, ask: ImageAsk): ReturnType<
 
 function compatibleImages(
   root: ServerTestHarness,
-  providerId: "custom-openai" | "openrouter",
+  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | "openrouter",
   arm: "images-api" | "chat-modalities",
 ): Promise<Resolved<"generateImage">> {
   return wireConnection(root, { task: "generateImage", providerId, model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL, declaredFeatures: { images: arm } });
@@ -67,7 +67,7 @@ const coded = (code: ResolvedWarning["code"]): Readonly<Record<string, unknown>>
 
 test("OpenAI's images route sends the count, the pixel size and the mask, and names the ratio and seed it has no channel for", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  expect(plan(await compatibleImages(root, "custom-openai", "images-api"), FULL_ASK)).toEqual({
+  expect(plan(await compatibleImages(root, CUSTOM_OPENAI_PROVIDER_ID, "images-api"), FULL_ASK)).toEqual({
     ok: true,
     wire: "openai-images",
     prompt: FOLDED_PROMPT,
@@ -99,7 +99,7 @@ test("OpenRouter's images route carries the ratio and the seed as well", async (
 
 test("an image-output chat model on a compatible server carries the seed and names the count, size, ratio and mask it drops", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  expect(plan(await compatibleImages(root, "custom-openai", "chat-modalities"), FULL_ASK)).toEqual({
+  expect(plan(await compatibleImages(root, CUSTOM_OPENAI_PROVIDER_ID, "chat-modalities"), FULL_ASK)).toEqual({
     ok: true,
     wire: "chat-modalities",
     prompt: FOLDED_PROMPT,
@@ -133,7 +133,7 @@ test("an OpenRouter row defaults to its chat arm, which carries the ratio in its
 test("two servers on the openai-compat wire plan one ask on the image arm each row states, with nothing declared", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const ask: ImageAsk = { prompt: PROMPT, n: 2 };
-  const openai = await wireConnection(root, { task: "generateImage", providerId: "openai", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
+  const openai = await wireConnection(root, { task: "generateImage", providerId: OPENAI_PROVIDER_ID, model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
   const openrouter = await wireConnection(root, { task: "generateImage", providerId: "openrouter", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
   expect([openai.wire, openrouter.wire]).toEqual(["openai-compat", "openai-compat"]);
   expect(plan(openai, ask)).toMatchObject({ ok: true, wire: "openai-images", n: 2, warnings: [] });
@@ -206,7 +206,7 @@ test("an edit on a model that cannot edit is dropped with a warning and the pict
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: IMAGE_MODEL,
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
     declaredFeatures: { images: "images-api" },
@@ -224,7 +224,12 @@ test("an edit on a model that cannot edit is dropped with a warning and the pict
 
 test("a compatible row with no image arm, and a chat-only model, are refused with every reason", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  const connection = await wireConnection(root, { task: "generateImage", providerId: "custom-openai", model: IMAGE_MODEL, capability: generationCapability() });
+  const connection = await wireConnection(root, {
+    task: "generateImage",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: IMAGE_MODEL,
+    capability: generationCapability(),
+  });
   expect(plan(connection, { prompt: PROMPT })).toEqual({
     ok: false,
     refusals: [
@@ -236,7 +241,7 @@ test("a compatible row with no image arm, and a chat-only model, are refused wit
 
 test("a chat wire warns only for what was asked: a count of one, an edit with no mask, and a mask with nothing to edit say nothing", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  const connection = await compatibleImages(root, "custom-openai", "chat-modalities");
+  const connection = await compatibleImages(root, CUSTOM_OPENAI_PROVIDER_ID, "chat-modalities");
   const chat = { ok: true, wire: "chat-modalities", prompt: PROMPT, asked: 1 } as const;
   expect(plan(connection, { prompt: PROMPT, n: 1, edit: { image: INIT } })).toEqual({ ...chat, sources: [INIT], warnings: [] });
   // An edit that names a mask but carries no image this wire can use is made from the text; its mask is not a second warning.
@@ -280,6 +285,11 @@ test("an image request the planner refuses reaches the caller with each refusing
   expect(maskAndRatio.kind).toBe("invalid");
   expect(maskAndRatio.imageRefusals?.map(({ cause }) => cause)).toEqual(["feature-refused", "ratio-unlisted"]);
 
-  const chatOnly = await wireConnection(root, { task: "generateImage", providerId: "custom-openai", model: IMAGE_MODEL, capability: generationCapability() });
+  const chatOnly = await wireConnection(root, {
+    task: "generateImage",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: IMAGE_MODEL,
+    capability: generationCapability(),
+  });
   expect((await refusalOf(chatOnly, { prompt: PROMPT })).imageRefusals?.map(({ cause }) => cause)).toEqual(["no-image-output", "no-image-wire"]);
 });

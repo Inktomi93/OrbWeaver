@@ -4,7 +4,7 @@
 // server posture is unchanged: an undescribed model there opens to image and video, and those two members' facts are
 // the guesses. A hosted list's audio and file members reach the capability as stated facts; the floor never guesses them.
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { isGuessed, leafAt, requireGenerationRead } from "@orb/contracts/inference";
+import { isGuessed, leafAt, OPENAI_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -60,8 +60,8 @@ test("a hosted model a curated row describes guesses nothing", async () => {
 });
 
 test("a direct OpenAI chat model takes the images and PDFs its docs state, and o3-mini states text only", async () => {
-  expect(await inputOf("openai", "gpt-6-luna")).toEqual({ input: ["text", "image", "file"], guessed: [] });
-  expect(await inputOf("openai", "o3-mini")).toEqual({ input: ["text"], guessed: [] });
+  expect(await inputOf(OPENAI_PROVIDER_ID, "gpt-6-luna")).toEqual({ input: ["text", "image", "file"], guessed: [] });
+  expect(await inputOf(OPENAI_PROVIDER_ID, "o3-mini")).toEqual({ input: ["text"], guessed: [] });
 });
 
 test("an undescribed model on the user's own server opens to image and video, every member a guess", async () => {

@@ -6,6 +6,7 @@
 // anywhere but that reason. Only the native Google wire reads it: a relay on another wire that forwards Google's body
 // holds its own Google key, so the same body there judges a key that is not ours.
 import type { Capability, ProviderId } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -77,7 +78,7 @@ interface Answer {
 }
 
 const GOOGLE = testProviderId("google");
-const RELAY = testProviderId("custom-openai");
+const RELAY = testProviderId(CUSTOM_OPENAI_PROVIDER_ID);
 
 const CASES = [
   { answer: "the key reason", providerId: GOOGLE, model: GOOGLE_MODEL, body: KEY_INVALID_BODY, kind: "auth_failed", struck: true },

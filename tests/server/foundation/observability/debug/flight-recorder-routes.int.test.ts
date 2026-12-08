@@ -1,7 +1,7 @@
 // @subject packages/server/src/foundation/observability/debug/routes.ts
 // The wire outcome and RPG trace routes build each row from the fields they name, so a field the ring grows
 // does not leak through a whole-record dump. Each read goes over HTTP behind the debug token.
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { RpgTraceEvent } from "@orb/contracts/rpg";
 import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -70,6 +70,7 @@ test("the wire outcome route answers every named outcome field, including each w
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
+    promptCache: SHIPPED_PROMPT_CACHE,
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).aborted).toBe(false);
@@ -81,7 +82,7 @@ test("the wire outcome route answers every named outcome field, including each w
   expect(body).toMatchObject({ enabled: true, count: 1 });
   const [outcome] = body.outcomes;
   expect(outcome).toMatchObject({ chatId: h.chatId, model: CORPUS_TEXT_MODEL, disposition: "completed", toolCalls: [], events: [] });
-  // The custom route cannot carry app-authored cache markers, so the real turn raised this warning.
+  // The connection stored a cache setting and the custom route cannot carry app-authored cache markers, so the real turn raised this warning.
   expect(outcome?.["warnings"]).toEqual([{ code: WARNING_CODE.cacheControlAdjusted, message: expect.any(String) }]);
   expect(Object.keys(outcome ?? {}).sort()).toEqual(
     [

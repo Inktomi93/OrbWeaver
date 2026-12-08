@@ -1,9 +1,10 @@
-import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
-import type { ShippedRowInput } from "../rows.ts";
 // Dated probe results measured through LiteRouter's chat-completions route. Every row names that route, so no other
 // provider inherits a measurement taken here. The probes and their outputs are the Probe rows in
 // `docs/law/literouter-api-surface.md`. No row states a reasoning replay: the route dropped a replayed
 // `reasoning_content` for every family probed.
+
+import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredLiteRouterRows = [
   {

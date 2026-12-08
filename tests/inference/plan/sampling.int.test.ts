@@ -3,7 +3,7 @@
 // route data, so two servers on one api that state different carriages each get their own plan.
 // @subject packages/inference/src/plan/sampling.ts
 import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplingRangeKnob } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
 import { knobRides, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
@@ -99,7 +99,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   "options-temperature-top-p": async (root) => {
     // The responses api's default: `@ai-sdk/openai`'s Responses converter sends only these two, so every other stated
     // sampler drops by name and the SDK is never handed one it would warn off.
-    const openai = await planRoute(root, { providerId: "openai", model: "gpt-6-luna", api: "responses", capability: {} });
+    const openai = await planRoute(root, { providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api: "responses", capability: {} });
     expect(openai.connection.features.samplerCarriage).toBe("options-temperature-top-p");
     const spelled = spell(openai, { sampling: { ...MIXED, frequencyPenalty: 0.1, seed: 3, stop: ["XYZ"] } });
     expect(spelled.options).toStrictEqual({ temperature: 0.7, topP: 0.9 });

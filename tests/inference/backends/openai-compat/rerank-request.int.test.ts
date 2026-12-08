@@ -4,6 +4,7 @@
 // takes a string query, a document with an image as `{ text, image }`, and no instruction field, and refuses an image
 // query before any dial. A server the user describes takes whichever body its row states.
 import type { Capability, RerankRequestShape } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RerankQuery } from "@orb/contracts/role-clients";
 import type { ProviderErrorKind } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -29,7 +30,7 @@ function targetOf(row: RerankRow): Pick<Parameters<typeof wireConnection>[1], "p
   if (row === "vllm") {
     return { providerId: row, baseUrl: LOCAL_URL };
   }
-  return { providerId: "custom-openai", baseUrl: LOCAL_URL, declaredFeatures: { rerankPath: "/rerank", rerankRequest: row.states } };
+  return { providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: LOCAL_URL, declaredFeatures: { rerankPath: "/rerank", rerankRequest: row.states } };
 }
 
 /** Reranks once against a server that records each rerank body; a vLLM row's sleep probe answers awake. The refusal is

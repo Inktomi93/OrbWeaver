@@ -33,6 +33,12 @@ export function fixedRetentionWarning(fixed: string, saved: string): string {
   return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
 }
 
+/** Whether the route takes app-authored prefix markers: a model that caches by explicit blocks and states how a marker is
+ *  spelled. It gates the marker arm of the plan and the default a connection with no stored setting runs. */
+export function takesPrefixMarkers(turns: GenerationCapability["turns"]): boolean {
+  return turns?.explicitPromptCache === true && turns.promptCacheFormat !== undefined;
+}
+
 function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["prefix"] {
   const { context, requestedDepth: depth } = args;
   const generation = args.generation?.generation;
@@ -53,7 +59,7 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
     }
     return { ...none, action: "automatic-request", ttl: prefixTtl(settings, generation, warnings) };
   }
-  if (facts?.explicitPromptCache !== true || format === null) {
+  if (!takesPrefixMarkers(facts) || format === null) {
     warn(warnings, APP_MARKERS_UNSUPPORTED_WARNING);
     return none;
   }

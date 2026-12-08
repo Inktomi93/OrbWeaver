@@ -3,7 +3,7 @@
 // The text tasks require text output, so a model whose list states image output only serves image generation and no
 // chat, and a model whose output nothing states keeps the floor's text and every chat task. A new row nothing describes
 // reads its server's list as it is created, since the add dialog binds Chat from the tasks the create returns.
-import { unavailableCauseSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, unavailableCauseSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -40,7 +40,7 @@ async function created(
 ): Promise<Awaited<ReturnType<ServerTestHarness["services"]["connection"]["create"]>>> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
-  const baseUrl = providerId === "custom-openai" ? RUNTIME_ENDPOINT : null;
+  const baseUrl = providerId === CUSTOM_OPENAI_PROVIDER_ID ? RUNTIME_ENDPOINT : null;
   return await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl, model });
 }
 
@@ -64,7 +64,7 @@ test("a LiteRouter image model created after the add dialog's list read serves t
 
 test("a Custom model whose output nothing states keeps every chat task", async () => {
   await using root = await createRuntimeRoot({ providerFetch: service([]) });
-  expect((await created(root, "custom-openai", TEXT_MODEL)).tasks).toEqual(expect.arrayContaining(["chat", "summarize"]));
+  expect((await created(root, CUSTOM_OPENAI_PROVIDER_ID, TEXT_MODEL)).tasks).toEqual(expect.arrayContaining(["chat", "summarize"]));
 });
 
 test.for([

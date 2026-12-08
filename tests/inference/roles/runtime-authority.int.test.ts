@@ -1,6 +1,7 @@
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
@@ -22,7 +23,7 @@ test("a real owned HTTP connection executes, then current funding consent refuse
   };
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await runtimeConnection(root, "summarize", {
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "fixture-model",
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,

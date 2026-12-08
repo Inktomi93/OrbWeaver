@@ -6,7 +6,7 @@
 // @subject packages/inference/src/backends/http/fetch-json.ts
 
 import type { Dialect } from "@orb/contracts/inference";
-import { providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -89,7 +89,7 @@ test("a keyless OpenRouter-dialect endpoint row sends no key line to the user's 
 });
 
 test("a keyless openai-dialect row sends no empty Bearer line on chat or on Responses", async () => {
-  expect((await sentOnEndpoint("openai")).headers[BEARER_HEADER]).toBeUndefined();
+  expect((await sentOnEndpoint(OPENAI_PROVIDER_ID)).headers[BEARER_HEADER]).toBeUndefined();
   const recorded: RecordedRequest[] = [];
   using responses = openAiResponsesServer(recorded, () => ({ kind: "text", text: "ok" }));
   await using root = await createRuntimeRoot({ providerFetch: responses.execute });
@@ -108,5 +108,5 @@ test("a keyless openai-dialect row sends no empty Bearer line on chat or on Resp
 });
 
 test("an auth header the keyless connection configures goes out as configured", async () => {
-  expect((await sentOnEndpoint("openai", { headers: { [BEARER_HEADER]: OWN_AUTH } })).headers[BEARER_HEADER]).toBe(OWN_AUTH);
+  expect((await sentOnEndpoint(OPENAI_PROVIDER_ID, { headers: { [BEARER_HEADER]: OWN_AUTH } })).headers[BEARER_HEADER]).toBe(OWN_AUTH);
 });

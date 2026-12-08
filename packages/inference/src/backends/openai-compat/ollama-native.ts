@@ -28,7 +28,7 @@ const NUM_PREDICT = "num_predict";
 const DROPPED_KEYS: ReadonlySet<string> = new Set([
   CHAT_BODY_KEY.messages,
   "tool_choice",
-  "parallel_tool_calls",
+  CHAT_BODY_KEY.parallelToolCalls,
   "stream_options",
   "response_format",
   CHAT_BODY_KEY.reasoningEffort,

@@ -4,14 +4,14 @@
 // and an audio chat model stay. A `-pro` id lists, and resolves to the row's Responses route, the one it answers on.
 // Model ids: the realtime, live, audio and -pro ids are the vendor list's own non-chat entries; a chat id stands for a model that stays listed.
 import type { CatalogUnlisted, RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { curatedUnlisted } from "#inference/capability/sources/curated/loader.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
 
-const OPENAI_PROVIDER = "openai";
+const OPENAI_PROVIDER = OPENAI_PROVIDER_ID;
 const OPENAI_LIST_LABEL = `${OPENAI_PROVIDER} models`;
 const LOG_SCAN_LIMIT = 200;
 const logEntrySchema = z.object({ msg: z.string() });

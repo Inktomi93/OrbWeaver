@@ -6,7 +6,7 @@
 // @subject packages/inference/src/route/select.ts
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
@@ -189,6 +189,8 @@ test("the direct aliases resolve as the Flash model, V4 Pro takes text only, and
   }
   const flash = { window: 1_048_576, output: 393_216, levels: ["low", "high", "max"], effort: "high", input: ["text", "image", "file"] };
   expect(facts).toEqual({ ["deepseek-chat"]: flash, ["deepseek-reasoner"]: flash, ["deepseek-v4-pro"]: { ...flash, input: ["text"] } });
-  const elsewhere = generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "deepseek/deepseek-v4-pro" })).capability);
+  const elsewhere = generation(
+    (await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "deepseek/deepseek-v4-pro" })).capability,
+  );
   expect({ mode: elsewhere.reasoning.mode, enabled: elsewhere.reasoning.enabled }).toEqual({ mode: "none", enabled: false });
 });

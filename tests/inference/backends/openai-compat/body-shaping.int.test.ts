@@ -4,10 +4,12 @@
 import { responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { DeclaredCapability, EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import {
+  CUSTOM_OPENAI_PROVIDER_ID,
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
   inlineSpeaker,
   isBeltOwnedBodyKey,
+  OPENAI_PROVIDER_ID,
   OWN_SERVER_FEATURES,
   providerIdSchema,
   WARNING_CODE,
@@ -91,7 +93,7 @@ async function send(
     api: "chat-completions",
     ...row,
     task: "chat",
-    providerId: row.providerId ?? "custom-openai",
+    providerId: row.providerId ?? CUSTOM_OPENAI_PROVIDER_ID,
     model: row.model ?? "shaping-model",
   });
   const turn = await root.app.runtime.executor.runChatTurn({
@@ -513,7 +515,7 @@ test("a converted body whose rows no longer match the plan gets no names or medi
   const connection = await wireConnection(root, {
     api: "chat-completions",
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "shaping-model",
     capability: SEES_IMAGES,
   });
@@ -609,7 +611,7 @@ test("a prior reply's document a URL names refuses the turn before it is sent, a
     api: "chat-completions",
     capability,
     task: "chat",
-    providerId: providerIdSchema.parse("custom-openai"),
+    providerId: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID),
     model: "shaping-model",
   });
   const linked = await settledProviderError(() =>
@@ -1269,7 +1271,7 @@ test("a metered row never sends the own-server fields, whatever its connection d
   expect(control.body["slop_list"]).toBe("rp");
 
   const metered = await send(
-    { providerId: providerIdSchema.parse("openai"), capability: generationCapability(), declaredFeatures },
+    { providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID), capability: generationCapability(), declaredFeatures },
     { params, speakerNames: ["Nate"] },
   );
   for (const key of ["vllm_xargs", "banned_strings", "slop_list", "slop_allow"]) {
@@ -1285,7 +1287,7 @@ function ownServerNotices(events: readonly ChatEvent[]): (readonly OwnServerFeat
 }
 
 test("a metered row's turn names only the own-server features its connection declared, and none when it declared none of them", async () => {
-  const openai = providerIdSchema.parse("openai");
+  const openai = providerIdSchema.parse(OPENAI_PROVIDER_ID);
   const only = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true } });
   expect(ownServerNotices(only.events)).toEqual([["antislop"]]);
   // Both declared: one notice names both, in the order the features are listed.

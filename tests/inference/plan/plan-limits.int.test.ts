@@ -4,7 +4,14 @@
 // `structuredLimitsFrom`, and a connection's own `structuredLimits` merges over it field by field.
 
 import type { GenerationCapability, WireSchemaLimits, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, GENERATION_FLOOR, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredCapabilitySchema,
+  GENERATION_FLOOR,
+  OPENAI_PROVIDER_ID,
+  WARNING_CODE,
+  WIRE_SUBSETS,
+} from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -79,7 +86,7 @@ interface Origin {
 }
 
 interface Route {
-  readonly providerId: "anthropic" | "openai";
+  readonly providerId: "anthropic" | typeof OPENAI_PROVIDER_ID;
   readonly model: string;
   readonly mode: WireSchemaMode;
 }
@@ -101,7 +108,7 @@ interface Sizing {
 }
 
 const ANTHROPIC: Route = { providerId: "anthropic", model: "claude-sonnet-5.5", mode: ANTHROPIC_MODE };
-const OPENAI: Route = { providerId: "openai", model: "gpt-6-luna", mode: OPENAI_MODE };
+const OPENAI: Route = { providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", mode: OPENAI_MODE };
 const NAME_WIDTH = 1000;
 const LONG_ENUM_VALUES = 251;
 
@@ -163,7 +170,7 @@ test("a connection that states no ceiling plans the schema every vendor refuses"
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "no-ceiling-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: OPENAI_MODE },
@@ -220,7 +227,7 @@ test("a tool asking for strict input on a row that declares no strict JSON is se
   await using root = await createRuntimeRoot();
   const never = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "no-strict",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "never" },
@@ -239,7 +246,7 @@ test("a tool asking for strict input on a row that declares no strict JSON is se
   expect(JSON.stringify(refused)).not.toContain('"strict"');
   const supported = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "default-strict",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },

@@ -302,8 +302,9 @@ function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): Agen
 function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
   const paired = pairedToolCallIds(rows);
   const seed: AgentSeedTurn[] = [];
-  // A same-role run is one frame with a block per row, so the seed alternates as the wire requires; no row reaches
-  // this backend through the role-floor step, which makes the run one message on every other wire.
+  // A same-role run is one frame with a block per row: the seed alternates as the house shape, not because the wire
+  // requires it (the Anthropic API combines consecutive same-role turns). No row reaches this backend through the
+  // role-floor step, which makes the run one message on every other wire.
   const push = (frame: AgentSeedTurn): void => {
     const last = seed.at(-1);
     if (last?.role === frame.role) {

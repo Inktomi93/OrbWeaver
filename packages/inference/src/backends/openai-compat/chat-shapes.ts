@@ -121,12 +121,9 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPr
   };
 }
 
-/** The body field that asks for one tool call at a time. */
-const PARALLEL_TOOL_CALLS_KEY = "parallel_tool_calls";
-
 // The @ai-sdk/openai-compatible provider models no `parallel_tool_calls`, so the switch rides the raw body.
 function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
-  return turn.parallelOff ? { [PARALLEL_TOOL_CALLS_KEY]: false } : {};
+  return turn.parallelOff ? { [CHAT_BODY_KEY.parallelToolCalls]: false } : {};
 }
 
 /** The router transport: the compatible package with the router's reasoning block, the managed context-compression

@@ -3,7 +3,7 @@
 // carries the task reads available beside each of them.
 // @subject packages/inference/src/resolve/availability.ts
 import type { Task } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -23,13 +23,13 @@ test("a model that cannot carry the task reads requirement-unmet, and a backgrou
   const signal = new AbortController().signal;
   const verdict = async (task: Task, connectionId: UserConnectionId): Promise<unknown> =>
     await root.app.runtime.availability({ signal, principal, task, connectionId, reach: "held" });
-  const carrying = await wireConnection(root, { task: "chat", providerId: "openai", model: "text-model", capability: generationCapability() });
+  const carrying = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "text-model", capability: generationCapability() });
   expect(await verdict("chat", carrying.connectionId)).toEqual({ available: true });
   expect(await verdict("summarize", carrying.connectionId)).toEqual({ available: true });
 
   const imageOnly = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "image-model",
     capability: generationCapability({ output: { maxTokens: { min: 1, max: 8192 }, modalities: ["image"] } }),
   });
@@ -47,7 +47,7 @@ test("a model that cannot carry the task reads requirement-unmet, and a backgrou
 
   const foreground = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "foreground-only",
     capability: generationCapability(),
     allowBackground: false,
@@ -62,7 +62,7 @@ test("a background task on a row that refuses background work resolves with a wa
   const signal = new AbortController().signal;
   const foreground = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "foreground-only",
     capability: generationCapability(),
     allowBackground: false,
