@@ -257,6 +257,8 @@ test("a hosted connection declares no server parameters, at create, update and t
 
   // The control: a hosted row saves a declaration without parameters, and the own server saves the parameter.
   const row = await root.services.connection.create({ ...hosted, declared: { kind: "generation" } });
+  // An editor that removed its last parameter sends the empty list, which declares nothing, so a hosted row takes it.
+  await expect(root.services.connection.create({ ...hosted, declared: { kind: "generation", params: [] } })).resolves.toBeDefined();
   await expect(
     root.services.connection.create({
       principal,

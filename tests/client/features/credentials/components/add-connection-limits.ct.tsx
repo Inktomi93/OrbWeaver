@@ -83,8 +83,9 @@ const EDITOR_FACT_KEYS = {
   "max-output": ["generation", "output", "maxTokens", "max"],
 } as const satisfies Record<string, DeclaredKeys>;
 const PROXY_MODEL = "vendor/long-context-model";
-// A model whose window the built-in table states and whose max output nothing states.
-const WINDOW_KNOWN_MODEL = "grok-4.7";
+// A model whose window the built-in table states and whose max output nothing states. The case reads both facts back
+// through the capability read, so a curated row that later states this model's output fails its premise there.
+const WINDOW_KNOWN_MODEL = "grok-code-fast-1";
 // The OpenRouter catalog: one row states its window and output cap, the other only its output cap.
 const ROUTER_HOST = "openrouter.ai";
 const ROUTER_PROVIDER = "openrouter";
