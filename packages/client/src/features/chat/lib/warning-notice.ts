@@ -381,7 +381,7 @@ function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPh
 // The level rides the title, so a grouped notice keeps it.
 function effortClampedNotice(appliedEffort: ChatSettingsAdjustedWarning["appliedEffort"]): NotifyNotice {
   return {
-    description: "This model doesn't offer the effort level you picked, so it reasoned at the nearest level it has.",
+    description: "This model doesn't offer that effort level, so it reasoned at the nearest level it has.",
     title: appliedEffort === undefined ? "Your reasoning effort was limited" : `Reasoning effort sent as ${appliedEffort}`,
   };
 }
@@ -421,7 +421,7 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
     }
     case "effort_dropped":
       return {
-        description: "This model doesn't offer the effort level you picked, so it reasoned at its own.",
+        description: "This model doesn't offer that effort level, so it reasoned at its own.",
         title: "Your reasoning effort wasn't used",
       };
     case "effort_clamped":

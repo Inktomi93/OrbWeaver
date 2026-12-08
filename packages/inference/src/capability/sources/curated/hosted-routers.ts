@@ -7,7 +7,7 @@
 // router's. The last rows state the token logprobs neither router returns.
 
 import type { Range, SamplingCapability } from "@orb/contracts/inference";
-import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
@@ -47,16 +47,6 @@ export const NANOGPT_SAMPLER_SPANS = {
 } as const satisfies SamplingCapability;
 
 export const hostedRouterRows = [
-  // OpenRouter's chat body hides a model's reasoning text with `reasoning.exclude` and still bills the reasoning; its
-  // Responses route does not honour it, so the fact is the chat route's alone.
-  {
-    match: { model: ANY_MODEL, provider: OPENROUTER_PROVIDER_ID, api: "chat-completions" },
-    generation: { reasoning: { displayModes: ["omitted"] } },
-    evidence: {
-      dated: "2026-12-08",
-      cite: "OpenRouter chat reasoning.exclude true: no reasoning text at 268 reasoning tokens (gen-1796754314-DeYR61ZXK3eCUKTIt2hc; control gen-1796754311-vHyMaNSSw2TlEvOTgiPY), reports/inference-reasoning-audit/2026-12-08-verified.md, C9",
-    },
-  },
   {
     match: { model: ANY_MODEL, provider: NANOGPT_PROVIDER_ID },
     generation: { sampling: NANOGPT_SAMPLER_SPANS },
