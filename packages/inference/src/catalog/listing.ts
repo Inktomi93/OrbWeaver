@@ -30,8 +30,7 @@ import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
-import { rowDetectsServer } from "../resolve/index.ts";
-import { detectServer } from "./detect.ts";
+import { detectServer, rowDetectsServer } from "./detect.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listAnthropicModels, listGoogleModels } from "./readers/index.ts";
 

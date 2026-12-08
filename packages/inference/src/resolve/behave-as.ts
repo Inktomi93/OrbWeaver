@@ -16,7 +16,6 @@ import type {
 } from "@orb/contracts/inference";
 import {
   carriesOwnServerFeature,
-  catalogReaderOf,
   endpointFeaturesSchema,
   foldFeatures,
   foldRouteFeatures,
@@ -26,25 +25,15 @@ import {
   serverTypeRowOf,
   withOwnRoutes,
 } from "@orb/contracts/inference";
-import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
+import { proxyUpstreamBase, proxyUpstreamUrl, rowDetectsServer } from "../catalog/detect.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
-import { READER_FACTS } from "./reader-facts.ts";
 
 /** The URL a detecting row probes, or `null` when the row does not detect: the knob is off, the connection
  *  declares its own reader (declared beats detected), or the server publishes no OpenAI-shaped model list. */
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
   return rowDetectsServer(provider, connection.declared?.server) ? (provider.baseUrl ?? connection.baseUrl) : null;
-}
-
-/** Whether a row that states `declared` as its server block detects the server behind its URL: its reader publishes an
- *  OpenAI-shaped list, the folded knob is on, and the block names no reader of its own. A draft that has no connection yet
- *  asks with no block. */
-export function rowDetectsServer(provider: ProviderDef, declared?: ServerFeatures): boolean {
-  return (
-    READER_FACTS[catalogReaderOf(provider)].detects && foldFeatures(provider.features, declared).detectServer === true && declared?.modelInfoApi === undefined
-  );
 }
 
 /** The URL whose detect answer names this connection's server: its own, or behind a proxy the proxy's root for the

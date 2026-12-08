@@ -14,7 +14,7 @@ import { Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { useAddConnectionForm } from "../hooks/use-add-connection-form.ts";
 import type { AddConnectionFormValues } from "../lib/add-connection-form-model.ts";
 import { protocolTicksOf, serverTypeBase, serverTypeItems } from "../lib/add-connection-form-model.ts";
@@ -124,18 +124,12 @@ function MorePanel({ form, refused, children }: { readonly form: AddConnectionFo
       setOpen(true);
     }
   }
-  // A field judged while More was closed was never mounted, so the submit did not touch it; touch it, so it says its
-  // refusal once it shows.
-  useEffect(() => {
-    const names = refused.split(" ");
-    for (const name of MORE_FIELD_NAMES.filter((candidate) => names.includes(candidate))) {
-      form.setFieldMeta(name, (prev) => (prev.isTouched ? prev : { ...prev, isTouched: true }));
-    }
-  }, [form, refused]);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger>{OWN_SERVER_COPY.more}</CollapsibleTrigger>
-      <CollapsiblePanel holds="controls">
+      {/* Kept mounted while closed: a field that mounts only when More opens loses the refusal the submit judged for it, and the
+          submit then goes through. Mounted, a submit touches it and its refusal stands. */}
+      <CollapsiblePanel holds="controls" keepMounted={true}>
         <Stack paddingBlockStart="row" gap="block">
           <Text cap="prose" prose={true} voice="gloss">
             {OWN_SERVER_COPY.protocolsHint}

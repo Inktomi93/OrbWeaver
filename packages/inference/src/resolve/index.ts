@@ -11,7 +11,6 @@ export {
   hydrateDetect,
   modelServerUrl,
   ownServerFeaturesOffered,
-  rowDetectsServer,
   serverDetectUrl,
 } from "./behave-as.ts";
 export { effectiveKnobReadings } from "./effective-knobs.ts";
