@@ -123,6 +123,7 @@ Probe outranks Docs, and Docs outrank Package. The SDK strips or rewrites some f
 | `temperature`, `top_p`, `top_k` | See "Sampler fields per model" | Absent from the current reference; answer 400 on every model under `2026-10-21` |
 
 - Optional request headers on this route: `anthropic-user-profile-id` (bill or attribute to a user profile) and `anthropic-workspace-id`. Docs \[/api/messages/create]
+- Consecutive same-role turns answer 200 on Haiku 4.5 in all three spellings: two `user` messages with string content (req_011ChoQzZ1bCUf83w5hpSPUR), two `user` messages with one text block each (req_011ChoQzavgTvtTeDcPbeE8a), and one `user` message with two text blocks (req_011ChoQzckKfYYhsbjUPqBjN). Probe; see "Probe capture" in `docs/law/anthropic-api-surface-replies.md`.
 
 ## Sampler fields per model
 

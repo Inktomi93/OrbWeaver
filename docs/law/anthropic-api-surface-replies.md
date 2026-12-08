@@ -207,6 +207,10 @@ The capture holds every request of the probe leg that both docs cite: the model,
 {"model":"claude-haiku-5-5","request":{"output_config.format.schema":"control"},"status":200,"requestId":"req_011ChkxQ6jJgVHYv16hkFova","error":null,"usage":{"input_tokens":196,"output_tokens":10}}
 {"model":"claude-haiku-5-5","request":{"output_config.format.schema":"not"},"status":400,"requestId":"req_011ChkxQChUquJdrRntyG6Ua","error":"output_config.format.schema: Schema keyword 'not' is not supported","usage":null}
 {"model":"claude-haiku-5-5","request":{"output_config.format.schema":"anyOfBesideType"},"status":400,"requestId":"req_011ChkxQDCjrx7YGuitkw7HD","error":"output_config.format.schema: For 'anyOf', 'additionalProperties, properties, type' is not supported","usage":null}
+{"dated":"2026-12-07","endpoint":"https://api.anthropic.com/v1/messages","anthropicVersion":"2023-06-01","maxTokens":16}
+{"model":"claude-haiku-4-5","request":{"messages":["user","user"],"content":"string"},"status":200,"requestId":"req_011ChoQzZ1bCUf83w5hpSPUR","error":null,"usage":{"input_tokens":25}}
+{"model":"claude-haiku-4-5","request":{"messages":["user","user"],"content":"one text block each"},"status":200,"requestId":"req_011ChoQzavgTvtTeDcPbeE8a","error":null,"usage":{"input_tokens":25}}
+{"model":"claude-haiku-4-5","request":{"messages":["user"],"content":"two text blocks"},"status":200,"requestId":"req_011ChoQzckKfYYhsbjUPqBjN","error":null,"usage":{"output_tokens":16}}
 ```
 
 ## Deprecations
