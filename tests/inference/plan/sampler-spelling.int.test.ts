@@ -285,13 +285,21 @@ function warnedKnobsTaken(sent: Sent): readonly (string | undefined)[] {
 
 test("an imported preset's offs raise no drop warning for a knob the server runs off by its protocol or does not take", async () => {
   const custom = await send(CUSTOM, IMPORTED_PRESET);
-  // Control: Custom takes the standard's three, so the silence is the protocol's default and not an absent knob.
+  // Control: Custom takes the standard's three and none of the other six, so the silence covers both an off the protocol
+  // already runs and an off for a knob the server never applies.
   expect(Object.keys(custom.generation?.sampling ?? {})).toEqual(expect.arrayContaining(["topP", "frequencyPenalty", "presencePenalty"]));
-  expect(warnedKnobsTaken(custom)).toEqual([]);
+  expect(Object.keys(custom.generation?.sampling ?? {})).not.toContain("topK");
+  expect(droppedKnobs(custom.warnings)).toEqual([]);
 
   const router = await send(NANOGPT, IMPORTED_PRESET, LISTED_STANDARD_SET);
   expect(Object.keys(router.generation?.sampling ?? {})).toEqual(expect.arrayContaining(["topP", "frequencyPenalty", "presencePenalty"]));
-  expect(warnedKnobsTaken(router)).toEqual([]);
+  expect(droppedKnobs(router.warnings)).toEqual([]);
+});
+
+test("a value that is not an off still names a knob the server does not take", async () => {
+  const sent = await send(CUSTOM, { topK: 40, minP: 0, repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW });
+  // The off for min-p stays silent beside them.
+  expect(droppedKnobs(sent.warnings)).toEqual(["topK", "repetitionPenaltyRange"]);
 });
 
 test("an off for a knob the server takes and runs on by default is named, whether the default is stated or unknown", async () => {

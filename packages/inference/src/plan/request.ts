@@ -60,7 +60,10 @@ function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, ran
     return;
   }
   if (range === undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: model does not expose a ${label} range` });
+    // An off for a knob the server never applies loses nothing, so only a value that would have changed the output is named.
+    if (value !== SAMPLER_MEANINGS[label].off) {
+      warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: model does not expose a ${label} range` });
+    }
     return;
   }
   if (holdsMeaning(label, value)) {
