@@ -84,9 +84,15 @@ export interface WirePlan {
   readonly endsOnAssistant: boolean;
 }
 
+declare const flooredHistoryBrand: unique symbol;
+
+/** A history the role-floor step made legal for its route. Only `roleFloorTurnOf` mints one, so a backend cannot lay
+ *  out a prompt from a history the step never saw. */
+export type FlooredHistory = readonly ChatHistoryMessage[] & { readonly [flooredHistoryBrand]: true };
+
 export interface BuildPromptArgs {
   readonly systemPrompt: { readonly static: string; readonly dynamic: string };
-  readonly history: readonly ChatHistoryMessage[];
+  readonly history: FlooredHistory;
   /** The `providerOptions` key the wire's converter reads per message (`openaiCompatible` / `openrouter` /
    *  `anthropic`) and a builder for a row's options from its `wireMeta` — the anthropic wire forwards
    *  `clearAt`/`effort`; the openai-compat wires forward nothing. */

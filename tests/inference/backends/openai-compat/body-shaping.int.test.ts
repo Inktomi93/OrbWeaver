@@ -6,6 +6,7 @@ import type { DeclaredCapability, EndpointFeatures, OwnServerFeature, ProviderId
 import {
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
+  inlineSpeaker,
   isBeltOwnedBodyKey,
   OWN_SERVER_FEATURES,
   providerIdSchema,
@@ -14,7 +15,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { mediaPart, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
+import { mediaPart, providerItemPart, reasoningPart, toChatRequest, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -27,7 +28,9 @@ import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
 import { shapeOutboundBody } from "#inference/backends/openai-compat/body.ts";
+import { carriesHistory } from "#inference/contract/chat.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
+import { floorHistoryOf } from "#inference/plan/compose.ts";
 import { NO_CHAT_BODY } from "#inference/plan/turns.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -464,7 +467,14 @@ function wireTool(body: RecordedRequest["body"], index: number): Record<string, 
   return isPlainObject(tool) && isPlainObject(tool["function"]) ? tool["function"] : undefined;
 }
 
-test("participant names, a prior reply's image and the image detail ride the wire rows, and a messages array the user set takes none of them", async () => {
+test("on a floor that sends rows as built, participant names, a prior reply's image and the image detail ride the wire rows, and a messages array the user set takes none of them", async () => {
+  // A merging floor writes each speaker into the text instead (the role-floor step); a `none` floor keeps the field.
+  const asBuilt = generationCapability({
+    image: { detail: true },
+    input: ["text", "image"],
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text", "image"] },
+    turns: { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "none", explicitPromptCache: true },
+  });
   const picture = "data:image/png;base64,AAAA";
   const history: ChatHistoryMessage[] = [
     {
@@ -479,7 +489,7 @@ test("participant names, a prior reply's image and the image detail ride the wir
     },
     { role: "user", content: [{ type: "text", text: "Again." }] },
   ];
-  const sent = await send({ capability: SEES_IMAGES }, { history });
+  const sent = await send({ capability: asBuilt }, { history });
   const [, first, second] = wireRows(sent.body);
   expect(first?.["name"]).toBe("Mira");
   expect(second?.["name"]).toBe("Aria");
@@ -492,7 +502,7 @@ test("participant names, a prior reply's image and the image detail ride the wir
   }
 
   const theirs = [{ role: "user", content: "Their own row." }];
-  const owned = await send({ capability: SEES_IMAGES, transport: { includeBody: { messages: theirs } } }, { history });
+  const owned = await send({ capability: asBuilt, transport: { includeBody: { messages: theirs } } }, { history });
   expect(owned.body["messages"]).toEqual(theirs);
 });
 
@@ -507,13 +517,21 @@ test("a converted body whose rows no longer match the plan gets no names or medi
     model: "shaping-model",
     capability: SEES_IMAGES,
   });
-  const plan = buildWirePlan({
-    systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+  const systemPrompt = { static: SYSTEM_TEXT, dynamic: "" };
+  const request = toChatRequest({
+    connection,
+    params: {},
+    systemPrompt,
     history: [
       { role: "user", name: "Mira", content: [{ type: "text", text: "Look." }] },
       { role: "assistant", content: [{ type: "text", text: "Seen." }, mediaPart({ kind: "image", url: "data:image/png;base64,AAAA" })] },
     ],
+    signal: new AbortController().signal,
   });
+  if (!carriesHistory(request)) {
+    throw new Error("a chat-completions request carries its history");
+  }
+  const plan = buildWirePlan({ systemPrompt, history: floorHistoryOf(request, { wireGroupsSameRole: true }) });
   const converted = [
     { role: "system", content: SYSTEM_TEXT },
     { role: "user", content: "Look." },
@@ -730,7 +748,7 @@ test("same-role rows fold into one message of parts on a block-end-preserving pr
   expect(wireRows(plain.body)).toHaveLength(5);
 });
 
-test("a named row, a tool-call row and a replayed-reasoning row keep their own message when same-role rows fold", async () => {
+test("a tool-call row and a replayed-reasoning row keep their own message when same-role rows fold, and a named row folds with its speaker written in", async () => {
   const replaying = generationCapability({
     reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], replay: "text" },
     turns: { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: true },
@@ -753,20 +771,29 @@ test("a named row, a tool-call row and a replayed-reasoning row keep their own m
   ];
   const sent = await send({ ...ANTHROPIC_ON_OPENROUTER, capability: replaying }, { history, params: { effort: "high", carryReasoning: "conversation" } });
   const rows = wireRows(sent.body);
-  // Nothing folded: every history row is still its own wire message, in order, after the system row.
-  expect(rows.map((row) => row["role"])).toEqual(["system", "user", "user", "assistant", "assistant", "tool", "assistant", "assistant", "user"]);
-  expect(rows[2]?.["name"]).toBe("Mira");
-  expect(rows[4]).toHaveProperty("tool_calls");
+  // Only the two user rows fold: every other row is still its own wire message, in order, after the system row.
+  expect(rows.map((row) => row["role"])).toEqual(["system", "user", "assistant", "assistant", "tool", "assistant", "assistant", "user"]);
+  expect(contentOf(sent.body, 1)).toEqual([
+    { type: "text", text: "One." },
+    { type: "text", text: inlineSpeaker("Mira", "Two.") },
+  ]);
+  expect(rows[1]).not.toHaveProperty("name");
+  expect(rows[3]).toHaveProperty("tool_calls");
 });
 
-test("a plain same-role pair folds beside the rows that keep their own message", async () => {
+test("a plain same-role pair and a named row after it fold into one message, the speaker written in", async () => {
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },
     { role: "user", content: [{ type: "text", text: "Two." }] },
     { role: "user", name: "Mira", content: [{ type: "text", text: "Three." }] },
   ];
   const sent = await send(ANTHROPIC_ON_OPENROUTER, { history });
-  expect(wireRows(sent.body).map((row) => row["role"])).toEqual(["system", "user", "user"]);
+  expect(wireRows(sent.body).map((row) => row["role"])).toEqual(["system", "user"]);
+  expect(contentOf(sent.body, 1)).toEqual([
+    { type: "text", text: "One." },
+    { type: "text", text: "Two." },
+    { type: "text", text: inlineSpeaker("Mira", "Three.") },
+  ]);
 });
 
 test("an image detail is stamped only where the capability admits one", async () => {

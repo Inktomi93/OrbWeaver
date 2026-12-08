@@ -8,6 +8,7 @@
 // kept, and the server's own error line is what the turn fails with. Entry: `runChatTurn` on the `ollama` row, the
 // server scripted at `/api/chat`.
 import { toolCallIdSchema } from "@orb/contracts/chat";
+import { joinRoleText } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
@@ -136,6 +137,16 @@ test("the history goes out as Ollama's messages: inline images, object tool argu
   for (const key of ["max_tokens", "max_completion_tokens", "temperature", "stream_options", "reasoning_effort", "tool_choice", "parallel_tool_calls"]) {
     expect(body, key).not.toHaveProperty(key);
   }
+});
+
+test("on a strict floor two user rows in a row go out as one message whose text joins theirs, since the route takes one string", async () => {
+  const { sent } = await turn(ndjson(reply({ content: "ok" }), DONE), {
+    history: [{ role: "user", content: [{ type: "text", text: "We knock." }] }, ASK],
+  });
+  expect(bodyOf(sent)["messages"]).toEqual([
+    { role: "system", content: "You are a fixture." },
+    { role: "user", content: joinRoleText(["We knock.", "Hello."]) },
+  ]);
 });
 
 test("a structured turn's schema rides as `format`, reasoning off is `think: false`, and a row with no keep-alive or batch size sends neither", async () => {

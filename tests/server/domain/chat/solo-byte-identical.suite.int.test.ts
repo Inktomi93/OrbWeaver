@@ -91,7 +91,11 @@ test("the wire request is BYTE-identical: untouched solo room vs fully group-con
   expect(historyLines(solo.body)).toEqual([
     `${resolveProseText("preset.format.newChatMarker", {})}\n\nhello there`,
     "well met, traveler",
-    "tell me more\n\nContinue the conversation.",
+    // The stored row and the cue SHAPE adds are one turn with a part each.
+    [
+      { type: "text", text: "tell me more" },
+      { type: "text", text: "Continue the conversation." },
+    ],
   ]);
 });
 

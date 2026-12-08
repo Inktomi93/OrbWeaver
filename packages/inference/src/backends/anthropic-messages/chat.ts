@@ -310,18 +310,19 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
   const rowWarnings: ResolvedWarning[] = [];
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    // The Messages converter makes each same-role run one message of blocks; the step grouping it sends the same body.
+    history: floorHistoryOf(req, { wireGroupsSameRole: true }),
+    rowOptions: rowOptionsFor(generation, rowWarnings),
+    splitSystem: true,
+  });
   const cache = resolveCachePolicy({
     context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
-  });
-  const plan = buildWirePlan({
-    systemPrompt: req.systemPrompt,
-    history: floorHistoryOf(req, cache),
-    rowOptions: rowOptionsFor(generation, rowWarnings),
-    splitSystem: true,
   });
   const composed = composeTurn("anthropic-messages", connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), rowWarnings, composed };

@@ -22,8 +22,8 @@ import { AUTHORS_NOTE_EDGES, ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
 import type { DatabankPassage } from "#databank";
 import { databankPassageSchema } from "#databank";
-import type { FactSource } from "#inference";
-import { factSourceSchema } from "#inference";
+import type { FactSource, SystemRowFold } from "#inference";
+import { factSourceSchema, SYSTEM_ROW_FOLDS } from "#inference";
 import type { GenerationType, PromptConfig, PromptSectionId, UserIntent } from "#preset";
 import { promptSectionIdSchema, userIntentViewSchema } from "#preset";
 import type { ProseOverrides } from "#prose-slot";
@@ -500,8 +500,8 @@ export type ShapeRowSource = (typeof SHAPE_ROW_SOURCES)[number];
 //                   (`turns.midConversationSystem`);
 //   • `mid-array` — the run sat inside the history, and the model takes no system row there
 //                   (`turns.historySystemRows`).
-const SHAPE_FOLD_REASONS = ["level", "slot", "tail", "mid-array"] as const;
-export type ShapeFoldReason = (typeof SHAPE_FOLD_REASONS)[number];
+const SHAPE_FOLD_REASONS = SYSTEM_ROW_FOLDS;
+export type ShapeFoldReason = SystemRowFold;
 
 /** ONE DELIVERED WIRE ROW, content-FREE (`ShapeTrace.rows`) — the ordered projection of the history the model
  *  actually receives. The stage COUNTS beside it say how many rows each stage held; this says WHICH rows, in

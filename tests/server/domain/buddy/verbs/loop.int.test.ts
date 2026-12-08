@@ -11,7 +11,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider, modelIdSchema, ROLE_MERGE_SEPARATOR } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
@@ -119,6 +119,12 @@ function textOf(content: unknown): string {
 }
 const systemOf = (request: SentRequest): string => textOf(request.messages.find((message) => message.role === "system")?.content);
 const lastOf = (request: SentRequest): string => textOf(request.messages.at(-1)?.content);
+// The text of each part of a message: a string content is one part.
+function partsOf(content: unknown): readonly string[] {
+  return Array.isArray(content) ? content.map((part: unknown) => textOf([part])) : [textOf(content)];
+}
+/** The last part of the last message: on a merging floor each row of a same-role run keeps its own part. */
+const lastPartOf = (request: SentRequest): string | undefined => partsOf(request.messages.at(-1)?.content).at(-1);
 const toolTexts = (request: SentRequest): string[] => request.messages.filter((message) => message.role === "tool").map((message) => textOf(message.content));
 
 /** The endpoint features a case sets on its scripted model: whether and how strict tool input rides. */
@@ -473,12 +479,12 @@ test("compaction keeps the record, records the host's open state over the model'
   // The compaction is offered only its own summary tool, the structured vehicle of a wire with no native format, and
   // carries no tool rows: the call and its result arrive as text.
   expect(compaction?.tools?.map((tool) => tool.function.name)).toStrictEqual([COMPACTION_FORMAT.name]);
-  // The instruction follows the flattened result, a user row, so the unmeasured server's fail-closed floor joins them.
-  expect(lastOf(compaction ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${COMPACTION_INSTRUCTION}`)).toBe(true);
+  // The instruction follows the flattened result, a user row, so the unmeasured server's fail-closed floor makes them one turn.
+  expect(lastPartOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
   expect(compaction?.messages.filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
   expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
-  expect(lastOf(restatement ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${RESTATE_LINE}`)).toBe(true);
+  expect(lastPartOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);
   expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit", "ask_user"]);
   const head = (await buddy.caller.buddy.listSessions())[0]?.headSnapshotId;
   expect(head).toBe(before?.headSnapshotId);
@@ -539,7 +545,7 @@ test("a summary missing its next step is retried with the issue, then refused un
     cause: { code: BUDDY_OP_CODES.compactionRefused },
   });
   const [first, retry] = buddy.sent.slice(2);
-  expect(lastOf(first ?? { messages: [] }).endsWith(`${ROLE_MERGE_SEPARATOR}${COMPACTION_INSTRUCTION}`)).toBe(true);
+  expect(lastPartOf(first ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
   // The retry names the missing field to the model.
   expect(lastOf(retry ?? { messages: [] })).toContain("nextStep");
   const kinds = async (): Promise<readonly string[]> => (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind);
@@ -560,11 +566,8 @@ test("a summary missing its next step is retried with the issue, then refused un
   const sentBetween = buddy.sent.length;
   builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Greet again." }));
   const rowOf = (request: SentRequest | undefined): string | undefined =>
-    request?.messages.map((message) => textOf(message.content)).find((text) => text.includes(summary));
-  // The restatement send is the one exception: its line joins the user rows above it on this server's fail-closed role
-  // floor, so the row is stable from the step after it.
-  expect(rowOf(buddy.sent[sentBefore])?.endsWith(`${ROLE_MERGE_SEPARATOR}${RESTATE_LINE}`)).toBe(true);
-  const firstRow = rowOf(buddy.sent[sentBefore + 1]);
+    request?.messages.flatMap((message) => partsOf(message.content)).find((text) => text.includes(summary));
+  const firstRow = rowOf(buddy.sent[sentBefore]);
   expect(firstRow).toBeDefined();
   expect(rowOf(buddy.sent[sentBetween])).toBe(firstRow);
 });
@@ -1103,7 +1106,7 @@ test("a prompt the provider refuses as past its window compacts once and sends t
   expect(buddy.sent).toHaveLength(5);
   expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");
   // The buddy's copy holds the compaction summary and the restatement line as two adjacent user rows; the role floor
-  // joins them on this unmeasured server's fail-closed floor, as chat's squash would. A multi-call round still repeats
+  // makes them one turn with a part each on this unmeasured server's fail-closed floor. A multi-call round still repeats
   // `tool` once per call, which every wire requires and neither ever merges.
   expect((buddy.sent[3] ?? { messages: [] }).messages.map((message) => message.role)).toStrictEqual(["system", "user"]);
 });

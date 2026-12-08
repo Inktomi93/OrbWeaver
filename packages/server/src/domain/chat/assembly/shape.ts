@@ -11,11 +11,10 @@
 // user tail (the group or continuation cue) is placed so the rows around it stay legal: before a trailing system
 // run, never after it.
 //
-// A TURN THAT CACHES BY EXPLICIT BLOCK MARKERS KEEPS STORED ROWS APART (`explicitCacheMarkers`). A merging level
-// still makes each same-role run one turn, but the wire does the grouping: the direct SDK folds adjacent
-// same-role rows into one message whose blocks are the rows, and the openai-compat body folds them into one
-// message of parts. A string join would grow the block a prior call marked (the next speaker's reply lands
-// inside it) and miss the cache every round. Every other wire still joins here, where no marker can move.
+// A MERGING LEVEL KEEPS STORED ROWS APART. The level still makes each same-role run one turn, but inference
+// spells the turn: the role-floor step (`@orb/inference` `roleFloorTurnOf`) and the wire make the run one message
+// with one part per row, so each speaker's boundary survives and a block a prior call marked never grows. A row
+// assembled for this turn (an injection, a cue) still joins the stored row beside it as text.
 
 import type {
   AssembleContext,
@@ -30,8 +29,8 @@ import type {
   ShapeTraceRow,
 } from "@orb/contracts/chat";
 import { PROMPT_KINDS } from "@orb/contracts/chat";
-import type { RoleHandling, SystemRowPlacement } from "@orb/contracts/inference";
-import { clampRoleHandling, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR } from "@orb/contracts/inference";
+import type { RoleHandling } from "@orb/contracts/inference";
+import { midHistorySystemFold, ROLE_MERGE_SEPARATOR, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, trailingSystemFold } from "@orb/contracts/inference";
 import type { NamesBehavior } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
@@ -49,7 +48,7 @@ import { frameInjection, sentInChatInjections, spliceInChatInjections } from "./
 import { renderHistoryMacros } from "./macros.ts";
 import { applyNamesBehavior } from "./names.ts";
 import type { SquashRow } from "./role-squash.ts";
-import { MERGE_SEPARATOR, squashRuns, squashSameRole } from "./role-squash.ts";
+import { squashRuns, squashSameRole } from "./role-squash.ts";
 import { hasMultipleCharacters } from "./speaker-stamp.ts";
 
 /** The CANON wire-history role axis (derive-don't-respell the non-system subset; canon rows are never
@@ -124,14 +123,9 @@ interface ShapeInput {
    *  `narrator`-kind CANON row delivers as `assistant` on every wire (owner ruling — group narration is the
    *  assistant's own voice, not the operator channel). */
   historySystemRows?: boolean;
-  /** The preset message-handling knob (`params.advanced.roleHandling`); clamped against the floor. */
-  roleHandling?: RoleHandling | undefined;
-  /** The floor the knob is clamped against (`turnsLevelFor`): the model's stated floor, or the knob itself where
-   *  no tier measured the model. Unset ⇒ `strict`. SHAPE runs the stricter of floor + knob. */
-  roleHandlingFloor?: RoleHandling | undefined;
-  /** The admitted prefix plan preserves block ends (`@orb/inference` `preservesCacheBlockEnds`): a merging level
-   *  keeps each stored row of a same-role run its own row (see the file header). Absent ⇒ the run joins. */
-  explicitCacheMarkers?: boolean | undefined;
+  /** The turn's message-handling level, as `roleLevelFor` composes the model's floor and the preset's knob.
+   *  Unset ⇒ `strict`. */
+  roleHandlingLevel?: RoleHandling | undefined;
   /** The user `squashSystemMessages` knob (from preset `params.advanced.squashSystemMessages`): `true` ⇒
    *  merge consecutive system-note runs before they convert to user rows. Orthogonal to `roleHandling`. */
   squashSystemMessages?: boolean | undefined;
@@ -251,23 +245,6 @@ function nearestRole(entries: readonly DeliveryEntry[], convertsToEmpty: (conten
   return entries.find((entry) => isLive(entry) && entry.row.role !== "system" && !convertsToEmpty(entry.row.content))?.row.role;
 }
 
-/** Why a run INSIDE the history folds, or null when it stays a system row. The legal slot (`slotted`): the
- *  row before is a user row and the row after is an assistant row. */
-function midArrayFold(
-  placement: SystemRowPlacement,
-  beforeRole: MessageRole | undefined,
-  afterRole: MessageRole | undefined,
-  historySystemRows: boolean,
-): ShapeFoldReason | null {
-  if (placement === "fold") {
-    return "level";
-  }
-  if (placement === "slot" && !(beforeRole === "user" && afterRole === "assistant")) {
-    return "slot";
-  }
-  return historySystemRows ? null : "mid-array";
-}
-
 /**
  * THE DELIVERY RULE for system-role rows, and the placement of SHAPE's own user tail. A system run is a maximal
  * run of adjacent system rows; each run keeps its author's position and either stays a real `system` row or
@@ -309,7 +286,7 @@ function foldMidArrayRuns(entries: readonly DeliveryEntry[], lastNonSystem: numb
     }
     const before = nearestRole(entries.slice(0, index).toReversed(), opts.convertsToEmptyWireRow);
     const after = nearestRole(entries.slice(index + 1), opts.convertsToEmptyWireRow);
-    return midArrayFold(placement, before, after, opts.historySystemRows);
+    return midHistorySystemFold(placement, before, after, opts.historySystemRows);
   });
   return entries.filter((entry, index) => {
     const reason = reasons[index];
@@ -361,15 +338,8 @@ function leadTarget(entries: readonly DeliveryEntry[], from: number, joins: bool
  *  `slotted` the run is out of its slot only when no user row can precede it (a prefill turn ending on the
  *  model's own reply). */
 function trailingFold(lastRole: MessageRole | undefined, opts: DeliveryOptions): ShapeFoldReason | undefined {
-  const placement = SYSTEM_ROW_PLACEMENT[opts.level];
-  if (placement === "fold") {
-    return "level";
-  }
-  if (!opts.midConversationSystem) {
-    return "tail";
-  }
   const cued = opts.groupNudge !== null || ((lastRole === undefined || lastRole === "assistant") && !opts.assistantPrefill);
-  return placement === "slot" && lastRole !== "user" && !cued ? "slot" : undefined;
+  return trailingSystemFold(SYSTEM_ROW_PLACEMENT[opts.level], opts.midConversationSystem, lastRole, cued);
 }
 
 /** The last row before the end of `entries` that reaches the wire as a user or assistant row. */
@@ -628,11 +598,11 @@ export function shape(input: ShapeInput): ShapeOutput {
   // re-roling happens at this build (see the delivered-role note above the transform).
   const withTail: CanonRow[] = input.appendUserTurn !== null ? [...scopedCanon, { role: "user", content: input.appendUserTurn }] : [...scopedCanon];
 
-  // The turn's message-handling level: the stricter of the model floor + the preset knob. `none` skips merging;
+  // The turn's message-handling level (`roleLevelFor`, composed by the caller). `none` skips merging;
   // every other level squashes. The level also decides where a system row may stay one (`deliverSystemRows`).
-  const level = clampRoleHandling(input.roleHandlingFloor ?? TURNS_FLOOR.roleHandlingFloor, input.roleHandling);
+  const level = input.roleHandlingLevel ?? TURNS_FLOOR.roleHandlingFloor;
   const merges = level !== "none";
-  const squash: SquashMode = { merges, canonApart: input.explicitCacheMarkers === true, replayToolMessageIds: input.replayToolMessageIds };
+  const squash: SquashMode = { merges, canonApart: merges, replayToolMessageIds: input.replayToolMessageIds };
 
   // The splice re-roles a depth-1 assistant injection that would merge into the last committed row before this
   // turn's own row (the last row of `withTail`).
@@ -707,7 +677,7 @@ export function shape(input: ShapeInput): ShapeOutput {
     cacheBreakpointFromEnd: breakpoint.offsetFromEnd,
     breakpointDecision: breakpoint.decision,
     cue: delivery.cue,
-    newChatMarker: marker === undefined ? null : { content: marker.content, mergeSeparator: merges ? MERGE_SEPARATOR : null },
+    newChatMarker: marker === undefined ? null : { content: marker.content, mergeSeparator: merges ? ROLE_MERGE_SEPARATOR : null },
     sentInjections: sentInChatInjections(input.injections ?? [], { historyLength: withTail.length, allowAssistantPrefill: input.assistantPrefill === true })
       .map((injection) => ({ ...injection, content: resolveContent(injection.content) }))
       .filter((injection) => injection.content.trim().length > 0),

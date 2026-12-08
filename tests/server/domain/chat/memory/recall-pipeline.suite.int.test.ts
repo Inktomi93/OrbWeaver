@@ -107,8 +107,10 @@ test("minScore is a graded floor, and a query on an axis no digest holds surface
   const offCorpus = await recallTurn(w.h, ask(OFF_CORPUS));
   expect(offCorpus.trace.queryEmbedded).toBe(true);
   expect(offCorpus.trace.surfaced).toBe(0);
-  expect(offCorpus.trace.candidates.length).toBeGreaterThan(0);
-  expect(nonEmpty(offCorpus.trace.candidates).every((candidate) => candidate.verdict === "below-floor")).toBe(true);
+  // A block the prompt still carries verbatim drops as in-window first; every older one fails on its score.
+  const aged = offCorpus.trace.candidates.filter((candidate) => candidate.verdict !== "live-window");
+  expect(aged.length).toBeGreaterThan(0);
+  expect(nonEmpty(aged).every((candidate) => candidate.verdict === "below-floor")).toBe(true);
 });
 
 test("queryWindow decides which recent lines the query is made of", async () => {

@@ -24,7 +24,7 @@ test("relay projections withhold links when down but allow an anonymous up relay
 });
 
 test("effective cache controls preserve unknown facts without contradictory active controls", () => {
-  const prefix = { action: "none", format: "cache-control", ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false };
+  const prefix = { action: "none", format: "cache-control", ttl: null, cacheSystem: false, historyDepth: null };
   const implicit = { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null };
   const replay = { supported: false, enabled: false, ttlSeconds: null, refresh: false };
   const policy = { prefix, implicit, replay };

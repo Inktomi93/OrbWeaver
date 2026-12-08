@@ -2,7 +2,7 @@ import { cachePolicySchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 const POLICY = cachePolicySchema.parse({
-  prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false },
+  prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null },
   implicit: { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null },
   replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false },
 });
@@ -10,15 +10,15 @@ const POLICY = cachePolicySchema.parse({
 test("prefix variants admit their exact applied controls without changing nullable facts", () => {
   for (const prefix of [
     POLICY.prefix,
-    { action: "automatic-request", format: null, ttl: "1h", cacheSystem: false, historyDepth: null, preservesBlockEnds: true },
-    { action: "markers", format: "cache-control", ttl: "5m", cacheSystem: true, historyDepth: 4, preservesBlockEnds: true },
+    { action: "automatic-request", format: null, ttl: "1h", cacheSystem: false, historyDepth: null },
+    { action: "markers", format: "cache-control", ttl: "5m", cacheSystem: true, historyDepth: 4 },
   ]) {
     expect(cachePolicySchema.parse({ ...POLICY, prefix }).prefix).toEqual(prefix);
   }
 });
 
 test("an inactive prefix cannot claim any applied retention, marker or preserved block boundary", () => {
-  for (const change of [{ ttl: "5m" }, { cacheSystem: true }, { historyDepth: 1 }, { preservesBlockEnds: true }]) {
+  for (const change of [{ ttl: "5m" }, { cacheSystem: true }, { historyDepth: 1 }]) {
     expect(cachePolicySchema.safeParse({ ...POLICY, prefix: { ...POLICY.prefix, ...change } }).success).toBe(false);
   }
 });

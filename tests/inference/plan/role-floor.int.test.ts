@@ -4,9 +4,9 @@
 // case builds its own request (as a buddy step or a side generation does, with no SHAPE behind it), sends it through the
 // real executor on a root whose provider edge is scripted, and reads the roles of the rows the provider received.
 import type { ChatApi, DeclaredCapability, GenerationCapability, RoleHandling, TranscriptChatApi, UserRoleHandling, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CHAT_APIS, carriesTranscript, inlineSpeaker, ROLE_MERGE_SEPARATOR, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CHAT_APIS, carriesTranscript, inlineSpeaker, joinRoleText, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { toChatRequest } from "@orb/inference";
+import { reasoningPart, toChatRequest } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -26,6 +26,14 @@ const BROKEN: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: `${MARK}-c` }] },
 ];
 
+/** Two people posting back to back, as a multi-human room's turn holds them when no SHAPE names pass ran. */
+const TWO_SPEAKERS: readonly ChatHistoryMessage[] = [
+  { role: "user", name: "Ana", content: [{ type: "text", text: `${MARK}-p1` }] },
+  { role: "user", name: "Bo", content: [{ type: "text", text: `${MARK}-p2` }] },
+  { role: "assistant", content: [{ type: "text", text: `${MARK}-b1` }] },
+  { role: "user", content: [{ type: "text", text: `${MARK}-c` }] },
+];
+
 /** The same conversation as a legal history: it alternates and holds no system row. */
 const LEGAL: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: `${MARK}-a1` }] },
@@ -33,10 +41,19 @@ const LEGAL: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: `${MARK}-c` }] },
 ];
 
-/** One wire row as the case reads it: its role and its serialized content. */
+/** One wire row as the case reads it: its role, its serialized content, and the text of each of its parts. */
 interface WireRow {
   readonly role: unknown;
   readonly text: string;
+  readonly parts: readonly unknown[];
+}
+
+// The text of each part a message carries: a string content is one part.
+function partTexts(content: unknown): readonly unknown[] {
+  if (typeof content === "string") {
+    return [content];
+  }
+  return Array.isArray(content) ? content.map((part: unknown) => (isPlainObject(part) ? part["text"] : undefined)) : [];
 }
 
 function rowsAt(body: unknown, key: string): readonly WireRow[] {
@@ -45,7 +62,9 @@ function rowsAt(body: unknown, key: string): readonly WireRow[] {
     throw new Error(`the provider body holds no ${key} array`);
   }
   return rows.map((row: unknown) =>
-    isPlainObject(row) ? { role: row["role"], text: JSON.stringify(row["content"] ?? row["parts"]) } : { role: undefined, text: "" },
+    isPlainObject(row)
+      ? { role: row["role"], text: JSON.stringify(row["content"] ?? row["parts"]), parts: partTexts(row["content"] ?? row["parts"]) }
+      : { role: undefined, text: "", parts: [] },
   );
 }
 
@@ -163,9 +182,16 @@ forEachNonEmpty(CHAT_APIS.filter(carriesTranscript), "composing apis", (api) => 
   test(`${route.wire}/${api}: a strict floor sends a caller's broken history alternating, with the note as user text`, async () => {
     const sent = await send(api, BROKEN, stated("strict"));
     expect(sent.rows.map((row) => row.role)).toEqual(["user", route.assistant, "user", route.assistant, "user"]);
-    // The two user rows joined the way SHAPE's squash joins them, and the folded note kept its own text.
-    expect(sent.rows[0]?.text).toContain(JSON.stringify(`${MARK}-a1${ROLE_MERGE_SEPARATOR}${MARK}-a2`).slice(1, -1));
+    // The two user rows are one message with a part each, and the folded note kept its own text.
+    expect(nonEmpty(sent.rows)[0].parts).toEqual([`${MARK}-a1`, `${MARK}-a2`]);
     expect(sent.rows[2]?.text).toContain(NOTE);
+    expect(sent.reshaped).toBe(1);
+  });
+
+  test(`${route.wire}/${api}: two named speakers back to back on a strict floor send one message with a part per speaker`, async () => {
+    const sent = await send(api, TWO_SPEAKERS, stated("strict"));
+    expect(sent.rows.map((row) => row.role)).toEqual(["user", route.assistant, "user"]);
+    expect(nonEmpty(sent.rows)[0].parts).toEqual([inlineSpeaker("Ana", `${MARK}-p1`), inlineSpeaker("Bo", `${MARK}-p2`)]);
     expect(sent.reshaped).toBe(1);
   });
 
@@ -176,24 +202,9 @@ forEachNonEmpty(CHAT_APIS.filter(carriesTranscript), "composing apis", (api) => 
   });
 });
 
-/** Two people posting back to back, as a multi-human room's turn holds them when no SHAPE names pass ran. */
-const TWO_SPEAKERS: readonly ChatHistoryMessage[] = [
-  { role: "user", name: "Ana", content: [{ type: "text", text: `${MARK}-p1` }] },
-  { role: "user", name: "Bo", content: [{ type: "text", text: `${MARK}-p2` }] },
-  { role: "assistant", content: [{ type: "text", text: `${MARK}-b1` }] },
-];
-
-test("chat-completions: two named speakers back to back on a strict floor send one user row, each speaker inlined", async () => {
-  const sent = await send("chat-completions", TWO_SPEAKERS, stated("strict"));
-  expect(sent.rows.map((row) => row.role)).toEqual(["user", "assistant"]);
-  const joined = `${inlineSpeaker("Ana", `${MARK}-p1`)}${ROLE_MERGE_SEPARATOR}${inlineSpeaker("Bo", `${MARK}-p2`)}`;
-  expect(sent.rows[0]?.text).toContain(JSON.stringify(joined).slice(1, -1));
-  expect(sent.reshaped).toBe(1);
-});
-
 test("chat-completions: on a floor that does not merge, two named speakers keep their own rows", async () => {
   const sent = await send("chat-completions", TWO_SPEAKERS, stated("none"));
-  expect(sent.rows.map((row) => row.role)).toEqual(["user", "user", "assistant"]);
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "user", "assistant", "user"]);
   expect(nonEmpty(sent.rows)[0].text).not.toContain(inlineSpeaker("Ana", ""));
   expect(sent.reshaped).toBe(0);
 });
@@ -225,4 +236,65 @@ test.for(LEVEL_CASES)("chat-completions: $name", async ({ capability, knob, join
   const pair: readonly ChatHistoryMessage[] = [BROKEN[0], BROKEN[1], BROKEN[2]].filter((row) => row !== undefined);
   const sent = await send("chat-completions", pair, capability, knob);
   expect(sent.rows.map((row) => row.role)).toEqual(joins ? ["user", "assistant"] : ["user", "user", "assistant"]);
+});
+
+// A row that carries more than its role and text keeps its own message where the step groups a run itself (Gemini
+// sends one content per row): grouping would put one row's options, hint, tool exchange or reasoning on the whole run.
+const user = (text: string): ChatHistoryMessage => ({ role: "user", content: [{ type: "text", text }] });
+const reply = (text: string): ChatHistoryMessage => ({ role: "assistant", content: [{ type: "text", text }] });
+const GUARD_CASES: readonly { readonly name: string; readonly history: readonly ChatHistoryMessage[]; readonly rows: number }[] = [
+  { name: "two plain user rows group into one content", history: [user(`${MARK}-a1`), user(`${MARK}-a2`), reply(`${MARK}-b1`), user(`${MARK}-c`)], rows: 3 },
+  {
+    name: "a user row with its own options keeps its content",
+    history: [user(`${MARK}-a1`), { ...user(`${MARK}-a2`), providerOptions: { google: {} } }, reply(`${MARK}-b1`), user(`${MARK}-c`)],
+    rows: 4,
+  },
+  {
+    name: "a user row with a wire hint keeps its content",
+    history: [user(`${MARK}-a1`), { ...user(`${MARK}-a2`), wireMeta: { clearAt: "next_user_message" } }, reply(`${MARK}-b1`), user(`${MARK}-c`)],
+    rows: 4,
+  },
+  {
+    name: "a row of a tool exchange keeps its content",
+    history: [user(`${MARK}-a1`), { ...user(`${MARK}-a2`), toolExchange: true }, reply(`${MARK}-b1`), user(`${MARK}-c`)],
+    rows: 4,
+  },
+  { name: "two plain replies group into one content", history: [user(`${MARK}-a1`), reply(`${MARK}-b0`), reply(`${MARK}-b1`), user(`${MARK}-c`)], rows: 3 },
+  {
+    name: "a reply carrying reasoning keeps its content",
+    history: [
+      user(`${MARK}-a1`),
+      reply(`${MARK}-b0`),
+      { role: "assistant", content: [reasoningPart({ type: "reasoning", text: `${MARK}-thought` }), { type: "text", text: `${MARK}-b1` }] },
+      user(`${MARK}-c`),
+    ],
+    rows: 4,
+  },
+];
+
+test.for(GUARD_CASES)("google-generative-ai: $name", async ({ history, rows }) => {
+  const sent = await send("google-generative-ai", history, stated("strict"));
+  expect(sent.rows).toHaveLength(rows);
+});
+
+test("chat-completions: two system rows in a row on a merging floor that keeps them go out as one system row", async () => {
+  const merging: Partial<GenerationCapability> = {
+    reasoning: { mode: "none", enabled: false },
+    turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "merge", explicitPromptCache: false },
+  };
+  const sent = await send(
+    "chat-completions",
+    [user(`${MARK}-a1`), { role: "system", content: `${MARK}-s1` }, { role: "system", content: `${MARK}-s2` }, reply(`${MARK}-b1`), user(`${MARK}-c`)],
+    merging,
+  );
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "system", "assistant", "user"]);
+  expect(nonEmpty(sent.rows)[1]?.parts).toEqual([joinRoleText([`${MARK}-s1`, `${MARK}-s2`])]);
+});
+
+// On chat-completions the step hands a run over apart and the body's same-role fold groups it, because the SDK's converter
+// would join an assistant message's text parts with nothing between them.
+test("chat-completions: two plain replies in a row reach the body as one message with a part each, never one run-on text", async () => {
+  const sent = await send("chat-completions", [user(`${MARK}-a1`), reply(`${MARK}-b0`), reply(`${MARK}-b1`), user(`${MARK}-c`)], stated("strict"));
+  expect(sent.rows.map((row) => row.role)).toEqual(["user", "assistant", "user"]);
+  expect(nonEmpty(sent.rows)[1]?.parts).toEqual([`${MARK}-b0`, `${MARK}-b1`]);
 });

@@ -48,6 +48,7 @@ import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import { mergesSameRole } from "#src/plan/role-floor.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
@@ -201,7 +202,6 @@ export function openAiCompatCachePolicy(req: OpenAiCompatChatRequest | Responses
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
-    requestedRoleHandling: req.params.advanced?.roleHandling,
   });
 }
 
@@ -214,7 +214,8 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
   const prefix = prefixOptions(policy.plan, generation, req.chatId);
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
-    history: floorHistoryOf(req, policy),
+    // The body's same-role fold groups each run (`foldSameRole` below).
+    history: floorHistoryOf(req, { wireGroupsSameRole: true }),
     splitSystem: prefix.splitSystem,
   });
   const composed = composeTurn("chat-completions", connection, generation, composeAskOf(req, plan, policy));
@@ -328,7 +329,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           plan,
           chatBody,
           onNativeBody,
-          foldSameRole: policy.plan.prefix.preservesBlockEnds,
+          foldSameRole: mergesSameRole(req),
           replyImages: knobs.replyImages,
           ...(generation.image?.detail === true ? { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail } : {}),
           warnings,

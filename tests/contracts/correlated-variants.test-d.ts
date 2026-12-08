@@ -34,7 +34,7 @@ test("extraction metadata and task routing require their actual witnesses", () =
 });
 
 test("effective controls, recency and embedding receipts reject partial facts", () => {
-  type Prefix = Pick<CachePolicy["prefix"], "ttl" | "cacheSystem" | "historyDepth" | "preservesBlockEnds">;
+  type Prefix = Pick<CachePolicy["prefix"], "ttl" | "cacheSystem" | "historyDepth">;
   expectTypeOf<Prefix & { action: "markers"; format: null }>().not.toExtend<CachePolicy["prefix"]>();
   type Recency = Pick<CharacterSummary, Exclude<keyof CharacterSummary, "lastChattedAt" | "lastChatId">>;
   expectTypeOf<Recency & { lastChattedAt: number; lastChatId: null }>().not.toExtend<CharacterSummary>();

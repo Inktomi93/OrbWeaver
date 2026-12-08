@@ -1,35 +1,56 @@
 // The role-floor step: any history a caller hands a transcript turn leaves legal for the model's resolved turn facts.
 // SHAPE arranges the chat room's history (names, injections, scoping, the preset knob); this step is the guarantee for
-// every caller, so a buddy step, a side generation or a forced round meets the same floor. It does only two things,
-// each the way SHAPE's own delivery and squash do them, so a history SHAPE built is already legal and passes untouched:
+// every caller, so a buddy step, a side generation or a forced round meets the same floor. It reads the level through
+// `roleLevelFor` and the system-row rule through `midHistorySystemFold` and `trailingSystemFold`, the homes SHAPE also
+// calls, so a history SHAPE built is already legal and passes untouched:
 //
-//   1. fold a system row the level or the model does not take where it sits into bare user text (SYSTEM_ROW_PLACEMENT,
-//      `turns.midConversationSystem` for a run that ends the history, `turns.historySystemRows` for one inside it);
-//   2. at every level but `none`, inline each speaker name into its row (`inlineSpeaker`) and join adjacent same-role
-//      rows with the squash separator. SHAPE's names pass does the same on a merging level: a surviving name field
-//      would keep two speakers' rows apart, so two humans posting back to back would reach the wire as the adjacent
-//      pair the floor forbids. Inlined, the rows merge and each speaker stays attributed.
+//   1. fold a system row the level or the model does not take where it sits into bare user text;
+//   2. at every level but `none`, inline each speaker name into its row (`inlineSpeaker`), so two speakers' rows can
+//      share one turn and each stays attributed, and join adjacent system rows (`joinRoleText`);
+//   3. at every level but `none`, make adjacent user or assistant rows one turn without joining their text. Where the
+//      backend states that its wire groups consecutive same-role rows itself (`SameRoleCarriage`), the rows go apart and
+//      the wire makes them one message of parts; elsewhere this step makes one message with every row's parts. The
+//      backend states it because it is a fact of its converter, which no route or server changes.
 //
-// A turn whose cache plan keeps block ends (the policy the backend resolved) keeps user and assistant runs apart, as
-// SHAPE's `canonApart` does: the wire groups them (the openai-compat body's same-role fold, the Messages converter), so a marked block never grows.
-// A row that carries a tool part, reasoning, its own options, a wire hint or a distinct speaker name keeps its own
-// message, because joining would move what belongs to one row onto the whole run.
+// A row that carries a tool part, reasoning, its own options or a wire hint keeps its own message and its name,
+// because grouping would move what belongs to one row onto the whole run.
 
-import type { LanguageModelV4TextPart } from "@ai-sdk/provider";
-import type { ResolvedWarning, SystemRowPlacement } from "@orb/contracts/inference";
-import { inlineSpeaker, ROLE_MERGE_SEPARATOR, roleLevelFor, SYSTEM_ROW_PLACEMENT, turnsLevelFor, WARNING_CODE } from "@orb/contracts/inference";
+import type { ResolvedWarning, RoleHandling, SystemRowPlacement } from "@orb/contracts/inference";
+import {
+  inlineSpeaker,
+  joinRoleText,
+  midHistorySystemFold,
+  roleLevelFor,
+  SYSTEM_ROW_PLACEMENT,
+  trailingSystemFold,
+  turnsLevelFor,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRole, TranscriptChatRequest } from "../contract/chat.ts";
-import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import { generationReadOf } from "../contract/resolved.ts";
+import type { FlooredHistory } from "../contract/v4.ts";
 
 /** The history a turn sends on its route, and the warning that names what the step changed. */
 export interface RoleFloorTurn {
-  readonly history: readonly ChatHistoryMessage[];
+  readonly history: FlooredHistory;
   readonly warnings: readonly ResolvedWarning[];
 }
 
-/** The roles a system run may follow in its legal slot: the user's side of the conversation. */
-const USER_SIDE: ReadonlySet<HistoryRole> = new Set<HistoryRole>(["user", "tool"]);
+/** What a backend states about its own wire: whether it makes consecutive same-role user or assistant rows one message
+ *  of parts by itself. A wire that does gets the rows apart, so its converter never sees a merged row it would
+ *  re-spell. */
+export interface SameRoleCarriage {
+  readonly wireGroupsSameRole: boolean;
+}
+
+/** The history after the system-row fold and the name step, before grouping: every row field it holds reaches the
+ *  wire, since grouping joins only rows with no field beside their role and content. */
+export interface FlooredRows {
+  readonly level: RoleHandling;
+  readonly rows: readonly ChatHistoryMessage[];
+  readonly warnings: readonly ResolvedWarning[];
+}
+
 const JOINABLE_PARTS: ReadonlySet<string> = new Set(["text", "file"]);
 
 function isLive(row: ChatHistoryMessage): boolean {
@@ -52,18 +73,14 @@ interface FoldFacts {
 
 // Whether the system row at `index` folds. A run after the last delivered row is the trailing run; every other run sits
 // inside the history. Verdicts read the input rows, so a fold never becomes the neighbour that makes the next row legal.
+// No row is put ahead of a trailing run here, so it is never cued.
 function folds(rows: readonly ChatHistoryMessage[], index: number, lastDelivered: number, facts: FoldFacts): boolean {
-  if (facts.placement === "fold") {
-    return true;
-  }
   if (index > lastDelivered) {
-    const before = rows[lastDelivered]?.role;
-    return !facts.midConversationSystem || (facts.placement === "slot" && (before === undefined || !USER_SIDE.has(before)));
+    return trailingSystemFold(facts.placement, facts.midConversationSystem, rows[lastDelivered]?.role, false) !== undefined;
   }
   const before = nearestRole(rows.slice(0, index).toReversed());
   const after = nearestRole(rows.slice(index + 1));
-  const outOfSlot = facts.placement === "slot" && !(before !== undefined && USER_SIDE.has(before) && after === "assistant");
-  return outOfSlot || !facts.historySystemRows;
+  return midHistorySystemFold(facts.placement, before, after, facts.historySystemRows) !== null;
 }
 
 function foldSystemRows(rows: readonly ChatHistoryMessage[], facts: FoldFacts): { readonly rows: readonly ChatHistoryMessage[]; readonly folded: number } {
@@ -83,21 +100,18 @@ function foldSystemRows(rows: readonly ChatHistoryMessage[], facts: FoldFacts): 
 // A row whose fields beside its role and content belong to it alone. Absent fields are spelled `undefined` by some
 // producers, which is no field.
 function isPlainRow(row: ChatHistoryMessage): boolean {
-  const extras = row.providerOptions !== undefined || row.wireMeta !== undefined || row.toolExchange === true;
-  if (extras || row.role === "tool") {
+  if (row.providerOptions !== undefined || row.wireMeta !== undefined || row.toolExchange === true) {
     return false;
   }
+  // A tool row's parts are tool results, which no part check admits.
   return row.role === "system" || row.content.every((part) => JOINABLE_PARTS.has(part.type));
 }
 
-function joins(previous: ChatHistoryMessage, row: ChatHistoryMessage, keepApart: boolean): boolean {
+function joins(previous: ChatHistoryMessage, row: ChatHistoryMessage, wireGroups: boolean): boolean {
   if (previous.role !== row.role || !isPlainRow(previous) || !isPlainRow(row) || !isLive(previous) || !isLive(row)) {
     return false;
   }
-  if (previous.name !== undefined && row.name !== undefined && previous.name !== row.name) {
-    return false;
-  }
-  return row.role === "system" || !keepApart;
+  return row.role === "system" || !wireGroups;
 }
 
 type JoinedPart = Extract<ChatHistoryMessage, { readonly role: "user" }>["content"][number];
@@ -129,27 +143,18 @@ function inlineNames(rows: readonly ChatHistoryMessage[]): { readonly rows: read
   return { rows: out, inlined };
 }
 
-// Two runs of parts as one, the boundary text parts joined with the separator, as a string join of their rows reads.
-function joinParts(head: readonly JoinedPart[], tail: readonly JoinedPart[]): JoinedPart[] {
-  const last = head.at(-1);
-  const first = tail[0];
-  if (last?.type === "text" && first?.type === "text" && last.providerOptions === undefined && first.providerOptions === undefined) {
-    const text: LanguageModelV4TextPart = { type: "text", text: `${last.text}${ROLE_MERGE_SEPARATOR}${first.text}` };
-    return [...head.slice(0, -1), text, ...tail.slice(1)];
-  }
-  return [...head, ...tail];
-}
-
+// One turn of two rows. System text joins, because a system row's content is one string; user and assistant rows keep
+// every part, so each row's boundary survives inside the one message.
 function joinRows(previous: ChatHistoryMessage, row: ChatHistoryMessage): ChatHistoryMessage {
   if (previous.role === "system" && row.role === "system") {
-    return { ...previous, content: `${previous.content}${ROLE_MERGE_SEPARATOR}${row.content}` };
+    return { ...previous, content: joinRoleText([previous.content, row.content]) };
   }
   if (previous.role === "user" && row.role === "user") {
-    return { ...previous, content: joinParts(previous.content, row.content) };
+    return { ...previous, content: [...previous.content, ...row.content] };
   }
   if (previous.role === "assistant" && row.role === "assistant") {
     // `isPlainRow` admitted only text and file parts, which are the user row's part kinds.
-    return { ...previous, content: joinParts(previous.content.filter(isJoinedPart), row.content.filter(isJoinedPart)) };
+    return { ...previous, content: [...previous.content.filter(isJoinedPart), ...row.content.filter(isJoinedPart)] };
   }
   return row;
 }
@@ -158,26 +163,25 @@ function isJoinedPart(part: Extract<ChatHistoryMessage, { readonly role: "assist
   return JOINABLE_PARTS.has(part.type);
 }
 
-function joinSameRole(rows: readonly ChatHistoryMessage[], keepApart: boolean): { readonly rows: readonly ChatHistoryMessage[]; readonly joined: number } {
+// The rows as the wire receives them: each same-role run one turn. Grouping only spells turns the history already holds,
+// so it raises no warning.
+function groupSameRole(rows: readonly ChatHistoryMessage[], wireGroups: boolean): readonly ChatHistoryMessage[] {
   const out: ChatHistoryMessage[] = [];
-  let joined = 0;
   for (const row of rows) {
     const previous = out.at(-1);
-    if (previous !== undefined && joins(previous, row, keepApart)) {
+    if (previous !== undefined && joins(previous, row, wireGroups)) {
       out[out.length - 1] = joinRows(previous, row);
-      joined += 1;
       continue;
     }
     out.push(row);
   }
-  return { rows: out, joined };
+  return out.length === rows.length ? rows : out;
 }
 
-function reshapedWarning(folded: number, inlined: number, joined: number): ResolvedWarning {
+function reshapedWarning(folded: number, inlined: number): ResolvedWarning {
   const changes = [
     ...(folded === 0 ? [] : [`${String(folded)} system row${folded === 1 ? "" : "s"} folded into user text`]),
     ...(inlined === 0 ? [] : [`${String(inlined)} speaker name${inlined === 1 ? "" : "s"} written into the row text`]),
-    ...(joined === 0 ? [] : [`${String(joined)} row${joined === 1 ? "" : "s"} joined into the same-role row before`]),
   ];
   return {
     code: WARNING_CODE.historyReshapedForRoleFloor,
@@ -185,19 +189,29 @@ function reshapedWarning(folded: number, inlined: number, joined: number): Resol
   };
 }
 
-/** The history `req` sends on its route, legal for the route's resolved turn facts and the preset's message handling,
- *  beside one warning when anything changed. A legal history comes back as the same array with no warning. `cache` is
- *  the policy the route's backend resolved for this turn. */
-export function roleFloorTurnOf(req: TranscriptChatRequest, cache: ResolvedCachePolicy): RoleFloorTurn {
+/** The rows `req` sends after the fold and the name step, beside one warning when a row's content changed. */
+export function flooredRowsOf(req: TranscriptChatRequest): FlooredRows {
   const read = generationReadOf(req.connection);
   const knob = req.params.advanced?.roleHandling;
   const level = roleLevelFor(read, knob);
   const { midConversationSystem, historySystemRows } = turnsLevelFor(read, knob);
   const fold = foldSystemRows(req.history, { placement: SYSTEM_ROW_PLACEMENT[level], midConversationSystem, historySystemRows });
   const named = level === "none" ? { rows: fold.rows, inlined: 0 } : inlineNames(fold.rows);
-  const join = level === "none" ? { rows: named.rows, joined: 0 } : joinSameRole(named.rows, cache.plan.prefix.preservesBlockEnds);
-  if (fold.folded === 0 && named.inlined === 0 && join.joined === 0) {
-    return { history: req.history, warnings: [] };
-  }
-  return { history: join.rows, warnings: [reshapedWarning(fold.folded, named.inlined, join.joined)] };
+  const unchanged = fold.folded === 0 && named.inlined === 0;
+  return { level, rows: unchanged ? req.history : named.rows, warnings: unchanged ? [] : [reshapedWarning(fold.folded, named.inlined)] };
+}
+
+/** The history `req` sends on a wire with `carriage`, legal for the route's resolved turn facts and the preset's message
+ *  handling, beside one warning when a row's content changed. */
+export function roleFloorTurnOf(req: TranscriptChatRequest, carriage: SameRoleCarriage): RoleFloorTurn {
+  const { level, rows, warnings } = flooredRowsOf(req);
+  const floored = level === "none" ? rows : groupSameRole(rows, carriage.wireGroupsSameRole);
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the FlooredHistory brand mints only at this step (UNSAFE_CAST_HOMES)
+  return { history: floored as FlooredHistory, warnings };
+}
+
+/** Whether this turn makes each same-role run one turn: every level but `none`. A wire that groups consecutive rows
+ *  itself reads this to decide whether to group. */
+export function mergesSameRole(req: TranscriptChatRequest): boolean {
+  return roleLevelFor(generationReadOf(req.connection), req.params.advanced?.roleHandling) !== "none";
 }

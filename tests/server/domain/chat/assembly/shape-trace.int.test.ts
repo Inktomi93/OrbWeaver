@@ -27,20 +27,22 @@ test("the trace counts each stage's rows, the merges between them, and names eac
   const trace = await chat.getShapeTrace({ principal: owner, chatId, signal: new AbortController().signal });
 
   // Canon: prelude one, prelude two, alpha, the reply, the spaces. Injected: the marker and the note on top. The squash
-  // drops the spaces row and joins the marker with the three user rows above the reply; the name stamp gives the
-  // spaces row its label, so the next count holds it.
-  expect(trace.stageCounts).toEqual({ withTail: 5, injected: 7, squashed: 3, named: 4 });
-  expect(trace.squashMerges).toBe(4);
+  // drops the spaces row and joins the marker into the first stored row; each stored row keeps its own row, which the
+  // wire groups into one turn. The name stamp gives the spaces row its label, so the next count holds it.
+  expect(trace.stageCounts).toEqual({ withTail: 5, injected: 7, squashed: 5, named: 6 });
+  expect(trace.squashMerges).toBe(2);
 
   const [character] = h.characters;
   const voice = character?.name ?? "";
   expect(voice).not.toBe("");
   expect(trace.rows.map(({ chars, ...row }) => row)).toEqual([
     { role: "user", source: "merged", kind: "standard" },
+    { role: "user", source: "canon", kind: "standard" },
+    { role: "user", source: "canon", kind: "standard" },
     { role: "assistant", name: voice, source: "canon", kind: "standard" },
     // The note is a system row the level folds into user text; it lands beside the spaces row and joins it.
     { role: "user", source: "merged", kind: "standard", folded: "level" },
   ]);
   // The reply's size is its labelled text.
-  expect(trace.rows[1]?.chars).toBe(`${voice}: ${REPLY}`.length);
+  expect(trace.rows[3]?.chars).toBe(`${voice}: ${REPLY}`.length);
 });

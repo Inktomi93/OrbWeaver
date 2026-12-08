@@ -8,9 +8,12 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider, inlineSpeaker, modelIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, inlineSpeaker, modelIdSchema, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
+import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
+import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -75,7 +78,35 @@ function hostOf(provider: Exclude<Row["provider"], "custom-openai">): string {
   return new URL(present(builtinProvider(provider)?.baseUrl)).hostname;
 }
 
-async function roomOn(row: Row): Promise<ChatRoot> {
+/** What a case sets beside the row: the room's preset, its stored history, and the connection's declared facts. */
+interface RoomOptions {
+  readonly promptConfig?: PromptConfig;
+  readonly transcript?: readonly { readonly role: "user" | "assistant"; readonly content: string }[];
+  readonly declared?: DeclaredCapability;
+  readonly promptCache?: typeof SHIPPED_PROMPT_CACHE;
+}
+
+/** A row the case reads in the provider's body: its role and the text of each of its parts. */
+interface BodyRow {
+  readonly role: unknown;
+  readonly parts: readonly string[];
+}
+
+function bodyRows(body: string): readonly BodyRow[] {
+  const parsed: unknown = JSON.parse(body);
+  const rows: unknown = isPlainObject(parsed) ? parsed["messages"] : undefined;
+  return (Array.isArray(rows) ? rows.filter(isPlainObject) : []).map((row) => ({ role: row["role"], parts: partTexts(row["content"]) }));
+}
+
+// The text of each part a message carries: a string content is one part, and a part with no text reads empty.
+function partTexts(content: unknown): readonly string[] {
+  if (typeof content === "string") {
+    return [content];
+  }
+  return Array.isArray(content) ? content.map((part: unknown) => (isPlainObject(part) && typeof part["text"] === "string" ? part["text"] : "")) : [];
+}
+
+async function roomOn(row: Row, options: RoomOptions = {}): Promise<ChatRoot> {
   await using construction = new AsyncDisposableStack();
   const nextReply = construction.use(finiteReplies("role floor parity", [REPLY])).take;
   const corpus = createCorpusProviderExecution({
@@ -89,7 +120,8 @@ async function roomOn(row: Row): Promise<ChatRoot> {
   const h = construction.use(
     await createChatRoot({
       memoryEnabled: false,
-      transcript: TRANSCRIPT,
+      transcript: options.transcript ?? TRANSCRIPT,
+      ...(options.promptConfig === undefined ? {} : { promptConfig: options.promptConfig }),
       server: {
         secretBoxKey: SECRET_BOX_TEST_KEY,
         networkExecution: {
@@ -110,7 +142,7 @@ async function roomOn(row: Row): Promise<ChatRoot> {
       },
     }),
   );
-  const declared: DeclaredCapability = { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } };
+  const declared: DeclaredCapability = options.declared ?? { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } };
   const connection =
     row.provider === "custom-openai"
       ? await h.root.services.connection.create({
@@ -120,6 +152,7 @@ async function roomOn(row: Row): Promise<ChatRoot> {
           baseUrl: CORPUS_PROVIDER_ENDPOINT,
           model: row.model,
           declared,
+          ...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
         })
       : await h.root.services.connection.create({
           principal: h.owner,
@@ -128,6 +161,7 @@ async function roomOn(row: Row): Promise<ChatRoot> {
           baseUrl: null,
           model: row.model,
           declared,
+          ...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
         });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   construction.move();
@@ -157,6 +191,12 @@ function roleCarrying(body: string, text: string): unknown {
 }
 
 /** One chat turn with a note inside the history and one that ends it: the body the provider received. */
+// The body of one plain send.
+async function plainTurn(h: ChatRoot): Promise<string> {
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
+  return nonEmpty(await chatBodies(h))[0];
+}
+
 async function noteTurn(h: ChatRoot): Promise<string> {
   for (const [depth, content] of [
     [INSIDE_HISTORY, INSIDE_NOTE],
@@ -226,3 +266,171 @@ test("two players posting back to back reach a strict model as one attributed us
   expect(JSON.stringify(players)).toContain(JSON.stringify(inlineSpeaker("Bob", "I wave the lantern.")).slice(1, -1));
   expect(await reshapes(h)).toBe(0);
 });
+
+// A stated none floor takes adjacent same-role rows as sent; the preset's knob may only ask for more, and a merge knob
+// reaches the turn, so the two user rows go out as one message with a part each.
+const NONE_FLOOR: DeclaredCapability = {
+  kind: "generation",
+  generation: {
+    context: { window: 32_000 },
+    turns: { assistantPrefill: false, midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none", explicitPromptCache: false },
+  },
+  server: { detectServer: false },
+};
+const OPEN_USER_ROW = "We stand at the gate.";
+const KNOB_CASES: readonly { readonly name: string; readonly knob: "merge" | undefined; readonly grouped: boolean }[] = [
+  { name: "a merge knob on a none floor makes the two user rows one message with a part each", knob: "merge", grouped: true },
+  { name: "the none floor with no knob sends the two user rows as two messages", knob: undefined, grouped: false },
+];
+
+test.for(KNOB_CASES)("$name", async ({ knob, grouped }) => {
+  await using h = await roomOn(
+    { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") },
+    {
+      declared: NONE_FLOOR,
+      transcript: [{ role: "user", content: OPEN_USER_ROW }],
+      promptConfig: {
+        ...DEFAULT_PROMPT_CONFIG,
+        params: { ...DEFAULT_PROMPT_CONFIG.params, ...(knob === undefined ? {} : { advanced: { roleHandling: knob } }) },
+      },
+    },
+  );
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
+  // The stored row and the user's turn: one message whose last part is the turn, or two messages. The new-chat marker
+  // SHAPE assembles above the first stored row rides in whichever message that row opens.
+  const rows = bodyRows(nonEmpty(await chatBodies(h))[0]).filter((row) => row.role === "user");
+  const stored = grouped ? nonEmpty(rows)[0].parts : nonEmpty(rows).at(-2)?.parts;
+  expect(rows.at(-1)?.parts.at(-1)).toBe("We wait.");
+  expect(stored?.at(0)?.endsWith(OPEN_USER_ROW)).toBe(true);
+  expect(rows.at(-1)?.parts).toHaveLength(grouped ? 2 : 1);
+  expect(await reshapes(h)).toBe(0);
+});
+
+// A preset can add rows of every role at any depth and in any order. Each one reaches a strict or a slotted model where
+// the preset put it, in the order the preset gave a shared depth, with no speaker's name on it, and the step adds
+// nothing to what SHAPE built.
+const INJECTED: readonly { readonly id: string; readonly role: "system" | "user" | "assistant"; readonly depth: number }[] = [
+  { id: "inj-system-0", role: "system", depth: 0 },
+  { id: "inj-user-1", role: "user", depth: 1 },
+  { id: "inj-system-1", role: "system", depth: 1 },
+  { id: "inj-assistant-3", role: "assistant", depth: 3 },
+];
+const textOf = (id: string): string => `Injected note ${id}.`;
+
+function injectingPreset(): PromptConfig {
+  const pivot = DEFAULT_PROMPT_CONFIG.sections.findIndex((section) => section.type === "marker" && section.marker === "chat_history");
+  const sections = INJECTED.map(
+    ({ id, role, depth }): PromptSection => ({
+      type: "literal",
+      id: promptSectionIdSchema.parse(id),
+      name: id,
+      role,
+      enabled: true,
+      content: textOf(id),
+      inject: { depth },
+    }),
+  );
+  return {
+    ...DEFAULT_PROMPT_CONFIG,
+    sections: [...DEFAULT_PROMPT_CONFIG.sections.slice(0, pivot), ...sections, ...DEFAULT_PROMPT_CONFIG.sections.slice(pivot)],
+  };
+}
+
+const FLOOR_ROWS: readonly { readonly name: string; readonly row: Row }[] = [
+  { name: "a strict model (Claude Haiku 4.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-haiku-4-5") } },
+  { name: "a slotted model (Claude Opus 5.5)", row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") } },
+];
+
+test.for(FLOOR_ROWS)("$name: a preset's rows at depths 0, 1 and 3 keep their places and order, and the step adds nothing", async ({ row }) => {
+  await using h = await roomOn(row, { promptConfig: injectingPreset() });
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "We wait." })).aborted).toBe(false);
+  const body = nonEmpty(await chatBodies(h))[0];
+  const at = (text: string): number => body.indexOf(JSON.stringify(text).slice(1, -1));
+  for (const { id } of INJECTED) {
+    expect(at(textOf(id)), id).toBeGreaterThan(-1);
+    expect(body, id).not.toContain(JSON.stringify(inlineSpeaker(DEFAULT_PERSONA_NAME, textOf(id))).slice(1, -1));
+  }
+  // Depth 3 sits above depth 1, the shared depth keeps the preset's order, and depth 0 follows the user's turn.
+  expect(at(textOf("inj-assistant-3"))).toBeLessThan(at(textOf("inj-user-1")));
+  expect(at(textOf("inj-user-1"))).toBeLessThan(at(textOf("inj-system-1")));
+  expect(at("We wait.")).toBeLessThan(at(textOf("inj-system-0")));
+  const roles = bodyRows(body).map((entry) => entry.role);
+  expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(true);
+  expect(await reshapes(h)).toBe(0);
+});
+
+// A stated none floor with explicit cache markers on, under a stricter preset knob: SHAPE keeps the stored rows of a
+// user run apart, and the step must not join them. The Custom connection serves its own Messages route; the hosted
+// Claude row states the same floor through its editable turns cell. Each run reaches the provider as one message with a
+// block per row, with no reshape notice, with or without system notes in the history.
+const MARKER_TURNS = {
+  roleHandlingFloor: "none",
+  explicitPromptCache: true,
+  promptCacheFormat: "cache-control",
+  midConversationSystem: true,
+  historySystemRows: true,
+  assistantPrefill: false,
+} as const;
+const MARKER_CONNECTIONS: readonly { readonly name: string; readonly row: Row; readonly declared: DeclaredCapability }[] = [
+  {
+    name: "a Custom server on its own Messages route",
+    row: { provider: "custom-openai", model: modelIdSchema.parse("claude-sonnet-5-5") },
+    declared: {
+      kind: "generation",
+      generation: { context: { window: 32_000 }, turns: MARKER_TURNS },
+      server: { detectServer: false },
+      ownRoutes: [{ wire: "anthropic-messages", apis: ["anthropic-messages"] }],
+    },
+  },
+  {
+    name: "the hosted Claude Opus 5.5 row",
+    row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") },
+    declared: { kind: "generation", generation: { context: { window: 32_000 }, turns: { roleHandlingFloor: "none" } }, server: { detectServer: false } },
+  },
+];
+const STORED_RUNS = {
+  doubleUser: {
+    transcript: [
+      { role: "user", content: "We knock." },
+      { role: "user", content: "We knock again." },
+      { role: "assistant", content: "The door opens." },
+    ],
+    run: ["We knock.", "We knock again."],
+  },
+  tailUser: {
+    transcript: [
+      { role: "user", content: "We knock." },
+      { role: "assistant", content: "The door opens." },
+      { role: "user", content: "We step in." },
+    ],
+    run: ["We step in.", "We wait."],
+  },
+} as const;
+const MARKER_CASES = MARKER_CONNECTIONS.flatMap(({ name, row, declared }) =>
+  (["doubleUser", "tailUser"] as const).flatMap((history) =>
+    (["merge", "strict"] as const).flatMap((knob) =>
+      [false, true].map((notes) => ({ label: `${name}, ${history}, ${knob} knob${notes ? ", with notes" : ""}`, row, declared, history, knob, notes })),
+    ),
+  ),
+);
+
+test.for(MARKER_CASES)(
+  "$label: the stored rows SHAPE kept apart reach the provider as one message of blocks",
+  async ({ row, declared, history, knob, notes }) => {
+    await using h = await roomOn(row, {
+      declared,
+      promptCache: SHIPPED_PROMPT_CACHE,
+      transcript: STORED_RUNS[history].transcript,
+      promptConfig: { ...DEFAULT_PROMPT_CONFIG, params: { ...DEFAULT_PROMPT_CONFIG.params, advanced: { roleHandling: knob } } },
+    });
+    const body = notes ? await noteTurn(h) : await plainTurn(h);
+    const rows = bodyRows(body);
+    const roles = rows.map((entry) => entry.role);
+    expect(nonEmpty(roles).every((role, index) => index === 0 || role !== roles[index - 1])).toBe(true);
+    const [first, second] = STORED_RUNS[history].run;
+    const run = rows.find((entry) => entry.parts.some((part) => part.includes(second)));
+    // Each stored row keeps its own block: the second row's text is a whole block, never joined onto the first.
+    expect(run?.parts.some((part) => part.includes(first) && !part.includes(second))).toBe(true);
+    expect(await reshapes(h)).toBe(0);
+  },
+);

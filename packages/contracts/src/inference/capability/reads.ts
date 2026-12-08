@@ -8,6 +8,7 @@
 // `generationReadOf` in `packages/inference/src/contract/resolved.ts`, which refuses with a `ProviderError` of kind
 // `invalid` first, so the turn's error mapping sees it, and then calls this projection.
 
+import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { windowReplyCeiling } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EvidenceTier } from "../evidence.ts";
@@ -26,6 +27,7 @@ import type {
   ReasoningReplayMode,
   RoleHandling,
   SamplerStage,
+  SystemRowPlacement,
   TurnsCapability,
   UserRoleHandling,
 } from "./generation.ts";
@@ -357,8 +359,62 @@ export function turnsLevelFor(
   };
 }
 
-/** The separator a merging level joins adjacent same-role rows with. */
+/** The separator a merging level joins adjacent same-role text with, where a route takes one string per message. */
 export const ROLE_MERGE_SEPARATOR = "\n\n";
+
+/** Several rows' text as one string: the join every string-only spelling of a merged same-role run uses. */
+export function joinRoleText(texts: readonly string[]): string {
+  return texts.join(ROLE_MERGE_SEPARATOR);
+}
+
+/** Why a system row reaches the wire as user text. `level`: the level folds every system row. `slot`: under
+ *  `slotted` the row sits outside the slot between the user's side and an assistant row. `tail`: the row ends the
+ *  history and the model takes no system row there. `mid-array`: the row sits inside the history and the model takes
+ *  none there. */
+export const SYSTEM_ROW_FOLDS = ["level", "slot", "tail", "mid-array"] as const;
+export type SystemRowFold = (typeof SYSTEM_ROW_FOLDS)[number];
+
+/** A row's role as the fold rule reads its neighbours. A tool result is on the user's side of a turn. */
+const NEIGHBOUR_ROLES = [...MESSAGE_ROLES, "tool"] as const;
+type NeighbourRole = (typeof NEIGHBOUR_ROLES)[number];
+
+function onUserSide(role: NeighbourRole | undefined): boolean {
+  return role === "user" || role === "tool";
+}
+
+/** Why a system row inside the history folds, or null when it stays a system row. `before` and `after` are the
+ *  roles of the nearest rows on each side that reach the wire as non-system rows. */
+export function midHistorySystemFold(
+  placement: SystemRowPlacement,
+  before: NeighbourRole | undefined,
+  after: NeighbourRole | undefined,
+  historySystemRows: boolean,
+): SystemRowFold | null {
+  if (placement === "fold") {
+    return "level";
+  }
+  if (placement === "slot" && !(onUserSide(before) && after === "assistant")) {
+    return "slot";
+  }
+  return historySystemRows ? null : "mid-array";
+}
+
+/** Why the system run that ends the history folds, or undefined when it stays. `cued` is true when the caller
+ *  puts a user row ahead of the run, which puts a run that follows an assistant row back in its slot. */
+export function trailingSystemFold(
+  placement: SystemRowPlacement,
+  midConversationSystem: boolean,
+  lastRole: NeighbourRole | undefined,
+  cued: boolean,
+): SystemRowFold | undefined {
+  if (placement === "fold") {
+    return "level";
+  }
+  if (!midConversationSystem) {
+    return "tail";
+  }
+  return placement === "slot" && !onUserSide(lastRole) && !cued ? "slot" : undefined;
+}
 
 /** A speaker's line with the name inlined ahead of the text. A merging level carries names this way, because a name
  *  field would keep two speakers' adjacent rows apart and send the same-role pair the floor forbids. */

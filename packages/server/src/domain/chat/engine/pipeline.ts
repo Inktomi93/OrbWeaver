@@ -42,6 +42,7 @@ import {
   outputCeilingOf,
   projectGenerationUsage,
   reasoningReplayOf,
+  roleLevelFor,
   turnsLevelFor,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
@@ -64,7 +65,6 @@ import {
   generationOf,
   generationReadOf,
   prefillFitFor,
-  preservesCacheBlockEnds,
   reasoningPartsFor,
   replayableReasoningParts,
   resolveCarryReasoning,
@@ -953,8 +953,8 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         multiHuman: ctx.multiHuman === true,
         groupNudge: cue,
         cueReplay,
-        // roleHandling is the preset's user-intent knob; SHAPE clamps it
-        // against the floor `turnsLevelFor` hands back, which is the model's own only where a tier STATED it.
+        // The level the turn runs: the preset's knob over the model's floor, composed in its one home.
+        roleHandlingLevel: roleLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
         assistantPrefill: prefillHonored,
         // The two system-row facts SHAPE's delivery rule reads (`assembly/shape` deliverSystemRows): a run that ends
         // the history needs `midConversationSystem`, a run inside it `historySystemRows`; the level decides whether a
@@ -962,8 +962,6 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         // contract helper — never a second spelling of the capability field. Neither touches narrator canon rows
         // (owner ruling: group narration is the assistant's own voice).
         ...turnsLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
-        roleHandling: effectiveIntent.advanced?.roleHandling,
-        explicitCacheMarkers: preservesCacheBlockEnds(args.connection, generationReadOf(args.connection), effectiveIntent),
         replayToolMessageIds: replayToolMessageIds(args.canon, carriesOfferedTools(args.connection)),
         squashSystemMessages: effectiveIntent.advanced?.squashSystemMessages,
         // The room host's note frames (PROSE-1) rode onto the ctx at build; SHAPE frames the spliced injections.

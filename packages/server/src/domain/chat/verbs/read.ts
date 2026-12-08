@@ -74,6 +74,7 @@ import {
   outputCeilingOf,
   REASONING_REPLAY_FLOOR,
   reasoningReplayOf,
+  roleLevelFor,
   turnsLevelFor,
   windowForPreset,
   windowSourceOf,
@@ -91,7 +92,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import { attachableTypesOf, attachmentVerdictOf, carriesOfferedTools, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning } from "@orb/inference";
+import { attachableTypesOf, attachmentVerdictOf, carriesOfferedTools, generationReadOf, resolveCarryReasoning } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
 import type { MacroRegistry, RowMacroNameContext } from "@orb/kit/macro";
@@ -278,8 +279,6 @@ interface PreviewInputs extends RoomInputs {
   /** What the route does with each attachment type (inference's {@link attachmentVerdictOf}), so attachments convert as
    *  the turn converts them. */
   readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
-  /** The admitted prefix action and effective role floor require stored block ends to survive SHAPE. */
-  readonly explicitCacheMarkers: boolean;
 }
 
 /** The room-derived half of {@link PreviewInputs}: everything a read that never calls a model needs. It owns no
@@ -523,7 +522,6 @@ async function resolvePreviewInputs(
     capability: windowForPreset(generationReadOf(connection), room.foreign.promptConfig.params.maxContextTokens),
     toolsCarried: carriesOfferedTools(connection),
     attachmentVerdict: (mediaType) => attachmentVerdictOf(connection, mediaType),
-    explicitCacheMarkers: preservesCacheBlockEnds(connection, generationReadOf(connection), room.foreign.promptConfig.params),
   };
 }
 
@@ -1399,9 +1397,7 @@ async function shapeNextTurn(
       // sequence and the fold reasons.
       midConversationSystem: level?.midConversationSystem === true,
       historySystemRows: level?.historySystemRows === true,
-      roleHandling: params.advanced?.roleHandling,
-      roleHandlingFloor: level?.roleHandlingFloor,
-      explicitCacheMarkers: inputs.explicitCacheMarkers,
+      roleHandlingLevel: inputs.capability === undefined ? undefined : roleLevelFor(inputs.capability, params.advanced?.roleHandling),
       replayToolMessageIds: replayToolMessageIds(canon, inputs.toolsCarried),
       squashSystemMessages: params.advanced?.squashSystemMessages,
       prose: assembleContext.prose,

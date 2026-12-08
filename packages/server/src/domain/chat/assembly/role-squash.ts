@@ -13,12 +13,9 @@
 // names-behavior carries the speaker in an out-of-band `name` field, which a merge cannot preserve — so two
 // adjacent rows with distinct `name` fields are left un-merged.
 
+import { joinRoleText } from "@orb/contracts/inference";
 import type { MessageId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
-
-/** The separator merged rows are joined with. Matches ST's SERVER-side `mergeMessages` (`'\n\n'`), not its
- *  client pass (the `INJECT-NAMED-AS-PLAYER` defect). */
-export const MERGE_SEPARATOR = "\n\n";
 
 /** One shaped history row, as the naming, squash and budget passes read it and as it reaches the completion runners.
  *  File-local to assembly (the cross-boundary wire shape is the providers' ChatHistoryMessage). `role` is the full
@@ -93,7 +90,7 @@ export function squashSameRole<T extends SquashRow>(
       continue;
     }
     const messageId = rows.find((row) => row.messageId !== undefined)?.messageId;
-    result.push({ ...head, content: rows.map((row) => row.content).join(MERGE_SEPARATOR), ...(messageId === undefined ? {} : { messageId }) });
+    result.push({ ...head, content: joinRoleText(rows.map((row) => row.content)), ...(messageId === undefined ? {} : { messageId }) });
   }
   return result;
 }

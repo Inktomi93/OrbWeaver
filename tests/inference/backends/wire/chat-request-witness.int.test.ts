@@ -123,8 +123,8 @@ const AGENT_HISTORY: readonly ChatHistoryMessage[] = [
 ];
 
 /** A model that takes every field: pictures with a detail level, a slop list, a continuation, app-placed cache
- *  breakpoints in the given spelling (the wire's own when unstated), and a clear-at system row in its legal slot, the
- *  `slotted` floor the curated Claude rows that clear it state. */
+ *  breakpoints in the given spelling (the wire's own when unstated), and a clear-at system row wherever the case puts it.
+ *  The `none` floor sends rows as built, so each converter's own handling of a row field is what the case reads. */
 function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<typeof chatCapability> {
   return chatCapability({
     reasoning: { mode: "none", enabled: false },
@@ -134,8 +134,8 @@ function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<type
     turns: {
       assistantPrefill: true,
       midConversationSystem: true,
-      historySystemRows: false,
-      roleHandlingFloor: "slotted",
+      historySystemRows: true,
+      roleHandlingFloor: "none",
       explicitPromptCache: true,
       promptCacheDefaultEnabled: true,
       cacheMinTokens: 1,

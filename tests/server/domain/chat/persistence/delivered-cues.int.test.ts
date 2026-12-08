@@ -6,7 +6,7 @@ import { messages, messageVariants } from "@orb/db";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { and, eq, gt, max } from "drizzle-orm";
-import { OPENING_HISTORY, OPENING_OWNER_LINE, room, SIGNATURE, THINKING } from "../engine/round-cue-replay.fixtures.ts";
+import { OPENING_HISTORY, OPENING_OWNER_PARTS, room, SIGNATURE, THINKING } from "../engine/round-cue-replay.fixtures.ts";
 
 test("each committed reply carries its delivered cue, and every request opens with the one before it", async () => {
   await using fixture = await room();
@@ -20,7 +20,7 @@ test("each committed reply carries its delivered cue, and every request opens wi
   expect(firstRound.messages.filter(({ role }) => role === "assistant")).toHaveLength(2);
   const first = await fixture.inputs();
   expect(first).toHaveLength(2);
-  expect(first[0]?.slice(0, 3)).toEqual([...OPENING_HISTORY, { role: "user", content: [{ type: "text", text: OPENING_OWNER_LINE }] }]);
+  expect(first[0]?.slice(0, 3)).toEqual([...OPENING_HISTORY, { role: "user", content: OPENING_OWNER_PARTS }]);
   const cues = await h.root.db
     .select({ cue: messageVariants.cue, role: messageVariants.cueRole, reasoning: messageVariants.reasoning })
     .from(messages)

@@ -74,7 +74,6 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
       context: resolved.cacheContext,
       generation: read,
       preset: intent.responseCache,
-      requestedRoleHandling: intent.advanced?.roleHandling,
     });
     return {
       model,
