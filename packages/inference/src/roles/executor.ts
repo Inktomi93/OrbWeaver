@@ -71,14 +71,9 @@ function providerFailureOf(err: unknown): ProviderError | null {
   return cause instanceof ProviderError ? cause : null;
 }
 
+// Every carried field rides forward: a batch's finished items are billed, and its caller re-sends only the rest.
 function refusalOf(failure: ProviderError): ProviderError {
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
-    message: failure.message,
-    ...(failure.apiErrorStatus === undefined ? {} : { apiErrorStatus: failure.apiErrorStatus }),
-    cause: failure,
-  });
+  return new ProviderError({ ...failure.carried(), kind: "invalid", retryable: false, message: failure.message, cause: failure });
 }
 
 // The answers a request naming a file id the server does not know comes back with: a refused body or a missing resource.

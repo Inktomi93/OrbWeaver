@@ -174,13 +174,34 @@ export type DeclaredRoute = z.infer<typeof declaredRouteSchema>;
  *  addresses the value by it, so a dot or a bracket would read as a path. */
 const DECLARED_PARAM_KEY_PATTERN = /^[A-Za-z_][\w-]*$/;
 const MAX_DECLARED_PARAMS = 32;
-const MAX_PARAM_KEY_LENGTH = 64;
+export const MAX_PARAM_KEY_LENGTH = 64;
 const MAX_PARAM_LABEL_LENGTH = 80;
+/** A text value rides every turn's request, so one connection or preset cannot make each turn carry megabytes. */
+export const MAX_PARAM_TEXT_LENGTH = 32_768;
+export const MAX_SELECT_OPTION_LENGTH = 256;
+export const MAX_SELECT_OPTIONS = 64;
+const BODY_KEY_SHAPE_TEXT = "a body key is one name: letters, digits, `_` and `-`";
+const BODY_KEY_LENGTH_TEXT = `a body key is at most ${MAX_PARAM_KEY_LENGTH} characters`;
+const TEXT_VALUE_LENGTH_TEXT = `a text value is at most ${MAX_PARAM_TEXT_LENGTH} characters`;
+const OPTION_LENGTH_TEXT = `an option is at most ${MAX_SELECT_OPTION_LENGTH} characters`;
+const OPTION_COUNT_TEXT = `a choice holds at most ${MAX_SELECT_OPTIONS} options`;
 
 /** Why `key` cannot be a request body key: it is one of {@link FORBIDDEN_KEYS}, a name every object already answers, so
  *  the request merge would drop it. */
 export function forbiddenBodyKeyText(key: string): string {
   return `"${key}" is a name every object already has, so no request field can use it`;
+}
+
+/** Why `key` cannot be sent as one top-level request field (too long, not one name, or {@link forbiddenBodyKeyText}),
+ *  or `undefined` when it can. The rule a declared parameter's key meets, for a knob's sent-as name and its spellings. */
+export function bodyKeyNameIssue(key: string): string | undefined {
+  if (key.length > MAX_PARAM_KEY_LENGTH) {
+    return BODY_KEY_LENGTH_TEXT;
+  }
+  if (!DECLARED_PARAM_KEY_PATTERN.test(key)) {
+    return BODY_KEY_SHAPE_TEXT;
+  }
+  return isForbiddenKey(key) ? forbiddenBodyKeyText(key) : undefined;
 }
 
 /** Why a connection on the hosted service `providerLabel` declares no server parameters: its server is the vendor's, not
@@ -194,13 +215,17 @@ const declaredParamBase = {
     .string()
     .trim()
     .min(1)
-    .max(MAX_PARAM_KEY_LENGTH)
-    .regex(DECLARED_PARAM_KEY_PATTERN, { error: "a body key is one name: letters, digits, `_` and `-`" })
+    .max(MAX_PARAM_KEY_LENGTH, { error: BODY_KEY_LENGTH_TEXT })
+    .regex(DECLARED_PARAM_KEY_PATTERN, { error: BODY_KEY_SHAPE_TEXT })
     .refine((key) => !isForbiddenKey(key), { error: (issue) => forbiddenBodyKeyText(String(issue.input)) }),
   label: z.string().trim().min(1).max(MAX_PARAM_LABEL_LENGTH),
 };
 
-const selectOptionSchema = z.object({ value: z.union([z.string().min(1), z.number()]), label: z.string().trim().min(1).optional() }).strip();
+const selectValueSchema = z.union([z.string().min(1).max(MAX_SELECT_OPTION_LENGTH, { error: OPTION_LENGTH_TEXT }), z.number()]);
+
+const selectOptionSchema = z
+  .object({ value: selectValueSchema, label: z.string().trim().min(1).max(MAX_SELECT_OPTION_LENGTH, { error: OPTION_LENGTH_TEXT }).optional() })
+  .strip();
 
 /** A bound pair is ordered, and a default sits inside whichever bounds it states. */
 function boundsIssue(param: { readonly min?: number | undefined; readonly max?: number | undefined; readonly default: number }): string | undefined {
@@ -249,14 +274,19 @@ export const declaredParamSchema = z.discriminatedUnion("type", [
     .superRefine(refineBounds),
   z.object({ ...declaredParamBase, type: z.literal("toggle"), default: z.boolean() }).strip(),
   z
-    .object({ ...declaredParamBase, type: z.literal("select"), options: z.array(selectOptionSchema).min(1), default: z.union([z.string().min(1), z.number()]) })
+    .object({
+      ...declaredParamBase,
+      type: z.literal("select"),
+      options: z.array(selectOptionSchema).min(1).max(MAX_SELECT_OPTIONS, { error: OPTION_COUNT_TEXT }),
+      default: selectValueSchema,
+    })
     .strip()
     .superRefine((param, ctx) => {
       if (!param.options.some((option) => option.value === param.default)) {
         ctx.addIssue({ code: "custom", path: ["default"], message: "the default is not one of the options" });
       }
     }),
-  z.object({ ...declaredParamBase, type: z.literal("text"), default: z.string() }).strip(),
+  z.object({ ...declaredParamBase, type: z.literal("text"), default: z.string().max(MAX_PARAM_TEXT_LENGTH, { error: TEXT_VALUE_LENGTH_TEXT }) }).strip(),
 ]);
 export type DeclaredParam = z.infer<typeof declaredParamSchema>;
 
@@ -293,11 +323,11 @@ export const declaredParamsSchema = z
   });
 
 /** What a preset stores for a declared parameter: the value its control holds. */
-export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string()]);
+export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string().max(MAX_PARAM_TEXT_LENGTH, { error: TEXT_VALUE_LENGTH_TEXT })]);
 export type DeclaredParamValue = z.infer<typeof declaredParamValueSchema>;
 
 /** A preset's stored values, by body key. Keys no declared parameter of the Chat connection names are never sent. */
-export const declaredParamValuesSchema = z.record(z.string().min(1), declaredParamValueSchema);
+export const declaredParamValuesSchema = z.record(z.string().min(1).max(MAX_PARAM_KEY_LENGTH, { error: BODY_KEY_LENGTH_TEXT }), declaredParamValueSchema);
 
 /** The value a turn sends for `param`: the stored one when it fits the control (a number clamped into the range, a select
  *  value that is still an option), else the default. A value stored under another connection's parameter of the same key

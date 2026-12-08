@@ -3,10 +3,11 @@
 // declares.
 // @subject packages/inference/src/plan/server-params.ts
 import type { DeclaredCapability, DeclaredParam } from "@orb/contracts/inference";
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf, OPENROUTER_PROVIDER_ID, userConnectionSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
@@ -91,4 +92,33 @@ test("the connection's own extras win over a declared parameter's value on the s
 test("a connection that declares no parameters sends none of the preset's stored values", async () => {
   const body = await bodyOf({ kind: "generation", server: { detectServer: false } }, { serverParams: { [TAU.key]: 9 } });
   expect(body).not.toHaveProperty([TAU.key]);
+});
+
+/** One chat turn on `providerId` resolved over an uncommitted edit that declares `params`: the body its server received. */
+async function previewedBodyOf(providerId: string, params: readonly DeclaredParam[]): Promise<RecordedRequest["body"]> {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({}));
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const saved = await wireConnection(root, { api: "chat-completions", task: "chat", providerId, model: "params-model" });
+  const principal = await root.principalFor(root.ownerId);
+  const row = userConnectionSchema.parse(await root.services.connection.get({ principal, connectionId: saved.connectionId }));
+  const signal = new AbortController().signal;
+  const previewConnection = { ...row, declared: { ...row.declared, params: [...params] } };
+  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: saved.connectionId, reach: "held", previewConnection });
+  await root.app.runtime.executor.runChatTurn({
+    signal,
+    api: "chat-completions",
+    connection: { ...resolved, task: "chat" },
+    params: { serverParams: { [TAU.key]: 7 } },
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  return present(recorded[0]).body;
+}
+
+// Every write door refuses parameters on a hosted row; the resolve holds the same line for whatever row reaches it, so a
+// vendor's server never receives a field the user meant for their own.
+test("parameters a hosted connection's row carries never reach its vendor, while an own server's do", async () => {
+  expect(await previewedBodyOf(PROVIDER, [TAU])).toHaveProperty([TAU.key], 7);
+  expect(await previewedBodyOf(OPENROUTER_PROVIDER_ID, [TAU])).not.toHaveProperty([TAU.key]);
 });

@@ -396,7 +396,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // backend threw". A cancelled turn surfaces a bare `DOMException: AbortError` here while the agent-sdk and
   // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
-  // error and inside nothing that does. `classify` passes an existing `ProviderError` through the 403 rule only.
+  // error and inside nothing that does. `classify` passes an existing `ProviderError` through unchanged.
   const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
     throw classify(err);
   });

@@ -8,7 +8,6 @@ export {
   badRequestCodeOf,
   classifyHttpStatus,
   extractHttpErrorDiagnostic,
-  forbiddenAsRefusal,
   judgesTheKey,
   providerErrorFromHttp,
   refusalWords,

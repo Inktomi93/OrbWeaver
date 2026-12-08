@@ -43,7 +43,7 @@
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import { applyIncludeExclude, mergeUserBody } from "#backends/wire";
+import { admittedIncludeBody, applyIncludeExclude, mergeUserBody } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
@@ -354,7 +354,7 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
 export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   return applyIncludeExclude(
     mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings),
-    args.transport?.includeBody ?? null,
+    admittedIncludeBody(args.transport?.includeBody ?? null, args.warnings),
     args.transport?.excludeBody ?? null,
   );
 }

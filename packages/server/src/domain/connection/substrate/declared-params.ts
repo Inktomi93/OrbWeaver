@@ -2,7 +2,8 @@
 // sent-as name or extra spelling each claim a request body key, and none may take one another owner holds
 // (`paramKeyOwner`, `samplerKeyOwner`): a knob's key would give it a second control, and a key the planner or the wire
 // writes would override what they compute. None may be a name every object already has (`FORBIDDEN_KEYS`), which the
-// request merge drops without a word. The refusal names the owner, so the editor can point at it.
+// request merge drops without a word, and a sent-as name is one bounded name, as a parameter's key is
+// (`bodyKeyNameIssue`). The refusal names the owner, so the editor can point at it.
 //
 // Only a connection on the user's own server (`auth: endpoint`) declares parameters: a hosted row's server is the vendor's.
 //
@@ -11,15 +12,15 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { BodyKeyOwner, DeclaredCapability, ProviderDef, SamplerKnob } from "@orb/contracts/inference";
 import {
+  bodyKeyNameIssue,
   CONNECTION_OP_CODES,
   declaredCapabilitySchema,
-  forbiddenBodyKeyText,
   hostedServerParamsText,
+  MAX_PARAM_KEY_LENGTH,
   paramKeyOwner,
   SAMPLER_KNOBS,
   samplerKeyOwner,
 } from "@orb/contracts/inference";
-import { isForbiddenKey } from "@orb/kit/custom-parameters";
 import { DomainOperationError } from "@orb/kit/errors";
 
 function ownerText(owner: BodyKeyOwner): string {
@@ -60,8 +61,11 @@ export function requireDeclaredParams(provider: Pick<ProviderDef, "auth" | "labe
 
 function requireSamplerKey(knob: SamplerKnob, key: string, declared: DeclaredCapability | null | undefined): void {
   const label = ADJUSTED_KNOB_NAMES[knob].label;
-  if (isForbiddenKey(key)) {
-    throw new DomainOperationError(CONNECTION_OP_CODES.samplerKeyRefused, `${label} cannot be sent as "${key}": ${forbiddenBodyKeyText(key)}.`, { knob, key });
+  const issue = bodyKeyNameIssue(key);
+  if (issue !== undefined) {
+    // The refusal quotes the name only up to the bound, so an unbounded name never rides back in the message.
+    const shown = key.length > MAX_PARAM_KEY_LENGTH ? `${key.slice(0, MAX_PARAM_KEY_LENGTH)}…` : key;
+    throw new DomainOperationError(CONNECTION_OP_CODES.samplerKeyRefused, `${label} cannot be sent as "${shown}": ${issue}.`, { knob, key });
   }
   const owner = samplerKeyOwner(knob, key, declared);
   if (owner !== undefined) {
