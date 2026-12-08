@@ -109,15 +109,15 @@ function declaredOverridesMeasured(
     .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
 }
 
-// A catalog that only guesses a model's reasoning mode cannot unseat a lower tier's adaptive mode, and no advertised mode
-// unseats a budget mode where its route takes a reasoning token budget.
+// A catalog that only guesses a model's reasoning mode cannot unseat a lower tier's adaptive or budget mode, and no
+// advertised mode unseats a budget mode where its route takes a reasoning token budget.
 function keepsLowerTierMode(
   lower: GenerationCapability["reasoning"]["mode"],
   advertised: NonNullable<GenerationPatch["reasoning"]>,
   guesses: readonly LeafPick[],
 ): boolean {
   const guessed = guesses.some((pick) => sameKeys(pick.keys, LEAF_PICKS.reasoningMode.keys));
-  return (lower === "adaptive" && guessed) || (lower === "budget" && advertised.supportsMaxTokens === true);
+  return ((lower === "adaptive" || lower === "budget") && guessed) || (lower === "budget" && advertised.supportsMaxTokens === true);
 }
 
 function lowerTierModeKept(record: CapabilityRecord, advertised: GenerationPatch, guesses: readonly LeafPick[]): GenerationPatch {

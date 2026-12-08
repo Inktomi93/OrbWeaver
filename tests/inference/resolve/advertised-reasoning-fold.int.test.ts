@@ -105,3 +105,11 @@ test("o3-pro on OpenRouter offers the three levels its upstream takes, over a ca
   const generation = await generationOf(model, { ...reasoningRow(model, false), reasoning: { mandatory: true } });
   expect(generation.reasoning.effortLevels).toEqual(["low", "medium", "high"]);
 });
+
+test("a curated budget model keeps budget thinking on every OpenRouter route, where the catalog states no token budget", async () => {
+  for (const model of ["anthropic/claude-haiku-4.5", "anthropic/claude-sonnet-4.5"]) {
+    const modes = await routeModesOf(model, reasoningRow(model, false));
+    expect(Object.keys(modes), model).toContain("anthropic-messages");
+    expect(new Set(Object.values(modes)), model).toEqual(new Set(["budget"]));
+  }
+});
