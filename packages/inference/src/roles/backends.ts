@@ -7,7 +7,6 @@ import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts"
 import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
-// The catalog's front door: an area is entered through its index, and these fetchers are what this builder injects.
 import { curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { fetchAnthropicModels, fetchGoogleModels, listAnthropicModels, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
@@ -21,10 +20,9 @@ import { runSideGen } from "./index.ts";
 
 const ALWAYS = (): null => null;
 
-//  Unreachable from `server` BY DESIGN — the package's exports map carries only the root (`.`), so there is
-//  no `registry` subpath at all: that is what seals wire→backend dispatch inside this package at RESOLVE
-//  time (a server import fails `tsc` TS2307 and dependency-cruiser both). The `#*` star mapping onto each
-//  directory index lives in the `imports` map, which only this package's own files can reach.
+// Unreachable from `server` by design: the package's exports map carries only the root (`.`), so no `registry` subpath
+// exists, which keeps wire-to-backend dispatch inside this package. The `#*` star mapping onto each directory index
+// lives in the `imports` map, which only this package's own files can reach.
 const BACKEND_DEFS: Record<Wire, BackendDef> = {
   "google-generative-ai": { needs: ALWAYS },
   "openai-compat": { needs: ALWAYS },
@@ -37,7 +35,7 @@ const BACKEND_DEFS: Record<Wire, BackendDef> = {
 
 /** The constructed backends: the registry the executor dispatches on, plus the per-wire handles the runtime
  *  composes beside it (the endpoint reachability prober, the daemon catalog warm, the in-process tier's
- *  prefetch). A handle is `undefined` exactly when its wire was not built. */
+ *  prefetch). A handle is `undefined` exactly when its wire was not built, which only `agentSdk` can be. */
 export interface BuiltBackends extends AgentSdkLifetime {
   readonly registry: BackendRegistry;
   readonly openAiCompat: OpenAiCompatBackend;

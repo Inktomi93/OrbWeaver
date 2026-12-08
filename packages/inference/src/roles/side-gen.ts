@@ -23,14 +23,13 @@ import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-g
 import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";
-/** A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
- *  preset's tag pair in its trimmed form, or the house pair where the role states none or one the splitter cannot
- *  carry (`splittableTagPair`). A structured item does not: a literal tag inside a JSON string value is
- *  the payload's own content. */
+// A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
+// preset's tag pair, or this house pair where the role states none or one `splittableTagPair` cannot carry. A
+// structured item does not: a literal tag inside a JSON string value is the payload's own content.
 const PROSE_REASONING_TAGS = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT } as const;
 
-/** Send an item's turn through the batch's own chat turn, which sits under the wire the turn's own connection is
- *  addressed by. The item's route was chosen among that wire's routes only, so the lookup finds it. */
+// Send an item's turn through the batch's own chat turn, which sits under the wire the turn's own connection is
+// addressed by. The item's route was chosen among that wire's routes only, so the lookup finds it.
 async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequestOn<W> & { readonly connection: { readonly wire: W } }): Promise<ChatResult> {
   const wire: W = req.connection.wire;
   const turn = turns[wire];
@@ -92,7 +91,7 @@ export function sideGenReplyOf(result: ChatResult, model: ModelId): string {
   return result.reply.trim();
 }
 
-/** The role's params as a turn's intent, and its tag pair apart: the request names its output cap `maxTokens`. */
+// The role's params as a turn's intent, and its tag pair apart: the request names its output cap `maxTokens`.
 function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params: UserIntent; readonly reasoningTags: ReasoningTagPair | undefined } {
   const { reasoningTags, ...params } = rolePresetParamsOf(req);
   return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}) }, reasoningTags };
@@ -182,7 +181,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
       }
       try {
         items[index] = await runItem(index, input);
-        // the first item failure is held in `state.failure` so the items already running settle, then `runSideGen` throws it after `Promise.all` (a ProviderError carries the finished items); `runItem` has already logged the failed item. Ends if that throw is removed.
+        // The first failure is held, not thrown, so the items already running settle; `runSideGen` throws it after `Promise.all`.
       } catch (err) {
         state.failure ??= err;
       }

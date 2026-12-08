@@ -34,7 +34,7 @@ export interface ToolsAsk {
 
 type ForcedChoice = Extract<LanguageModelV4ToolChoice, { readonly type: "required" | "tool" }>;
 
-/** A turn's offered tools let the model decide. */
+// A turn's offered tools let the model decide.
 const MODEL_DECIDES: LanguageModelV4ToolChoice = { type: "auto" };
 
 const NO_TOOLS: ToolsOption = { tools: undefined, choice: undefined, terminal: false, parallelOff: false };
@@ -47,10 +47,10 @@ const WITHDRAWN_FOR_NONE: ResolvedWarning = {
 // ---------------------------------------------------------------------------------------------------------------------
 // Parallel tool calls
 
-/** What a route's parallel-tool control does with a request for one tool call at a time: carry it, carry it where the
- *  model's server reads the field, or never carry it and say why. `announce` is which stated values the turn names as
- *  ignored: only `false` where parallel calls are the route's own default, any stated value where the route has no
- *  control at all. A mapped table over the feature's vocabulary, so a new member fails `tsc` until it answers. */
+// What a route's parallel-tool control does with a request for one tool call at a time: carry it, carry it where the
+// model's server reads the field, or never carry it and say why. `announce` is which stated values the turn names as
+// ignored: only `false` where parallel calls are the route's own default, any stated value where the route has no
+// control at all. A mapped table over the feature's vocabulary, so a new member fails `tsc` until it answers.
 type ParallelRow =
   | { readonly reach: "always" }
   | { readonly reach: "where-honoured" | "never"; readonly announce: "off-only" | "stated"; readonly cannot: string };
@@ -132,7 +132,7 @@ export function noToolToForceReason(choice: ForcedChoice): string {
   return `tool choice "${forcedLabel(choice)}" names no tool to call: the turn carries no tools`;
 }
 
-/** The tools as they ride: the caller's, under `choice`, with the parallel switch the wire carries. */
+// The tools as they ride: the caller's, under `choice`, with the parallel switch the wire carries.
 interface Ride {
   readonly tools: readonly ChatTool[];
   readonly terminal: boolean;
@@ -143,8 +143,8 @@ function rides({ tools, terminal, parallel }: Ride, choice: LanguageModelV4ToolC
   return { tools, choice, terminal, parallelOff: parallel.off };
 }
 
-/** A forced choice the model takes, with `auto` behind it; one it refuses goes out as `auto` over the same tools, loudly:
- *  `auto` no longer guarantees a call, and a caller that relied on the guarantee must be able to see why it lapsed. */
+// A forced choice the model takes, with `auto` behind it; one it refuses goes out as `auto` over the same tools, loudly:
+// `auto` no longer guarantees a call, and a caller that relied on the guarantee must be able to see why it lapsed.
 function forced(ride: Ride, choice: ForcedChoice, target: StructuredTarget): ToolsProposal {
   const offered = rides(ride, MODEL_DECIDES);
   if (!(choice.type === "required" ? target.requiredChoice : target.namedChoice)) {
@@ -162,10 +162,10 @@ function forced(ride: Ride, choice: ForcedChoice, target: StructuredTarget): Too
   };
 }
 
-/** Tools on a route that cannot carry them. The demanded candidate states the ask as it is, so the `tools-uncarried`
- *  rows see it; only an offered set has the withdrawal behind it. A forced choice has none, because a row that gives a
- *  forced choice up (manual thinking refuses one) would otherwise justify dropping the tools themselves, and a turn
- *  that cannot do without its tools is refused. */
+// Tools on a route that cannot carry them. The demanded candidate states the ask as it is, so the `tools-uncarried`
+// rows see it; only an offered set has the withdrawal behind it. A forced choice has none, because a row that gives a
+// forced choice up (manual thinking refuses one) would otherwise justify dropping the tools themselves, and a turn
+// that cannot do without its tools is refused.
 function uncarried(ride: Ride, choice: LanguageModelV4ToolChoice): ToolsProposal {
   const asked = rides({ ...ride, parallel: { off: false, warnings: [] } }, choice);
   if (isForced(choice)) {

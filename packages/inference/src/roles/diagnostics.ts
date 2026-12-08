@@ -35,13 +35,13 @@ function targetOf(provider: ProviderDef, stated: ServerDiagnostics | undefined, 
   return target;
 }
 
-/** Every route the resolve folded, the pinned api's first and the others after, each as a connection. */
+// Every route the resolve folded, the pinned api's first and the others after, each as a connection.
 function foldedRoutes(connection: Resolved): readonly Resolved[] {
   return [connection, ...(connection.routes ?? []), ...(connection.unpinnedRoutes ?? [])].map((route) => onRoute(connection, route));
 }
 
-/** The connection addressed by its server's route of `target`: the route of that api, else (a task no chat api
- *  carries) a route on that wire. Every route the resolve folded is a candidate, the pinned api's and the others alike. */
+// The connection addressed by its server's route of `target`: the route of that api, else (a task no chat api
+// carries) a route on that wire. Every route the resolve folded is a candidate, the pinned api's and the others alike.
 function onDiagnosticRoute(connection: Resolved, target: DiagnosticTarget, task: string): Resolved {
   const onWire = foldedRoutes(connection).filter((candidate) => candidate.wire === target.wire);
   const chosen = onWire.find((candidate) => candidate.api === target.api) ?? onWire.find((candidate) => candidate.api === null);
@@ -55,13 +55,13 @@ function onDiagnosticRoute(connection: Resolved, target: DiagnosticTarget, task:
   return chosen;
 }
 
-/** Whether wire `candidate.wire`'s backend answers `diagnostic`, read from its {@link WIRE_DIAGNOSTICS} row. */
+// Whether wire `candidate.wire`'s backend answers `diagnostic`, read from its `WIRE_DIAGNOSTICS` row.
 function answers<C extends { readonly wire: Wire }, D extends Diagnostic>(candidate: C, diagnostic: D): candidate is C & { readonly wire: WiresAnswering<D> } {
   const answered: readonly Diagnostic[] = WIRE_DIAGNOSTICS[candidate.wire];
   return answered.includes(diagnostic);
 }
 
-/** `candidate`, on a wire whose backend answers `diagnostic`; refused otherwise, since the server states the protocol. */
+// `candidate`, on a wire whose backend answers `diagnostic`; refused otherwise, since the server states the protocol.
 function answering<C extends { readonly wire: Wire }, D extends Diagnostic>(candidate: C, diagnostic: D): C & { readonly wire: WiresAnswering<D> } {
   if (!answers(candidate, diagnostic)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `the "${candidate.wire}" backend does not implement "${diagnostic}"` });
@@ -69,16 +69,16 @@ function answering<C extends { readonly wire: Wire }, D extends Diagnostic>(cand
   return candidate;
 }
 
-/** The connection addressed by its server's diagnostics route, on a wire that answers `diagnostic`. */
+// The connection addressed by its server's diagnostics route, on a wire that answers `diagnostic`.
 function diagnosticRoute<D extends Diagnostic>(req: DiagnosticRequestCommon, diagnostic: D): Resolved & { readonly wire: WiresAnswering<D> } {
   const { connection } = req;
   const target = targetOf(connection.provider, connection.features.diagnostics, diagnostic);
   return answering(onDiagnosticRoute(connection, target, diagnostic), diagnostic);
 }
 
-/** The test request runs on the first route of the connection whose wire inspects ({@link WIRE_INSPECT_API}), so the
- *  leading protocol's diagnostics never decide it: a Messages-first server that also answers chat completions is tested
- *  through chat. */
+// The test request runs on the first route of the connection whose wire inspects (`WIRE_INSPECT_API`), so the
+// leading protocol's diagnostics never decide it: a Messages-first server that also answers chat completions is tested
+// through chat.
 async function inspectOnRoute(registry: BackendRegistry, req: DiagnosticRequestCommon): Promise<EndpointInspection> {
   const task = "inspect";
   const { connection } = req;

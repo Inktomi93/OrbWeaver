@@ -31,8 +31,8 @@ export function statedKind(
   return (args.includeDeclared === false ? undefined : connection.declared?.kind) ?? catalogKind ?? curatedRouteKind(provider, connection.model);
 }
 
-/** The curated kind for a model, asked on each of the row's routes in row order, before a route is chosen: a kind is
- *  read under every route the row speaks, never the first one alone. */
+// The curated kind for a model, asked on each of the row's routes in row order, before a route is chosen: a kind is
+// read under every route the row speaks, never the first one alone.
 function curatedRouteKind(provider: ProviderDef, model: ModelId): ModelKind | undefined {
   for (const route of routeKeysOf(provider)) {
     const kind = curatedKind({ model, route });
@@ -43,7 +43,7 @@ function curatedRouteKind(provider: ProviderDef, model: ModelId): ModelKind | un
   return undefined;
 }
 
-/** The daemon catalog this row reads: its owner's, for the row's own key, the one its warm fills. */
+// The daemon catalog this row reads: its owner's, for the row's own key, the one its warm fills.
 function agentSdkCatalogOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Mirror<AgentSdkModel[]> | undefined {
   return ctx.agentSdkCatalog({ ownerId: connection.ownerId, provider, credentialId: connection.credentialId });
 }
@@ -112,7 +112,7 @@ export function noteFactReader(ctx: ResolverContext, provider: ProviderDef, conn
   ]);
 }
 
-/** The mirror `warmFor` fills for this row, or `undefined` where no catalog is read (a builtin row's closed set). */
+/** The mirror this row's warm fills, or `undefined` where no catalog is read (a builtin row's closed set). */
 export function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Pick<Mirror<unknown>, "hydrate" | "key"> | undefined {
   if (provider.catalog === "builtin") {
     return;

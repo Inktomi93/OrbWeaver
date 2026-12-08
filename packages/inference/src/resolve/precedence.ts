@@ -1,9 +1,9 @@
-// The §7.1 fold over `connection_bindings` for a turn funded by `funder` in the context of actor `actor`:
+// The fold over `connection_bindings` for a turn funded by `funder` in the context of actor `actor`:
 //   binding(actor, slot) → binding(funder, slot) → none, where the slot is the task's own binding, or the task it rides
 //   when the task is not routable (`bindingTaskOf`)
-// One indexed lookup per hop, no JSON parse. `scope: "owner"` tasks (the vector space) ignore the actor ref —
-// an owner has ONE space. A binding whose connection was deleted reads as `no-connection` (SET NULL), never a
-// dangling id. There is NO born default (D142 retired, F2/F16): the fold ends at the funder's own rows.
+// One indexed lookup per hop, no JSON parse. `scope: "owner"` tasks (the vector space) ignore the actor ref, because an
+// owner has one space. A binding whose connection was deleted reads as `no-connection` (SET NULL), never a dangling id.
+// No default connection is born: the fold ends at the funder's own rows.
 
 import type { BindingActor, BindingActorKey, RoutableTask, Task } from "@orb/contracts/inference";
 import { bindingTaskOf, TASK_DEFS } from "@orb/contracts/inference";

@@ -31,7 +31,7 @@ import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
 
-/** The upload's own bound: the server allows the transfer 120 s and the parse another 120 s, and answers only after both. */
+// The upload's own bound: the server allows the transfer 120 s and the parse another 120 s, and answers only after both.
 const UPLOAD_DEADLINE_S = 240;
 const MS_PER_S = 1000;
 export const UPLOAD_DEADLINE_MS = UPLOAD_DEADLINE_S * MS_PER_S;
@@ -51,8 +51,8 @@ export interface DocumentUploadDeps {
   readonly superviseDetached: InferenceDeps["superviseDetached"];
 }
 
-/** A stored id a request sent, and the server it was sent to, so the executor can ask that server about it when the
- *  request fails. */
+// A stored id a request sent, and the server it was sent to, so the executor can ask that server about it when the
+// request fails.
 type ReusedUpload = DocumentUploadKey & { readonly fileId: string; readonly path: DocumentUpload["path"]; readonly baseUrl: string };
 
 export interface AttachedDocuments {

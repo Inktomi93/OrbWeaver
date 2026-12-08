@@ -18,13 +18,13 @@ import { planTools } from "../plan/tools.ts";
 import { selectChatRequest } from "../route/index.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
-/** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
- *  the model rejects forced tool use, and says so. */
+// A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
+// the model rejects forced tool use, and says so.
 const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 
-/** The connection a forced round rides, or `null` where none: a route whose tools ride a `tools[]` array takes a
- *  forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced
- *  to call one. */
+// The connection a forced round rides, or `null` where none: a route whose tools ride a `tools[]` array takes a
+// forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced
+// to call one.
 function forcedRoundConnection(connection: Resolved<"chat">): TranscriptChatRequest["connection"] | null {
   // The route data decides; the arm's type also needs the history-shaped wire, which an `array` carriage always is.
   return connection.features.toolCarriage === "array" && holdsTranscript(connection) ? connection : null;
@@ -42,8 +42,8 @@ export function carriesOfferedTools(connection: Pick<Resolved, "features" | "cap
   return connection.capability.kind === "generation" && connection.capability.generation.tools !== undefined && connection.features.toolCarriage !== "none";
 }
 
-/** The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
- *  choice are the round's own, and the history is one empty user row. */
+// The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
+// choice are the round's own, and the history is one empty user row.
 function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): ChatRequest | null {
   const forced = forcedRoundConnection(connection);
   return forced === null
@@ -90,7 +90,7 @@ export function carriesStructured(connection: Resolved, { withheld = [] }: { rea
   return structuredTargetOf(connection).vehicles.some((vehicle) => !withheld.includes(vehicle));
 }
 
-/** The arm on `connection` that carries a forced round: the tools under the forced choice, with the caller's params. */
+// The arm on `connection` that carries a forced round: the tools under the forced choice, with the caller's params.
 function forcedRoundRequest(
   connection: TranscriptChatRequest["connection"],
   input: Omit<ForcedToolRoundInput, "chatId" | "connection"> & { readonly chatId?: ChatId | undefined },
@@ -110,7 +110,7 @@ function forcedRoundRequest(
 }
 
 /** Project a forced tool round onto its connection's request arm. A connection that cannot carry one is refused:
- *  `carriesForcedToolRound` is the caller's gate, so here it is an invariant, never a branch a caller handles. */
+ *  {@link carriesForcedToolRound} is the caller's gate, so here it is an invariant, never a branch a caller handles. */
 export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatRequest {
   const forced = forcedRoundConnection(input.connection);
   if (forced === null) {

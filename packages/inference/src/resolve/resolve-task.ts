@@ -1,20 +1,20 @@
-// The resolver: `(task, principal, actor?, requires?)` → `Resolved<Task>`, in ONE fold, reading only the
-// principal's own rows. The steps, in order and each with its refusal named:
-//   1. the §7.1 binding fold (no row ⇒ `no-connection`, never a born default — F2/F16);
-//   2. the connection row — it must be the FUNDER's (a binding that names a stranger's row is a domain bug,
-//      refused and recorded, never served);
-//   3. the provider row from the registry, read as the row's owner (a dropped plugin provider, or one none of
-//      the owner's enabled installs contributes ⇒ `no-connection`); every FACT below reads `behaveAs`'s row
-//      (a detecting row's server), while identity and the credential stay the registered row's;
-//   4. the secret (by id, the funder's) and the catalog warm this provider's `catalog` strategy owns, so the kind a
-//      server or catalog states is in hand before anything reads it (`packages/inference/src/resolve/fact-warm.ts`);
-//   5. the model's KIND: the row's `declared.kind` → the catalog row → curated → the task's own kind
-//      (`packages/inference/src/resolve/fact-readers.ts`); then `connectionTasks` decides whether this row may serve
-//      the task at all;
-//   6. api coherence (data), the model key (`packages/inference/src/identity/model-key.ts`; no heal), then the evidence
-//      bundle → synthesis → the endpoint posture floors → the features fold, per route
+// The resolver: `(task, principal, actor?, requires?)` → `Resolved<Task>`, in one fold, reading only the principal's own
+// rows. The steps, in order, each with its refusal named:
+//   1. the binding fold (`resolve/precedence.ts`): no row reads `no-connection`, and no default connection is born;
+//   2. the connection row, which must be the funder's: a binding that names a stranger's row is a domain bug, refused
+//      and recorded, never served;
+//   3. the provider row from the registry, read as the row's owner (a dropped plugin provider, or one none of the
+//      owner's enabled installs contributes, reads `no-connection`); every fact below reads `behaveAs`'s row (a
+//      detecting row's server), while identity and the credential stay the registered row's;
+//   4. the funder's secret by id, and the catalog warm this provider's `catalog` strategy owns, so the kind a server or
+//      catalog states is in hand before anything reads it (`packages/inference/src/resolve/fact-warm.ts`);
+//   5. the model's kind: the row's `declared.kind`, then the catalog row, then curated, then the task's own kind
+//      (`packages/inference/src/resolve/fact-readers.ts`); `connectionTasks` then decides whether this row may serve the
+//      task at all;
+//   6. api coherence, the model key (`packages/inference/src/identity/model-key.ts`), then the evidence bundle,
+//      synthesis, the endpoint posture floors and the features fold, per route
 //      (`packages/inference/src/resolve/fact-fold.ts`);
-//   7. the requirement verdict and `canFund` — VERDICTS on the result, never throws.
+//   7. the requirement verdict and `canFund`: verdicts on the result, never throws.
 
 import type {
   Capability,
@@ -72,20 +72,18 @@ export function isResolveRefusal(error: unknown): error is ProviderError {
   return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
 }
 
-/** THE ONE refusal TEXT every id-taking belt in this package answers a foreign or absent connection id with —
- *  `connectionFor` below and `requireOwned`/`ownedConnection` in the package root. It is a single literal on
- *  purpose: the two FACTS it stands for ("that row is someone else's" and "there is no such row") must be one
- *  indistinguishable answer, or the pair is an existence oracle for any id a caller can type. The kind is
- *  already collapsed at both belts, but `invalid` is the one arm the transport lets carry its OWN message to
- *  the caller (`transport/trpc/error-mapping.ts`), so the WORDS are half of the answer — and sharing them
- *  across both belts also means a caller cannot tell which belt refused. The distinction survives INWARD, in
- *  the `securityEvent` the owner-mismatch arm records. Same rule, same wording as the domain door this backs:
- *  `domain/connection/contract/errors.ts::ConnectionNotFoundError`. */
+/** The one refusal text every id-taking read in this package answers a foreign or absent connection id with: the
+ *  owner check in `connectionFor` below and {@link ownedConnectionRead}. The two facts it stands for ("that row is
+ *  someone else's" and "there is no such row") must be one indistinguishable answer, or the pair is an existence oracle
+ *  for any id a caller can type. The error kind is already collapsed, but `invalid` is the one kind the transport lets
+ *  carry its own message to the caller (`packages/server/src/transport/trpc/error-mapping.ts`), so the words are half
+ *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. The domain
+ *  door this backs words it the same way (`packages/server/src/domain/connection/contract/errors.ts`). */
 export function connectionNotFoundMessage(connectionId: UserConnection["id"]): string {
   return `connection ${connectionId} not found`;
 }
 
-/** Which kind this row's model is — never guessed from the task alone when any evidence states one. */
+// Which kind this row's model is — never guessed from the task alone when any evidence states one.
 function kindOf(
   ctx: ResolverContext,
   args: { readonly task: Task; readonly provider: ProviderDef; readonly connection: UserConnection; readonly includeDeclared?: boolean },
@@ -108,14 +106,10 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
     throw new NoConnectionError(connectionNotFoundMessage(connectionId));
   }
   if (connection.ownerId !== funder) {
-    // A binding may only point at a row its derived owner holds — enforced at the writer verb; reaching here
-    // is a domain bug, and serving it would spend a stranger's key. Refuse and record.
+    // A binding may only point at a row its derived owner holds, which the writer verb enforces; reaching here is a
+    // domain bug, and serving it would spend a stranger's key. Refuse and record.
     ctx.deps.securityEvent?.("connection_owner_mismatch", { task: args.task, connectionId, funder, owner: connection.ownerId });
-    // THE SAME TEXT the missing-row arm above throws, on purpose. `args.connectionId` is caller-supplied, so
-    // "this row exists but is not yours" and "no such row" must be one indistinguishable answer or the pair is
-    // an existence oracle — the `kind` was already collapsed (both are `NoConnectionError`), but `invalid`
-    // carries its OWN message to the caller at the transport, so the message is half of the answer. The
-    // distinction survives INWARD in the `securityEvent` above, which is where an operator wants it.
+    // The same text as the missing-row arm above, on purpose; `connectionNotFoundMessage` states why.
     throw new NoConnectionError(connectionNotFoundMessage(connectionId));
   }
   const preview = args.previewConnection;
@@ -125,9 +119,9 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
   return preview ?? connection.parse();
 }
 
-/** The local-light encoder's deployment dtype is execution truth. An omitted declaration inherits that
- * truth (including a non-default deployment override); an explicit declaration must match or resolution
- * refuses before a writer, reader, or purge can act on a vector-space tag the encoder does not produce. */
+// The local-light encoder's deployment dtype is execution truth. An omitted declaration inherits that
+// truth (including a non-default deployment override); an explicit declaration must match or resolution
+// refuses before a writer, reader, or purge can act on a vector-space tag the encoder does not produce.
 function withLocalLightEmbedDtype(
   capability: Capability,
   provider: ProviderDef,
@@ -164,10 +158,10 @@ export async function discoveredKind(ctx: ResolverContext, connection: UserConne
   return statedKind(ctx, { provider: behaved, connection });
 }
 
-/** The (route, api) endpoints this task may be tried on beyond the one already chosen: each api of each route that
- *  SERVES the task, in row order, so two routes of one api on different paths are two endpoints. A route whose `serves`
- *  excludes the task is not a candidate, however capable its cell looks: the row's own task ceiling outranks the facts.
- *  A kind no chat api reaches has none. */
+// The (route, api) endpoints this task may be tried on beyond the one already chosen: each api of each route that
+// SERVES the task, in row order, so two routes of one api on different paths are two endpoints. A route whose `serves`
+// excludes the task is not a candidate, however capable its cell looks: the row's own task ceiling outranks the facts.
+// A kind no chat api reaches has none.
 function alternativeRoutes(provider: ProviderDef, chosen: SelectedRoute, task: Task): readonly SelectedRoute[] {
   if (chosen.api === null) {
     return [];
@@ -178,8 +172,8 @@ function alternativeRoutes(provider: ProviderDef, chosen: SelectedRoute, task: T
     .filter((slot) => slot.route !== chosen.route || slot.api !== chosen.api);
 }
 
-/** `resolved` offering every route that carries its task, in row order: the chosen one as `own` (the resolved fields'
- *  route), every other through `sliceOf`. One route is no choice, so it offers none. */
+// `resolved` offering every route that carries its task, in row order: the chosen one as `own` (the resolved fields'
+// route), every other through `sliceOf`. One route is no choice, so it offers none.
 function offering<T extends Task, C>(
   resolved: Resolved<T>,
   carrying: readonly C[],
@@ -194,8 +188,8 @@ function offering<T extends Task, C>(
   return { ...resolved, routes };
 }
 
-/** A pinned `resolved` carrying its row's carrying routes of other apis, in row order. None is no offer, so it carries
- *  none. */
+// A pinned `resolved` carrying its row's carrying routes of other apis, in row order. None is no offer, so it carries
+// none.
 function unpinning<T extends Task>(resolved: Resolved<T>, others: readonly OfferedRoute<T>[]): Resolved<T> {
   const [first, ...rest] = others;
   if (first === undefined) {
@@ -205,9 +199,9 @@ function unpinning<T extends Task>(resolved: Resolved<T>, others: readonly Offer
   return { ...resolved, unpinnedRoutes };
 }
 
-/** The connection's prompt-cache settings on a route whose model folded to `capability`. A connection that stored none
- *  runs markers on only where the route takes them, so a default setup never asks for what the route cannot place; the
- *  warning for an unplaceable marker is left to a setting the user chose. */
+// The connection's prompt-cache settings on a route whose model folded to `capability`. A connection that stored none
+// runs markers on only where the route takes them, so a default setup never asks for what the route cannot place; the
+// warning for an unplaceable marker is left to a setting the user chose.
 function promptCacheOf(connection: UserConnection, capability: Capability): Resolved["promptCache"] {
   return connectionPromptCache(connection.promptCache, capability);
 }
@@ -270,7 +264,7 @@ interface CapabilityResolveOutcome<T extends Task = Task> extends ResolveOutcome
   readonly baseline: Capability;
 }
 
-/** A resolve beside the key of the route the winning fold read, which only the explanation reads. */
+// A resolve beside the key of the route the winning fold read, which only the explanation reads.
 interface FoldedResolve<Outcome> {
   readonly outcome: Outcome;
   readonly route: RouteKey;
@@ -288,8 +282,8 @@ async function resolveTaskFold<T extends Task>(
   includeBaseline: boolean,
 ): Promise<FoldedResolve<ResolveOutcome<T> | CapabilityResolveOutcome<T>>> {
   const connection = await connectionFor(ctx, args);
-  // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that
-  // owner's enabled installs contributes it (D147) — the same answer as an unregistered id.
+  // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that owner's
+  // enabled installs contributes it (D147): the same answer as an unregistered id.
   const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     throw new NoConnectionError(
@@ -316,13 +310,13 @@ async function resolveTaskFold<T extends Task>(
   const selected = selectRoute(provider, connection, kind);
   const first = foldOf(selected);
   // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is
-  // composed on them in that order (`route/select.ts`); the trigger is the TASK'S requirement, whatever it names — a
-  // missing tool surface, a window, an input modality. With none carrying, the first route stands and the requirement
-  // verdict says why. A PINNED connection names an api, not a route (decision 3): it offers every carrying route of that
-  // api, in row order, so two paths of one api (a plain base and its /beta) stay one pin. Its row's carrying routes of
-  // other apis fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it.
-  // A kind no chat api reaches has one route, the one serving its task. Each candidate folds its own record, so the
-  // explanation reads the attempts of the route the resolved fields describe and never another's.
+  // composed on them in that order (`route/select.ts`); the requirement is the task's own, whatever it names: a missing
+  // tool surface, a window, an input modality. With none carrying, the first route stands and the requirement verdict
+  // says why. A pinned connection names an api, not a route: it offers every carrying route of that api, in row order,
+  // so two paths of one api (a plain base and its /beta) stay one pin. Its row's carrying routes of other apis fold
+  // too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it. A kind no chat
+  // api reaches has one route, the one serving its task. Each candidate folds its own record, so the explanation reads
+  // the attempts of the route the resolved fields describe and never another's.
   const others = alternativeRoutes(provider, selected, args.task)
     .map(foldOf)
     .filter((candidate) => carries(candidate).ok);

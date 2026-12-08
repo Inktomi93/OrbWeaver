@@ -1,11 +1,10 @@
-// Coherence is DATA: a connection's `api` must be ∈ one of the row's routes' apis (validated on write by the
-// domain, re-checked here on resolve), and the task must be served by a route of the model's kind. "auto" ⇒ the
-// first route, in row order, that serves the kind. There is no `assertCoherent` matrix and no client mirror —
-// the picker offers `coherentApis(provider)`.
+// Which route a resolve's fields describe. A connection's `api` must be one of the row's routes' apis (the domain
+// validates it on write, and it is re-checked here on resolve), and the task must be served by a route of the model's
+// kind. `auto` takes the first route, in row order, that serves the kind. One connection is one server, one model, one
+// key and one pin.
 //
-// This picks the route a resolve's fields describe: one connection is one server, one model, one key and one pin. On
-// `auto` the resolver also offers every other route that carries the task, and on a pin every other route of the pinned
-// api (`resolve/resolve-task.ts`); each turn is composed on them in row order to choose the one it is sent on
+// On `auto` the resolver also offers every other route that carries the task, and on a pin every other route of the
+// pinned api (`resolve/resolve-task.ts`); each turn is composed on them in row order to choose the one it is sent on
 // (`route/select.ts`).
 
 import type { ChatApi, ModelKind, ProviderDef, ProviderRoute, Task, UserConnection } from "@orb/contracts/inference";
@@ -19,7 +18,7 @@ export interface SelectedRoute {
   readonly api: ChatApi | null;
 }
 
-/** The first route serving any task of `kind`, in row order. */
+// The first route serving any task of `kind`, in row order.
 function firstServing(provider: ProviderDef, kind: ModelKind): ProviderRoute | undefined {
   const ofKind: readonly Task[] = connectionTasks(provider, kind);
   return provider.routes.find((route) => routeTasks(route).some((task) => ofKind.includes(task)));

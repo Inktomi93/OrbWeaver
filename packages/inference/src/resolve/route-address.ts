@@ -25,7 +25,7 @@ export class NoServerUrlError extends ProviderError {
   }
 }
 
-/** The route's server URL, which every HTTP wire dials. */
+// The route's server URL, which every HTTP wire dials.
 function serverUrl(folded: FoldedAddress, providerId: ProviderId): string {
   if (folded.baseUrl === null) {
     throw new NoServerUrlError(providerId);
@@ -58,7 +58,7 @@ const API_ADDRESS: { readonly [A in ChatApi]: AddressOf<WireOfApi<A>> } = {
   "agent-sdk": (folded) => ({ wire: "agent-sdk", api: "agent-sdk", dialect: folded.dialect, baseUrl: null }),
 };
 
-/** A route that names no chat protocol: an embedder's, a reranker's, an image model's. */
+// A route that names no chat protocol: an embedder's, a reranker's, an image model's.
 const WIRE_ADDRESS: { readonly [W in Wire]: AddressOf<W> } = {
   "openai-compat": (folded, providerId) => ({ wire: "openai-compat", api: null, dialect: folded.dialect, baseUrl: serverUrl(folded, providerId) }),
   "anthropic-messages": (folded, providerId) => ({ wire: "anthropic-messages", api: null, dialect: folded.dialect, baseUrl: serverUrl(folded, providerId) }),
@@ -72,7 +72,7 @@ const WIRE_ADDRESS: { readonly [W in Wire]: AddressOf<W> } = {
   "local-light": (folded) => ({ wire: "local-light", api: null, dialect: folded.dialect, baseUrl: null }),
 };
 
-/** Whether `address` can carry `task`: its wire's backend implements the task, and a task a chat api carries has one. */
+// Whether `address` can carry `task`: its wire's backend implements the task, and a task a chat api carries has one.
 function carriesTask<T extends Task>(address: AddressOn<Wire, Task>, task: T): address is AddressOn<WiresServing<T>, T> {
   return WIRE_DEFS[address.wire].serves.includes(task) && (!TASK_DEFS[task].chatApi || address.api !== null);
 }

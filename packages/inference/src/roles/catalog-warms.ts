@@ -52,14 +52,14 @@ export interface CatalogWarms {
   readonly upstreamReadiness: UpstreamReadiness;
 }
 
-/** One catalog source's endpoint warm: its list read, and whether a listed model is probed on its own server. */
+// One catalog source's endpoint warm: its list read, and whether a listed model is probed on its own server.
 interface WarmSource {
   readonly fetch: (warmSignal: AbortSignal) => Promise<EndpointModel[]>;
   readonly probesModels: boolean;
 }
 
-/** What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
- *  caller reads it as not loaded, so the connection keeps working on what it already holds. */
+// What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
+// caller reads it as not loaded, so the connection keeps working on what it already holds.
 type UpstreamReadiness = (
   target: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
   baseUrl: string,
@@ -73,24 +73,22 @@ export function sharedWarmSignal(): AbortSignal {
   return new AbortController().signal;
 }
 
-/** Whether the warmed list already states this model's window. */
+// Whether the warmed list already states this model's window.
 function statesWindow(rows: readonly EndpointModel[], model: ModelId): boolean {
   return typeof findModel(rows, model)?.contextLength === "number";
 }
 
-/** The warmed list with the proxy's stated window filled into this model's row, or the lane's row appended when the
- *  list names none for it. */
+// The warmed list with the proxy's stated window filled into this model's row, or the lane's row appended when the
+// list names none for it.
 function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, model: ModelId): EndpointModel[] {
   const named = findModel(rows, model);
   return named === undefined ? [...rows, lane] : rows.map((row) => (row === named ? { ...row, contextLength: lane.contextLength } : row));
 }
 
-/**
- * A lane the proxy's OpenAI card leaves out is still a lane the engine serves: its own lane list names every configured
- * lane and states each window, without starting one. Fills that window into the warmed list, for a proxy only — any
- * other server's root is not a lane list. A list that already states the window keeps it: the model server's own card
- * is the closer fact, and a read served from memory still owes the one it lacks.
- */
+// A lane the proxy's OpenAI card leaves out is still a lane the engine serves: its own lane list names every configured
+// lane and states each window, without starting one. Fills that window into the warmed list, for a proxy only — any
+// other server's root is not a lane list. A list that already states the window keeps it: the model server's own card
+// is the closer fact, and a read served from memory still owes the one it lacks.
 async function fillStatedLane(args: {
   readonly warm: MirrorWarm<EndpointModel[]>;
   readonly detected: DetectedServer | null;
