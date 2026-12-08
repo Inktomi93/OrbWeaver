@@ -6,7 +6,8 @@
 // with the load's own error rather than a downloading status that never ends; the request after it starts a fresh
 // download, which reports downloading again: only a load that finished marks the model whole on disk, never the files a
 // failed one left behind.
-import type { LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessDeps, LocalLightReadinessHandle } from "#src/contract/local-light.ts";
+import type { LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightReadinessDeps } from "./contract.ts";
 
 const LOAD_STATES = ["loading", "ready", "failed"] as const;
 type LoadState = (typeof LOAD_STATES)[number];

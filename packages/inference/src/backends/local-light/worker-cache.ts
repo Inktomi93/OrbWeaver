@@ -8,8 +8,8 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
-import type { LocalLightBackendDeps, WorkerModelCache } from "#src/contract/local-light.ts";
 import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import type { LocalLightBackendDeps, WorkerModelCache } from "./contract.ts";
 import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 import type {
   LocalLightHostMessage,

@@ -37,6 +37,7 @@ export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
+export type { LocalLightPrefetchTarget } from "./contract/backend-lifetimes.ts";
 export type {
   AgentSdkSessionId,
   AssistantContentPart,
@@ -94,7 +95,6 @@ export {
   toolResultText,
   withPresetWindow,
 } from "./contract/index.ts";
-export type { LocalLightPrefetchTarget } from "./contract/local-light.ts";
 export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/local-light-kernel.ts";
 export type { ProviderRegistry } from "./contract/registry.ts";
 export type {

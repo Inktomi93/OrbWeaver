@@ -1,6 +1,6 @@
 import type { ProviderDef } from "@orb/contracts/inference";
 import { WIRE_DEFS } from "@orb/contracts/inference";
-import type { LocalLightPrefetchTarget } from "../contract/local-light.ts";
+import type { LocalLightPrefetchTarget } from "../contract/backend-lifetimes.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EmbeddingExecution } from "../contract/roles.ts";
 import { embedRequestTimeoutMs, LOCAL_ENCODER_PROBE_TIMEOUT_MS } from "../contract/roles.ts";

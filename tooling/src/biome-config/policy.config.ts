@@ -745,7 +745,12 @@ export const BIOME_POLICY = {
       },
     },
     {
-      includes: ["packages/inference/src/contract/local-light.ts", "packages/inference/src/contract/runtime.ts", "packages/inference/src/contract/wire.ts"],
+      includes: [
+        "packages/inference/src/backends/local-light/contract.ts",
+        "packages/inference/src/contract/backend-lifetimes.ts",
+        "packages/inference/src/contract/runtime.ts",
+        "packages/inference/src/contract/wire.ts",
+      ],
       linter: {
         rules: {
           style: {

@@ -4,7 +4,8 @@
 // It keeps no readable state and has no tRPC route: a failure heals itself on the lazy path, so there is nothing for a
 // user to act on.
 // One attempt per slot per boot; a failure is a warning, never a crash.
-import type { LocalLightPrefetchDeps, LocalLightPrefetchHandle, LocalLightPrefetchTarget } from "#src/contract/local-light.ts";
+import type { LocalLightPrefetchHandle, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightPrefetchDeps } from "./contract.ts";
 
 export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLightPrefetchHandle {
   let stopped = false;

@@ -1,8 +1,7 @@
-import type { RerankOnnx } from "@orb/contracts/inference";
-import type { ModelId } from "@orb/kit/ids";
-import type { Backend } from "./backend.ts";
-import type { LoadTransformersKernel } from "./local-light-kernel.ts";
-import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightModelSlot, LocalLightWorkerOptions } from "./runtime.ts";
+import type { Backend } from "#src/contract/backend.ts";
+import type { LocalLightLifetime, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
+import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 
 export interface LocalLightBackendDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
@@ -13,16 +12,9 @@ export interface LocalLightBackendDeps {
   readonly childEnv: InferenceDeps["env"]["childProcessEnv"];
 }
 
-export interface LocalLightBackend {
+export interface LocalLightBackend extends LocalLightLifetime {
   readonly backend: Backend<"local-light">;
-  readonly prefetch: LocalLightPrefetchHandle;
-  readonly readiness: LocalLightReadinessHandle;
-  /** The active embedding space tag for a model id: the same string the embed results carry. */
-  readonly embedSpace: (modelId: ModelId) => string;
   readonly loadFailed: LocalLightModelCache["loadFailed"];
-  /** Stop the inference worker (bounded); a no-op for an injected cache or a worker never started. */
-  readonly close: () => Promise<void>;
-  readonly settle: () => Promise<void>;
 }
 
 export interface ModelCacheConfig extends LocalLightWorkerOptions {
@@ -35,31 +27,6 @@ export interface ModelCacheConfig extends LocalLightWorkerOptions {
 export interface PairTokenizer {
   readonly encode: (text: string, options?: { text_pair?: string | null; add_special_tokens?: boolean }) => number[];
   readonly decode: (ids: number[], options: { skip_special_tokens: boolean }) => string;
-}
-
-export interface LocalLightPrefetchTarget {
-  readonly slot: LocalLightModelSlot;
-  readonly modelId: ModelId;
-  /** The reranker's capability `rerank.onnx`, so the warm-up loads the files the first request will. */
-  readonly onnx?: RerankOnnx | undefined;
-}
-
-export interface LocalLightPrefetchHandle {
-  /** Schedule the walk (detached, so boot never awaits it). Returns the drain, which stops before the next slot. */
-  readonly start: (targets: readonly LocalLightPrefetchTarget[]) => () => void;
-}
-
-// `downloading`: the weights are not on disk and their download is running. `failed`: the last download failed, so the
-// caller proceeds and meets the load's own error.
-const LOCAL_LIGHT_READINESS = ["ready", "downloading", "failed"] as const;
-export type LocalLightReadiness = (typeof LOCAL_LIGHT_READINESS)[number];
-
-export interface LocalLightReadinessHandle {
-  /** Start a model's load if none has run, and answer without waiting for a download. A load from weights already on
-   *  disk is awaited, because it takes seconds. */
-  readonly check: (target: LocalLightPrefetchTarget) => Promise<LocalLightReadiness>;
-  /** Start a model's load if none has run and wait for it, download included; a failed load rejects with its error. */
-  readonly ready: (target: LocalLightPrefetchTarget) => Promise<void>;
 }
 
 export interface LocalLightReadinessDeps {

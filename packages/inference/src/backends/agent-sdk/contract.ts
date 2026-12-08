@@ -8,8 +8,9 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
 import { z } from "zod";
 import type { AgentSdkSessionTotals } from "#src/contract/agent.ts";
-import type { AgentSdkExecution, AgentSdkLifetime, AgentSdkQueryLease } from "#src/contract/agent-sdk-execution.ts";
+import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "#src/contract/agent-sdk-native.ts";
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
+import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
 import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
 import type { ProviderError, ProviderScrubSet } from "#src/contract/errors.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
@@ -259,4 +260,22 @@ interface ProviderTurnLog {
   readonly ok: boolean;
   readonly usage?: ProviderTurnUsage;
   readonly contextUsage?: ReportedContextFill;
+}
+
+export interface AgentSdkQueryLease extends AsyncDisposable {
+  readonly signal: AbortSignal;
+  readonly query: ReturnType<AgentSdkQuery>;
+  readonly stderrTail: () => string;
+  readonly safeErrorMessage: (error: unknown) => string;
+}
+
+export interface AgentSdkExecution extends AgentSdkLifetime {
+  readonly open: (connection: SpawnIdentity, input: Parameters<AgentSdkQuery>[0], signal: AbortSignal) => AgentSdkQueryLease;
+}
+
+export interface AgentSdkExecutionDeps {
+  readonly query: AgentSdkQuery;
+  readonly spawn?: AgentSdkSpawn;
+  readonly native?: AgentSdkNativeOptions;
+  readonly log: InferenceLog;
 }

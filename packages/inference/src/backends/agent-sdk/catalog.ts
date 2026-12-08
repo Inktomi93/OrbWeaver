@@ -11,10 +11,10 @@ import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/provide
 import { AGENT_SDK_KEY_SOURCES, FIRST_PARTY_API_PROVIDER, verifyAuthAccountSchema } from "@orb/contracts/providers";
 import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
 import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "#backends/wire";
-import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
 import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
-import type { AgentSdkDeps, AgentSdkLog } from "./contract.ts";
+import type { AgentSdkDeps, AgentSdkLog, AgentSdkQueryLease } from "./contract.ts";
 import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";

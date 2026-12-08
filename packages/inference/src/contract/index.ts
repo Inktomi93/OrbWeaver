@@ -1,5 +1,4 @@
 export type { AgentSdkSessionTotals, AgentToolServer, SessionEntryWriter } from "./agent.ts";
-export type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 export type {
   Backend,
   ProviderExecutor,

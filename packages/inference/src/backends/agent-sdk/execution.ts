@@ -4,8 +4,8 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
 import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
-import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "#contract";
 import { ProviderError } from "#contract";
+import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./contract.ts";
 import { SdkStderr } from "./stderr.ts";
 
 /** Publish ownership before native query construction, including deferred spawns and construction failures. */
