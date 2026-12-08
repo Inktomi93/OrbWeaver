@@ -3,7 +3,7 @@
 // A model whose list announces a shutdown shows the day in the viewer's locale and, where the list names one, the model
 // to use instead, on its picker row and again under the field once it is picked. A day already reached reads as retired.
 // A model that announces none shows neither.
-import { modelListingSchema, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
+import { modelListingSchema, OPENROUTER_PROVIDER_ID, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -13,7 +13,7 @@ import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
 const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "credentials.list", "credentials.storageStatus"] as const;
-const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse("openrouter");
+const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 // Days far from any run date, so the case reads future and past whatever day it runs. The CT browser renders en-US.
 const FUTURE_DAY = "2099-12-31";
 const FUTURE_DAY_SHOWN = "Dec 31, 2099";

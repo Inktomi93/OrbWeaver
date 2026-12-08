@@ -4,7 +4,7 @@
 // page's socket: the turn held before the delay, held past it, then answered. Before the notice the pending row is the
 // dots alone, the row main draws. The notice keeps that height while its words fit one line, grows the row only by the
 // lines they wrap to, and never clips them or moves the row or the transcript above it.
-import { CHAT_APIS, providerIdSchema } from "@orb/contracts/inference";
+import { CHAT_APIS, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { seedShellState, setRootFontScale } from "@orb/testkit/browser/spec";
@@ -119,7 +119,7 @@ for (const cell of CELLS) {
           turnId,
           intent: "send",
           api: CHAT_APIS[0],
-          provider: providerIdSchema.parse("openrouter"),
+          provider: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
           model: CORPUS_TEXT_MODEL,
           speakerCharacterId: null,
           targetMessageId: null,

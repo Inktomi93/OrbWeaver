@@ -4,6 +4,7 @@
 // judges the key on every wire, so a Google key check carries the status a server answered and reads our own broken
 // request as no verdict, as the openai-compatible check does.
 import { createServer } from "node:net";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -26,7 +27,7 @@ async function probeAt(root: ServerTestHarness, baseUrl: string): ReturnType<Ser
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl,
     model: "probed-model",

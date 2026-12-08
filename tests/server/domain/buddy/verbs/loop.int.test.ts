@@ -11,7 +11,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider, modelIdSchema } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
@@ -208,7 +208,7 @@ async function loopBuddy(
     }
     const row = await root.services.connection.create({
       principal: owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,
@@ -1613,7 +1613,7 @@ test("on a strict connection every step alternates: the compaction and restateme
   // The connection states the strict floor and no system row past the prompt, as a strict server does.
   const row = await buddy.root.services.connection.create({
     principal: buddy.principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -1656,7 +1656,7 @@ test("a build whose step no route of the connection composes ends provider-faile
   // tools, so no step composes, and the user fixes it on the connection.
   const row = await buddy.root.services.connection.create({
     principal: buddy.principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

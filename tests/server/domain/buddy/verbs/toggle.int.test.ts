@@ -6,7 +6,7 @@
 // next step. The admin's side of the toggle is in `tests/server/domain/buddy/persistence/hatch.int.test.ts`.
 
 import { spawn } from "node:child_process";
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -70,7 +70,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

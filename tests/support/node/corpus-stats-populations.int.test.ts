@@ -4,7 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { characterStatsViewSchema, latencyStatsSchema, modelStatRowSchema, ownerStatsViewSchema } from "@orb/contracts/stats";
 import { createFrozenClock } from "../iso/clock.ts";
 import { present } from "../iso/non-empty.ts";
@@ -58,7 +58,7 @@ test("native selected latency and economics separate model populations, retained
   const caller = await root.internalCallerFor(root.ownerId);
   const pricedConnection = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: PRICED_MODEL,
@@ -74,7 +74,7 @@ test("native selected latency and economics separate model populations, retained
   });
   const unpricedConnection = await seedUserConnectionRows(root, {
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: UNPRICED_MODEL,

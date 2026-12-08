@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/character/substrate/embed-text.ts
 // @subject packages/inference/src/backends/openai-compat/embed.ts
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -44,7 +45,7 @@ test.for(WINDOWS)("a long card is embedded under $label", async ({ window, clamp
   const caller = await root.internalCallerFor(root.ownerId);
   const encoder = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_EMBED_MODEL,

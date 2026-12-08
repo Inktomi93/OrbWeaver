@@ -3,7 +3,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
@@ -159,7 +159,7 @@ export function seedEmbeddingConnection(
 ): Promise<CorpusConnectionView> {
   return root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: options.model,
@@ -178,7 +178,7 @@ export async function seedCorpusConnections(root: ServerHarness, principal: Prin
   const embed = await seedEmbeddingConnection(root, principal, { model: CORPUS_EMBED_MODEL });
   const text = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

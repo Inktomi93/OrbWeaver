@@ -2,7 +2,7 @@
 // it, with that route's offer, and refused with the addressed route's cause where none does.
 // @subject packages/inference/src/plan/preset-carriage.ts
 import type { ProviderDefInput } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, providerIdSchema } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, presetCarriageOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -24,7 +24,7 @@ function carriageOf(route: PlanRoute, params: UserIntent = {}): ReturnType<typeo
 
 test("an own server's chat route carries every sampler its model states, each at the model's range and under the key it rides", async () => {
   await using root = await createRuntimeRoot();
-  const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
   const { controls, axes } = carriageOf(vllm, HIGH);
   expect([controls.temperature, controls.minP, controls.topK]).toEqual([
     { status: "carried", offer: { kind: "range", range: TEMPERATURE, server: { sentAs: DEFAULT_SAMPLER_KEYS.temperature, route: VLLM_CHAT } } },
@@ -44,7 +44,7 @@ test("a hosted route whose protocol has no field for a sampler refuses it althou
   expect(controls.topK.status).toBe("carried");
   expect(controls.minP).toEqual({ status: "refused", code: "route-drops" });
   // The same model on an own server's chat route carries it, so the refusal is the route's, not the model's.
-  const vllm = await planRoute(root, { providerId: "vllm", capability: { sampling: SAMPLERS } });
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { sampling: SAMPLERS } });
   expect(carriageOf(vllm).controls.minP.status).toBe("carried");
 });
 
@@ -118,7 +118,7 @@ test("a control the third route alone carries is carried, past two earlier route
 test("a control whose axis the planner refuses is refused for the axis, and the axes name the refusal", async () => {
   await using root = await createRuntimeRoot();
   const misfit = await planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     api: "responses",
     capability: { reasoning: EFFORT_REASONING },
     declaredFeatures: { reasoningChannel: "openrouter-block" },

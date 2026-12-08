@@ -2,6 +2,7 @@
 // A saved own-server connection's Extra headers field refuses a line with no colon where it is typed and saves nothing, and
 // the same header written as `Name: value` is saved onto the connection's transport.
 
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -32,7 +33,7 @@ test("a saved connection's header line with no colon is refused on the field and
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const saved = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",

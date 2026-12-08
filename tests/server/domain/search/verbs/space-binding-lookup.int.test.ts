@@ -3,6 +3,7 @@
 // logged, never answered as that refusal.
 // @subject packages/server/src/domain/search/persistence/space.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { connectionBindings } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, withheldTable } from "@orb/testkit/node/composed";
@@ -62,7 +63,7 @@ test("an encoder row whose kind drifted after it was bound reads as no space, no
   const principal = await root.principalFor(root.ownerId);
   const encoder = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "drift-encoder",

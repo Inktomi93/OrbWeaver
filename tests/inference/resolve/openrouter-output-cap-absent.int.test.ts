@@ -2,14 +2,14 @@
 // The router's catalog states no max completion tokens for this row. The fold must leave the output cap on the kind
 // floor, a guess, rather than fabricate 32,768 from the absence: a model whose real cap is larger would be clamped to
 // 32,768, and the stated window still holds the reply to its own share.
-import { contextLimitSource, outputCeilingOf, outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
+import { contextLimitSource, OPENROUTER_PROVIDER_ID, outputCeilingOf, outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { resolveChat } from "@orb/inference";
 import { makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 const CHAT_MODEL = "vendor/chat-model";
 const WINDOW = 200_000;
 const ASKED_REPLY = 64_000;

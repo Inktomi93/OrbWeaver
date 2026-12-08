@@ -9,7 +9,7 @@
 import { CHAT_API_LABELS, factRowId, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -399,7 +399,7 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   // A vLLM server states the phrase ban, so the preset's Params draws the Banned phrases knob under it.
   const server = await host.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "phrase-model",
@@ -470,7 +470,7 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
       await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
       // A vLLM server states a window, so the preset's Params draws the Max context tokens row.
       const server = await host.connection.create({
-        providerId: "vllm",
+        providerId: VLLM_PROVIDER_ID,
         credentialId: null,
         baseUrl: "http://127.0.0.1:8000/v1",
         model: "clamp-model",

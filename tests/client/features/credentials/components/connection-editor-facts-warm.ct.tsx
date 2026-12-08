@@ -2,7 +2,7 @@
 // The connection editor reads its row through `connection.get`, whose task list is judged against the server facts
 // already held. A warm elsewhere that changes those facts tells the owner over the user bus, and the open editor reads
 // its row again instead of keeping the cold answer.
-import { BUILTIN_PROVIDERS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -14,7 +14,7 @@ import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { ConnectionEditorBusStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionEditorBusStory";
-const PROVIDER = "nanogpt";
+const PROVIDER = NANOGPT_PROVIDER_ID;
 const MODEL = "vendor/captioner";
 const LABEL = "Captioner";
 const KEY = "synthetic-editor-facts-key";

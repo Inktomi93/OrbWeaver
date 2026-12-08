@@ -2,7 +2,7 @@
 // spelling is stated here: a refresh that drops a prefix drops everything under it, and a key that is a prefix of
 // another would delete a sibling's snapshot with its own.
 // @subject packages/inference/src/contract/catalog-keys.ts
-import { MODEL_INFO_APIS } from "@orb/contracts/inference";
+import { MODEL_INFO_APIS, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import { brandedId, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -26,7 +26,7 @@ test("an endpoint's facts all start with its URL's prefix, in the spellings each
   expect(endpointCatalogKey(URL, undefined, null)).toBe("catalog:endpoint:http://box.local:8080/v1#list");
   expect(endpointCatalogKey(URL, "ollama", null)).toBe("catalog:endpoint:http://box.local:8080/v1#ollama");
   expect(endpointCatalogKey(URL, undefined, "tenant-a")).toBe("catalog:endpoint:http://box.local:8080/v1#@tenant-a#list");
-  expect(endpointCatalogKey(URL, "nanogpt", "tenant-a")).toBe("catalog:endpoint:http://box.local:8080/v1#@tenant-a#nanogpt");
+  expect(endpointCatalogKey(URL, NANOGPT_PROVIDER_ID, "tenant-a")).toBe("catalog:endpoint:http://box.local:8080/v1#@tenant-a#nanogpt");
   expect(endpointDetectKey(URL)).toBe("catalog:endpoint:http://box.local:8080/v1#detect2");
 });
 

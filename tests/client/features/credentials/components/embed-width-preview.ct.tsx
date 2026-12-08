@@ -1,5 +1,6 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
 import { connectionSummary, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -36,7 +37,7 @@ test("a width the new embedder cannot make is refused before a destructive confi
   const caller = await root.internalCallerFor(root.ownerId);
   const next = await caller.connection.create({
     label: "Width probe target",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_ALTERNATE_EMBED_MODEL,

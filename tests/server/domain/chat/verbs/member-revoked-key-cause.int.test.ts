@@ -8,6 +8,7 @@ import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { Principal } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { UnavailableCause } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId, UserCredentialId } from "@orb/kit/ids";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -22,7 +23,7 @@ const AVAILABILITY_ROUTE = "/api/trpc/chat.checkSendAvailability";
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
-const HOST_PROVIDER = testProviderId("openai");
+const HOST_PROVIDER = testProviderId(OPENAI_PROVIDER_ID);
 // Well past the window in which availability reads share one endpoint verdict, so every read below asks afresh.
 const PAST_SHARED_VERDICT_MS = 60_000;
 
@@ -82,7 +83,7 @@ test.for(CRED_REVOKED_REASONS)("a member reads the host's key revoked for %s as 
   const key = await root.services.credentials.add({ principal: hostPrincipal, provider: HOST_PROVIDER, key: "sk-host-fixture-key-000000000000" });
   const row = await root.services.connection.create({
     principal: hostPrincipal,
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     credentialId: key.id,
     baseUrl: null,
     model: "gpt-6-luna",

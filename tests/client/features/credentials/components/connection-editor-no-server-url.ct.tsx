@@ -4,7 +4,7 @@
 // production ones over a corpus root.
 // @subject packages/client/src/features/credentials/components/connection-editor.tsx
 import { sectionBackName } from "@orb/client/lib";
-import { providerDefSchema } from "@orb/contracts/inference";
+import { providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -52,7 +52,7 @@ test("a connection whose provider names no server URL opens an editor that names
   await root.services.connection.createAdminProvider({ principal, provider: NOWHERE });
   await caller.connection.create({ providerId: NOWHERE.id, credentialId: null, baseUrl: null, model: "nowhere-model", label: NOWHERE_LABEL });
   await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "named-model",

@@ -9,7 +9,7 @@ import { MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/as
 import type { ChatBusEvent, PlainChatWarningCode } from "@orb/contracts/chat";
 import { ATTACHMENT_FALLBACK_ALT } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider, declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -50,7 +50,7 @@ async function bind(h: ChatRoot, input: readonly DeclaredInput[]): Promise<void>
   const declared: DeclaredCapability = { kind: "generation", generation: { context: { window: WINDOW }, input: [...input] }, server: { detectServer: false } };
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -297,7 +297,7 @@ test("a PDF on a keyless row of a server that reads documents only by upload is 
   await using h = await coreHttpRoom([(): Response => coreProse("read nothing")]);
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

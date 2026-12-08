@@ -3,7 +3,7 @@
 // @subject packages/server/src/domain/automation/persistence/authority.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -46,7 +46,7 @@ test("a disabled host's chat rule draws nothing on its own connection, and draws
   const host = await root.principalFor(secondUserId);
   const imageConnection = await root.services.connection.create({
     principal: host,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,

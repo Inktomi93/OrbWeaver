@@ -3,7 +3,7 @@
 // threshold are the route's price steps, and an override on a time-of-day window is a price window. Both reach the
 // route price a resolve folds, which is where the cost estimate reads them.
 import type { TokenPricing } from "@orb/contracts/inference";
-import { ratesFor } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { namedItems, unreadPriceOverridesLine } from "#inference/backends/wire/list-copy.ts";
@@ -149,10 +149,10 @@ test("the route price a resolve folds on OpenRouter carries the router's steps, 
   await root.services.connection.draftCatalogModels({
     signal: new AbortController().signal,
     principal: await root.principalFor(root.ownerId),
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
   });
-  const stepped = await wireConnection(root, { task: "chat", providerId: "openrouter", model: MODEL });
-  const flat = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "vendor/flat" });
+  const stepped = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: MODEL });
+  const flat = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "vendor/flat" });
 
   expect(stepped.features.pricing).toMatchObject({
     inputPerMTok: expect.closeTo(2.5, 6),

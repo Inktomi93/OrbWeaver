@@ -4,6 +4,7 @@
 import type { CredRevokedReason } from "@orb/contracts/credentials";
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { UnavailableCause } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS, testProviderId } from "@orb/testkit/iso";
@@ -16,7 +17,7 @@ import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
-const STRUCK_PROVIDER = testProviderId("openai");
+const STRUCK_PROVIDER = testProviderId(OPENAI_PROVIDER_ID);
 
 // The wire cause each stored reason reads as: the contract this case pins.
 const CAUSES: Record<CredRevokedReason, UnavailableCause> = {
@@ -79,10 +80,10 @@ test.for(CRED_REVOKED_REASONS)("a key revoked for %s bound to chat reads its own
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const struck = await root.services.credentials.add({ principal, provider: STRUCK_PROVIDER, key: "sk-struck-fixture-key-000000000000" });
-  const healthy = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
-  const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-6-luna" });
+  const healthy = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "sk-or-healthy-fixture-key-0000000000" });
+  const chat = await caller.connection.create({ providerId: OPENAI_PROVIDER_ID, credentialId: struck.id, baseUrl: null, model: "gpt-6-luna" });
   const summarize = await caller.connection.create({
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: healthy.id,
     baseUrl: null,
     model: "openai/gpt-6-luna",

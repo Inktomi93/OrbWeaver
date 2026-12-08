@@ -3,7 +3,7 @@
 // state, read as `endpoint-unreachable`. The Connections page still reads: the row is listed, its role carries the cause,
 // every other row and role reads as it did, and the composer's verdict names the cause rather than failing the read.
 // The editor's capability read answers the row's no-server-url state.
-import { providerDefSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerDefSchema } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -32,9 +32,9 @@ test("a row that names no server reads unavailable as unreachable and leaves eve
   const caller = await root.internalCallerFor(root.ownerId);
   await root.services.connection.createAdminProvider({ principal, provider: NOWHERE });
   const nowhere = await caller.connection.create({ providerId: NOWHERE.id, credentialId: null, baseUrl: null, model: "any-model" });
-  const key = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
+  const key = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "sk-or-healthy-fixture-key-0000000000" });
   const healthy = await caller.connection.create({
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: key.id,
     baseUrl: null,
     model: "openai/gpt-6-luna",
@@ -66,6 +66,6 @@ test("a row that names no server reads unavailable as unreachable and leaves eve
   await expect(caller.connection.capabilities({ connectionId: nowhere.id, reach: "full" })).resolves.toEqual({ state: "no-server-url" });
   await expect(caller.connection.capabilities({ connectionId: healthy.id, reach: "held" })).resolves.toMatchObject({
     state: "read",
-    route: { provider: "openrouter" },
+    route: { provider: OPENROUTER_PROVIDER_ID },
   });
 });

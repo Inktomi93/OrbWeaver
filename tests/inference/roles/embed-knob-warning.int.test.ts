@@ -2,7 +2,7 @@
 // An embed instruction sent to a model that is not instruction-aware is dropped before the wire, and the drop is
 // logged by its warning code through the role client, the one path a worker's embed call takes. A model that is
 // instruction-aware carries the instruction in the text it embeds and logs nothing.
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { EMBED_INSTRUCTION_IGNORED } from "#inference/resolve/embed.ts";
 import { EMBED_KNOB_DROPPED_LOG } from "#inference/roles/role-clients.ts";
@@ -38,7 +38,7 @@ async function embedWith(instruction: string | undefined, instructionAware: bool
   await using root = await createRuntimeRoot({ providerFetch: embedding(wire), logLevel: "warn" });
   const connection = await wireConnection(root, {
     task: "embed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "embedder",
     baseUrl: LOCAL_URL,
     capability: { kind: "embedding", embedding: { dims: 3, maxInputTokens: 2048, mrl: false, input: ["text"], output: ["vector"], instructionAware } },

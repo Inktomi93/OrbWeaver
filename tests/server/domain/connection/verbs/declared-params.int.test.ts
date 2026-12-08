@@ -13,6 +13,7 @@ import {
   borrowedRoutes,
   builtinProvider,
   CONNECTION_OP_CODES,
+  CUSTOM_OPENAI_PROVIDER_ID,
   DEFAULT_SAMPLER_KEYS,
   declaredRouteKeyOf,
   declaredTwiceText,
@@ -21,6 +22,7 @@ import {
   leadingRouteKey,
   MAX_PARAM_KEY_LENGTH,
   MAX_PARAM_TEXT_LENGTH,
+  OPENAI_PROVIDER_ID,
   OUTPUT_CAP_FIELDS,
   providerIdSchema,
   VLLM_PROVIDER_ID,
@@ -31,8 +33,8 @@ import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
 const LOCAL_BASE = "http://127.0.0.1:9999/v1";
-const CUSTOM = "custom-openai";
-const HOSTED = "openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
+const HOSTED = OPENAI_PROVIDER_ID;
 const HOSTED_MODEL = "gpt-6-luna";
 const refusal = { code: CONNECTION_OP_CODES.declaredParamRefused };
 const OWN_TOP_K = "my_top_k";

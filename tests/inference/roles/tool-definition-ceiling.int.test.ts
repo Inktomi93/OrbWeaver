@@ -6,6 +6,7 @@
 // dropping a definition changes what the model can call.
 // @subject packages/inference/src/roles/executor.ts
 
+import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatRequest, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -39,7 +40,7 @@ function immediateReply(): Response {
 function connectionFor(root: ServerTestHarness, ceiling?: number): Promise<Resolved<"chat">> {
   return wireConnection(root, {
     task: "chat",
-    providerId: "nanogpt",
+    providerId: NANOGPT_PROVIDER_ID,
     model: "vendor/chat-model",
     capability: generationCapability({ ...(ceiling === undefined ? {} : { maxToolDefinitions: ceiling }), tools: { parallel: true } }),
   });

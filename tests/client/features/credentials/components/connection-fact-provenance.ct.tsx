@@ -4,6 +4,7 @@
 // arithmetic, and a declared value is the user's override with its Reset in view.
 
 import { factRowId } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -67,7 +68,7 @@ for (const layout of LAYOUTS) {
     test("an assumed, a derived and an overridden row each read their source from their fact", async ({ mount, page }) => {
       await using root = await createServerHarness({ secretBoxKey: Buffer.alloc(32, 17), startJobs: false, providerFetch: offline });
       const caller = await root.internalCallerFor(root.ownerId);
-      const proxy = { providerId: "custom-openai", credentialId: null, baseUrl: PROXY_URL, model: "proxy-model" } as const;
+      const proxy = { providerId: CUSTOM_OPENAI_PROVIDER_ID, credentialId: null, baseUrl: PROXY_URL, model: "proxy-model" } as const;
       await caller.connection.create({ ...proxy, label: GUESSED_LABEL, declared: { kind: "generation", server: { detectServer: false } } });
       await caller.connection.create({
         ...proxy,
@@ -75,7 +76,7 @@ for (const layout of LAYOUTS) {
         declared: { kind: "generation", server: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
       });
       await caller.connection.create({
-        providerId: "openai",
+        providerId: OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: null,
         model: DERIVED_MODEL,

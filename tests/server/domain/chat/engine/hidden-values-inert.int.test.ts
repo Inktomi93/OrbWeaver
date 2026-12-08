@@ -4,6 +4,7 @@
 // none of them, and the three readers that once acted on a hidden value are run on the model that reached them.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { ApiFeatures, CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, statesKnob } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
@@ -83,7 +84,7 @@ const HIDDEN: Readonly<Record<CapabilityKnob, UserIntent>> = {
 async function bind(h: ChatRoot, generation: Declared, features: ApiFeatures = {}): Promise<GenerationCapability> {
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

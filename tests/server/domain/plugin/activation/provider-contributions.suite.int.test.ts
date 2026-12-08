@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, modelIdSchema, pluginNameOfProviderId } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, modelIdSchema, OPENROUTER_PROVIDER_ID, pluginNameOfProviderId } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { NoConnectionError, ProviderError } from "@orb/inference";
@@ -203,7 +203,7 @@ test("a stranger is neither offered the provider nor admitted at any provider do
   // Re-pointing a stranger's own connection at the plugin provider is refused and changes nothing.
   const own = await root.services.connection.create({
     principal: stranger,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: null,
     baseUrl: null,
     model: "anthropic/claude-sonnet-4",
@@ -211,7 +211,7 @@ test("a stranger is neither offered the provider nor admitted at any provider do
   await expect(
     root.services.connection.update({ principal: stranger, connectionId: own.id, patch: { providerId: PROVIDER_ID, model: "acme-model" } }),
   ).rejects.toMatchObject({ code: CONNECTION_OP_CODES.providerUnknown });
-  expect((await root.services.connection.get({ principal: stranger, connectionId: own.id })).providerId).toBe("openrouter");
+  expect((await root.services.connection.get({ principal: stranger, connectionId: own.id })).providerId).toBe(OPENROUTER_PROVIDER_ID);
 
   // Control: the installer is offered the row and saves a connection that names its plugin.
   expect(await offered(root, installer)).toBe(true);
@@ -406,7 +406,7 @@ test("a stranger refused at every provider door sends nothing to the plugin's ho
   const refused = { code: CONNECTION_OP_CODES.providerUnknown };
   const own = await root.services.connection.create({
     principal: stranger,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: null,
     baseUrl: null,
     model: "anthropic/claude-sonnet-4",

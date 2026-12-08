@@ -1,6 +1,12 @@
 // @subject packages/client/src/components/connection-role-slot.tsx
 import { connectionSummary, embedWindowNotice, ROLE_ROWS_ORDERED } from "@orb/client/lib";
-import { BUILT_IN_EMBED_DIMS, CARD_EMBED_WINDOW_TOKENS, LOCAL_LIGHT_SEED_ROWS, SMALL_EMBED_WINDOW_TOKENS } from "@orb/contracts/inference";
+import {
+  BUILT_IN_EMBED_DIMS,
+  CARD_EMBED_WINDOW_TOKENS,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  LOCAL_LIGHT_SEED_ROWS,
+  SMALL_EMBED_WINDOW_TOKENS,
+} from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -62,7 +68,7 @@ for (const { label, bound, window, noticed } of CASES) {
     } else {
       embedder = await caller.connection.create({
         label: "Window under test",
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_EMBED_MODEL,

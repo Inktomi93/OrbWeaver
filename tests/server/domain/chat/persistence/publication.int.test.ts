@@ -4,6 +4,7 @@
 
 import type { ChatLivePublish } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { chatEvents, chats } from "@orb/db";
 import { batchStmt } from "@orb/db/query";
 import { databaseHandle } from "@orb/db/wiring-driver";
@@ -78,7 +79,7 @@ test("a delta from a turn the bus never saw start, or a continue with no body to
     chatId,
     turnId: continued,
     api: null,
-    provider: castId<ProviderId>("custom-openai"),
+    provider: castId<ProviderId>(CUSTOM_OPENAI_PROVIDER_ID),
     model: "a-model",
     speakerCharacterId: null,
   } as const;

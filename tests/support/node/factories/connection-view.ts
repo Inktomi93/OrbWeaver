@@ -1,6 +1,6 @@
 // Saved hosted-connection snapshots may lack a credential; a read model is not execution authority.
 
-import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";
 import { createSeededIds } from "../../iso/ids.ts";
@@ -15,7 +15,7 @@ export function makeConnectionRow(overrides: Partial<ConnectionRowWire> = {}): C
     id: ids.typeId(ID_PREFIX.userConnection),
     ownerId: ids.userId(),
     label: "Everyday chat",
-    providerId: providerIdSchema.parse("openrouter"),
+    providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
     providerLabel: "OpenRouter",
     credentialId: null,
     baseUrl: null,

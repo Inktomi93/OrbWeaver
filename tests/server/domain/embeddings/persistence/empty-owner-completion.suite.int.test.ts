@@ -8,6 +8,7 @@
 // @subject packages/server/src/domain/search/persistence/active-space.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import { characterEmbeddings, chatDigests, chatParticipants, chatSegments, chats, documentChunks, embedGenerationTargets, embedSpaceState } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -215,7 +216,7 @@ for (const change of ["start", "handoff", "binding-target", "user-config", "app-
       } else if (change === "binding-target") {
         const replacement = await root.services.connection.create({
           principal: owner.principal,
-          providerId: "custom-openai",
+          providerId: CUSTOM_OPENAI_PROVIDER_ID,
           credentialId: null,
           baseUrl: CORPUS_PROVIDER_ENDPOINT,
           model: CORPUS_EMBED_MODEL,

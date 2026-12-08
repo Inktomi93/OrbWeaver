@@ -7,6 +7,7 @@
 
 import type { ChatBusEvent, MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, parseVariantMetadata, reactToolArgsSchema } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
@@ -212,7 +213,7 @@ async function afterToolCallStop<T>(
   await using h = await coreHttpRoom([toolCall, partial.respond]);
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -529,7 +530,7 @@ async function gameRoom(replies: readonly CoreWireReply[]): Promise<ChatRoot> {
   const h = construction.use(await coreHttpRoom(replies));
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

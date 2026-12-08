@@ -4,6 +4,7 @@
 
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
 import { BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT } from "@orb/testkit/node/composed";
@@ -26,7 +27,7 @@ export async function drawer(
   const principal = await root.principalFor(member.id);
   const image = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HATCH_IMAGE_MODEL,

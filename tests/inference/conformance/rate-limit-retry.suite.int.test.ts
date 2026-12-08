@@ -3,7 +3,7 @@
 // seconds; without one it waits the exponential backoff, which never equals that figure. The wait is announced on
 // the turn's event channel while it lasts, not when the turn settles.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_SECOND } from "@orb/kit/time";
@@ -21,9 +21,9 @@ const REQUEST_TIMEOUT_MS = 50;
 
 const ROWS: readonly { readonly providerId: string; readonly wire: Wire; readonly api: ChatApi; readonly stop: string }[] = [
   { providerId: OPENAI_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
-  { providerId: "openrouter", wire: "openai-compat", api: "chat-completions", stop: "stop" },
-  { providerId: "nanogpt", wire: "openai-compat", api: "chat-completions", stop: "stop" },
-  { providerId: "literouter", wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: OPENROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
+  { providerId: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", stop: "stop" },
   { providerId: "deepseek", wire: "openai-compat", api: "responses", stop: "stop" },
   { providerId: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", stop: "end_turn" },
   { providerId: "google", wire: "google-generative-ai", api: "google-generative-ai", stop: "stop" },

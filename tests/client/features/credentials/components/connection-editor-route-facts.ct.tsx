@@ -6,6 +6,7 @@
 
 import { declaredRouteLabel, factRowId } from "@orb/client/lib";
 import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -55,7 +56,7 @@ test("a window stated for the picked route lands in that route's entry, and the 
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 19) });
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",

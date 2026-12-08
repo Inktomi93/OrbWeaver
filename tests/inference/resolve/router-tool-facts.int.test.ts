@@ -8,7 +8,7 @@
 // Model ids: the Llama 3.1 and Kimi K2 ids are the rows whose tool behaviour the router's list states per model, so they stay beside Llama 3.3 and Kimi K3.
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -20,8 +20,8 @@ import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
 
-const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
-const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
+const NANOGPT: ProviderId = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
+const LITEROUTER: ProviderId = providerIdSchema.parse(LITEROUTER_PROVIDER_ID);
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
 const LOOKUP: ChatTool = {

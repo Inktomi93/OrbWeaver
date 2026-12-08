@@ -7,6 +7,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedSpaceState } from "@orb/db";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
@@ -47,7 +48,7 @@ async function runToEnd(root: ServerTestHarness, id: WorkloadId): Promise<string
 async function indexedOwner(root: ServerTestHarness, owner: Principal, model: string): Promise<void> {
   const encoder = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model,
@@ -118,7 +119,7 @@ test("a bulk memory sweep sends nothing to a disabled owner's encoder and record
   reconfigured = true;
   await root.services.connection.create({
     principal: admin,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

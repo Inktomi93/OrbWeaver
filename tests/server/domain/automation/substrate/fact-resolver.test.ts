@@ -15,6 +15,7 @@ import { BUDDY_OFFERED_TRIGGERS } from "@orb/contracts/buddy";
 import type { ChatBusEvent, TurnOrigin } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { ProviderId } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { castId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import type { AutomationOps } from "@orb/server/domain/automation";
 import { createSeededIds } from "@orb/testkit/iso";
@@ -98,7 +99,7 @@ const CASES: readonly TriggerCase[] = [
       turnId,
       intent: "send",
       api: "chat-completions",
-      provider: castId<ProviderId>("vllm"),
+      provider: castId<ProviderId>(VLLM_PROVIDER_ID),
       model: "test-model",
       speakerCharacterId: null,
       targetMessageId: messageId,

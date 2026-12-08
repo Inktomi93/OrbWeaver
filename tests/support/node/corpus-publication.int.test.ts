@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { healthResponseSchema } from "@orb/contracts/diagnostics";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { CorpusWire } from "../iso/corpus.ts";
 import { hydrateCorpusWire, parseCorpusWire, serializeCorpusWire } from "../iso/corpus.ts";
@@ -194,7 +195,7 @@ test("portable stats reject real label credential echoes before malformed schema
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } });
   await seedCorpusActors(root);
   const principal = await root.principalFor(root.ownerId);
-  const credential = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: PRIVATE_KEY });
+  const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: PRIVATE_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
   const character = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "stats-publication", name: "Public stats witness", description: "A native stats publication witness." }),
@@ -262,7 +263,7 @@ test("notification corpus preserves seven actual viewer and lifecycle snapshots 
   const publicBytes = serializeCorpusWire(extended, secrets);
   expect(nonEmpty(secrets).some((secret) => publicBytes.includes(secret))).toBe(false);
   for (const identity of Object.values(memberIdentities)) {
-    const witness = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: identity.viewer.handle });
+    const witness = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: identity.viewer.handle });
     const knownIdentitySecret = [...secrets, identity.viewer.handle, witness.row.ciphertext, witness.row.iv, witness.row.tag];
     expect(parseCorpusWire(serializeCorpusWire(wire, knownIdentitySecret))).toEqual(wire);
     expect(() => serializeCorpusWire({ ...wire, memberIdentities }, knownIdentitySecret)).toThrow("Corpus publication contains private material");
@@ -308,7 +309,7 @@ test("notification corpus preserves seven actual viewer and lifecycle snapshots 
   expect(() => serializeCorpusWire({ ...wire, notificationInbox: drifted }, secrets)).toThrow("nextCursor");
   const credential = await seedUserCredentialRows(root, {
     principal,
-    provider: "custom-openai",
+    provider: CUSTOM_OPENAI_PROVIDER_ID,
     key: CORPUS_NOTIFICATION_RULE_MESSAGE,
   });
   const known = [...secrets, CORPUS_NOTIFICATION_RULE_MESSAGE, credential.row.ciphertext, credential.row.iv, credential.row.tag];
@@ -374,7 +375,7 @@ test("portable member snapshots retain held, completed and cancelled native mess
   Reflect.deleteProperty(drifted.heldCompleted.read.output, "identities");
   expect(() => serializeCorpusWire({ ...base, chatLifecycleMember: drifted }, [OWNER_PASSWORD])).toThrow("identities");
   const principal = await root.principalFor(root.ownerId);
-  const credential = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: CORPUS_CHAT_REPLY });
+  const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: CORPUS_CHAT_REPLY });
   const secrets = [OWNER_PASSWORD, CORPUS_CHAT_REPLY, credential.row.ciphertext, credential.row.iv, credential.row.tag];
   expect(parseCorpusWire(serializeCorpusWire(base, secrets))).toEqual(base);
   expect(() => serializeCorpusWire(extended, secrets)).toThrow("Corpus publication contains private material");
@@ -420,7 +421,7 @@ test("native member publication capture excludes host-only content and below-flo
 test("schema-valid raw and JSON-escaped credential echoes from real card writers refuse portable publication", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: PRIVATE_KEY });
+  const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: PRIVATE_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
   const card = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "publication-card", name: "Public witness", description: "A native public witness." }),
@@ -442,7 +443,7 @@ test("schema-valid raw and JSON-escaped credential echoes from real card writers
 test("a real document credential echo refuses while a clean sibling retains exact captured requests", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } });
   const principal = await root.principalFor(root.ownerId);
-  await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: PRIVATE_KEY });
+  await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: PRIVATE_KEY });
   const caller = await root.internalCallerFor(root.ownerId);
   const wire = await publication(root);
   const secrets = [PRIVATE_KEY, OWNER_PASSWORD];
@@ -476,7 +477,7 @@ test("a real document credential echo refuses while a clean sibling retains exac
 test("known native credential values cannot escape through malformed publication diagnostics", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } });
   const principal = await root.principalFor(root.ownerId);
-  await seedUserCredentialRows(root, { principal, provider: "custom-openai", key: PRIVATE_KEY });
+  await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: PRIVATE_KEY });
   const wire = await publication(root);
   const secrets = [PRIVATE_KEY, OWNER_PASSWORD];
   const clean = serializeCorpusWire(wire, secrets);

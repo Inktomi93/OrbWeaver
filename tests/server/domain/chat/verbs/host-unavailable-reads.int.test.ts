@@ -8,6 +8,7 @@
 import { PDF_MIME, WAV_MIME } from "@orb/contracts/assets";
 import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import { CSRF_HEADER } from "@orb/contracts/identity";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +17,7 @@ import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
 import { seedChat, seedChatInvite, seedInvitedChatParticipant, servePhysicalPeer } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const ENGINE_PROVIDER = "vllm";
+const ENGINE_PROVIDER = VLLM_PROVIDER_ID;
 const ENGINE_MODEL = "room-model";
 const AVAILABILITY_ROUTE = "/api/trpc/chat.checkSendAvailability";
 const CONTEXT_FIT_ROUTE = "/api/trpc/chat.previewContextFit";

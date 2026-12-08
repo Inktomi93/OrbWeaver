@@ -2,7 +2,7 @@
 // @subject tests/support/node/corpus-image-wire.ts
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { assertReferentialIntegrity } from "@orb/db";
 import { nonEmpty, present } from "../iso/non-empty.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
@@ -141,7 +141,9 @@ test("native image admission and funded output variants preserve short-edge skip
   expect(result.rows).toHaveLength(4);
   expect(new Set(result.rows.map((row) => row.assetId)).size).toBe(4);
   expect(new Set(result.rows.map((row) => row.callId)).size).toBe(4);
-  expect(nonEmpty(result.rows).every((row) => row.costUsd === null && row.costProvenance === "unrecorded" && row.provider === "custom-openai")).toBe(true);
+  expect(nonEmpty(result.rows).every((row) => row.costUsd === null && row.costProvenance === "unrecorded" && row.provider === CUSTOM_OPENAI_PROVIDER_ID)).toBe(
+    true,
+  );
   expect(nonEmpty(result.assetRows).every((row) => row.ownerId === root.ownerId)).toBe(true);
   expect(
     nonEmpty([...result.free.generations, ...result.captioned.generations, ...result.warning.generations]).every(

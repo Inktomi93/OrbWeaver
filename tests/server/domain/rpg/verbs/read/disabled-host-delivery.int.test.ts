@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/rpg/verbs/read/get-tracker-view.ts
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot, SignedIn } from "@orb/testkit/node/auth";
@@ -12,7 +13,7 @@ import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
 import { seedChat, seedChatInvite, seedInvitedChatParticipant, servePhysicalPeer } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const ENGINE_PROVIDER = "vllm";
+const ENGINE_PROVIDER = VLLM_PROVIDER_ID;
 const ENGINE_MODEL = "room-model";
 const GAME_READS = ["/api/trpc/rpg.getGame", "/api/trpc/rpg.getTrackerView"] as const;
 const answerSchema = z.strictObject({ result: z.strictObject({ data: z.looseObject({}) }) });

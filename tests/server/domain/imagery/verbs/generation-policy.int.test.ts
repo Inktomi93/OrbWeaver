@@ -2,7 +2,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
-import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import { resolveImageryCaption, resolveImageryTemplate } from "@orb/contracts/settings";
@@ -309,10 +309,10 @@ test("a chat-completions image wire warns of the count and size it dropped, a de
   });
   const room = await policyRoom(root);
   pixels = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const credential = await root.services.credentials.add({ principal: room.host, provider: "openrouter", key: HOST_KEY });
+  const credential = await root.services.credentials.add({ principal: room.host, provider: OPENROUTER_PROVIDER_ID, key: HOST_KEY });
   const modalities = await root.services.connection.create({
     principal: room.host,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: IMAGE_MODEL,

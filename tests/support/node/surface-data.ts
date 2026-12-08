@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import process from "node:process";
 import type { AuthMode } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, AUTH_MODES, CSRF_HEADER, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY, viewerViewSchema } from "@orb/contracts/identity";
-import { userConnectionSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, userConnectionSchema } from "@orb/contracts/inference";
 import type {
   assets as assetTable,
   characters as characterTable,
@@ -717,7 +717,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
     const connection = await root.services.connection.create({
       principal,
       label: "Surface scripted generation",
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: provider.baseUrl,
       model: (await import("./corpus-provider.ts")).CORPUS_TEXT_MODEL,
@@ -731,7 +731,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
     const structuredConnection = await root.services.connection.create({
       principal,
       label: "Surface scripted structured generation",
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: provider.baseUrl,
       model: connection.model,

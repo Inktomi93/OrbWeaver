@@ -5,6 +5,7 @@
 // history, and keeps a system row inside it. Each case runs the same room on a row that states the cell false as its
 // control, so the delivery is the guess's doing and not the level's.
 import type { DeclaredCapability, EstimableTurn } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonValue } from "@orb/kit/json";
@@ -53,7 +54,7 @@ async function room(stated: Cell | null, value = false): Promise<ChatRoot> {
   };
   const row = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

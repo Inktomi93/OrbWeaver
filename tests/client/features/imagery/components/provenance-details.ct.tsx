@@ -4,6 +4,7 @@
 // provider's physical reply is scripted.
 
 import type { ImageSubject } from "@orb/client/state";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -84,7 +85,7 @@ async function pictureRoom(reportsUsage: boolean): Promise<PictureRoom & AsyncDi
   pixels = makeAssetBytes(room.root.idSource.typeId(ID_PREFIX.asset));
   const connection = await room.root.services.connection.create({
     principal: room.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,

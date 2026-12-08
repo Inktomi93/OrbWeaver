@@ -3,7 +3,7 @@
 // refusal as a bare-string `error`, which the SDK's error schema does not read, so a failure built from the SDK's message
 // alone shows only the status text. The words come from the parsed body, scrubbed of the key the request carried.
 import type { Capability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
@@ -11,7 +11,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const PROVIDER = "literouter";
+const PROVIDER = LITEROUTER_PROVIDER_ID;
 const MODEL = "vendor/model";
 const REFUSED_STATUSES = [HTTP_STATUS.badRequest, HTTP_STATUS.notFound, HTTP_STATUS.unprocessableContent];
 const WORDS = "[LiteRouter] The prompt was flagged by the safety filter";

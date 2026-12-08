@@ -1,5 +1,6 @@
 import { IMAGE_NEGATIVE_PROMPT_FIELD_NAME, IMAGE_SIZE_FIELD_NAME, IMAGE_SIZE_LABELS, ROOM_PICTURES_NOTE } from "@orb/client/lib";
 import { MAX_IMAGE_COUNT, MAX_NEGATIVE_CHARS, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { LAYOUT_SUBPIXEL_PX, PLATFORM_TEXT_SCALES, resolvedLength, setPlatformTextSize, settledBox, toggleStripLayout } from "@orb/testkit/browser/spec";
@@ -78,7 +79,7 @@ test("a model that lists the 2K tier offers the 2K presets and no 4K one, and th
   await using tiered = await createCorpusHarness();
   const caller = await tiered.internalCallerFor(tiered.ownerId);
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: "tier-turbo",

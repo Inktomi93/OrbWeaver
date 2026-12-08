@@ -3,7 +3,7 @@
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GenerationProvenance } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
@@ -53,7 +53,7 @@ export const portraitTest = test.extend<{ portrait: PortraitFixture }>({
     await seedCorpusConnections(root, principal);
     const connection = await root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: PORTRAIT_MODEL,

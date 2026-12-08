@@ -4,12 +4,13 @@
 // model list each spelling names, and a redirect from the host the user typed is refused, never followed, with a failure
 // that names the address it pointed at.
 import type { ModelListing } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const WEBSITE = { typed: "https://nano-gpt.com/api/v1", host: "nano-gpt.com", models: "/api/v1/models" } as const;
 const API = { typed: "https://api.nano-gpt.com", host: "api.nano-gpt.com", models: "/v1/models" } as const;
 const MODEL = "vendor/long-context-model";

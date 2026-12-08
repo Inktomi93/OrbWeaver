@@ -8,7 +8,7 @@
 // toasts), or the announcer, leaves the refusal unsaid, said twice or not announced.
 
 import { connectionEditorRefusalLine, connectionFieldRefusalOf, editorPlacesRefusal } from "@orb/client/lib";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { ALERTS_REGION_NAME, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -81,7 +81,7 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
 async function seedOwnBox(root: Harness): Promise<Caller> {
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: OWN_BOX_URL, model: "own-model", label: LABEL });
+  await caller.connection.create({ providerId: VLLM_PROVIDER_ID, credentialId: null, baseUrl: OWN_BOX_URL, model: "own-model", label: LABEL });
   return caller;
 }
 

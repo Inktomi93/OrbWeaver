@@ -3,12 +3,13 @@
 // A curated budget-mode model on that route keeps its thinking budget control; a model with no curated mode keeps
 // the catalog's effort picker.
 import type { GenerationCapability } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 // claude-sonnet-4.5 stays: the case is a model whose curated mode is a token budget, which no current Claude row carries.
 const BUDGET_MODEL = "anthropic/claude-sonnet-4.5";
 const PLAIN_MODEL = "vendor/plain-reasoner";

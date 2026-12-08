@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -275,7 +275,7 @@ test("a build cancelled while its dev run is in a call ends at once and leaves n
   const user = await member(root);
   const connection = await root.services.connection.create({
     principal: user.principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

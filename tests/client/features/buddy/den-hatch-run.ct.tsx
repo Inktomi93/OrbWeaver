@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
@@ -86,7 +87,7 @@ async function hatchRoot(wire: ReturnType<typeof hatchWire>): Promise<{ readonly
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const image = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HATCH_IMAGE_MODEL,
@@ -125,7 +126,7 @@ test("the four lines are drafted, edited and kept, and the count of pictures sho
   const { root, caller } = await hatchRoot(wire);
   await using _root = root;
   const text = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -205,7 +206,7 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   }
   // The model the familiar hatches on once the sheet is packed: one that makes tool calls.
   await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

@@ -4,6 +4,7 @@
 // explicit yes, and withholds it with the `image_dropped` warning under an explicit no.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -31,7 +32,7 @@ async function bind(h: ChatRoot, input: readonly DeclaredInput[] | undefined): P
   };
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

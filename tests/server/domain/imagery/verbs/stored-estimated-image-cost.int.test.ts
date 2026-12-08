@@ -9,7 +9,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import type { PortableImageryCall } from "@orb/contracts/imagery";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -35,7 +35,7 @@ async function generatedPictures(root: ServerTestHarness, pictures: Uint8Array[]
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,

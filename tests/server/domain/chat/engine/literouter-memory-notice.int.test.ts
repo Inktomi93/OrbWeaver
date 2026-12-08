@@ -6,7 +6,7 @@
 // one that opens with its heading only, and one that opens with the whole notice but reports tokens all commit as
 // replies, so the match is the row's fixed two-line prefix on a reply with no usage, not a word search.
 import type { ErrorSpelling } from "@orb/contracts/inference";
-import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, LITEROUTER_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -19,7 +19,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 
-const PROVIDER = "literouter";
+const PROVIDER = LITEROUTER_PROVIDER_ID;
 // gpt-4o-mini:metered stays: the case is the notice LiteRouter streamed for that exact id, quoted below.
 const MODEL = modelIdSchema.parse("gpt-4o-mini:metered");
 const CHAT_PATH = "/chat/completions";

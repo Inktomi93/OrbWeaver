@@ -3,6 +3,7 @@
 // transcript never shrinks while the streaming bubble hands over to the kept row, and the bubble does not stay behind a
 // kept row that was deleted before this page saw it.
 import type { ChatBusEvent } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import type { ChatId, MessageId } from "@orb/kit/ids";
@@ -88,7 +89,7 @@ async function streamingRoom(root: Harness): Promise<{ readonly caller: Caller; 
   // The corpus binds chat to a hosted provider; the case's reply comes from the loopback corpus endpoint instead.
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

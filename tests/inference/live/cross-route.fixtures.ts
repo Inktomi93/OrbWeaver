@@ -30,6 +30,8 @@ import type { ChatApi, GenerationCapability, Wire } from "@orb/contracts/inferen
 import {
   acceptsMidConversationSystem,
   declaredCapabilitySchema,
+  LITEROUTER_PROVIDER_ID,
+  NANOGPT_PROVIDER_ID,
   OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   turnsOf,
@@ -288,12 +290,12 @@ export interface CrossRouteCase {
 }
 
 const ANTHROPIC_KEYS = keyNamesOf("anthropic", true);
-const OPENROUTER_KEYS = keyNamesOf("openrouter", true);
+const OPENROUTER_KEYS = keyNamesOf(OPENROUTER_PROVIDER_ID, true);
 const OPENAI_KEYS = keyNamesOf(OPENAI_PROVIDER_ID, true);
 const GOOGLE_KEYS = keyNamesOf("google", true);
 const DEEPSEEK_KEYS = keyNamesOf("deepseek", true);
-const NANOGPT_KEYS = keyNamesOf("nanogpt", true);
-const LITEROUTER_KEYS = keyNamesOf("literouter", true);
+const NANOGPT_KEYS = keyNamesOf(NANOGPT_PROVIDER_ID, true);
+const LITEROUTER_KEYS = keyNamesOf(LITEROUTER_PROVIDER_ID, true);
 /** The built-in Google row's OpenAI-compatible route. */
 const GEMINI_COMPAT_PATH = "/v1beta/openai";
 const DIRECT_LABEL = "direct";
@@ -423,7 +425,7 @@ export const LIVE_MODELS: readonly LiveModel[] = [
       // tool-choice form is accepted (its list states none, docs/law/model-matrix-open-families-2.md, Thinking).
       {
         label: "NanoGPT",
-        providerId: "nanogpt",
+        providerId: NANOGPT_PROVIDER_ID,
         model: KIMI_ROUTED,
         api: "chat-completions",
         path: null,
@@ -433,7 +435,7 @@ export const LIVE_MODELS: readonly LiveModel[] = [
       // A context-variant id: a plain one answers LiteRouter's chat-memory notice (docs/law/literouter-api-surface.md).
       {
         label: "LiteRouter",
-        providerId: "literouter",
+        providerId: LITEROUTER_PROVIDER_ID,
         model: "kimi-k3.1-pro:full-context",
         api: "chat-completions",
         path: null,
@@ -529,7 +531,7 @@ export function crossRouteRoot(options: ServerHarnessOptions = {}): Promise<Serv
 }
 
 /** The providers whose facts for a route are the router's own model listing. */
-const LISTING_FACT_PROVIDERS: ReadonlySet<string> = new Set([OPENROUTER_PROVIDER_ID, "nanogpt", "literouter"]);
+const LISTING_FACT_PROVIDERS: ReadonlySet<string> = new Set([OPENROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, LITEROUTER_PROVIDER_ID]);
 
 /** The recorded vendor listing rows the replay serves, held as the vendor sent them. */
 const recordedListingsSchema = z.object({
@@ -560,7 +562,7 @@ export function unreplayedReason(route: LiveRoute): string | undefined {
   if (!LISTING_FACT_PROVIDERS.has(route.providerId)) {
     return undefined;
   }
-  if (route.providerId === "literouter") {
+  if (route.providerId === LITEROUTER_PROVIDER_ID) {
     return "LiteRouter's model list answers 401 without a key, so no list is recorded for the route's facts";
   }
   return route.stated === undefined ? "the route's facts are the router's own listing, and no list row of this model is recorded" : undefined;

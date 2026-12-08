@@ -8,7 +8,7 @@
 // router's real frame shapes through the production executor with only the provider's bytes scripted, beside a
 // compatible server on the same wire that states none of the router's features.
 import type { ProviderId } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { reasoningPart, textPart } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -18,7 +18,7 @@ import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const ROUTER: ProviderId = providerIdSchema.parse("openrouter");
+const ROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const COMPATIBLE: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const MODEL = "anthropic/claude-sonnet-5.5";
 const EVENT_STREAM = { "content-type": "text/event-stream" };

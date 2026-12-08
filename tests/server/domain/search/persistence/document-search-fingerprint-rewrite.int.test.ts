@@ -5,6 +5,8 @@
 // is `embeddings.resolveGeneration`, the call every index run and sweep makes. Layer: storage-subject integration.
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/search/verbs/documents.ts
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedGenerations } from "@orb/db";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -58,7 +60,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: BASE_URL,
     model: MODEL,

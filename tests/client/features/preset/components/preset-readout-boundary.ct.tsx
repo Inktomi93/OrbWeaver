@@ -3,6 +3,7 @@
 // block with a Retry that refetches. The panels whose estimates need no read keep them on screen, and a host-gated read a
 // member may not make says so as the typed refusal it is.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import {
   heldThenFailing,
@@ -242,7 +243,7 @@ test("Params keeps the settled profile on screen while a switched connection's p
   const { host, presetId } = await setup(root, page);
   // The Utility role resolves its own model, so the signature can tell its profile from the Chat role's.
   const utility = await host.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: UTILITY_MODEL,

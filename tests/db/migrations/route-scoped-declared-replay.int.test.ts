@@ -7,7 +7,16 @@
 // @subject packages/db/src/migrations/0053_route-scoped-declared.sql
 
 import type { DeclaredCapability, DeclaredRouteKey, ProviderId } from "@orb/contracts/inference";
-import { connectionTransportSchema, declaredCapabilitySchema, declaredRouteKeySchema, declaredRouteOf, providerIdSchema } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  connectionTransportSchema,
+  declaredCapabilitySchema,
+  declaredRouteKeySchema,
+  declaredRouteOf,
+  OPENAI_PROVIDER_ID,
+  providerIdSchema,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, runMigrations } from "@orb/db";
 import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -86,7 +95,7 @@ test("an auto connection's api features, extras and body pair land on every rout
   await runMigrations(chain.db, before.path);
   const ids = createIdSource(createSeededIds().next);
   const id = await seedConnection(chain.db, ids, {
-    providerId: providerIdSchema.parse("openai"),
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
     declared: { kind: "generation", features: { detectServer: false, pricing: PRICE, antislop: true } },
     extras: { ["top_k"]: 40, stop: null },
     transport: { headers: { ["x-box"]: "lab" }, includeBody: { seed: 7 }, excludeBody: ["user"] },
@@ -115,13 +124,13 @@ test("an embedder's extras land on the route a vector task resolves on, and the 
   await runMigrations(chain.db, before.path);
   const ids = createIdSource(createSeededIds().next);
   const id = await seedConnection(chain.db, ids, {
-    providerId: providerIdSchema.parse("custom-openai"),
+    providerId: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID),
     declared: { kind: "embedding", embedding: { dims: 8 } },
     extras: { truncate: "END" },
   });
   // The control: a connection with nothing to move keeps its row as it was.
   const untouched = await seedConnection(chain.db, ids, {
-    providerId: providerIdSchema.parse("vllm"),
+    providerId: providerIdSchema.parse(VLLM_PROVIDER_ID),
     declared: { kind: "generation" },
     transport: { headers: { a: "b" } },
   });
@@ -198,7 +207,7 @@ test("a pinned connection's facts land on every route of its row, and the pin st
   await runMigrations(chain.db, before.path);
   const ids = createIdSource(createSeededIds().next);
   const id = await seedConnection(chain.db, ids, {
-    providerId: providerIdSchema.parse("openai"),
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
     api: "responses",
     declared: { features: { pricing: PRICE } },
   });
@@ -225,7 +234,7 @@ test("a connection whose row is gone keeps its server features and its headers, 
   });
   // An empty transport is part of an embedder's fingerprint: it must not turn into no transport.
   const emptyTransport = await seedConnection(chain.db, ids, {
-    providerId: providerIdSchema.parse("vllm"),
+    providerId: providerIdSchema.parse(VLLM_PROVIDER_ID),
     declared: { kind: "embedding" },
     extras: { truncate: "START" },
     transport: {},

@@ -21,7 +21,7 @@ import {
   settingGloss,
 } from "@orb/client/lib";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
@@ -260,7 +260,7 @@ async function generationModel(
   { label, tools, allowBackground }: { readonly label: string; readonly tools: boolean; readonly allowBackground: boolean },
 ): Promise<{ readonly id: UserConnectionId; readonly summary: string }> {
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -659,7 +659,7 @@ test("a connection whose window is guessed says where to state it, and the same 
   const caller = await buddyUser(root, false);
   // The row a person adds for their own server: it reports nothing, so the familiar would run on the 8192-token guess.
   const guessed = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

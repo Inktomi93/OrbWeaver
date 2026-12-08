@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: "bare-provider-id-to-constant"
+version: "0.1.0"
+description: "Rewrite a bare built-in provider id in a provider-id position (providerId/provider field, provider-taking call, PROVIDER constant) to its provider-id.ts constant."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.yaml

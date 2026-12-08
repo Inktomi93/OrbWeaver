@@ -3,7 +3,7 @@
 // server's own spelling; any other route takes the labelled estimate and names every cause it cannot measure. The
 // door's counter and the explain view read the same plan. Connections are resolved by production from stored rows, and
 // only the server's HTTP edge is scripted.
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
@@ -40,7 +40,10 @@ function box(asked: string[]): typeof fetch {
   };
 }
 
-function local(root: ServerTestHarness, providerId: "vllm" | "llama-cpp" | "koboldcpp" | typeof CUSTOM_OPENAI_PROVIDER_ID): Promise<Resolved<"chat">> {
+function local(
+  root: ServerTestHarness,
+  providerId: typeof VLLM_PROVIDER_ID | "llama-cpp" | "koboldcpp" | typeof CUSTOM_OPENAI_PROVIDER_ID,
+): Promise<Resolved<"chat">> {
   return wireConnection(root, { task: "chat", providerId, model: MODEL, baseUrl: BOX });
 }
 
@@ -56,7 +59,7 @@ async function explained(root: ServerTestHarness, connection: Resolved<"chat">):
 }
 
 test.for([
-  { providerId: "vllm", api: "vllm", path: "/tokenize" },
+  { providerId: VLLM_PROVIDER_ID, api: "vllm", path: "/tokenize" },
   { providerId: "llama-cpp", api: "llama-cpp", path: "/tokenize" },
   { providerId: "koboldcpp", api: "koboldcpp", path: "/api/extra/tokenize" },
 ] as const)("a $providerId route measures at its server's $path, and every count and the explain view say so", async ({ providerId, api, path }) => {

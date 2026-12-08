@@ -4,7 +4,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GeneratePictureParams } from "@orb/contracts/imagery";
 import { generationProvenanceSchema } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import { imageryGenerations, imageryImportCalls } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -55,7 +55,7 @@ async function hostedSubject(
   const { chat } = await root.services.chat.startChat({ principal, characterIds: [character.id], title: "Portrait capture" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: ENDPOINT,
     model: MODEL,

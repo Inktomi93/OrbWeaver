@@ -1,7 +1,7 @@
 // @subject packages/inference/src/plan/request.ts
 // The reply cap a turn sends. A connection whose server states no max output holds the kind floor's guess, and a guess
 // never shortens a preset's own number; a cap the user declares or the server states still does.
-import { outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +16,7 @@ const DECLARED_CAP = 8192;
 
 async function bindProxy(h: ChatRoot, declaredCap: number | null): Promise<{ readonly guessed: boolean; readonly cap: number }> {
   const connection = await h.caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

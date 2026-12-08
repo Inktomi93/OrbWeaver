@@ -5,7 +5,7 @@
 // @subject packages/inference/src/plan/request.ts
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider, declaredRouteKeyOf } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeyOf } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +16,7 @@ const ASKED_CAP = 7000;
 // The least budget the model thinks with, so it fits beside the asked cap untrimmed.
 const BUDGET = 1024;
 // The custom row's one chat route, which the declaration states its feature for.
-const CHAT_ROUTE = declaredRouteKeyOf(present(builtinProvider("custom-openai")?.routes[0]), "chat-completions");
+const CHAT_ROUTE = declaredRouteKeyOf(present(builtinProvider(CUSTOM_OPENAI_PROVIDER_ID)?.routes[0]), "chat-completions");
 
 test("a budget on a route where it adds to the cap leaves the readout the model's ceiling less the budget", async () => {
   await using root = await createServerHarness();
@@ -36,7 +36,7 @@ test("a budget on a route where it adds to the cap leaves the readout the model'
   const bind = async (adds: boolean): Promise<void> => {
     const row = await root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

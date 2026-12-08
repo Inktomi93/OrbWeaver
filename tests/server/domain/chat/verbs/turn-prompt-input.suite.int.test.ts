@@ -2,6 +2,7 @@
 // Saved host settings and public steering must reach actual native model input, not a reconstructed turn request.
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
@@ -16,7 +17,7 @@ test("saved custom stopping strings reach the actual native stop set on a declar
   await using h = await textRoom(["The response ends here."]);
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -84,7 +85,7 @@ test.for([
   );
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

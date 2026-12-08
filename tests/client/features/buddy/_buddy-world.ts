@@ -7,6 +7,7 @@ import { connectionSummary, contextToggleLabel } from "@orb/client/lib";
 import type { BuddyFood } from "@orb/contracts/buddy";
 import { BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { TrpcRecorder, TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect } from "@orb/testkit/ct-corpus";
@@ -119,7 +120,7 @@ export async function toolModelFor(caller: Caller): Promise<string> {
 
 async function toolModel(caller: Caller): Promise<Awaited<ReturnType<Caller["connection"]["create"]>>> {
   return await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

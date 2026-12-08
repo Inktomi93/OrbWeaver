@@ -6,7 +6,7 @@
 
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { builtinProvider, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -53,7 +53,7 @@ const CASES: readonly WireCase[] = [
   },
   {
     name: "the chat-completions wire keeps the x-request-id header",
-    providerId: providerIdSchema.parse("openrouter"),
+    providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
     model: "anthropic/claude-opus-5.5",
     sent: { "x-request-id": "req_9f2c", [TRACE_HEADER]: "Root=1-trace" },
     kept: { "x-request-id": "req_9f2c" },

@@ -3,7 +3,14 @@
 // A row that names no server of its own takes its turn cells from the connection's declaration: a curated row only
 // suggests. A dated probe was measured against the route it is matched to, so it applies, and a shipped row for a named
 // server keeps its cells.
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, capabilityOverrideSchema, declaresTurns, providerIdSchema } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  capabilityOverrideSchema,
+  declaresTurns,
+  providerIdSchema,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { suggestedTurns } from "#inference/capability/floor.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
@@ -25,7 +32,7 @@ test("a curated turn cell is a suggestion, and a measured or declared one over i
 
 test("a shipped row for a named server keeps its turn cells, and a row that names none takes them from the declaration", () => {
   const custom = builtinProvider(providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID));
-  const vllm = builtinProvider(providerIdSchema.parse("vllm"));
+  const vllm = builtinProvider(providerIdSchema.parse(VLLM_PROVIDER_ID));
   if (custom === undefined || vllm === undefined) {
     throw new Error("a shipped endpoint row is missing");
   }

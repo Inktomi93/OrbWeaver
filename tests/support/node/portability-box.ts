@@ -2,6 +2,7 @@
 // product's own HTTP routes and workload runner, so a portability case sets up and restores through the real door.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PortableBackupFormat, PortableExportReport, PortableKind } from "@orb/contracts/portability";
 import {
   PORTABILITY_ROUTES,
@@ -164,7 +165,7 @@ export async function generateOwnerPicture(root: ServerTestHarness, model: Model
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model,

@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -129,7 +129,7 @@ async function shareRoot(replies: { readonly take: () => CorpusProviderCompletio
     await someone.caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(someone.caller) });
     const connection = await root.services.connection.create({
       principal: someone.principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

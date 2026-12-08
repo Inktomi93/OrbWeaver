@@ -3,6 +3,7 @@ import { access, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Principal } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { MS_PER_HOUR } from "@orb/kit/time";
 import { settleBootSecrets } from "@orb/server/entry/boot";
@@ -68,7 +69,11 @@ test("a database with no dependent row generates both absent keyfiles", async ()
 test("a sealed provider credential refuses the absent credentials keyfile before either keyfile is written", async () => {
   await using resources = new AsyncDisposableStack();
   const root = resources.use(await createServerHarness({ secretBoxKey: SECRET_BOX_KEY }));
-  await root.services.credentials.add({ principal: await root.principalFor(root.ownerId), provider: "custom-openai", key: "boot-secrets-sealed-key" });
+  await root.services.credentials.add({
+    principal: await root.principalFor(root.ownerId),
+    provider: CUSTOM_OPENAI_PROVIDER_ID,
+    key: "boot-secrets-sealed-key",
+  });
   const secrets = await absentSecretsFor(root, resources);
   await expect(secrets.settle()).rejects.toThrow(`CREDENTIALS_KEY is unset and the keyfile ${secrets.credentialPath} does not exist`);
   await expectMissing(secrets.credentialPath);
@@ -102,7 +107,11 @@ test("a redeemable invite alone refuses the absent session keyfile until its exp
 test("resolved secrets pass through over every dependent, and a resolved null stays null, with nothing written", async () => {
   await using resources = new AsyncDisposableStack();
   const root = resources.use(await createServerHarness({ secretBoxKey: SECRET_BOX_KEY }));
-  await root.services.credentials.add({ principal: await root.principalFor(root.ownerId), provider: "custom-openai", key: "boot-secrets-resolved-key" });
+  await root.services.credentials.add({
+    principal: await root.principalFor(root.ownerId),
+    provider: CUSTOM_OPENAI_PROVIDER_ID,
+    key: "boot-secrets-resolved-key",
+  });
   await root.app.sessions.create({ userId: root.ownerId });
   const { credentialPath, sessionPath } = await absentSecretsFor(root, resources);
   const explicitSecret = "boot-secrets-explicit-session-secret-value";

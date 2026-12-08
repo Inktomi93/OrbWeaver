@@ -2,7 +2,7 @@
 // The Presets readout says what the preset's turn on the readout connection would warn about, such as an effort whose
 // thinking can fill the reply cap, and says nothing where the turn warns of nothing.
 
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -38,7 +38,7 @@ async function openReadout(
 ): Promise<readonly { readonly code: string; readonly message: string }[]> {
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "deep-thinker",

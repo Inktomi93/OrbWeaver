@@ -3,7 +3,7 @@
 // @subject packages/inference/src/resolve/resolve-task.ts
 // @subject packages/inference/src/roles/runtime-reads.ts
 
-import { CONNECTION_OP_CODES, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
@@ -15,7 +15,7 @@ const STORED_CANARY = "private-connection-canary";
 const OWNER_MISMATCH_EVENT = "connection_owner_mismatch";
 
 const CONNECTION_INPUT = {
-  providerId: providerIdSchema.parse("openrouter"),
+  providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
   credentialId: null,
   baseUrl: null,
   model: modelIdSchema.parse("openai/gpt-6-luna"),

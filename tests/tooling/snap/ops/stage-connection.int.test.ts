@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { appendedBy, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY, servePhysicalPeer } from "@orb/testkit/node/composed";
@@ -310,7 +310,7 @@ test("the local engine is admitted at its own host and port on a stage whose all
   const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
   const baseUrl = `${engine.origin}/v1`;
   const before = (await api.settings.getAppSettingsWithOverrides.query()).resolved.privateEndpointAllowlist;
-  const refusal = await api.connection.draftCatalogModels.mutate({ providerId: "vllm", baseUrl }).then(
+  const refusal = await api.connection.draftCatalogModels.mutate({ providerId: VLLM_PROVIDER_ID, baseUrl }).then(
     () => null,
     (error: unknown) => stageRefusalReason(error),
   );
@@ -322,7 +322,7 @@ test("the local engine is admitted at its own host and port on a stage whose all
   expect(after).toEqual([...before, new URL(engine.origin).host]);
   const boundConnectionId = chatConnectionId(await api.connection.listBindings.query());
   const chat = (await api.connection.list.query()).find((connection) => connection.id === boundConnectionId);
-  expect(chat).toMatchObject({ label: seeded.label, providerId: "vllm", baseUrl, model: ENGINE_MODEL });
+  expect(chat).toMatchObject({ label: seeded.label, providerId: VLLM_PROVIDER_ID, baseUrl, model: ENGINE_MODEL });
 });
 
 test("the local engine seeds a row that declares tools and can hatch the familiar", async () => {

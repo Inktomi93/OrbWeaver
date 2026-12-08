@@ -5,7 +5,7 @@
 // connection that turns caching on reads its cache on the second turn, and NanoGPT's Cohere Embed 5 and Nemotron 3.5
 // Embed each embed an image. Tagged `live`, so only `E2E_LIVE=1` runs it; it skips when no NanoGPT key is set.
 import type { Capability, PromptCacheSettings, Task } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, NANOGPT_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -14,7 +14,7 @@ import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 
-const PROVIDER = "nanogpt";
+const PROVIDER = NANOGPT_PROVIDER_ID;
 const KEY_NAMES = keyNamesOf(PROVIDER);
 const KEY = keyFromNames(KEY_NAMES);
 const NO_KEY_REASON = noKeyReason("NanoGPT", KEY_NAMES);

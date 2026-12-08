@@ -2,6 +2,8 @@
 // A vLLM row's sleep pair is optional evidence: most servers run without sleep mode, and a proxy in front of one (Go's
 // mux in llama-swap) answers the route with a plain 404. A sleep read that does not answer reads awake, so the task
 // runs at once: no wake POST, no poll, and nothing else dialled that could start a model.
+
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
@@ -41,7 +43,7 @@ async function rerankWhenSleepRouteAnswers(answer: () => Response): Promise<Run>
   await using root = await createRuntimeRoot(options);
   const connection = await wireConnection(root, {
     task: "rerank",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "vendor/reranker",
     baseUrl: ENGINE_ROOT,
     key: RUNTIME_KEY,

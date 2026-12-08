@@ -4,7 +4,7 @@
 // move that changed no vector: the route resolves the entry's fields to the values the columns held, and the hash reads
 // them in key order, so where the body pair now sits beside the headers changes nothing.
 
-import { declaredCapabilitySchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { vectorSpaceFingerprint } from "#server/primitives/embedding-generation/index.ts";
@@ -23,7 +23,7 @@ test("an embedder whose body fields sit on its route's entry names the vector sp
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: MODEL,

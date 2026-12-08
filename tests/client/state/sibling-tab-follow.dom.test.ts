@@ -4,6 +4,8 @@
 // the cross-tab protocol between two module instances and the storage they share. A lost update is the observable: a tab that
 // still holds the stale blob in memory overwrites the sibling's write the next time it writes.
 // Red: the write is not announced, or the announcement is not handled, so the second tab's write drops the first tab's entry.
+
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
 
@@ -54,10 +56,10 @@ test("a tab writing a followed store keeps what a sibling tab wrote before it", 
     });
   });
 
-  tabA.pushRecentModel("openai", "gpt-a");
+  tabA.pushRecentModel(OPENAI_PROVIDER_ID, "gpt-a");
   await announced;
   await new Promise<void>((resolve) => setImmediate(resolve));
-  tabB.pushRecentModel("openai", "gpt-b");
+  tabB.pushRecentModel(OPENAI_PROVIDER_ID, "gpt-b");
 
   const blobKey = Array.from({ length: storage.length }, (_unused, index) => storage.key(index)).find((key) => key?.endsWith("recent-models") === true);
   expect(blobKey).toBeTypeOf("string");

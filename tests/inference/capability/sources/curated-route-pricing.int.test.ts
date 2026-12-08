@@ -7,7 +7,7 @@
 // A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
 // and a turn on it records an estimated cost from them.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
-import { OPENAI_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
 import { createFrozenClock, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
@@ -230,7 +230,7 @@ test("a dated snapshot reads its generation's price, and the same model through 
   await using root = await createRuntimeRoot();
   const snapshot = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-4o-mini-2024-07-18" });
   expect(snapshot.features.pricing).toEqual({ inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.075 });
-  const routed = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "openai/gpt-4o-mini" });
+  const routed = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "openai/gpt-4o-mini" });
   expect(routed.features.pricing).toBeUndefined();
 });
 
@@ -277,7 +277,7 @@ test("a Gemini turn on a flat route records its cost from the curated price", as
 
 test("the OpenAI price is the direct route's: the same model through OpenRouter takes none from the curated row", async () => {
   await using root = await createRuntimeRoot();
-  const routed = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "openai/gpt-5.5" });
+  const routed = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "openai/gpt-5.5" });
   expect(routed.features.pricing).toBeUndefined();
 });
 

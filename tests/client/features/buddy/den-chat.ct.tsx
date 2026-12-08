@@ -24,6 +24,7 @@ import {
 } from "@orb/client/lib";
 import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL } from "@orb/contracts/buddy";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -234,7 +235,7 @@ test("a drafted rule says it is born off and that applying switches it on, and A
 
 test("a drafted connection names its provider, server and key need, and Apply adds the connection", async ({ corpus, mount, page }) => {
   const draft = {
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     label: CONNECTION_LABEL,

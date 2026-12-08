@@ -1,4 +1,6 @@
 // A sequence chip's Remove button sits at the chip control step, so the chip is one control tall at a fine and a coarse pointer.
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { settledBox } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -43,7 +45,7 @@ for (const pointer of POINTERS) {
       const principal = await root.principalFor(root.ownerId);
       const connection = await root.services.connection.create({
         principal,
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,

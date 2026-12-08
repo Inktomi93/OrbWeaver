@@ -5,6 +5,7 @@
 // a rebuild, before and after the picture leaves the gallery and its asset is reaped; the spend ledger travels in the
 // backup bundle; and an owner whose only activity is an unpriced picture is still healed at boot.
 import type { Principal } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import type { ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { characters, chats, dailyStats, spendLedger } from "@orb/db";
@@ -181,7 +182,7 @@ test("an owner whose only activity is an unpriced picture is healed when the tim
   // A fresh painter with only an image connection: no room, no turn, no priced call.
   const painter = await root.principalFor((await root.actor()).id);
   await allowCorpusEndpoint(root);
-  const credential = await root.services.credentials.add({ principal: painter, provider: "custom-openai", key: HOST_KEY });
+  const credential = await root.services.credentials.add({ principal: painter, provider: CUSTOM_OPENAI_PROVIDER_ID, key: HOST_KEY });
   await seedImageBinding(root, painter, credential.id);
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await root.services.imagery.generatePicture({

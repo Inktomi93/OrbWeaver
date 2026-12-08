@@ -5,7 +5,7 @@
 // replaces, the statements it leaves unread, and the Protocol pin it sets back to Auto.
 
 import type { DeclaredRoute } from "@orb/contracts/inference";
-import { borrowedRoutes, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { borrowedRoutes, CUSTOM_OPENAI_PROVIDER_ID, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -44,7 +44,7 @@ const READS = [
 ] as const;
 const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const MODEL = "box/served-model";
 const LABEL = "Box on a server";
 const LLAMA_CPP = "llama-cpp";

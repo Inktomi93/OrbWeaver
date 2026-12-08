@@ -6,7 +6,7 @@
 // whole loop runs on a composed server at the narrowest phone width and at a desktop width.
 
 import { connectionSummary, factRowId, ROLE_ROWS_ORDERED, SET_CONTEXT_WINDOW_NAME } from "@orb/client/lib";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -75,7 +75,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       const caller = await root.internalCallerFor(root.ownerId);
       // The familiar hatches on a connection that states its window, so its Model roles row is there to re-pick.
       const stated = await caller.connection.create({
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: null,
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,

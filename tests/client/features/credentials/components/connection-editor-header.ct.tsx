@@ -5,6 +5,7 @@
 // production ones over a corpus root.
 // @subject packages/client/src/features/credentials/components/connection-editor-unavailable.tsx
 import { sectionBackName } from "@orb/client/lib";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -41,7 +42,7 @@ async function openEditor(
 ): Promise<{ readonly header: Locator; readonly row: Locator }> {
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-header-model",

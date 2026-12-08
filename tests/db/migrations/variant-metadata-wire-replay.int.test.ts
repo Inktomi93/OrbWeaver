@@ -7,6 +7,7 @@
 
 import type { VariantMetadata } from "@orb/contracts/chat";
 import { parseVariantMetadata, VARIANT_METADATA_REASONING_MS_KEY } from "@orb/contracts/chat";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, messageVariants, runMigrations } from "@orb/db";
 import type { IdSource, MessageVariantId } from "@orb/kit/ids";
@@ -53,7 +54,7 @@ interface StoredCase {
 const CASES: readonly StoredCase[] = [
   {
     name: "a router sidecar keeps its upstream vendor and charge on the openai-compat wire",
-    stored: { provider: "openrouter", upstreamProvider: "Anthropic", upstreamCost: 0.0009 },
+    stored: { provider: OPENROUTER_PROVIDER_ID, upstreamProvider: "Anthropic", upstreamCost: 0.0009 },
     expected: { wire: "openai-compat", upstreamProvider: "Anthropic", upstreamCost: 0.0009 },
   },
   {

@@ -10,6 +10,7 @@
 // retried as a model verdict. A provider whose operator key is absent or dead is unmeasurable and says why.
 
 import type { AgentAction } from "@orb/contracts/identity";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import type { BuddyRigHosted } from "./support/buddy.ts";
@@ -66,12 +67,12 @@ interface MatrixCell {
  */
 const CELLS: readonly MatrixCell[] = [
   { provider: "anthropic", route: "direct", providerId: "anthropic", model: "claude-sonnet-5-5" },
-  { provider: "anthropic", route: "openrouter", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5" },
+  { provider: "anthropic", route: "openrouter", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5.5" },
   { provider: "google", route: "direct", providerId: "google", model: "gemini-3.5-flash" },
-  { provider: "google", route: "openrouter", providerId: "openrouter", model: "google/gemini-3.5-flash" },
-  { provider: "openai", route: "openrouter", providerId: "openrouter", model: "openai/gpt-6.2-sol" },
+  { provider: "google", route: "openrouter", providerId: OPENROUTER_PROVIDER_ID, model: "google/gemini-3.5-flash" },
+  { provider: OPENAI_PROVIDER_ID, route: "openrouter", providerId: OPENROUTER_PROVIDER_ID, model: "openai/gpt-6.2-sol" },
   { provider: "deepseek", route: "direct", providerId: "deepseek", model: "deepseek-flash" },
-  { provider: "deepseek", route: "openrouter", providerId: "openrouter", model: "deepseek/deepseek-v4-flash" },
+  { provider: "deepseek", route: "openrouter", providerId: OPENROUTER_PROVIDER_ID, model: "deepseek/deepseek-v4-flash" },
 ];
 
 /** The seeded showcase install the install case forks: authored and built by the product, installed disabled at boot. */

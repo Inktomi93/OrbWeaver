@@ -6,7 +6,7 @@
 // with the section's tier open and focus in the form.
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import { forbiddenBodyKeyText } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, forbiddenBodyKeyText } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -56,7 +56,7 @@ test("a key that spells Min-P is refused with a pointer to it, and a key no knob
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 19) });
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",
@@ -94,7 +94,13 @@ test("a key that spells Min-P is refused with a pointer to it, and a key no knob
 test("a name every object already has is refused as a key, with the reason, and cannot be added", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 23) });
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: LABEL });
+  await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+  });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 900, appearance: appearanceSettingsSchema.parse({}) });
   await openDiagnostics(page, LABEL);
@@ -120,7 +126,13 @@ test("a name every object already has is refused as a key, with the reason, and 
 test("a hosted connection shows no Server parameters section, and an own server beside it does", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 29) });
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: LABEL });
+  await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+  });
   const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-params-key" });
   await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: HOSTED_LABEL });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
@@ -144,7 +156,7 @@ test("a door asking for the server parameters form lands with its tier open and 
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 43) });
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",
@@ -165,7 +177,7 @@ test("a door asking for the editor without the form leaves the server parameters
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 47) });
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",

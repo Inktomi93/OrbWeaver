@@ -14,6 +14,7 @@ import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@o
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { GenerateImageToolResult } from "@orb/contracts/imagery";
 import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
@@ -131,7 +132,7 @@ async function toolRoom(root: ServerTestHarness): ReturnType<typeof policyRoom> 
   const room = await policyRoom(root);
   const tools = await root.services.connection.create({
     principal: room.host,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HOST_MODEL,

@@ -1,7 +1,7 @@
 // What a side-generation batch sends and says per item: an item's images ride its user message after its text, every
 // item is its own turn, and a warning that repeats across the batch is logged once.
 // @subject packages/inference/src/roles/side-gen.ts
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -29,7 +29,7 @@ test("an item's images ride its user message after its text, and an item with no
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: MODEL }),
+    connection: await wireConnection(root, { task: "summarize", providerId: OPENROUTER_PROVIDER_ID, model: MODEL }),
     inputs: [
       { systemPrompt: "Summarize.", userPrompt: "A scene with a picture.", images: [PICTURE] },
       { systemPrompt: "Summarize.", userPrompt: "A scene without one." },
@@ -55,7 +55,7 @@ test("a warning every item raises is logged once for the batch", async () => {
   await root.app.runtime.executor.summarize({
     signal: new AbortController().signal,
     // `model` is the belt's own body key, so the user's value is ignored with a warning on every item.
-    connection: await wireConnection(root, { task: "summarize", providerId: "openrouter", model: MODEL, extras: { model: "someone-else" } }),
+    connection: await wireConnection(root, { task: "summarize", providerId: OPENROUTER_PROVIDER_ID, model: MODEL, extras: { model: "someone-else" } }),
     inputs: [
       { systemPrompt: "Summarize.", userPrompt: "One." },
       { systemPrompt: "Summarize.", userPrompt: "Two." },

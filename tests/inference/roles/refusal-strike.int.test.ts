@@ -10,6 +10,7 @@ import {
   CUSTOM_OPENAI_PROVIDER_ID,
   GENERATION_FLOOR,
   LITEROUTER_PROVIDER_ID,
+  NANOGPT_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
@@ -86,12 +87,12 @@ const { wrongKey, missingKey } = NANOGPT_FORBIDDEN_BODIES;
 
 // The rows that carry the 403 rule, on each task they newly serve, then the rows without it.
 const RULED: readonly { readonly task: ServedTask; readonly providerId: string; readonly refusal: unknown; readonly words: string }[] = [
-  { task: "embed", providerId: "nanogpt", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
-  { task: "rerank", providerId: "nanogpt", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
-  { task: "generateImage", providerId: "literouter", refusal: { error: LITEROUTER_MISSPELLED }, words: LITEROUTER_MISSPELLED },
+  { task: "embed", providerId: NANOGPT_PROVIDER_ID, refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
+  { task: "rerank", providerId: NANOGPT_PROVIDER_ID, refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
+  { task: "generateImage", providerId: LITEROUTER_PROVIDER_ID, refusal: { error: LITEROUTER_MISSPELLED }, words: LITEROUTER_MISSPELLED },
   // OpenRouter answers 403 for a guardrail, budget, moderation or permission block, and 401 for a bad key.
-  { task: "rerank", providerId: "openrouter", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
-  { task: "generateImage", providerId: "openrouter", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
+  { task: "rerank", providerId: OPENROUTER_PROVIDER_ID, refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
+  { task: "generateImage", providerId: OPENROUTER_PROVIDER_ID, refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
 ];
 
 const CASES: readonly Case[] = [

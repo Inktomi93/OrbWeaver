@@ -5,7 +5,7 @@
 // stands in. A route that states no standard tier (a router, which bills and reports the tier it was asked for) never
 // warns.
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
@@ -53,14 +53,14 @@ const CASES: readonly TierCase[] = [
     why: "OpenRouter, asked for flex, bills the tier it served",
     api: "chat-completions",
     extras: { ["service_tier"]: "flex" },
-    row: { providerId: providerIdSchema.parse("openrouter"), model: `openai/${MODEL}` },
+    row: { providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID), model: `openai/${MODEL}` },
     warned: null,
   },
   {
     why: "NanoGPT, asked for flex, bills the tier it served",
     api: "chat-completions",
     extras: { ["service_tier"]: "flex" },
-    row: { providerId: providerIdSchema.parse("nanogpt"), model: `openai/${MODEL}` },
+    row: { providerId: providerIdSchema.parse(NANOGPT_PROVIDER_ID), model: `openai/${MODEL}` },
     warned: null,
   },
   {

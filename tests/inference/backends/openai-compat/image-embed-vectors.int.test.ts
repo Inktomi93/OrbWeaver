@@ -9,6 +9,7 @@
 // sent `query` for text and `document` for an image. The ledger prices a text-only call from the connection's rate and
 // records one that carried an image unpriced. Entry: the executor's `imageEmbed`, one scripted vLLM-style server.
 import type { EmbeddingCapability, TokenPricing } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ImageEmbedInput } from "@orb/contracts/role-clients";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -61,7 +62,7 @@ async function imageEmbed(spec: Spec): Promise<{
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, {
     task: "imageEmbed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: MODEL,
     baseUrl: LOCAL_URL,
     capability: {

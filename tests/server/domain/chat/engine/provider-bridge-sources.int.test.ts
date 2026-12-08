@@ -3,6 +3,8 @@
 // result carries and this seam forgets dies with the request, so the citations the fold recorded are asserted
 // HERE, on the economics the engine writes: the source list arrives, and a result with none leaves the key off
 // (the same spread-if-present discipline the field has at every hop).
+
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -43,7 +45,14 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
-    route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
+    route: {
+      provider: testProviderId(OPENROUTER_PROVIDER_ID),
+      wire: "openai-compat",
+      api: "chat-completions",
+      path: null,
+      nativeChat: null,
+      samplerEnvelope: null,
+    },
     connectionId: makeResolvedView().connectionId,
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
@@ -68,10 +77,10 @@ async function turnRequestOf(harness: ServerTestHarness): Promise<TurnRequest> {
   const credential = await makeResolvedSecret(harness, {
     ownerId: harness.ownerId,
     credentialId: null,
-    providerId: testProviderId("custom-openai"),
+    providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID),
   });
   return {
-    connection: makeResolved({ credential, providerId: testProviderId("custom-openai") }),
+    connection: makeResolved({ credential, providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID) }),
     chatId: castId<ChatId>("chat_bridge_sources"),
     prompt: {
       static: "system",

@@ -5,7 +5,7 @@
 
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -51,7 +51,7 @@ function plan(connection: Resolved<"generateImage">, ask: ImageAsk): ReturnType<
 
 function compatibleImages(
   root: ServerTestHarness,
-  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | "openrouter",
+  providerId: typeof CUSTOM_OPENAI_PROVIDER_ID | typeof OPENROUTER_PROVIDER_ID,
   arm: "images-api" | "chat-modalities",
 ): Promise<Resolved<"generateImage">> {
   return wireConnection(root, { task: "generateImage", providerId, model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL, declaredFeatures: { images: arm } });
@@ -82,7 +82,7 @@ test("OpenAI's images route sends the count, the pixel size and the mask, and na
 
 test("OpenRouter's images route carries the ratio and the seed as well", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  expect(plan(await compatibleImages(root, "openrouter", "images-api"), FULL_ASK)).toEqual({
+  expect(plan(await compatibleImages(root, OPENROUTER_PROVIDER_ID, "images-api"), FULL_ASK)).toEqual({
     ok: true,
     wire: "openrouter-images",
     prompt: FOLDED_PROMPT,
@@ -117,7 +117,12 @@ test("an image-output chat model on a compatible server carries the seed and nam
 
 test("an OpenRouter row defaults to its chat arm, which carries the ratio in its own body field", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
-  const connection = await wireConnection(root, { task: "generateImage", providerId: "openrouter", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
+  const connection = await wireConnection(root, {
+    task: "generateImage",
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: IMAGE_MODEL,
+    capability: EDITING_IMAGE_MODEL,
+  });
   expect(plan(connection, { prompt: PROMPT, aspectRatio: RATIO, seed: SEED })).toEqual({
     ok: true,
     wire: "openrouter-chat-modalities",
@@ -134,7 +139,12 @@ test("two servers on the openai-compat wire plan one ask on the image arm each r
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const ask: ImageAsk = { prompt: PROMPT, n: 2 };
   const openai = await wireConnection(root, { task: "generateImage", providerId: OPENAI_PROVIDER_ID, model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
-  const openrouter = await wireConnection(root, { task: "generateImage", providerId: "openrouter", model: IMAGE_MODEL, capability: EDITING_IMAGE_MODEL });
+  const openrouter = await wireConnection(root, {
+    task: "generateImage",
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: IMAGE_MODEL,
+    capability: EDITING_IMAGE_MODEL,
+  });
   expect([openai.wire, openrouter.wire]).toEqual(["openai-compat", "openai-compat"]);
   expect(plan(openai, ask)).toMatchObject({ ok: true, wire: "openai-images", n: 2, warnings: [] });
   expect(plan(openrouter, ask)).toMatchObject({ ok: true, wire: "openrouter-chat-modalities", asked: 1, warnings: [coded(WARNING_CODE.imageCountDropped)] });
@@ -190,7 +200,7 @@ test("a ratio the row does not list is refused on every wire that carries a rati
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const connection = await wireConnection(root, {
     task: "generateImage",
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: IMAGE_MODEL,
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] }, image: { aspectRatios: ["1:1"] } }),
     declaredFeatures: { images: "images-api" },
@@ -261,7 +271,7 @@ test("a chat wire warns only for what was asked: a count of one, an edit with no
 test("an empty negative prompt leaves the prompt bare, and the edit's references are clamped to the cap", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const references = Array.from({ length: IMAGE_EDIT_REFERENCES_MAX + 1 }, (_unused, at) => `${REFERENCE}${String(at)}`);
-  expect(plan(await compatibleImages(root, "openrouter", "images-api"), { prompt: PROMPT, negativePrompt: "", edit: { references } })).toMatchObject({
+  expect(plan(await compatibleImages(root, OPENROUTER_PROVIDER_ID, "images-api"), { prompt: PROMPT, negativePrompt: "", edit: { references } })).toMatchObject({
     ok: true,
     prompt: PROMPT,
     sources: references.slice(0, IMAGE_EDIT_REFERENCES_MAX),

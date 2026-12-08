@@ -7,6 +7,7 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredCapability, SamplingRangeKnob } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -51,7 +52,7 @@ async function seedConnections(
     server: { detectServer: false },
   } satisfies DeclaredCapability;
   const local = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",
@@ -59,15 +60,21 @@ async function seedConnections(
     declared,
   });
   const custom = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8081/v1",
     model: "witness-model",
     label: "Custom server",
     declared,
   });
-  const credential = await caller.credentials.add({ provider: "openai", key: "synthetic-applies-key" });
-  const hosted = await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model: "gpt-4o", label: "gpt-4o" });
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: "synthetic-applies-key" });
+  const hosted = await caller.connection.create({
+    providerId: OPENAI_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "gpt-4o",
+    label: "gpt-4o",
+  });
   return { takes: local.id, custom: custom.id, lacks: hosted.id };
 }
 

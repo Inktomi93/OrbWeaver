@@ -2,14 +2,14 @@
 // Creates for one provider and model that run at once each read the owner's labels before any insert lands, so each
 // mints the same label. The owner-and-label unique index refuses the later inserts; the verb re-reads and mints
 // past the rows that landed, so every create saves under a distinct label and none shows a database error.
-import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 const CREATES = 5;
 const BASE_LABEL = "OpenRouter · openai/gpt-6-luna";
 
 const CONNECTION_INPUT = {
-  providerId: providerIdSchema.parse("openrouter"),
+  providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
   credentialId: null,
   baseUrl: null,
   model: modelIdSchema.parse("openai/gpt-6-luna"),

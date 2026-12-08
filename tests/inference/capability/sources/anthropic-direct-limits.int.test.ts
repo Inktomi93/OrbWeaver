@@ -3,6 +3,7 @@
 // model list held: the curated rows alone carry them when the list has not answered.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -59,7 +60,7 @@ test.for(DIRECT_LIMITS)("%s states its published window, output ceiling and thin
 
 test("Haiku 5.5, Fable 5.2 and Opus 4.8 take a slotted system row on the direct wire and OpenRouter, and all but Haiku 5.5 a tail row", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const turnsOf = async (providerId: "anthropic" | "openrouter", model: string): Promise<readonly [boolean, boolean]> => {
+  const turnsOf = async (providerId: "anthropic" | typeof OPENROUTER_PROVIDER_ID, model: string): Promise<readonly [boolean, boolean]> => {
     const turns = present(generation((await wireConnection(root, { task: "chat", providerId, model })).capability).turns);
     return [turns.historySystemRows, turns.midConversationSystem];
   };
@@ -67,9 +68,9 @@ test("Haiku 5.5, Fable 5.2 and Opus 4.8 take a slotted system row on the direct 
   expect(await turnsOf("anthropic", "claude-fable-5-2")).toEqual([true, true]);
   expect(await turnsOf("anthropic", "claude-opus-4-8")).toEqual([true, true]);
   // OpenRouter keeps the row in place upstream and obeys it the same way on both.
-  expect(await turnsOf("openrouter", "anthropic/claude-haiku-5.5")).toEqual([true, false]);
-  expect(await turnsOf("openrouter", "anthropic/claude-fable-5.2")).toEqual([true, true]);
-  expect(await turnsOf("openrouter", "anthropic/claude-opus-4.8")).toEqual([true, true]);
+  expect(await turnsOf(OPENROUTER_PROVIDER_ID, "anthropic/claude-haiku-5.5")).toEqual([true, false]);
+  expect(await turnsOf(OPENROUTER_PROVIDER_ID, "anthropic/claude-fable-5.2")).toEqual([true, true]);
+  expect(await turnsOf(OPENROUTER_PROVIDER_ID, "anthropic/claude-opus-4.8")).toEqual([true, true]);
   // Control: Sonnet 4.6 400s any system row.
   expect(await turnsOf("anthropic", "claude-sonnet-4-6")).toEqual([false, false]);
 });

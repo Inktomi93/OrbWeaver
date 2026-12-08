@@ -15,6 +15,7 @@ import { spawn } from "node:child_process";
 import { PLAIN_REPLY_REASON } from "@orb/client/lib";
 import type { MessageView } from "@orb/contracts/chat";
 import { rendersTrustedHtml } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
@@ -707,7 +708,7 @@ async function storeLanding(room: StyledRoom, landing: SettleLanding): Promise<M
   const caller = await room.root.internalCallerFor(room.root.ownerId);
   const connection = await room.root.services.connection.create({
     principal: await room.root.principalFor(room.root.ownerId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

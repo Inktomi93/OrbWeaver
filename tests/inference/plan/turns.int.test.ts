@@ -3,7 +3,7 @@
 // different modes each get their own plan.
 // @subject packages/inference/src/plan/turns.ts
 import type { ModelInfoApi, PrefillMode } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { composeTurn } from "#inference/plan/compose.ts";
 import type { TurnsAsk } from "#inference/plan/turns.ts";
@@ -30,7 +30,7 @@ function warningCodes(proposal: ReturnType<typeof planTurns>): readonly string[]
 /** One case per prefill mode, so a new mode fails `tsc` until its turns are pinned here. */
 const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> } = {
   "continue-final-message": async (root) => {
-    const vllm = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS } });
+    const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { turns: PREFILL_TURNS } });
     expect(vllm.connection.features.prefill).toBe("continue-final-message");
     expect(plan(vllm, TRAILING)).toEqual({
       ok: true,
@@ -40,11 +40,15 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
       ],
     });
     // A prefill key the user's own body settles is their decision: no stamp is a candidate.
-    const theirs = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, transport: { excludeBody: ["continue_final_message"] } });
+    const theirs = await planRoute(root, {
+      providerId: VLLM_PROVIDER_ID,
+      capability: { turns: PREFILL_TURNS },
+      transport: { excludeBody: ["continue_final_message"] },
+    });
     expect(plan(theirs, TRAILING)).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "plain-trailing-row" }] });
     // A model that takes no prefill cannot continue the row: the continuation is the demanded candidate and the plain
     // row its fallback, so the loss is a fallback a conflict row names.
-    const noPrefill = await planRoute(root, { providerId: "vllm", capability: {} });
+    const noPrefill = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
     expect(plan(noPrefill, TRAILING)).toMatchObject({
       ok: true,
       candidates: [
@@ -56,7 +60,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
   "prefix-flag": async (root) => {
     // A second server on the chat-completions api that states the prefix flag: the stamp carries the seed, and its plain
     // fallback drops the seed by name.
-    const prefix = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "prefix-flag" } });
+    const prefix = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "prefix-flag" } });
     expect(prefix.connection.api).toBe("chat-completions");
     expect(plan(prefix, SEEDED)).toMatchObject({
       ok: true,
@@ -67,7 +71,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     });
     // A messages array the user owns is never stamped.
     const owned = await planRoute(root, {
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       capability: { turns: PREFILL_TURNS },
       declaredFeatures: { prefill: "prefix-flag" },
       transport: { includeBody: { messages: [{ role: "user", content: "Their own row." }] } },
@@ -83,7 +87,7 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
   },
   deliver: async (root) => {
     // The row is sent and the model may continue it: nothing to stamp, nothing given up.
-    const deliver = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "deliver" } });
+    const deliver = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "deliver" } });
     expect(plan(deliver, TRAILING)).toEqual({
       ok: true,
       candidates: [{ tag: "demanded", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] }],

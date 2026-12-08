@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { AssetId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -124,7 +124,7 @@ async function forkHarness(images: Uint8Array[]): Promise<Harness> {
 
 async function buddyModel(caller: Caller): Promise<UserConnectionId> {
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

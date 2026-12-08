@@ -4,7 +4,7 @@
 // leaves without a window takes the one the engine's own lane list states; a lane list that does not answer says so on a
 // warn line and leaves the window unstated; a model server that does not answer fails its detect read and still resolves.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, providerDefSchema } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
 
@@ -58,7 +58,13 @@ async function resolveBehindProxy(
     },
   });
   const principal = await root.principalFor(root.ownerId);
-  const row = await root.services.connection.create({ principal, providerId: "vllm", credentialId: null, baseUrl: `${SERVER_ROOT}/v1`, model: MODEL });
+  const row = await root.services.connection.create({
+    principal,
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: `${SERVER_ROOT}/v1`,
+    model: MODEL,
+  });
   const { resolved } = await root.services.connection.resolve({
     reach: "full",
     signal: new AbortController().signal,

@@ -1,6 +1,7 @@
 // Actor identity headers bind the native transport; raw probes preserve HTTP status and body evidence.
 import type { AuthMe } from "@orb/contracts/identity";
 import { authMeSchema, CSRF_HEADER, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ACTIVE_WORKLOAD_STATUSES } from "@orb/contracts/workloads";
 import type { ChatId, Handle } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
@@ -191,7 +192,7 @@ export async function configureCustomProvider(host: ActorClient, baseUrl: string
   const previous = (await host.trpc.connection.listBindings.query(undefined)).filter((binding) => binding.task === "chat" || binding.task === "summarize");
   const input: NewConnection = {
     label: `e2e-fixture-provider-${model}`,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl,
     model,

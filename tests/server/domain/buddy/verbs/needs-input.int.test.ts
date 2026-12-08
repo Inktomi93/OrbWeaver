@@ -16,7 +16,7 @@ import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS, BUDDY_REACTION_FO
 import type { ToolCallId } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -127,7 +127,7 @@ async function askBuddy(root: ServerTestHarness): Promise<AskBuddy> {
   const principal = await root.principalFor(member.id);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

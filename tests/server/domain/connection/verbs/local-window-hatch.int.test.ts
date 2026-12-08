@@ -4,7 +4,7 @@
 // A lane the engine is configured to serve but has not loaded is not in that card at all: it hatches on the window the
 // engine's own lane list (`/models`) states for it, a listing read that starts no model, and a lane no source states a
 // window for keeps the refusal.
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -102,7 +102,7 @@ async function switchedOn(root: ServerTestHarness): Promise<void> {
 async function rowOnColdEngine(root: ServerTestHarness): Promise<UserConnectionId> {
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: BASE_URL,
     model: PINNED,

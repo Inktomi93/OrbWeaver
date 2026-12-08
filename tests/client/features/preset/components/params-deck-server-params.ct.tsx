@@ -5,6 +5,7 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { DeclaredParam } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -48,7 +49,7 @@ test("a declared slider shows in the deck only while its connection is the Chat 
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 31) });
   const caller = await root.internalCallerFor(root.ownerId);
   const declaring = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: LOCAL_BASE,
     model: "declaring-model",
@@ -56,7 +57,7 @@ test("a declared slider shows in the deck only while its connection is the Chat 
     declared: { kind: "generation", server: { detectServer: false }, params: [TAIL, GUIDE] },
   });
   const plain = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: LOCAL_BASE,
     model: "plain-model",
@@ -84,7 +85,7 @@ test("the sampling cluster and a declared slider render together on one Chat con
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 37) });
   const caller = await root.internalCallerFor(root.ownerId);
   const both = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: LOCAL_BASE,
     model: "sampling-model",

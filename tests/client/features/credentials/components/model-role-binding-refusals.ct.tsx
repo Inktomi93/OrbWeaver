@@ -8,7 +8,7 @@
 // Red: dropping the rollback or the row line leaves the refused pick in the picker; dropping the hook's inline declaration
 // toasts the refusal a second time.
 import { connectionBindingRefusalOf, ROLE_ROWS_ORDERED } from "@orb/client/lib";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ALERTS_REGION_NAME, createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
@@ -40,7 +40,7 @@ for (const reason of [...REFUSALS, UNCODED] as const) {
     await using root = await createCorpusHarness();
     const caller = await root.internalCallerFor(root.ownerId);
     const added = await caller.connection.create({
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

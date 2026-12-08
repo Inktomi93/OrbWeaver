@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -116,7 +116,7 @@ function memoryEdge(replies: FiniteReplies<Reply | Payload>): {
   const sent: string[] = [];
   const control = { refuseStructured: false };
   const provider = createCorpusProviderExecution({
-    baseUrl: builtinProvider("openrouter")?.baseUrl ?? "",
+    baseUrl: builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "",
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
@@ -158,10 +158,10 @@ async function memoryWorkspace(root: ServerTestHarness): Promise<MemoryWorkspace
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "memory-key" });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "memory-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: CORPUS_TEXT_MODEL,

@@ -6,6 +6,7 @@
 // @subject packages/inference/src/plan/target.ts
 // @subject packages/inference/src/plan/preset-carriage.ts
 import type { Capability, Task } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { cachePolicyContextOf, carriesStructured, presetCarriageOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
@@ -18,10 +19,10 @@ const EMBEDDER: Capability = {
 
 test("an embedder is refused every chat-shaped task by name at resolve, so no chat turn is built on a connection without a chat api", async () => {
   await using root = await createRuntimeRoot();
-  const embedder = await wireConnection(root, { task: "embed", providerId: "vllm", model: "embedder", baseUrl: BOX, capability: EMBEDDER });
+  const embedder = await wireConnection(root, { task: "embed", providerId: VLLM_PROVIDER_ID, model: "embedder", baseUrl: BOX, capability: EMBEDDER });
   expect(embedder.api).toBeNull();
   for (const task of ["chat", "summarize", "structured"] as const satisfies readonly Task[]) {
-    await expect(wireConnection(root, { task, providerId: "vllm", model: "embedder", baseUrl: BOX, capability: EMBEDDER })).rejects.toMatchObject({
+    await expect(wireConnection(root, { task, providerId: VLLM_PROVIDER_ID, model: "embedder", baseUrl: BOX, capability: EMBEDDER })).rejects.toMatchObject({
       kind: "forbidden",
       retryable: false,
       message: expect.stringMatching(new RegExp(`^connection "vLLM · embedder[^"]*" \\(vllm, embedding\\) cannot serve "${task}"$`, "u")),
@@ -33,7 +34,7 @@ test("a generation model is refused every vector task by name at resolve, so a r
   await using root = await createRuntimeRoot();
   for (const task of ["embed", "rerank", "imageEmbed"] as const satisfies readonly Task[]) {
     await expect(
-      wireConnection(root, { task, providerId: "vllm", model: "chat-model", baseUrl: BOX, capability: generationCapability() }),
+      wireConnection(root, { task, providerId: VLLM_PROVIDER_ID, model: "chat-model", baseUrl: BOX, capability: generationCapability() }),
     ).rejects.toMatchObject({
       kind: "forbidden",
       retryable: false,
@@ -44,7 +45,7 @@ test("a generation model is refused every vector task by name at resolve, so a r
 
 test("a structured gate reads no vehicle on an embedder, and the preset screen refuses it as no generation model", async () => {
   await using root = await createRuntimeRoot();
-  const embedder = await wireConnection(root, { task: "embed", providerId: "vllm", model: "embedder", baseUrl: BOX, capability: EMBEDDER });
+  const embedder = await wireConnection(root, { task: "embed", providerId: VLLM_PROVIDER_ID, model: "embedder", baseUrl: BOX, capability: EMBEDDER });
   expect(carriesStructured(embedder)).toBe(false);
   expect(() => presetCarriageOf(embedder, {}, cachePolicyContextOf(embedder, false))).toThrow(
     expect.objectContaining({

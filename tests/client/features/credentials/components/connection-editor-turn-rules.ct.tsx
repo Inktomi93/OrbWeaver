@@ -4,6 +4,7 @@
 // that value, and nothing is stored until the user saves. A rule the user stated stands over the shipped row.
 
 import { factRowId } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -50,7 +51,7 @@ test("a shipped row's turn rule opens the editor as a value to change, and count
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const custom = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: GEMINI_MODEL,
@@ -84,7 +85,7 @@ test("a turn rule the user stated stands over the shipped row that says otherwis
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: GEMINI_MODEL,

@@ -4,7 +4,7 @@
 // mirrors left, which only a persistence suite may.
 // @subject packages/inference/src/roles/catalog-mirrors.ts
 // @subject packages/inference/src/roles/runtime-reads.ts
-import { BUILTIN_PROVIDERS, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { CATALOG_SETTINGS_PREFIX } from "@orb/contracts/settings";
 import { settings } from "@orb/db";
 import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -12,8 +12,8 @@ import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
-const FIXED_URL_PROVIDER = "nanogpt";
-const OPEN_URL_PROVIDER = "custom-openai";
+const FIXED_URL_PROVIDER = NANOGPT_PROVIDER_ID;
+const OPEN_URL_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const ENDPOINT_ROWS = `${CATALOG_SETTINGS_PREFIX}endpoint:`;
 const OPEN_URL = "http://8.8.4.4:9999/v1";
 const MODEL = "owned/model";

@@ -1,4 +1,5 @@
 import { CHAT_PLUGINS_TAB_LABEL, contextToggleLabel } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { rpgTrackerDefSchema } from "@orb/contracts/rpg";
 import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ChatId } from "@orb/kit/ids";
@@ -101,7 +102,7 @@ test("a room whose model writes state shows the freshness cue, not Read-only, wh
   const principal = await root.principalFor(root.ownerId);
   const writer = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

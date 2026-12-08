@@ -11,6 +11,7 @@ import { configSettingLabel, configSubcategory } from "@orb/client/state";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
@@ -175,7 +176,7 @@ async function buddyCorpusHarness(take: () => Scripted): Promise<Harness> {
 /** One of the caller's own generation connections at the corpus endpoint whose model makes tool calls. */
 async function toolModel(caller: Caller): Promise<{ readonly id: UserConnectionId; readonly summary: string }> {
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

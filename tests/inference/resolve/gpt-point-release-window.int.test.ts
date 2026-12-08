@@ -5,12 +5,20 @@
 // context and max output), so the window row derives the input cap from it, as its own `input-limit` attempt.
 // OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
 import type { GenerationLeaves, GenerationRead } from "@orb/contracts/inference";
-import { contextLimitSource, leafAt, OPENAI_PROVIDER_ID, outputLimitSource, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
+import {
+  contextLimitSource,
+  leafAt,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  outputLimitSource,
+  requireGenerationRead,
+  winnerOf,
+} from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 const SOL = "openai/gpt-6.2-sol";
 
 /** The router's model list answers `rows` on its chat list and nothing on any side list. */

@@ -8,14 +8,14 @@
 // @subject packages/inference/src/catalog/endpoint.ts
 // Model ids: the ids and route statuses are LiteRouter's recorded list (docs/law/literouter-api-surface.md, Probe log), so the earlier Haiku, GPT-4o mini and Gemini 3.1 ids stay as the list names them.
 import type { ChatApi, ProviderId, RequirementClause } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, catalogWire, providerIdSchema, providerWire } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, catalogWire, LITEROUTER_PROVIDER_ID, providerIdSchema, providerWire } from "@orb/contracts/inference";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { anthropicSse, anthropicTextReply, openAiResponsesServer } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");
+const LITEROUTER: ProviderId = providerIdSchema.parse(LITEROUTER_PROVIDER_ID);
 
 const CLAUDE = "claude-haiku-4.5:payg";
 const CLAUDE_CONVERTED = "claude-haiku-5.5:payg";

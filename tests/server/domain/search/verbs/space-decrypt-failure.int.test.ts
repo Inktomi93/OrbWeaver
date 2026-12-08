@@ -3,6 +3,7 @@
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/credentials/substrate/decrypt.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, freshDb, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -21,10 +22,10 @@ test("a stored key that no longer decrypts surfaces on the search and is logged 
   const first = resources.use(await createServerHarness({ db: fresh.db, secretBoxKey: SECRET_BOX_TEST_KEY }));
   const { ownerId, ids } = first;
   const principal = await first.principalFor(ownerId);
-  const credential = await first.services.credentials.add({ principal, provider: "custom-openai", key: "encoder-key" });
+  const credential = await first.services.credentials.add({ principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: "encoder-key" });
   const encoder = await first.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "keyed-encoder",

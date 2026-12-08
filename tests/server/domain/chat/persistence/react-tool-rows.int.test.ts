@@ -3,6 +3,7 @@
 // @subject packages/server/src/entry/compose/chat-tools.ts
 
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { messageReactions } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
@@ -88,7 +89,7 @@ test("on a strict reshaping row the react tool's left-out optional arrives as nu
   // DeepSeek's shape: tools go out strict by default under the OpenAI strict grammar.
   const connection = await h.root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

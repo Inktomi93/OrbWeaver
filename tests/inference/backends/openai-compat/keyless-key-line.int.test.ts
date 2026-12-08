@@ -6,7 +6,7 @@
 // @subject packages/inference/src/backends/http/fetch-json.ts
 
 import type { Dialect } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -80,10 +80,10 @@ async function turnRequest(
 }
 
 test("a keyless OpenRouter-dialect endpoint row sends no key line to the user's base URL, and a keyed one sends its key", async () => {
-  const keyless = await sentOnEndpoint("openrouter");
+  const keyless = await sentOnEndpoint(OPENROUTER_PROVIDER_ID);
   expect(keyless.url).toBe(`${new URL(USER_BASE).origin}${CHAT_PATH}`);
   expect(keyless.headers[BEARER_HEADER]).toBeUndefined();
-  expect((await sentOnEndpoint("openrouter", { key: RUNTIME_KEY })).headers[BEARER_HEADER]).toBe(`Bearer ${RUNTIME_KEY}`);
+  expect((await sentOnEndpoint(OPENROUTER_PROVIDER_ID, { key: RUNTIME_KEY })).headers[BEARER_HEADER]).toBe(`Bearer ${RUNTIME_KEY}`);
 });
 
 test("a keyless openai-dialect row sends no empty Bearer line on chat or on Responses", async () => {

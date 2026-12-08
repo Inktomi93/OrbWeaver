@@ -2,7 +2,7 @@
 // byte-for-byte; fresh continuations cannot claim replay hits for disabled cache requests.
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { messageVariants } from "@orb/db";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -93,7 +93,7 @@ function responsesStream(
 async function cacheRoom(
   kind: (typeof CACHE_KINDS)[number],
 ): Promise<AsyncDisposable & { readonly h: ChatRoot; readonly replayHeaders: readonly (string | null)[] }> {
-  const official = builtinProvider("openrouter")?.baseUrl;
+  const official = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl;
   if (official === undefined) {
     throw new Error("the canonical OpenRouter provider has no hosted endpoint");
   }
@@ -139,10 +139,10 @@ async function cacheRoom(
       },
     }),
   );
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "openrouter", key: "controlled-cache-economics-key" });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENROUTER_PROVIDER_ID, key: "controlled-cache-economics-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: "openai/gpt-6-luna",

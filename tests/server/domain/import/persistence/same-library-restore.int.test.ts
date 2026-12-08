@@ -10,7 +10,7 @@
 // is found again too.
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableImportOutcome } from "@orb/contracts/portability";
 import { exportCharacterPath } from "@orb/contracts/portability";
@@ -202,7 +202,7 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
 async function generatePicture(root: ServerTestHarness, owner: Principal, pictures: Uint8Array[]): Promise<void> {
   const connection = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: IMAGE_MODEL,

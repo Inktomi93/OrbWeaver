@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { FROZEN_AT_MS } from "../iso/clock.ts";
 import { serializeCorpusWire } from "../iso/corpus.ts";
 import { createSeededIds, SEEDED_ID_MAX_CURSOR } from "../iso/ids.ts";
@@ -24,7 +25,7 @@ test("capsule creation refuses an existing data root before opening or modifying
       directory,
       server: { env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" }, pluginSpawn: spawn },
       seed: { ownerPassword: "unused-boundary-password", log: () => undefined },
-      privateCredential: { provider: "custom-openai", key: "unused-boundary-credential" },
+      privateCredential: { provider: CUSTOM_OPENAI_PROVIDER_ID, key: "unused-boundary-credential" },
     }),
   ).rejects.toMatchObject({ code: "EEXIST" });
   expect(await readdir(directory)).toEqual(["keep.txt"]);

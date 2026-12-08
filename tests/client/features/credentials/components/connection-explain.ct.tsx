@@ -6,7 +6,7 @@
 // lines sit on that tier's value edge.
 
 import { connectionSummary, factRowId, tokens } from "@orb/client/lib";
-import { builtinProvider, GENERATION_FLOOR, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -51,7 +51,7 @@ const SIBLING_WINDOW = 640_000;
 
 /** The local server's list states no window; the hosted catalog states one. Every other path is the local list. */
 function wire(): typeof fetch {
-  const hosted = builtinProvider(providerIdSchema.parse("openrouter"));
+  const hosted = builtinProvider(providerIdSchema.parse(OPENROUTER_PROVIDER_ID));
   if (hosted?.baseUrl === undefined) {
     throw new Error("the explain CT needs the hosted OpenRouter row");
   }
@@ -106,16 +106,16 @@ test("the block names the task and each fact's source, and a declared window rea
   });
   const caller = await root.internalCallerFor(root.ownerId);
   const declaredRow = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8000/v1",
     model: LOCAL_MODEL,
     label: "Own vLLM box",
     declared: { kind: "generation", server: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
   });
-  const hostedCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
+  const hostedCredential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-key" });
   const hostedRow = await caller.connection.create({
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: hostedCredential.id,
     baseUrl: null,
     model: HOSTED_MODEL,
@@ -187,7 +187,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       });
       const caller = await root.internalCallerFor(root.ownerId);
       const guessed = await caller.connection.create({
-        providerId: "vllm",
+        providerId: VLLM_PROVIDER_ID,
         credentialId: null,
         baseUrl: "http://127.0.0.1:8000/v1",
         model: LOCAL_MODEL,
@@ -242,8 +242,13 @@ for (const { label, viewport, touch } of WIDTHS) {
         networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       });
       const caller = await root.internalCallerFor(root.ownerId);
-      const routerCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
-      const routerRow = await caller.connection.create({ providerId: "openrouter", credentialId: routerCredential.id, baseUrl: null, model: HOSTED_MODEL });
+      const routerCredential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-explain-key" });
+      const routerRow = await caller.connection.create({
+        providerId: OPENROUTER_PROVIDER_ID,
+        credentialId: routerCredential.id,
+        baseUrl: null,
+        model: HOSTED_MODEL,
+      });
       await caller.connection.capabilities({ reach: "full", connectionId: routerRow.id });
       const directCredential = await caller.credentials.add({ provider: "deepseek", key: "synthetic-sibling-key" });
       const directRow = await caller.connection.create({ providerId: "deepseek", credentialId: directCredential.id, baseUrl: null, model: SIBLING_MODEL });
@@ -278,7 +283,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         });
         const caller = await root.internalCallerFor(root.ownerId);
         const row = await caller.connection.create({
-          providerId: "vllm",
+          providerId: VLLM_PROVIDER_ID,
           credentialId: null,
           baseUrl: "http://127.0.0.1:8000/v1",
           model: LOCAL_MODEL,

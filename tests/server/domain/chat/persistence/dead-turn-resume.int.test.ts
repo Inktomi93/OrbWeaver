@@ -1,6 +1,7 @@
 // A process that dies mid-turn leaves the log's rows and no terminal. A resume on the new process must not reopen them.
 // @subject packages/server/src/transport/trpc/stream/sources/chat.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { chatLocks } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -44,7 +45,7 @@ test("a round whose first speaker ended and whose second died does not revive th
   await using room = await openRoom();
   const turnId = room.root.ids.typeId(ID_PREFIX.chatTurn);
   const lifecycle = { chatId: room.chatId, turnId, intent: "send", speakerCharacterId: null, targetMessageId: null };
-  const started = { ...lifecycle, type: "turnStarted", api: null, provider: "custom-openai", model: "corpus" };
+  const started = { ...lifecycle, type: "turnStarted", api: null, provider: CUSTOM_OPENAI_PROVIDER_ID, model: "corpus" };
   const token = (text: string): object => ({
     type: "delta",
     chatId: room.chatId,

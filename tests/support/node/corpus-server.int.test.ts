@@ -4,6 +4,7 @@
 
 import { spawn } from "node:child_process";
 import { authMeSchema, CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createPersonaSchema, personaDetailSchema } from "@orb/contracts/persona";
 import { pluginSurfaceStateSchema, pluginSurfaceViewSchema } from "@orb/contracts/plugin";
 import { z } from "zod";
@@ -120,7 +121,7 @@ test("canonical corpus dice ignore a structural RNG override while the ordinary 
   const baseline = await rollNativeDice(corpusHarness);
   expect(await rollNativeDice(resumed)).toEqual(baseline);
   const caller = await resumed.internalCallerFor(resumed.ownerId);
-  const models = await caller.connection.draftCatalogModels({ providerId: "custom-openai", baseUrl: MODEL_ENDPOINT });
+  const models = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: MODEL_ENDPOINT });
   expect(models.listed && models.models.map(({ id }) => id)).toEqual([MODEL_ID]);
   await using ordinary = await createServerHarness({ random: () => 0.25 });
   expect((await rollNativeDice(ordinary)).rolls).toEqual([2, 2]);

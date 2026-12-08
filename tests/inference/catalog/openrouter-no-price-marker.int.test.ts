@@ -3,7 +3,7 @@
 // unpriced and names the row on the catalog warn line, the resolve folds no route price from it, and a turn on it
 // records cost `unrecorded` and never a negative figure. A stored snapshot that still carries a negative price is
 // refused, so the next warm fetches the list again.
-import { modelCatalogEntrySchema } from "@orb/contracts/inference";
+import { modelCatalogEntrySchema, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiServer, RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -63,10 +63,10 @@ test("a turn on a -1 row records cost unrecorded, and a turn on a priced row rec
   await root.services.connection.draftCatalogModels({
     signal: new AbortController().signal,
     principal: await root.principalFor(root.ownerId),
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
   });
   const turnCost = async (model: string): Promise<{ readonly costUsd: number | null; readonly costProvenance: string }> => {
-    const connection = await wireConnection(root, { task: "chat", providerId: "openrouter", model });
+    const connection = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model });
     const turn = await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,

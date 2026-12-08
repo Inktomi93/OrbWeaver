@@ -3,7 +3,7 @@
 // carries the task reads available beside each of them.
 // @subject packages/inference/src/resolve/availability.ts
 import type { Task } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -38,7 +38,7 @@ test("a model that cannot carry the task reads requirement-unmet, and a backgrou
   // A row whose model is a vector model cannot serve a chat turn: the resolve refuses it, and the verdict says why.
   const embedder = await wireConnection(root, {
     task: "embed",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "embedder",
     baseUrl: "http://box.local:8080/v1",
     capability: { kind: "embedding", embedding: { dims: 3, maxInputTokens: 2048, mrl: false, instructionAware: false, input: ["text"], output: ["vector"] } },

@@ -6,7 +6,7 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { ImageAspectRatio } from "@orb/contracts/imagery";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -34,7 +34,7 @@ function editService(posts: number[][], answer: Uint8Array): typeof fetch {
 async function bindEditModel(root: ServerTestHarness, principal: Principal): Promise<void> {
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: EDIT_MODEL,

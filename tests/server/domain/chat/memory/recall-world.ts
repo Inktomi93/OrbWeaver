@@ -4,7 +4,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { MemoryItemKey, MemoryItemView, MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict, MemoryView } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import type { ChatMemoryStrikeId } from "@orb/kit/ids";
@@ -175,7 +175,7 @@ export const world: World = {
     );
     const connection = await h.root.services.connection.create({
       principal: h.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: RERANK_MODEL,

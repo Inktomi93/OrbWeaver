@@ -2,7 +2,7 @@
 // work is what Finish does and what a dismissal leaves, read back from the root that saved the connection.
 import { DIALOG_VERBS } from "@orb/client/lib";
 import type { ProviderId } from "@orb/contracts/inference";
-import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -17,7 +17,7 @@ import {
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
-const PROVIDER: ProviderId = providerIdSchema.parse("openrouter");
+const PROVIDER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const MODEL = "vendor/first-chat-model";
 const ADD = { name: ADD_CONNECTION_NAME, exact: true } as const;
 const SERVED = [

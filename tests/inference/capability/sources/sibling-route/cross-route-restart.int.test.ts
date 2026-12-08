@@ -13,6 +13,7 @@ import {
   isGuessed,
   leafAt,
   OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
   outputLimitSource,
   requireGenerationRead,
   VLLM_PROVIDER_ID,
@@ -87,10 +88,10 @@ async function warmRouter(
 ): Promise<Lineage & { readonly connections: ReadonlyMap<string, ConnectionId> }> {
   await using first = await createServerHarness({ db: held.db, providerFetch: edge(routerRows).fetch });
   const principal = await first.principalFor(first.ownerId);
-  const credential = await first.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await first.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const row = await first.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: `deepseek/${DIRECT_MODEL}`,
@@ -208,11 +209,11 @@ test("a direct route's explanation never crowns the kind floor over the router's
 test("the router's own route keeps its advertised window and never reads a relative's row for an unlisted id", async () => {
   await using root = await createServerHarness({ providerFetch: edge(ROUTER_ROWS).fetch });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const signal = new AbortController().signal;
   const listed = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: `deepseek/${DIRECT_MODEL}`,
@@ -224,7 +225,7 @@ test("the router's own route keeps its advertised window and never reads a relat
   // A dated id the list does not carry shares its key with the listed row, and the router still states nothing for it.
   const dated = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: `deepseek/${DIRECT_MODEL}-20261201`,

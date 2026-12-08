@@ -2,6 +2,7 @@
 // The ACCOUNT block's balance read goes through the shared boundary beside the standing label: a held read shows the loading line, and a
 // failed one the shared error block with Retry, keeping the provider's own message. It mounts through the Connections list's own editor.
 
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -40,8 +41,8 @@ test("a held balance read shows the loading line, and a failed one the error blo
   const catalogFetch: typeof fetch = () => Promise.resolve(Response.json({ data: [{ id: MODEL }] }));
   await using root = await createServerHarness({ startJobs: false, providerFetch: catalogFetch, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-account-key" });
-  await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  const credential = await caller.credentials.add({ provider: OPENROUTER_PROVIDER_ID, key: "synthetic-account-key" });
+  await caller.connection.create({ providerId: OPENROUTER_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
   const hold = holdServed();
   let held = false;
   await routeTrpc(page, {

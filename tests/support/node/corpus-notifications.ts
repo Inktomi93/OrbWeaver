@@ -4,6 +4,7 @@ import type { IncomingMessage } from "node:http";
 import { request as nodeRequest } from "node:http";
 import type { AgentAction } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { InboxView } from "@orb/contracts/notifications";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { PluginView } from "@orb/contracts/plugin";
@@ -552,7 +553,7 @@ async function droppedFor(root: ServerTestHarness, actors: NotificationActors, s
   const caller = await root.internalCallerFor(principal.userId);
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -588,7 +589,7 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   await root.settleBackground();
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_BUDDY_MODEL,

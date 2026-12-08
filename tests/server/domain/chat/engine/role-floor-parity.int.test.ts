@@ -8,7 +8,15 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { builtinProvider, inlineSpeaker, modelIdSchema, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  inlineSpeaker,
+  modelIdSchema,
+  OPENAI_PROVIDER_ID,
+  SHIPPED_PROMPT_CACHE,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
@@ -70,14 +78,17 @@ const STATED_ROWS: readonly { readonly name: string; readonly row: Row; readonly
 const ROWS: readonly { readonly name: string; readonly row: Row }[] = [
   ...STATED_ROWS,
   // The Gemini compat row takes every row as sent.
-  { name: "Gemini through an own OpenAI-compatible server", row: { provider: "custom-openai", model: modelIdSchema.parse("models/gemini-3.1-flash-lite") } },
+  {
+    name: "Gemini through an own OpenAI-compatible server",
+    row: { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("models/gemini-3.1-flash-lite") },
+  },
   // Native Gemini folds every system row into user text (`semi-strict`), and the Responses route of the OpenAI row carries the history as input items.
   { name: "Gemini on its own native API", row: { provider: "google", model: modelIdSchema.parse("gemini-3.1-flash-lite") } },
-  { name: "GPT-6 Luna on the OpenAI Responses route", row: { provider: "openai", model: modelIdSchema.parse("gpt-6-luna") } },
+  { name: "GPT-6 Luna on the OpenAI Responses route", row: { provider: OPENAI_PROVIDER_ID, model: modelIdSchema.parse("gpt-6-luna") } },
   // The OpenAI rows take system rows anywhere at the none floor.
-  { name: "GPT-5.5 through an own OpenAI-compatible server", row: { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") } },
+  { name: "GPT-5.5 through an own OpenAI-compatible server", row: { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("gpt-5.5") } },
   // An unmeasured own server: every cell is the floor's guess.
-  { name: "Claude through an own OpenAI-compatible server", row: { provider: "custom-openai", model: modelIdSchema.parse("claude-sonnet-5-5") } },
+  { name: "Claude through an own OpenAI-compatible server", row: { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("claude-sonnet-5-5") } },
 ];
 
 function hostOf(provider: Exclude<Row["provider"], "custom-openai">): string {
@@ -166,7 +177,7 @@ async function roomOn(row: Row, options: RoomOptions = {}): Promise<ChatRoot> {
   );
   const declared: DeclaredCapability = options.declared ?? { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } };
   const connection =
-    row.provider === "custom-openai"
+    row.provider === CUSTOM_OPENAI_PROVIDER_ID
       ? await h.root.services.connection.create({
           principal: h.owner,
           providerId: row.provider,
@@ -307,7 +318,7 @@ const KNOB_CASES: readonly { readonly name: string; readonly knob: "merge" | und
 
 test.for(KNOB_CASES)("$name", async ({ knob, grouped }) => {
   await using h = await roomOn(
-    { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") },
+    { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("gpt-5.5") },
     {
       declared: NONE_FLOOR,
       transcript: [{ role: "user", content: OPEN_USER_ROW }],
@@ -356,7 +367,7 @@ function injectingPreset(): PromptConfig {
   };
 }
 
-const CUSTOM_CHAT: Row = { provider: "custom-openai", model: modelIdSchema.parse("gpt-5.5") };
+const CUSTOM_CHAT: Row = { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("gpt-5.5") };
 const FLOOR_ROWS: readonly {
   readonly name: string;
   readonly row: Row;
@@ -434,7 +445,7 @@ const MARKER_TURNS = {
 const MARKER_CONNECTIONS: readonly { readonly name: string; readonly row: Row; readonly declared: DeclaredCapability }[] = [
   {
     name: "a Custom server on its own Messages route",
-    row: { provider: "custom-openai", model: modelIdSchema.parse("claude-sonnet-5-5") },
+    row: { provider: CUSTOM_OPENAI_PROVIDER_ID, model: modelIdSchema.parse("claude-sonnet-5-5") },
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, turns: MARKER_TURNS },

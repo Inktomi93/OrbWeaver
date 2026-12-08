@@ -2,7 +2,7 @@
 // A local server's list entry carries what its reader states: image input as an input modality, and tool support
 // in `supportedParameters`, the seat the picker's chips read. A reader that states neither leaves both empty.
 import type { ModelListing } from "@orb/contracts/inference";
-import { TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { TOOLS_PARAMETER, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { refusedLimitsLine, skippedRowsLine, unpinnedWindowLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
@@ -92,7 +92,7 @@ test("an Ollama server states each model's own tools and vision", async () => {
 });
 
 test("a server with no model-info reader lists bare entries", async () => {
-  const models = await draftEntries("vllm", localServer({ [MODELS_PATH]: { data: [{ id: "served/model", ["max_model_len"]: 8192 }] } }));
+  const models = await draftEntries(VLLM_PROVIDER_ID, localServer({ [MODELS_PATH]: { data: [{ id: "served/model", ["max_model_len"]: 8192 }] } }));
   expect(chipFacts(models)).toEqual([{ id: "served/model", input: [], params: [] }]);
 });
 
@@ -116,7 +116,7 @@ function windowsOf(listing: ModelListing): unknown {
 
 test("a listed window that is not a positive whole number lists its row with the window assumed, named on the warn line", async () => {
   const { listing, log } = await listedWithWarnings(
-    "vllm",
+    VLLM_PROVIDER_ID,
     localServer({
       [MODELS_PATH]: {
         data: [
@@ -140,7 +140,7 @@ test("a listed window that is not a positive whole number lists its row with the
 
 test("a list that names one id twice lists it once, with its first row", async () => {
   const { listing } = await listedWithWarnings(
-    "vllm",
+    VLLM_PROVIDER_ID,
     localServer({
       [MODELS_PATH]: {
         data: [
@@ -158,7 +158,7 @@ test("a list that names one id twice lists it once, with its first row", async (
 });
 
 test("a list whose data is not an array fails in one plain sentence, with no parser output", async () => {
-  const { listing } = await listedWithWarnings("vllm", localServer({ [MODELS_PATH]: { data: { id: "served/model" } } }));
+  const { listing } = await listedWithWarnings(VLLM_PROVIDER_ID, localServer({ [MODELS_PATH]: { data: { id: "served/model" } } }));
   if (listing.listed) {
     throw new Error("a malformed list listed models");
   }
@@ -189,7 +189,7 @@ test("an Ollama model pinning num_ctx 0 is read as unpinned and named on the war
 
 test("a listed row with a blank id is skipped by position, and the models beside it still list", async () => {
   const { listing, log } = await listedWithWarnings(
-    "vllm",
+    VLLM_PROVIDER_ID,
     localServer({
       [MODELS_PATH]: {
         data: [

@@ -4,7 +4,7 @@
 // answers Messages alone gets none.
 
 import type { ConnectionRoute } from "@orb/contracts/inference";
-import { DECLARED_PROTOCOLS } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DECLARED_PROTOCOLS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -29,7 +29,7 @@ const READS = [
   "connection.update",
   "connection.embedSpaceChangePreview",
 ] as const;
-const CUSTOM = "custom-openai";
+const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const INSPECTOR = '[data-slot="connection-inspector"]';
 
 function ownRoute(api: "chat-completions" | "anthropic-messages"): ConnectionRoute {

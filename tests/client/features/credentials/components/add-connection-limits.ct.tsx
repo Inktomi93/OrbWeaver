@@ -12,10 +12,13 @@
 import type { DeclaredKeys } from "@orb/client/lib";
 import { DIALOG_VERBS, factRowId, tokens } from "@orb/client/lib";
 import {
+  CUSTOM_OPENAI_PROVIDER_ID,
   contextLimitSource,
   GENERATION_FLOOR,
   isGuessed,
+  LITEROUTER_PROVIDER_ID,
   leafAt,
+  OPENROUTER_PROVIDER_ID,
   outputLimitSource,
   providerDisplayLabel,
   requireGenerationRead,
@@ -76,7 +79,7 @@ const READS = [
 // A hosted proxy reached through Custom OpenAI-compatible: its model list carries ids and nothing about their limits.
 const PROXY_HOST = "llm.example.com";
 const PROXY_URL = `https://${PROXY_HOST}/v1`;
-const PROXY_PROVIDER = "custom-openai";
+const PROXY_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 // The rows the add flow's doors name, as the key chains the editor files them under.
 const EDITOR_FACT_KEYS = {
   "context-window": ["generation", "context", "window"],
@@ -88,7 +91,7 @@ const PROXY_MODEL = "vendor/long-context-model";
 const WINDOW_KNOWN_MODEL = "grok-code-fast-1";
 // The OpenRouter catalog: one row states its window and output cap, the other only its output cap.
 const ROUTER_HOST = "openrouter.ai";
-const ROUTER_PROVIDER = "openrouter";
+const ROUTER_PROVIDER = OPENROUTER_PROVIDER_ID;
 const ROUTER_MODEL = { id: "anthropic/claude-haiku-5.5", name: "Anthropic: Claude Haiku 5.5" };
 const ROUTER_NO_WINDOW_MODEL = { id: "vendor/unlisted-window", name: "Vendor: Unlisted window" };
 // An image model the catalog lists with its window: it makes pictures and answers no chat.
@@ -96,7 +99,7 @@ const ROUTER_IMAGE_MODEL = { id: "vendor/painter", name: "Vendor: Painter" };
 const ROUTER_KEY = "synthetic-limits-key-never-returned";
 // LiteRouter's list states a model's native window; a plain variant runs the account's chat-memory window, which nothing states.
 const LITEROUTER_HOST = "api.literouter.com";
-const LITEROUTER_PROVIDER = "literouter";
+const LITEROUTER_PROVIDER = LITEROUTER_PROVIDER_ID;
 const LITEROUTER_MODEL = { id: "lr/plain-chat", name: "Plain chat" };
 const LITEROUTER_NATIVE = 131_072;
 // The model's real limits, as its provider's page states them, and the ways a newcomer copies them off it.

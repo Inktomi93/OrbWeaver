@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import process from "node:process";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { RPG_NO_CHANGES_TOOL, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -180,7 +181,7 @@ forEachNonEmpty(Object.values(RPG_LOOP_JOURNEYS), "rpg loop journeys", (journey)
     await using room = await createChatRoot({ memoryEnabled: false, providerFetch, server: { rpgTrace: true } });
     const connection = await room.root.services.connection.create({
       principal: room.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_TEXT_MODEL,

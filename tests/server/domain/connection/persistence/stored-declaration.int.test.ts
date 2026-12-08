@@ -3,13 +3,13 @@
 // earlier build stored is rewritten by its migration (`tests/db/migrations/stored-declaration-shapes-replay.int.test.ts`),
 // so the read lifts nothing: a declaration the parse refuses reads as unreadable and its bytes stay.
 
-import { modelIdSchema, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
+import { modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
 
 test("a stored declaration the parse refuses is unreadable, a lifted shape included, and the bytes stay", async ({ db, ownerCaller }) => {
   const row = await ownerCaller.connection.create({
-    providerId: providerIdSchema.parse("openrouter"),
+    providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
     credentialId: null,
     baseUrl: null,
     model: modelIdSchema.parse("openai/gpt-6-luna"),
@@ -36,7 +36,7 @@ test("a stored declaration the parse refuses is unreadable, a lifted shape inclu
 
 test("a stored boolean modality estimate reads as unset instead of failing the row", async ({ db, ownerCaller }) => {
   const row = await ownerCaller.connection.create({
-    providerId: providerIdSchema.parse("openrouter"),
+    providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
     credentialId: null,
     baseUrl: null,
     model: modelIdSchema.parse("openai/gpt-6-luna"),

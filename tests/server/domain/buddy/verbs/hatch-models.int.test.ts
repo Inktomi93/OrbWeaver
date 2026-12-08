@@ -4,7 +4,7 @@
 // never listed, the read leaves no footprint, and it refuses while the instance switch is off.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
 
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -21,7 +21,7 @@ async function generationRow(
   options: { readonly tools: boolean; readonly allowBackground: boolean; readonly uncarried?: boolean },
 ): Promise<UserConnectionId> {
   const row = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

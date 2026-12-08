@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { ruleRefusalReason } from "@orb/contracts/automation";
 import { BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -125,7 +125,7 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
   // the plugin tool anyway is answered as unknown: the plugin never runs.
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

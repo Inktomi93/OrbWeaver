@@ -11,6 +11,7 @@
 import { MESSAGE_TOOLS_LABEL } from "@orb/client/lib";
 import { PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -82,7 +83,7 @@ async function mountRoom({ corpus, mount, page }: RoomFixtures, input: readonly 
   const caller = await root.internalCallerFor(root.ownerId);
   await seedCorpusConnections(root, await root.principalFor(root.ownerId));
   const connection = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

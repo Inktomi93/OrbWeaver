@@ -4,7 +4,7 @@
 // the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
 import type { ChatApi, EffortLevel, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -55,7 +55,7 @@ function codes(candidate: { readonly warnings: readonly { readonly code: string 
 /** One case per reasoning channel, so a new channel fails `tsc` until its spelling is pinned here. */
 const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promise<void> } = {
   "effort-word": async (root) => {
-    const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
+    const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } });
     expect(vllm.connection.features.reasoningChannel).toBe("effort-word");
     const [demanded, fallback] = plan("chat-completions", vllm, { effort: "high" });
     expect(demanded).toMatchObject({
@@ -90,7 +90,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     });
     // A thinking switch the user's own body decides is theirs: no switch and no budget off ride beside it.
     const theirs = await planRoute(root, {
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       capability: { reasoning: EFFORT_REASONING },
       transport: { includeBody: { ["chat_template_kwargs"]: { ["enable_thinking"]: true } } },
     });
@@ -100,7 +100,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     });
 
     // A budget the row names a field for rides under it.
-    const budgetModel = await planRoute(root, { providerId: "vllm", capability: { reasoning: BUDGET_REASONING } });
+    const budgetModel = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: BUDGET_REASONING } });
     expect(first("chat-completions", budgetModel, { thinkingBudgetTokens: 2048 })).toMatchObject({
       trait: "manual-budget",
       option: { spelling: { channel: "effort-word", word: undefined, budgetBody: { ["thinking_token_budget"]: 2048 } } },
@@ -115,13 +115,13 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     // The vLLM responses route spells the same channel on its own api, from its own route entry: the word, and the
     // budget field that entry states.
-    const responses = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING } });
+    const responses = await planRoute(root, { providerId: VLLM_PROVIDER_ID, api: "responses", capability: { reasoning: EFFORT_REASONING } });
     expect(responses.connection.api).toBe("responses");
     expect(first("responses", responses, { effort: "medium" })).toMatchObject({
       trait: "on",
       option: { spelling: { channel: "effort-word", word: "medium" } },
     });
-    const responsesBudget = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: BUDGET_REASONING } });
+    const responsesBudget = await planRoute(root, { providerId: VLLM_PROVIDER_ID, api: "responses", capability: { reasoning: BUDGET_REASONING } });
     expect(first("responses", responsesBudget, { thinkingBudgetTokens: 2048 }).option.spelling).toMatchObject({
       channel: "effort-word",
       budgetBody: { ["thinking_token_budget"]: 2048 },
@@ -129,7 +129,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
   },
   "openrouter-block": async (root) => {
     // OpenRouter's nested block: an off is `effort: "none"`, and it names the one replay without the block.
-    const openRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: EFFORT_REASONING } });
+    const openRouter = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } });
     expect(openRouter.connection.api).toBe("chat-completions");
     expect(first("chat-completions", openRouter, { effort: "none" }).option.spelling).toEqual({
       channel: "openrouter-block",
@@ -153,7 +153,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     // router block turns reasoning on at the upstream's own default, and the effort word is unsent.
     const narrowLevels: readonly EffortLevel[] = ["low", "medium"];
     const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: [...narrowLevels] };
-    const narrowRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: narrow } });
+    const narrowRouter = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: narrow } });
     const narrowWord = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: narrow } });
     for (const route of [narrowRouter, narrowWord]) {
       const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
@@ -179,7 +179,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
 
     // A responses route that states this channel names a field its body does not have: the turn is refused by name.
     const misfit = await planRoute(root, {
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       api: "responses",
       capability: { reasoning: EFFORT_REASONING },
       declaredFeatures: { reasoningChannel: "openrouter-block" },
@@ -316,7 +316,7 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
   };
   const ask: UserIntent = { effort: "medium", thinkingDisplay: "omitted" };
   // One model's capability on two servers: the effort word has no display field, the Messages thinking block has one.
-  const effortWord = await planRoute(root, { providerId: "vllm", capability: { reasoning: adaptive } });
+  const effortWord = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: adaptive } });
   const dropped = first("chat-completions", effortWord, ask);
   expect(dropped.warnings).toContainEqual({ code: WARNING_CODE.displayDropped, message: expect.stringMatching(/\S/u) });
   const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { reasoning: adaptive } });
@@ -344,9 +344,9 @@ test("the Anthropic wire drops a stated effort it cannot spell by name, and spel
 
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {
   await using root = await createRuntimeRoot();
-  const mandatory = await planRoute(root, { providerId: "vllm", capability: { reasoning: { ...EFFORT_REASONING, mandatory: true } } });
+  const mandatory = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: { ...EFFORT_REASONING, mandatory: true } } });
   expect(plan("chat-completions", mandatory, { effort: "high" }).map((candidate) => candidate.tag)).toEqual(["demanded"]);
-  const optional = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
+  const optional = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } });
   expect(plan("chat-completions", optional, { effort: "high" }).map((candidate) => candidate.tag)).toEqual(["demanded", "fallback"]);
   expect(plan("chat-completions", optional, { effort: "none" }).map((candidate) => candidate.tag)).toEqual(["demanded"]);
 });
@@ -406,7 +406,7 @@ const CARRY_STEPS = [
 for (const { step, reasoning, params, rung, warning } of CARRY_STEPS) {
   test(`the reasoning carry: ${step}`, async () => {
     await using root = await createRuntimeRoot();
-    const route = await planRoute(root, { providerId: "vllm", capability: { reasoning } });
+    const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning } });
     const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", route: route.connection });
     expect(knobs.carryReasoning).toBe(rung);
     const carryWarnings = knobs.warnings.filter((entry) => "knob" in entry && entry.knob === "carryReasoning").map((entry) => entry.code);
@@ -438,7 +438,7 @@ test("Ollama's think is the level the model names, true where it names none and 
   const onOff = await planRoute(root, { providerId: "ollama", capability: { reasoning: { mode: "effort", enabled: true, effortLevels: [] } } });
   expect(think(onOff, { effort: "high" })).toMatchObject({ bare: true });
   // Control: a route that is not Ollama's native chat carries no think plan at all.
-  const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } });
   expect(think(vllm, { effort: "medium" })).toBeUndefined();
 });
 
@@ -455,7 +455,7 @@ test("a budget on an effort-word route whose row names no budget field is droppe
       message: "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field",
     },
   ]);
-  const named = await planRoute(root, { providerId: "vllm", capability: { reasoning: BUDGET_REASONING } });
+  const named = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: BUDGET_REASONING } });
   expect(first("chat-completions", named, { thinkingBudgetTokens: 2048 })).toMatchObject({
     option: { spelling: { budgetBody: { ["thinking_token_budget"]: 2048 } } },
     warnings: [],

@@ -6,6 +6,7 @@
 // @subject packages/server/src/domain/embeddings/verbs/embedding-reindex-triggers.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { characterEmbeddings } from "@orb/db";
 import type { EmbedGenerationId, WorkloadId } from "@orb/kit/ids";
@@ -81,7 +82,7 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
   // The encoder states its width and leaves its input window to what the server reports.
   const encoder = await root.services.connection.create({
     principal: owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_ALTERNATE_EMBED_MODEL,
@@ -106,7 +107,7 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
   reconfigured = true;
   await root.services.connection.create({
     principal: admin,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

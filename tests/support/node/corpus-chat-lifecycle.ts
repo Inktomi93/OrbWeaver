@@ -2,6 +2,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { chatInjectionInputSchema } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { chatImportClaims, chats, messageReactions } from "@orb/db";
 import { contentSpanRaw } from "@orb/kit/content";
 import type { CharacterHandle } from "@orb/kit/ids";
@@ -374,7 +375,7 @@ export async function seedCorpusChatLifecycle(
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_CHAT_MODEL,

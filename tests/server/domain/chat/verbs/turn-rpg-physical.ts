@@ -1,4 +1,6 @@
 // Real room authoring and finite native bytes; the production graph owns RPG state and tool attachment.
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -14,7 +16,7 @@ export const TURN_SCENE_TOOL = RPG_LITE_TOOL_NAMES[2];
 export async function createToolsConnection(h: ChatRoot): ReturnType<ChatRoot["root"]["services"]["connection"]["create"]> {
   return await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

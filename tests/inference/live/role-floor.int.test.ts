@@ -4,7 +4,7 @@
 // Tagged `live`, so only `E2E_LIVE=1` runs it. Each case skips naming the key it looked for when none is set, and skips
 // as "key unusable" when the service refuses the key. Each turn spends a few tokens, except the Claude cache turn,
 // whose prefix is long enough to be cached.
-import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
@@ -78,7 +78,7 @@ const MERGE_KNOB = { advanced: { roleHandling: "merge" } } as const;
 
 const PARTS_ROUTES = [
   // The cheapest current models the live lists carry (docs/law/model-matrix-google-gemini.md, Models in scope).
-  { name: "OpenRouter's chat route", provider: "openrouter", model: "google/gemini-3.5-flash-lite", api: "chat-completions", key: "messages" },
+  { name: "OpenRouter's chat route", provider: OPENROUTER_PROVIDER_ID, model: "google/gemini-3.5-flash-lite", api: "chat-completions", key: "messages" },
   { name: "Gemini's native route", provider: "google", model: "gemini-3.5-flash-lite", api: "google-generative-ai", key: "contents" },
 ] as const;
 

@@ -8,7 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
   backfillCustomBake,
@@ -100,7 +100,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
   const { embed } = await seedCorpusConnections(root, principal);
   const reranker = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: RERANK_MODEL,

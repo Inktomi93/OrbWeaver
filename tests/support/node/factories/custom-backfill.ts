@@ -6,9 +6,9 @@
 // and the fixtures' way to describe such a connection.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
-import { builtinProvider, declaredRouteKeysOf, sameDeclaredRoute } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf, sameDeclaredRoute } from "@orb/contracts/inference";
 
-const CUSTOM_ROW = "custom-openai";
+const CUSTOM_ROW = CUSTOM_OPENAI_PROVIDER_ID;
 
 /** The vLLM chat sampler set the row's curated sampling offered every Custom connection, with its spans. */
 const BAKED_SAMPLING = {

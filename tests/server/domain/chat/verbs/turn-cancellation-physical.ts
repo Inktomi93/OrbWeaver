@@ -5,7 +5,7 @@ import type { ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent, TurnOutcome } from "@orb/contracts/chat";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -138,7 +138,7 @@ export interface CancellationRoom extends AsyncDisposable {
  *  @remarks The guest host is a spawned process whose boot dominates a case's wall time under load. */
 async function cancellationRoom(): Promise<CancellationRoom> {
   await using construction = new AsyncDisposableStack();
-  const official = builtinProvider("openrouter")?.baseUrl;
+  const official = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl;
   if (official === undefined) {
     throw new Error("the canonical OpenRouter provider has no hosted endpoint");
   }
@@ -218,10 +218,10 @@ async function cancellationRoom(): Promise<CancellationRoom> {
       },
     }),
   );
-  const hostedCredential = await h.root.services.credentials.add({ principal: h.owner, provider: "openrouter", key: CANCELLATION_KEY });
+  const hostedCredential = await h.root.services.credentials.add({ principal: h.owner, provider: OPENROUTER_PROVIDER_ID, key: CANCELLATION_KEY });
   const hostedConnection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: hostedCredential.id,
     baseUrl: null,
     model: CANCELLATION_MODEL,
@@ -265,10 +265,10 @@ async function cancellationRoom(): Promise<CancellationRoom> {
     await witness("storage.delete");
     const state: RunState = { peer, tokenize, retryScheduled: Promise.withResolvers<number>(), retries: [], failedResponses: 0, scheduledAfterFailure: 0 };
     if (tokenize) {
-      const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "custom-openai", key: CANCELLATION_KEY });
+      const credential = await h.root.services.credentials.add({ principal: h.owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: CANCELLATION_KEY });
       const connection = await h.root.services.connection.create({
         principal: h.owner,
-        providerId: "custom-openai",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
         credentialId: credential.id,
         baseUrl: peer.baseUrl,
         model: CANCELLATION_MODEL,

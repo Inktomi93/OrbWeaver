@@ -2,6 +2,7 @@
 // A role whose bound connection can no longer do the job (its model now states image output only) keeps that connection
 // in the picker under its own name, disabled with the reason, so the picker never falls back to the raw connection id.
 import { connectionSummary, ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
@@ -13,7 +14,7 @@ import { connectionRolePickerName } from "#client/components/shared-control-name
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory";
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 

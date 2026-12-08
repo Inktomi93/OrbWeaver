@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/automation/engine/dispatch.ts
 
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { automationFires, chatGenerationObservations, messages, messageVariants } from "@orb/db";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -26,7 +27,7 @@ test("a real host-authored cascade stamps each bounded automation depth, records
   if (connectionId === undefined || connectionId === null) {
     throw new Error("the real automation room has no saved chat connection");
   }
-  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "custom-openai", key: OWNER_KEY });
+  const credential = await h.root.services.credentials.add({ principal: h.owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: OWNER_KEY });
   await h.root.services.connection.update({ principal: h.owner, connectionId, patch: { credentialId: credential.id } });
   expect(await h.root.services.connection.get({ principal: h.owner, connectionId })).toMatchObject({ ownerId: h.owner.userId, credentialId: credential.id });
   const rule = await enabledRule(h.root, {

@@ -6,7 +6,7 @@
 // @subject packages/inference/src/backends/openai-compat/model.ts
 
 import type { ProviderId } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -126,7 +126,10 @@ test("an axis the frame does not carry stays absent: reasoning folds null, the c
 test("an OpenRouter turn sends neither deprecated usage switch, and the streamed turn still reports its usage", async () => {
   // OpenRouter documents `usage: { include: true }` and `stream_options: { include_usage: true }` as deprecated with no
   // effect on Chat Completions: usage rides every response (https://openrouter.ai/docs/cookbook/administration/usage-accounting).
-  const { turn, sent } = await sendRecorded({ providerId: providerIdSchema.parse("openrouter"), model: "openai/gpt-6-luna" }, { prompt: 120, completion: 9 });
+  const { turn, sent } = await sendRecorded(
+    { providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID), model: "openai/gpt-6-luna" },
+    { prompt: 120, completion: 9 },
+  );
   expect(sent.body["stream"]).toBe(true);
   expect(sent.body).not.toHaveProperty("usage");
   expect(sent.body).not.toHaveProperty("stream_options");

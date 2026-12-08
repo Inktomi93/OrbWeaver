@@ -3,6 +3,9 @@
 // @subject packages/server/src/domain/embeddings/substrate/avatar-analysis-availability.ts
 // Two roots composed in one worker each read only their own log, request, trace and wire-capture rings, audit
 // failures, instance id and embeddings latches, through the production debug routes, the live socket and the indexer.
+
+import { WIRE_CAPTURES_ROUTE } from "@orb/contracts/debug";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { auditLogs } from "@orb/db";
 import { readSeedAvatar, SEED_MANIFEST } from "@orb/default-content";
@@ -107,7 +110,7 @@ test("two roots in one worker keep their own log, request and trace rings, audit
 /** How many provider request captures and turn outcomes this root's own debug surface holds for `chatId`. */
 async function wireHeldFor(root: ServerTestHarness, chatId: ChatId): Promise<{ captures: number; outcomes: number }> {
   const [captures, outcomes] = await Promise.all([
-    debugRead(root, `/api/_debug/wire/captures?chatId=${chatId}`, debugReads.captures),
+    debugRead(root, `${WIRE_CAPTURES_ROUTE}?chatId=${chatId}`, debugReads.captures),
     debugRead(root, `/api/_debug/wire/outcomes?chatId=${chatId}`, debugReads.outcomes),
   ]);
   return { captures: captures.captures.length, outcomes: outcomes.outcomes.length };
@@ -129,7 +132,7 @@ test("a turn's wire capture and outcome land only in the ring of the root that r
   await using other = await createServerHarness({ wireCapture: true, debugToken: DEBUG_TOKEN, ids: createSeededIds(FIXTURE_ID_CURSOR) });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

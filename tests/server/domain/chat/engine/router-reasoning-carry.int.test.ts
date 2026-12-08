@@ -5,14 +5,14 @@
 // @subject packages/inference/src/contract/chat.ts
 import { spawn } from "node:child_process";
 import type { ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, makePluginBundle, SECRET_BOX_TEST_KEY, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const NANOGPT: ProviderId = providerIdSchema.parse("nanogpt");
+const NANOGPT: ProviderId = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 const KIMI = "moonshotai/kimi-k3";
 const THOUGHT = "The keeper asked after the ledger; it was kept at dawn.";
 const ANSWER = "The ledger is kept.";

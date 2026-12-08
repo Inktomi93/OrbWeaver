@@ -3,7 +3,7 @@
 // @subject packages/kit/src/rerank/index.ts
 
 import { CHARACTER_LIST_MAX_LIMIT, createCharacterSchema } from "@orb/contracts/character";
-import { declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
@@ -181,7 +181,7 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
   const bindRerank = async (maxInputTokens: number): Promise<void> => {
     const connection = await h.root.services.connection.create({
       principal: h.owner,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: RERANK_MODEL,

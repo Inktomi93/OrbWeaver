@@ -1,7 +1,7 @@
 // The routes the planner and compose suites draw: each a connection production resolves from a stored row, with the
 // capability and features a case needs, and the turn ask built over it.
 import type { EndpointFeatures, GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, Resolved } from "@orb/inference";
@@ -22,12 +22,12 @@ export interface PlanRoute {
 
 /** The shipped provider rows the plan suites draw routes from. */
 export const PLAN_PROVIDERS = [
-  "vllm",
+  VLLM_PROVIDER_ID,
   "deepseek",
   "anthropic",
   OPENAI_PROVIDER_ID,
   "google",
-  "openrouter",
+  OPENROUTER_PROVIDER_ID,
   "claude-sub",
   "llama-cpp",
   "koboldcpp",

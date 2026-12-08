@@ -3,7 +3,14 @@
 // route data, so two servers on one api that state different carriages each get their own plan.
 // @subject packages/inference/src/plan/sampling.ts
 import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplingRangeKnob } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import {
+  DEFAULT_SAMPLER_KEYS,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  VLLM_PROVIDER_ID,
+  WARNING_CODE,
+  WHOLE_CONTEXT_WINDOW,
+} from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
 import { knobRides, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
@@ -39,7 +46,7 @@ function dropped(warnings: readonly ResolvedWarning[]): readonly (string | undef
 const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise<void> } = {
   body: async (root) => {
     // The compatible transport drops a V4 `topK`, so it rides the body with the local-server samplers.
-    const vllm = await planRoute(root, { providerId: "vllm", capability: {} });
+    const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
     expect(vllm.connection.features.samplerCarriage).toBe("body");
     const compatible = spell(vllm, { sampling: MIXED });
     expect(compatible.options).not.toHaveProperty("topK");
@@ -48,7 +55,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(compatible.warnings).toEqual([]);
 
     // A row's envelope carries its samplers inside it, and a thinking turn asks the envelope to close its reasoning.
-    const enveloped = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
+    const enveloped = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
     expect(spell(enveloped, { sampling: MIXED, thinking: true }).body).toStrictEqual({
       ["top_k"]: 40,
       ["vllm_xargs"]: { ["min_p"]: 0.05, ["close_thinking"]: true },
@@ -57,12 +64,12 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(spell(enveloped, { sampling: MIXED }).body).toStrictEqual({ ["top_k"]: 40, ["vllm_xargs"]: { ["min_p"]: 0.05 } });
 
     // A row's stage-order vocabulary spells the order; a row with none drops it by name.
-    const ordered = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerOrderSpelling: "llama-cpp" } });
+    const ordered = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {}, declaredFeatures: { samplerOrderSpelling: "llama-cpp" } });
     expect(spell(ordered, { sampling: { samplerOrder: ["topK", "temperature"] } }).body).toStrictEqual({ samplers: ["top_k", "temperature"] });
     expect(dropped(spell(vllm, { sampling: { samplerOrder: ["topK", "temperature"] } }).warnings)).toEqual(["samplerOrder"]);
 
     // The OpenRouter row runs on the same compatible transport, so `top_k` rides its body too, never a call option.
-    const openrouter = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", capability: {} });
+    const openrouter = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, model: "vendor/plan-model", capability: {} });
     expect(openrouter.connection.features.samplerCarriage).toBe("body");
     const routed = spell(openrouter, { sampling: MIXED });
     expect(routed.options).not.toHaveProperty("topK");
@@ -71,7 +78,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   options: async (root) => {
     // Two servers on the chat-completions api: the vLLM row carries a body, this one states an options-only carriage, so
     // `topK` and the local-server sampler drop by name here while the vLLM row sends them.
-    const optionsOnly = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerCarriage: "options" } });
+    const optionsOnly = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {}, declaredFeatures: { samplerCarriage: "options" } });
     expect(optionsOnly.connection.api).toBe("chat-completions");
     const spelled = spell(optionsOnly, { sampling: { ...MIXED, samplerOrder: ["temperature"] } });
     expect(spelled.options).not.toHaveProperty("topK");
@@ -80,7 +87,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(dropped(spelled.warnings)).toEqual(["topK", "minP", "samplerOrder"]);
     // The envelope a route states rides on an options-only carriage too: min-p goes in it, topK still drops.
     const enveloped = await planRoute(root, {
-      providerId: "vllm",
+      providerId: VLLM_PROVIDER_ID,
       capability: {},
       declaredFeatures: { samplerCarriage: "options", samplerEnvelope: "vllm-xargs" },
     });
@@ -121,7 +128,7 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
   "options-with-body-penalties": async (root) => {
     // OpenRouter's Responses route: the SDK's Responses converter drops `topK` and both penalties, and the route takes all
     // three in the body, so they ride there; a sampler the route takes nowhere still drops by name.
-    const route = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", api: "responses", capability: {} });
+    const route = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, model: "vendor/plan-model", api: "responses", capability: {} });
     expect(route.connection.features.samplerCarriage).toBe("options-with-body-penalties");
     const spelled = spell(route, { sampling: { ...MIXED, frequencyPenalty: 0.1, presencePenalty: 0.2, seed: 3 } });
     expect(spelled.options).toStrictEqual({ temperature: 0.7, topP: 0.9 });
@@ -153,7 +160,7 @@ for (const [carriage, drive] of Object.entries(CARRIAGE_CASES)) {
 
 test("a knob rides exactly where the writer sends it, and is dropped exactly where the writer names the drop", async () => {
   await using root = await createRuntimeRoot();
-  const enveloped = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
+  const enveloped = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
   const sampling: ResolvedSampling = { ...MIXED, repetitionPenalty: 1.1 };
   const [planned] = planSampling(enveloped.connection, sampling);
   const knobs = ["temperature", "topK", "minP", "repetitionPenalty"] as const satisfies readonly SamplingRangeKnob[];
@@ -175,7 +182,7 @@ test("a knob rides exactly where the writer sends it, and is dropped exactly whe
   expect(knobRides(none.option, "temperature")).toBe(false);
   expect(dropped(spell(sub, { sampling: MIXED }).warnings)).toContain("temperature");
   // A sampler the model is sent none of rides nowhere, even on a carriage whose options carry it.
-  const withheld = await planRoute(root, { providerId: "vllm", capability: { unsentSamplers: ["temperature"] } });
+  const withheld = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { unsentSamplers: ["temperature"] } });
   const [held] = planSampling(withheld.connection, MIXED);
   expect(knobRides(held.option, "temperature")).toBe(false);
   expect(knobRides(held.option, "topP")).toBe(true);
@@ -186,7 +193,7 @@ test("an off for a sampler the route sends nowhere loses nothing and is not name
   await using root = await createRuntimeRoot();
   // vLLM here states no off for top-k, and on an options carriage top-k rides nowhere.
   const options = await planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     capability: { samplerSpellings: { topK: {} } },
     declaredFeatures: { samplerCarriage: "options" },
   });
@@ -194,14 +201,18 @@ test("an off for a sampler the route sends nowhere loses nothing and is not name
   // Only an off is silent there: a whole-context window the server has no spelling for is still named, ridden or not.
   expect(dropped(spell(options, { sampling: { repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW } }).warnings)).toEqual(["repetitionPenaltyRange"]);
   // Control: on the body carriage the route sends top-k, so the off that cannot be spelled is named.
-  const body = await planRoute(root, { providerId: "vllm", capability: { samplerSpellings: { topK: {} } }, declaredFeatures: { samplerCarriage: "body" } });
+  const body = await planRoute(root, {
+    providerId: VLLM_PROVIDER_ID,
+    capability: { samplerSpellings: { topK: {} } },
+    declaredFeatures: { samplerCarriage: "body" },
+  });
   expect(dropped(spell(body, { sampling: { topK: 0 } }).warnings)).toEqual(["topK"]);
 });
 
 test("on an options carriage with an envelope the envelope's own knobs ride, and a word bias rides nowhere: the writer sends it in neither", async () => {
   await using root = await createRuntimeRoot();
   const enveloped = await planRoute(root, {
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     capability: {},
     declaredFeatures: { samplerCarriage: "options", samplerEnvelope: "vllm-xargs" },
   });
@@ -217,7 +228,7 @@ test("on an options carriage with an envelope the envelope's own knobs ride, and
 
 test("the sampling candidate is the one demanded plan, stated only where the turn states a sampler", async () => {
   await using root = await createRuntimeRoot();
-  const vllm = await planRoute(root, { providerId: "vllm", capability: {} });
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
   expect(planSampling(vllm.connection, {}).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stock"]]);
   expect(planSampling(vllm.connection, { seed: 7 }).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stated"]]);
   // An unset knob is no statement.
@@ -226,7 +237,7 @@ test("the sampling candidate is the one demanded plan, stated only where the tur
 
 /** A vLLM chat route whose row states these sampler features. */
 function vllmRow(root: Root, declaredFeatures: NonNullable<Parameters<typeof planRoute>[1]["declaredFeatures"]>): Promise<PlanRoute> {
-  return planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures });
+  return planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {}, declaredFeatures });
 }
 
 test("the envelope carries the bias as parallel lists and takes the repetition penalty only beside its window", async () => {

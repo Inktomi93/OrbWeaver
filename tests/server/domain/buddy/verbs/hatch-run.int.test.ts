@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import type { BuddyHatchFireRecord, BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS } from "@orb/contracts/buddy";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -218,7 +218,7 @@ test("a reply that is no lock is refused as no draft, never as a provider fault"
   await switchOn(root);
   const { caller, principal } = await drawer(root);
   const text = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -247,7 +247,7 @@ test("the four lines are drafted on the caller's own structured model, and witho
   await expect(caller.buddy.draftHatchLock({ brief })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchNoDraft));
 
   const text = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -279,7 +279,7 @@ test("the four lines are drafted on the caller's own structured model, and witho
 test("a lock drafted on a metered model is charged to the spend ledger", SLOW, async () => {
   // A metered hosted row reports the call's cost on its terminal frame: the openrouter wire reads it as the call's money.
   const usage = { promptTokens: 1000, completionTokens: 100, costUsd: 0.25 };
-  const hosted = builtinProvider("openrouter")?.baseUrl ?? "";
+  const hosted = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "";
   const provider = createCorpusProviderExecution({
     baseUrl: hosted,
     modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL],
@@ -299,10 +299,10 @@ test("a lock drafted on a metered model is charged to the spend ledger", SLOW, a
   });
   await switchOn(root);
   const { caller, principal } = await drawer(root);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "controlled-buddy-key" });
   const structured = await root.services.connection.create({
     principal,
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     credentialId: credential.id,
     baseUrl: null,
     model: CORPUS_TEXT_MODEL,

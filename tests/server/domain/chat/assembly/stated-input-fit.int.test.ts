@@ -2,6 +2,8 @@
 // A model that states its input cap accepts that many prompt tokens whatever reply the preset asks for. With the
 // preset's reply set below the model's own output cap, the window alone would let the fit pack 977,808 tokens into a
 // model that takes 922,000; the budget reads the stated cap and trims at 913,808 instead.
+
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -18,7 +20,7 @@ const ROOM = 913_808;
 /** A Custom OpenAI-compatible connection whose user states the vendor's pair, bound to chat. */
 async function bindStatedInput(h: ChatRoot): Promise<void> {
   const connection = await h.caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

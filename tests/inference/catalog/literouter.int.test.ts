@@ -3,14 +3,14 @@
 // page) or, on the plain and metered variants, the account's chat-memory setting, which nothing states. So a variant
 // with a documented window reports it, the rest stay assumed, and the native window bounds every one of them.
 import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/contracts/inference";
-import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { contextLimitSource, GENERATION_FLOOR, LITEROUTER_PROVIDER_ID, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const PROVIDER = "literouter";
+const PROVIDER = LITEROUTER_PROVIDER_ID;
 const NATIVE = 131_072;
 const SMALL_NATIVE = 4096;
 const OUTPUT = 32_768;

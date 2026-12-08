@@ -6,7 +6,7 @@
 // its own connection of the one page's socket (see `provider-wait-line.ct.tsx`).
 
 import type { ProviderStatusPhase } from "@orb/contracts/chat";
-import { CHAT_APIS, providerIdSchema } from "@orb/contracts/inference";
+import { CHAT_APIS, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { seedShellState } from "@orb/testkit/browser/spec";
@@ -63,7 +63,7 @@ for (const held of PHASES) {
           turnId,
           intent: "send",
           api: CHAT_APIS[0],
-          provider: providerIdSchema.parse("openrouter"),
+          provider: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
           model: CORPUS_TEXT_MODEL,
           speakerCharacterId: null,
           targetMessageId: null,

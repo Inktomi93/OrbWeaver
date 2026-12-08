@@ -5,7 +5,7 @@
 
 import { missingKindsNotice } from "@orb/client/lib";
 import type { ModelKind, ProviderDef } from "@orb/contracts/inference";
-import { modelListingSchema, providerDisplayLabel, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { modelListingSchema, OPENROUTER_PROVIDER_ID, providerDisplayLabel, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
@@ -19,7 +19,7 @@ const STORY = "tests/client/features/credentials/components/_connections-list-st
 const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "credentials.list", "credentials.storageStatus"] as const;
 const PASTED_KEY = "synthetic-pasted-key";
 const FILTER_GROUP_NAME = "Filter models";
-const PUBLIC_CATALOG_PROVIDER = "openrouter";
+const PUBLIC_CATALOG_PROVIDER = OPENROUTER_PROVIDER_ID;
 
 type MountFn = PlaywrightTestArgs["mount"];
 type Root = Awaited<ReturnType<typeof createCorpusHarness>>;

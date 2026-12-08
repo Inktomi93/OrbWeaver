@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import { test } from "node:test";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createEntrySchema, updateEntrySchema } from "@orb/contracts/world-info";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -27,7 +28,7 @@ await test("actual composed world-info matcher", async () => {
     });
     const caller = await root.internalCallerFor(root.ownerId);
     const connection = await caller.connection.create({
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       model: "watchdog-model",
       credentialId: null,
       baseUrl: "http://127.0.0.1:9999/v1",

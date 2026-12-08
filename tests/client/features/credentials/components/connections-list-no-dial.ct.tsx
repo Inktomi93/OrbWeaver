@@ -4,6 +4,7 @@
 // the user asks for one, here by opening the model picker.
 
 import { ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -31,7 +32,7 @@ const READS = [
 // to identify itself, listing its models and probing the one it serves.
 const SERVER_HOST = "box.example.com";
 const SERVER_URL = `https://${SERVER_HOST}/v1`;
-const SERVER_PROVIDER = "custom-openai";
+const SERVER_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const SERVER_MODEL = "vendor/served-model";
 const SERVER_LABEL = "Own server";
 const PUBLIC_ADDRESS = "93.184.215.14";

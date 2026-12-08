@@ -5,7 +5,7 @@
 // its own cases in turn-offer-choices.suite.int.test.ts.
 import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { PROSE_SLOTS, resolveProseText } from "@orb/contracts/prose";
@@ -334,7 +334,7 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
   // The capability half: a row that continues a trailing assistant and carries mid-conversation system rows.
   const prefillRow = await game.root.services.connection.create({
     principal: game.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -393,7 +393,7 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
   await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
   const prefillRow = await game.root.services.connection.create({
     principal: game.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -455,7 +455,7 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
   );
   const cheapRow = await cheap.root.services.connection.create({
     principal: cheap.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -510,7 +510,7 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
   await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
   const honoredRow = await game.root.services.connection.create({
     principal: game.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
@@ -558,7 +558,7 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
 async function bindUncarriedToolsRow(h: ChatRoot): Promise<void> {
   const row = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

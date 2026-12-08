@@ -10,8 +10,10 @@ import {
   inlineSpeaker,
   isBeltOwnedBodyKey,
   OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
   OWN_SERVER_FEATURES,
   providerIdSchema,
+  VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -136,7 +138,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
   });
 
   const openRouter = await send(
-    { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-opus-5.5", capability: generationCapability() },
+    { providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID), model: "anthropic/claude-opus-5.5", capability: generationCapability() },
     { params },
   );
   expect(openRouter.body).toEqual({
@@ -174,7 +176,7 @@ test("an undetected Custom endpoint sends the OpenAI standard knobs and none of 
   const standard = ["temperature", "top_p", "frequency_penalty", "presence_penalty"] as const;
   const vllmOnly = ["top_k", "min_p", "repetition_penalty", "chat_template_kwargs"] as const;
 
-  const vllm = await send({ providerId: providerIdSchema.parse("vllm"), declared }, { params });
+  const vllm = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), declared }, { params });
   for (const key of [...standard, ...vllmOnly]) {
     expect(vllm.body, `vllm control sends ${key}`).toHaveProperty([key]);
   }
@@ -215,7 +217,7 @@ const ROUTER_PLUGINS = [{ id: "web", ["max_results"]: 3 }, { id: "response-heali
 
 test("the OpenRouter transport passes every extras key through, as a compatible server does, and drops none", async () => {
   const sent = await send({
-    providerId: providerIdSchema.parse("openrouter"),
+    providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
     capability: NO_THINKING_SWITCH,
     extras: {
       provider: { order: ["Anthropic"], zdr: true },
@@ -235,7 +237,7 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
 });
 
 test("an OpenRouter Claude turn pins no upstream of its own, and the user's own provider block goes out whole", async () => {
-  const pinned = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5.5" };
+  const pinned = { providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID), model: "anthropic/claude-sonnet-5.5" };
   // The control: with no provider block of the user's, the route sends none, so sticky routing stays on.
   const control = await send(pinned);
   expect(control.body["plugins"]).toEqual([{ id: "context-compression", enabled: false }]);
@@ -295,32 +297,32 @@ test("the output cap keeps the row's word, and a cap the user's body states stan
 
 test("a reasoning-off turn tells the template not to think and zeroes the budget, and the user's own thinking switch outranks both", async () => {
   const off = { effort: "none" } satisfies UserIntent;
-  const control = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT }, { params: off });
+  const control = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT }, { params: off });
   expect(control.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: false });
   expect(control.body["thinking_token_budget"]).toBe(0);
 
   const keepsTheirKwargs = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["custom_flag"]: "x" } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["custom_flag"]: "x" } } },
     { params: off },
   );
   expect(keepsTheirKwargs.body["chat_template_kwargs"]).toMatchObject({ ["custom_flag"]: "x", ["enable_thinking"]: false });
 
   const theirsOn = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["enable_thinking"]: true } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["enable_thinking"]: true } } },
     { params: off },
   );
   expect(theirsOn.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: true });
   expect(theirsOn.body).not.toHaveProperty("thinking_token_budget");
 
   const excluded = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, transport: { excludeBody: ["chat_template_kwargs"] } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, transport: { excludeBody: ["chat_template_kwargs"] } },
     { params: off },
   );
   expect(excluded.body).not.toHaveProperty("chat_template_kwargs");
   expect(excluded.body).not.toHaveProperty("thinking_token_budget");
 
   const theirBudget = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["thinking_token_budget"]: 256 } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["thinking_token_budget"]: 256 } },
     { params: off },
   );
   expect(theirBudget.body["thinking_token_budget"]).toBe(256);
@@ -337,19 +339,19 @@ test("a delivered prefill sends the continue pair and turns thinking off for the
   const history = [USER_LINE, ASSISTANT_OPENING];
   const params = { effort: "high" } satisfies UserIntent;
 
-  const pair = await send({ providerId: providerIdSchema.parse("vllm"), capability: prefill }, { params, history });
+  const pair = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: prefill }, { params, history });
   expect(pair.body["continue_final_message"]).toBe(true);
   expect(pair.body["add_generation_prompt"]).toBe(false);
   expect(pair.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: false });
   expect(pair.body).not.toHaveProperty("reasoning_effort");
   expect(warningCodes(pair.events)).toContain(WARNING_CODE.reasoningDroppedForPrefill);
 
-  const noPrefillTurn = await send({ providerId: providerIdSchema.parse("vllm"), capability: prefill }, { params, history: [USER_LINE] });
+  const noPrefillTurn = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: prefill }, { params, history: [USER_LINE] });
   expect(noPrefillTurn.body).not.toHaveProperty("continue_final_message");
   expect(warningCodes(noPrefillTurn.events)).not.toContain(WARNING_CODE.reasoningDroppedForPrefill);
 
   const theirDecision = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: prefill, transport: { excludeBody: ["continue_final_message"] } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: prefill, transport: { excludeBody: ["continue_final_message"] } },
     { params, history },
   );
   expect(theirDecision.body).not.toHaveProperty("continue_final_message");
@@ -363,11 +365,11 @@ test("a messages array the user's body sets is theirs whole: the plan's prefill 
   const params = { effort: "high" } satisfies UserIntent;
   const history = [USER_LINE, ASSISTANT_OPENING];
 
-  const control = await send({ providerId: providerIdSchema.parse("vllm"), capability: prefill }, { params, history });
+  const control = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: prefill }, { params, history });
   expect(control.body["continue_final_message"]).toBe(true);
 
   const owned = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: prefill, transport: { includeBody: { messages: theirs } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: prefill, transport: { includeBody: { messages: theirs } } },
     { params, history },
   );
   expect(owned.body["messages"]).toEqual(theirs);
@@ -379,11 +381,11 @@ test("a messages array the user's body sets is theirs whole: the plan's prefill 
 
 test("a reasoning-on turn tells the template to think, but never over an off the user's own body already set", async () => {
   const on = { effort: "high" } satisfies UserIntent;
-  const thinks = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT }, { params: on });
+  const thinks = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT }, { params: on });
   expect(thinks.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: true });
 
   const theirOff = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["enable_thinking"]: false } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["enable_thinking"]: false } } },
     { params: on },
   );
   expect(theirOff.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: false });
@@ -398,7 +400,7 @@ test("an effort the row cannot spell is dropped with a warning, and one the user
   const theirs = await send({ capability: EFFORT, extras: { ["reasoning_effort"]: "low" } }, { params });
   expect(theirs.body["reasoning_effort"]).toBe("low");
 
-  const spelled = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT }, { params });
+  const spelled = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT }, { params });
   expect(spelled.body["reasoning_effort"]).toBe("high");
 });
 
@@ -406,28 +408,28 @@ test("a turn whose reasoning carry is off tells the template not to replay think
   const params = { effort: "high", carryReasoning: "off" } satisfies UserIntent;
   const replaying = generationCapability({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], replay: "text" } });
   const control = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: replaying },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: replaying },
     { params: { effort: "high", carryReasoning: "conversation" } },
   );
   expect(control.body["chat_template_kwargs"]).not.toHaveProperty("preserve_reasoning");
 
-  const carried = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT }, { params });
+  const carried = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT }, { params });
   expect(carried.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: true, ["preserve_reasoning"]: false });
 
   const theirKwargs = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["custom_flag"]: "x" } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["custom_flag"]: "x" } } },
     { params },
   );
   expect(theirKwargs.body["chat_template_kwargs"]).toMatchObject({ ["custom_flag"]: "x", ["preserve_reasoning"]: false });
 
   const theirKey = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["preserve_reasoning"]: true } } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: { ["preserve_reasoning"]: true } } },
     { params },
   );
   expect(theirKey.body["chat_template_kwargs"]).toMatchObject({ ["preserve_reasoning"]: true });
 
   const excluded = await send(
-    { providerId: providerIdSchema.parse("vllm"), capability: EFFORT, transport: { excludeBody: ["chat_template_kwargs"] } },
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, transport: { excludeBody: ["chat_template_kwargs"] } },
     { params },
   );
   expect(excluded.body).not.toHaveProperty("chat_template_kwargs");
@@ -435,11 +437,14 @@ test("a turn whose reasoning carry is off tells the template not to replay think
 
 test("template kwargs the user set to a non-object are theirs whole: no thinking switch, budget or preserve key merges into them", async () => {
   const off = { effort: "none", carryReasoning: "off" } satisfies UserIntent;
-  const control = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT }, { params: off });
+  const control = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT }, { params: off });
   expect(control.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: false, ["preserve_reasoning"]: false });
   expect(control.body["thinking_token_budget"]).toBe(0);
 
-  const theirs = await send({ providerId: providerIdSchema.parse("vllm"), capability: EFFORT, extras: { ["chat_template_kwargs"]: "raw" } }, { params: off });
+  const theirs = await send(
+    { providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: EFFORT, extras: { ["chat_template_kwargs"]: "raw" } },
+    { params: off },
+  );
   expect(theirs.body["chat_template_kwargs"]).toBe("raw");
   expect(theirs.body).not.toHaveProperty("thinking_token_budget");
 });
@@ -659,7 +664,11 @@ const OPENAI_SPELLING = generationCapability({
     cacheMinTokens: 1,
   },
 });
-const ANTHROPIC_ON_OPENROUTER = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-5.5", capability: CACHEABLE } as const;
+const ANTHROPIC_ON_OPENROUTER = {
+  providerId: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
+  model: "anthropic/claude-sonnet-5.5",
+  capability: CACHEABLE,
+} as const;
 
 function contentOf(body: RecordedRequest["body"], index: number): unknown {
   return wireRows(body)[index]?.["content"];
@@ -844,7 +853,7 @@ test("a mandatory-reasoning model keeps its thinking and its effort through a de
   const params = { effort: "high" } satisfies UserIntent;
   const history = [USER_LINE, ASSISTANT_OPENING];
 
-  const sent = await send({ providerId: providerIdSchema.parse("vllm"), capability: mandatory }, { params, history });
+  const sent = await send({ providerId: providerIdSchema.parse(VLLM_PROVIDER_ID), capability: mandatory }, { params, history });
   expect(sent.body["continue_final_message"]).toBe(true);
   expect(sent.body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: true });
   expect(sent.body["reasoning_effort"]).toBe("high");
@@ -995,7 +1004,7 @@ test("on llama.cpp a one-token banned phrase rides as a false bias, and a multi-
   expect(droppedPhraseCauses(onlyMulti.events)).toEqual(["sequence"]);
 });
 
-const VLLM = providerIdSchema.parse("vllm");
+const VLLM = providerIdSchema.parse(VLLM_PROVIDER_ID);
 const ENVELOPE = { samplerEnvelope: "vllm-xargs" } as const satisfies EndpointFeatures;
 const THINKS = declaredCapabilitySchema.parse({
   kind: "generation",

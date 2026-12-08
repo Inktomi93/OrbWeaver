@@ -6,7 +6,7 @@
 // real chat send on a `custom-openai` connection, so the turn runs the chat engine and SHAPE (`turnsLevelFor` reads the
 // cells there) before `runChatTurn`, and reads the roles the provider received.
 import type { DeclaredCapability, UserRoleHandling } from "@orb/contracts/inference";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
@@ -72,7 +72,7 @@ async function room(
   };
   const row = await h.root.services.connection.create({
     principal: h.owner,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model,

@@ -6,7 +6,7 @@
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ImageAspectRatio } from "@orb/contracts/imagery";
-import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -190,11 +190,11 @@ test("OpenRouter carries the ratio and seed on both image routes: its images fie
   });
   pixels = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: HOST_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: HOST_KEY });
   const connect = async (images: "images-api" | "chat-modalities"): Promise<void> => {
     const connection = await root.services.connection.create({
       principal,
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: credential.id,
       baseUrl: null,
       model: IMAGE_MODEL,

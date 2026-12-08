@@ -2,6 +2,7 @@
 // @subject tests/support/node/factories/rows/credentials.ts
 
 import { credentialExecutionEvidenceOf, credentialViewSchema } from "@orb/contracts/credentials";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { auditLogs, userCredentials } from "@orb/db";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
@@ -19,14 +20,14 @@ const REPLACEMENT_KEY = "replacement-corpus-credential";
 test("a resolved credential builder carries real dispatched-key authority into the credential owner's strike", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
   const principal = await root.principalFor(root.ownerId);
-  const resolved = await seedApiKeySecretRows(root, { principal, provider: "openrouter", key: KEY });
+  const resolved = await seedApiKeySecretRows(root, { principal, provider: OPENROUTER_PROVIDER_ID, key: KEY });
   const foreign = await root.actor();
   const caller = await root.internalCallerFor(root.ownerId);
   await expect(
     makeResolvedSecret(root, {
       ownerId: foreign.id,
       credentialId: resolved.credentialId,
-      providerId: testProviderId("openrouter"),
+      providerId: testProviderId(OPENROUTER_PROVIDER_ID),
     }),
   ).rejects.toBeInstanceOf(DomainNoCredentialError);
   await root.services.credentials.maybeRevokeOnAuthFailed({
@@ -47,7 +48,7 @@ test("a resolved credential builder carries real dispatched-key authority into t
     makeResolvedSecret(root, {
       ownerId: principal.userId,
       credentialId: resolved.credentialId,
-      providerId: testProviderId("openrouter"),
+      providerId: testProviderId(OPENROUTER_PROVIDER_ID),
     }),
   ).rejects.toBeInstanceOf(DomainNoCredentialError);
 });
@@ -57,7 +58,7 @@ test("the real keyless builder needs no storage and carries no dispatched creden
   const principal = await root.principalFor(root.ownerId);
   const resolved = await makeResolvedSecret(root, {
     ownerId: principal.userId,
-    providerId: testProviderId("custom-openai"),
+    providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID),
     credentialId: null,
   });
   // The whole authority: a kind field here would be a second home for what the provider row's `auth` states.
@@ -81,7 +82,7 @@ test("an unknown provider cannot create resolved authority or leave credential a
 test("the actual credential producer seals fresh material, preserves the returned identity and emits secret-free audit/view data", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
   const principal = await root.principalFor(root.ownerId);
-  const params = { principal, provider: "custom-openai", label: "Corpus endpoint", key: KEY };
+  const params = { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, label: "Corpus endpoint", key: KEY };
   const first = await seedUserCredentialRows(root, params);
   root.clock.advance(1);
   const second = await seedUserCredentialRows(root, params);
@@ -137,7 +138,7 @@ test("the actual credential producer seals fresh material, preserves the returne
 test("a foreign credential ID cannot manufacture a resolved secret or widen the real routed list", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
   const owner = await root.principalFor(root.ownerId);
-  const capture = await seedUserCredentialRows(root, { principal: owner, provider: "custom-openai", key: KEY });
+  const capture = await seedUserCredentialRows(root, { principal: owner, provider: CUSTOM_OPENAI_PROVIDER_ID, key: KEY });
   const foreign = await root.actor();
   await expect(makeResolvedSecret(root, { ownerId: foreign.id, credentialId: capture.row.id, providerId: capture.row.provider })).rejects.toBeInstanceOf(
     DomainNoCredentialError,
@@ -159,7 +160,7 @@ test("disabled deployment storage refuses before producing a credential or audit
   expect(await caller.credentials.storageStatus()).toEqual({ enabled: false });
   const credentialsBefore = await root.db.select().from(userCredentials);
   const auditBefore = await root.db.select().from(auditLogs);
-  const refused = seedApiKeySecretRows(root, { principal, provider: "custom-openai", key: KEY });
+  const refused = seedApiKeySecretRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: KEY });
   await expect(refused).rejects.toMatchObject({ code: CREDENTIALS_OP_CODES.disabled });
   await expect(refused).rejects.toThrow("Per-user credential storage is disabled");
   expect(await root.db.select().from(userCredentials)).toEqual(credentialsBefore);

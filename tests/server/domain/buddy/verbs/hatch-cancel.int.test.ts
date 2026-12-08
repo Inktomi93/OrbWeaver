@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -27,7 +27,7 @@ import { buddyModel } from "../buddy-model.ts";
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 // A metered first attempt: its spend must reach the ledger even when the retry cannot answer.
 const STEP_USD = 2;
-const HOSTED_PROVIDER = "openrouter";
+const HOSTED_PROVIDER = OPENROUTER_PROVIDER_ID;
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type HarnessOptions = NonNullable<Parameters<typeof createServerHarness>[0]>;

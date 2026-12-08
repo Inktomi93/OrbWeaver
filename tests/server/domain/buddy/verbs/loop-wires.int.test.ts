@@ -11,7 +11,7 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider, modelIdSchema, providerDefSchema } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, modelIdSchema, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerDefSchema } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { appendedBy, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -266,7 +266,7 @@ function openRouterSse(...frames: readonly object[]): Response {
 }
 
 test("on OpenRouter the reasoning details a call carried ride back on the step that answers it", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const hostedUrl = `${(builtinProvider("openrouter")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const hostedUrl = `${(builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const bodies: z.infer<typeof openRouterBodySchema>[] = [];
   const refusals: string[] = [];
   const openRouter: typeof fetch = async (input, init) => {
@@ -294,10 +294,10 @@ test("on OpenRouter the reasoning details a call carried ride back on the step t
     return openRouterSse({ role: "assistant", content: "Done." });
   };
   await using buddy = await buddyOn({ providerFetch: openRouter }, async (root, principal) => {
-    const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+    const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: "controlled-buddy-key" });
     return await root.services.connection.create({
       principal,
-      providerId: "openrouter",
+      providerId: OPENROUTER_PROVIDER_ID,
       credentialId: credential.id,
       baseUrl: null,
       model: "controlled-buddy-model",
@@ -329,7 +329,7 @@ const nanoGptBodySchema = z.object({
 });
 
 test("on NanoGPT a call's plain thinking rides back on the step that answers it", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const hostedUrl = `${(builtinProvider("nanogpt")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const hostedUrl = `${(builtinProvider(NANOGPT_PROVIDER_ID)?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const bodies: z.infer<typeof nanoGptBodySchema>[] = [];
   const nanoGpt: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -349,10 +349,10 @@ test("on NanoGPT a call's plain thinking rides back on the step that answers it"
     return openRouterSse({ role: "assistant", content: "Done." });
   };
   await using buddy = await buddyOn({ providerFetch: nanoGpt }, async (root, principal) => {
-    const credential = await root.services.credentials.add({ principal, provider: "nanogpt", key: "controlled-buddy-key" });
+    const credential = await root.services.credentials.add({ principal, provider: NANOGPT_PROVIDER_ID, key: "controlled-buddy-key" });
     return await root.services.connection.create({
       principal,
-      providerId: "nanogpt",
+      providerId: NANOGPT_PROVIDER_ID,
       credentialId: credential.id,
       baseUrl: null,
       model: "controlled-buddy-model",

@@ -3,7 +3,7 @@
 // content while every request stays `store: false`.
 // @subject packages/inference/src/plan/turns.ts
 // @subject packages/inference/src/backends/openai-compat/responses.ts
-import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, modelIdSchema, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { jsonValueSchema } from "@orb/kit/json";
 import { finiteReplies, makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -12,7 +12,7 @@ import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers"
 import { openAiResponsesServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 
-const PROVIDER = "openai";
+const PROVIDER = OPENAI_PROVIDER_ID;
 const MODEL = modelIdSchema.parse("gpt-6-luna");
 const SEALED = "enc-oath-item-sealed-by-the-vendor";
 const inputItems = z.array(z.looseObject({ type: z.string().optional(), id: z.string().optional(), ["encrypted_content"]: z.string().optional() }));

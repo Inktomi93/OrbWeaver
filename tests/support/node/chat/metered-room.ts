@@ -5,7 +5,7 @@
 
 import type { MessageView } from "@orb/contracts/chat";
 import type { EndpointFeatures, OwnServerFeature, TokenPricing } from "@orb/contracts/inference";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import type { Clock } from "../../iso/clock.ts";
 import { createFrozenClock } from "../../iso/clock.ts";
@@ -27,7 +27,7 @@ import { createChatRoot } from "./composed.ts";
 /** The two metered routes: one whose provider reports each call's cost, one whose calls a declared price estimates. */
 const METERED_ROUTES = ["reported", "estimated"] as const;
 type MeteredRoute = (typeof METERED_ROUTES)[number];
-const ROUTE_PROVIDERS = { reported: "openrouter", estimated: "literouter" } as const satisfies Record<MeteredRoute, string>;
+const ROUTE_PROVIDERS = { reported: OPENROUTER_PROVIDER_ID, estimated: LITEROUTER_PROVIDER_ID } as const satisfies Record<MeteredRoute, string>;
 
 /** The price both routes declare: one cent per input token and two per output token, so a case states the dollar figure
  *  of a call as a literal and the room never recomputes it. */

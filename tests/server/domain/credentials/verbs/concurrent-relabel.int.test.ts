@@ -2,11 +2,11 @@
 // A key follows its connection's rename to the next free label on its provider. A relabel and a key added under the
 // same name at the same moment both read that name as free before either write lands; the owner-provider-label unique
 // index refuses the later write, and the relabel takes the next free spelling and shows no database error.
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
-const PROVIDER = providerIdSchema.parse("openrouter");
+const PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const SHARED = "Work";
 
 test("a key relabeled and a key added under one name at once each keep a distinct label", async () => {

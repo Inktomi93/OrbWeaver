@@ -20,7 +20,7 @@ import {
 import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas, buddySettingsReference } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -157,7 +157,7 @@ async function memberOf(root: ServerTestHarness, grants: readonly AgentAction[] 
   await caller.buddy.hatch({ grants: [...grants], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

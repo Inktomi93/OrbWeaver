@@ -1,6 +1,7 @@
 // Canonical credential writes publish only the owned branded identity on the bus, while the stored
 // user_credentials row holds the key as ciphertext and a rotation replaces it.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { userCredentials } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
@@ -19,7 +20,7 @@ test("canonical credential writes publish only the actual owned branded identity
   const ownEvents = root.app.liveBuses.user.subscribeUserEvents(root.ownerId, stop.signal)[Symbol.asyncIterator]();
   const foreignEvents = root.app.liveBuses.user.subscribeUserEvents(foreign.id, stop.signal)[Symbol.asyncIterator]();
   try {
-    const created = await owner.credentials.add({ provider: "custom-openai", key: FIRST_SECRET });
+    const created = await owner.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: FIRST_SECRET });
     const first = await ownEvents.next();
     const original = await root.db.select().from(userCredentials).where(eq(userCredentials.id, created.id)).get();
     if (original === undefined) {
@@ -37,7 +38,7 @@ test("canonical credential writes publish only the actual owned branded identity
     expect(replaced.id).toBe(created.id);
     expect(second).toEqual({ done: false, value: { type: "credentialsChanged" } });
     expect(rotated.ciphertext).not.toBe(original.ciphertext);
-    const foreignView = await other.credentials.add({ provider: "custom-openai", key: FOREIGN_SECRET });
+    const foreignView = await other.credentials.add({ provider: CUSTOM_OPENAI_PROVIDER_ID, key: FOREIGN_SECRET });
     const third = await foreignEvents.next();
     expect(third).toEqual({ done: false, value: { type: "credentialsChanged" } });
     expect(await other.credentials.list()).toEqual([foreignView]);

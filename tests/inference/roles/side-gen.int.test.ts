@@ -6,8 +6,10 @@ import type { Capability } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   contextLimitSource,
+  OPENROUTER_PROVIDER_ID,
   requireGenerationRead,
   SETTABLE_WINDOW_FLOOR,
+  VLLM_PROVIDER_ID,
   WARNING_CODE,
   WIRE_DEFAULT_FEATURES,
 } from "@orb/contracts/inference";
@@ -60,7 +62,7 @@ function openRouterConnection<T extends "summarize" | "structured">(
   model: string,
   extras?: Readonly<Record<string, JsonValue>>,
 ): Promise<Resolved<T>> {
-  return wireConnection(root, { task, providerId: "openrouter", model, ...(extras === undefined ? {} : { extras }) });
+  return wireConnection(root, { task, providerId: OPENROUTER_PROVIDER_ID, model, ...(extras === undefined ? {} : { extras }) });
 }
 
 function agentConnection<T extends "summarize" | "structured">(root: ServerTestHarness, task: T, model: string): Promise<Resolved<T>> {
@@ -139,7 +141,7 @@ test("(3) a 429 on one item is retried before anything streamed, and the batch c
   const executor = root.app.runtime.executor;
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "m",
     capability: NO_REASONING,
     baseUrl: LOCAL_URL,
@@ -268,7 +270,7 @@ test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable serv
   const declaredFeatures = { requestTimeoutMs: 50 };
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "m",
     capability: NO_REASONING,
     baseUrl: LOCAL_URL,
@@ -276,7 +278,14 @@ test("(3) a stalled body trips at the row's requestTimeoutMs as a retryable serv
   });
   const stalled = { name: "ProviderError", kind: "server", retryable: true };
   await expect(idleFailure((signal) => executor.summarize({ connection, inputs: [ITEM], signal }), edge, timer)).rejects.toMatchObject(stalled);
-  const chat = await wireConnection(root, { task: "chat", providerId: "vllm", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL, declaredFeatures });
+  const chat = await wireConnection(root, {
+    task: "chat",
+    providerId: VLLM_PROVIDER_ID,
+    model: "m",
+    capability: NO_REASONING,
+    baseUrl: LOCAL_URL,
+    declaredFeatures,
+  });
   const turn = (signal?: AbortSignal): ReturnType<ProviderExecutor["runChatTurn"]> =>
     executor.runChatTurn({
       connection: transcriptConnection(chat),
@@ -351,7 +360,7 @@ test("(4) a row with shipped pricing reports the item's estimated cost", async (
   const executor = root.app.runtime.executor;
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "m",
     capability: NO_REASONING,
     baseUrl: LOCAL_URL,
@@ -371,7 +380,7 @@ test("(5) a role cap above the model's own output cap is clamped to it", async (
     reasoning: { mode: "none", enabled: false },
     output: { maxTokens: { min: 1, max: 1000 }, structured: ["schema"], modalities: ["text"] },
   });
-  const connection = await wireConnection(root, { task: "summarize", providerId: "vllm", model: "m", capability, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, { task: "summarize", providerId: VLLM_PROVIDER_ID, model: "m", capability, baseUrl: LOCAL_URL });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], maxTokens: 5000 });
   expect(recorded[0]?.body["max_tokens"]).toBe(1000);
 });
@@ -634,7 +643,7 @@ test("(8) a word-keyed logit bias resolves to token ids through the server's tok
   const executor = root.app.runtime.executor;
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "local-model",
     baseUrl: LOCAL_URL,
   });
@@ -975,7 +984,7 @@ test("a failed batch carries the items it finished, by input index, so a caller 
   const executor = root.app.runtime.executor;
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "m",
     capability: NO_REASONING,
     baseUrl: LOCAL_URL,
@@ -996,7 +1005,7 @@ test("a vLLM side-generation off is the template switch alone: enable_thinking f
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const executor = root.app.runtime.executor;
   const capability = generationCapability({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } });
-  const connection = await wireConnection(root, { task: "summarize", providerId: "vllm", model: "m", capability, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, { task: "summarize", providerId: VLLM_PROVIDER_ID, model: "m", capability, baseUrl: LOCAL_URL });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], effort: "none" });
   const body = recorded[0]?.body ?? {};
   expect(body["chat_template_kwargs"]).toMatchObject({ ["enable_thinking"]: false });
@@ -1010,7 +1019,7 @@ test("an antislop summarize sends its slop list only with the room's names to al
   const executor = root.app.runtime.executor;
   const connection = await wireConnection(root, {
     task: "summarize",
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     model: "m",
     baseUrl: LOCAL_URL,
     declaredFeatures: { antislop: true },

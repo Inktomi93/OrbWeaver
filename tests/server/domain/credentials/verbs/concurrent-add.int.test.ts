@@ -2,11 +2,11 @@
 // Keys added under one name at the same moment all read that name as free before any write lands; the owner-provider-label
 // unique index refuses every later insert, and each add re-reads the owner's labels and takes the next free spelling, so a
 // burst of any size ends in distinct labels and no conflict.
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
-const PROVIDER = providerIdSchema.parse("openrouter");
+const PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const SHARED = "Work";
 const BURST = 5;
 

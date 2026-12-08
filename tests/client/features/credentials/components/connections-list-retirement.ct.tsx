@@ -3,6 +3,8 @@
 // A saved connection whose model's list announces a shutdown says so on its row, in the viewer's locale, so a user who
 // never opens the picker sees it. A day already reached reads as retired, and a connection whose model stays shows nothing.
 // The announcement is the vendor's own model list, read through the production connection list.
+
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -58,9 +60,9 @@ test("a saved connection's row names its model's announced shutdown, and says re
   });
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "openai", key: "sk-openai-fixture-key-0000000000" });
+  const credential = await root.services.credentials.add({ principal, provider: OPENAI_PROVIDER_ID, key: "sk-openai-fixture-key-0000000000" });
   for (const { model, label } of [SOON, GONE, STAYING]) {
-    const created = await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model, label });
+    const created = await caller.connection.create({ providerId: OPENAI_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model, label });
     // The list dials nothing, so each model list is read once first, as a turn or the editor would.
     await root.services.connection.capabilities({ reach: "list", principal, connectionId: created.id, signal: new AbortController().signal });
   }

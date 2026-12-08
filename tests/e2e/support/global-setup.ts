@@ -25,6 +25,7 @@
 import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { authMeSchema, viewerViewSchema } from "@orb/contracts/identity";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import type { CharacterId } from "@orb/kit/ids";
 import { checkoutName, print } from "@orb/tooling/floor/artifacts/artifacts";
@@ -117,7 +118,7 @@ async function pinChatConnection(baseUrl: string, fixtureBaseUrl?: string): Prom
   if (fixtureBaseUrl !== undefined) {
     const row = await createTrpcClient(baseUrl).connection.create.mutate({
       label: "e2e scripted default",
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: fixtureBaseUrl,
       model: "fixture-default",

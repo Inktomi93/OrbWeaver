@@ -6,7 +6,7 @@
 // sleeps until its user's next message wakes it.
 
 import { spawn } from "node:child_process";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { ACTIVE_WORKLOAD_STATUSES } from "@orb/contracts/workloads";
 import { toError } from "@orb/kit/error-message";
 import { MS_PER_MINUTE } from "@orb/kit/time";
@@ -65,7 +65,7 @@ test("the inactivity ceiling cancels a stuck build once its user is away past it
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

@@ -7,6 +7,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { renderPolicyOverrideForStep } from "@orb/contracts/chat";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { CardFrameTraffic } from "@orb/testkit/ct";
@@ -127,7 +128,7 @@ async function guardRoom(owner: Caller): Promise<CarryRoom & { readonly guardGre
 async function bindChat(root: Root, owner: Caller): Promise<void> {
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,

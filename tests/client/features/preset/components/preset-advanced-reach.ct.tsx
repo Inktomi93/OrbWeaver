@@ -2,6 +2,7 @@
 // The Params deck's open Advanced panel, on a Chat model that takes logit bias: the Word bias info button sits whole
 // inside the clipping panel, and the add row's controls never lie over each other.
 
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { presetSummarySchema } from "@orb/contracts/preset";
 import type { LayoutBox } from "@orb/testkit/browser/spec";
 import { boxOf, setRootFontScale } from "@orb/testkit/browser/spec";
@@ -50,7 +51,7 @@ async function openWordBias(page: Page, factor: number): Promise<{ group: Locato
 async function bindLogitBiasModel(root: ServerTestHarness): Promise<Caller> {
   const caller = await root.internalCallerFor(root.ownerId);
   const local = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "word-bias-model",

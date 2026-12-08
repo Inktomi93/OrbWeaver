@@ -10,10 +10,12 @@ import {
   BUILTIN_PROVIDERS,
   contextLimitSource,
   LIMIT_SOURCES,
+  NANOGPT_PROVIDER_ID,
   outputLimitSource,
   requireGenerationRead,
   SETTABLE_WINDOW_FLOOR,
   settableWindowMax,
+  VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROMPT_CONFIG, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -70,7 +72,7 @@ const PROCEDURES = [
 ] as const;
 // NanoGPT states each model's limits only in its detailed list: a listed model reports them, and one the list leaves null
 // states none, so its limits are the floor's guess.
-const PROVIDER = "nanogpt";
+const PROVIDER = NANOGPT_PROVIDER_ID;
 const KEY = "synthetic-nanogpt-key-never-returned";
 const REPORTED_MODEL = "vendor/reports-its-limits";
 const THINKING_MODEL = "vendor/reports-and-thinks";
@@ -698,7 +700,7 @@ const VLLM_ORIGIN = "http://127.0.0.1:8000";
 /** A local vLLM connection made the chat role's, an antislop proxy or not, resolved the way the deck reads it. */
 async function vllmConnection(caller: Caller, antislop: boolean): Promise<GenerationCapability> {
   const connection = await caller.connection.create({
-    providerId: "vllm",
+    providerId: VLLM_PROVIDER_ID,
     credentialId: null,
     baseUrl: `${VLLM_ORIGIN}/v1`,
     model: "witness-model",

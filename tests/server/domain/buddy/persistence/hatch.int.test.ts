@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/sessions/verbs/provision-agent-principal.ts
 
 import type { AgentAction } from "@orb/contracts/identity";
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { agentGrants, connectionBindings, users } from "@orb/db";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
@@ -35,7 +35,7 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 // A generation row of the caller's own, with or without tool calls and background work.
 async function generationRow(caller: Caller, options: { readonly tools: boolean; readonly allowBackground: boolean }): Promise<UserConnectionId> {
   const row = await caller.connection.create({
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
