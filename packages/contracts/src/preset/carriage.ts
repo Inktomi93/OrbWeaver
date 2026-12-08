@@ -7,6 +7,7 @@
 // the verbosity levels or the stages a server orders. It is read off the folded capability of the route that carries
 // the control, which on an `auto` connection may not be the first route.
 
+import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type {
   EffortLevel,
@@ -235,5 +236,6 @@ export const presetCarriageSchema: z.ZodType<PresetCarriage> = z.strictObject({
   axes: axesCarriageSchema,
   controls: z.strictObject(byCapabilityKnob(() => controlCarriageSchema)),
   warnings: z.array(emittedWarningSchema).readonly(),
-  serverParams: z.array(declaredParamSchema).readonly().optional(),
+  // The declared-params schema stays strip mode (it reads stored rows); the wire carries the strict form.
+  serverParams: z.array(strictTwin(declaredParamSchema)).readonly().optional(),
 });
