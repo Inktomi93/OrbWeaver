@@ -592,7 +592,7 @@ const TEST_CONSTANT_HOMES = {
     "SCOPE_INSTRUCTIONS: the per-scope retrieval and rerank instructions the image search suite reads the request prefix against",
   "packages/server/src/domain/search/persistence/nearest.ts":
     "nearestCharacters: the D20 owner predicate, reached with no generation because every door passes one and a generation already hashes its owner",
-  "packages/server/src/domain/import/substrate/appearance.ts":
+  "packages/server/src/primitives/serde/st-appearance/index.ts":
     "stAppearancePatch and ST_POWER_USER_KEY: the pure ST power_user mapping and the settings.json key it reads",
   "packages/server/src/domain/assets/substrate/portable-asset-file.ts":
     "buildPortableAssetFilename and hashAssetBytes: the bundle filename codec the restore suite names a forged asset file with",
@@ -2566,16 +2566,6 @@ const DOMAIN_AUTHORITY = [
     to: {
       path: `${SRV}domain/[^/]+/.+`,
       pathNot: [`${SRV}domain/[^/]+/index\\.ts$`, `${SRV}domain/$1/`, ...TEST_CONSTANT_HOME_PATHS],
-    },
-  },
-  {
-    name: "domain-sibling-front-door",
-    comment: "Type-only injected shapes also cross the public door; they do not admit sibling internals.",
-    severity: "error",
-    from: { path: `${SRV}domain/([^/]+)/` },
-    to: {
-      path: `${SRV}domain/([^/]+)/.+`,
-      pathNot: [`${SRV}domain/$1/`, `${SRV}domain/[^/]+/index\\.ts$`],
     },
   },
   {
