@@ -180,6 +180,14 @@ function exactModel(model: string): string {
   return `^${model.replaceAll(".", "\\.")}$`;
 }
 
+/** How each host of OpenAI's GPT families spells their ids, and the api its cache rows hold on: OpenRouter prefixes the
+ *  vendor and states its cache rows on Chat alone, and its implicit-cache list reaches models OpenAI's own Chat does not. */
+const GPT_HOSTS = {
+  [OPENAI_PROVIDER_ID]: { idPrefix: "", cacheApi: undefined, implicitCacheIds: NATIVE_IMPLICIT_CACHE_IDS },
+  [OPENROUTER_PROVIDER_ID]: { idPrefix: "openai/", cacheApi: "chat-completions", implicitCacheIds: IMPLICIT_CACHE_IDS },
+  [LITEROUTER_PROVIDER_ID]: { idPrefix: "" },
+} as const;
+
 export const openaiRows = [
   // Only the hosts that serve OpenAI's own GPT families under their ids state it: a local engine's `gpt-` id is another
   // model. gpt-oss is open-weight and gpt-image draws pictures, and the audio and search models are Chat only
@@ -187,7 +195,7 @@ export const openaiRows = [
   ...([OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, LITEROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
-        match: { provider, model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}gpt-(?!oss|image)(?!.*(audio|search))` },
+        match: { provider, model: `^${GPT_HOSTS[provider].idPrefix}gpt-(?!oss|image)(?!.*(audio|search))` },
         generation: { nativeApi: "responses" },
         evidence: {
           dated: "2026-12-07",
@@ -200,9 +208,9 @@ export const openaiRows = [
       ({
         match: {
           provider,
-          model: provider === OPENROUTER_PROVIDER_ID ? `^openai/(${IMPLICIT_CACHE_IDS})$` : `^(${NATIVE_IMPLICIT_CACHE_IDS})$`,
+          model: `^${GPT_HOSTS[provider].idPrefix}(${GPT_HOSTS[provider].implicitCacheIds})$`,
           wire: "openai-compat",
-          api: provider === OPENROUTER_PROVIDER_ID ? "chat-completions" : undefined,
+          api: GPT_HOSTS[provider].cacheApi,
         },
         generation: {
           turns: {
@@ -256,9 +264,9 @@ export const openaiRows = [
       ({
         match: {
           provider,
-          model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}${EXPLICIT_CACHE_IDS}$`,
+          model: `^${GPT_HOSTS[provider].idPrefix}${EXPLICIT_CACHE_IDS}$`,
           wire: "openai-compat",
-          api: provider === OPENROUTER_PROVIDER_ID ? "chat-completions" : undefined,
+          api: GPT_HOSTS[provider].cacheApi,
         },
         generation: { turns: EXPLICIT_CACHE },
         evidence: {

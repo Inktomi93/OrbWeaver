@@ -10,6 +10,7 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -63,8 +64,7 @@ async function turnOn(
   return await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "google-generative-ai",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: "Continue the sequence.", dynamic: "" },
       history: asked.history,

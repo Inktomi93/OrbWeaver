@@ -10,6 +10,7 @@ import type { ChatRequest, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { scriptedResponses } from "../conformance/transport.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
 
@@ -47,8 +48,7 @@ function connectionFor(root: ServerTestHarness, ceiling?: number): Promise<Resol
 /** A request assembled by hand — the path that never touches `toChatRequest`, which is the one the guard must cover. */
 function requestOf(connection: Resolved<"chat">, count: number): ChatRequest {
   return {
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

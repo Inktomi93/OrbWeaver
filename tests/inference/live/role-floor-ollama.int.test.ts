@@ -10,6 +10,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatResult } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { operatorKey, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
@@ -58,8 +59,7 @@ async function runOnOllama(route: "native" | "compat", params: UserIntent): Prom
     declaredFeatures: route === "native" ? {} : { nativeChat: "none" },
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params,
     systemPrompt: { static: "Answer in one short line.", dynamic: "" },

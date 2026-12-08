@@ -7,6 +7,7 @@ import type { GenerationRead } from "@orb/contracts/inference";
 import { leafAt, OPENROUTER_PROVIDER_ID, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { RESOLUTION_ABORTED_MESSAGE } from "#inference/backends/http/abort-wait.ts";
 import { SERVER_READ_TIMEOUT_MS } from "#inference/backends/http/fetch-json.ts";
 import { upstreamListEmptyLine, upstreamListUnansweredLine } from "#inference/roles/catalog-warms.ts";
@@ -36,7 +37,7 @@ async function routerRoot(
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: RUNTIME_KEY });
   const read = async (model: string, signal = new AbortController().signal): Promise<GenerationRead> => {
     const created = await root.services.connection.create({ principal, providerId: OPENROUTER_PROVIDER_ID, credentialId: credential.id, baseUrl: null, model });
-    return requireGenerationRead(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal }));
+    return requireGenerationRead(capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal })));
   };
   const owned = construction.move();
   return { root, asked: host.asked, dialed: host.dialed, read, [Symbol.asyncDispose]: () => owned.disposeAsync() };

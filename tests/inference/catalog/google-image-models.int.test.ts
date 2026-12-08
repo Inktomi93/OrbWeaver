@@ -5,6 +5,7 @@
 // Model ids: the page lists shut-down image ids (gemini-2.5-flash-image, gemini-3-pro-image) beside nano-banana-2.1, and the case is that every listed image id edits.
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const GOOGLE_PROVIDER = "google";
@@ -29,7 +30,9 @@ test.for(LISTED_IMAGE_MODELS)("a Google connection on %s serves image generation
   const credential = await root.services.credentials.add({ principal, provider: GOOGLE_PROVIDER, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: GOOGLE_PROVIDER, credentialId: credential.id, baseUrl: null, model });
   root.clock.advance(MS_PER_MINUTE);
-  const view = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, reach: "list" });
+  const view = capabilityReadOf(
+    await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, reach: "list" }),
+  );
   expect({
     image: view.tasks.includes("generateImage"),
     outputs: view.capability.kind === "generation" ? view.capability.generation.output.modalities : [],

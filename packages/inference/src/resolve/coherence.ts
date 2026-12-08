@@ -9,7 +9,7 @@
 // (`route/select.ts`).
 
 import type { ChatApi, ModelKind, ProviderDef, ProviderRoute, Task, UserConnection } from "@orb/contracts/inference";
-import { connectionTasks, routeTasks, taskSpeaksChatApi } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, connectionTasks, routeTasks, taskSpeaksChatApi } from "@orb/contracts/inference";
 import { ProviderError } from "../contract/errors.ts";
 
 /** The route one resolve reads, and the chat protocol it is addressed by (`null` for a task no chat api
@@ -35,7 +35,7 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
   const chatless = !ofKind.some(taskSpeaksChatApi);
   // A local const keeps the narrowing inside the `find` callback, which a property read does not.
   const pinned = connection.api;
-  if (pinned !== "auto") {
+  if (pinned !== CONNECTION_API_AUTO) {
     if (chatless) {
       const route = firstServing(provider, kind);
       if (route === undefined) {

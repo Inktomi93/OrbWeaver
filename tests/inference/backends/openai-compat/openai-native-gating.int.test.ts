@@ -35,7 +35,7 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -83,8 +83,7 @@ async function chatTurn(
   const connection = await wireConnection(root, { api: "chat-completions", ...row, task: "chat", providerId, model });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     chatId: makeChatId(),
     params: params ?? {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },

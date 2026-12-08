@@ -4,12 +4,13 @@
 // rerank / generateImage + the six diagnostics. Nothing here knows a provider id — the row's `features`,
 // `extras` and `transport` are the whole configuration.
 
+import type { Wire, WireApi } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog } from "#backends/wire";
-import type { ChatRequest, ChatResult, OpenAiCompatChatRequest, ResponsesChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
+import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { DiagnosticRequestCommon } from "#src/contract/diagnostics.ts";
-import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
+import type { DiagnosticRequest } from "#src/contract/diagnostics.ts";
+import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, OpenAiCompatChatDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
@@ -22,23 +23,31 @@ import { runOpenAiCompatRerank } from "./rerank.ts";
 import { runOpenAiCompatResponsesTurn } from "./responses.ts";
 import { createTokenLexicon } from "./tokens.ts";
 
-function isOpenAiCompatChatRequest(req: ChatRequest): req is OpenAiCompatChatRequest {
-  return req.api === "chat-completions";
-}
+const OPENAI_COMPAT_WIRE = "openai-compat" satisfies Wire;
 
-function isResponsesChatRequest(req: ChatRequest): req is ResponsesChatRequest {
-  return req.api === "responses";
+type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
+
+/** The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn. */
+const CHAT_RUNNERS: { readonly [A in OpenAiCompatApi]: (req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps) => Promise<ChatResult> } = {
+  "chat-completions": runOpenAiCompatChatTurn,
+  responses: runOpenAiCompatResponsesTurn,
+};
+
+/** The turn on the runner of its own connection's protocol. */
+function runOnApi<A extends OpenAiCompatApi>(req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
+  const api: A = req.connection.api;
+  return CHAT_RUNNERS[api](req, deps);
 }
 
 /** What a task carries that the wake reads: its row and its cancel. */
-type WakeRequest = Pick<DiagnosticRequestCommon, "connection" | "signal">;
+type WakeRequest = Pick<DiagnosticRequest<typeof OPENAI_COMPAT_WIRE>, "connection" | "signal">;
 
 /** A row whose folded features name a sleep pair is woken before any task reaches it: the availability read calls a
  *  sleeping server available because the task wakes it. A row without the pair sends as it is. */
 function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) => Promise<void> {
   return async ({ connection, signal }) => {
     const sleep = connection.features.sleep;
-    if (sleep === undefined || connection.baseUrl === null) {
+    if (sleep === undefined) {
       return;
     }
     const target = {
@@ -93,23 +102,20 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   const diagnostics = { fetch: deps.fetch, now: deps.now };
   const reachability = createReachabilityProber({ fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout });
   const awake = wakeBeforeSend(reachability);
-  const chatTurn = async (req: ChatRequest): Promise<ChatResult> => {
-    if (isResponsesChatRequest(req)) {
-      return await runOpenAiCompatResponsesTurn(req, chatDeps);
-    }
-    if (!isOpenAiCompatChatRequest(req)) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: `openai-compat backend received api="${req.api}"` });
-    }
-    return await runOpenAiCompatChatTurn(req, chatDeps);
-  };
+  const chatTurn = (req: OpenAiCompatChatRequest): Promise<ChatResult> => runOnApi(req, chatDeps);
   // The server is woken once per batch; each item is a chat turn on it.
-  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { runChatTurn: chatTurn, concurrency: req.connection.features.concurrency.summarize, normalize, log: deps.log, now: deps.now });
+  const sideGen = (req: SummarizeRequest<typeof OPENAI_COMPAT_WIRE> | StructuredRequest<typeof OPENAI_COMPAT_WIRE>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, {
+      chatTurns: { [OPENAI_COMPAT_WIRE]: chatTurn },
+      concurrency: req.connection.features.concurrency.summarize,
+      normalize,
+      log: deps.log,
+      now: deps.now,
+    });
   return {
     reachability,
     tokens,
     backend: {
-      wire: "openai-compat",
       runChatTurn: async (req): Promise<ChatResult> => {
         await awake(req);
         return await chatTurn(req);

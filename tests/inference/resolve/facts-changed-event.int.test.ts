@@ -15,6 +15,7 @@ import { MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, hearUserBus } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, createServerHarness, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const NANOGPT = providerIdSchema.parse("nanogpt");
@@ -74,12 +75,14 @@ async function rowFor(
   return {
     id: created.id,
     read: async (): Promise<readonly string[]> => {
-      const { capability } = await root.services.connection.capabilities({
-        principal,
-        connectionId: created.id,
-        signal: new AbortController().signal,
-        reach: "list",
-      });
+      const { capability } = capabilityReadOf(
+        await root.services.connection.capabilities({
+          principal,
+          connectionId: created.id,
+          signal: new AbortController().signal,
+          reach: "list",
+        }),
+      );
       return capability.kind === "generation" ? capability.generation.input : [];
     },
     list: () => root.services.connection.draftCatalogModels({ signal: new AbortController().signal, principal, providerId }),
@@ -137,7 +140,7 @@ test("after a restart, the stored list is what the process held, so re-fetching 
     const credential = await first.services.credentials.add({ principal, provider: NANOGPT, key: RUNTIME_KEY });
     const created = await first.services.connection.create({ principal, providerId: NANOGPT, credentialId: credential.id, baseUrl: null, model: MODEL });
     connectionId = created.id;
-    await first.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" });
+    capabilityReadOf(await first.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" }));
   }
   await using second = await createRuntimeRoot({ db: held.db, providerFetch: nanoGpt(input), ...lineage });
   const principal = await second.principalFor(second.ownerId);
@@ -175,7 +178,7 @@ test("after a restart, a row whose first read is a warm that brings a new answer
   await using second = await createRuntimeRoot({ db: held.db, providerFetch: nanoGpt(input), ...lineage });
   const principal = await second.principalFor(second.ownerId);
   using owner = hearUserBus(second, second.ownerId);
-  await second.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" });
+  capabilityReadOf(await second.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" }));
   expect(await owner.heard()).toEqual([FACTS_CHANGED]);
 });
 
@@ -198,12 +201,14 @@ test("after a restart, an owner whose rows were only shown from held facts is to
   using b = hearUserBus(second, ownerB);
   input.current = ["text", "image"];
   second.clock.advance(MS_PER_WEEK);
-  await second.services.connection.capabilities({
-    principal: await second.principalFor(second.ownerId),
-    connectionId: rowA,
-    signal: new AbortController().signal,
-    reach: "list",
-  });
+  capabilityReadOf(
+    await second.services.connection.capabilities({
+      principal: await second.principalFor(second.ownerId),
+      connectionId: rowA,
+      signal: new AbortController().signal,
+      reach: "list",
+    }),
+  );
   expect(await b.heard()).toEqual([FACTS_CHANGED]);
 });
 

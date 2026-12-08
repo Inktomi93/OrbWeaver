@@ -10,7 +10,7 @@ import type { JsonObject } from "@orb/kit/json";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
@@ -48,8 +48,7 @@ async function bodyOf(declared: DeclaredCapability, params: UserIntent): Promise
   const connection = await wireConnection(root, { api: "chat-completions", task: "chat", providerId: PROVIDER, model: "params-model", declared });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
@@ -107,8 +106,7 @@ async function previewedBodyOf(providerId: string, params: readonly DeclaredPara
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: saved.connectionId, reach: "held", previewConnection });
   await root.app.runtime.executor.runChatTurn({
     signal,
-    api: "chat-completions",
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     params: { serverParams: { [TAU.key]: 7 } },
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],

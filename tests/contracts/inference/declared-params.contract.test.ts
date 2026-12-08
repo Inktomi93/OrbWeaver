@@ -2,15 +2,16 @@
 // A declared server parameter states a control its value fits: a slider's range is ordered and holds its default, a
 // choice's default is one of its options, and two parameters are never one name under another spelling. The knob lookup
 // that refuses a modelled body key reads every spelling the sampler tables give, and no two knobs share one. A name every
-// object already has is refused as a parameter's key, with the reason.
+// object already has is refused as a parameter's key, with the reason. A write meets the text and choice bounds; a row
+// stored past one still reads.
 import type { ProviderDef, SamplerKnob } from "@orb/contracts/inference";
 import {
   bodyKeyNameIssue,
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
   declaredParamsSchema,
+  declaredParamsWriteSchema,
   declaredParamValueOf,
-  declaredParamValuesSchema,
   declaredTwiceText,
   forbiddenBodyKeyText,
   MAX_PARAM_KEY_LENGTH,
@@ -19,6 +20,7 @@ import {
   MAX_SELECT_OPTIONS,
   modelledKnobOf,
   SAMPLER_KNOBS,
+  userConnectionSchema,
 } from "@orb/contracts/inference";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { expect, test } from "@orb/testkit/node";
@@ -86,33 +88,55 @@ const pastText = "x".repeat(MAX_PARAM_TEXT_LENGTH + 1);
 const pastOption = "x".repeat(MAX_SELECT_OPTION_LENGTH + 1);
 
 /** Where a parse refused `value`, and whether each reason names `bound`. */
-function refusalAt(result: ReturnType<typeof declaredParamsSchema.safeParse>, bound: number): { readonly paths: string[]; readonly named: boolean } {
+function refusalAt(result: ReturnType<typeof declaredParamsWriteSchema.safeParse>, bound: number): { readonly paths: string[]; readonly named: boolean } {
   const issues = result.error?.issues ?? [];
   return { paths: issues.map((issue) => issue.path.join(".")), named: issues.length > 0 && issues.every((issue) => issue.message.includes(String(bound))) };
 }
 
 test("a declared text default, a choice's value and label, and the choice count are bounded", () => {
-  expect(declaredParamsSchema.safeParse([{ ...TEXT, default: "x".repeat(MAX_PARAM_TEXT_LENGTH) }]).success).toBe(true);
+  expect(declaredParamsWriteSchema.safeParse([{ ...TEXT, default: "x".repeat(MAX_PARAM_TEXT_LENGTH) }]).success).toBe(true);
   expect(
-    declaredParamsSchema.safeParse([{ ...SELECT, options: Array.from({ length: MAX_SELECT_OPTIONS }, (_, value) => ({ value })), default: 0 }]).success,
+    declaredParamsWriteSchema.safeParse([{ ...SELECT, options: Array.from({ length: MAX_SELECT_OPTIONS }, (_, value) => ({ value })), default: 0 }]).success,
   ).toBe(true);
-  expect(refusalAt(declaredParamsSchema.safeParse([{ ...TEXT, default: pastText }]), MAX_PARAM_TEXT_LENGTH)).toEqual({ paths: ["0.default"], named: true });
-  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options: [{ value: pastOption }], default: pastOption }]), MAX_SELECT_OPTION_LENGTH)).toEqual({
+  expect(refusalAt(declaredParamsWriteSchema.safeParse([{ ...TEXT, default: pastText }]), MAX_PARAM_TEXT_LENGTH)).toEqual({
+    paths: ["0.default"],
+    named: true,
+  });
+  expect(
+    refusalAt(declaredParamsWriteSchema.safeParse([{ ...SELECT, options: [{ value: pastOption }], default: pastOption }]), MAX_SELECT_OPTION_LENGTH),
+  ).toEqual({
     paths: ["0.options.0.value", "0.default"],
     named: true,
   });
-  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options: [{ value: "a", label: pastOption }] }]), MAX_SELECT_OPTION_LENGTH)).toEqual({
+  expect(refusalAt(declaredParamsWriteSchema.safeParse([{ ...SELECT, options: [{ value: "a", label: pastOption }] }]), MAX_SELECT_OPTION_LENGTH)).toEqual({
     paths: ["0.options.0.label"],
     named: true,
   });
   const options = Array.from({ length: MAX_SELECT_OPTIONS + 1 }, (_, value) => ({ value }));
-  expect(refusalAt(declaredParamsSchema.safeParse([{ ...SELECT, options, default: 0 }]), MAX_SELECT_OPTIONS)).toEqual({ paths: ["0.options"], named: true });
+  expect(refusalAt(declaredParamsWriteSchema.safeParse([{ ...SELECT, options, default: 0 }]), MAX_SELECT_OPTIONS)).toEqual({
+    paths: ["0.options"],
+    named: true,
+  });
 });
 
-test("a preset's stored text value and its key are bounded", () => {
-  expect(declaredParamValuesSchema.safeParse({ grammar: "x".repeat(MAX_PARAM_TEXT_LENGTH) }).success).toBe(true);
-  expect(declaredParamValuesSchema.safeParse({ grammar: pastText }).error?.issues.map((issue) => issue.path.join("."))).toEqual(["grammar"]);
-  expect(declaredParamValuesSchema.safeParse({ ["k".repeat(MAX_PARAM_KEY_LENGTH + 1)]: 1 }).success).toBe(false);
+test("a stored declaration past a bound a write meets still reads as stored", () => {
+  const manyOptions = Array.from({ length: MAX_SELECT_OPTIONS + 1 }, (_, value) => ({ value }));
+  const stored = {
+    params: [
+      { ...TEXT, default: pastText },
+      { ...SELECT, key: "style", options: [{ value: pastOption, label: pastOption }], default: pastOption },
+      { ...SELECT, options: manyOptions, default: 0 },
+    ],
+  };
+  expect(userConnectionSchema.shape.declared.parse(stored)).toEqual(stored);
+  // The row's next write meets every bound it is past.
+  expect(declaredParamsWriteSchema.safeParse(stored.params).error?.issues.map((issue) => issue.path.join("."))).toEqual([
+    "0.default",
+    "1.options.0.value",
+    "1.options.0.label",
+    "1.default",
+    "2.options",
+  ]);
 });
 
 test("a body key name is one name, bounded, and never a name every object has", () => {

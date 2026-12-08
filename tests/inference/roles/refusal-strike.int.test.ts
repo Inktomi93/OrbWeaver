@@ -19,6 +19,7 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { driveRefusedChat, hostedScript, settledProviderError } from "../conformance/runtime.fixtures.ts";
 import { eventResponse } from "../conformance/transport.fixtures.ts";
 import { createRuntimeRoot, generationCapability, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY, wireConnection } from "./runtime.fixtures.ts";
@@ -200,8 +201,7 @@ test.for(UPLOAD_CASES)(
     });
     const settled = await settledProviderError(() =>
       root.app.runtime.executor.runChatTurn({
-        api: "chat-completions",
-        connection,
+        connection: transcriptConnection(connection),
         signal: new AbortController().signal,
         params: {},
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -314,8 +314,7 @@ test("a chat turn the route cannot compose fails as uncomposable before it dials
   });
   const settled = await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: { effort: "high" },
       systemPrompt: { static: "You are a fixture.", dynamic: "" },

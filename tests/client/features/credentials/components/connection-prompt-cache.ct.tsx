@@ -13,6 +13,7 @@ import type { TrpcInput, TrpcRecorder } from "@orb/testkit/ct";
 import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import type { Locator, Page } from "@playwright/test";
 import {
   CONNECTION_EDITOR_TIER_TITLES,
@@ -143,7 +144,7 @@ async function captureCacheRoute(
   }
   await caller.connection.update({ connectionId, patch: { modelCheck: "listed" } });
   const savedConnection = await caller.connection.get({ connectionId });
-  const capability = await caller.connection.capabilities({ reach: "full", connectionId });
+  const capability = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId }));
   const generation = capability.capability.kind === "generation" ? capability.capability.generation : null;
   if (generation === null) {
     throw new Error("The real saved cache witness did not resolve as generation");

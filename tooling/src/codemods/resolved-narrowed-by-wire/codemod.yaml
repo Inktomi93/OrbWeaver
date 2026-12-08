@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: "resolved-narrowed-by-wire"
+version: "0.1.0"
+description: "Drop the restated api from chat request literals and re-task connections through the resolver's narrowing."
+author: "Orbweaver"
+license: "AGPL-3.0-only"
+targets:
+  languages: ["typescript"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.yaml

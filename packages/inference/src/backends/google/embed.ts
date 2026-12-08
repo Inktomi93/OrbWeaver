@@ -145,7 +145,11 @@ async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: read
   }
 }
 
-async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput | null)[], deps: GoogleBackendDeps): Promise<EmbedResult> {
+async function embedInputs(
+  req: EmbedRequest<"google-generative-ai">,
+  inputs: readonly (EmbeddingInput | null)[],
+  deps: GoogleBackendDeps,
+): Promise<EmbedResult> {
   const { connection } = req;
   if (connection.capability.kind !== "embedding") {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires an embedding model" });
@@ -169,7 +173,7 @@ async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput |
   }
 }
 
-export function runGoogleEmbed(req: EmbedRequest, deps: GoogleBackendDeps): Promise<EmbedResult> {
+export function runGoogleEmbed(req: EmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<EmbedResult> {
   const input = typeof req.input === "string" ? [req.input] : req.input;
   return embedInputs(
     req,
@@ -178,7 +182,7 @@ export function runGoogleEmbed(req: EmbedRequest, deps: GoogleBackendDeps): Prom
   );
 }
 
-export async function runGoogleImageEmbed(req: ImageEmbedRequest, deps: GoogleBackendDeps): Promise<ImageEmbedResult> {
+export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageEmbedResult> {
   if (req.connection.capability.kind !== "embedding" || !canEmbedImages(req.connection.capability.embedding)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection does not support image embedding" });
   }

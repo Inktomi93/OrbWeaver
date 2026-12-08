@@ -1,26 +1,30 @@
-// A planner reads the folded capability and the resolved route entry's features, never who the route is
-// (docs/plans/model-facts/design.md). The rule refuses, by the checker's type and never by the operand's name, a branch on
-// a route's identity: a comparison, switch or membership test whose operand is a `Wire`, a `ChatApi` or a `Dialect`, and
-// a `ProviderId` or `ModelId` compared with a literal or a module constant (a provider-id or model-name branch). A pattern
-// run over an open id, or a part of its spelling (a prefix, a split segment) compared with a constant, is the same branch,
-// and a literal api handed to `foldRouteFeatures` folds a fixed route's defaults in place of the resolved route's.
+// Code reads a route's facts, never who the route is (.claude/rules/inference.md, docs/plans/model-facts/design.md). The
+// rule refuses, by the checker's type and never by the operand's name, a branch on a route's identity: a comparison or
+// membership test whose operand is one of the closed axes in {@link AXES} (a wire, an api, a dialect, a server's native
+// chat, model-info, catalog-reader or diagnostics protocol, an image-plan wire), and a `ProviderId` or `ModelId` compared
+// with a literal or a module constant (a provider-id or model-name branch). A pattern run over an open id, or a part of
+// its spelling (a prefix, a split segment) compared with a constant, is the same branch, and a literal api handed to
+// `foldRouteFeatures` folds a fixed route's defaults in place of the resolved route's.
+//
+// The legal dispatch on a closed axis is total, so a new member fails `tsc` where it must be handled (type law 3 in
+// docs/law/Spine-TypeScript-and-Patterns.md): a keyed read of a table typed by the axis, or a switch whose default is a `never` check
+// (`assertNever`, `satisfies never`). A switch with any other default absorbs the next member silently and is refused.
+// A union that adds a sentinel to a closed axis (`ConnectionApi`, a `ChatApi` or `"auto"`) may be compared with the
+// sentinel; compared with a member of the axis it is the same branch.
 //
 // Scope `planner` (`packages/inference/src/plan/`) refuses more, because a planner reads route data alone:
 // • a keyed lookup by a wire or an api, and a `Record` or mapped type over either: a per-api table is the shape the
 //   two-servers-on-one-api case exists to rule out;
 // • a read of the protocol defaults or the wire tables, by name or through a namespace import, which are the fold's
 //   lowest layer and reach a planner only through the folded features.
-// Scope `resolver` (`packages/inference/src/resolve/`) picks routes by api, so an api comparison stays legal there, and a
-// keyed read or a registry lookup by wire is the wire's own fact.
-// Scope `backend` (`packages/inference/src/backends/`) is one wire per folder and picks each api's runner, so a wire or
-// an api comparison stays legal there; a dialect, provider id or model name never decides a body, a threshold, a
-// metadata reader or an error class, whether by a comparison, a membership test, a string probe or a keyed read. The one
-// keyed dialect read is {@link TRANSPORT_TABLE}: the dialect names the SDK package a call is built with, and that table
-// holds each package's factories and the facts that differ by package (its options key, its body shape, where it
-// reads the fingerprint). Any other dialect fact is a route feature.
-// Scope `server` (`packages/server/src/`) asks `@orb/inference` for every route fact, so it refuses a comparison, switch,
-// membership test or string probe on all five axes. A file whose job is one named provider row holds an axis by a row
-// of {@link SERVER_ALLOWANCES}, with its reason, never by an inline suppression.
+// Scope `backend` (`packages/inference/src/backends/`): a dialect, provider id or model name never decides a body, a
+// threshold, a metadata reader or an error class, whether by a comparison, a membership test, a string probe or a keyed
+// read. The one keyed dialect read is {@link TRANSPORT_TABLE}: the dialect names the SDK package a call is built with,
+// and that table holds each package's factories and the facts that differ by package (its options key, its body shape,
+// where it reads the fingerprint). Any other dialect fact is a route feature.
+// Scope `inference` (the rest of `packages/inference/src/`) and scope `server` (`packages/server/src/`) refuse the
+// branches above and read tables freely. A file whose job is one named provider row holds an axis by a row of
+// {@link ALLOWANCES}, with its reason, never by an inline suppression.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -31,41 +35,44 @@ import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 const MESSAGE =
-  "Read a route feature or a capability fact instead: a planner, the resolver, a backend or a server domain never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
+  "Read a route feature, a capability fact or a total table keyed by the axis instead: inference and the server never branch on the route's wire, api, dialect, server protocol, provider id or model name (.claude/rules/inference.md).";
+const SWITCH_MESSAGE =
+  "A switch on a route's identity is total or refused: end it in a default that checks `never` (assertNever, satisfies never), or read a total table keyed by the axis (.claude/rules/inference.md).";
 const TABLE_MESSAGE =
   "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
 
 /** The identity axes, each at the one file that declares its type. `literal` axes are open strings, branched on only
- *  against a literal or a constant; the others are closed unions, refused against anything. */
+ *  against a literal or a constant; the others are closed unions, refused against anything. The server protocols are
+ *  the `features` members that name who a server is rather than how it spells a request. */
 const AXES = [
   { file: "/packages/contracts/src/inference/wires.ts", name: "Wire", axis: "wire", literal: false },
   { file: "/packages/contracts/src/inference/apis.ts", name: "ChatApi", axis: "api", literal: false },
   { file: "/packages/contracts/src/inference/provider-schema.ts", name: "Dialect", axis: "dialect", literal: false },
+  { file: "/packages/contracts/src/inference/features.ts", name: "NativeChatApi", axis: "nativeChat", literal: false },
+  { file: "/packages/contracts/src/inference/features.ts", name: "ModelInfoApi", axis: "modelInfoApi", literal: false },
+  { file: "/packages/contracts/src/inference/wires.ts", name: "CatalogReader", axis: "catalogReader", literal: false },
+  { file: "/packages/contracts/src/inference/wires.ts", name: "ServerDiagnostics", axis: "diagnostics", literal: false },
+  { file: "/packages/inference/src/plan/media.ts", name: "ImageWire", axis: "imageWire", literal: false },
   { file: "/packages/contracts/src/inference/provider-id.ts", name: "ProviderId", axis: "provider", literal: true },
   { file: "/packages/kit/src/ids/index.ts", name: "ModelId", axis: "model", literal: true },
 ] as const;
 type Axis = (typeof AXES)[number]["axis"];
 
-const SCOPES = ["planner", "resolver", "backend", "server"] as const;
+const SCOPES = ["planner", "inference", "backend", "server"] as const;
 type Scope = (typeof SCOPES)[number];
 
-/** The axes each scope refuses a comparison on. */
-const SCOPE_AXES: { readonly [S in Scope]: ReadonlySet<Axis> } = {
-  planner: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
-  resolver: new Set<Axis>(["wire", "dialect", "provider", "model"]),
-  backend: new Set<Axis>(["dialect", "provider", "model"]),
-  server: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
-};
-
-/** The server files whose job is one named provider row rather than a route fact, and the axis each may branch on there.
- *  Every other server file asks `@orb/inference` for the fact. */
-const SERVER_ALLOWANCES: readonly { readonly file: string; readonly axis: Axis; readonly reason: string }[] = [
+/** The files and directories whose job is one named provider row rather than a route fact, and the axis each may branch
+ *  on there. Everywhere else the fact is read. */
+const ALLOWANCES: readonly { readonly path: string; readonly axis: Axis; readonly reason: string }[] = [
   {
-    file: "/packages/server/src/entry/boot/seed-credential.ts",
+    path: "/packages/server/src/entry/boot/seed-credential.ts",
     axis: "provider",
     reason: "the boot seed stores the OpenRouter env key on the OpenRouter row, and finds an existing key by that row's id",
   },
 ];
+/** The axes a backend may not key a read by: the route's wire and api pick its own table rows, a dialect only the
+ *  transport table's. */
+const BACKEND_KEYED_AXES: ReadonlySet<Axis> = new Set<Axis>(["dialect", "provider", "model"]);
 
 /** The axes a keyed lookup, a `Record` or a mapped type may not be keyed by in the planner scope. */
 const TABLE_AXES: ReadonlySet<Axis> = new Set<Axis>(["wire", "api"]);
@@ -117,8 +124,9 @@ function axisTypes(program: ts.Program, checker: ts.TypeChecker): readonly AxisT
   const sources = program.getSourceFiles();
   const found = AXES.flatMap(({ file, name, axis, literal }) => {
     const home = sources.find(({ fileName }) => fileName.replaceAll("\\", "/").endsWith(file));
-    const module = home === undefined ? undefined : checker.getSymbolAtLocation(home);
-    const alias = module === undefined ? undefined : checker.getExportsOfModule(module).find((symbol) => symbol.name === name);
+    // Read from the declaration itself, so a module-private axis (a planner's own wire vocabulary) is found as well.
+    const declaration = home?.statements.filter(ts.isTypeAliasDeclaration).find((statement) => statement.name.text === name);
+    const alias = declaration === undefined ? undefined : checker.getSymbolAtLocation(declaration.name);
     return alias === undefined ? [] : [{ axis, literal, alias, type: checker.getDeclaredTypeOfSymbol(alias) }];
   });
   typesByProgram.set(program, found);
@@ -131,17 +139,16 @@ function scopeOf(options: readonly unknown[]): Scope {
   return SCOPES.find((member) => member === scope) ?? "planner";
 }
 
-/** Refuses a branch on a route's identity in a planner or the resolver. */
+/** Refuses a branch on a route's identity in inference and the server. */
 export const routeIdentityRule: OrbRule = {
   meta: { type: "problem", schema: [{ type: "object", properties: { scope: { enum: [...SCOPES] } }, additionalProperties: false }] },
   create(context: OrbRuleContext): RuleVisitor {
     const scope = scopeOf(context.options);
     const filename = context.filename.replaceAll("\\", "/");
-    const allowed = new Set(scope === "server" ? SERVER_ALLOWANCES.filter(({ file }) => filename.endsWith(file)).map(({ axis }) => axis) : []);
-    const refused = new Set([...SCOPE_AXES[scope]].filter((axis) => !allowed.has(axis)));
+    const allowed = new Set(ALLOWANCES.filter(({ path }) => (path.endsWith("/") ? filename.includes(path) : filename.endsWith(path))).map(({ axis }) => axis));
+    const refused = new Set(AXES.map(({ axis }) => axis).filter((axis) => !allowed.has(axis)));
     const planner = scope === "planner";
     const backend = scope === "backend";
-    const server = scope === "server";
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
     const target = (symbol: ts.Symbol): ts.Symbol =>
@@ -245,17 +252,81 @@ export const routeIdentityRule: OrbRule = {
       const found = refusedAxis(derivedRoot(node));
       return found?.literal === true ? found : undefined;
     };
-    const branches = (left: TSESTree.Node, right: TSESTree.Node): boolean => {
-      const leftAxis = refusedAxis(left);
-      const rightAxis = refusedAxis(right);
-      if (leftAxis !== undefined && (!leftAxis.literal || isConstant(right))) {
+    const membersOf = (type: ts.Type): readonly ts.Type[] => (type.isUnion() ? type.types : [type]).filter((member) => !isNullish(member));
+    // The closed axis a declared union holds whole beside members of its own, such as a pin's sentinel (`ChatApi | "auto"`).
+    const widenedAxis = (node: TSESTree.Node): AxisType | undefined => {
+      if (node.type === AST_NODE_TYPES.Literal || node.type === AST_NODE_TYPES.TemplateLiteral) {
+        return undefined;
+      }
+      const tsNode = toTs.get(node);
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
+      const members = membersOf(symbol === undefined ? checker.getTypeAtLocation(tsNode) : checker.getTypeOfSymbol(symbol));
+      return types.find(
+        ({ type: home, axis, literal }) =>
+          !literal && refused.has(axis) && home.isUnion() && members.length > home.types.length && home.types.every((member) => members.includes(member)),
+      );
+    };
+    // Whether an operand's type is one member of the axis, so a widened union compared with it branches on the axis and
+    // not on its sentinel.
+    const namesMember = (node: TSESTree.Node, found: AxisType): boolean => {
+      const own = membersOf(checker.getTypeAtLocation(toTs.get(node)));
+      return own.length === 1 && membersOf(found.type).some((member) => own.includes(member));
+    };
+    const widenedBranch = (operand: TSESTree.Node, other: TSESTree.Node): boolean => {
+      const found = widenedAxis(operand);
+      return found !== undefined && namesMember(other, found);
+    };
+    // A value the source fixes rather than reads from route data: a literal (a string, a pattern, an array of them), a
+    // module constant, or a name declared as one string literal. Two routes' identities compared with each other, or a
+    // pattern a curated row supplies, branch on data and pass.
+    const fixed = (node: TSESTree.Node): boolean => {
+      if (node.type === AST_NODE_TYPES.TSAsExpression || node.type === AST_NODE_TYPES.TSSatisfiesExpression) {
+        return fixed(node.expression);
+      }
+      if (node.type === AST_NODE_TYPES.ArrayExpression) {
+        return node.elements.every((element) => element !== null && element.type !== AST_NODE_TYPES.SpreadElement && fixed(element));
+      }
+      if (isConstant(node)) {
         return true;
       }
-      if (rightAxis !== undefined && (!rightAxis.literal || isConstant(left))) {
+      const tsNode = toTs.get(node);
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
+      return symbol !== undefined && checker.getTypeOfSymbol(symbol).isStringLiteral();
+    };
+    const branches = (left: TSESTree.Node, right: TSESTree.Node): boolean => {
+      if (refusedAxis(left) !== undefined && fixed(right)) {
+        return true;
+      }
+      if (refusedAxis(right) !== undefined && fixed(left)) {
+        return true;
+      }
+      if (widenedBranch(left, right) || widenedBranch(right, left)) {
         return true;
       }
       // A part of an open id compared with a constant is a prefix or a family sniff on its spelling.
       return (openIdAxis(left) !== undefined && isConstant(right)) || (openIdAxis(right) !== undefined && isConstant(left));
+    };
+    // Whether a statement holds a `never` check: `x satisfies never`, or a call that hands a value to a `never` parameter.
+    const checksNever = (node: ts.Node): boolean => {
+      if (ts.isSatisfiesExpression(node) && node.type.kind === ts.SyntaxKind.NeverKeyword) {
+        return true;
+      }
+      if (ts.isCallExpression(node)) {
+        const parameters = checker.getResolvedSignature(node)?.parameters ?? [];
+        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+        if (parameters.some((parameter, index) => index < node.arguments.length && (checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Never) !== 0)) {
+          return true;
+        }
+      }
+      return ts.forEachChild(node, checksNever) === true;
+    };
+    // A switch is total when its default checks `never`: a case left out then fails `tsc` at the check.
+    const isTotal = (node: TSESTree.SwitchStatement): boolean =>
+      node.cases.some(({ test, consequent }) => test === null && consequent.some((statement) => checksNever(toTs.get(statement))));
+    // Whether a widened union's switch names a member of its axis in a case.
+    const switchesWidened = (node: TSESTree.SwitchStatement): boolean => {
+      const found = widenedAxis(node.discriminant);
+      return found !== undefined && node.cases.some(({ test }) => test !== null && namesMember(test, found));
     };
     const isRouteFold = (callee: TSESTree.Node): boolean => {
       const symbol = callee.type === AST_NODE_TYPES.Identifier ? checker.getSymbolAtLocation(toTs.get(callee)) : undefined;
@@ -283,6 +354,10 @@ export const routeIdentityRule: OrbRule = {
       isRouteFold(node.callee);
     // Whether a call branches on a route's identity: a literal api handed to the fold, a pattern run over an open id
     // (`/^claude-/.test(model)`), a membership test of a closed axis, or an open id probed by its spelling.
+    // A fixed pattern run over an open id (`/^claude-/.test(model)`), or a fixed list probed for a closed axis member.
+    const fixedProbe = (name: string, receiver: TSESTree.Node, argument: TSESTree.Node): boolean =>
+      fixed(receiver) &&
+      ((PATTERN_PROBES.has(name) && openIdAxis(argument) !== undefined) || (MEMBERSHIP_READS.has(name) && refusedAxis(argument)?.literal === false));
     const callBranches = (node: TSESTree.CallExpression): boolean => {
       const [probe] = node.arguments;
       if (literalRouteFold(node, probe)) {
@@ -293,10 +368,8 @@ export const routeIdentityRule: OrbRule = {
         return false;
       }
       const argument = probe === undefined || probe.type === AST_NODE_TYPES.SpreadElement ? undefined : probe;
-      if (argument !== undefined && PATTERN_PROBES.has(name) && openIdAxis(argument) !== undefined) {
-        return true;
-      }
-      if (argument !== undefined && (planner || backend || server) && MEMBERSHIP_READS.has(name) && refusedAxis(argument)?.literal === false) {
+      const receiver = node.callee.type === AST_NODE_TYPES.MemberExpression ? node.callee.object : undefined;
+      if (argument !== undefined && receiver !== undefined && fixedProbe(name, receiver, argument)) {
         return true;
       }
       return node.callee.type === AST_NODE_TYPES.MemberExpression && STRING_PROBES.has(name) && openIdAxis(node.callee.object) !== undefined;
@@ -316,8 +389,12 @@ export const routeIdentityRule: OrbRule = {
       },
       SwitchStatement: (node: TSESTree.SwitchStatement): void => {
         const found = refusedAxis(node.discriminant);
-        if (found !== undefined && (!found.literal || node.cases.some(({ test }) => test !== null && isConstant(test)))) {
+        if (found?.literal === true && node.cases.some(({ test }) => test !== null && isConstant(test))) {
           report(node.discriminant);
+          return;
+        }
+        if (((found !== undefined && !found.literal) || switchesWidened(node)) && !isTotal(node)) {
+          report(node.discriminant, SWITCH_MESSAGE);
         }
       },
       CallExpression: (node: TSESTree.CallExpression): void => {
@@ -332,7 +409,8 @@ export const routeIdentityRule: OrbRule = {
         // A vendor bag read under one fixed key (`metadata[PROVIDER_OPTIONS_KEY.anthropic]`, a single literal type) names no
         // route; only a key the route supplies branches on it.
         MemberExpression: (node: TSESTree.MemberExpression): void => {
-          const found = node.computed ? refusedAxis(node.property) : undefined;
+          const keyed = node.computed ? refusedAxis(node.property) : undefined;
+          const found = keyed !== undefined && BACKEND_KEYED_AXES.has(keyed.axis) ? keyed : undefined;
           const fixedKey = checker.getTypeAtLocation(toTs.get(node.property)).isStringLiteral() || (found?.literal === true && isConstant(node.property));
           if (found !== undefined && !fixedKey && !isTransportTable(node.object)) {
             report(node);

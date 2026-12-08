@@ -6,7 +6,7 @@ import type { WireCaptureScope, WireCaptureSink } from "./backend.ts";
 import type { RowQuery } from "./capability.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { WitnessLog } from "./http.ts";
-import type { Resolved } from "./resolved.ts";
+import type { ResolvedOn } from "./resolved.ts";
 import type { AddSpanEvent, EndpointModel, InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-gen.ts";
 import type { WrapFetchArgs } from "./v4.ts";
@@ -58,7 +58,7 @@ export interface AnthropicTransportDeps {
 }
 
 export interface AnthropicCall {
-  readonly connection: Resolved;
+  readonly connection: ResolvedOn<"anthropic-messages">;
   readonly deps: AnthropicTransportDeps;
   readonly label: string;
   readonly api: string;

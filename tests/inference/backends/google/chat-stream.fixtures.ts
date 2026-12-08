@@ -6,6 +6,7 @@
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const MODEL = "gemini-3.8-flash";
@@ -46,8 +47,7 @@ export async function googleChatTurn(frames: readonly unknown[]): Promise<Google
   try {
     const turn = await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "google-generative-ai",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],

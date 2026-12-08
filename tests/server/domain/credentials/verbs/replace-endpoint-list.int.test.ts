@@ -11,6 +11,7 @@ import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 
 const BASE_URL = "http://127.0.0.1:11434/v1";
 const MODEL = "Qwen/Qwen3-8B";
@@ -80,7 +81,7 @@ async function keyedRow(root: ServerTestHarness): Promise<KeyedRow> {
 /** The window the connection's list read states: the add flow's limits read, served from the row's model list. */
 async function listedWindow(root: ServerTestHarness, connectionId: UserConnectionId): Promise<number> {
   const caller = await root.internalCallerFor(root.ownerId);
-  return requireGenerationRead(await caller.connection.capabilities({ connectionId, reach: "list" })).generation.context.window;
+  return requireGenerationRead(capabilityReadOf(await caller.connection.capabilities({ connectionId, reach: "list" }))).generation.context.window;
 }
 
 async function replaceKey(root: ServerTestHarness, credentialId: UserCredentialId, key: string): Promise<void> {

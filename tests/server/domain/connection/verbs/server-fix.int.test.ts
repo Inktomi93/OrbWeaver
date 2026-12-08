@@ -11,7 +11,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 
 const LOCAL_BASE = "http://127.0.0.1:8703/v1";
 const CUSTOM = "custom-openai";
@@ -49,8 +49,7 @@ test("a refused top_k offers the fix that removes it from the next turn's body, 
     const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
     return root.app.runtime.executor.runChatTurn({
       signal,
-      api: "chat-completions",
-      connection: { ...resolved, task: "chat" },
+      connection: transcriptConnection(resolvedFor(resolved, "chat")),
       params: { temperature: 0.7, topK: 40 },
       systemPrompt: { static: "You are terse.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
@@ -129,7 +128,7 @@ test("the roles fix on a built-in row states the floor, and the floor wins the f
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({ principal, providerId: "llama-cpp", credentialId: null, baseUrl: LOCAL_BASE, model: "own-model" });
   const floorOf = async (): Promise<unknown> => {
-    const { capability } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal, reach: "held" });
+    const { capability } = capabilityReadOf(await root.services.connection.capabilities({ principal, connectionId: row.id, signal, reach: "held" }));
     return capability.kind === "generation" ? capability.generation.turns?.roleHandlingFloor : null;
   };
   // The control: the row states no floor as strict as the fix.

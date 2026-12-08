@@ -14,7 +14,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { anthropicSse, anthropicTextReply, openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -45,7 +45,7 @@ async function routeFacts(): Promise<ReadonlyMap<ChatApi, GenerationCapability>>
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "auto" });
   const routes = connection.routes ?? [];
-  return new Map(routes.flatMap((route) => (route.api === null ? [] : [[route.api, generation(route.capability)] as const])));
+  return new Map(routes.map((route) => [route.api, generation(route.capability)] as const));
 }
 
 test("the chat and Messages routes state the stop ceiling and the cache minimum, and the Messages route states the samplers it takes and no structured carrier", async () => {
@@ -75,8 +75,7 @@ test("a stop list of 17 goes out as 16 on the chat route with one warning, and a
   const turn = async (params: UserIntent): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       params,
       systemPrompt: { static: "You are terse.", dynamic: "" },
       history: [ASK],
@@ -101,8 +100,7 @@ test("the Messages route sends temperature, top_p and a clipped stop list, and d
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "anthropic-messages" });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     params: { effort: "none", temperature: 0.8, topP: 0.9, topK: 5, stop: STOPS },
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
@@ -121,8 +119,7 @@ test("a schema turn on an auto DeepSeek connection is sent on the chat route as 
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "auto" });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: { effort: "high" },
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
@@ -144,8 +141,7 @@ test("a schema turn pinned to the Messages route, which carries no response form
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "anthropic-messages" });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     params: { effort: "high" },
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],

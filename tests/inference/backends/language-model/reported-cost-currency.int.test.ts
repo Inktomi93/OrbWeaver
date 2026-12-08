@@ -4,7 +4,7 @@
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const CHARGE = 0.000_621;
@@ -16,8 +16,7 @@ async function turnReporting(usage: NonNullable<OpenAiReply["usage"]>): Promise<
   const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model" });
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],

@@ -7,6 +7,7 @@ import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { textRoom, wireOf } from "../scenario-physical.ts";
 
 // Above the kind floor's guess and above the declared cap below.
@@ -27,7 +28,7 @@ async function bindProxy(h: ChatRoot, declaredCap: number | null): Promise<{ rea
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const view = await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id });
+  const view = capabilityReadOf(await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id }));
   const read = requireGenerationRead(view);
   return { guessed: outputLimitSource(read.leaves) === "guessed", cap: read.generation.output.maxTokens.max };
 }

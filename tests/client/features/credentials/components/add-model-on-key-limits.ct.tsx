@@ -15,6 +15,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { moreActionsName } from "@orb/ui/lib";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME } from "#client/features/credentials/lib/connections-copy.ts";
@@ -236,7 +237,7 @@ test("a model whose window the key's list states adds with no limits step", asyn
   expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ reach: "list" }));
   const added = await addedConnection(caller, STATED_MODEL);
   expect(added.declared?.generation).toBeUndefined();
-  const view = await caller.connection.capabilities({ connectionId: added.id, reach: "list" });
+  const view = capabilityReadOf(await caller.connection.capabilities({ connectionId: added.id, reach: "list" }));
   expect(view.capability).toMatchObject({ generation: { context: { window: STATED_WINDOW } } });
 });
 

@@ -22,6 +22,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createServerHarness, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../../../roles/runtime.fixtures.ts";
 
 const ROUTER_HOST = "openrouter.ai";
@@ -94,7 +95,7 @@ async function warmRouter(
     baseUrl: null,
     model: `deepseek/${DIRECT_MODEL}`,
   });
-  await first.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  capabilityReadOf(await first.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }));
   const deepseek = await first.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
   const connections = new Map<string, ConnectionId>();
   for (const model of direct) {
@@ -121,14 +122,16 @@ async function resolvedGeneration(root: ServerTestHarness, connectionId: Connect
   return requireGenerationRead(resolved);
 }
 
-type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
+type CapabilityView = Extract<Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>, { readonly state: "read" }>;
 
 /** The capability, with its facts, a direct connection resolves to on `root`. */
 async function directView(root: ServerTestHarness, providerId: "deepseek" | typeof OPENAI_PROVIDER_ID, model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
-  return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  return capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
 }
 
 async function directCapability(root: ServerTestHarness, providerId: "deepseek" | typeof OPENAI_PROVIDER_ID, model: string): Promise<Capability> {
@@ -227,7 +230,7 @@ test("the router's own route keeps its advertised window and never reads a relat
     model: `deepseek/${DIRECT_MODEL}-20261201`,
     declared: { kind: "generation" },
   });
-  const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: dated.id, signal });
+  const view = capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: dated.id, signal }));
   expect(windowOf(requireGenerationRead(view))).toEqual(FLOOR_GUESS);
 });
 
@@ -269,7 +272,7 @@ test("an own-server row keeps its guessed window and input while the router's sn
     declared: { kind: "generation", server: { detectServer: false } },
   });
   const read = requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: own.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: own.id, signal: new AbortController().signal })),
   );
   expect(windowOf(read)).toEqual(FLOOR_GUESS);
   expect(present(leafAt(read.leaves, ["context", "window"])).attempts.map((attempt) => attempt.source)).not.toContain("sibling-route");

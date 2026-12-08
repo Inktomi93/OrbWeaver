@@ -11,7 +11,7 @@ import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { mediaPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { RecordedGoogleModel } from "../../catalog/google-models-list.fixtures.ts";
 import { recordedGoogleModelsPage } from "../../catalog/google-models-list.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -74,8 +74,7 @@ async function heldGeneration(root: Root, model: string): Promise<GenerationCapa
 async function turnOn(root: Root, model: string, params: UserIntent, history: ChatHistory): Promise<ChatResult> {
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection: await wireConnection(root, { task: "chat", providerId: "google", model }),
+    connection: transcriptConnection(await wireConnection(root, { task: "chat", providerId: "google", model })),
     params,
     systemPrompt: { static: "Continue the sequence.", dynamic: "" },
     history,
@@ -210,8 +209,7 @@ test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the
   }));
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: ASKED,

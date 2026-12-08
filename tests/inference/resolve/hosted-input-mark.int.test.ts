@@ -6,6 +6,7 @@
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { isGuessed, leafAt, OPENAI_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PLAIN_MODEL = "vendor/plain-model";
@@ -31,7 +32,7 @@ async function inputOf(providerId: string, model: string, rows: readonly Record<
   const baseUrl = providerId === "vllm" ? RUNTIME_ENDPOINT : null;
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl, model });
   const { generation, leaves } = requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
   return { input: generation.input, guessed: generation.input.filter((member) => isGuessed(leafAt(leaves, ["input"], member))) };
 }

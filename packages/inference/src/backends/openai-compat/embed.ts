@@ -205,7 +205,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
   }
 }
 
-export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): Promise<EmbedResult> {
+export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, deps: EmbedDeps): Promise<EmbedResult> {
   const { connection } = req;
   const label = `${connection.providerId} embed (${connection.model})`;
   const capability = requireEmbedding(connection, label);

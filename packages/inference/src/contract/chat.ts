@@ -49,7 +49,12 @@ import type {
   RouteOrigin,
   SessionChatApi,
   StructuredVehicle,
+  Task,
   TranscriptChatApi,
+  Wire,
+  WireApi,
+  WireOfApi,
+  WiresServing,
 } from "@orb/contracts/inference";
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
@@ -62,7 +67,7 @@ import type { ChatPosture } from "./chat-posture.ts";
 import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
-import type { Resolved } from "./resolved.ts";
+import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
 import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
 // `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
@@ -493,7 +498,21 @@ export class GenerationObservationPersistenceError extends Error {
 }
 
 /** The tasks a chat turn runs for: the chat role and the buddy role (D364). */
-type ChatTurnTask = "chat" | typeof BUDDY_TASK;
+export type ChatTurnTask = "chat" | typeof BUDDY_TASK;
+
+/** The wires a chat turn can be sent on. */
+export type ChatWire = WiresServing<ChatTurnTask>;
+
+/** The chat wires whose protocol keeps the session in its runtime ({@link CHAT_API_TRANSCRIPT}): the request carries a
+ *  prompt, not a history. */
+export type SessionWire = { [W in ChatWire]: WireApi<W> extends SessionChatApi ? W : never }[ChatWire];
+
+/** The chat wires whose request carries the whole transcript. */
+export type TranscriptWire = Exclude<ChatWire, SessionWire>;
+
+/** A chat turn's connection on a route of wire `W`: a chat turn, or a buddy loop step on the buddy role. The executor
+ *  funds the turn as the connection's own task, so a buddy step on a row without background consent runs nothing. */
+export type ChatConnectionOn<W extends ChatWire> = ResolvedOn<W, ChatTurnTask>;
 
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
@@ -506,9 +525,6 @@ export interface ChatRequestBase {
    *  no result to name its route, so the caller pricing it reads the route here. */
   readonly onRouteChosen?: ((chosen: ChosenRoute) => void) | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
-  /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
-   *  a buddy step on a row without background consent runs nothing. */
-  readonly connection: Resolved<ChatTurnTask>;
   /** The buddy build step this turn runs for; absent on a chat turn, which has a `chatId` instead. Every backend stamps
    *  it on the wire capture, so a build's request carries the same ref its own trace record does. */
   readonly buddyStep?: BuddyStepRef | undefined;
@@ -534,7 +550,7 @@ export interface ChatDeltaSubscription {
 type ChatRequestCommon = ChatRequestBase & ChatDeltaSubscription;
 
 /** The array-shaped wires share one arm body: an assembled history + the OpenAI-spec tool channel. */
-type HistoryChatRequest = ChatRequestCommon & {
+interface HistoryArm {
   readonly history: readonly ChatHistoryMessage[];
   readonly tools?: readonly ChatTool[] | undefined;
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
@@ -567,51 +583,80 @@ type HistoryChatRequest = ChatRequestCommon & {
   /** The names of the room's characters and its user, which a server's word list must leave alone
    *  (`features.slopList` rides them as the proxy's allow list). Absent ⇒ none known. */
   readonly speakerNames?: readonly string[] | undefined;
-};
+}
 
-/**
- * The discriminated input every backend consumes:
- *   - `agent-sdk` — a single prompt string (history is implicit in the resumed session) + the seed.
- *   - `chat-completions` / `anthropic-messages` — an assembled history array.
- */
-export type ChatRequest =
-  | (ChatRequestCommon & {
-      readonly api: SessionChatApi;
-      readonly prompt: string;
-      /** Images on the prompt's user turn, as URLs or data URLs; they ride beside the prompt text. Absent ⇒ none. */
-      readonly promptImages?: readonly string[] | undefined;
-      /** The system rows below the history (a depth-0 system injection the capability kept), lifted off the
-       *  transcript. The runner delivers them beside the prompt through the `UserPromptSubmit` hook, their own
-       *  position. Absent ⇒ none. */
-      readonly tailSystem?: string | undefined;
-      /** Model-visible transcript before this turn, for canon-derived session seeding (D8). */
-      readonly seed?: readonly AgentSeedTurn[] | undefined;
-      /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
-      readonly toolServer?: AgentToolServer | undefined;
-      readonly toolTurnLimit?: number | undefined;
-      /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
-      readonly toolRoundGate?: ChatToolOffer["afterRound"];
-      readonly responseFormat?: ResponseFormat | undefined;
-      /** TERMINAL tools (D112 R1): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
-       *  handed back on {@link ChatResult.toolCalls}. */
-      readonly terminalTools?: readonly ChatTool[] | undefined;
-      /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
-       *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
-      readonly prefillReasoning?: string | undefined;
-      /** These ride ONLY so the runner names their drop (`backends/wire/chat-request-witness.ts`): the runtime places
-       *  its own cache markers and carries no slop list for the names to be exempted from. */
-      readonly cacheBreakpointDepth?: number | undefined;
-      readonly speakerNames?: readonly string[] | undefined;
-    })
-  | (HistoryChatRequest & { readonly api: TranscriptChatApi });
+/** The session wire's arm: a single prompt string (history is implicit in the resumed session) + the seed. */
+interface SessionArm {
+  readonly prompt: string;
+  /** Images on the prompt's user turn, as URLs or data URLs; they ride beside the prompt text. Absent ⇒ none. */
+  readonly promptImages?: readonly string[] | undefined;
+  /** The system rows below the history (a depth-0 system injection the capability kept), lifted off the
+   *  transcript. The runner delivers them beside the prompt through the `UserPromptSubmit` hook, their own
+   *  position. Absent ⇒ none. */
+  readonly tailSystem?: string | undefined;
+  /** Model-visible transcript before this turn, for canon-derived session seeding (D8). */
+  readonly seed?: readonly AgentSeedTurn[] | undefined;
+  /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
+  readonly toolServer?: AgentToolServer | undefined;
+  readonly toolTurnLimit?: number | undefined;
+  /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
+  readonly toolRoundGate?: ChatToolOffer["afterRound"];
+  readonly responseFormat?: ResponseFormat | undefined;
+  /** TERMINAL tools (D112 R1): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
+   *  handed back on {@link ChatResult.toolCalls}. */
+  readonly terminalTools?: readonly ChatTool[] | undefined;
+  /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
+   *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
+  readonly prefillReasoning?: string | undefined;
+  /** These ride ONLY so the runner names their drop (`backends/wire/chat-request-witness.ts`): the runtime places
+   *  its own cache markers and carries no slop list for the names to be exempted from. */
+  readonly cacheBreakpointDepth?: number | undefined;
+  readonly speakerNames?: readonly string[] | undefined;
+}
+
+/** The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home. */
+type ChatArms = { readonly [W in ChatWire]: W extends SessionWire ? SessionArm : HistoryArm };
+
+/** A chat turn on a route of wire `W`: the connection the turn is addressed by, and the arm that wire reads. The
+ *  protocol is the connection's `api`; the request states no second copy of it. */
+export type ChatRequestOn<W extends ChatWire> = ChatRequestCommon & { readonly connection: ChatConnectionOn<W> } & ChatArms[W];
+
+/** The request arm whose runtime holds the session and takes a prompt. */
+export type SessionChatRequest = ChatRequestOn<SessionWire>;
 
 /** The request arm whose route carries the whole transcript: a history array and a tools array. */
-export type TranscriptChatRequest = Extract<ChatRequest, { readonly api: TranscriptChatApi }>;
+export type TranscriptChatRequest = ChatRequestOn<TranscriptWire>;
 
-/** Whether the request carries its transcript as a history array, read from its protocol's {@link CHAT_API_TRANSCRIPT}
- *  row; the other arm's runtime holds the session and takes a prompt. */
+/** The input every chat backend consumes: one arm per wire set, told apart by the connection's wire. */
+export type ChatRequest = SessionChatRequest | TranscriptChatRequest;
+
+/** A transcript turn addressed by protocol `A`: its wire's request, on a connection of that protocol. A wire that speaks
+ *  two protocols runs each with its own runner and planner, and each takes only its own. */
+export type ChatRequestOnApi<A extends TranscriptChatApi> = ChatRequestOn<Extract<WireOfApi<A>, ChatWire>> & { readonly connection: { readonly api: A } };
+
+/** A connection or one of its offered routes: anything a wire's address is folded into. */
+type Addressed = AddressOn<Wire, Task>;
+
+// Both arm tests read the protocol's `carriesTranscript` row; a route with no chat protocol holds neither.
+
+/** Whether the address's protocol keeps the session in its runtime, so its request carries a prompt. */
+export function holdsSession<A extends Addressed>(address: A): address is Extract<A, { readonly wire: SessionWire }> {
+  return address.api !== null && !carriesTranscript(address.api);
+}
+
+/** Whether the address's protocol takes the whole transcript, so its request carries a history and a tools array. */
+export function holdsTranscript<A extends Addressed>(
+  address: A,
+): address is Exclude<A, { readonly wire: SessionWire }> & {
+  readonly api: TranscriptChatApi;
+} {
+  return address.api !== null && carriesTranscript(address.api);
+}
+
+/** Whether the request carries its transcript as a history array ({@link holdsTranscript} of its connection); the
+ *  other arm's runtime holds the session and takes a prompt. */
 export function carriesHistory(req: ChatRequest): req is TranscriptChatRequest {
-  return carriesTranscript(req.api);
+  return holdsTranscript(req.connection);
 }
 
 /**
@@ -622,15 +667,16 @@ export function carriesHistory(req: ChatRequest): req is TranscriptChatRequest {
  * (`cacheBreakpointDepth`, `reasoningTags`) ride here and a backend with no slot for them drops them.
  */
 export type ChatTurnInput = ChatRequestCommon & {
+  readonly connection: Resolved<ChatTurnTask>;
   readonly history: readonly ChatHistoryMessage[];
   readonly tools?: ChatTurnTools | undefined;
   readonly responseFormat?: ResponseFormat | undefined;
   readonly cacheBreakpointDepth?: number | undefined;
   readonly reasoningTags?: ReasoningTagPair | undefined;
-  /** The authored chain of thought (see the {@link HistoryChatRequest} field of the same name). The
+  /** The authored chain of thought (see the {@link HistoryArm} field of the same name). The
    *  array-wire arms stamp it on the continue row; every other backend drops it with its own notice. */
   readonly prefillReasoning?: string | undefined;
-  /** The room's character and user names (see the {@link HistoryChatRequest} field of the same name). */
+  /** The room's character and user names (see the {@link HistoryArm} field of the same name). */
   readonly speakerNames?: readonly string[] | undefined;
 };
 
@@ -672,16 +718,13 @@ export interface ForcedToolRoundInput {
   readonly signal: AbortSignal;
 }
 
-/** The request arm whose runtime holds the session and takes a prompt. */
-export type SessionChatRequest = Extract<ChatRequest, { readonly api: SessionChatApi }>;
-/** The Agent SDK backend's arm: the session arm addressed to its own protocol, so the backend stops compiling if its
- *  protocol's {@link CHAT_API_TRANSCRIPT} row stops saying `session`. */
-export type AgentSdkChatRequest = SessionChatRequest & { readonly api: "agent-sdk" };
-export type OpenAiCompatChatRequest = ChatRequest & { readonly api: "chat-completions" };
-/** The `/responses` protocol arm of the same wire (`responses.ts` is its runner). */
-export type ResponsesChatRequest = ChatRequest & { readonly api: "responses" };
-export type GoogleChatRequest = ChatRequest & { readonly api: "google-generative-ai" };
-export type AnthropicChatRequest = ChatRequest & { readonly api: "anthropic-messages" };
+/** The Agent SDK backend's request: its wire's arm, so the backend stops compiling if its protocol's
+ *  {@link CHAT_API_TRANSCRIPT} row stops saying `session`. */
+export type AgentSdkChatRequest = ChatRequestOn<"agent-sdk">;
+/** The openai-compat wire's request, on either of its protocols (`chat.ts` and `responses.ts` are their runners). */
+export type OpenAiCompatChatRequest = ChatRequestOn<"openai-compat">;
+export type GoogleChatRequest = ChatRequestOn<"google-generative-ai">;
+export type AnthropicChatRequest = ChatRequestOn<"anthropic-messages">;
 
 /** Each V4 unified finish reason as the reason a turn records. Total over the SDK's union, so a reason the SDK adds
  *  fails `tsc` here; the vendor's raw word rides `stopReason` beside it. */

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { SdkPrivateDiagnosticResult } from "./contract/sdk-private-diagnostics.ts";
 import { sdkPrivateDiagnosticInputSchema } from "./contract/sdk-private-diagnostics.ts";
+import { resolvedFor } from "./factories/resolved-connection.ts";
 import { createSdkProcessIdentity } from "./sdk-process.ts";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
 
@@ -47,7 +48,7 @@ const connections = await Promise.all(
       principal,
       reach: "held",
     });
-    return { ...resolved, task: "summarize" as const };
+    return resolvedFor(resolved, "summarize");
   }),
 );
 await harness.settleBackground();

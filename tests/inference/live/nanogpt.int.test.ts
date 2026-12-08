@@ -8,6 +8,7 @@ import type { Capability, PromptCacheSettings, Task } from "@orb/contracts/infer
 import { BUILTIN_PROVIDERS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
@@ -56,9 +57,9 @@ async function savedConnection<T extends Task>(root: LiveRoot, task: T, model: s
     allowBackground: true,
     ...(promptCache === undefined ? {} : { promptCache }),
   });
-  const { capability } = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  const { capability } = capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, reach: "held" });
-  return { connection: { ...resolved, task }, capability };
+  return { connection: resolvedFor(resolved, task), capability };
 }
 
 function liveRoot(): Promise<LiveRoot> {
@@ -134,8 +135,7 @@ test("a NanoGPT model whose list declares its samplers is sent only those, and t
   await using root = await liveRoot();
   const { connection } = await savedConnection(root, "chat", DECLARED_SAMPLER_MODEL);
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: { maxOutputTokens: MAX_TOKENS, minP: 0.1, topA: 0.2, typicalP: 0.5, mirostatMode: 2 },
     systemPrompt: { static: "Answer in one word.", dynamic: "" },
@@ -160,8 +160,7 @@ test("a Claude turn on a NanoGPT connection that turns caching on reads its cach
   await using root = await liveRoot();
   const { connection } = await savedConnection(root, "chat", CLAUDE, { ...SHIPPED_PROMPT_CACHE, enabled: true });
   const request: Parameters<LiveRoot["app"]["runtime"]["executor"]["runChatTurn"]>[0] = {
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: { maxOutputTokens: MAX_TOKENS },
     systemPrompt: { static: CACHED_PREFIX, dynamic: "" },

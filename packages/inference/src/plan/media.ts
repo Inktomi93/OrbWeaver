@@ -183,6 +183,15 @@ const SPELLING_OF = {
   google: "google",
 } as const satisfies Record<ImageWire, keyof WireSpellings>;
 
+/** Whether a wire sends the ratio a stated pixel size has when the request states no ratio of its own. */
+const RATIO_FROM_SIZE = {
+  "openai-images": false,
+  "openrouter-images": false,
+  "chat-modalities": false,
+  "openrouter-chat-modalities": false,
+  google: true,
+} as const satisfies Record<ImageWire, boolean>;
+
 /** The one image request a route carries, spelled for its wire. */
 export type ImagePlan = {
   readonly [W in ImageWire]: { readonly ok: true; readonly wire: W } & PlanCommon & WireSpellings[(typeof SPELLING_OF)[W]];
@@ -309,12 +318,12 @@ function aspectRatioOf(width: number, height: number): AspectRatio {
   return `${width / a}:${height / a}`;
 }
 
-/** The ratio the wire sends: the one the request states where the wire carries it, else on Google the one its pixel
- *  size has. A ratio the model's row does not list is refused, before any request leaves. */
+/** The ratio the wire sends: the one the request states where the wire carries it, else, on a wire that reads a size as
+ *  its ratio ({@link RATIO_FROM_SIZE}), the one its pixel size has. A ratio the model's row does not list is refused, before any request leaves. */
 function plannedRatio(req: ImageGenerateRequest, wire: ImageWire, listed: readonly string[] | undefined, refusals: Refusals): AspectRatio | undefined {
   const stated = carries(wire, "aspectRatio") ? req.aspectRatio : undefined;
   const { size } = req;
-  const ratio = stated ?? (wire === "google" && size !== undefined ? aspectRatioOf(size.width, size.height) : undefined);
+  const ratio = stated ?? (RATIO_FROM_SIZE[wire] && size !== undefined ? aspectRatioOf(size.width, size.height) : undefined);
   if (ratio !== undefined && listed !== undefined && !listed.includes(ratio)) {
     const asked = stated !== undefined || size === undefined ? "" : ` (asked ${String(size.width)}x${String(size.height)})`;
     refusals.push({ cause: "ratio-unlisted", message: `${req.connection.model} takes no ${ratio} aspect ratio${asked}; it takes ${listed.join(", ")}` });

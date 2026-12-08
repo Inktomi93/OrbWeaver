@@ -7,6 +7,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf, transcriptConnection } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -54,7 +55,9 @@ test("the live model list states each model's window, output ceiling and thinkin
     baseUrl: null,
     model: "claude-sonnet-5-5",
   });
-  const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  const view = capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
   expect(generation(view.capability).reasoning).toMatchObject({ mode: "adaptive", mandatory: false, offMode: "between-tools" });
 });
 
@@ -88,8 +91,7 @@ test("a PDF attachment reaches Haiku 5.5 on the direct wire and the model reads 
   await using root = await liveRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: PROVIDER, model: "claude-haiku-5-5", key: KEY });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "anthropic-messages",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: { maxOutputTokens: 1024, effort: "low" },
     systemPrompt: { static: "Answer with one word.", dynamic: "" },
@@ -114,8 +116,7 @@ test("a fast-mode extra drops on Haiku 5.5 and runs Opus 5.5 fast, at the fast r
   const turnOn = async (model: string): Promise<ChatResult> => {
     const connection = await wireConnection(root, { task: "chat", providerId: PROVIDER, model, key: KEY, extras: { speed: "fast" } });
     return await root.app.runtime.executor.runChatTurn({
-      api: "anthropic-messages",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: { maxOutputTokens: MAX_TOKENS, effort: "low" },
       systemPrompt: { static: "Answer in two words.", dynamic: "" },

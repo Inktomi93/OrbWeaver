@@ -6,6 +6,7 @@
 import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 const ROOT = "http://8.8.8.8:9999";
@@ -38,12 +39,12 @@ test("a detected server is labelled detected, and the user's pick of another ser
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({ providerId: CUSTOM_OPENAI_PROVIDER_ID, credentialId: null, baseUrl: BASE_URL, model: MODEL });
 
-  const detected = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
+  const detected = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: row.id }));
   expect(detected.behavedAs).toEqual({ source: "detected", providerId: VLLM_PROVIDER_ID });
 
   // The pick of a server detection did not name replaces the guess, and is the user's own statement.
   await caller.connection.update({ connectionId: row.id, patch: { declared: { serverType: LLAMA_CPP } } });
-  const picked = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
+  const picked = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: row.id }));
   expect(picked.behavedAs).toEqual({ source: "picked", providerId: LLAMA_CPP });
 });
 
@@ -52,6 +53,6 @@ test("a connection whose server is none of the known ones reads its own row and 
   const caller = await root.internalCallerFor(root.ownerId);
   const row = await caller.connection.create({ providerId: CUSTOM_OPENAI_PROVIDER_ID, credentialId: null, baseUrl: BASE_URL, model: MODEL });
 
-  const read = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
+  const read = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: row.id }));
   expect(read.behavedAs).toBeUndefined();
 });

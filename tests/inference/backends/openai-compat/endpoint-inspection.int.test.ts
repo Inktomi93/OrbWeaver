@@ -6,7 +6,7 @@ import { toError } from "@orb/kit/error-message";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OLLAMA_WINDOW = 8192;
@@ -43,8 +43,7 @@ test("an Ollama row's test request takes the native route its chat turn takes, w
 
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: { temperature: 0.8 },
     systemPrompt: { static: "", dynamic: "" },
     history: HELLO,
@@ -76,8 +75,7 @@ test("a Custom row's test request takes /chat/completions with the row's own bod
 
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: { maxOutputTokens: 64 },
     systemPrompt: { static: "", dynamic: "" },
     history: HELLO,

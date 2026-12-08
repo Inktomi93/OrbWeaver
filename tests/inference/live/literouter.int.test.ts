@@ -5,6 +5,7 @@
 // product failure. It spends a few hundredths of a cent on the cheapest listed model.
 import type { ErrorSpelling, ModelListing } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -75,8 +76,7 @@ test(
         key,
       });
       const turn = await root.app.runtime.executor.runChatTurn({
-        api: "chat-completions",
-        connection,
+        connection: transcriptConnection(connection),
         signal: new AbortController().signal,
         params: { maxOutputTokens: MAX_TOKENS },
         systemPrompt: { static: "Answer in two words.", dynamic: "" },
@@ -110,8 +110,7 @@ test(
       });
       const { error } = await settledProviderError(() =>
         root.app.runtime.executor.runChatTurn({
-          api: "chat-completions",
-          connection,
+          connection: transcriptConnection(connection),
           signal: new AbortController().signal,
           params: { maxOutputTokens: MAX_TOKENS },
           systemPrompt: { static: "Answer in two words.", dynamic: "" },
@@ -148,7 +147,7 @@ test(
       const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, reach: "held" });
       const result = await root.app.runtime.executor.generateImage({
         signal,
-        connection: { ...resolved, task: "generateImage" },
+        connection: resolvedFor(resolved, "generateImage"),
         prompt: "a small red circle",
         size: IMAGE_SIZE,
       });

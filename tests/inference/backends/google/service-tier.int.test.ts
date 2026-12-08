@@ -8,6 +8,7 @@ import type { ChatResult } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
+import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const USAGE = { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: 7 };
@@ -36,8 +37,7 @@ async function tierNotes(servedTier: string | null, extras?: JsonObject): Promis
   });
   const turn: ChatResult = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "google-generative-ai",
-    connection,
+    connection: transcriptConnection(connection),
     params: {},
     systemPrompt: { static: "Say hi.", dynamic: "" },
     history: [{ role: "user", content: [textPart("Hello.")] }],

@@ -10,7 +10,6 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
-  ChatApi,
   ConnectionTransportDoc,
   DeclaredParam,
   Dialect,
@@ -23,8 +22,12 @@ import type {
   ResolvedConnectionView,
   ResolvedRouteFeatures,
   RouteBodyTransport,
+  TASK_DEFS,
   Task,
   Wire,
+  WireApi,
+  WireBaseUrl,
+  WiresServing,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -55,7 +58,8 @@ export type ConnectionTransport = {
  *  array); an unset path keeps the default. */
 export type ResponseMap = Readonly<NonNullable<ConnectionTransportDoc["responseMap"]>>;
 
-export interface Resolved<T extends Task = Task> extends ResolvedConnectionView {
+/** Every field of a resolved connection but the ones its route's wire decides ({@link WireAddress}). */
+export interface ResolvedBase<T extends Task> extends ResolvedConnectionView {
   readonly task: T;
   /** The CONNECTION ROW's owner — the funding user (§8.4-3), never the box owner (no such principal exists in
    *  this package). It keys the per-user runtime dir and the credential AAD; the resolver refuses a row whose
@@ -63,16 +67,9 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly ownerId: UserId;
   /** The registered row's id, the one every refusal and log line names. The view a client sees reads it from `route`. */
   readonly providerId: ProviderId;
-  readonly wire: Wire;
-  /** The chat protocol the turn is addressed by; `null` for a non-chat kind (embedding/rerank rows have none). */
-  readonly api: ChatApi | null;
   /** The whole row, for identity and row-level fields; the route a turn takes is `wire` + `api` + `dialect`. */
   readonly provider: ProviderDef;
-  /** The transport package the selected route speaks; `openai-compatible` on every wire but `openai-compat`. */
-  readonly dialect: Dialect;
   readonly credential: ResolvedSecret;
-  /** The provider's fixed URL or the connection's own (`auth: endpoint`); `null` on an in-process wire. */
-  readonly baseUrl: string | null;
   /** The route's folded features (`foldRouteFeatures`): every planner-read feature carries a value. */
   readonly features: ResolvedRouteFeatures;
   /** The extra BODY fields the connection states for this route. On the openai-compatible transport every key but a
@@ -102,43 +99,52 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  selector (`route/select.ts`) sends each turn on the first route on the model's native api that carries it whole,
    *  else the first in row order that does, else the first that yields a plan. Absent:
    *  the connection offers one route, so there is nothing to choose. */
-  readonly routes?: OfferedRoutes | undefined;
+  readonly routes?: OfferedRoutes<T> | undefined;
   /** On a PINNED api, the row's routes of other apis that serve the task and meet its requirement, folded, in row
    *  order. A turn is never sent on one: the pin is the user's override. A turn the pinned api's routes cannot compose
    *  is composed on them, so its refusal can say whether `auto` would carry it (`route/select.ts`). Absent on `auto`
    *  (see `routes`) and when the row offers no route of another api that carries the task. */
-  readonly unpinnedRoutes?: UnpinnedRoutes | undefined;
+  readonly unpinnedRoutes?: UnpinnedRoutes<T> | undefined;
 }
+
+/** The chat protocol an address on wire `W` names for task `T`: always one on a task a chat api carries
+ *  (`TASK_DEFS[task].chatApi`); on any other task the route's api where it has one, else `null`. */
+type AddressApi<W extends Wire, T extends Task> = T extends Task ? ((typeof TASK_DEFS)[T]["chatApi"] extends true ? WireApi<W> : WireApi<W> | null) : never;
+
+/** The fields of a resolved connection its route's wire decides. The resolver builds them once per route from one row
+ *  per wire (`resolve/route-address.ts`), so they cannot disagree with each other. */
+export interface WireAddress<W extends Wire, T extends Task> {
+  readonly wire: W;
+  readonly api: AddressApi<W, T>;
+  /** The transport package the selected route speaks; `openai-compatible` on every wire but `openai-compat`. */
+  readonly dialect: Dialect;
+  /** The provider's fixed URL or the connection's own (`auth: endpoint`); `null` on a wire that dials no server. */
+  readonly baseUrl: WireBaseUrl<W>;
+}
+
+/** One {@link WireAddress} per wire of `W`: a union whose members each keep their own wire's types. */
+export type AddressOn<W extends Wire, T extends Task> = W extends Wire ? WireAddress<W, T> : never;
+
+/** A connection resolved for task `T` on a route of wire `W` (one member per wire of a union `W`): what that wire's backend receives. */
+export type ResolvedOn<W extends Wire, T extends Task = Task> = ResolvedBase<T> & AddressOn<W, T>;
+
+/** A connection resolved for task `T`, on a route of one of the wires that serve it. */
+export type Resolved<T extends Task = Task> = ResolvedOn<WiresServing<T>, T>;
 
 /** What differs between the routes one connection offers: the route the turn is addressed by, every fact the fold read
  *  through it and the body the connection sends there. Everything else on {@link Resolved} is the row's, the same on
  *  every route. */
-export type OfferedRoute = Pick<
-  Resolved,
-  | "wire"
-  | "dialect"
-  | "api"
-  | "route"
-  | "baseUrl"
-  | "model"
-  | "factsModel"
-  | "features"
-  | "capability"
-  | "facts"
-  | "requirement"
-  | "promptCache"
-  | "extras"
-  | "transport"
->;
+export type OfferedRoute<T extends Task = Task> = AddressOn<WiresServing<T>, T> &
+  Pick<ResolvedBase<T>, "route" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache" | "extras" | "transport">;
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */
-export type OfferedRoutes = readonly [OfferedRoute, OfferedRoute, ...OfferedRoute[]];
+export type OfferedRoutes<T extends Task = Task> = readonly [OfferedRoute<T>, OfferedRoute<T>, ...OfferedRoute<T>[]];
 
 /** At least one route beside the pinned one: none is no offer, so the type cannot carry it. */
-export type UnpinnedRoutes = readonly [OfferedRoute, ...OfferedRoute[]];
+export type UnpinnedRoutes<T extends Task = Task> = readonly [OfferedRoute<T>, ...OfferedRoute<T>[]];
 
-/** The connection addressed by one of its offered routes. */
-export function onRoute<T extends Task>(connection: Resolved<T>, route: OfferedRoute): Resolved<T> {
+/** The connection addressed by one of its offered routes: every field the route decides is the route's. */
+export function onRoute<T extends Task, R extends OfferedRoute<T>>(connection: Resolved<T>, route: R): ResolvedBase<T> & R {
   return { ...connection, ...route };
 }
 
@@ -189,14 +195,14 @@ export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens:
   generationOf(connection);
   const windowed = windowedRoute(connection, maxContextTokens);
   const { routes, unpinnedRoutes } = connection;
-  const windowedRoutes = (): OfferedRoutes | undefined => {
+  const windowedRoutes = (): OfferedRoutes<"chat"> | undefined => {
     if (routes === undefined) {
       return undefined;
     }
     const [first, second, ...rest] = routes;
     return [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))];
   };
-  const windowedUnpinned = (): UnpinnedRoutes | undefined => {
+  const windowedUnpinned = (): UnpinnedRoutes<"chat"> | undefined => {
     if (unpinnedRoutes === undefined) {
       return undefined;
     }

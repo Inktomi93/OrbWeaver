@@ -26,7 +26,7 @@ function pathOf(at: string, key: string | number): string {
 
 // Deep-strip FORBIDDEN_KEYS from a value copied wholesale (present on only one side, or winning a type
 // mismatch) — a subtree that skips the key-by-key merge loop still needs its own poison keys scrubbed.
-function sanitize(value: unknown, at: string, onDropped: OnForbiddenKeyDropped | undefined): unknown {
+function sanitize(value: unknown, at: string, onDropped: OnForbiddenKeyDropped): unknown {
   if (Array.isArray(value)) {
     return value.map((item, index) => sanitize(item, pathOf(at, index), onDropped));
   }
@@ -36,7 +36,7 @@ function sanitize(value: unknown, at: string, onDropped: OnForbiddenKeyDropped |
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(value)) {
     if (isForbiddenKey(key)) {
-      onDropped?.(pathOf(at, key));
+      onDropped(pathOf(at, key));
     } else {
       out[key] = sanitize(value[key], pathOf(at, key), onDropped);
     }
@@ -48,13 +48,13 @@ function mergeAt(
   base: Readonly<Record<string, unknown>>,
   patch: Readonly<Record<string, unknown>>,
   at: string,
-  onDropped: OnForbiddenKeyDropped | undefined,
+  onDropped: OnForbiddenKeyDropped,
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(base), ...Object.keys(patch)])) {
     const path = pathOf(at, key);
     if (isForbiddenKey(key)) {
-      onDropped?.(path);
+      onDropped(path);
       continue;
     }
     // Own keys only: an inherited value (a prototype a forbidden key set before this merge) is no field of either side.
@@ -84,7 +84,7 @@ function mergeAt(
 export function deepMergeRequestBody(
   base: Readonly<Record<string, unknown>>,
   patch: Readonly<Record<string, unknown>>,
-  onDropped?: OnForbiddenKeyDropped,
+  onDropped: OnForbiddenKeyDropped,
 ): Record<string, unknown> {
   return mergeAt(base, patch, "", onDropped);
 }

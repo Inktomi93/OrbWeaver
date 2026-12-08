@@ -16,7 +16,7 @@ import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { OpenAiServer } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { namedItems, refusedLimitsLine } from "#inference/backends/wire/list-copy.ts";
 import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
@@ -114,13 +114,15 @@ function generationOf(capability: Capability): Extract<Capability, { kind: "gene
   return capability.generation;
 }
 
-type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
+type CapabilityView = Extract<Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>, { readonly state: "read" }>;
 
 async function connectionView(root: ServerTestHarness, model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: nanoGpt().id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model });
-  return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
+  return capabilityReadOf(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal }),
+  );
 }
 
 async function connectionCapability(root: ServerTestHarness, model: string): Promise<Capability> {
@@ -277,11 +279,10 @@ async function turnUsage(
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model, declared });
   const signal = new AbortController().signal;
   // The capability read warms the list the turn's resolve then reads.
-  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection: { ...resolved, task: "chat" },
+    connection: transcriptConnection(resolvedFor(resolved, "chat")),
     signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -503,7 +504,7 @@ async function resolvedOn(root: ServerTestHarness, model: string, task: "embed" 
     allowBackground: true,
   });
   const signal = new AbortController().signal;
-  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal }));
   return (await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, reach: "held" })).resolved;
 }
 
@@ -515,7 +516,7 @@ test("an embed connection on a listed embedder embeds through the row's embeddin
   const leaves = resolved.facts.kind === "embedding" ? resolved.facts.leaves : [];
   expect({ window: isGuessed(leafAt(leaves, ["maxInputTokens"])), dims: isGuessed(leafAt(leaves, ["dims"])) }).toEqual({ window: false, dims: false });
   expect(leaves.length).toBeGreaterThan(0);
-  const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: { ...resolved, task: "embed" }, input: "a memory" });
+  const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: resolvedFor(resolved, "embed"), input: "a memory" });
   expect(result.vectors[0]?.length).toBe(EMBED_DIMS);
   expect(posted).toMatchObject([{ url: `${apiRoot()}/embeddings`, body: { model: EMBED_MODEL } }]);
 });
@@ -531,14 +532,14 @@ test("an embedder whose list caps the inputs per request is sent batches no larg
   await using root = await createRuntimeRoot({ providerFetch: nanoGptRoutes([], posted) });
   const resolved = await resolvedOn(root, BATCHED_MODEL, "embed");
   expect(resolved.capability).toMatchObject({ kind: "embedding", embedding: { maxBatchInputs: BATCHED_MAX_INPUTS, mrl: true } });
-  const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: { ...resolved, task: "embed" }, input: MEMORIES });
+  const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: resolvedFor(resolved, "embed"), input: MEMORIES });
   expect(result.vectors.map((vector) => vector?.length)).toEqual(MEMORIES.map(() => EMBED_DIMS));
   expect(postedCounts(posted)).toEqual([2, 2, 1]);
   // Positive control: an embedder the list states no cap for takes the same inputs in one request.
   posted.length = 0;
   const uncapped = await resolvedOn(root, EMBED_MODEL, "embed");
   expect(uncapped.capability).toMatchObject({ kind: "embedding", embedding: { mrl: false } });
-  await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: { ...uncapped, task: "embed" }, input: MEMORIES });
+  await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: resolvedFor(uncapped, "embed"), input: MEMORIES });
   expect(postedCounts(posted)).toEqual([MEMORIES.length]);
 });
 
@@ -551,7 +552,7 @@ test("a rerank connection on a listed reranker posts only the fields the rerank 
   expect(resolved.facts.kind === "rerank" ? isGuessed(leafAt(resolved.facts.leaves, ["maxInputTokens"])) : "not a reranker").toBe(false);
   const result = await root.app.runtime.executor.rerank({
     signal: new AbortController().signal,
-    connection: { ...resolved, task: "rerank" },
+    connection: resolvedFor(resolved, "rerank"),
     query: "reset password",
     documents: [
       { id: "office", text: "Our office is closed on Sundays." },

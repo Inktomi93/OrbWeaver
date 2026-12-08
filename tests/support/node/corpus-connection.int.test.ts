@@ -94,13 +94,13 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.capabilities.summary).toMatchObject({
     task: "summarize",
     connectionId: result.own.row.id,
-    providerId: "custom-openai",
+    route: { provider: "custom-openai" },
     model: CORPUS_CONNECTION_MODEL,
   });
   expect(result.capabilities.chat).toMatchObject({
     task: "chat",
     connectionId: result.own.row.id,
-    providerId: "custom-openai",
+    route: { provider: "custom-openai" },
     model: CORPUS_CONNECTION_MODEL,
   });
   expect(result.capabilities.view.capability).toMatchObject({ kind: "generation", generation: { input: ["text"], context: { window: 32_768 } } });

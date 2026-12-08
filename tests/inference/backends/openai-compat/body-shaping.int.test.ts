@@ -25,7 +25,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, transcriptConnection, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
@@ -98,8 +98,7 @@ async function send(
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: options.params ?? {},
     systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
@@ -617,8 +616,7 @@ test("a prior reply's document a URL names refuses the turn before it is sent, a
   const linked = await settledProviderError(() =>
     root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       params: {},
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
       history: withReply(mediaPart({ kind: "file", url: "https://files.example/report.pdf", mediaType: "application/pdf" })),
@@ -944,8 +942,7 @@ async function sendLlama(params: UserIntent): Promise<{ readonly body: RecordedR
   const connection = await wireConnection(root, { task: "chat", providerId: providerIdSchema.parse("llama-cpp"), model: "local-model", baseUrl: LLAMA_URL });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params,
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: [USER_LINE],

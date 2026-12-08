@@ -4,7 +4,6 @@
 // no wire body.
 
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
-import { carriesTranscript } from "@orb/contracts/inference";
 import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
 import { rolePresetParamsOf, splittableTagPair, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
@@ -13,14 +12,14 @@ import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger } from "#backends/http";
 import { toImageUrl } from "#src/plan/media.ts";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
-import { GenerationObservationPersistenceError, mediaPart, textPart } from "../contract/chat.ts";
+import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatResult, ChatWire, GenerationObservationCallback } from "../contract/chat.ts";
+import { GenerationObservationPersistenceError, holdsSession, mediaPart, textPart } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
-import type { SideGenDeps, SideGenItem } from "../contract/side-gen.ts";
+import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
 import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";
@@ -29,6 +28,17 @@ const SIDE_GEN_POSTURE = "side-gen";
  *  carry (`splittableTagPair`). A structured item does not: a literal tag inside a JSON string value is
  *  the payload's own content. */
 const PROSE_REASONING_TAGS = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT } as const;
+
+/** Send an item's turn through the batch's own chat turn, which sits under the wire the turn's own connection is
+ *  addressed by. The item's route was chosen among that wire's routes only, so the lookup finds it. */
+async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequestOn<W> & { readonly connection: { readonly wire: W } }): Promise<ChatResult> {
+  const wire: W = req.connection.wire;
+  const turn = turns[wire];
+  if (turn === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `a side-generation item was routed off its batch's wire, onto ${wire}` });
+  }
+  return await turn(req);
+}
 
 /** The request one item sends: a non-delivered chat turn on the connection's own api, with the role's params. */
 export function sideGenChatRequest(args: {
@@ -44,13 +54,8 @@ export function sideGenChatRequest(args: {
   readonly signal: AbortSignal;
 }): ChatRequest {
   const { connection, item } = args;
-  const api = connection.api;
-  if (api === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `connection ${connection.connectionId} carries no chat api` });
-  }
   const images = item.images ?? [];
   const common = {
-    connection,
     onObservedResult: args.onObservedResult,
     // A value no offered route's model takes never reaches the turn (D68); the route it is sent on drops the rest with a warning.
     params: statedOnConnection(args.params, connection),
@@ -60,8 +65,8 @@ export function sideGenChatRequest(args: {
     ...(args.responseFormat !== undefined ? { responseFormat: args.responseFormat } : {}),
     signal: args.signal,
   } as const;
-  if (!carriesTranscript(api)) {
-    return { ...common, api, prompt: item.userPrompt, ...(images.length > 0 ? { promptImages: images } : {}) };
+  if (holdsSession(connection)) {
+    return { ...common, connection, prompt: item.userPrompt, ...(images.length > 0 ? { promptImages: images } : {}) };
   }
   const row: ChatHistoryMessage = {
     role: "user",
@@ -69,7 +74,7 @@ export function sideGenChatRequest(args: {
   };
   return {
     ...common,
-    api,
+    connection,
     history: [row],
     ...(args.speakerNames !== undefined ? { speakerNames: args.speakerNames } : {}),
     ...(args.withheld !== undefined ? { withheld: args.withheld } : {}),
@@ -138,7 +143,8 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         speakerNames: req.speakerNames,
         signal: req.signal,
       });
-      const result = await deps.runChatTurn(routedChatRequest(asked, (route) => route.wire === connection.wire));
+      const routed = routedChatRequest(asked, (route) => route.wire === connection.wire);
+      const result = await sendOn(deps.chatTurns, routed);
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
           seen.add(warningKey(event));

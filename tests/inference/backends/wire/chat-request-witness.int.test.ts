@@ -22,6 +22,7 @@ import { attachmentVerdictOf, mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { carriesHistory } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { ChatRequestField } from "#inference/backends/wire/chat-request-witness.ts";
 import {
@@ -280,7 +281,7 @@ function witnessFor(wire: Wire, api: ChatApi): Parameters<typeof droppedReason>[
 /** The request stating every field, through the production projection; the direct-arm `promptImages` rides on top. */
 function stateEverything(input: ChatTurnInput, api: ChatApi): ChatRequest {
   const request = toChatRequest(input);
-  return request.api === "agent-sdk" && api === "agent-sdk" ? { ...request, promptImages: [PICTURE] } : request;
+  return !carriesHistory(request) && api === "agent-sdk" ? { ...request, promptImages: [PICTURE] } : request;
 }
 
 async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKind): Promise<Observed> {

@@ -2,7 +2,6 @@ import type { SummarizeResult } from "@orb/contracts/providers";
 import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
 import type {
-  ChatRequest,
   ChatResult,
   GoogleBackend,
   GoogleBackendDeps,
@@ -13,7 +12,6 @@ import type {
   StructuredRequest,
   SummarizeRequest,
 } from "#contract";
-import { ProviderError } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
@@ -38,23 +36,19 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
   };
 }
 
-function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
-  return req.api === GOOGLE_WIRE;
-}
-
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const logged = createWitnessLog();
   const normalize = imageNormalizerFor(deps.imageToPng);
-  const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
-    if (!isGoogleRequest(req)) {
-      return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `Google backend received api=${req.api}` }));
-    }
-    return runGoogleChat(req, deps, logged);
-  };
-  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency.summarize, normalize, log: deps.log, now: deps.now });
+  const runChatTurn = (req: GoogleChatRequest): Promise<ChatResult> => runGoogleChat(req, deps, logged);
+  const sideGen = (req: SummarizeRequest<typeof GOOGLE_WIRE> | StructuredRequest<typeof GOOGLE_WIRE>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, {
+      chatTurns: { [GOOGLE_WIRE]: runChatTurn },
+      concurrency: req.connection.features.concurrency.summarize,
+      normalize,
+      log: deps.log,
+      now: deps.now,
+    });
   return {
-    wire: GOOGLE_WIRE,
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,

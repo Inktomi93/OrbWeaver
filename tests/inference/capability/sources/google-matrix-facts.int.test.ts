@@ -17,7 +17,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { appendedBy } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { recordRequest } from "@orb/testkit/node/helpers";
+import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -90,8 +90,7 @@ async function turnOn(
   const { params = {}, ...rest } = ask;
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: providerId === "google" ? "google-generative-ai" : "chat-completions",
-    connection: await wireConnection(root, { task: "chat", providerId, model }),
+    connection: transcriptConnection(await wireConnection(root, { task: "chat", providerId, model })),
     params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: ASKED,

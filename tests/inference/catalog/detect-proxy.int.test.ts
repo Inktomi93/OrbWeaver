@@ -14,7 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, hearUserBus, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import { openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { endpointDetectKey } from "#inference/contract/catalog-keys.ts";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
@@ -375,11 +375,10 @@ test("a connection's declared sampler envelope and antislop survive detection be
   expect(resolved.features.antislop).toBe(true);
 
   const history: ChatHistoryMessage[] = [{ role: "user", content: [{ type: "text", text: "Hello." }] }];
-  const connection: Resolved<"chat"> = { ...resolved, task: "chat" };
+  const connection: Resolved<"chat"> = resolvedFor(resolved, "chat");
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     params: { minP: 0.05, topA: 0.2, bannedStrings: ["her spine"], slopList: "flashnext", slopStrength: 2 },
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history,

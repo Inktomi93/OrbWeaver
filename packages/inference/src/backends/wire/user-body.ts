@@ -14,8 +14,11 @@ export function customParameterIgnored(key: string, why: string): ResolvedWarnin
   return { code: WARNING_CODE.customParametersIgnored, key, message: `extras key "${key}" ignored: ${why}` };
 }
 
+const USER_BODY_FIELDS = ["extras", "includeBody"] as const;
+type UserBodyField = (typeof USER_BODY_FIELDS)[number];
+
 /** The warning for a key at `path` in the user's `field` that no request field can use. */
-function forbiddenKeyIgnored(field: "extras" | "includeBody", path: string): ResolvedWarning {
+function forbiddenKeyIgnored(field: UserBodyField, path: string): ResolvedWarning {
   const key = path.slice(path.lastIndexOf(".") + 1);
   return { code: WARNING_CODE.customParametersIgnored, key: path, message: `${field} key "${path}" ignored: ${forbiddenBodyKeyText(key)}` };
 }

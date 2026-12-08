@@ -20,7 +20,7 @@ import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } 
 import { forcesToolRound, ProviderError, statedOnConnection } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { ConflictRow } from "#inference/contract/compose.ts";
 import { CONFLICT_ROWS } from "#inference/plan/compose.ts";
 import { routedChatRequest } from "#inference/route/select.ts";
@@ -117,8 +117,7 @@ async function sendThrough(
     ...(row.declared === undefined ? { declared: STATED_KIND_ONLY } : { declared: row.declared }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: shape.params ?? {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -146,8 +145,7 @@ async function refused(row: Row, shape: Shape): Promise<ProviderError> {
   });
   const error = await root.app.runtime.executor
     .runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: shape.params ?? {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -385,8 +383,7 @@ test("a one-route row offers no choice, so its turn goes where it went before", 
   });
   expect(connection.routes).toBeUndefined();
   await root.app.runtime.executor.runChatTurn({
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -405,18 +402,17 @@ test("a value only a later route's model takes rides the turn, which the selecto
   const stated = statedOnConnection(intent, sent.connection);
   expect(stated).toEqual(intent);
   const asked: ChatRequest = {
-    api: "chat-completions",
-    connection: sent.connection,
+    connection: transcriptConnection(sent.connection),
     signal: new AbortController().signal,
     params: stated,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
     tools: [LOOKUP],
   };
-  expect(routedChatRequest(asked)).toMatchObject({ api: "responses", params: intent });
+  expect(routedChatRequest(asked)).toMatchObject({ connection: { api: "responses" }, params: intent });
   // Control: pinned to chat completions, the tool turn gives the switch up there, so the pin names Responses.
   const pinned = await send({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, {}, "chat-completions");
-  expect(routedChatRequest({ ...asked, connection: pinned.connection, params: intent }).routeOffer).toBe("responses");
+  expect(routedChatRequest({ ...asked, connection: transcriptConnection(pinned.connection), params: intent }).routeOffer).toBe("responses");
   // A value no route's model takes is gone before any route sees it (D68).
   expect(statedOnConnection({ minP: 0.1 }, sent.connection)).toEqual({});
 });
@@ -448,8 +444,7 @@ test("a continue that composes whole on the first route except for its seed goes
   });
   const params = statedOnConnection({ reasoningSeed: SEED }, connection);
   const asked: ChatRequest = {
-    api: "chat-completions",
-    connection,
+    connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params,
     prefillReasoning: SEED,
@@ -494,8 +489,7 @@ test("a pinned turn that composes but drops a stated value names the route auto 
   });
   const turnWith = async (intent: UserIntent): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: statedOnConnection(intent, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -537,8 +531,7 @@ test("an effort the preset does not state is no loss where a route cannot send i
       capability: generationCapability(),
     });
     return routedChatRequest({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: statedOnConnection(intent, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -547,8 +540,8 @@ test("an effort the preset does not state is no loss where a route cannot send i
   };
   const stated: UserIntent = { effort: "high" };
   // Auto: the default effort the chat route cannot send keeps the turn there; a stated one moves it to the route that sends it.
-  expect((await routed("auto", {})).api).toBe("chat-completions");
-  expect((await routed("auto", stated)).api).toBe("anthropic-messages");
+  expect((await routed("auto", {})).connection.api).toBe("chat-completions");
+  expect((await routed("auto", stated)).connection.api).toBe("anthropic-messages");
   // Pinned: the same default raises no offer; the stated effort names the route that would send it.
   expect((await routed("chat-completions", {})).routeOffer).toBeUndefined();
   expect((await routed("chat-completions", stated)).routeOffer).toBe("anthropic-messages");
@@ -589,15 +582,14 @@ test("every Google chat id on auto stays on the native route at no effort, off a
     });
     for (const intent of efforts) {
       const routed = routedChatRequest({
-        api: "google-generative-ai",
-        connection,
+        connection: transcriptConnection(connection),
         signal: new AbortController().signal,
         params: statedOnConnection(intent, connection),
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
         history: [USER_LINE],
       });
-      if (routed.api !== "google-generative-ai") {
-        moved.push(`${model} ${intent.effort ?? "unset"} -> ${routed.api}`);
+      if (routed.connection.api !== "google-generative-ai") {
+        moved.push(`${model} ${intent.effort ?? "unset"} -> ${routed.connection.api}`);
       }
     }
   }
@@ -615,8 +607,7 @@ test("Gemini on auto keeps the native route, and a pin on chat completions reach
       declared: declaredCapabilitySchema.parse({ kind: "generation" }),
     });
     return routedChatRequest({
-      api: api === "auto" ? "google-generative-ai" : api,
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
@@ -624,10 +615,10 @@ test("Gemini on auto keeps the native route, and a pin on chat completions reach
     });
   };
   const auto = await routed("auto");
-  expect(auto.api).toBe("google-generative-ai");
+  expect(auto.connection.api).toBe("google-generative-ai");
   expect(auto.connection.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta");
   const pinned = await routed("chat-completions");
-  expect(pinned.api).toBe("chat-completions");
+  expect(pinned.connection.api).toBe("chat-completions");
   expect(pinned.connection.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta/openai");
 });
 
@@ -650,8 +641,7 @@ test("Gemini pinned to Google's compatible layer sends a set effort and thinking
       declared: declaredCapabilitySchema.parse({ kind: "generation" }),
     });
     await root.app.runtime.executor.runChatTurn({
-      api: "chat-completions",
-      connection,
+      connection: transcriptConnection(connection),
       signal: new AbortController().signal,
       params: statedOnConnection({ effort }, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },

@@ -13,7 +13,7 @@ import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { ownedTempDir, resolvedFor } from "@orb/testkit/node/helpers";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "#inference/backends/local-light/local-light-copy.ts";
 
 // The scripted library answers by the first segment of the model id: `ok` embeds the vector 3,4 and zeros; `ints` answers an
@@ -100,7 +100,7 @@ async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOp
   if (resolved === null) {
     throw new Error("the seeded owner resolved no embed connection");
   }
-  const connection: Resolved<"embed"> = { ...resolved, task: "embed" };
+  const connection: Resolved<"embed"> = resolvedFor(resolved, "embed");
   if (connection.capability.kind !== "embedding") {
     throw new Error("the seeded embed connection did not resolve an embedding capability");
   }

@@ -44,6 +44,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
+import { carriesHistory } from "@orb/testkit/node/helpers";
 import type { ProviderKeyName } from "@orb/tooling/floor/process/operator-keys";
 import { z } from "zod";
 import { conformanceRoot, hostedScript } from "../conformance/runtime.fixtures.ts";
@@ -740,7 +741,7 @@ function requestFor(connection: Resolved<"chat">, shape: TurnShape, chatId: Chat
     ...(shape.structured ? { responseFormat: FORMAT } : {}),
   };
   const request = toChatRequest(input);
-  return shape.forced && request.api !== "agent-sdk" ? { ...request, toolChoice: { type: "required" } } : request;
+  return shape.forced && carriesHistory(request) ? { ...request, toolChoice: { type: "required" } } : request;
 }
 
 /** What one case sent and got back: the route's own bodies, and what OpenRouter says it forwarded upstream. */

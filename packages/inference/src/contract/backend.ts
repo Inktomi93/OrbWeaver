@@ -1,11 +1,11 @@
-// The sealed-backend contract: ONE backend per WIRE (`BACKEND_DEFS: Record<Wire, …>`), each implementing
-// only the tasks + diagnostics its wire serves (`WIRE_DEFS[wire].serves`). Dispatch is
-// `BACKEND_DEFS[connection.provider.wire]` — no `(api, source)` matrix. A wire's backend fail-closes with a typed
-// `ProviderError` when asked for a method it lacks.
+// The sealed-backend contract: ONE backend per WIRE, typed by its wire (`Backend<W>`): it implements exactly the tasks
+// its wire's row serves (`WIRE_DEFS[wire].serves`) and the diagnostics its wire answers (`WIRE_DIAGNOSTICS`), each
+// taking a request whose connection is on that wire. A backend that misses one fails `tsc`, so dispatch looks a method
+// up by type and never asks whether it exists.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { CaptureTarget, WireCapture } from "@orb/contracts/debug";
-import type { ModelListing, RouteKey, UserConnection, Wire } from "@orb/contracts/inference";
+import type { ModelListing, RouteKey, Task, UserConnection, Wire, WiresServing, WireTask } from "@orb/contracts/inference";
 import type {
   AccountCredits,
   EmbedResult,
@@ -16,8 +16,8 @@ import type {
   VerifyAuthResult,
 } from "@orb/contracts/providers";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
-import type { ChatRequest, ChatResult } from "./chat.ts";
-import type { DiagnosticRequestCommon, ListModelsRequest } from "./diagnostics.ts";
+import type { ChatRequest, ChatRequestOn, ChatResult, ChatWire } from "./chat.ts";
+import type { DiagnosticRequest, ListModelsRequest } from "./diagnostics.ts";
 import type {
   EmbedRequest,
   ImageEmbedRequest,
@@ -28,24 +28,71 @@ import type {
   SummarizeRequest,
 } from "./roles.ts";
 
-/** The interface EVERY wire's backend implements. Methods are property-style (no `this`) so a dispatcher can
- *  pull the function off and call it directly. */
-export interface ProviderBackend {
-  readonly wire: Wire;
-  readonly runChatTurn?: ((req: ChatRequest) => Promise<ChatResult>) | undefined;
-  readonly embed?: ((req: EmbedRequest) => Promise<EmbedResult>) | undefined;
-  readonly rerank?: ((req: RerankRequest) => Promise<RerankResult>) | undefined;
-  readonly imageEmbed?: ((req: ImageEmbedRequest) => Promise<ImageEmbedResult>) | undefined;
-  readonly summarize?: ((req: SummarizeRequest) => Promise<SummarizeResult>) | undefined;
+/** Each backend method's request on wire `W`, and its result. */
+interface MethodShapes<W extends Wire> {
+  readonly runChatTurn: { readonly req: ChatRequestOn<Extract<W, ChatWire>>; readonly res: ChatResult };
+  readonly embed: { readonly req: EmbedRequest<Extract<W, WiresServing<"embed">>>; readonly res: EmbedResult };
+  readonly rerank: { readonly req: RerankRequest<Extract<W, WiresServing<"rerank">>>; readonly res: RerankResult };
+  readonly imageEmbed: { readonly req: ImageEmbedRequest<Extract<W, WiresServing<"imageEmbed">>>; readonly res: ImageEmbedResult };
+  readonly summarize: { readonly req: SummarizeRequest<Extract<W, WiresServing<"summarize">>>; readonly res: SummarizeResult };
   /** Returns the SAME `SummarizeResult` — each item's `text` is the schema-conforming JSON. */
-  readonly structured?: ((req: StructuredRequest) => Promise<SummarizeResult>) | undefined;
-  readonly generateImage?: ((req: ImageGenerateRequest) => Promise<ImageGenerateResult>) | undefined;
-  readonly probe?: ((req: DiagnosticRequestCommon) => Promise<CredentialHealth>) | undefined;
-  readonly accountCredits?: ((req: DiagnosticRequestCommon) => Promise<AccountCredits>) | undefined;
-  readonly inspect?: ((req: DiagnosticRequestCommon) => Promise<EndpointInspection>) | undefined;
-  readonly verifyAuth?: ((req: DiagnosticRequestCommon) => Promise<VerifyAuthResult>) | undefined;
-  readonly listModels?: ((req: ListModelsRequest) => Promise<ModelListing>) | undefined;
+  readonly structured: { readonly req: StructuredRequest<Extract<W, WiresServing<"structured">>>; readonly res: SummarizeResult };
+  readonly generateImage: { readonly req: ImageGenerateRequest<Extract<W, WiresServing<"generateImage">>>; readonly res: ImageGenerateResult };
+  readonly probe: { readonly req: DiagnosticRequest<W>; readonly res: CredentialHealth };
+  readonly accountCredits: { readonly req: DiagnosticRequest<W>; readonly res: AccountCredits };
+  readonly inspect: { readonly req: DiagnosticRequest<W>; readonly res: EndpointInspection };
+  readonly verifyAuth: { readonly req: DiagnosticRequest<W>; readonly res: VerifyAuthResult };
+  readonly listModels: { readonly req: ListModelsRequest<W>; readonly res: ModelListing };
 }
+
+export type BackendMethod = keyof MethodShapes<Wire>;
+
+/** The backend method that runs each task; total over `Task`, so a new task fails `tsc` here until it names one. */
+const TASK_METHOD = {
+  chat: "runChatTurn",
+  buddy: "runChatTurn",
+  summarize: "summarize",
+  structured: "structured",
+  generateImage: "generateImage",
+  embed: "embed",
+  imageEmbed: "imageEmbed",
+  rerank: "rerank",
+} as const satisfies Readonly<Record<Task, BackendMethod>>;
+
+/** A server's checks that are no task: its key check, credit read, test request, sign-in check and model list. */
+export type Diagnostic = Exclude<BackendMethod, (typeof TASK_METHOD)[Task]>;
+
+/** The diagnostics each wire's backend answers. A diagnostic is dispatched on the protocol the server states, so a
+ *  wire's absence here is a refusal the caller can meet, read from this row. */
+export const WIRE_DIAGNOSTICS = {
+  "openai-compat": ["probe", "accountCredits", "inspect"],
+  "anthropic-messages": ["probe", "listModels"],
+  "google-generative-ai": ["probe", "listModels"],
+  "agent-sdk": ["verifyAuth"],
+  "local-light": [],
+} as const satisfies Readonly<Record<Wire, readonly Diagnostic[]>>;
+
+/** The wires whose backend answers diagnostic `D`. */
+export type WiresAnswering<D extends Diagnostic> = { [W in Wire]: D extends (typeof WIRE_DIAGNOSTICS)[W][number] ? W : never }[Wire];
+
+/** Every method wire `W`'s backend implements. */
+export type WireMethods = { readonly [W in Wire]: (typeof TASK_METHOD)[WireTask<W>] | (typeof WIRE_DIAGNOSTICS)[W][number] };
+
+/** The methods every wire of `W` implements. `WireMethods[W]` of a union is the union of its members' methods, so a
+ *  dispatch on a union wire also takes this: a method one of its backends lacks fails `tsc` at the call. */
+export type MethodOfEvery<W extends Wire> = { [K in W]: (method: WireMethods[K]) => void }[W] extends (method: infer M) => void ? M : never;
+
+/** The request method `M` of wire `W`'s backend takes. */
+export type MethodRequest<W extends Wire, M extends BackendMethod> = MethodShapes<W>[M]["req"];
+/** What method `M` answers. */
+export type MethodResult<M extends BackendMethod> = MethodShapes<Wire>[M]["res"];
+
+/** Method `M` of wire `W`'s backend. */
+export type BackendFn<W extends Wire, M extends BackendMethod> = (req: MethodRequest<W, M>) => Promise<MethodResult<M>>;
+
+/** The backend of wire `W`: every method its wire serves, each taking a request on that wire. Methods are property-style
+ *  (no `this`) so a dispatcher can pull the function off and call it directly. */
+export type Backend<W extends Wire> = { readonly [M in WireMethods[W]]: BackendFn<W, M> };
 
 /** The entry a send hands the capture sink: a {@link WireCapture} before the ring stamps its time, every member stated.
  *  `body` is the backend's own wire vocabulary, secret-scrubbed by value before it is handed over
@@ -86,9 +133,9 @@ export interface WireCaptureControl extends WireCaptureScope {
   readonly armed: () => readonly { readonly target: CaptureTarget; readonly remaining: number }[];
 }
 
-/** The registry the runtime builds: one entry per wire whose `needs` were present at construction. A task
- *  that resolves to an absent wire fail-closes (`unavailable` — an operator error, never a silent default). */
-export type BackendRegistry = ReadonlyMap<Wire, ProviderBackend>;
+/** The registry the runtime builds: one backend per wire whose `needs` were present at construction. A task that resolves
+ *  to an absent wire fail-closes (an operator error, never a silent default). */
+export type BackendRegistry = { readonly [W in Wire]?: Backend<W> | undefined };
 
 /** The runtime's canonical ownership check, before opening a stored connection's private fields. */
 export type ReadOwnedExecutionConnection = (connectionId: UserConnection["id"], ownerId: UserId) => Promise<UserConnection>;

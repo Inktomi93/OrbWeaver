@@ -102,7 +102,7 @@ test("a model server that does not answer its detect read is warned about and th
   expect(log).toContain("catalog cold-warm failed");
 });
 
-test("an admin row that names no server resolves with no dial at all", async () => {
+test("an admin row that names no server is refused at resolve with no dial at all", async () => {
   const asked: string[] = [];
   await using root = await createRuntimeRoot({
     logLevel: "warn",
@@ -122,15 +122,16 @@ test("an admin row that names no server resolves with no dial at all", async () 
   });
   await root.services.connection.createAdminProvider({ principal, provider: row });
   const created = await root.services.connection.create({ principal, providerId: row.id, credentialId: null, baseUrl: null, model: "any-model" });
-  const { resolved } = await root.services.connection.resolve({
-    reach: "full",
-    signal: new AbortController().signal,
-    principal,
-    task: "chat",
-    connectionId: created.id,
-  });
-
-  expect(resolved.model).toBe("any-model");
+  // An HTTP route dials its server URL, so a route with none can carry no request.
+  await expect(
+    root.services.connection.resolve({
+      reach: "full",
+      signal: new AbortController().signal,
+      principal,
+      task: "chat",
+      connectionId: created.id,
+    }),
+  ).rejects.toMatchObject({ kind: "invalid", retryable: false });
   expect(asked).toStrictEqual([]);
   // No list was tried, so none failed: the warm has nothing to warn about.
   expect(root.observability.logLines(LOG_SCAN_LIMIT)).toStrictEqual([]);

@@ -10,9 +10,12 @@ import type {
   ResolvedCacheConnectionView,
   ResolvedConnectionView,
   Task,
+  TranscriptChatApi,
+  WiresServing,
 } from "@orb/contracts/inference";
 import {
   builtinProvider,
+  describeRoute,
   foldRouteFeatures,
   primaryRoute,
   providerDialect,
@@ -26,8 +29,15 @@ import {
 import type { Resolved } from "@orb/inference";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { castId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
+import type { SessionWire } from "../../../../packages/inference/src/contract/chat.ts";
+import { holdsSession, holdsTranscript } from "../../../../packages/inference/src/contract/chat.ts";
+import type { AddressOn, OfferedRoute, OfferedRoutes, ResolvedBase, UnpinnedRoutes } from "../../../../packages/inference/src/contract/resolved.ts";
+import { routeAddress } from "../../../../packages/inference/src/resolve/route-address.ts";
 import { createSeededIds } from "../../iso/ids.ts";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "../../iso/inference-capability.ts";
+
+// The product's own arm tests, so a suite that builds or reads a chat request takes the arm the connection's protocol reads.
+export { carriesHistory, holdsSession } from "../../../../packages/inference/src/contract/chat.ts";
 
 const viewIds = createIdSource(createSeededIds().next);
 
@@ -48,7 +58,9 @@ export const TEST_OWNER_ID: UserId = castId<UserId>("user_test_owner");
  */
 export const TEST_CONNECTION_ID: UserConnectionId = viewIds.typeId(ID_PREFIX.userConnection);
 
-export interface MakeResolvedOverrides<T extends Task> extends Partial<Omit<Resolved<T>, "task" | "capability" | "facts" | "providerId" | "credential">> {
+// The address fields (wire, api, dialect, server URL) are not overridable: they come from the provider row through the
+// resolver's own narrowing, so a fixture connection cannot pair a wire with an api or URL the resolver would refuse.
+export interface MakeResolvedOverrides<T extends Task> extends Partial<Omit<ResolvedBase<T>, "task" | "capability" | "facts" | "providerId" | "credential">> {
   readonly task?: T | undefined;
   /** A built-in registry id (the row is looked up; the brand is applied here). */
   readonly providerId?: ProviderId | undefined;
@@ -59,8 +71,10 @@ export interface MakeResolvedOverrides<T extends Task> extends Partial<Omit<Reso
   readonly facts?: CapabilityFacts | undefined;
 }
 
-function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resolved, "credential"> {
-  const task = overrides.task ?? "chat";
+function resolvedFields<T extends Task>(
+  task: T,
+  overrides: MakeResolvedOverrides<T> = {},
+): Omit<ResolvedBase<T>, "credential"> & AddressOn<WiresServing<T>, T> {
   const providerId = overrides.providerId ?? TEST_PROVIDER_ID;
   const provider = overrides.provider ?? builtinProvider(providerId);
   if (provider === undefined) {
@@ -71,21 +85,24 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
   const route = primaryRoute(provider);
   const api = route.apis[0] ?? null;
   const features = foldRouteFeatures(api, provider.features, route.features);
+  const folded = {
+    wire: providerWire(provider),
+    api,
+    dialect: providerDialect(provider) ?? "openai-compatible",
+    baseUrl: routeBaseUrl(provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null), route.path),
+  };
   return {
+    ...routeAddress(folded, task, provider.id),
     task,
     ownerId: TEST_OWNER_ID,
     connectionId: TEST_CONNECTION_ID,
     providerId: provider.id,
-    wire: providerWire(provider),
-    dialect: providerDialect(provider) ?? "openai-compatible",
-    api,
     route: routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features }),
     model: castId<ModelId>("test-model"),
     capability,
     facts: facts ?? makeCapabilityFacts(capability),
     requirement: requirementMet(capability, taskDef(task).requires),
     provider,
-    baseUrl: routeBaseUrl(provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null), route.path),
     features,
     extras: null,
     transport: null,
@@ -101,12 +118,52 @@ export function makeResolved(overrides: MakeResolvedOverrides<"chat"> & { readon
 export function makeResolved<T extends Task>(overrides: MakeResolvedOverrides<T> & { readonly task: T; readonly credential: ResolvedSecret }): Resolved<T>;
 export function makeResolved(overrides: MakeResolvedOverrides<Task> & { readonly credential: ResolvedSecret }): Resolved {
   const { credential, ...fields } = overrides;
-  return { ...resolvedFields(fields), credential };
+  return { ...resolvedFields(fields.task ?? "chat", fields), credential };
+}
+
+/** The connection re-addressed for `task`, every route through the resolver's own narrowing: a route that cannot
+ *  carry the task is refused as the resolver refuses it. */
+export function resolvedFor<T extends Task>(resolved: Resolved, task: T): Resolved<T> {
+  const { routes, unpinnedRoutes, ...base } = resolved;
+  const onTask = (route: OfferedRoute): OfferedRoute<T> => ({ ...route, ...routeAddress(route, task, resolved.providerId) });
+  const offered = (all: OfferedRoutes): OfferedRoutes<T> => {
+    const [first, second, ...rest] = all;
+    return [onTask(first), onTask(second), ...rest.map(onTask)];
+  };
+  const unpinned = (all: UnpinnedRoutes): UnpinnedRoutes<T> => {
+    const [first, ...rest] = all;
+    return [onTask(first), ...rest.map(onTask)];
+  };
+  return {
+    ...base,
+    ...routeAddress(resolved, task, resolved.providerId),
+    task,
+    ...(routes === undefined ? {} : { routes: offered(routes) }),
+    ...(unpinnedRoutes === undefined ? {} : { unpinnedRoutes: unpinned(unpinnedRoutes) }),
+  };
+}
+
+/** The connection, narrowed by the product's own arm test to a protocol that takes the whole transcript; a session
+ *  protocol's connection is refused, since a history request cannot ride it. */
+export function transcriptConnection<C extends Resolved>(connection: C): Exclude<C, { readonly wire: SessionWire }> & { readonly api: TranscriptChatApi } {
+  if (!holdsTranscript(connection)) {
+    throw new Error(`a history request cannot ride the ${describeRoute(connection.route)} route, whose protocol does not take the transcript`);
+  }
+  return connection;
+}
+
+/** The connection, narrowed by the product's own arm test to a protocol whose runtime holds the session; any other
+ *  connection is refused, since a prompt request cannot ride it. */
+export function sessionConnection<C extends Resolved>(connection: C): Extract<C, { readonly wire: SessionWire }> {
+  if (!holdsSession(connection)) {
+    throw new Error(`a prompt request cannot ride the ${describeRoute(connection.route)} route, whose protocol does not hold the session`);
+  }
+  return connection;
 }
 
 /** A credential-free snapshot; an explicit connection id links it to another supplied fixture. */
 export function makeResolvedView(overrides: Partial<ResolvedConnectionView> = {}): ResolvedConnectionView {
-  const { task, providerId, wire, api, route, model, capability, requirement } = resolvedFields();
+  const { task, providerId, wire, api, route, model, capability, requirement } = resolvedFields("chat");
   const view = { task, connectionId: viewIds.typeId(ID_PREFIX.userConnection), providerId, wire, api, route, model, capability, requirement, ...overrides };
   return { ...view, facts: overrides.facts ?? makeCapabilityFacts(view.capability) };
 }
@@ -115,7 +172,7 @@ export function makeResolvedView(overrides: Partial<ResolvedConnectionView> = {}
 export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnectionView> = {}): ResolvedCacheConnectionView {
   const { cacheContext, features, ...base } = overrides;
   const view = makeResolvedView(base);
-  const { thinkingBudgetAddsToCap, outputCapRequired } = resolvedFields().features;
+  const { thinkingBudgetAddsToCap, outputCapRequired } = resolvedFields("chat").features;
   return {
     ...view,
     features: features ?? { thinkingBudgetAddsToCap, outputCapRequired },
@@ -138,5 +195,15 @@ export function makeCachePolicy(overrides: Partial<CachePolicy> = {}): CachePoli
   };
 }
 
-/** The `connection.capabilities` wire view: a generation capability that is its own baseline, no warnings,
- *  the neutral cache policy and the chat task. */
+/** The read a capability answer carries, for a row the case gave a server URL; the other state fails the case here, by
+ *  name, rather than at a later property read. */
+export function capabilityReadOf<A extends { readonly state: string }>(answer: A): Extract<A, { readonly state: "read" }> {
+  if (!isRead(answer)) {
+    throw new Error(`expected a capability read, got the ${answer.state} state`);
+  }
+  return answer;
+}
+
+function isRead<A extends { readonly state: string }>(answer: A): answer is Extract<A, { readonly state: "read" }> {
+  return answer.state === "read";
+}

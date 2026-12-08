@@ -25,10 +25,7 @@ export function googleModelId(model: string): string {
   return model.startsWith(MODEL_PREFIX) ? model.slice(MODEL_PREFIX.length) : model;
 }
 
-export function googleBaseUrl(baseUrl: string | null): string {
-  if (baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection carries no base URL" });
-  }
+export function googleBaseUrl(baseUrl: string): string {
   return baseUrl.replace(TRAILING_SLASH_RE, "");
 }
 

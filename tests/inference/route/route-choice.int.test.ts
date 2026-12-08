@@ -20,7 +20,7 @@ import { ANSWER_FORMAT, askOf, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TU
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
-type Route = OfferedRoute & { readonly api: ChatApi };
+type Route = OfferedRoute<"chat">;
 
 const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false } });
 
@@ -53,10 +53,9 @@ async function profiles(root: Root): Promise<readonly Resolved<"chat">[]> {
   ];
 }
 
-/** The routes a connection offers, each with its chat api. */
-function routesOf(connection: Resolved): readonly Route[] {
-  const routes = connection.routes ?? [];
-  const chat = routes.flatMap((route) => (route.api === null ? [] : [{ ...route, api: route.api }]));
+/** The routes a chat connection offers, each with its chat api. */
+function routesOf(connection: Resolved<"chat">): readonly Route[] {
+  const chat = connection.routes ?? [];
   if (chat.length < 2) {
     throw new Error(`${connection.providerId} offers ${chat.length} chat routes; the suite needs a choice`);
   }
@@ -218,7 +217,7 @@ test("a refusal no route states a structured cause for carries no schema detail"
     model: "claude-opus-5-5",
     capability: generationCapability(),
   });
-  const route: Route = { ...connection, api: "anthropic-messages" };
+  const route: Route = connection;
   const shape: Shape = { params: {}, tools: "none", format: false, endsOnAssistant: true };
   const choice = chooseRoute([route], (candidate) => composedOn(connection, candidate, shape));
   if (choice.ok) {

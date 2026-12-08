@@ -97,7 +97,7 @@ function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem,
 }
 
 interface PostArgs {
-  readonly req: ImageEmbedRequest;
+  readonly req: ImageEmbedRequest<"openai-compat">;
   /** The call's {@link taskPostFetch}: the user's body and the capture ride every send. */
   readonly fetch: typeof fetch;
   readonly label: string;
@@ -113,7 +113,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   const post = (body: Record<string, unknown>): Promise<EmbeddingsResponse> =>
     fetchJson({
       fetch: args.fetch,
-      url: openAiPath(connection.baseUrl ?? "", EMBEDDINGS_PATH),
+      url: openAiPath(connection.baseUrl, EMBEDDINGS_PATH),
       method: "POST",
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       body,
@@ -126,7 +126,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
+function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
   slot?.record({
     inputCount: 1,
@@ -145,14 +145,11 @@ function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | un
   });
 }
 
-export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
+export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
   const { connection } = req;
   const label = `${connection.providerId} imageEmbed (${connection.model})`;
   if (connection.capability.kind !== "embedding" || !canEmbedImages(connection.capability.embedding)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's model does not embed images` });
-  }
-  if (connection.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
   }
   // The body is the server's route (`features.imageEmbedApi`); a server that states none is never sent a guessed shape.
   const route = connection.features.imageEmbedApi;

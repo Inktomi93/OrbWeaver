@@ -45,7 +45,7 @@ import type { ImportFieldNote } from "../import/field-note.ts";
 import type { CachePolicy } from "../inference/cache-policy.ts";
 import { cachePolicySchema } from "../inference/cache-policy.ts";
 import { logprobDepthSchema, SAMPLING_RANGE_KNOBS, WHOLE_CONTEXT_WINDOW } from "../inference/capability/generation.ts";
-import { declaredParamValuesSchema } from "../inference/capability/override.ts";
+import { declaredParamValuesSchema, declaredParamValuesWriteSchema } from "../inference/capability/override.ts";
 import type { ResolvedWarning } from "../inference/warnings.ts";
 import { emittedWarningSchema } from "../inference/warnings.ts";
 import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
@@ -2896,8 +2896,9 @@ export function proseCarrierMisses(prose: ProseOverrides): readonly ProseCarrier
  *  blank means "the shipped default rides", the storage semantic everywhere in this schema. */
 export const promptConfigWriteSchema = promptConfigSchema
   // The read schema's `.catch({})` heals a stored blob; on a write it would silently reset every knob over one
-  // stray key, so the write door takes `params` strictly and refuses (Spine-Config "Degrading is read-only").
-  .extend({ params: userIntentSchema.default({}), sections: writeSectionsSchema })
+  // stray key, so the write door takes `params` strictly and refuses (Spine-Config "Degrading is read-only"). The
+  // server-parameter bounds sit here only: a preset stored past one still reads with every setting kept.
+  .extend({ params: userIntentSchema.extend({ serverParams: declaredParamValuesWriteSchema.optional() }).default({}), sections: writeSectionsSchema })
   .superRefine((config, ctx): void => {
     const formatStrings = config.formatStrings;
     if (formatStrings !== undefined) {

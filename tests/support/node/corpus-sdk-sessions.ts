@@ -7,6 +7,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedCorpusAccount } from "./corpus-auth.ts";
 import { CORPUS_SDK_EMPTY, CORPUS_SDK_HOLD, CORPUS_SDK_MODEL, CORPUS_SDK_QUERY, CORPUS_SDK_REUSE, CORPUS_SDK_TOKEN } from "./corpus-sdk-protocol.ts";
 import type { createCorpusSdkExecution } from "./corpus-sdk-wire.ts";
+import { sessionConnection } from "./factories/resolved-connection.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { captureSdkSessionRows } from "./factories/rows.ts";
@@ -70,10 +71,7 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const caller = await root.internalCallerFor(principal.userId);
   const resolve = async (connectionId: UserConnectionId): Promise<Resolved<"chat">> => {
     const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, connectionId, task: "chat", reach: "held" });
-    if (resolved.task !== "chat") {
-      throw new Error("native SDK corpus lost its actual chat task");
-    }
-    return { ...resolved, task: resolved.task };
+    return resolved;
   };
   const captured = (chatId: ChatId, connectionId = connection.id): ReturnType<typeof captureSdkSessionRows> =>
     captureSdkSessionRows(root.db, chatId, connectionId);
@@ -110,8 +108,7 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const reused = {
     result: await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
-      api: "agent-sdk",
-      connection: await resolve(connection.id),
+      connection: sessionConnection(await resolve(connection.id)),
       chatId: room.chat.id,
       prompt: CORPUS_SDK_REUSE,
       systemPrompt: { static: "", dynamic: "" },
@@ -159,8 +156,7 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const cancel = new AbortController();
   const cancelled = root.app.runtime.executor
     .runChatTurn({
-      api: "agent-sdk",
-      connection: await resolve(connection.id),
+      connection: sessionConnection(await resolve(connection.id)),
       chatId: emptyRoom.chat.id,
       prompt: CORPUS_SDK_HOLD,
       systemPrompt: { static: "", dynamic: "" },

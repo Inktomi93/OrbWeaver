@@ -7,6 +7,7 @@ import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/co
 import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { namedItems, refusedLimitsLine, skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -60,7 +61,7 @@ async function readOf(root: ServerTestHarness, model: string): Promise<Generatio
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
   return requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
 }
 
@@ -144,12 +145,14 @@ test("the trained window the list states clamps a declared window above it, and 
     model: "ds/pro-like",
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { context: { window: 2_000_000 } } }),
   });
-  const { capability: overCap } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: over.id,
-    signal: new AbortController().signal,
-  });
+  const { capability: overCap } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: over.id,
+      signal: new AbortController().signal,
+    }),
+  );
   if (overCap.kind !== "generation") {
     throw new Error(`the over-declared connection resolved as ${overCap.kind}`);
   }
@@ -164,12 +167,14 @@ test("the trained window the list states clamps a declared window above it, and 
     model: "ds/pro-like",
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { context: { window: WINDOW - 1000 } } }),
   });
-  const { capability: underCap } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: under.id,
-    signal: new AbortController().signal,
-  });
+  const { capability: underCap } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: under.id,
+      signal: new AbortController().signal,
+    }),
+  );
   if (underCap.kind !== "generation") {
     throw new Error("the under-declared connection resolved as a non-generation model");
   }

@@ -130,12 +130,13 @@ export function createProviderExecutor(args: {
     throw err;
   };
 
-  const execute = async <T extends Task, Result>(
-    captured: Resolved<T>,
-    task: T,
-    signal: AbortSignal,
-    run: (connection: Resolved<T>) => Promise<Result>,
+  // The request is re-addressed by its own connection, refreshed: nothing else of the request changes.
+  const execute = async <R extends { readonly connection: Resolved; readonly signal: AbortSignal }, Result>(
+    req: R,
+    run: (req: R) => Promise<Result>,
   ): Promise<Result> => {
+    const captured = req.connection;
+    const { task } = captured;
     const current = await args.readOwnedConnection(captured.connectionId, captured.ownerId);
     if (!canFund(current, task)) {
       throw unavailableRefusal(task, "background-refused");
@@ -152,11 +153,11 @@ export function createProviderExecutor(args: {
       providerId: captured.providerId,
       credentialId: captured.credential.credentialId,
     });
-    const connection: Resolved<T> = { ...captured, allowBackground: current.allowBackground, credential };
+    const refreshed: R = { ...req, connection: { ...captured, allowBackground: current.allowBackground, credential } };
     try {
-      return await run(connection);
+      return await run(refreshed);
     } catch (err) {
-      return await settleFailure(connection, task, signal, err);
+      return await settleFailure(refreshed.connection, task, req.signal, err);
     }
   };
 
@@ -175,53 +176,80 @@ export function createProviderExecutor(args: {
       req.onRouteChosen?.(req.connection);
       // A document the server reads only by upload goes up here, on the resolved key, so a failed upload judges that
       // key as the turn's own call would.
-      return await execute(req.connection, req.connection.task, req.signal, async (connection) => {
-        const sent = await args.documents.attach({ ...req, connection });
+      return await execute(req, async (refreshed) => {
+        const sent = await args.documents.attach(refreshed);
         try {
-          return await runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: sent.request });
+          return await runTask({
+            span,
+            registry,
+            task: "chat",
+            method: "runChatTurn",
+            signal: sent.request.signal,
+            req: sent.request,
+          });
         } catch (err) {
           // A refused request that reused a stored id the server no longer knows is sent once more with fresh uploads.
           // The second send has no recovery of its own, so a server that keeps refusing fails the turn.
           if (!(isRefusedRequest(err) && (await args.documents.forgetUnknown(sent.request, sent.reused)))) {
             throw err;
           }
-          const resent = await args.documents.attach({ ...req, connection });
-          return await runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: resent.request });
+          const resent = await args.documents.attach(refreshed);
+          return await runTask({
+            span,
+            registry,
+            task: "chat",
+            method: "runChatTurn",
+            signal: resent.request.signal,
+            req: resent.request,
+          });
         }
       });
     },
     embed: (req): Promise<EmbedResult> =>
-      execute(req.connection, "embed", req.signal, (connection) => {
-        const embeddingAccounting = begin(connection, "embed");
+      execute(req, (refreshed) => {
+        const embeddingAccounting = begin(refreshed.connection, "embed");
         return accounted(embeddingAccounting, () =>
-          runTask({ span, registry, task: "embed", pick: (b) => b.embed, req: { ...req, connection, embeddingAccounting } }),
+          runTask({
+            span,
+            registry,
+            task: "embed",
+            method: "embed",
+            signal: req.signal,
+            req: { ...refreshed, embeddingAccounting },
+          }),
         );
       }),
     rerank: (req) =>
-      execute(req.connection, "rerank", req.signal, (connection) => {
-        const embeddingAccounting = begin(connection, "rerank");
+      execute(req, (refreshed) => {
+        const embeddingAccounting = begin(refreshed.connection, "rerank");
         return accounted(embeddingAccounting, () =>
-          runTask({ span, registry, task: "rerank", pick: (b) => b.rerank, req: { ...req, connection, embeddingAccounting } }),
+          runTask({
+            span,
+            registry,
+            task: "rerank",
+            method: "rerank",
+            signal: req.signal,
+            req: { ...refreshed, embeddingAccounting },
+          }),
         );
       }),
     imageEmbed: (req): Promise<ImageEmbedResult> =>
-      execute(req.connection, "imageEmbed", req.signal, (connection) => {
-        const embeddingAccounting = begin(connection, "imageEmbed");
+      execute(req, (refreshed) => {
+        const embeddingAccounting = begin(refreshed.connection, "imageEmbed");
         return accounted(embeddingAccounting, () =>
-          runTask({ span, registry, task: "imageEmbed", pick: (b) => b.imageEmbed, req: { ...req, connection, embeddingAccounting } }),
+          runTask({
+            span,
+            registry,
+            task: "imageEmbed",
+            method: "imageEmbed",
+            signal: req.signal,
+            req: { ...refreshed, embeddingAccounting },
+          }),
         );
       }),
-    summarize: (req) =>
-      execute(req.connection, "summarize", req.signal, (connection) =>
-        runTask({ span, registry, task: "summarize", pick: (b) => b.summarize, req: { ...req, connection } }),
-      ),
-    structured: (req) =>
-      execute(req.connection, "structured", req.signal, (connection) =>
-        runTask({ span, registry, task: "structured", pick: (b) => b.structured, req: { ...req, connection } }),
-      ),
+    summarize: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "summarize", method: "summarize", signal: req.signal, req: refreshed })),
+    structured: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "structured", method: "structured", signal: req.signal, req: refreshed })),
     generateImage: (req) =>
-      execute(req.connection, "generateImage", req.signal, (connection) =>
-        runTask({ span, registry, task: "generateImage", pick: (b) => b.generateImage, req: { ...req, connection } }),
-      ),
+      execute(req, (refreshed) => runTask({ span, registry, task: "generateImage", method: "generateImage", signal: req.signal, req: refreshed })),
   };
 }

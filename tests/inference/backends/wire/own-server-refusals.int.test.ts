@@ -11,6 +11,7 @@ import { ANTISLOP_FIELDS, CHAT_APIS, OWN_SERVER_FEATURES, providerIdSchema, VLLM
 import type { ChatEvent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -131,12 +132,14 @@ test("Anthropic's own Messages service is metered, so the envelope is refused by
 async function offeredOn(api: ChatApi | "auto"): Promise<readonly OwnServerFeature[]> {
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: VLLM, model: "own-model", api });
-  const read = await root.app.runtime.capabilities.for({
-    connectionId: connection.connectionId,
-    principal: await root.principalFor(root.ownerId),
-    signal: new AbortController().signal,
-    reach: "held",
-  });
+  const read = capabilityReadOf(
+    await root.app.runtime.capabilities.for({
+      connectionId: connection.connectionId,
+      principal: await root.principalFor(root.ownerId),
+      signal: new AbortController().signal,
+      reach: "held",
+    }),
+  );
   return read.ownServerFeatures;
 }
 

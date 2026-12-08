@@ -102,13 +102,21 @@ function endpointModelOf(row: RawRow): EndpointModel {
   };
 }
 
+/** A draft may name no server yet; a list read needs one. */
+function dialUrl(dial: ModelsDial): string {
+  if (dial.baseUrl === null) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the connection carries no base URL` });
+  }
+  return dial.baseUrl;
+}
+
 /** Every model the key lists, with the facts each row states, across every page the list names. */
 export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<EndpointModel[]> {
   const listed: unknown[] = [];
   const cursors = new Set<string>();
   let afterId: string | undefined;
   do {
-    const url = new URL(`${anthropicBaseUrl(dial, dial.label)}${MODELS_PATH}`);
+    const url = new URL(`${anthropicBaseUrl(dialUrl(dial))}${MODELS_PATH}`);
     url.searchParams.set("limit", String(PAGE_LIMIT));
     if (afterId !== undefined) {
       url.searchParams.set("after_id", afterId);

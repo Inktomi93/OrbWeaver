@@ -9,6 +9,7 @@ import { providerIdSchema } from "@orb/contracts/inference";
 import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
 
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
@@ -26,12 +27,14 @@ async function generationOf(root: ServerTestHarness, providerId: ProviderId, bas
     model: MODEL,
     declared: { kind: "generation", server: { detectServer: false } },
   });
-  const { capability } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: created.id,
-    signal: new AbortController().signal,
-  });
+  const { capability } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: created.id,
+      signal: new AbortController().signal,
+    }),
+  );
   if (capability.kind !== "generation") {
     throw new Error(`the connection resolved as ${capability.kind}`);
   }

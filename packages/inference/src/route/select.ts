@@ -21,18 +21,16 @@
 // protocol's arm (`CHAT_API_TRANSCRIPT`) carries a prompt rather than a history, so a turn never moves between it and a
 // history route.
 
-import type { CachePolicyContext, ChatApi, Task, TranscriptChatApi } from "@orb/contracts/inference";
-import { carriesTranscript } from "@orb/contracts/inference";
+import type { CachePolicyContext, ChatApi, TranscriptChatApi } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
 import { planGoogleTurn } from "../backends/google/chat.ts";
 import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
 import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
-import type { ChatRequest, TranscriptChatRequest } from "../contract/chat.ts";
-import { carriesHistory } from "../contract/chat.ts";
+import type { ChatRequest, ChatRequestOnApi, ChatTurnTask, SessionWire, TranscriptChatRequest } from "../contract/chat.ts";
+import { carriesHistory, holdsSession, holdsTranscript } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
-import { assertNever } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { chatLabelOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
 import { carriesWhole, composeRefusalReason, presetTurnOn, uncomposableError } from "../plan/compose.ts";
@@ -112,27 +110,27 @@ function pinnedRefusalError(
   });
 }
 
-type HistoryRoute = OfferedRoute & { readonly api: TranscriptChatApi };
+/** An offered route whose request carries the whole transcript. */
+type HistoryRoute = Exclude<OfferedRoute<ChatTurnTask>, { readonly wire: SessionWire }>;
 
-function isHistoryRoute(route: OfferedRoute): route is HistoryRoute {
-  return route.api !== null && carriesTranscript(route.api);
+type Composed = ComposedTurn<ChatApi> | ComposeRefusal;
+
+/** The planner each transcript protocol's runner sends with, each taking only its own protocol's turn. */
+const PLANNERS: { readonly [A in TranscriptChatApi]: (req: ChatRequestOnApi<A>) => Composed } = {
+  "chat-completions": (req) => planChatCompletionsTurn(req).composed,
+  responses: (req) => planResponsesTurn(req).composed,
+  "anthropic-messages": (req) => planAnthropicTurn(req).composed,
+  "google-generative-ai": (req) => planGoogleTurn(req).composed,
+};
+
+function plannedOn<A extends TranscriptChatApi>(req: ChatRequestOnApi<A>): Composed {
+  const api: A = req.connection.api;
+  return PLANNERS[api](req);
 }
 
 /** The turn composed on `route` by the planner that route's runner sends with. */
-function composedOn(req: TranscriptChatRequest, route: HistoryRoute): ComposedTurn<ChatApi> | ComposeRefusal {
-  const connection = onRoute(req.connection, route);
-  switch (route.api) {
-    case "chat-completions":
-      return planChatCompletionsTurn({ ...req, connection, api: route.api }).composed;
-    case "responses":
-      return planResponsesTurn({ ...req, connection, api: route.api }).composed;
-    case "anthropic-messages":
-      return planAnthropicTurn({ ...req, connection, api: route.api }).composed;
-    case "google-generative-ai":
-      return planGoogleTurn({ ...req, connection, api: route.api }).composed;
-    default:
-      return assertNever(route.api, "composedOn");
-  }
+function composedOn(req: TranscriptChatRequest, route: HistoryRoute): Composed {
+  return plannedOn({ ...req, connection: onRoute(req.connection, route) });
 }
 
 // A pinned turn on its api's routes, chosen among as `auto` chooses. A pin that composes sends, whatever it gives up;
@@ -143,18 +141,18 @@ function pinnedSelection(
   req: TranscriptChatRequest,
   { own, others }: { readonly own: readonly HistoryRoute[]; readonly others: readonly HistoryRoute[] },
 ): SelectedRequest {
-  const sole: HistoryRoute = { ...req.connection, api: req.api };
+  const sole: HistoryRoute = req.connection;
   const choice = chooseRoute(own.length === 0 ? [sole] : own, (route) => composedOn(req, route));
   if (!choice.ok) {
     const offer = chooseRoute(others, (route) => composedOn(req, route));
-    return { ok: false, error: pinnedRefusalError(req.api, choice.refusals, offer.ok ? offer.route.api : null, req.connection) };
+    return { ok: false, error: pinnedRefusalError(req.connection.api, choice.refusals, offer.ok ? offer.route.api : null, req.connection) };
   }
-  const request = choice.route === sole ? req : { ...req, connection: onRoute(req.connection, choice.route), api: choice.route.api };
+  const request: TranscriptChatRequest = choice.route === sole ? req : { ...req, connection: onRoute(req.connection, choice.route) };
   if (carriesWhole(choice.composed)) {
     return { ok: true, request };
   }
   const offer = chooseRoute(
-    others.filter((route) => route.api !== req.api),
+    others.filter((route) => route.api !== req.connection.api),
     (route) => composedOn(req, route),
   );
   return { ok: true, request: offer.ok && carriesWhole(offer.composed) ? { ...request, routeOffer: offer.route.api } : request };
@@ -174,9 +172,9 @@ export function selectChatRequest(req: ChatRequest, reaches: (route: OfferedRout
     return { ok: true, request: req };
   }
   const { routes, unpinnedRoutes } = req.connection;
-  const candidates: readonly HistoryRoute[] = routes === undefined ? [] : routes.filter(isHistoryRoute).filter(reaches);
+  const candidates: readonly HistoryRoute[] = routes === undefined ? [] : routes.filter(holdsTranscript).filter(reaches);
   if (unpinnedRoutes !== undefined) {
-    return pinnedSelection(req, { own: candidates, others: unpinnedRoutes.filter(isHistoryRoute).filter(reaches) });
+    return pinnedSelection(req, { own: candidates, others: unpinnedRoutes.filter(holdsTranscript).filter(reaches) });
   }
   if (candidates.length === 0) {
     return { ok: true, request: req };
@@ -185,7 +183,7 @@ export function selectChatRequest(req: ChatRequest, reaches: (route: OfferedRout
   if (!choice.ok) {
     return { ok: false, error: routeRefusalError(choice.refusals, req.connection) };
   }
-  return { ok: true, request: { ...req, connection: onRoute(req.connection, choice.route), api: choice.route.api } };
+  return { ok: true, request: { ...req, connection: onRoute(req.connection, choice.route) } };
 }
 
 /** {@link selectChatRequest}, throwing the refusal. */
@@ -201,12 +199,13 @@ export function routedChatRequest(req: ChatRequest, reaches?: (route: OfferedRou
  *  chosen among the history routes as {@link selectChatRequest} chooses. A connection with one route, or addressed by
  *  the Agent SDK, previews the route it is addressed by, as its turn is sent; so does a preset no route composes, whose
  *  send is refused. */
-export function presetRouteOf<T extends Task>(connection: Resolved<T>, params: UserIntent, cacheContext: CachePolicyContext): Resolved<T> {
+export function presetRouteOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): Resolved {
   const { routes } = connection;
-  if (routes === undefined || (connection.api !== null && !carriesTranscript(connection.api))) {
+  // A session protocol's turn never moves to a history route, so its connection stands as resolved.
+  if (routes === undefined || holdsSession(connection)) {
     return connection;
   }
   const intent = statedOnConnection(params, connection);
-  const choice = chooseRoute(routes.filter(isHistoryRoute), (route) => presetTurnOn(route.api, onRoute(connection, route), intent, cacheContext));
+  const choice = chooseRoute(routes.filter(holdsTranscript), (route) => presetTurnOn(route.api, onRoute(connection, route), intent, cacheContext));
   return choice.ok ? onRoute(connection, choice.route) : connection;
 }

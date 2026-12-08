@@ -12,6 +12,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import type { Locator, PlaywrightTestArgs } from "@playwright/test";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
@@ -66,7 +67,7 @@ for (const { model, serves, foreign } of CASES) {
       throw new Error(`The corpus binds no connection to ${serves}`);
     }
     const connection = await caller.connection.get({ connectionId });
-    const view = await caller.connection.capabilities({ reach: "full", connectionId });
+    const view = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId }));
     const servable = ROLE_ROWS_ORDERED.filter((row) => view.tasks.includes(row.task)).map((row) => row.label);
     expect(servable).toContain(roleLabel(serves));
     expect(servable).not.toContain(roleLabel(foreign));

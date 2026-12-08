@@ -4,11 +4,11 @@
 // is decided here; what to ask for and when to ask stays with the caller.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { StructuredVehicle, TranscriptChatApi } from "@orb/contracts/inference";
-import { carriesTranscript } from "@orb/contracts/inference";
+import type { StructuredVehicle } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput } from "../contract/chat.ts";
+import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
+import { holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection } from "../contract/resolved.ts";
@@ -22,19 +22,18 @@ import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
  *  the model rejects forced tool use, and says so. */
 const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 
-/** The api a forced round rides on this route, or `null` where none: a route whose tools ride a `tools[]` array takes a
+/** The connection a forced round rides, or `null` where none: a route whose tools ride a `tools[]` array takes a
  *  forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced
  *  to call one. */
-function forcedRoundApi(connection: Pick<Resolved, "api" | "features">): TranscriptChatApi | null {
-  const { api } = connection;
-  // The route data decides; the arm's type also needs the history-shaped api, which an `array` carriage always is.
-  return connection.features.toolCarriage === "array" && api !== null && carriesTranscript(api) ? api : null;
+function forcedRoundConnection(connection: Resolved<"chat">): TranscriptChatRequest["connection"] | null {
+  // The route data decides; the arm's type also needs the history-shaped wire, which an `array` carriage always is.
+  return connection.features.toolCarriage === "array" && holdsTranscript(connection) ? connection : null;
 }
 
 /** Can this connection's backend carry a forced tool round? A caller asks before building one, and takes its
  *  own fallback when the answer is no. */
 export function carriesForcedToolRound(connection: Resolved<"chat">): boolean {
-  return forcedRoundApi(connection) !== null;
+  return forcedRoundConnection(connection) !== null;
 }
 
 /** Can this connection offer the caller's tools at all, as a `tools[]` array or a server the runtime drives? A caller
@@ -46,11 +45,10 @@ export function carriesOfferedTools(connection: Pick<Resolved, "features" | "cap
 /** The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
  *  choice are the round's own, and the history is one empty user row. */
 function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): ChatRequest | null {
-  const api = forcedRoundApi(connection);
-  return api === null
+  const forced = forcedRoundConnection(connection);
+  return forced === null
     ? null
-    : forcedRoundRequest(api, {
-        connection,
+    : forcedRoundRequest(forced, {
         systemPrompt: "",
         history: [{ role: "user", content: [{ type: "text", text: "" }] }],
         tools,
@@ -92,15 +90,17 @@ export function carriesStructured(connection: Resolved, { withheld = [] }: { rea
   return structuredTargetOf(connection).vehicles.some((vehicle) => !withheld.includes(vehicle));
 }
 
-/** The arm of `api` that carries a forced round: the tools under the forced choice, with the caller's params. */
-function forcedRoundRequest(api: TranscriptChatApi, input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined }): ChatRequest {
+/** The arm on `connection` that carries a forced round: the tools under the forced choice, with the caller's params. */
+function forcedRoundRequest(
+  connection: TranscriptChatRequest["connection"],
+  input: Omit<ForcedToolRoundInput, "chatId" | "connection"> & { readonly chatId?: ChatId | undefined },
+): TranscriptChatRequest {
   return {
-    api,
     onObservedResult: input.onObservedResult,
     chatId: input.chatId,
-    connection: input.connection,
+    connection,
     // A value no offered route's model takes never reaches the round (D68).
-    params: statedOnConnection(input.params, input.connection),
+    params: statedOnConnection(input.params, connection),
     systemPrompt: { static: input.systemPrompt, dynamic: "" },
     history: input.history,
     tools: input.tools,
@@ -112,11 +112,11 @@ function forcedRoundRequest(api: TranscriptChatApi, input: Omit<ForcedToolRoundI
 /** Project a forced tool round onto its connection's request arm. A connection that cannot carry one is refused:
  *  `carriesForcedToolRound` is the caller's gate, so here it is an invariant, never a branch a caller handles. */
 export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatRequest {
-  const api = forcedRoundApi(input.connection);
-  if (api === null) {
+  const forced = forcedRoundConnection(input.connection);
+  if (forced === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `connection ${input.connection.connectionId} cannot carry a forced tool round` });
   }
-  return forcedRoundRequest(api, input);
+  return forcedRoundRequest(forced, input);
 }
 
 /** Run a structured-output call as one side-generation chat turn on the connection's own api, and return the model's

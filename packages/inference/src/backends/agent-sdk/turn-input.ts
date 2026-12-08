@@ -396,16 +396,15 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
  * its drop (`backends/wire/chat-request-witness.ts`); `reasoningTags` stays behind, because the engine's post-hoc pass
  * splits this wire's reply.
  */
-export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest {
+export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdkChatRequest["connection"]): AgentSdkChatRequest {
   const extract = extractTrailingSystemRows(input.history);
   const split = splitAgentHistory(extract.rows);
   const offer = input.tools?.offer;
   const terminal = input.tools?.terminal;
   return {
-    api: "agent-sdk",
     // The WHOLE resolved connection rides the request (§8.4-3): provider row, credential, folded features,
     // extras and capability — the runtime picks the wire off it; nothing here re-derives a routing fact.
-    connection: input.connection,
+    connection,
     params: input.params,
     onObservedResult: input.onObservedResult,
     onRouteChosen: input.onRouteChosen,

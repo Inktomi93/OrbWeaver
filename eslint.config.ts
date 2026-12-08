@@ -2443,15 +2443,16 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: [...ROLE_MEANING_HOME, ...ROLE_DISPLAY_HOME],
       rules: { "orb/no-role-comparison": "error" },
     },
-    // A planner reads the folded capability and the route's folded features; the resolver picks a route by data. Neither
-    // branches on who the route is (docs/plans/model-facts/design.md).
+    // Inference reads a route's facts and never branches on who the route is (.claude/rules/inference.md). A planner
+    // also reads the folded features alone, and a backend keys no read by dialect (docs/plans/model-facts/design.md).
+    {
+      files: ["packages/inference/src/**/*.ts"],
+      ignores: ["packages/inference/src/plan/**", "packages/inference/src/backends/**"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "inference" }] },
+    },
     {
       files: ["packages/inference/src/plan/**/*.ts"],
       rules: { "orb/no-route-identity-branch": ["error", { scope: "planner" }] },
-    },
-    {
-      files: ["packages/inference/src/resolve/**/*.ts"],
-      rules: { "orb/no-route-identity-branch": ["error", { scope: "resolver" }] },
     },
     {
       files: ["packages/inference/src/backends/**/*.ts"],

@@ -46,6 +46,7 @@ import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./co
 import { settleActiveWorkloads, settleDocumentIntake } from "./corpus-workloads.ts";
 import { ownDb, ownFileDb, SHIPPED_MIGRATIONS } from "./db.ts";
 import { seedChatInvite } from "./factories/chat.ts";
+import { backfillCustomBake } from "./factories/custom-backfill.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { seedRecallCorpusRows } from "./factories/rows/recall.ts";
@@ -243,11 +244,12 @@ test("settled search publication survives native authenticated clone reads and r
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: CORPUS_EMBED_MODEL,
       allowBackground: true,
-      declared: {
+      // A Custom connection states the image route its server takes; the row bakes none, so the width probe has no route without it.
+      declared: backfillCustomBake({
         kind: "embedding",
         embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
         server: { detectServer: false },
-      },
+      }),
     });
     await caller.connection.setBinding({ task: "imageEmbed", connectionId: temporary.id });
     await caller.connection.setBinding({ task: "imageEmbed", connectionId: images.connection.id });
