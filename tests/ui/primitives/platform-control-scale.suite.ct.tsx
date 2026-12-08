@@ -5,6 +5,7 @@ import type { ControlSize } from "@orb/ui/lib";
 import { CONTROL_SIZES } from "@orb/ui/lib";
 import { MEDIA_QUERIES, TOKENS } from "@orb/ui/tokens";
 import type { Locator } from "@playwright/test";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ControlScaleStory, PlantedStepStory } from "./_control-scale-stories.tsx";
 
 const STORY = "tests/ui/primitives/_control-scale-stories/ControlScaleStory";
@@ -77,7 +78,7 @@ test("a square Button stamps its box beside its step, apart from a text Button o
   for (const step of CONTROL_SIZES) {
     const row = component.locator(`[data-step="${step}"]`);
     const square = row.getByRole("button", { name: `Add ${step}`, exact: true });
-    const text = row.getByRole("button", { name: "Save", exact: true });
+    const text = row.getByRole("button", { name: DIALOG_VERBS.save, exact: true });
     await expect(square).toHaveAttribute("data-size", step);
     await expect(text).toHaveAttribute("data-size", step);
     await expect(square).toHaveAttribute("data-square", "true");

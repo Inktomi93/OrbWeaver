@@ -31,16 +31,14 @@ import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { sentAsRefusalText } from "#lib";
+import { DIALOG_VERBS, sentAsRefusalText } from "#lib";
 import {
-  SAMPLER_CANCEL_NAME,
   SAMPLER_FIELD_LABELS,
   SAMPLER_FORMAT_LABELS,
   SAMPLER_GRID_COLUMNS,
   SAMPLER_GRID_GLOSS,
   SAMPLER_GRID_TITLE,
   SAMPLER_NO_SPELLING,
-  SAMPLER_SAVE_NAME,
   SAMPLER_TAKES_TEXT,
   SAMPLER_UNSTATED,
   samplerEditName,
@@ -317,10 +315,10 @@ function SamplerRecordEditor({
       ) : null}
       <Row gap="field">
         <Button disabled={busy || sentAs === "" || refusal !== undefined} onClick={(): void => onSave({ ...draft, sentAs })} size="sm" type="button">
-          {SAMPLER_SAVE_NAME}
+          {DIALOG_VERBS.save}
         </Button>
         <Button disabled={busy} onClick={onCancel} size="sm" type="button" variant="ghost">
-          {SAMPLER_CANCEL_NAME}
+          {DIALOG_VERBS.cancel}
         </Button>
       </Row>
     </Stack>

@@ -3,6 +3,7 @@ import { Button } from "@orb/ui/button";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import { SEED_THEME_VALUE_SETS, TOKENS } from "@orb/ui/tokens";
 import type { ReactElement } from "react";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 
 /**
  * A solid primary button under the accent an author picked, on the page that paints it: a custom scope carrying its own
@@ -28,7 +29,7 @@ export function AccentButtonStory({
             : { ambientBackground: ambient[TOKENS["color.background"].cssVar], ambientAccent: ambient[TOKENS["color.primary"].cssVar] })}
         >
           <Button tone="primary" variant="solid">
-            Save
+            {DIALOG_VERBS.save}
           </Button>
         </ThemeScope>
       </div>

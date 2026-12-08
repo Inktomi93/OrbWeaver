@@ -2,6 +2,7 @@
 // Token cases inject the harness `debugToken`; every other case runs tokenless.
 // @subject packages/server/src/foundation/observability/debug/routes.ts
 import { readFile, rm } from "node:fs/promises";
+import { WIRE_CAPTURES_ROUTE } from "@orb/contracts/debug";
 import type { AuthMode } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_KEY,
@@ -270,7 +271,7 @@ describe("the bug-report WRITE route is behind the same gate", () => {
 
   test("a graph forced to capture wires reports capture enabled in the written bundle, as the wire reads do", async () => {
     await using root = await rootFor("single-user", { wireCapture: true });
-    const captures: unknown = await (await root.http.request("/api/_debug/wire/captures")).json();
+    const captures: unknown = await (await root.http.request(WIRE_CAPTURES_ROUTE)).json();
     expect(captures).toMatchObject({ enabled: true });
     const written = await root.http.request(BUG_REPORT, {
       method: "POST",
@@ -301,7 +302,7 @@ describe("D17: a DELEGATED admin is not the box operator", () => {
     await using root = signed.root;
     const admin = await signed.signedHeaders({ [FORWARD_USERNAME_CLAIM]: "debug-gate-sso-admin", sub: "debug-gate-sso-admin", groups: [ADMIN_GROUP] });
     expect((await authMe(root, admin)).role).toBe("admin");
-    expect(await debugStatus(root, admin, "/api/_debug/wire/captures")).toBe(404);
+    expect(await debugStatus(root, admin, WIRE_CAPTURES_ROUTE)).toBe(404);
     expect(await outcomes(root, admin)).toEqual(ALL_REFUSED_TOKENLESS);
   });
 });

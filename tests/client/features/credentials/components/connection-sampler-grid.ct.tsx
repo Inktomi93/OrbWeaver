@@ -23,7 +23,8 @@ import { present } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
-import { SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE, SAMPLER_SAVE_NAME, samplerEditName } from "#client/features/credentials/lib/sampler-grid-names.ts";
+import { SAMPLER_FIELD_LABELS, SAMPLER_GRID_TITLE, samplerEditName } from "#client/features/credentials/lib/sampler-grid-names.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -94,10 +95,10 @@ test("a custom server's grid has a row for every sampler knob, and an edited row
   // A name no request can carry is refused where it is typed with the write seam's reason, and cannot be saved.
   await sentAs.fill(FORBIDDEN_KEYS[0]);
   await expect(page.getByText(present(bodyKeyNameIssue(FORBIDDEN_KEYS[0])), { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: SAMPLER_SAVE_NAME, exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: DIALOG_VERBS.save, exact: true })).toBeDisabled();
   await sentAs.fill(OWN_TOP_K_KEY);
   await page.getByRole("textbox", { name: SAMPLER_FIELD_LABELS.off, exact: true }).fill(String(OWN_TOP_K_OFF));
-  await page.getByRole("button", { name: SAMPLER_SAVE_NAME, exact: true }).click();
+  await page.getByRole("button", { name: DIALOG_VERBS.save, exact: true }).click();
 
   const read = async (): Promise<Awaited<ReturnType<typeof caller.connection.get>>["declared"]> =>
     (await caller.connection.get({ connectionId: custom.id })).declared;
