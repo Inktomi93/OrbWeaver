@@ -1198,3 +1198,15 @@ test("a task budget extra rides output_config under its beta, and a malformed or
   );
   expect(ignored.toSorted((left, right) => left.localeCompare(right))).toEqual(["inferenceGeo", "speed"]);
 });
+
+const INTERLEAVED_BETA = "interleaved-thinking-2025-05-14";
+test("a tool turn on a budget-thinking Claude model asks for interleaved thinking, so it thinks between calls", async () => {
+  const budget = await drive({ model: "claude-haiku-4-5-20251001", reply: textReply, params: { effort: "high" }, tools: [WEATHER] });
+  expect(budget.sent.body["thinking"]).toMatchObject({ type: "enabled" });
+  expect(budget.sent.headers["anthropic-beta"] ?? "").toContain(INTERLEAVED_BETA);
+  // Controls: the same model without tools, and an adaptive model with them, which interleaves on its own.
+  const untooled = await drive({ model: "claude-haiku-4-5-20251001", reply: textReply, params: { effort: "high" } });
+  expect(untooled.sent.headers["anthropic-beta"] ?? "").not.toContain(INTERLEAVED_BETA);
+  const adaptive = await drive({ model: "claude-opus-4-8", reply: textReply, params: { effort: "high" }, tools: [WEATHER] });
+  expect(adaptive.sent.headers["anthropic-beta"] ?? "").not.toContain(INTERLEAVED_BETA);
+});

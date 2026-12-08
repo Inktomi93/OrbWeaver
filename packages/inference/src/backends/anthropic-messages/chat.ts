@@ -136,6 +136,12 @@ function placeCache(args: {
 // The SDK option names `anthropicOptions` writes and `appliedEffortOf` reads back.
 const ANTHROPIC_OPTION_KEY = { thinking: "thinking", effort: "effort" } as const satisfies Record<string, keyof AnthropicLanguageModelOptions>;
 
+// Manual-budget thinking interleaves with tool calls only under this beta; adaptive thinking interleaves on its own
+// (platform.claude.com/docs/en/build-with-claude/thinking, "Interleaved thinking"). Without it a budget model writes no
+// thinking between calls (reports/inference-reasoning-audit/2026-12-08-verified.md, C9).
+const INTERLEAVED_THINKING_BETA = "interleaved-thinking-2025-05-14";
+const BUDGET_THINKING_TYPE = "enabled";
+
 // The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off.
 const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
 
@@ -201,6 +207,9 @@ function anthropicOptions(
     [ANTHROPIC_OPTION_KEY.thinking]: thinking,
     ...(effort !== undefined ? ({ [ANTHROPIC_OPTION_KEY.effort]: effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...(turn.tools.parallelOff ? ({ disableParallelToolUse: true } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
+    ...(thinking?.type === BUDGET_THINKING_TYPE && turn.tools.tools !== undefined
+      ? ({ anthropicBeta: [INTERLEAVED_THINKING_BETA] } satisfies Partial<AnthropicLanguageModelOptions>)
+      : {}),
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
   const anthropic: JSONObject = {
