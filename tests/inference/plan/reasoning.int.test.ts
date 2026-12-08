@@ -10,7 +10,14 @@ import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ReasoningOption } from "#inference/contract/compose.ts";
 import { ANTHROPIC_EFFORTS } from "#inference/contract/compose.ts";
-import { channelRefusal, demandedReasoningOf, effortDroppedMessage, MANDATORY_REPLAY_WARNING, planReasoning } from "#inference/plan/reasoning.ts";
+import {
+  channelRefusal,
+  demandedReasoningOf,
+  effortClampedMessage,
+  effortDroppedMessage,
+  MANDATORY_REPLAY_WARNING,
+  planReasoning,
+} from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.ts";
@@ -149,18 +156,21 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       option: { spelling: { channel: "openrouter-block", block: undefined } },
     });
 
-    // A level the model does not list is never sent, on either channel. The drop is warned where the knobs resolve; the
-    // router block turns reasoning on at the upstream's own default, and the effort word is unsent.
+    // A level past the top the model lists runs at that top on either channel, and the move is warned where the knobs resolve.
     const narrowLevels: readonly EffortLevel[] = ["low", "medium"];
     const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: [...narrowLevels] };
     const narrowRouter = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: narrow } });
     const narrowWord = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: narrow } });
     for (const route of [narrowRouter, narrowWord]) {
       const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
-      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
+      expect(knobs.warnings).toContainEqual({
+        code: WARNING_CODE.effortClamped,
+        message: effortClampedMessage("high", "medium", narrowLevels),
+        appliedEffort: "medium",
+      });
     }
     // The house default an adaptive model runs at when the preset states no effort is not the user's, so a model that
-    // does not list it drops it unannounced; the same level stated is still told.
+    // does not list it moves unannounced; the same level stated is still told.
     const adaptiveNarrow = await planRoute(root, {
       providerId: "deepseek",
       model: "deepseek-flash",
@@ -168,14 +178,23 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     });
     const adaptiveRead = generationReadOf(adaptiveNarrow.connection);
     const unstated = resolveChat({}, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
-    expect(unstated.warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.effortDropped }));
+    expect(unstated.warnings).toEqual([]);
     const statedHigh = resolveChat({ effort: "high" }, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
-    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("high", narrowLevels) });
+    expect(statedHigh.warnings).toContainEqual({
+      code: WARNING_CODE.effortClamped,
+      message: effortClampedMessage("high", "medium", narrowLevels),
+      appliedEffort: "medium",
+    });
     expect(first("chat-completions", narrowRouter, { effort: "high" }).option.spelling).toMatchObject({
       channel: "openrouter-block",
-      block: { enabled: true },
+      block: { effort: "medium" },
     });
-    expect(first("chat-completions", narrowWord, { effort: "high" }).option.spelling).toMatchObject({ channel: "effort-word", word: undefined });
+    expect(first("chat-completions", narrowWord, { effort: "high" }).option.spelling).toMatchObject({ channel: "effort-word", word: "medium" });
+    // Control: a level inside the listed span that the model skips has no single nearest level, so it still drops.
+    const gapped: readonly EffortLevel[] = ["low", "high"];
+    const gappedRoute = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, capability: { reasoning: { ...narrow, effortLevels: [...gapped] } } });
+    const gappedKnobs = resolveChat({ effort: "medium" }, generationReadOf(gappedRoute.connection), { posture: "chat", route: gappedRoute.connection });
+    expect(gappedKnobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage("medium", gapped) });
 
     // A responses route that states this channel names a field its body does not have: the turn is refused by name.
     const misfit = await planRoute(root, {
@@ -259,7 +278,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const wide = await planRoute(root, { providerId: "google", capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } } });
     const max = first("google-generative-ai", wide, { effort: "max" });
     expect(max.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "xhigh" } });
-    expect(max.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"max" sent as "xhigh"`) }]);
+    expect(max.warnings).toEqual([{ code: WARNING_CODE.effortClamped, message: expect.stringContaining(`"max" sent as "xhigh"`), appliedEffort: "xhigh" }]);
     expect(first("google-generative-ai", wide, { effort: "high" })).toMatchObject({
       option: { spelling: { thinkingConfig: { thinkingLevel: "high" } } },
       warnings: [],
@@ -269,7 +288,7 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const unlisted = await planRoute(root, { providerId: "google", capability: { reasoning: { mode: "effort", enabled: true } } });
     const xhigh = first("google-generative-ai", unlisted, { effort: "xhigh" });
     expect(xhigh.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } });
-    expect(xhigh.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"xhigh" sent as "high"`) }]);
+    expect(xhigh.warnings).toEqual([{ code: WARNING_CODE.effortClamped, message: expect.stringContaining(`"xhigh" sent as "high"`), appliedEffort: "high" }]);
     expect(first("google-generative-ai", unlisted, { effort: "minimal" }).option.spelling).toMatchObject({ thinkingConfig: { thinkingLevel: "low" } });
     expect(first("google-generative-ai", unlisted, { effort: "medium" })).toMatchObject({
       option: { spelling: { thinkingConfig: { thinkingLevel: "medium" } } },

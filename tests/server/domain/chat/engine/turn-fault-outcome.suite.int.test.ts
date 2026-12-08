@@ -231,11 +231,11 @@ test("the outcome row is a passenger: the public service rethrows the actual obs
 test("a completed native turn keeps raw warning code and operator prose while its room warning is revoiced", async () => {
   await withHttpRoom(false, async (h, routed) => {
     expect((await routed()).aborted).toBe(false);
-    const raw = 'effort "high" ignored: model lists low';
+    const raw = 'effort "high" sent as "low": model lists low';
     expect(await outcomes(h)).toEqual([
       expect.objectContaining({
         disposition: "completed",
-        warnings: expect.arrayContaining([{ code: WARNING_CODE.effortDropped, message: raw }]),
+        warnings: expect.arrayContaining([{ code: WARNING_CODE.effortClamped, message: raw }]),
       }),
     ]);
     const warnings = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).flatMap(({ event }) =>

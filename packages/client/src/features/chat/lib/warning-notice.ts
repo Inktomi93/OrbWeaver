@@ -378,6 +378,14 @@ function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPh
   };
 }
 
+// The level rides the title, so a grouped notice keeps it.
+function effortClampedNotice(appliedEffort: ChatSettingsAdjustedWarning["appliedEffort"]): NotifyNotice {
+  return {
+    description: "This model doesn't offer the effort level you picked, so it reasoned at the nearest level it has.",
+    title: appliedEffort === undefined ? "Your reasoning effort was limited" : `Reasoning effort sent as ${appliedEffort}`,
+  };
+}
+
 /** The ten provider-degradation classes, each in the user's own words. The turn STILL RAN — every notice
  *  says what the provider did instead, because "we ignored your setting" without the substitute reads as a
  *  fault rather than a degrade.
@@ -416,6 +424,8 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
         description: "This model doesn't offer the effort level you picked, so it reasoned at its own.",
         title: "Your reasoning effort wasn't used",
       };
+    case "effort_clamped":
+      return effortClampedNotice(warning.appliedEffort);
     case "adaptive_budget_dropped":
       return { description: "This model decides its own thinking budget.", title: "Your thinking budget wasn't used" };
     case "display_dropped":

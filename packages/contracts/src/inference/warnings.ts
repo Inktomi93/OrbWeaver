@@ -21,6 +21,9 @@ export const WARNING_CODE = {
   samplingKnobClamped: "sampling_knob_clamped",
   // The requested reasoning effort is not one the model lists, so it chose its own.
   effortDropped: "effort_dropped",
+  // The requested effort lies past either end of the levels the model lists, so it ran at that end. Carries
+  // `appliedEffort`, the level that rode.
+  effortClamped: "effort_clamped",
   // A thinking-budget request hit an adaptive-reasoning model, which budgets itself (an explicit budget 400s it).
   adaptiveBudgetDropped: "adaptive_budget_dropped",
   // The requested reasoning-display mode, or verbosity level, is not one the model offers.
@@ -197,7 +200,7 @@ const DETAIL_CODES = {
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedWindow: [WARNING_CODE.contextWindowClamped],
   askedWindow: [WARNING_CODE.contextWindowClamped],
-  appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
+  appliedEffort: [WARNING_CODE.reasoningMandatoryClamp, WARNING_CODE.effortClamped],
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
   autoApi: [WARNING_CODE.pinnedRouteFellBack],

@@ -243,6 +243,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.samplingKnobConflict,
   WARNING_CODE.samplingKnobClamped,
   WARNING_CODE.effortDropped,
+  WARNING_CODE.effortClamped,
   WARNING_CODE.adaptiveBudgetDropped,
   WARNING_CODE.displayDropped,
   WARNING_CODE.verbosityDropped,

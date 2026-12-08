@@ -665,6 +665,8 @@ export function composeTurn<A extends ChatApi>(
 const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.samplingKnobDropped]: "a sampler",
   [WARNING_CODE.effortDropped]: "effort",
+  // A clamp sends another level than the one stated, and another route may take the stated one.
+  [WARNING_CODE.effortClamped]: "the effort level",
   [WARNING_CODE.adaptiveBudgetDropped]: "the thinking budget",
   [WARNING_CODE.displayDropped]: "the thinking display",
   [WARNING_CODE.verbosityDropped]: "verbosity",

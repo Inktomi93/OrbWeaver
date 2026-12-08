@@ -19,6 +19,7 @@ const THOUGHT = "Weighing the two readings.";
 // The codes the reasoning planner can raise on these turns; another planner's notes are not this suite's subject.
 const REASONING_CODES: readonly ResolvedWarning["code"][] = [
   WARNING_CODE.effortDropped,
+  WARNING_CODE.effortClamped,
   WARNING_CODE.reasoningMandatoryClamp,
   WARNING_CODE.effortMayFillOutputCap,
 ];
@@ -106,10 +107,10 @@ test("the effort the user picks reaches the Gemini 4 wire as its thinkingLevel, 
   const untouched = await geminiTurn("gemini-4-neon", {});
   expect(untouched.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: true, thinkingLevel: "high" });
 
-  // Carbon answers 400 to xhigh: the pick drops by name and the model thinks at its own level, summary on.
+  // Carbon answers 400 to xhigh: the pick runs at Carbon's top level, high, and says so, summary on.
   const carbon = await geminiTurn("gemini-4-carbon", { effort: "xhigh" });
-  expect(carbon.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: true });
-  expect(carbon.warnings).toEqual([WARNING_CODE.effortDropped]);
+  expect(carbon.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: true, thinkingLevel: "high" });
+  expect(carbon.warnings).toEqual([WARNING_CODE.effortClamped]);
 
   // An off pick on a model that always thinks runs at its lowest level instead of a budget it ignores.
   const off = await geminiTurn("gemini-4-hydrogen", { effort: "none" });

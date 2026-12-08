@@ -34,8 +34,8 @@ test("the quality dial supplies temperature and effort, an explicit knob beats i
   // `deep` asks for temperature 1.0 and effort `high`; this model allows temperature only to 0.8 and has no `high` effort.
   const moved = readings({ quality: "deep" }, { sampling: { temperature: { min: 0, max: 0.8 } }, reasoning: { ...EFFORTS, effortLevels: ["low", "medium"] } });
   expect(moved.temperature).toEqual({ value: 0.8, provenance: "clamped" });
-  // A level the model lacks is dropped, never swapped for another: the deck shows no effort rather than one nobody asked for.
-  expect(moved.effort).toBeUndefined();
+  // A level past the model's top runs at that top, and the deck shows it as moved.
+  expect(moved.effort).toEqual({ value: "medium", provenance: "clamped" });
 });
 
 test("an effort the model supplies itself reads modelDefault, and a chosen off reads none beside a model that cannot reason as no effort at all", () => {

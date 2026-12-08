@@ -116,6 +116,7 @@ interface Checked {
 const VALUE_DROPS: readonly string[] = [
   WARNING_CODE.samplingKnobDropped,
   WARNING_CODE.effortDropped,
+  WARNING_CODE.effortClamped,
   WARNING_CODE.adaptiveBudgetDropped,
   WARNING_CODE.displayDropped,
   WARNING_CODE.verbosityDropped,

@@ -44,9 +44,9 @@ test("an effort or temperature the user states beats the quality rung beneath it
 
 test("a quality rung the model cannot take is named: the effort it does not list and the temperature it never exposes", () => {
   const unlisted = resolved({ ...DIAL_MODEL, reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } }, { quality: "fast" });
-  expect(unlisted.reasoning.effort).toBeUndefined();
-  expect(warned(unlisted.warnings, WARNING_CODE.effortDropped)).toEqual([
-    expect.objectContaining({ message: expect.stringContaining('effort "minimal" ignored') }),
+  expect(unlisted.reasoning.effort).toBe("low");
+  expect(warned(unlisted.warnings, WARNING_CODE.effortClamped)).toEqual([
+    expect.objectContaining({ message: expect.stringContaining('effort "minimal" sent as "low"') }),
   ]);
   const noTemperature = resolved({ ...DIAL_MODEL, sampling: {} }, { quality: "fast" });
   expect(noTemperature.sampling.temperature).toBeUndefined();

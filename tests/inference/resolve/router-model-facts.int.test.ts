@@ -471,3 +471,14 @@ test("Gemini 2.5 Flash and 3.1 Pro Preview continue a trailing turn on OpenRoute
     ["google/gemini-3.8-flash"]: { prefill: false, parallel: true },
   });
 });
+
+test("Grok 4.7 on OpenRouter sends a max effort as the top level it lists, and says so", async () => {
+  const { body, generation, warnings } = await turnOn(OPENROUTER, "x-ai/grok-4.7", routerLists, { params: { effort: "max" } });
+  expect(generation.reasoning.effortLevels?.at(-1)).toBe("xhigh");
+  expect(body["reasoning"]).toEqual({ effort: "xhigh" });
+  expect(warnings).toContain(WARNING_CODE.effortClamped);
+  // Control: a model that lists max takes it without a warning, spelled as OpenRouter's top word.
+  const listed = await turnOn(OPENROUTER, "deepseek/deepseek-v4-pro", routerLists, { params: { effort: "max" } });
+  expect(listed.body["reasoning"]).toEqual({ effort: "xhigh" });
+  expect(listed.warnings).not.toContain(WARNING_CODE.effortClamped);
+});

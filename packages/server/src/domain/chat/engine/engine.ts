@@ -2851,6 +2851,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":
     case "effort_dropped":
+    case "effort_clamped":
     case "adaptive_budget_dropped":
     case "display_dropped":
     case "verbosity_dropped":

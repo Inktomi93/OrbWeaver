@@ -113,15 +113,42 @@ export function effortDroppedMessage(effort: EffortLevel, levels: readonly Effor
   return `effort "${effort}" ignored: ${listed}`;
 }
 
+/** The warning for an effort past the end of the model's listed levels, run at that end instead. */
+export function effortClampedMessage(effort: EffortLevel, edge: EffortLevel, levels: readonly EffortLevel[]): string {
+  return `effort "${effort}" sent as "${edge}": model lists ${levels.join(", ")}`;
+}
+
 function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ResolvedWarning[]): EffortLevel | undefined {
   if (effort === undefined || effort === EFFORT_OFF) {
     return;
   }
-  if (levels !== undefined && !levels.includes(effort)) {
-    warnings.push({ code: "effort_dropped", message: effortDroppedMessage(effort, levels) });
-    return;
+  if (levels === undefined || levels.includes(effort)) {
+    return effort;
   }
-  return effort;
+  const edge = edgeLevelFor(effort, levels);
+  if (edge !== undefined) {
+    warnings.push({ code: WARNING_CODE.effortClamped, message: effortClampedMessage(effort, edge, levels), appliedEffort: edge });
+    return edge;
+  }
+  warnings.push({ code: "effort_dropped", message: effortDroppedMessage(effort, levels) });
+  return undefined;
+}
+
+// An effort past either end of the model's listed levels runs at that end: `max` on a model whose top is `xhigh` asks
+// for the most thinking it has, which dropping the effort would turn into the model's default. A level inside the
+// listed span that the model skips has no single nearest level, so it still drops.
+function edgeLevelFor(effort: EffortLevel, levels: readonly EffortLevel[]): EffortLevel | undefined {
+  if (levels.length === 0) {
+    return undefined;
+  }
+  const ranks = levels.map((level) => EFFORT_LEVELS.indexOf(level));
+  const asked = EFFORT_LEVELS.indexOf(effort);
+  const top = Math.max(...ranks);
+  const bottom = Math.min(...ranks);
+  if (asked > top) {
+    return EFFORT_LEVELS[top];
+  }
+  return asked < bottom ? EFFORT_LEVELS[bottom] : undefined;
 }
 
 // The least budget an effort level derives: Anthropic's documented thinking minimum. A range whose own minimum is
@@ -815,7 +842,13 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   const thinkingLevel = (listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL)[effort];
   if (thinkingLevel !== effort) {
     const levels = listed ? "minimal | low | medium | high | xhigh" : "low | medium | high on a model whose row lists no levels";
-    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`);
+    if (args.effortAsked) {
+      args.warnings.push({
+        code: WARNING_CODE.effortClamped,
+        message: `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`,
+        appliedEffort: thinkingLevel,
+      });
+    }
   }
   return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }
