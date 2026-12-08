@@ -7,7 +7,7 @@
 // router's. The last rows state the token logprobs neither router returns.
 
 import type { Range, SamplingCapability } from "@orb/contracts/inference";
-import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
@@ -47,6 +47,17 @@ export const NANOGPT_SAMPLER_SPANS = {
 } as const satisfies SamplingCapability;
 
 export const hostedRouterRows = [
+  // OpenRouter's chat body asks a model not to return its reasoning text with `reasoning.exclude`; the model still
+  // reasons and bills it. Some upstreams return a short summary anyway (Grok streamed one under `exclude`), which is
+  // shown like any reasoning the turn returns. The Responses route ignores `exclude`, so the fact is the chat route's.
+  {
+    match: { model: ANY_MODEL, provider: OPENROUTER_PROVIDER_ID, api: "chat-completions" },
+    generation: { reasoning: { displayModes: ["omitted"] } },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "openrouter.ai/docs/guides/best-practices/reasoning-tokens 'exclude: true - The model will still use reasoning, but it won't be returned in the response', Chat Completions only; probe gen-1796754314-DeYR61ZXK3eCUKTIt2hc (no reasoning text), Grok 4.7 streamed a 48-char reasoning.summary under exclude",
+    },
+  },
   {
     match: { model: ANY_MODEL, provider: NANOGPT_PROVIDER_ID },
     generation: { sampling: NANOGPT_SAMPLER_SPANS },
