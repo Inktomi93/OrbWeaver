@@ -1,9 +1,9 @@
 // The connection editor's server-parameter form: the text a person types for one parameter, the parameter it states,
-// and the refusal when it cannot be one. The shape and the knob match are the contract's (`declaredParamSchema`,
+// and the refusal when it cannot be one. The shape and the knob match are the contract's (`declaredParamWriteSchema`,
 // `modelledKnobOf`), so the editor refuses what the server would, before the write.
 
 import type { DeclaredCapability, DeclaredParam, DeclaredParamType, ModelledKnob } from "@orb/contracts/inference";
-import { DECLARED_PARAM_TYPES, declaredParamSchema, declaredParamsSchema, isBeltOwnedBodyKey, modelledKnobOf } from "@orb/contracts/inference";
+import { DECLARED_PARAM_TYPES, declaredParamsWriteSchema, declaredParamWriteSchema, isBeltOwnedBodyKey, modelledKnobOf } from "@orb/contracts/inference";
 
 /** One parameter's fields as typed; each part is text until the draft states a parameter. */
 export interface ParamDraft {
@@ -95,11 +95,11 @@ export function paramFromDraft(draft: ParamDraft, others: readonly DeclaredParam
   if (isBeltOwnedBodyKey(key)) {
     return { ok: false, refusal: { kind: "owned", key } };
   }
-  const parsed = declaredParamSchema.safeParse(candidateOf(draft));
+  const parsed = declaredParamWriteSchema.safeParse(candidateOf(draft));
   if (!parsed.success) {
     return { ok: false, refusal: { kind: "invalid", message: parsed.error.issues.map((issue) => issue.message).join("; ") } };
   }
-  const list = declaredParamsSchema.safeParse([...others, parsed.data]);
+  const list = declaredParamsWriteSchema.safeParse([...others, parsed.data]);
   return list.success
     ? { ok: true, param: parsed.data }
     : { ok: false, refusal: { kind: "invalid", message: list.error.issues.map((issue) => issue.message).join("; ") } };

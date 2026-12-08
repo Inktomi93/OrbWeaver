@@ -71,7 +71,13 @@ test("the router's /images POST carries the user's body, and a belt-owned key st
 // reaches a field the wire keeps through an inherited value.
 const HIJACK = "hijack-model";
 
-test.for(FORBIDDEN_KEYS)("a %s key in the user's body or the row's includeBody is dropped with a warning naming where it sat", async (key) => {
+const authored = (text: string): JsonObject => jsonObjectSchema.parse(JSON.parse(text));
+/** A body carrying `key` at the top, as a would-be prototype holding a hijacking model, and inside a nested field. */
+const poisoned = (key: string, field: string): JsonObject =>
+  authored(`{${JSON.stringify(key)}:{"model":"${HIJACK}"},"${field}":"x","nested":{${JSON.stringify(key)}:1,"kept":2}}`);
+
+/** The ignored-key warnings of the image POST a connection sends with `extras` and the row's `includeBody`. */
+async function sendImage(key: string, bodies: { readonly extras: JsonObject; readonly includeBody: JsonObject }): Promise<(string | undefined)[]> {
   const sentText: string[] = [];
   const providerFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
@@ -82,24 +88,33 @@ test.for(FORBIDDEN_KEYS)("a %s key in the user's body or the row's includeBody i
     return Response.json({ data: [{ ["b64_json"]: PICTURE }], usage: { ["prompt_tokens"]: 1, ["completion_tokens"]: 1 } });
   };
   await using root = await createRuntimeRoot({ providerFetch });
-  const authored = (text: string): JsonObject => jsonObjectSchema.parse(JSON.parse(text));
   const connection = await wireConnection(root, {
     task: "generateImage",
     providerId: "openrouter",
     model: "vendor/painter",
     key: ROUTER_KEY,
-    extras: authored(`{${JSON.stringify(key)}:{"model":"${HIJACK}"},"probe_field":"x","nested":{${JSON.stringify(key)}:1,"kept":2}}`),
-    transport: { includeBody: authored(`{${JSON.stringify(key)}:{"model":"${HIJACK}"},"endpoint_field":"y"}`) },
+    extras: bodies.extras,
+    transport: { includeBody: bodies.includeBody },
     capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
     declaredFeatures: { images: "images-api" },
   });
   const result = await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" });
   const [sent] = nonEmpty(sentText);
   // Positive control: the ordinary fields of both bodies ride.
-  expect(jsonBody.parse(JSON.parse(sent))).toMatchObject({ model: "vendor/painter", ["probe_field"]: "x", nested: { kept: 2 }, ["endpoint_field"]: "y" });
+  expect(jsonBody.parse(JSON.parse(sent))).toMatchObject({ model: "vendor/painter", ["probe_field"]: "x", nested: { kept: 2 }, ["endpoint_field"]: "x" });
   expect({ forbidden: sent.includes(JSON.stringify(key)), hijacked: sent.includes(HIJACK) }).toEqual({ forbidden: false, hijacked: false });
-  const ignored = result.warnings.filter((warning) => warning.code === WARNING_CODE.customParametersIgnored).map((warning) => warning.key);
-  expect(ignored).toEqual(expect.arrayContaining([key, `nested.${key}`]));
+  return result.warnings.filter((warning) => warning.code === WARNING_CODE.customParametersIgnored).map((warning) => warning.key);
+}
+
+// Each field's case carries the key in that field alone, so a warning the other field would raise cannot stand in for it.
+test.for(FORBIDDEN_KEYS)("a %s key in the user's extras is dropped with a warning at each place it sat", async (key) => {
+  const ignored = await sendImage(key, { extras: poisoned(key, "probe_field"), includeBody: { ["endpoint_field"]: "x" } });
+  expect(ignored).toEqual([key, `nested.${key}`]);
+});
+
+test.for(FORBIDDEN_KEYS)("a %s key in the row's includeBody is dropped with a warning at each place it sat", async (key) => {
+  const ignored = await sendImage(key, { extras: { ["probe_field"]: "x" }, includeBody: poisoned(key, "endpoint_field") });
+  expect(ignored).toEqual([key, `nested.${key}`]);
 });
 
 test("a rerank POST carries the user's body, and the belt-owned key it kept is logged once", async () => {

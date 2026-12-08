@@ -11,7 +11,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
-import { declaredCapabilitySchema, declaredRouteSchema } from "./capability/override.ts";
+import { declaredCapabilityWriteSchema, declaredRouteSchema } from "./capability/override.ts";
 import { connectionApiSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
@@ -35,7 +35,7 @@ export const connectionFieldsSchema = z.strictObject({
   baseUrl: doorBaseUrlTextSchema.nullable(),
   model: modelIdSchema,
   api: connectionApiSchema.optional(),
-  declared: declaredCapabilitySchema.nullable().optional(),
+  declared: declaredCapabilityWriteSchema.nullable().optional(),
   transport: connectionTransportSchema.nullable().optional(),
   modelCheck: modelCheckSchema.optional(),
   allowBackground: z.boolean().optional(),
@@ -70,7 +70,7 @@ const draftBaseUrlSchema = z
   });
 
 /** A drafted declaration: every fact the door takes, with no route's body fields or body transforms. */
-const draftDeclaredSchema = declaredCapabilitySchema.extend({
+const draftDeclaredSchema = declaredCapabilityWriteSchema.extend({
   routes: z.array(declaredRouteSchema.omit({ extras: true, transport: true })).optional(),
 });
 
