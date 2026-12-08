@@ -162,6 +162,7 @@ function ConnectionEditorBody({
   if (provider === undefined) {
     return (
       <ConnectionEditorUnavailable
+        cause={{ kind: "provider-missing" }}
         connection={connection}
         finalFocus={removalFinalFocus}
         invalidation={invalidation}
@@ -183,18 +184,50 @@ function ConnectionEditorBody({
       connectionId={connectionId}
       invalidation={invalidation}
       onDone={onDone}
+      onRemoved={onRemoved}
       provider={provider}
       providers={available.map((row) => row.provider)}
+      removalFinalFocus={removalFinalFocus}
       trpc={trpc}
     />
   );
 }
 
-function AvailableConnectionEditorBody({
+type AvailableConnectionEditorProps = Omit<ConnectionEditorProps, "focusFact" | "serverParamsOpen"> & {
+  readonly arrivalFact: ConnectionEditorFact | undefined;
+  readonly serverParamsOpen: boolean;
+  readonly takesArrivalFocus: boolean;
+  readonly connection: ConnectionView;
+  readonly provider: ProviderDef;
+  readonly providers: readonly ProviderDef[];
+};
+
+type CapabilityRead = Extract<inferOutput<Trpc["connection"]["capabilities"]>, { readonly state: "read" }>;
+
+function AvailableConnectionEditorBody(props: AvailableConnectionEditorProps): ReactElement {
+  const { data: answer } = useSuspenseQuery(props.trpc.connection.capabilities.queryOptions({ connectionId: props.connectionId, reach: "full" }));
+  if (answer.state === "no-server-url") {
+    return (
+      <ConnectionEditorUnavailable
+        cause={{ kind: "no-server-url", providerLabel: providerDisplayLabel(props.provider) }}
+        connection={props.connection}
+        finalFocus={props.removalFinalFocus}
+        invalidation={props.invalidation}
+        onDone={props.onDone}
+        onRemoved={props.onRemoved}
+        trpc={props.trpc}
+      />
+    );
+  }
+  return <ReadConnectionEditorBody {...props} capabilityView={answer} />;
+}
+
+function ReadConnectionEditorBody({
   advancedOpen,
   arrivalFact,
   serverParamsOpen,
   takesArrivalFocus,
+  capabilityView,
   connection,
   connectionId,
   onDone,
@@ -202,15 +235,7 @@ function AvailableConnectionEditorBody({
   providers,
   trpc,
   invalidation,
-}: Omit<ConnectionEditorProps, "onRemoved" | "removalFinalFocus" | "focusFact" | "serverParamsOpen"> & {
-  readonly arrivalFact: ConnectionEditorFact | undefined;
-  readonly serverParamsOpen: boolean;
-  readonly takesArrivalFocus: boolean;
-  readonly connection: ConnectionView;
-  readonly provider: ProviderDef;
-  readonly providers: readonly ProviderDef[];
-}): ReactElement {
-  const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId, reach: "full" }));
+}: AvailableConnectionEditorProps & { readonly capabilityView: CapabilityRead }): ReactElement {
   // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
   // cached answer, so a fact never names one source in the block and another in its row; a row reads an explanation of
   // its own kind only. The pick is plain state, so the picker names

@@ -41,6 +41,10 @@ export interface EmbedOptions {
   readonly instruction?: string | undefined;
 }
 
+/** A row's capability answer: its read, or the state of a row whose HTTP route names no server URL, which has no
+ *  capability to read until its provider row names one. */
+export type CapabilityAnswer = ({ readonly state: "read" } & CapabilityRead) | { readonly state: "no-server-url" };
+
 export interface CapabilityRead extends SynthesizedCapability {
   /** Every leaf of `capability` with the attempts that decided it. */
   readonly facts: CapabilityFacts;
@@ -96,7 +100,7 @@ export interface InferenceRuntime {
       readonly principal: Principal;
       readonly signal: AbortSignal;
       readonly reach: FactsReach;
-    }) => Promise<CapabilityRead>;
+    }) => Promise<CapabilityAnswer>;
     /** The resolver's own record for one task: the final capability plus, per fact, every source it tried in
      *  order with the value that source left and which one won. The SAME resolve a turn takes, not a second
      *  derivation — the fold and its post-synthesis floors feed the record as they run. */

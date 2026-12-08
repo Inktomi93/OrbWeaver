@@ -88,3 +88,37 @@ test("a warning the previewed turn raises rides the carriage, and a turn with ro
   const roomy = await previewOn(root, { ...server, id: "deep-thinker-roomy" }, { effort: "high" });
   expect(roomy.carriage.warnings).toEqual([]);
 });
+
+test("a connection addressed by a session route previews that route, even where a history route beside it carries more", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const server = providerDefSchema.parse({
+    id: "session-first",
+    label: "Session first",
+    auth: "endpoint",
+    catalog: "url",
+    metered: false,
+    features: { catalogReader: "anthropic", diagnostics: "anthropic" },
+    routes: [
+      { wire: "agent-sdk", apis: ["agent-sdk"] },
+      { wire: "anthropic-messages", apis: ["anthropic-messages"] },
+    ],
+  } satisfies ProviderDefInput);
+  await root.services.connection.createAdminProvider({ principal, provider: server });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: server.id,
+    credentialId: null,
+    baseUrl: LOCAL_BASE,
+    model: "session-model",
+    declared: { kind: "generation", server: { detectServer: false } },
+  });
+  const preview = await root.services.connection.resolvePresetPreview({
+    principal,
+    signal: new AbortController().signal,
+    params: {},
+    target: { kind: "connection", connectionId: connection.id },
+  });
+  // The session protocol's turn never moves to a history route, so the preview stays on the route the turn is sent on.
+  expect(preview.route.route.api).toBe("agent-sdk");
+});

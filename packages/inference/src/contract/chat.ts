@@ -53,6 +53,7 @@ import type {
   TranscriptChatApi,
   Wire,
   WireApi,
+  WireOfApi,
   WiresServing,
 } from "@orb/contracts/inference";
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
@@ -628,6 +629,10 @@ export type TranscriptChatRequest = ChatRequestOn<TranscriptWire>;
 
 /** The input every chat backend consumes: one arm per wire set, told apart by the connection's wire. */
 export type ChatRequest = SessionChatRequest | TranscriptChatRequest;
+
+/** A transcript turn addressed by protocol `A`: its wire's request, on a connection of that protocol. A wire that speaks
+ *  two protocols runs each with its own runner and planner, and each takes only its own. */
+export type ChatRequestOnApi<A extends TranscriptChatApi> = ChatRequestOn<Extract<WireOfApi<A>, ChatWire>> & { readonly connection: { readonly api: A } };
 
 /** A connection or one of its offered routes: anything a wire's address is folded into. */
 type Addressed = AddressOn<Wire, Task>;

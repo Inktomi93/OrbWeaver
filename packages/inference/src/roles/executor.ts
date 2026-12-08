@@ -184,7 +184,6 @@ export function createProviderExecutor(args: {
             registry,
             task: "chat",
             method: "runChatTurn",
-            connection: sent.request.connection,
             signal: sent.request.signal,
             req: sent.request,
           });
@@ -200,7 +199,6 @@ export function createProviderExecutor(args: {
             registry,
             task: "chat",
             method: "runChatTurn",
-            connection: resent.request.connection,
             signal: resent.request.signal,
             req: resent.request,
           });
@@ -216,7 +214,6 @@ export function createProviderExecutor(args: {
             registry,
             task: "embed",
             method: "embed",
-            connection: refreshed.connection,
             signal: req.signal,
             req: { ...refreshed, embeddingAccounting },
           }),
@@ -231,7 +228,6 @@ export function createProviderExecutor(args: {
             registry,
             task: "rerank",
             method: "rerank",
-            connection: refreshed.connection,
             signal: req.signal,
             req: { ...refreshed, embeddingAccounting },
           }),
@@ -246,23 +242,14 @@ export function createProviderExecutor(args: {
             registry,
             task: "imageEmbed",
             method: "imageEmbed",
-            connection: refreshed.connection,
             signal: req.signal,
             req: { ...refreshed, embeddingAccounting },
           }),
         );
       }),
-    summarize: (req) =>
-      execute(req, (refreshed) =>
-        runTask({ span, registry, task: "summarize", method: "summarize", connection: refreshed.connection, signal: req.signal, req: refreshed }),
-      ),
-    structured: (req) =>
-      execute(req, (refreshed) =>
-        runTask({ span, registry, task: "structured", method: "structured", connection: refreshed.connection, signal: req.signal, req: refreshed }),
-      ),
+    summarize: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "summarize", method: "summarize", signal: req.signal, req: refreshed })),
+    structured: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "structured", method: "structured", signal: req.signal, req: refreshed })),
     generateImage: (req) =>
-      execute(req, (refreshed) =>
-        runTask({ span, registry, task: "generateImage", method: "generateImage", connection: refreshed.connection, signal: req.signal, req: refreshed }),
-      ),
+      execute(req, (refreshed) => runTask({ span, registry, task: "generateImage", method: "generateImage", signal: req.signal, req: refreshed })),
   };
 }

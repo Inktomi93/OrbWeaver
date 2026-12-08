@@ -17,6 +17,7 @@ export type {
   ChatHistoryMessage,
   ChatRequest,
   ChatRequestOn,
+  ChatRequestOnApi,
   ChatResult,
   ChatTool,
   ChatToolDefinition,

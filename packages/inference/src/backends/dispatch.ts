@@ -7,7 +7,7 @@
 
 import type { Wire } from "@orb/contracts/inference";
 import { flattenAbortSignal } from "#backends/http";
-import type { Backend, BackendFn, BackendRegistry, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
+import type { Backend, BackendFn, BackendRegistry, MethodOfEvery, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SpanAttrs, SpanFn } from "../contract/runtime.ts";
@@ -23,9 +23,10 @@ export function requireBackend<W extends Wire>(registry: BackendRegistry, wire: 
   return backend;
 }
 
-/** Method `method` of wire `wire`'s backend: its type proves the backend implements it. */
-export function backendMethod<W extends Wire, M extends WireMethods[W]>(registry: BackendRegistry, wire: W, method: M): BackendFn<W, M> {
-  return requireBackend(registry, wire, method)[method];
+/** Method `method` of wire `wire`'s backend: its type proves the backend implements it, on every wire a union `W` names. */
+export function backendMethod<W extends Wire, M extends WireMethods[W]>(registry: BackendRegistry, wire: W, method: M & MethodOfEvery<W>): BackendFn<W, M> {
+  const key: M = method;
+  return requireBackend(registry, wire, key)[key];
 }
 
 function connectionAttrs(connection: Resolved): SpanAttrs {
@@ -37,21 +38,22 @@ function connectionAttrs(connection: Resolved): SpanAttrs {
   };
 }
 
-/** Run a task's method on the backend of its connection's wire, inside a `provider.<task>` span with the caller's signal
- *  flattened. */
+/** Run a task's method on the backend of its request's own connection wire, inside a `provider.<task>` span with the
+ *  caller's signal flattened. The dispatch and the span read the request's connection, so no second connection can
+ *  name another backend. */
 export function runTask<W extends Wire, M extends WireMethods[W]>(args: {
   readonly span: SpanFn;
   readonly registry: BackendRegistry;
   readonly task: string;
-  readonly method: M;
-  /** The request's own connection, read for the span: the dispatch reads its wire. */
-  readonly connection: Resolved & { readonly wire: W };
+  readonly method: M & MethodOfEvery<W>;
   readonly signal: AbortSignal;
-  readonly req: MethodRequest<W, M>;
+  readonly req: MethodRequest<W, M> & { readonly connection: Resolved & { readonly wire: W } };
 }): Promise<MethodResult<M>> {
+  const { connection } = args.req;
+  const method: M = args.method;
   // The refusal names the task the caller asked for, not the backend method that serves it.
-  const run: BackendFn<W, M> = requireBackend(args.registry, args.connection.wire, args.task)[args.method];
-  const attrs: SpanAttrs = { "provider.task": args.task, ...connectionAttrs(args.connection) };
+  const run: BackendFn<W, M> = requireBackend(args.registry, connection.wire, args.task)[method];
+  const attrs: SpanAttrs = { "provider.task": args.task, ...connectionAttrs(connection) };
   const flat = flattenAbortSignal(args.signal);
   const req = { ...args.req, signal: flat.signal };
   return args.span(`provider.${args.task}`, () => run(req), attrs).finally(flat.dispose);

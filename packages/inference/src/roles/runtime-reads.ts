@@ -20,7 +20,7 @@ import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.
 import { measureTokensFor, tokenTargetOf } from "../backends/openai-compat/tokens.ts";
 import { whileLoaded } from "../catalog/detect.ts";
 import { builtinCatalog, refreshOutcomeOf } from "../catalog/listing.ts";
-import type { CapabilityRead, InferenceRuntime } from "../contract/api.ts";
+import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
@@ -36,6 +36,7 @@ import {
   resolveTaskExplanation,
   resolveTaskWithBaseline,
 } from "../resolve/index.ts";
+import { NoServerUrlError } from "../resolve/route-address.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
@@ -87,7 +88,7 @@ export function modelKindRead(ctx: ResolverContext): InferenceRuntime["modelKind
 
 export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConnectionRead): InferenceRuntime["capabilities"] {
   return {
-    for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityRead> => {
+    for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityAnswer> => {
       const connection = await ownedConnection(connectionId, principal.userId);
       const provider = requireProvider(connectionRow(ctx.registry, connection), connection.providerId);
       // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
@@ -102,9 +103,19 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
           message: `connection "${connection.label}" (${provider.id}, ${kind}) serves no task`,
         });
       }
-      const outcome = await resolveTaskWithBaseline(ctx, { task, principal, connectionId, signal, reach });
+      const outcome = await resolveTaskWithBaseline(ctx, { task, principal, connectionId, signal, reach }).catch((error: unknown) => {
+        // A row with no server URL is that row's own state, which the editor shows; every other refusal stays one.
+        if (error instanceof NoServerUrlError) {
+          return null;
+        }
+        throw error;
+      });
+      if (outcome === null) {
+        return { state: "no-server-url" };
+      }
       const detected = behaveAs(ctx, provider, connection);
       return {
+        state: "read",
         capability: outcome.resolved.capability,
         facts: outcome.resolved.facts,
         cacheContext: cachePolicyContextOf(outcome.resolved, responseReplaySupportedFor(outcome.resolved)),

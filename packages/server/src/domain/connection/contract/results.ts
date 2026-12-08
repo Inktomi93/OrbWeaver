@@ -27,7 +27,8 @@ import {
 import { z } from "zod";
 
 /** The capability read for one row (`runtime.capabilities.for`): the descriptor + the cache plan + the tasks. */
-export interface ConnectionCapabilityView {
+export interface ConnectionCapabilityRead {
+  readonly state: "read";
   readonly cache: CachePolicy;
   readonly cacheWarnings: readonly ResolvedWarning[];
   /** What the capability fold says about its own evidence: a declared field that overrides a dated measurement. */
@@ -46,7 +47,16 @@ export interface ConnectionCapabilityView {
   readonly ownServerFeatures: readonly OwnServerFeature[];
 }
 
-export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView> = z.strictObject({
+/** A row whose HTTP route names no server URL: nothing about its model can be read until its provider row names one. */
+export interface ConnectionNoServerUrl {
+  readonly state: "no-server-url";
+}
+
+/** The capability answer for one row: its read, or the state that keeps it from being read. */
+export type ConnectionCapabilityView = ConnectionCapabilityRead | ConnectionNoServerUrl;
+
+const connectionCapabilityReadSchema = z.strictObject({
+  state: z.literal("read"),
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
   warnings: z.array(emittedWarningSchema).readonly(),
@@ -58,6 +68,11 @@ export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView>
   detectedProviderId: providerIdSchema.optional(),
   ownServerFeatures: z.array(z.enum(OWN_SERVER_FEATURES)).readonly(),
 });
+
+export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView> = z.discriminatedUnion("state", [
+  connectionCapabilityReadSchema,
+  z.strictObject({ state: z.literal("no-server-url") }),
+]);
 
 export interface EmbedSpace {
   readonly fingerprint: string;

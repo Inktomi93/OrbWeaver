@@ -14,6 +14,7 @@ import {
   CORPUS_CONNECTION_MODEL,
   CORPUS_CONNECTION_TURN_CUE,
 } from "./corpus-connection-wire.ts";
+import { capabilityReadOf } from "./factories/resolved-connection.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { captureTurnRows } from "./factories/rows.ts";
@@ -53,7 +54,7 @@ interface ConnectionCatalogs {
 }
 interface ConnectionCapabilities {
   readonly snapshots: readonly (typeof settings.$inferSelect)[];
-  readonly view: Awaited<ReturnType<Caller["connection"]["capabilities"]>>;
+  readonly view: Extract<Awaited<ReturnType<Caller["connection"]["capabilities"]>>, { readonly state: "read" }>;
   readonly repeated: Awaited<ReturnType<Caller["connection"]["capabilities"]>>;
   readonly summary: Awaited<ReturnType<Caller["connection"]["resolveChatCapability"]>>;
   readonly chat: Awaited<ReturnType<Caller["connection"]["resolveChatCapability"]>>;
@@ -172,7 +173,7 @@ async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness
 
 async function capabilityReads(root: ServerTestHarness, caller: Caller, own: OwnedConnection, wire: Wire): Promise<ConnectionCapabilities> {
   wire.models(CORPUS_CONNECTION_KEY);
-  const view = await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
+  const view = capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: own.row.id }));
   const requestsAfterFirst = wire.requests.length;
   const repeated = await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
   const requestsAfterRepeated = wire.requests.length;

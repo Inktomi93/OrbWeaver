@@ -78,6 +78,10 @@ export type WiresAnswering<D extends Diagnostic> = { [W in Wire]: D extends (typ
 /** Every method wire `W`'s backend implements. */
 export type WireMethods = { readonly [W in Wire]: (typeof TASK_METHOD)[WireTask<W>] | (typeof WIRE_DIAGNOSTICS)[W][number] };
 
+/** The methods every wire of `W` implements. `WireMethods[W]` of a union is the union of its members' methods, so a
+ *  dispatch on a union wire also takes this: a method one of its backends lacks fails `tsc` at the call. */
+export type MethodOfEvery<W extends Wire> = { [K in W]: (method: WireMethods[K]) => void }[W] extends (method: infer M) => void ? M : never;
+
 /** The request method `M` of wire `W`'s backend takes. */
 export type MethodRequest<W extends Wire, M extends BackendMethod> = MethodShapes<W>[M]["req"];
 /** What method `M` answers. */

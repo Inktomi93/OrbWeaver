@@ -43,6 +43,7 @@ export { makePortableChat, makePortableGame, makePortableMessage, makePortableTu
 export { makePresetDetail, makePresetSummary } from "./factories/preset-view.ts";
 export { principal } from "./factories/principal.ts";
 export {
+  capabilityReadOf,
   carriesHistory,
   holdsSession,
   makeCachePolicy,

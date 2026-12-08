@@ -25,7 +25,7 @@ import { pdfPageCount } from "@orb/kit/pdf-pages";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, resolvedScrubSet } from "#backends/http";
-import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, UserContentPart } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, TranscriptChatRequest, UserContentPart } from "#contract";
 import { carriesHistory, ProviderError } from "#contract";
 import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
@@ -51,8 +51,9 @@ export interface DocumentUploadDeps {
   readonly superviseDetached: InferenceDeps["superviseDetached"];
 }
 
-/** A stored id a request sent, so the executor can ask the server about it when the request fails. */
-type ReusedUpload = DocumentUploadKey & { readonly fileId: string; readonly path: DocumentUpload["path"] };
+/** A stored id a request sent, and the server it was sent to, so the executor can ask that server about it when the
+ *  request fails. */
+type ReusedUpload = DocumentUploadKey & { readonly fileId: string; readonly path: DocumentUpload["path"]; readonly baseUrl: string };
 
 export interface AttachedDocuments {
   readonly request: ChatRequest;
@@ -87,13 +88,6 @@ function inlineDocumentOf(part: UserContentPart): InlineDocument | null {
   return { part, bytes: typeof data === "string" ? Buffer.from(data, "base64") : new Uint8Array(data) };
 }
 
-function requireBaseUrl(req: ChatRequest, label: string): string {
-  if (req.connection.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
-  }
-  return req.connection.baseUrl;
-}
-
 function deadlineRefusal(cause: unknown): ProviderError {
   return new ProviderError({ kind: "server", retryable: true, message: `${UPLOAD_LABEL}: no answer within ${UPLOAD_DEADLINE_S} s`, cause });
 }
@@ -105,7 +99,7 @@ function stoppedRefusal(): ProviderError {
 // One document of one turn on one key, with the evidence of the material the key sent and the secret that material
 // signs in with.
 interface UploadJob {
-  readonly req: ChatRequest;
+  readonly req: TranscriptChatRequest;
   readonly upload: DocumentUpload;
   readonly document: InlineDocument;
   readonly key: DocumentUploadKey;
@@ -114,14 +108,13 @@ interface UploadJob {
 }
 
 interface UploadArgs extends InlineDocument {
-  readonly req: ChatRequest;
+  readonly req: TranscriptChatRequest;
   readonly upload: DocumentUpload;
 }
 
 // Bound by the upload's own deadline alone: the turn's signal never reaches it.
 async function uploadOnce({ req, upload, part, bytes }: UploadArgs, deps: DocumentUploadDeps): Promise<string> {
   const { connection } = req;
-  const baseUrl = requireBaseUrl(req, UPLOAD_LABEL);
   // The server reads the purpose only when it comes before the file.
   const form = new FormData();
   form.append(PURPOSE_FIELD, upload.purpose);
@@ -131,7 +124,7 @@ async function uploadOnce({ req, upload, part, bytes }: UploadArgs, deps: Docume
   try {
     const result = await fetchJson({
       fetch: deps.fetch,
-      url: new URL(upload.path, baseUrl).toString(),
+      url: new URL(upload.path, connection.baseUrl).toString(),
       method: "POST",
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       form,
@@ -183,7 +176,7 @@ async function serverKnows(req: ChatRequest, stored: ReusedUpload, deps: Documen
   try {
     await fetchJson({
       fetch: deps.fetch,
-      url: new URL(`${stored.path}/${encodeURIComponent(stored.fileId)}`, requireBaseUrl(req, LOOKUP_LABEL)).toString(),
+      url: new URL(`${stored.path}/${encodeURIComponent(stored.fileId)}`, stored.baseUrl).toString(),
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       secrets: resolvedScrubSet(connection),
       label: LOOKUP_LABEL,
@@ -261,7 +254,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
         const key = { credentialId, contentHash: createHash("sha256").update(document.bytes).digest("hex"), purpose: upload.purpose };
         const outcome = await untilStopped(outcomeOf({ req, upload, document, key, executionWitness, secret }), req.signal, supervise);
         if (outcome.reused) {
-          reused.push({ ...key, fileId: outcome.fileId, path: upload.path });
+          reused.push({ ...key, fileId: outcome.fileId, path: upload.path, baseUrl: req.connection.baseUrl });
         }
         return [{ ...document.part, data: { type: "reference", reference: { [referenceKey]: outcome.fileId } } }];
       };

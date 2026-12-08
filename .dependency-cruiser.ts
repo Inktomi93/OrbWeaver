@@ -1064,7 +1064,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/agent-sdk-backend.ts":
     "UNRECOGNIZED_SDK_VALUE: the member a terminal reason this SDK release does not name records, which the turn-failure suite asserts",
   "packages/inference/src/contract/chat.ts":
-    "AGENT_CONTINUATION_PROMPT_STUB and AGENT_PROMPT_TAIL_JOINER: the prompt an agent-sdk turn sends with no trailing user row and the joiner of a multi-row tail, which the seed suite reads off the query prompt",
+    "AGENT_CONTINUATION_PROMPT_STUB and AGENT_PROMPT_TAIL_JOINER: the prompt an agent-sdk turn sends with no trailing user row and the joiner of a multi-row tail, which the seed suite reads off the query prompt; carriesHistory, holdsSession, holdsTranscript and SessionWire: the production arm tests and session wires the resolved-connection factory narrows a fixture connection and its routes with, which no inference door forwards",
   "packages/inference/src/contract/identity.ts":
     "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
@@ -1078,7 +1078,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/route/select.ts":
     "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":
-    "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
+    "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through; AddressOn, OfferedRoutes, ResolvedBase and UnpinnedRoutes: the wire address and route shapes the resolved-connection factory builds a fixture connection from; no inference door forwards either",
   "packages/inference/src/plan/cache.ts":
     "AUTOMATIC_UNSUPPORTED_WARNING, AUTOMATIC_REPLACES_MANUAL_WARNING, APP_MARKERS_UNSUPPORTED_WARNING, DISABLE_IMPLICIT_UNSUPPORTED_WARNING, REPLAY_UNSUPPORTED_WARNING, CUSTOM_RETENTION_UNDOCUMENTED_WARNING, CUSTOM_RETENTION_OWNS_WARNING, RETENTION_UNDOCUMENTED_WARNING, fixedRetentionWarning and unusableReplayTtlWarning: the cache-control warnings the cache policy suite asserts per route, which no inference door forwards",
   "packages/inference/src/backends/http/wire-literals.ts":

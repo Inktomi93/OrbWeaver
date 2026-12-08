@@ -7,6 +7,7 @@ import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PLAIN_MODEL = "vendor/plain-model";
@@ -26,12 +27,14 @@ async function generationOf(providerId: string, model: string, row: Readonly<Rec
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
-  const { capability } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: created.id,
-    signal: new AbortController().signal,
-  });
+  const { capability } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: created.id,
+      signal: new AbortController().signal,
+    }),
+  );
   if (capability.kind !== "generation") {
     throw new Error(`${model} resolved as ${capability.kind}`);
   }

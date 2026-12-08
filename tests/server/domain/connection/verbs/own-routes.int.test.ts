@@ -13,7 +13,7 @@ import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { capabilityReadOf, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 const BOX_BASE = "http://box.acme.test/v1";
 const MODEL = "box-model";
@@ -190,7 +190,7 @@ test("a Messages-first server's kind read warms the Anthropic list its resolve r
     model: MODEL,
     declared: owning({ ownRoutes: [MESSAGES, CHAT] }),
   });
-  const viewed = await caller.connection.capabilities({ connectionId: row.id, reach: "full" });
+  const viewed = capabilityReadOf(await caller.connection.capabilities({ connectionId: row.id, reach: "full" }));
   expect(viewed.route).toMatchObject({ wire: "anthropic-messages", api: "anthropic-messages" });
   // The positive control: the read dialed a list. Every dial is the Anthropic one; the row's OpenAI list is never read.
   expect(dials.length).toBeGreaterThan(0);
@@ -222,14 +222,14 @@ test("a chat route a connection adds to a Messages-only server row serves embedd
   // An own Messages route lists through the Anthropic list, whose row states the model's retirement; the row itself
   // reads no list.
   const messages = await onChat(owning({ ownRoutes: [MESSAGES] }));
-  await caller.connection.capabilities({ connectionId: messages.id, reach: "full" });
+  capabilityReadOf(await caller.connection.capabilities({ connectionId: messages.id, reach: "full" }));
   expect((await caller.connection.get({ connectionId: messages.id })).retirement).toEqual({ date: RETIRES });
 
   // An own chat route's server is one the row detects, so inspecting forgets its detect answer and the inspect detects
   // again.
   const chat = await onChat(owning({ server: { detectServer: true }, ownRoutes: [CHAT] }));
   const firstRead = dials.length;
-  await caller.connection.capabilities({ connectionId: chat.id, reach: "full" });
+  capabilityReadOf(await caller.connection.capabilities({ connectionId: chat.id, reach: "full" }));
   const detected = dials.slice(firstRead).map((dial) => dial.path);
   const before = dials.length;
   await caller.connection.inspectEndpoint({ connectionId: chat.id });

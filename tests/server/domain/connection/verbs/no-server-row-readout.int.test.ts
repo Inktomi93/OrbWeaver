@@ -2,6 +2,7 @@
 // A row whose HTTP route names no server can carry no request, so its resolve is refused; that refusal is the row's own
 // state, read as `endpoint-unreachable`. The Connections page still reads: the row is listed, its role carries the cause,
 // every other row and role reads as it did, and the composer's verdict names the cause rather than failing the read.
+// The editor's capability read answers the row's no-server-url state.
 import { providerDefSchema } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -61,4 +62,10 @@ test("a row that names no server reads unavailable as unreachable and leaves eve
     cause: "endpoint-unreachable",
   });
   await expect(root.services.connection.availability({ task: "summarize", principal, signal, reach: "held" })).resolves.toEqual({ available: true });
+  // The editor's capability read answers the row's state rather than failing, so the editor can say what it needs.
+  await expect(caller.connection.capabilities({ connectionId: nowhere.id, reach: "full" })).resolves.toEqual({ state: "no-server-url" });
+  await expect(caller.connection.capabilities({ connectionId: healthy.id, reach: "held" })).resolves.toMatchObject({
+    state: "read",
+    route: { provider: "openrouter" },
+  });
 });

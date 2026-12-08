@@ -6,6 +6,7 @@ import { contextLimitSource, outputCeilingOf, outputLimitSource, requireGenerati
 import { resolveChat } from "@orb/inference";
 import { makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER = "openrouter";
@@ -33,7 +34,7 @@ test("a router row with no stated output cap keeps the cap assumed and sends a p
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model: CHAT_MODEL });
   const read = requireGenerationRead(
-    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+    capabilityReadOf(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal })),
   );
 
   expect(read.generation.context.window).toBe(WINDOW);

@@ -8,6 +8,7 @@ import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { refusedLimitsLine, skippedRowsLine, unservedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -167,12 +168,14 @@ test("a reranker whose catalog row states its window reads that window as stated
   expect(listedIds(await draftList(root))).toContain(RERANK_MODEL);
   const credential = await root.services.credentials.add({ principal, provider: provider.id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: provider.id, credentialId: credential.id, baseUrl: null, model: RERANK_MODEL });
-  const { capability, facts } = await root.services.connection.capabilities({
-    reach: "full",
-    principal,
-    connectionId: row.id,
-    signal: new AbortController().signal,
-  });
+  const { capability, facts } = capabilityReadOf(
+    await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: row.id,
+      signal: new AbortController().signal,
+    }),
+  );
   expect(capability).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_WINDOW } });
   expect(facts.kind === "rerank" ? winnerOf(leafAt(facts.leaves, ["maxInputTokens"])) : undefined).toMatchObject({ source: "advertised", outcome: "stated" });
 });
