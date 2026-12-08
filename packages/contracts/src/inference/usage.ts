@@ -704,7 +704,7 @@ export function foldTokenUsage(usage: NestedUsage | undefined): TokenUsage {
  *  totals stay `null` when the wire reported nothing at all. */
 export function foldNestedUsage(
   usage: NestedUsage | undefined,
-  fill: { readonly model: ModelId; readonly contextWindow: number | null; readonly maxOutputTokens: number | null },
+  fill: Pick<ChatUsage, "model" | "contextWindow" | "maxOutputTokens">,
 ): Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenance"> {
   return {
     ...foldTokenUsage(usage),

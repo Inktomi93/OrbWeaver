@@ -9,12 +9,39 @@ import type { ResolvedRouteFeatures, Task } from "@orb/contracts/inference";
 const CHAT_POSTURES = ["chat", "side-gen"] as const;
 export type ChatPosture = (typeof CHAT_POSTURES)[number];
 
-// The tasks whose items run as side-generation chat turns (`roles/side-gen.ts`).
-const SIDE_GEN_TASKS: ReadonlySet<Task> = new Set<Task>(["summarize", "structured"]);
+/** What a posture changes about a turn. A posture added to the union fails this table until it states both. */
+export interface PostureFacts {
+  /** The output cap grows by the room reasoning that runs may take. */
+  readonly growsOutputCap: boolean;
+  /** Nothing waits on the item, so a wedged turn takes the idle ceiling the HTTP wires use. */
+  readonly idleBounded: boolean;
+}
+
+const POSTURE_FACTS = {
+  chat: { growsOutputCap: false, idleBounded: false },
+  "side-gen": { growsOutputCap: true, idleBounded: true },
+} as const satisfies Record<ChatPosture, PostureFacts>;
+
+/** The facts of the posture a request states; a request that states none is a delivered chat turn. */
+export function postureFactsOf(posture: ChatPosture | undefined): PostureFacts {
+  return POSTURE_FACTS[posture ?? "chat"];
+}
+
+// The posture each task's chat turn runs under; the side-generation tasks are the items of `roles/side-gen.ts`.
+const TASK_POSTURE = {
+  chat: "chat",
+  summarize: "side-gen",
+  structured: "side-gen",
+  generateImage: "chat",
+  embed: "chat",
+  imageEmbed: "chat",
+  rerank: "chat",
+  buddy: "chat",
+} as const satisfies Record<Task, ChatPosture>;
 
 /** The posture a task's chat turn runs under, so a readout of a role resolves as that role's turn does. */
 export function postureOfTask(task: Task): ChatPosture {
-  return SIDE_GEN_TASKS.has(task) ? "side-gen" : "chat";
+  return TASK_POSTURE[task];
 }
 
 /** The route facts the output sizing reads. The reasoning channel is optional: a caller that names none sizes for a route

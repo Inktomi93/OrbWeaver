@@ -29,6 +29,7 @@ import {
   EFFORT_LEVELS,
   generationInputOf,
   LOGPROB_DEPTH_MAX,
+  PARALLEL_TOOL_CALLS_FIELD,
   parseModalities,
   TOOL_CHOICE_CELLS,
   TOOL_CHOICE_FORMS,
@@ -38,8 +39,6 @@ import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract
 import { LEAF_PICKS } from "#src/contract/capability.ts";
 import { isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
-// The `supported_parameters` member that says a model takes the parallel tool-call switch.
-const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 // The `supported_parameters` member without which an upstream ignores every `tool_choice` form.
 const TOOL_CHOICE_PARAMETER = "tool_choice";
 const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
@@ -87,7 +86,7 @@ function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatc
       refused[TOOL_CHOICE_CELLS[form]] = false;
     }
   }
-  return { parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_PARAMETER)), ...refused };
+  return { parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_FIELD)), ...refused };
 }
 
 // Implicit caching where every upstream states it alike, else unstated.
@@ -208,7 +207,7 @@ function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ..
 // request for it with a 404, so no family row may claim them. An empty list (a cold row) states nothing.
 function listedTools(routed: ReadonlySet<string>): Pick<GenerationPatch, "tools"> {
   if (routed.has(TOOLS_PARAMETER)) {
-    return { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } };
+    return { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_FIELD) } };
   }
   return routed.size === 0 ? {} : { tools: null };
 }

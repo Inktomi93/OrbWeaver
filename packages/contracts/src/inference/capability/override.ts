@@ -26,7 +26,7 @@ import { declaredRouteKeySchema, sameDeclaredRoute } from "../route-key.ts";
 import type { CatalogReader, ServerDiagnostics, Wire } from "../wires.ts";
 import { WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
-import { ROW_DERIVATIONS } from "./facts.ts";
+import { capabilityEvidenceSchema, ROW_DERIVATIONS } from "./facts.ts";
 import { generationCapabilitySchema } from "./generation.ts";
 import { rerankCapabilitySchema } from "./rerank.ts";
 
@@ -53,14 +53,6 @@ const capabilityMatchSchema = z.union(
   ],
   { error: "a match names `model` (a regex) or `ids`, not both" },
 );
-
-/** A DATED, CITED provenance line: when, and where the reader can look. The tier is the folder the row lives in. */
-const capabilityEvidenceSchema = z
-  .object({
-    dated: z.string().min(1),
-    cite: z.string().min(1),
-  })
-  .strip();
 
 const deepPartialGeneration = generationCapabilitySchema.partial().extend({
   reasoning: generationCapabilitySchema.shape.reasoning.partial().optional(),

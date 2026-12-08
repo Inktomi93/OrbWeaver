@@ -10,6 +10,7 @@ import type { Branded, LookupText } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
+import type { BuiltinRowId } from "./builtin-providers.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
 import type { DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
 import { foldFeatures, foldRouteFeatures } from "./features.ts";
@@ -33,7 +34,7 @@ const builtinProviderDefSchema = providerDefSchema.refine((row) => !isPluginProv
 }) satisfies z.ZodType<ProviderDef, ProviderDefInput>;
 
 /** The id of a shipped row. A reader keyed by built-in row takes this, so a renamed row fails where it is named. */
-export type BuiltinProviderId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
+export type BuiltinProviderId = BuiltinRowId;
 
 /** The shipped rows, parsed ONCE at module load through the same schema a plugin or admin row goes
  *  through. A malformed row is a boot failure, not a runtime surprise. */

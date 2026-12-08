@@ -11,7 +11,7 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import { isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
 import { CHAT_REQUEST_WITNESS, foldUnnamedFields, ownServerRefusals, requestFieldWarnings, toAnthImageBlock, witnessBook } from "#backends/wire";
 import type { AgentSdkChatRequest, AgentSdkSessionId, AgentSdkSessionTotals, AnthImageBlock, ChatEvent, ChatResult, Resolved } from "#contract";
-import { generationReadOf, ProviderError } from "#contract";
+import { generationReadOf, ProviderError, postureFactsOf } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision } from "#src/contract/agent-sdk-backend.ts";
 import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
@@ -257,7 +257,7 @@ function turnAbortOf(
   readonly bound: (stream: AsyncIterable<SDKMessage>) => AsyncIterable<SDKMessage>;
   readonly [Symbol.dispose]: () => void;
 } {
-  const idle = req.posture === "side-gen" ? turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, scheduleIdleTimeout) : undefined;
+  const idle = postureFactsOf(req.posture).idleBounded ? turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, scheduleIdleTimeout) : undefined;
   const signal = idle?.signal ?? req.signal;
   return {
     signal,

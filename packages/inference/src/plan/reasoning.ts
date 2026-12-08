@@ -31,6 +31,7 @@ import {
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT, QUALITY_EFFORT } from "@orb/contracts/preset";
 import type { ChatPosture, OutputRoute } from "../contract/chat-posture.ts";
+import { postureFactsOf } from "../contract/chat-posture.ts";
 import type {
   AgentSdkReasoningSpelling,
   AgentSdkThinking,
@@ -397,7 +398,7 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
   return {
     visible,
     modelMax,
-    grows: posture === "side-gen",
+    grows: postureFactsOf(posture).growsOutputCap,
     adds: route.features.thinkingBudgetAddsToCap,
     requires: route.features.outputCapRequired,
     spelled: route.features.reasoningChannel === "anthropic-thinking" ? ANTHROPIC_EFFORTS : undefined,

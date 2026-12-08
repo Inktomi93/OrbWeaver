@@ -1,5 +1,5 @@
 import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire, WireOfApi } from "@orb/contracts/inference";
-import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
+import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatWire, HistoryMediaKind, TranscriptChatRequest } from "#contract";
 import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
@@ -271,22 +271,34 @@ function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): Reso
 
 // The drops a runner reports under a code of its own, and the routes whose runner does: the authored reasoning's drop
 // is shown in the room, and a response cache is refused by the cache resolver every hosted runner calls.
+// A route with no entry for a field reports its drop under `request_field_dropped`. The names ride only beside the slop
+// list, and a route with no slop list drops the list itself under its knob code, so a second warning for the names
+// would report one dropped intent twice.
+type OwnDropCodes = Partial<Record<ChatRequestField, WarningCode>>;
 const OWN_DROP_CODES = {
-  prefillReasoning: { code: WARNING_CODE.prefillReasoningDropped, apis: CHAT_APIS },
-  responseCache: { code: WARNING_CODE.cacheControlAdjusted, apis: ["chat-completions", "responses", "anthropic-messages", "google-generative-ai"] },
-  // The names ride only beside the slop list, and a route with no slop list drops the list itself under its knob code,
-  // so a second warning for the names would report one dropped intent twice.
-  speakerNames: { code: WARNING_CODE.samplingKnobDropped, apis: ["responses", "anthropic-messages", "google-generative-ai", "agent-sdk"] },
-} as const satisfies Partial<Record<ChatRequestField, { readonly code: WarningCode; readonly apis: readonly ChatApi[] }>>;
+  "chat-completions": { prefillReasoning: WARNING_CODE.prefillReasoningDropped, responseCache: WARNING_CODE.cacheControlAdjusted },
+  responses: {
+    prefillReasoning: WARNING_CODE.prefillReasoningDropped,
+    responseCache: WARNING_CODE.cacheControlAdjusted,
+    speakerNames: WARNING_CODE.samplingKnobDropped,
+  },
+  "anthropic-messages": {
+    prefillReasoning: WARNING_CODE.prefillReasoningDropped,
+    responseCache: WARNING_CODE.cacheControlAdjusted,
+    speakerNames: WARNING_CODE.samplingKnobDropped,
+  },
+  "google-generative-ai": {
+    prefillReasoning: WARNING_CODE.prefillReasoningDropped,
+    responseCache: WARNING_CODE.cacheControlAdjusted,
+    speakerNames: WARNING_CODE.samplingKnobDropped,
+  },
+  "agent-sdk": { prefillReasoning: WARNING_CODE.prefillReasoningDropped, speakerNames: WARNING_CODE.samplingKnobDropped },
+} as const satisfies Record<ChatApi, OwnDropCodes>;
 
 /** The code the route's runner reports a dropped field under, when it is not `request_field_dropped`. */
 export function ownDropCode(field: ChatRequestField, api: ChatApi): WarningCode | undefined {
-  for (const [owned, { code, apis }] of Object.entries(OWN_DROP_CODES)) {
-    if (owned === field && apis.some((each) => each === api)) {
-      return code;
-    }
-  }
-  return undefined;
+  const owned: OwnDropCodes = OWN_DROP_CODES[api];
+  return owned[field];
 }
 
 function carriesImage(req: ChatRequest): boolean {

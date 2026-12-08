@@ -78,12 +78,18 @@ export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 export const FACT_OUTCOMES = ["stated", "absent"] as const;
 export type FactOutcome = (typeof FACT_OUTCOMES)[number];
 
+/** A DATED, CITED provenance line: when, and where the reader can look. The tier is the folder the row lives in. */
+export const capabilityEvidenceSchema = z
+  .object({
+    dated: z.string().min(1),
+    cite: z.string().min(1),
+  })
+  .strip();
+export type CapabilityEvidence = z.output<typeof capabilityEvidenceSchema>;
+
 /** Where a statement can be checked: the evidence row's citation, and the date it states it was checked. A snapshot
  *  the sibling-route tier reads carries no date of its own. */
-export interface AttemptCite {
-  readonly dated?: string;
-  readonly cite: string;
-}
+export type AttemptCite = Pick<CapabilityEvidence, "cite"> & Partial<Pick<CapabilityEvidence, "dated">>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The leaf keys.

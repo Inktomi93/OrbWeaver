@@ -36,8 +36,10 @@ interface BindingActorIds {
 export type BindingActorKey = { [Kind in BindingActorKind]: { readonly actorKind: Kind; readonly actorId: BindingActorIds[Kind] } }[BindingActorKind];
 
 /** The actor a binding belongs to, from the caller's side; absent means the caller's own `user` bindings. */
-export const bindingActorSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("automation-rule"), ruleId: typeIdSchema(ID_PREFIX.automationRule) }),
-  z.strictObject({ kind: z.literal("plugin-grant"), pluginId: typeIdSchema(ID_PREFIX.plugin) }),
-]);
+const BINDING_ACTOR_ARMS = {
+  "automation-rule": z.strictObject({ kind: z.literal("automation-rule"), ruleId: typeIdSchema(ID_PREFIX.automationRule) }),
+  "plugin-grant": z.strictObject({ kind: z.literal("plugin-grant"), pluginId: typeIdSchema(ID_PREFIX.plugin) }),
+} as const satisfies { readonly [Kind in Exclude<BindingActorKind, "user">]: z.ZodType<{ readonly kind: Kind }> };
+
+export const bindingActorSchema = z.discriminatedUnion("kind", [BINDING_ACTOR_ARMS["automation-rule"], BINDING_ACTOR_ARMS["plugin-grant"]]);
 export type BindingActor = z.output<typeof bindingActorSchema>;

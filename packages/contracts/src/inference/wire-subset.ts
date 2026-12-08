@@ -130,9 +130,27 @@ function isJsonSchemaKeyword(key: string): key is JsonSchemaKeyword {
 export const OBJECT_TYPE = "object";
 const NUMBER_TYPE = "number";
 const NULL_TYPE = "null";
-const REF_KEYWORD = "$ref";
 const LOCAL_REF_PREFIX = "#";
-const PATTERN_KEYWORD = "pattern";
+
+// The keywords a node refusal reads beside the stripped vocabulary: the node's own shape and its references.
+const SHAPE_KEYWORDS = ["type", "properties", "additionalProperties", "anyOf", "enum", "format", "$ref"] as const;
+type ShapeKeyword = (typeof SHAPE_KEYWORDS)[number];
+
+/** Every keyword a node test may read. A test reads a node only through `hasKeyword` and `keywordOf`, so a misspelt
+ *  keyword fails `tsc` instead of never matching. */
+type NodeKeyword = JsonSchemaKeyword | ShapeKeyword;
+
+const REF_KEYWORD = "$ref" satisfies NodeKeyword;
+const PATTERN_KEYWORD = "pattern" satisfies NodeKeyword;
+const OBJECT_SHAPE_KEYWORDS = ["type", "properties", "additionalProperties"] as const satisfies readonly NodeKeyword[];
+
+function hasKeyword(node: Readonly<Record<string, unknown>>, keyword: NodeKeyword): boolean {
+  return keyword in node;
+}
+
+function keywordOf(node: Readonly<Record<string, unknown>>, keyword: NodeKeyword): unknown {
+  return node[keyword];
+}
 
 // A construct a wire refuses that one keyword name cannot express: the label it reports and the node test.
 interface NodeRefusal {
@@ -143,14 +161,14 @@ interface NodeRefusal {
 // llama.cpp's converter breaks on an object node that also carries a union (its README's known limits).
 const UNION_BESIDE_PROPERTIES: NodeRefusal = {
   label: "anyOf beside properties",
-  test: (node) => "properties" in node && UNION_KEYWORDS.some((key) => key in node),
+  test: (node) => hasKeyword(node, "properties") && UNION_KEYWORDS.some((key) => hasKeyword(node, key)),
 };
 
 // llama.cpp accepts any string for a `pattern` that is not `^…$` anchored, so the constraint would be lost silently.
 const UNANCHORED_PATTERN: NodeRefusal = {
   label: "unanchored pattern",
   test: (node) => {
-    const pattern = node[PATTERN_KEYWORD];
+    const pattern = keywordOf(node, PATTERN_KEYWORD);
     return typeof pattern === "string" && !(pattern.startsWith("^") && pattern.endsWith("$"));
   },
 };
@@ -159,15 +177,15 @@ const UNANCHORED_PATTERN: NodeRefusal = {
 // `additionalProperties` the API answers a 400.
 const ANY_OF_BESIDE_OBJECT_KEYS: NodeRefusal = {
   label: "anyOf beside type or properties",
-  test: (node) => "anyOf" in node && ["type", "properties", "additionalProperties"].some((key) => key in node),
+  test: (node) => hasKeyword(node, "anyOf") && OBJECT_SHAPE_KEYWORDS.some((key) => hasKeyword(node, key)),
 };
 
 // Anthropic's subset takes `allOf`, but not beside or over a `$ref`.
 const ALL_OF_WITH_REF: NodeRefusal = {
   label: "allOf with $ref",
   test: (node) => {
-    const arms = node["allOf"];
-    return Array.isArray(arms) && (REF_KEYWORD in node || arms.some((arm) => isPlainObject(arm) && REF_KEYWORD in arm));
+    const arms = keywordOf(node, "allOf");
+    return Array.isArray(arms) && (hasKeyword(node, REF_KEYWORD) || arms.some((arm) => isPlainObject(arm) && hasKeyword(arm, REF_KEYWORD)));
   },
 };
 
@@ -175,7 +193,7 @@ const ALL_OF_WITH_REF: NodeRefusal = {
 const EXTERNAL_REF: NodeRefusal = {
   label: "external $ref",
   test: (node) => {
-    const ref = node[REF_KEYWORD];
+    const ref = keywordOf(node, REF_KEYWORD);
     return typeof ref === "string" && !ref.startsWith(LOCAL_REF_PREFIX);
   },
 };
@@ -184,7 +202,7 @@ const EXTERNAL_REF: NodeRefusal = {
 const ENUM_OF_COMPLEX: NodeRefusal = {
   label: "enum of objects or arrays",
   test: (node) => {
-    const values = node["enum"];
+    const values = keywordOf(node, "enum");
     return Array.isArray(values) && values.some((value) => value !== null && typeof value === "object");
   },
 };
@@ -194,7 +212,10 @@ const ANTHROPIC_FORMATS: ReadonlySet<string> = new Set<string>(["date-time", "ti
 
 const UNSUPPORTED_FORMAT: NodeRefusal = {
   label: "unsupported string format",
-  test: (node) => typeof node["format"] === "string" && !ANTHROPIC_FORMATS.has(node["format"]),
+  test: (node) => {
+    const format = keywordOf(node, "format");
+    return typeof format === "string" && !ANTHROPIC_FORMATS.has(format);
+  },
 };
 
 // Backreferences, lookaround and word boundaries, which Anthropic's regex subset refuses.
@@ -202,32 +223,38 @@ const UNSUPPORTED_REGEX_FEATURE = /\\[1-9bB]|\(\?<?[=!]/u;
 
 const UNSUPPORTED_PATTERN: NodeRefusal = {
   label: "unsupported pattern feature",
-  test: (node) => typeof node[PATTERN_KEYWORD] === "string" && UNSUPPORTED_REGEX_FEATURE.test(node[PATTERN_KEYWORD]),
+  test: (node) => {
+    const pattern = keywordOf(node, PATTERN_KEYWORD);
+    return typeof pattern === "string" && UNSUPPORTED_REGEX_FEATURE.test(pattern);
+  },
 };
 
 // Anthropic requires every object closed: an `additionalProperties` schema (a map) or `true` is refused.
 const OPEN_OBJECT: NodeRefusal = {
   label: "additionalProperties other than false",
-  test: (node) => "additionalProperties" in node && node["additionalProperties"] !== false,
+  test: (node) => hasKeyword(node, "additionalProperties") && keywordOf(node, "additionalProperties") !== false,
 };
 
 const REF_WITH_SIBLINGS: NodeRefusal = {
   label: "$ref with non-reference siblings",
-  test: (node) => REF_KEYWORD in node && Object.keys(node).some((key) => !key.startsWith("$")),
+  test: (node) => hasKeyword(node, REF_KEYWORD) && Object.keys(node).some((key) => !key.startsWith("$")),
 };
 
 // xgrammar refuses a string that mixes `pattern` or `format` with a length bound.
 const PATTERN_WITH_LENGTH: NodeRefusal = {
   label: "pattern or format with a length bound",
-  test: (node) => (PATTERN_KEYWORD in node || "format" in node) && LENGTH_BOUNDS.some((keyword) => keyword in node),
+  test: (node) => (hasKeyword(node, PATTERN_KEYWORD) || hasKeyword(node, "format")) && LENGTH_BOUNDS.some((keyword) => hasKeyword(node, keyword)),
 };
 
 // xgrammar refuses `propertyNames` beside any other property constraint.
 const PROPERTY_NAMES_CONFLICT: NodeRefusal = {
   label: "propertyNames beside property constraints",
   test: (node) =>
-    "propertyNames" in node &&
-    ("properties" in node || "patternProperties" in node || "unevaluatedProperties" in node || isPlainObject(node["additionalProperties"])),
+    hasKeyword(node, "propertyNames") &&
+    (hasKeyword(node, "properties") ||
+      hasKeyword(node, "patternProperties") ||
+      hasKeyword(node, "unevaluatedProperties") ||
+      isPlainObject(keywordOf(node, "additionalProperties"))),
 };
 
 interface WireSubsetFields {

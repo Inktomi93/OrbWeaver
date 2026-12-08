@@ -22,7 +22,7 @@ export const serverFactFixSchema = z.discriminatedUnion("kind", [
 export type ServerFactFix = z.infer<typeof serverFactFixSchema>;
 export type ServerFactKind = ServerFactFix["kind"];
 
-const SERVER_FACT_KINDS = ["sampler", "parallel-control", "roles"] as const satisfies readonly ServerFactKind[];
+const SERVER_FACT_KINDS: readonly ServerFactKind[] = serverFactFixSchema.options.map((option) => option.shape.kind.value);
 
 /** The chat body field that asks for one tool call at a time. */
 export const PARALLEL_TOOL_CALLS_FIELD = "parallel_tool_calls";

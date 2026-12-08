@@ -219,7 +219,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai",
         apis: ["chat-completions"],
-        serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
+        serves: [...TEXT_TASKS, "embed", "generateImage"],
         features: {
           effort: "reasoning_effort",
           // gpt-5.x / o-series reject the SDK's `max_tokens`.
@@ -257,7 +257,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.nano-gpt.com/api/v1",
     apis: ["chat-completions"],
     // Embedding and rerank models sit in their own lists beside the models list, which the reader reads as their kinds.
-    serves: ["chat", "summarize", "structured", "embed", "imageEmbed", "rerank", "buddy"],
+    serves: [...TEXT_TASKS, "embed", "imageEmbed", "rerank"],
     features: {
       diagnostics: "openai",
       effort: "reasoning_effort",
@@ -313,7 +313,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: "openai-compatible",
         apis: ["chat-completions"],
         // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
-        serves: ["chat", "summarize", "structured", "generateImage", "buddy"],
+        serves: [...TEXT_TASKS, "generateImage"],
         features: {
           effort: "reasoning_effort",
           // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
@@ -805,7 +805,7 @@ export const BUILTIN_PROVIDER_ROWS = [
   },
 ] as const satisfies readonly StatedProtocolRow[];
 
-type BuiltinRowId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
+export type BuiltinRowId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
 
 /**
  * The base URL a built-in row's image generation answers on, where its service puts images on another host than chat.

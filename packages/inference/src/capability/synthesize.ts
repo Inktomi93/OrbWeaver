@@ -69,7 +69,7 @@ function patchesByTier<P extends object>(
     if (patch === undefined) {
       return [];
     }
-    return row.evidence === undefined ? [{ patch }] : [{ patch, cite: { dated: row.evidence.dated, cite: row.evidence.cite } }];
+    return row.evidence === undefined ? [{ patch }] : [{ patch, cite: row.evidence }];
   };
   return {
     declared: declared.flatMap(uncited),
