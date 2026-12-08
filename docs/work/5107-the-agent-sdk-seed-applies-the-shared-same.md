@@ -13,8 +13,9 @@ plan: model-facts
 
 ## What
 
-- `packages/inference/src/backends/agent-sdk/turn-input.ts` `seedTurnsFor`: form frames from `sameRoleRuns` (`packages/contracts/src/inference/capability/reads.ts`), so a row that keeps its own message keeps its own frame.
-- `turn-input.ts` `extractTrailingSystemRows`: decide which system rows lift to the hook through `systemRowFolds`, not a walk past the chat engine's trailing nudge.
+- `packages/inference/src/backends/agent-sdk/turn-input.ts` `seedTurnsFor`: form frames from the role floor step's output (`floorHistoryOf` and `flooredRowsOf` in `packages/inference/src/plan/role-floor.ts`), which already applies `sameRoleRuns` and `systemRowFolds`. Pass agent-sdk's own per-role carriage. Do not write a third run fold beside SHAPE and the step, and do not call `sameRoleRuns` directly from the backend.
+- `turn-input.ts` `extractTrailingSystemRows`: decide which system rows lift to the hook from the same step output, not from a walk past the chat engine's trailing nudge.
+- `packages/inference/src/backends/agent-sdk/session/frames.ts` `mergeRuns` and its three comparators: delete them once the seed reads the step's runs. This takes the last bullet of 5114.
 
 ## Why
 

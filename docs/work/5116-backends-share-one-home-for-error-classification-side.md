@@ -14,7 +14,7 @@ plan: model-facts
 ## What
 
 - `packages/inference/src/backends/google/embed.ts:172`, `google/images.ts:78`, `openai-compat/images.ts:256`, `openai-compat/embed.ts:185`: call one helper beside `providerErrorFromHttp` (`http/error-classify.ts:548`) that passes a `ProviderError` through and classifies the rest with the connection's scrub set.
-- `packages/inference/src/backends/anthropic-messages/index.ts:52`, `google/index.ts:43`, `openai-compat/index.ts:107` `sideGen`: build the wrapper in one `language-model/` helper keyed by wire and chat turn.
+- `packages/inference/src/backends/anthropic-messages/index.ts:52`, `google/index.ts:43`, `openai-compat/index.ts:107` `sideGen`: the three wrappers repeat one shape. Move what they share into the side-generation funnel (`packages/inference/src/roles/side-gen.ts`), as `.claude/rules/inference.md` requires. Do not add a second side-generation helper in `language-model/` beside the funnel.
 - `packages/inference/src/backends/openai-compat/images.ts:36` and `openai-compat/embed.ts:158`: one helper for the response-cache-hit zero price.
 - `packages/inference/src/backends/openai-compat/diagnostics.ts:144`, `openai-compat/ollama-native.ts:489`, `language-model/fetch.ts:457` `requestUrlOf`: one request-URL helper.
 

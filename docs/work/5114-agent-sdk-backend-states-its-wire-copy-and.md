@@ -18,7 +18,7 @@ plan: model-facts
 - `packages/inference/src/backends/agent-sdk/catalog.ts:141` `probeAccountInfo`: remove the `typeof query.accountInfo` guard; the installed SDK declares `accountInfo()` on `Query`.
 - `packages/inference/src/backends/agent-sdk/catalog.ts:112` `reduceVerifyStream`: record a missing init frame's key source as absent instead of the string `"unknown"`, through the verify result's type.
 - `packages/inference/src/backends/agent-sdk/session/store.ts:170,174,183,228,255`: build the chat-and-connection map key in one helper.
-- `packages/inference/src/backends/agent-sdk/session/frames.ts:265,280,294`: compute the seed's runs in one helper the three comparators call.
+- The seed's run helpers in `session/frames.ts` belong to 5107, which deletes them. Do not add a local run helper here.
 
 ## Why
 

@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-- `packages/inference/src/contract/anthropic-backend.ts:64`, `contract/google.ts:33`, `contract/openai-backend.ts:138`, `contract/v4.ts:60`, `contract/http.ts:94` `api: string`: type it `ChatApi` plus one `as const` tuple of the task labels backends write (`EMBED_API` in `backends/openai-compat/model.ts`, `IMAGE_EMBED_API`, `RERANK_API`, `INSPECT_API`, and the bare `"generateImage"` and `"embed"` in `backends/openai-compat/images.ts`, `backends/google/images.ts`, `backends/google/embed.ts`).
+- `packages/inference/src/contract/anthropic-backend.ts:64`, `contract/google.ts:33`, `contract/openai-backend.ts:138`, `contract/v4.ts:60`, `contract/http.ts:94` `api: string`: type it from vocabularies that already exist. Use `ChatApi` for chat calls. For the task calls (`EMBED_API`, `IMAGE_EMBED_API`, `RERANK_API`, `INSPECT_API`, and the bare `"generateImage"` and `"embed"` in `backends/openai-compat/images.ts`, `backends/google/images.ts`, `backends/google/embed.ts`), derive the label from `Task` and `TASK_METHOD`. Do not mint a second free list of api labels.
 - `packages/inference/src/contract/chat.ts:793` `ChatResult.terminalReason` and `packages/inference/src/contract/errors.ts:77,116` `terminalReason`: type them `AgentSdkTerminalReason`.
 - `packages/inference/src/plan/role-floor.ts:64` `JOINABLE_PARTS`: type the set by the history part-type union.
 - `packages/inference/src/plan/request.ts:46` `mintTurnId` and `packages/inference/src/contract/resolve.ts:75` `turnId`: brand the id, mint it through the injected `IdSource`, and replace the comment "a log correlation id only", because `backends/http/capture-scope.ts` keys a capture's turn budget on it.

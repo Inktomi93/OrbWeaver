@@ -14,7 +14,7 @@ plan: model-facts
 ## What
 
 - `packages/inference/src/plan/sampling.ts` `spellValues` and `spellSampling`: build a typed object, not a `Record<string, unknown>` or `Object.fromEntries` result returned as `ResolvedSampling`.
-- `packages/inference/src/roles/chat-request.ts` `toArrayWireChatRequest`: spread the input and omit the named non-request keys, or check the copy against `keyof ChatRequestCommon`.
+- `packages/inference/src/roles/chat-request.ts` `toArrayWireChatRequest`: check the copy against `keyof ChatRequestCommon`, so a new field fails `tsc`. Do not spread the input and omit keys: a spread lets a field inference does not model reach the request silently, which reverses the strict-request shape.
 - `packages/contracts/src/inference/wire-limits.ts` `countWireSchemas`: merge through a per-field op table keyed by `keyof SchemaWeight`.
 
 ## Why
