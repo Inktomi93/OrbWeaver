@@ -14,7 +14,7 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
-import { appendedBy } from "@orb/testkit/iso";
+import { appendedBy, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -257,6 +257,15 @@ test("a native Gemma 4 turn sends its tools, its schema and its thinking level, 
     generationConfig: { thinkingConfig: { thinkingLevel: "minimal" } },
   });
   expect(schema).toMatchObject({ generationConfig: { responseMimeType: "application/json" } });
+});
+
+test("the built-in row's compatible route reads a bare Gemma 4 id as Google's, where a user's own server keeps its bare id", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  // The built-in row's catalog stores bare ids, so its compatible route matches Gemma without the `models/` prefix.
+  const builtin = await wireConnection(root, { task: "chat", providerId: "google", api: "chat-completions", model: "gemma-4-31b-it" });
+  expect(generation(builtin.capability).turns?.providerImplicitPromptCache).toBe(true);
+  // Control: the same bare id on a `custom-openai` row names that server's own model, so Google's caching is not stated.
+  expect(present((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemma-4-31b-it")).turns).providerImplicitPromptCache).toBeUndefined();
 });
 
 test("Gemma 4 sends the samplers each route honours and none it answers 400 to", async () => {

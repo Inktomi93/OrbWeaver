@@ -45,6 +45,7 @@ const DECLARATIONS = [
 
 const TOTAL_TABLE =
   'const ANSWERS_AS_GOOGLE: Readonly<Record<Wire, boolean>> = { "google-generative-ai": true, "openai-compat": false, "anthropic-messages": false, "agent-sdk": false, "local-light": false };\nexport const f = (): boolean => ANSWERS_AS_GOOGLE[row.wire];';
+const FIXED_APIS = 'const FIXED_APIS = ["responses", "agent-sdk"] as const satisfies readonly ChatApi[];';
 const TOTAL_SWITCH =
   'export function f(): number {\n  switch (row.api) {\n    case "chat-completions":\n    case "responses":\n      return 1;\n    case "anthropic-messages":\n    case "google-generative-ai":\n    case "agent-sdk":\n      return 2;\n    default:\n      return assertNever(row.api, "f");\n  }\n}';
 
@@ -146,6 +147,17 @@ test.for([
     'export function f(): number {\n  switch (server.nativeChat) {\n    case "ollama":\n      return 1;\n    case "none":\n      return 0;\n  }\n}',
   ],
   ["a fixed list probed for an api", 'export const f = (): boolean => (["responses", "agent-sdk"] as readonly ChatApi[]).includes(row.api);'],
+  ["a fixed list searched for an api", 'export const f = (): boolean => (["responses"] as readonly ChatApi[]).indexOf(row.api) !== -1;'],
+  ["a module list walked for an api", `${FIXED_APIS}\nexport const f = (): boolean => FIXED_APIS.some((x) => x === row.api);`],
+  [
+    "a literal list walked for a wire",
+    'export const f = (): boolean => (["agent-sdk", "local-light"] as const).every(function (x) {\n  return row.wire !== x;\n});',
+  ],
+  ["a literal list searched by a predicate", 'export const f = (): unknown => ["openrouter"].find((x) => route.dialect === x);'],
+  ["a literal set probed for an api", 'export const f = (): boolean => new Set<ChatApi>(["responses"]).has(row.api);'],
+  ["a module set probed for a wire", 'const HELD = new Set<Wire>(["agent-sdk"]);\nexport const f = (): boolean => HELD.has(row.wire);'],
+  ["a literal list probed for a provider id", 'export const f = (): boolean => ["anthropic", "openai"].includes(route.provider);'],
+  ["a module constant walked for a provider id", "export const f = (): boolean => [ANTHROPIC].some((p) => p === route.provider);"],
 ] as const)("the inference scope refuses %s", async ([, body]) => {
   expect(await findings(ROLES, body)).toBe(1);
 });
@@ -156,6 +168,12 @@ test.for([
   ["a wire compared with another route's", "export const f = (): boolean => row.wire === other.wire;"],
   ["a pin compared with its sentinel", "export const f = (): boolean => row.pin === CONNECTION_API_AUTO;"],
   ["a list of route data probed for an api", "export const f = (offered: readonly ChatApi[]): boolean => offered.includes(row.api);"],
+  ["a list of route data walked for an api", "export const f = (offered: readonly ChatApi[]): boolean => offered.some((x) => x === row.api);"],
+  [
+    "a membership test against a total table keyed by the wire",
+    'const ANSWERS: Readonly<Record<Wire, boolean>> = { "google-generative-ai": true, "openai-compat": false, "anthropic-messages": false, "agent-sdk": false, "local-light": false };\nexport const f = (): boolean => row.wire in ANSWERS && Object.hasOwn(ANSWERS, row.wire);',
+  ],
+  ["a fixed list walked for a value of no axis", `${FIXED_APIS}\nexport const f = (label: string): boolean => FIXED_APIS.some((x) => x === label);`],
   ["a curated row's pattern run over a model", "export const f = (pattern: RegExp): boolean => pattern.test(route.model);"],
 ] as const)("the inference scope passes %s", async ([, body]) => {
   expect(await findings(ROLES, body)).toBe(0);
