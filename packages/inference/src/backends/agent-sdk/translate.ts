@@ -19,19 +19,19 @@ import { agentSdkTurn } from "#src/plan/turns.ts";
 // tools:[] alone does NOT remove the cowork bundle (leaks in regardless of env/settingSources); disallowedTools does.
 const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;
 
-/** The in-process MCP server namespace — the ONE name both the agent runner's `mcpServers` mount and the
- *  chat runner's tool mount key on (`allowedTools: mcp__<ns>__*`). */
+/** The in-process MCP server namespace of the caller's tools: the tool server mounts under it and the runner
+ *  allows `mcp__<ns>__*`. */
 export const MCP_NAMESPACE = "orbweaver";
-/** The `serverInfo.version` the registry mount answers `initialize` with. The runtime's tool prefix comes from
+/** The `serverInfo.version` the caller's tool server answers `initialize` with. The runtime's tool prefix comes from
  *  {@link MCP_NAMESPACE}, so this value never reaches a prompt. */
 export const MCP_SERVER_VERSION = "1.0.0";
-/** The TERMINAL-tool mount's own MCP namespace (D112 R1) — deliberately NOT {@link MCP_NAMESPACE}: the
- *  registry mount is allow-listed (the SDK executes it), while a terminal tool must be DENIED at the permission
+/** The TERMINAL-tool mount's own MCP namespace (D112), deliberately NOT {@link MCP_NAMESPACE}: the
+ *  caller's tool mount is allow-listed (the SDK executes it), while a terminal tool must be DENIED at the permission
  *  seam so it never executes and never earns a second model call. */
 export const TERMINAL_MCP_NAMESPACE = "orbstate";
 const PCT_SCALE = 100;
 
-/** The env-free discipline shape shared by `disciplineOptions` and the model-discovery spawn. */
+// The env-free discipline shape shared by `disciplineOptions` and the model-discovery spawn.
 function firewallBase(): Omit<DisciplineOptions, "env"> {
   return {
     disallowedTools: [...COWORK_DENYLIST],
@@ -53,9 +53,8 @@ export function hookContextOf(context: string): string | null {
   return text.length > 0 ? text : null;
 }
 
-// Mid-conversation operator-context seam: a UserPromptSubmit hook injecting the tail system rows as
-// additionalContext beside the user prompt, their own position. The system prompt and resumed history stay
-// byte-stable.
+/** The `UserPromptSubmit` hook that injects the tail system rows as `additionalContext` beside the user prompt, in their
+ *  own position, so the system prompt and the resumed history stay byte-stable. */
 export function tailSystemOptions(context: string): Pick<Options, "hooks"> {
   const text = hookContextOf(context);
   if (text === null) {
@@ -106,13 +105,8 @@ function buildGenerationOptions(spelling: AgentSdkReasoningSpelling): SdkGenerat
   return { thinking: spelling.thinking, ...(spelling.effort !== undefined ? { effort: spelling.effort } : {}) };
 }
 
-// COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
-// auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
-// disabled the runtime has no mechanism to honour the cap and fails the turn. The number it carries is the smaller of
-// the preset's Max context and the resolved window (the user's stated setting wins, and the history fit budgets
-// against the window, so the runtime never compacts past it); a preset that states none runs at the window.
-/** The window native compaction runs at: the preset's Max context when it fits the resolved window, else the window,
- *  with a warning naming the figure that ran. */
+// The window native compaction runs at: the preset's Max context when it fits the resolved window, else the window,
+// with a warning naming the figure that ran.
 function compactionWindowOf(asked: number | undefined, window: number, warnings: ResolvedWarning[]): number {
   if (asked === undefined || asked <= window) {
     return asked ?? window;
@@ -126,6 +120,11 @@ function compactionWindowOf(asked: number | undefined, window: number, warnings:
   return window;
 }
 
+// Compaction mode → SDK env: managed or absent → DISABLE_AUTO_COMPACT (we own compaction via the linear marker); auto →
+// SDK-native compaction at the pct. `maxContextTokens` rides only when auto-compact is live: with it disabled the
+// runtime has no mechanism to honour the cap and fails the turn. The number it carries is the smaller of the preset's
+// Max context and the resolved window (the user's stated setting wins, and the history fit budgets against the
+// window, so the runtime never compacts past it); a preset that states none runs at the window.
 function buildEnvOverrides(
   params: UserIntent,
   resolved: ResolvedChatKnobs,

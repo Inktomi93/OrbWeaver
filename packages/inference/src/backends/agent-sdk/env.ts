@@ -1,4 +1,4 @@
-// THE CREDENTIAL FIREWALL — the per-turn subprocess-env builder for the `agent-sdk` wire (§8.4, D372). The child
+// THE CREDENTIAL FIREWALL — the per-turn subprocess-env builder for the `agent-sdk` wire (D372). The child
 // carries exactly its connection's credential, chosen by the row's `auth` and never by the secret's shape: a pasted
 // `claude setup-token` rides `CLAUDE_CODE_OAUTH_TOKEN`, an Anthropic API key rides `ANTHROPIC_API_KEY`, and every other
 // credential, identity, routing and host-credential name the runtime reads (`CLAUDE_CHILD_PINNED_ENV_KEYS`) is pinned
@@ -111,7 +111,7 @@ const ISOLATION_PINS: Readonly<Record<ClaudeIsolationPinKey, string>> = {
 const RESERVED_KEYS: readonly string[] = RESERVED_CLAUDE_ENV_KEYS;
 
 const DISABLE_CLAUDE_MDS = "true";
-/** The two runtime knobs whose COMBINATION the bundled runtime refuses. */
+// The two runtime knobs whose COMBINATION the bundled runtime refuses.
 const ENV_DISABLE_AUTO_COMPACT = "DISABLE_AUTO_COMPACT";
 const ENV_MAX_CONTEXT_TOKENS = CLAUDE_MAX_CONTEXT_TOKENS_ENV;
 
@@ -155,8 +155,8 @@ function claudeUserEnv(userOverrides: Record<string, string | null> | undefined)
   return out;
 }
 
-/** The runtime-knob layer — the ONE place both the host's knobs and the hatch are visible, so the refused
- *  COMBINATION (a context cap with auto-compaction off) is judged on the merged VALUES. */
+// The runtime-knob layer — the ONE place both the host's knobs and the hatch are visible, so the refused
+// COMBINATION (a context cap with auto-compaction off) is judged on the merged VALUES.
 function claudeRuntimeLayer(overrides: ClaudeRuntimeOverrides): Record<string, string | undefined> {
   const merged = { ...claudeRuntimeEnv(overrides), ...claudeUserEnv(overrides.userEnv) };
   if (merged[ENV_DISABLE_AUTO_COMPACT] !== undefined && merged[ENV_MAX_CONTEXT_TOKENS] !== undefined) {

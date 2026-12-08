@@ -2,16 +2,15 @@
 // SDK's: it hoists the leading system block(s), places `cacheControl` per message, forwards a mid-history
 // `system` row + its `clearAt` under the betas the curated row enabled, and merges same-role rows
 // (a no-op after our floor). Ours: the prompt plan, the cache PLACEMENT (the one placer,
-// `backends/wire/cache-control.ts`), the shared reducer and result fold, pre-commit retry. The thinking, effort,
-// prefill and structured carriers are the composed plan's (`plan/compose.ts`); this file emits them.
+// `packages/inference/src/backends/wire/cache-control.ts`), the shared reducer and result fold, pre-commit retry. The
+// thinking, effort, prefill and structured carriers are the composed plan's (`packages/inference/src/plan/compose.ts`);
+// this file emits them.
 //
-// AN ASSISTANT IMAGE IS DROPPED HERE, AND THE REASON IS THE WIRE, NOT THE HOOK. An `image` block on
-// an assistant row is `400 "messages.1.content: 'image' blocks are not permitted within assistant turns"`; the
-// identical body without the block is accepted.
-// So a prior reply picture riding back has nowhere to go on this wire and is dropped LOUDLY, by the wire's
-// own rule. (Second-order: the converter also GROUPS consecutive same-role rows into one wire message and
-// hoists the leading system block out of `messages[]`, so the openai-compat transport's plan-index walk
-// would not align here even if the block were legal.)
+// An assistant image is dropped here because the wire refuses it: an `image` block on an assistant row is
+// `400 "messages.1.content: 'image' blocks are not permitted within assistant turns"`, and the identical body without the
+// block is accepted. A prior reply picture riding back has nowhere to go, so it is dropped loudly under its withheld
+// code. The converter also groups consecutive same-role rows into one wire message, so the openai-compat transport's
+// plan-index walk would not align here even if the block were legal.
 
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
@@ -86,8 +85,8 @@ import { billedAsOf, iterationUsageOf } from "./iterations.ts";
 import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
 
-/** `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
- *  the curated row says the model honours it). */
+// `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
+// the curated row says the model honours it).
 function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarning[]): (row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined {
   return (row) => {
     const meta = row.wireMeta;
@@ -125,16 +124,16 @@ function placeCache(args: {
   };
 }
 
-/** The SDK option names {@link anthropicOptions} writes and {@link appliedEffortOf} reads back. */
+// The SDK option names `anthropicOptions` writes and `appliedEffortOf` reads back.
 const ANTHROPIC_OPTION_KEY = { thinking: "thinking", effort: "effort" } as const satisfies Record<string, keyof AnthropicLanguageModelOptions>;
 
-/** The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off. */
+// The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off.
 const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
 
-/** The operator alarm for thinking the API dropped under `drop_block` (the plan's block binding on a prefix-bound
- *  model, so a missed edit costs that block and never the turn). The carried history is built append-only,
- *  so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
- *  (`thinkingDropped`). Paths only, never content. */
+// The operator alarm for thinking the API dropped under `drop_block` (the plan's block binding on a prefix-bound
+// model, so a missed edit costs that block and never the turn). The carried history is built append-only,
+// so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
+// (`thinkingDropped`). Paths only, never content.
 function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: string, model: string): void {
   const paths = prefixBindingDropsOf(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]) ?? [];
   if (paths.length > 0) {
@@ -142,20 +141,20 @@ function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: str
   }
 }
 
-/** THE TOOL-LIST CACHE BREAKPOINT. The tool list is a large, stable prefix that changes far less
- *  often than the history does, and Anthropic caches everything up to a breakpoint — so one `cacheControl` on
- *  the LAST tool caches the whole list. Placed only when the model's capability says explicit prompt caching
- *  is worth the write AND the connection has caching on; `undefined` leaves every tool's provider options
- *  absent. Tools come FIRST in Anthropic's prefix order, so this marker carries the turn's one directive: a
- *  5m tool marker ahead of a 1h system or history marker is exactly the order the API forbids. */
+// THE TOOL-LIST CACHE BREAKPOINT. The tool list is a large, stable prefix that changes far less
+// often than the history does, and Anthropic caches everything up to a breakpoint — so one `cacheControl` on
+// the LAST tool caches the whole list. Placed only when the model's capability says explicit prompt caching
+// is worth the write AND the connection has caching on; `undefined` leaves every tool's provider options
+// absent. Tools come FIRST in Anthropic's prefix order, so this marker carries the turn's one directive: a
+// 5m tool marker ahead of a 1h system or history marker is exactly the order the API forbids.
 function toolCacheOptions(generation: GenerationCapability, cachePlan: ExplicitCachePlan | null, hasTools: boolean): SharedV4ProviderOptions | undefined {
   return hasTools && cachePlan !== null && generation.turns?.explicitPromptCache === true
     ? { [PROVIDER_OPTIONS_KEY.anthropic]: { cacheControl: { ...cachePlan.directive } } satisfies AnthropicLanguageModelOptions }
     : undefined;
 }
 
-/** How the SDK carries a planned payload: `outputFormat` (`output_config.format`) for a native format, so the SDK
- *  never picks a vehicle itself, and one call with parallel use off for a tool vehicle. */
+// How the SDK carries a planned payload: `outputFormat` (`output_config.format`) for a native format, so the SDK
+// never picks a vehicle itself, and one call with parallel use off for a tool vehicle.
 function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguageModelOptions, "structuredOutputMode" | "disableParallelToolUse"> {
   const vehicle = plan.responseFormat?.vehicle;
   if (vehicle === undefined) {
@@ -164,7 +163,7 @@ function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguag
   return STRUCTURED_VEHICLE_ROWS[vehicle].native ? { structuredOutputMode: "outputFormat" } : { disableParallelToolUse: true };
 }
 
-/** The planned schema when the payload rides `output_config.format`; a tool vehicle's schema is the tool's own. */
+// The planned schema when the payload rides `output_config.format`; a tool vehicle's schema is the tool's own.
 function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknown> | undefined {
   return plan === undefined ? undefined : nativeFormatOf(plan)?.schema;
 }
@@ -187,8 +186,8 @@ function anthropicOptions(
   }
   const modelled = {
     ...(model.automaticCache === null ? {} : ({ cacheControl: { ...model.automaticCache.directive } } satisfies Partial<AnthropicLanguageModelOptions>)),
-    // `sendReasoning` is deliberately NOT spelled: the SDK defaults it to true (`@ai-sdk/anthropic@4.0.115`'s
-    // request builder, `anthropicOptions?.sendReasoning ?? true`), and the replayed-thinking cases in
+    // `sendReasoning` is deliberately NOT spelled: the SDK's request builder defaults it to true
+    // (`anthropicOptions?.sendReasoning ?? true`), and the replayed-thinking cases in
     // `tests/inference/backends/anthropic-messages/chat-wire.int.test.ts` go red if that default ever flips.
     [ANTHROPIC_OPTION_KEY.thinking]: thinking,
     ...(effort !== undefined ? ({ [ANTHROPIC_OPTION_KEY.effort]: effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
@@ -207,10 +206,10 @@ function anthropicOptions(
   };
 }
 
-/** The effort THIS request carried, read off the OPTIONS the builder produced (never recomputed from the
- *  knobs): thinking spelled OFF (either off spelling) ⇒ `none`; a spelled SDK effort ⇒ that word; neither (a
- *  `minimal` the SDK vocabulary dropped, an adaptive turn with no dial) ⇒ `null` — the model reasoned at its own
- *  default, which is unrecorded. */
+// The effort THIS request carried, read off the OPTIONS the builder produced (never recomputed from the
+// knobs): thinking spelled OFF (either off spelling) ⇒ `none`; a spelled SDK effort ⇒ that word; neither (a
+// `minimal` the SDK vocabulary dropped, an adaptive turn with no dial) ⇒ `null` — the model reasoned at its own
+// default, which is unrecorded.
 function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): IntentEffortLevel | null {
   const anthropic = options.providerOptions?.[PROVIDER_OPTIONS_KEY.anthropic];
   const thinking = anthropic?.[ANTHROPIC_OPTION_KEY.thinking];
@@ -233,8 +232,8 @@ interface StreamOnceArgs {
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
 }
 
-/** What one attempt produced: the drained stream, the unmodelled events its reply screen withheld, and the reasoning
- *  metadata fields the SDK filed that no verdict names. */
+// What one attempt produced: the drained stream, the unmodelled events its reply screen withheld, and the reasoning
+// metadata fields the SDK filed that no verdict names.
 interface Attempt {
   readonly drain: StreamDrain;
   readonly report: ReturnType<WitnessBook["report"]>;
@@ -297,7 +296,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   }
 }
 
-/** One Messages turn as compose plans it, beside the prompt layout its ask read and the warnings that layout raised. */
+// One Messages turn as compose plans it, beside the prompt layout its ask read and the warnings that layout raised.
 interface AnthropicTurnPlan {
   readonly plan: WirePlan;
   readonly rowWarnings: readonly ResolvedWarning[];
@@ -368,7 +367,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
       message: `a prior reply's ${kind} was not re-sent: the Anthropic Messages wire does not permit media inside an assistant turn`,
     });
   }
-  // The tool list is its own cacheable prefix. Decided BEFORE `placeCache` so the receipt can count the
+  // The tool list is its own cacheable prefix. Decided BEFORE `placeCache` so the cache record can count the
   // breakpoint the option builder is about to place (Anthropic's per-request breakpoint budget is small).
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
@@ -397,15 +396,12 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
           mode: structured.mode,
           secrets,
         });
-  // THE TYPED-FAILURE BOUNDARY. `runWithPreCommitRetry` re-throws the ORIGINAL error on purpose (its JSDoc
-  // states it: the classification is only the retry policy's input, and the openai-compat replay below peels
-  // `responseBody`/`cause` off that raw object, which `providerErrorFromHttp` would have scrubbed away). But
-  // every streaming-chat failure then escapes the package RAW, breaking the one thing `contract/errors.ts`
-  // promises: "ONE error class across every task so a consumer catches a single type regardless of which
-  // backend threw". A cancelled turn surfaces a bare `DOMException: AbortError` here while the agent-sdk and
-  // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
-  // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
-  // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
+  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error on purpose (the classification is
+  // only the retry policy's input, and the openai-compat replay peels `responseBody`/`cause` off that raw object, which
+  // `providerErrorFromHttp` would scrub away). Left alone, every streaming-chat failure would escape the package raw: a
+  // cancelled turn would surface a bare `DOMException: AbortError` where the agent-sdk and local-light wires surface
+  // `ProviderError{kind:"aborted"}`. So the classify happens here, outside everything that needs the raw error.
+  // `classify` returns an existing `ProviderError` untouched.
   const live = createLiveEvents(req.onEvent, deps.now);
   const { drain, report, fields } = await runWithPreCommitRetry(
     (markCommitted) =>
@@ -438,8 +434,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   ).catch((err: unknown): never => {
     throw classify(err);
   });
-  // The SDK's OWN drops land in the SAME array as the funnel's, BEFORE the result is folded — so one
-  // push reaches the turn's `warning` events, the capability receipt and the sampling receipt alike.
+  // The SDK's OWN drops land in the SAME array as the funnel's, BEFORE the result is folded, so one push reaches the
+  // turn's `warning` events and the emitted turn records alike.
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
@@ -498,7 +494,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   if (response.rateLimit !== null) {
     log.rateLimit(knobs.turnId, response.rateLimit);
   }
-  // One number, both surfaces: the log receipt and the span events must report the same placement fact.
+  // One number, both surfaces: the log record and the span events must report the same placement fact.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
@@ -516,7 +512,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     },
   });
   raiseThinkingDrops(log, drain, knobs.turnId, connection.model);
-  // The turn's own timeline. The receipts above are the LOG surface; these three are the TRACE surface,
+  // The turn's own timeline. The records above are the LOG surface; these three are the TRACE surface,
   // and they answer the questions a span's duration alone cannot (first-delta split, stop reason, cache hit).
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,

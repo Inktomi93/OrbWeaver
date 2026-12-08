@@ -56,8 +56,8 @@ function normalize(info: ModelInfo): AgentSdkModel {
   };
 }
 
-/** Native exit faults use the owned diagnostic projection because vendor text may contain truncated credentials.
- * Keep trusted provider classifications intact and reconstruct causes rather than retaining raw SDK objects. */
+// Native exit faults use the owned diagnostic projection because vendor text may contain truncated credentials.
+// Keep trusted provider classifications intact and reconstruct causes rather than retaining raw SDK objects.
 function queryError(err: unknown, secrets: ProviderScrubSet, safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"], operation: string): ProviderError {
   if (err instanceof ProviderError) {
     return err;
@@ -69,9 +69,9 @@ function queryError(err: unknown, secrets: ProviderScrubSet, safeErrorMessage: A
   return new ProviderError({ kind: "server", retryable: true, message: `agent-sdk ${operation} failed: ${safe}`, cause: new Error(safe) });
 }
 
-/** The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI
- *  version sends, so each row is read alone: a row it cannot read is named on the warn line and its neighbours list. A
- *  list with no readable row refuses whole, so nothing is held or stored for it. */
+// The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI
+// version sends, so each row is read alone: a row it cannot read is named on the warn line and its neighbours list. A
+// list with no readable row refuses whole, so nothing is held or stored for it.
 function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog): AgentSdkModel[] {
   const { rows, skipped } = decodeRows(normalized, agentSdkModelSchema);
   if (rows.length === 0 && skipped.length > 0) {
@@ -87,7 +87,7 @@ function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog):
 
 export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: AgentSdkDeps, log: AgentSdkLog, signal: AbortSignal): Promise<AgentSdkModel[]> {
   // `transport: null` is a fact about this wire, not a convenience: the agent-sdk spawn authenticates ONLY
-  // through `buildClaudeSdkEnv`'s credential env (`index.ts::childEnv`) — there is no HTTP request here to carry a
+  // through `buildClaudeSdkEnv`'s credential env (`childEnv` in `packages/inference/src/backends/agent-sdk/index.ts`) — there is no HTTP request here to carry a
   // user-authored auth header or a key-in-body field, which is why `SpawnIdentity` narrows to owner, credential and row.
   const secrets = resolvedScrubSet({ credential: connection.credential, transport: null });
   await using lease = deps.execution.open(connection, { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection)) }, signal);
@@ -107,6 +107,7 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
     }
   }
 }
+
 async function reduceVerifyStream(stream: Query): Promise<Pick<VerifyAuthResult, "apiKeySource" | "reply" | "ok" | "costUsd">> {
   let apiKeySource = "unknown";
   let reply = "";
@@ -130,8 +131,8 @@ async function reduceVerifyStream(stream: Query): Promise<Pick<VerifyAuthResult,
   return { apiKeySource, reply, ok, costUsd };
 }
 
-/** Best-effort account-identity probe against the LIVE query handle, bounded; only an abort rejects. The runtime's
- *  refusal can quote the credential, so the logged text is the lease's scrubbed projection. */
+// Best-effort account-identity probe against the LIVE query handle, bounded; only an abort rejects. The runtime's
+// refusal can quote the credential, so the logged text is the lease's scrubbed projection.
 async function probeAccountInfo(
   query: Query,
   deps: AgentSdkDeps,

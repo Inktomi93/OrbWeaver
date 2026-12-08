@@ -166,11 +166,11 @@ function parsing(...schemas: readonly z.ZodType[]): SystemRead {
   };
 }
 
-/** The one table of system frames: what the wire read checks for each SDK subtype, and `null` for a subtype the app
- *  reads nothing from. Total over the SDK's union, so a subtype a new SDK release adds fails `tsc` here until it is
- *  given a check or named as ignored. The turn reducer handles exactly the subtypes that have a check
- *  ({@link isReadSystemFrame}), and its switch ends in an exhaustive check, so a handled subtype with no check, or a
- *  check with no handler, fails `tsc` there. */
+// The one table of system frames: what the wire read checks for each SDK subtype, and `null` for a subtype the app
+// reads nothing from. Total over the SDK's union, so a subtype a new SDK release adds fails `tsc` here until it is
+// given a check or named as ignored. The turn reducer handles exactly the subtypes that have a check
+// (`isReadSystemFrame`), and its switch ends in an exhaustive check, so a handled subtype with no check, or a
+// check with no handler, fails `tsc` there.
 const SYSTEM_FRAME_READERS = {
   init: (message): void => {
     assertInitFrameShape(message);

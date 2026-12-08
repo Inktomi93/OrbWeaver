@@ -10,8 +10,8 @@ export const WIRE_SCHEMA_MODES = ["hosted-common", "anthropic-format", "guided-d
 export type WireSchemaMode = (typeof WIRE_SCHEMA_MODES)[number];
 
 // How a planned structured request carries its schema: the endpoint's native carrier (`response_format`,
-//  `output_config.format`, `responseJsonSchema`, the agent-sdk `outputFormat`), one tool the model is forced
-//  onto, or one tool offered under `auto`. The planner in `@orb/inference` is the only reader.
+// `output_config.format`, `responseJsonSchema`, the agent-sdk `outputFormat`), one tool the model is forced
+// onto, or one tool offered under `auto`. The planner in `@orb/inference` picks it.
 const STRUCTURED_VEHICLES = ["response-format", "forced-tool", "offered-tool"] as const;
 export type StructuredVehicle = (typeof STRUCTURED_VEHICLES)[number];
 
@@ -36,12 +36,12 @@ type BoundKeyword = (typeof BOUND_KEYWORDS)[number];
 
 const BOUND_KEYWORD_SET: ReadonlySet<string> = new Set<BoundKeyword>(BOUND_KEYWORDS);
 
-/** The range keywords llama.cpp's converter honours on `integer` only; on a `number` node it skips them silently. */
+// The range keywords llama.cpp's converter honours on `integer` only; on a `number` node it skips them silently.
 const NUMBER_RANGE_KEYWORDS: ReadonlySet<string> = new Set<BoundKeyword>(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]);
 
 const LENGTH_BOUNDS = ["minLength", "maxLength"] as const satisfies readonly BoundKeyword[];
 
-/** `z.number().int()` stamps ±MAX_SAFE_INTEGER on every integer node: stripped like any bound, never noted. */
+// `z.number().int()` stamps ±MAX_SAFE_INTEGER on every integer node: stripped like any bound, never noted.
 const ARTIFACT_BOUNDS: Readonly<Record<string, number>> = { minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER };
 
 function constraintNoteOf(stripped: ReadonlyMap<string, unknown>): string | null {
@@ -55,7 +55,7 @@ function constraintNoteOf(stripped: ReadonlyMap<string, unknown>): string | null
   return pairs.length === 0 ? null : `[Constraints: ${pairs.join(", ")}]`;
 }
 
-/** The only `minItems` values the Anthropic structured-output subset accepts. */
+// The only `minItems` values the Anthropic structured-output subset accepts.
 const CLAMPED_MIN_ITEMS = [0, 1] as const;
 
 // Keep the strongest floor the endpoint can express ("at least one") and relay the author's number as prose.
@@ -134,19 +134,19 @@ const REF_KEYWORD = "$ref";
 const LOCAL_REF_PREFIX = "#";
 const PATTERN_KEYWORD = "pattern";
 
-/** A construct a wire refuses that one keyword name cannot express: the label it reports and the node test. */
+// A construct a wire refuses that one keyword name cannot express: the label it reports and the node test.
 interface NodeRefusal {
   readonly label: string;
   readonly test: (node: Readonly<Record<string, unknown>>) => boolean;
 }
 
-/** llama.cpp's converter breaks on an object node that also carries a union (its README's known limits). */
+// llama.cpp's converter breaks on an object node that also carries a union (its README's known limits).
 const UNION_BESIDE_PROPERTIES: NodeRefusal = {
   label: "anyOf beside properties",
   test: (node) => "properties" in node && UNION_KEYWORDS.some((key) => key in node),
 };
 
-/** llama.cpp accepts any string for a `pattern` that is not `^…$` anchored, so the constraint would be lost silently. */
+// llama.cpp accepts any string for a `pattern` that is not `^…$` anchored, so the constraint would be lost silently.
 const UNANCHORED_PATTERN: NodeRefusal = {
   label: "unanchored pattern",
   test: (node) => {
@@ -155,14 +155,14 @@ const UNANCHORED_PATTERN: NodeRefusal = {
   },
 };
 
-/** Anthropic's subset takes `anyOf` only as its node's own shape: beside `type`, `properties` or
- *  `additionalProperties` the API answers a 400. */
+// Anthropic's subset takes `anyOf` only as its node's own shape: beside `type`, `properties` or
+// `additionalProperties` the API answers a 400.
 const ANY_OF_BESIDE_OBJECT_KEYS: NodeRefusal = {
   label: "anyOf beside type or properties",
   test: (node) => "anyOf" in node && ["type", "properties", "additionalProperties"].some((key) => key in node),
 };
 
-/** Anthropic's subset takes `allOf`, but not beside or over a `$ref`. */
+// Anthropic's subset takes `allOf`, but not beside or over a `$ref`.
 const ALL_OF_WITH_REF: NodeRefusal = {
   label: "allOf with $ref",
   test: (node) => {
@@ -171,7 +171,7 @@ const ALL_OF_WITH_REF: NodeRefusal = {
   },
 };
 
-/** Anthropic resolves only references inside the schema itself. */
+// Anthropic resolves only references inside the schema itself.
 const EXTERNAL_REF: NodeRefusal = {
   label: "external $ref",
   test: (node) => {
@@ -180,7 +180,7 @@ const EXTERNAL_REF: NodeRefusal = {
   },
 };
 
-/** Anthropic's subset takes `enum` of primitives only. */
+// Anthropic's subset takes `enum` of primitives only.
 const ENUM_OF_COMPLEX: NodeRefusal = {
   label: "enum of objects or arrays",
   test: (node) => {
@@ -189,7 +189,7 @@ const ENUM_OF_COMPLEX: NodeRefusal = {
   },
 };
 
-/** The string formats Anthropic's subset accepts. */
+// The string formats Anthropic's subset accepts.
 const ANTHROPIC_FORMATS: ReadonlySet<string> = new Set<string>(["date-time", "time", "date", "duration", "email", "hostname", "uri", "ipv4", "ipv6", "uuid"]);
 
 const UNSUPPORTED_FORMAT: NodeRefusal = {
@@ -197,7 +197,7 @@ const UNSUPPORTED_FORMAT: NodeRefusal = {
   test: (node) => typeof node["format"] === "string" && !ANTHROPIC_FORMATS.has(node["format"]),
 };
 
-/** Backreferences, lookaround and word boundaries, which Anthropic's regex subset refuses. */
+// Backreferences, lookaround and word boundaries, which Anthropic's regex subset refuses.
 const UNSUPPORTED_REGEX_FEATURE = /\\[1-9bB]|\(\?<?[=!]/u;
 
 const UNSUPPORTED_PATTERN: NodeRefusal = {
@@ -205,7 +205,7 @@ const UNSUPPORTED_PATTERN: NodeRefusal = {
   test: (node) => typeof node[PATTERN_KEYWORD] === "string" && UNSUPPORTED_REGEX_FEATURE.test(node[PATTERN_KEYWORD]),
 };
 
-/** Anthropic requires every object closed: an `additionalProperties` schema (a map) or `true` is refused. */
+// Anthropic requires every object closed: an `additionalProperties` schema (a map) or `true` is refused.
 const OPEN_OBJECT: NodeRefusal = {
   label: "additionalProperties other than false",
   test: (node) => "additionalProperties" in node && node["additionalProperties"] !== false,
@@ -216,13 +216,13 @@ const REF_WITH_SIBLINGS: NodeRefusal = {
   test: (node) => REF_KEYWORD in node && Object.keys(node).some((key) => !key.startsWith("$")),
 };
 
-/** xgrammar refuses a string that mixes `pattern` or `format` with a length bound. */
+// xgrammar refuses a string that mixes `pattern` or `format` with a length bound.
 const PATTERN_WITH_LENGTH: NodeRefusal = {
   label: "pattern or format with a length bound",
   test: (node) => (PATTERN_KEYWORD in node || "format" in node) && LENGTH_BOUNDS.some((keyword) => keyword in node),
 };
 
-/** xgrammar refuses `propertyNames` beside any other property constraint. */
+// xgrammar refuses `propertyNames` beside any other property constraint.
 const PROPERTY_NAMES_CONFLICT: NodeRefusal = {
   label: "propertyNames beside property constraints",
   test: (node) =>
@@ -391,7 +391,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
 
 const NULL_ARM = { type: NULL_TYPE } as const;
 
-/** The schema a local `$ref` (`#/$defs/Name`, `#/definitions/Name`) points at inside `root`, if any. */
+// The schema a local `$ref` (`#/$defs/Name`, `#/definitions/Name`) points at inside `root`, if any.
 function resolveLocalRef(root: Record<string, unknown>, ref: string): Record<string, unknown> | undefined {
   let node: unknown = root;
   for (const segment of ref.slice(`${LOCAL_REF_PREFIX}/`.length).split("/")) {
@@ -400,9 +400,9 @@ function resolveLocalRef(root: Record<string, unknown>, ref: string): Record<str
   return isPlainObject(node) ? node : undefined;
 }
 
-/** Does a node accept `null` as authored: `type: "null"` or a type array with it, an enum or const of `null`, a
- *  null union arm, an `allOf` whose every arm accepts it, or a local `$ref` to a def that does? `seen` stops a
- *  recursive def. */
+// Does a node accept `null` as authored: `type: "null"` or a type array with it, an enum or const of `null`, a
+// null union arm, an `allOf` whose every arm accepts it, or a local `$ref` to a def that does? `seen` stops a
+// recursive def.
 function acceptsNull(node: Record<string, unknown>, root: Record<string, unknown>, seen: ReadonlySet<string> = new Set()): boolean {
   const type = node["type"];
   const values = node["enum"];
@@ -455,7 +455,7 @@ interface WalkPosition {
   readonly definitionRoot: string | undefined;
 }
 
-/** Walk state for one scrub. A path under `$defs` starts with `#/`; those are expanded through each `$ref` use. */
+// Walk state for one scrub. A path under `$defs` starts with `#/`; those are expanded through each `$ref` use.
 interface Walk {
   readonly subset: WireSubset;
   readonly refused: Map<string, WireSchemaRefusal>;
@@ -476,7 +476,7 @@ export const ARRAY_ITEMS_SEGMENT = "[*]";
 /** The value-path segment for any value of a map (`additionalProperties` as a schema). */
 export const MAP_VALUES_SEGMENT = "{*}";
 
-/** Append a property name to a value path: `.name`, or `["name"]` for a name a dotted path cannot hold. */
+// Append a property name to a value path: `.name`, or `["name"]` for a name a dotted path cannot hold.
 function propertyPath(parent: string, name: string): string {
   if (SIMPLE_NAME.test(name)) {
     return parent === "" ? name : `${parent}.${name}`;
@@ -688,8 +688,8 @@ function isUnderRef(path: string, ref: string): boolean {
   return path === ref || path.startsWith(`${ref}.`) || path.startsWith(`${ref}[`) || path.startsWith(`${ref}{`);
 }
 
-/** Place every path recorded under a `$defs` member at each value path that references it. A def reached again
- *  through its own expansion is a recursive schema: its deeper uses are not expanded (no finite path names them). */
+// Place every path recorded under a `$defs` member at each value path that references it. A def reached again
+// through its own expansion is a recursive schema: its deeper uses are not expanded (no finite path names them).
 function placeDefPaths(paths: readonly string[], refUses: ReadonlyMap<string, readonly string[]>): string[] {
   const placed: string[] = [];
   for (const path of paths) {

@@ -1,11 +1,11 @@
 // The SDK message stream → `ChatResult` reducer. It is isolated from the spawn so it is unit-testable with a hand-built
-// stream. It speaks the SAME record as every other wire (§8.4-7): usage through the normalized core, `finishReason`
+// stream. It speaks the SAME record as every other wire: usage through the normalized core, `finishReason`
 // through the shared fold, and the agent-sdk-only facts (the 5m/1h cache split, warm-spare, the SDK session id)
 // under `providerMetadata[<providerId>]`. Cost on a subscription is `estimated` — the SDK's `costUSD` is what
 // the turn WOULD have billed at API prices; no invoice exists.
 //
 // OUTPUT CAP: a reply that reaches `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is continued by the bundled runtime up to three
-// times (a hard-coded recovery limit, measured in 0.3.280, with no env or option to change it), each call
+// times (a hard-coded recovery limit, with no env or option to change it), each call
 // re-reading the prompt. A reply that ends inside those calls completes normally, longer than the cap; one that
 // does not fails the turn, and the reducer returns the text the calls wrote (none, when the cap went to thinking) as a
 // truncated reply, like every other wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
@@ -138,7 +138,7 @@ function dispatch(acc: TurnAccumulator, message: SDKMessage): void {
 
 type Narrow<K extends SDKMessage["type"]> = Extract<SDKMessage, { type: K }>;
 
-/** The normalized-core half the `result` frame fills. ABSENCE IS NULL, NEVER ZERO on the billed axes. */
+// The normalized-core half the `result` frame fills. ABSENCE IS NULL, NEVER ZERO on the billed axes.
 interface UsageAcc {
   tokensIn: number | null;
   tokensOut: number | null;
@@ -149,7 +149,7 @@ interface UsageAcc {
   costUsd: number | null;
 }
 
-/** The agent-sdk-only facts that ride `providerMetadata[<providerId>]` (§8.4-7). */
+// The agent-sdk-only facts that ride `providerMetadata[<providerId>]`.
 interface SdkMetadata {
   cacheCreation5mTokens: number | null;
   cacheCreation1hTokens: number | null;
@@ -160,7 +160,7 @@ interface SdkMetadata {
   servedModel: string | null;
 }
 
-/** Owns all turn-local state; `finish()`/`finishWithError()` are the only exits. */
+// Owns all turn-local state; `finish()`/`finishWithError()` are the only exits.
 class TurnAccumulator {
   reply = "";
   structuredOutput: unknown;
@@ -174,23 +174,23 @@ class TurnAccumulator {
   apiErrorStatus: number | null = null;
   numTurns = 0;
   rateLimit: RateLimitSnapshot | null = null;
-  /** The model the init frame says the runtime runs this request as. */
+  // The model the init frame says the runtime runs this request as.
   runtimeModel: string | null = null;
   reasoningTokens: number | null = null;
   redactedThinkingBlocks = 0;
-  /** A model call stopped on the output cap, so the runtime continued the reply (see the file header). */
+  // A model call stopped on the output cap, so the runtime continued the reply (see the file header).
   outputCapReached = false;
-  /** The context the turn's last model call held once it answered, and the model that made it. */
+  // The context the turn's last model call held once it answered, and the model that made it.
   lastCall: { readonly tokens: number; readonly model: string } | null = null;
-  /** {@link lastCall} against the window the runtime states for its model; null when either is missing. */
+  // `lastCall` against the window the runtime states for its model; null when either is missing.
   contextFill: ReportedContextFill | null = null;
-  /** The result frame's usage, whole: what no typed field reads rides the sidecar's `raw`. */
+  // The result frame's usage, whole: what no typed field reads rides the sidecar's `raw`.
   resultUsage: object | null = null;
   lastRetryError: SDKAssistantMessageError | undefined;
-  /** The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names. */
+  // The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names.
   assistantError: SDKAssistantMessageError | undefined;
   requestId: string | undefined;
-  /** The operator label of a failed result, for the `provider.error` line (the message carries runtime text). */
+  // The operator label of a failed result, for the `provider.error` line (the message carries runtime text).
   failureLabel: string | undefined;
   readonly terminalToolCalls: ToolCallInput[] = [];
   readonly events: ChatEvent[] = [];
@@ -215,7 +215,7 @@ class TurnAccumulator {
   readonly startedAt: number;
   readonly ctx: TurnStreamContext;
   readonly log: AgentSdkLog;
-  /** What the runtime sent that no table names; the runner folds it into the turn's warnings. */
+  // What the runtime sent that no table names; the runner folds it into the turn's warnings.
   readonly witness: WitnessBook;
 
   constructor(ctx: TurnStreamContext, log: AgentSdkLog, witness: WitnessBook) {
@@ -232,7 +232,7 @@ class TurnAccumulator {
       tokenDetails: null,
       ...this.usageAcc,
       reasoningTokens: this.reasoningTokens,
-      // A subscription's SDK-computed price is notional — no invoice exists (§8.4-7 (a)).
+      // A subscription's SDK-computed price is notional — no invoice exists.
       ...(this.usageAcc.costUsd === null
         ? unpricedCost("sdk-unreported")
         : { costUsd: this.usageAcc.costUsd, costDetails: null, costProvenance: "estimated" as const }),
@@ -295,8 +295,8 @@ class TurnAccumulator {
   snapshot(normalize = false): ChatResult {
     const planned = normalize ? this.ctx.structured : undefined;
     const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
-    // The subscription's own receipts, narrowed to the closed per-wire sidecar the variant stores
-    // (`backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
+    // The subscription's own facts, narrowed to the closed per-wire sidecar the variant stores
+    // (`packages/inference/src/backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
     // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
     const providerMetadata = agentSdkVariantMetadata({
       cacheCreation5mTokens: this.meta.cacheCreation5mTokens,
@@ -374,8 +374,8 @@ class TurnAccumulator {
   }
 }
 
-/** The context a model call held once it answered: its prompt, cached parts included, and its reply. The parameter is
- *  optional because the wire read admits a frame that carries no call usage (`wire-read.ts`). */
+// The context a model call held once it answered: its prompt, cached parts included, and its reply. The parameter is
+// optional because the wire read admits a frame that carries no call usage (`wire-read.ts`).
 function lastCallOf(usage: Narrow<"assistant">["message"]["usage"] | undefined, model: string): TurnAccumulator["lastCall"] {
   if (usage === undefined) {
     return null;
@@ -739,11 +739,11 @@ function classifyResult(
   return { classified: classifyResultSubtype(message.subtype), detail: message.subtype };
 }
 
-/** The runtime's own words for the failure: the error result's `errors`, or the flagged success's `result`
- *  text. `invalid` carries its message to the user, so this explains a rejected model — and, being upstream
- *  prose, it is scrubbed of this spawn's credential literals and then sanitized, in that order
- *  (`transport/trpc/error-mapping.ts`, "THE ONE KIND THAT DOES"). The same message reaches the auth_failed
- *  revoke audit row. */
+// The runtime's own words for the failure: the error result's `errors`, or the flagged success's `result`
+// text. `invalid` carries its message to the user, so this explains a rejected model — and, being upstream
+// prose, it is scrubbed of this spawn's credential literals and then sanitized, in that order
+// (`packages/server/src/transport/trpc/error-mapping.ts`). The same message reaches the auth_failed
+// revoke audit row.
 function failureText(message: Narrow<"result">, secrets: ProviderScrubSet): string {
   const parts = message.subtype === "success" ? [message.result] : message.errors;
   return sanitizeApiError(redactSecretsFromText(parts.filter((part) => part.length > 0).join("; "), secrets));

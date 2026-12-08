@@ -50,8 +50,8 @@ export function toSeedTurns(canon: readonly { role: MessageRole; content: readon
   return kept[0]?.role === "assistant" ? [{ role: "user", content: [{ type: "text", text: GREETING_USER_STUB }] }, ...kept] : kept;
 }
 
-/** One seed block as the SDK spells it: the producer ({@link toSdkBlock}) returns it and the projection
- *  ({@link blockText}, {@link frameBlockSchema}) reads the same keys, so a key renamed on one side fails `tsc` on the other. */
+// One seed block as the SDK spells it: the producer (`toSdkBlock`) returns it and the projection
+// (`blockText`, `frameBlockSchema`) reads the same keys, so a key renamed on one side fails `tsc` on the other.
 type SdkSeedBlock =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "tool_use"; readonly id: string; readonly name: string; readonly input: Record<string, unknown> }
@@ -67,28 +67,22 @@ interface FrameArgs {
   readonly common: Record<string, unknown>;
 }
 
-/** A tool result with no bytes still has to be a VALID block: the wire rejects an empty content body, and the
- *  honest stand-in is a host marker saying the tool returned nothing — never a fabricated result. */
+// A tool result with no bytes still has to be a valid block: the wire rejects an empty content body, and the
+// honest stand-in is a host marker saying the tool returned nothing, never a fabricated result.
 const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 
-/**
- * One seed block in the SDK's own spelling. The Anthropic vocabulary (`tool_use` / `tool_result`, `input`,
- * `tool_use_id`) is minted HERE and nowhere else — the contract's {@link AgentSeedBlock} stays in the
- * transcript's vocabulary, and this backend internalizes its own wire quirks (Tier-3b).
- *
- * An if-chain rather than a `switch` (biome's type service calls every case of a switch over a derived union
- * unreachable), closed by the tool-result arm's PARAMETER TYPE rather than a `never` sink: after the two
- * earlier returns `block` narrows to exactly {@link toSdkToolResult}'s member, so a new `AgentSeedBlock`
- * member fails `tsc` at that call — and no arm re-compares a discriminant tsc has already decided, which is
- * what eslint's `no-unnecessary-condition` reds on a third `if`.
- *
- * `input` MUST be a JSON object on the wire, and a call whose model-emitted arguments did not parse to one carries
- * something else. Such a call never reaches here — the seam that decides a pair is structural refuses it there,
- * WITH its `tool_result` half, so nothing is orphaned — and if one ever did, an empty input keeps the PAIR valid: a
- * dropped block would leave a `tool_result` answering nothing, which is a hard wire refusal for every later turn on
- * that lineage, where a lost argument blob costs one turn's fidelity. Narrowed by a guard, not a schema: a zod object
- * or record copies the value and drops an own `__proto__` key, so the wire would no longer carry what the model sent.
- */
+// One seed block in the SDK's own spelling. The Anthropic vocabulary (`tool_use` / `tool_result`, `input`,
+// `tool_use_id`) is minted here and nowhere else; the contract's `AgentSeedBlock` stays in the transcript's vocabulary.
+//
+// An if-chain, not a `switch` (biome's type service calls every case of a switch over a derived union unreachable),
+// closed by the tool-result arm's parameter type: after the two earlier returns `block` narrows to exactly
+// `toSdkToolResult`'s member, so a new `AgentSeedBlock` member fails `tsc` at that call.
+//
+// `input` must be a JSON object on the wire. A call whose arguments did not parse to one never reaches here: the
+// pairing seam in `../turn-input.ts` refuses it with its `tool_result` half. If one did, an empty input keeps the pair
+// valid, where a dropped block would leave a `tool_result` answering nothing, a hard wire refusal for every later turn on
+// that lineage. Narrowed by a guard, not a schema: a zod object or record copies the value and drops an own `__proto__`
+// key, so the wire would no longer carry what the model sent.
 function toSdkBlock(block: AgentSeedBlock): SdkSeedBlock {
   if (block.type === "text") {
     return { type: "text", text: block.text };
@@ -99,7 +93,7 @@ function toSdkBlock(block: AgentSeedBlock): SdkSeedBlock {
   return toSdkToolResult(block);
 }
 
-/** The tool-result arm, typed on its member: this parameter IS the exhaustiveness pin (see {@link toSdkBlock}). */
+// The tool-result arm, typed on its member: this parameter IS the exhaustiveness pin (see `toSdkBlock`).
 function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>): SdkSeedBlock {
   const content = toolResultText(block);
   return {
@@ -110,7 +104,7 @@ function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>
   };
 }
 
-/** A turn's SDK content blocks — TOTAL: every seed block mints one, so a seed's pairing survives the mapping. */
+// A turn's SDK content blocks — TOTAL: every seed block mints one, so a seed's pairing survives the mapping.
 function toSdkBlocks(content: readonly AgentSeedBlock[]): SdkSeedBlock[] {
   return content.map(toSdkBlock);
 }
@@ -168,19 +162,8 @@ export function buildSeedFrames(canon: readonly SeedTurn[], sessionId: AgentSdkS
   return frames;
 }
 
-/**
- * The comparison projection for ONE stored block. Text projects to its bytes; a tool block projects to a
- * NUL-prefixed identity marker naming the exchange it belongs to.
- *
- * WHY A MARKER AND NOT A FILTER: the comparators below decide resume-vs-reseed by comparing projected text. A
- * `tool_result` that projected to nothing would make a seeded tool exchange and a session that never held one
- * compare EQUAL, so the frames we wrote would fail to match themselves the moment a run held only tool blocks.
- * The marker restores identity without needing the payload: a tool id is minted once per call and recorded with
- * it, so the id IS the exchange's identity, and a NUL cannot occur in transcript text, so no content can forge a
- * marker.
- *
- * Thinking blocks stay excluded on purpose (they are not transcript identity).
- */
+// A tool block projects to a NUL-prefixed marker naming its exchange. A NUL cannot occur in transcript text, so no
+// content can forge one.
 const TOOL_USE_MARK = "\u0000tool_use:";
 const TOOL_RESULT_MARK = "\u0000tool_result:";
 
@@ -193,6 +176,11 @@ const frameBlockSchema = z
   .strip();
 const frameMessageSchema = z.object({ content: z.union([z.string(), z.array(frameBlockSchema)]).optional() }).strip();
 
+// The comparison projection of one stored block: text projects to its bytes, a tool block to its marker, and thinking
+// blocks stay excluded (they are not transcript identity). A marker, not a filter: the comparators below decide
+// resume-vs-reseed by comparing projected text, and a `tool_result` that projected to nothing would make a seeded tool
+// exchange compare equal to a session that never held one. The tool id is minted once per call, so it identifies the
+// exchange without the payload.
 function blockText(block: z.infer<typeof frameBlockSchema>): string {
   if (block.type === "text") {
     return block.text ?? "";
@@ -216,8 +204,8 @@ function frameText(entry: SessionStoreEntry): string {
   return content === undefined ? "" : content.map(blockText).join("");
 }
 
-/** The SEED side of the same projection — routed through {@link toSdkBlocks} so both sides of every comparator
- *  read the identical bytes, including the empty-result and unparseable-argument degrades. */
+// The SEED side of the same projection — routed through `toSdkBlocks` so both sides of every comparator
+// read the identical bytes, including the empty-result and unparseable-argument degrades.
 function seedTurnText(turn: SeedTurn): string {
   return toSdkBlocks(turn.content).map(blockText).join("");
 }
@@ -321,8 +309,8 @@ export function seedSessionId(chatId: ChatId, connectionId: UserConnectionId, se
   return agentSdkSessionIdSchema.parse(deterministicId(`${chatId}\u0000${connectionId}\u0000${salt}\u0000${seedBody(seed)}`));
 }
 
-/** The content-addressing body the lineage id folds: role + the SAME projection the
- *  comparators use, so an id and a match verdict can never disagree about what a seed IS. */
+// The content-addressing body the lineage id folds: role + the SAME projection the
+// comparators use, so an id and a match verdict can never disagree about what a seed IS.
 function seedBody(seed: readonly SeedTurn[]): string {
   return seed.map((t) => `${t.role}\u0001${seedTurnText(t)}`).join("\u0002");
 }

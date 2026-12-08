@@ -17,7 +17,7 @@ export const TASKS = ["chat", "summarize", "structured", "generateImage", "embed
 export type Task = (typeof TASKS)[number];
 export const taskSchema = z.enum(TASKS) satisfies z.ZodType<Task>;
 
-/** Tasks no wire serves any more. An authored row or a new upload naming one is refused; a stored provider row
+/** Tasks no wire serves. An authored row or a new upload naming one is refused; a stored provider row
  *  or an installed manifest may still name one, and its read-back parse drops it. */
 export const RETIRED_TASKS = ["agent"] as const;
 
@@ -49,8 +49,8 @@ export type TaskDef = TaskDefFields & ({ readonly routable: true; readonly rides
  *  embedder they bind; this is only the width a default install's space has. */
 export const BUILT_IN_EMBED_DIMS = 1024;
 
-/** The two rows every user is SEEDED with (§7.2 — the vector floor is a convenience seed, never a special
- *  row): the local-light encoder and reranker, both ordinary `user_connections` on the `local-light`
+/** The two rows every user is SEEDED with, a convenience and never a special row: the local-light encoder and
+ *  reranker, both ordinary `user_connections` on the `local-light`
  *  provider with a `user` binding for `embed` / `rerank`. The ids are the curated `local-light` rows'. The label
  *  is what Model roles shows, so it says what the row does; the seed keys on the slot, never the label.
  *  `earlierModels` are models a previous release seeded into the same slot: the seed moves a slot row the user
@@ -80,8 +80,7 @@ const TEXT_OUT = { output: ["text"] } as const;
 const taskDefinitions = {
   chat: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "foreground", chatApi: true, routable: true },
   summarize: { kind: "generation", requires: TEXT_OUT, scope: "actor", spend: "background", chatApi: true, routable: true },
-  // The one-shot schema-constrained primitive (owner ruling) — its OWN task on the wire, riding
-  // the summarize binding in the pane (one Utility slot, three requirement badges).
+  // The one-shot schema-constrained call: its own task on the wire, riding the summarize binding.
   structured: {
     kind: "generation",
     requires: { ...TEXT_OUT, structured: ["schema"] },
@@ -108,7 +107,7 @@ export function taskDef(task: Task): TaskDef {
 
 /** The tasks a `connection_bindings` row may name — derived from `TASK_DEFS`, never a second list. */
 export type RoutableTask = { [T in Task]: (typeof taskDefinitions)[T]["routable"] extends true ? T : never }[Task];
-/** `z.enum` and the drizzle `enum` column both need a tuple the compiler knows is non-empty; a `filter` result is not. */
+// `z.enum` and the drizzle `enum` column both need a tuple the compiler knows is non-empty; a `filter` result is not.
 function nonEmpty<T>(values: readonly T[]): readonly [T, ...T[]] {
   const [first, ...rest] = values;
   if (first === undefined) {

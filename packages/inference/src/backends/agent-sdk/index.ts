@@ -1,4 +1,4 @@
-// The `agent-sdk` wire's sealed backend (§8.4): the bundled Claude runtime, per user, signed in with the
+// The `agent-sdk` wire's sealed backend: the bundled Claude runtime, per user, signed in with the
 // connection's own subscription token or Anthropic API key (D372). Serves chat / summarize / structured + `verifyAuth`
 // + the daemon catalog (`catalog`, which the runtime's shared catalog warm reads).
 // The SDK is this backend's PRIVATE dep — it never leaks upward (D8). Registration of the wire is "the bundled
@@ -78,7 +78,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   };
 }
 
-// ── The SDK-free tool-server seam (agent mode) ─────────────────────────────────────────────────────────
+// ── The SDK-free tool-server seam ──────────────────────────────────────────────────────────────────────
 
 /** Build an opaque {@link AgentToolServer} from domain-supplied tool specs WITHOUT the domain importing the SDK. */
 export function createAgentToolServer(opts: { readonly name: string; readonly version: string; readonly tools: readonly AgentToolSpec[] }): AgentToolServer {

@@ -1,4 +1,4 @@
-// `ChatUsage` — the NORMALIZED per-turn accounting core every wire reduces to (§5.3c). What a wire cannot
+// `ChatUsage` — the NORMALIZED per-turn accounting core every wire reduces to. What a wire cannot
 // normalize (Anthropic's 5m/1h cache-creation split, the SDK's warm-spare flag, OpenRouter's BYOK bit) is
 // provider-opaque provenance under `providerMetadata[<providerId>]`, never a shared column with a
 // per-wire meaning. Three fields have NO wire source and are filled by the caller: `contextWindow` from the
@@ -11,8 +11,8 @@
 // `CostUsage` is a union on it: a recorded cost carries its figure and breakdown, an unrecorded one no figure and its
 // `unpricedReason` in `costDetails`, so a reader cannot take one for the other.
 //
-// `costDetails` is ALSO the read-seam parser for `message_variants.cost_details` (a PARSED JSON sidecar, §5.3c
-// class 3 — `costDetailsSchema` is its one parser, a malformed blob degrades at the reader, never a cast).
+// `costDetails` is ALSO the read-seam parser for `message_variants.cost_details` (a PARSED JSON sidecar:
+// `costDetailsSchema` is its one parser, a malformed blob degrades at the reader, never a cast).
 // The per-phase split is OPTIONAL by design: only a wire that REPORTS one (OpenRouter's
 // `usage.raw.cost_details.upstream_inference_{prompt,completions}_cost`, measured) or the
 // `estimated` arm (per-MTok pricing × tokens) can state it; Anthropic reports a total only. A required split
@@ -68,8 +68,8 @@ type PriceWindow = NonNullable<TokenPricing["windows"]>[number];
 
 const MINUTES_PER_HOUR = MS_PER_HOUR / MS_PER_MINUTE;
 
-/** The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
- *  the base price before every step. */
+// The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
+// the base price before every step.
 function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "datedSteps"> {
   let applied: PriceStep | undefined;
   for (const step of pricing.datedSteps ?? []) {
@@ -86,8 +86,8 @@ function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "da
   return price;
 }
 
-/** Whether `window` is open at `at` (epoch ms): on one of its days, if it names any, and between its clock bounds, an end
- *  at or before the start running past midnight. */
+// Whether `window` is open at `at` (epoch ms): on one of its days, if it names any, and between its clock bounds, an end
+// at or before the start running past midnight.
 function windowOpen(window: PriceWindow, at: number): boolean {
   const instant = new Date(at);
   const day = PRICE_WEEKDAYS[instant.getUTCDay()];
@@ -100,8 +100,8 @@ function windowOpen(window: PriceWindow, at: number): boolean {
     : minute >= window.startMinute || minute < window.endMinute;
 }
 
-/** The base rates in force at `at`: a window's where one is open (a later window wins an overlap), the price's own
- *  otherwise. A window that states no rate of a kind keeps the base's. */
+// The base rates in force at `at`: a window's where one is open (a later window wins an overlap), the price's own
+// otherwise. A window that states no rate of a kind keeps the base's.
 function windowedRates(price: Omit<TokenPricing, "datedSteps">, at: number): Omit<TokenPricing, "datedSteps" | "windows"> {
   const { windows, ...base } = price;
   const open = windows?.findLast((window) => windowOpen(window, at));
@@ -153,9 +153,9 @@ function scaledRates(rates: PriceRates, factor: number): PriceRates {
   };
 }
 
-/** The rates the call pays once the provider's own account of it applies to the rates its prompt length picked: fast
- *  mode's rates replace them, then the region's factor scales them. Undefined when the call ran fast and the price
- *  states no fast rates. */
+// The rates the call pays once the provider's own account of it applies to the rates its prompt length picked: fast
+// mode's rates replace them, then the region's factor scales them. Undefined when the call ran fast and the price
+// states no fast rates.
 function billedRatesOf(pricing: TokenPricing, applied: PriceRates, billed: BilledAs): PriceRates | undefined {
   if (billed.fast === true && pricing.fast === undefined) {
     return undefined;
@@ -165,7 +165,7 @@ function billedRatesOf(pricing: TokenPricing, applied: PriceRates, billed: Bille
   return factor === undefined ? fast : scaledRates(fast, factor);
 }
 
-/** Why a call's cost went unrecorded. */
+// Why a call's cost went unrecorded.
 const UNPRICED_REASONS = [
   // The route has no price, and no provider reported a charge.
   "no-price",
@@ -195,13 +195,13 @@ const UNPRICED_REASONS = [
   "media-unpriced",
   // The agent runtime reported no cost for the turn.
   "sdk-unreported",
-  // Written before an unrecorded cost carried its reason.
+  // A stored unrecorded cost that states no reason.
   "unstated",
 ] as const;
 export type UnpricedReason = (typeof UNPRICED_REASONS)[number];
 export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 
-/** The reason of a cost stored before an unrecorded cost carried its own. */
+// The reason an unrecorded cost reads as when its stored sidecar states none.
 const UNSTATED_REASON = "unstated" satisfies UnpricedReason;
 
 /** What an estimate prices: the counts, the provider's modality splits for a price that bills a modality apart, and the
@@ -382,7 +382,7 @@ function completionPriceOf(tokensOut: number, reasoningTokens: number | null, ra
   return { usd: ((tokensOut - reasoningTokens) * rates.outputPerMTok + reasoningTokens * reasoningRate) / TOKENS_PER_MTOK };
 }
 
-/** Per-phase / per-party upstream cost breakdown of a recorded cost. */
+// Per-phase / per-party upstream cost breakdown of a recorded cost.
 const pricedCostDetailsSchema = z.strictObject({
   totalUsd: usd.optional(),
   /** The inference split, when a wire reports one or the estimated arm derives one. */
@@ -396,7 +396,7 @@ const pricedCostDetailsSchema = z.strictObject({
 });
 export type PricedCostDetails = z.infer<typeof pricedCostDetailsSchema>;
 
-/** Why an unrecorded cost has no figure. */
+// Why an unrecorded cost has no figure.
 const unpricedCostDetailsSchema = z.strictObject({ unpricedReason: unpricedReasonSchema });
 
 /** The ONE parser for a stored `cost_details` sidecar: a recorded cost's breakdown or an unrecorded cost's reason. */
@@ -498,8 +498,8 @@ export type ImageGenerationUsage = GenerationUsage & { readonly costProvenance: 
 /** Database rows include private identity columns; project the normalized fields without widening wire output. */
 export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;
 
-/** One completed SDK observation. numTurns/modelCalls is reported SDK cardinality, not inferred HTTP calls.
- * Private funding/connection context belongs to the retained chat observation, never this copied provenance. */
+// One completed SDK observation. numTurns/modelCalls is reported SDK cardinality, not inferred HTTP calls.
+// Private funding/connection context belongs to the retained chat observation, never this copied provenance.
 const generationUsageLegShape = {
   ...generationUsageShape,
   /** `estimated` on a call a stop cut short, which no provider reported; a leg stored before the field read `measured`. */
@@ -528,8 +528,8 @@ export type GenerationUsageLeg = z.infer<typeof generationUsageLegSchema>;
 /** Stored observation scope stays on its parent row, never on the copied accounting leg. */
 export const storedGenerationUsageLegSchema = storedWithCost(generationUsageLegShape) satisfies z.ZodType<GenerationUsageLeg>;
 
-/** The wire a leg ran over: its route's, or the historic wire a leg stored before routes kept. `null` only on a leg
- *  with neither, which the observation table's CHECK refuses to store. */
+// The wire a leg ran over: its route's, or the historic wire a leg stored before routes kept. `null` only on a leg
+// with neither, which the observation table's CHECK refuses to store.
 function legWire(leg: { readonly route: RouteKey | null; readonly wire: Wire | null }): Wire | null {
   return leg.route?.wire ?? leg.wire;
 }

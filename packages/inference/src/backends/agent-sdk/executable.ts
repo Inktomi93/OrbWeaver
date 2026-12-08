@@ -1,8 +1,7 @@
-// The agent-sdk wire's REGISTRATION fact (inference program §8.4-1): "the bundled `claude` runtime resolves".
-// This SDK version ships the CLI inside its own bundle (`extractFromBunfs`, no `cli.js` on disk) and spawns
-// it itself unless `pathToClaudeCodeExecutable` overrides the path, so the honest probe is module
-// resolution of the SDK entry — the path the runtime is launched from. `null` ⇒ the wire is not built and
-// every agent-sdk row reads `runtime-missing` (§5.3a), never a spawn that fails later.
+// The agent-sdk wire's registration fact: the bundled `claude` runtime resolves. The SDK ships the CLI inside its own
+// bundle (`extractFromBunfs`, no `cli.js` on disk) and spawns it itself unless `pathToClaudeCodeExecutable` overrides
+// the path, so the honest probe is module resolution of the SDK entry, the path the runtime is launched from. `null`
+// leaves the wire unbuilt and every agent-sdk row reads `runtime-missing`, never a spawn that fails later.
 
 import { createRequire } from "node:module";
 
