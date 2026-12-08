@@ -18,6 +18,7 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { connectionRolePickerName } from "#client/components/shared-control-names.ts";
 import { FACT_NAMES, factOverrideName, factSaveName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsPaneStory } from "./_connections-list-stories.tsx";
@@ -148,7 +149,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       await row.getByRole("textbox", { name: factYourValueName(FACT_NAMES.contextWindow), exact: true }).fill(String(STATED_WINDOW));
       await row.getByRole("button", { name: factSaveName(FACT_NAMES.contextWindow), exact: true }).click();
       await expect
-        .poll(async () => (await caller.connection.capabilities({ reach: "full", connectionId: native.id })).capability)
+        .poll(async () => capabilityReadOf(await caller.connection.capabilities({ reach: "full", connectionId: native.id })).capability)
         .toMatchObject({
           generation: { context: { window: STATED_WINDOW } },
         });

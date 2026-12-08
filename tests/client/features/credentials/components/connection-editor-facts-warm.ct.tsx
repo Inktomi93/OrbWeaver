@@ -8,6 +8,7 @@ import { createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } 
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { ConnectionEditorBusStory } from "./_connection-action-groups-stories.tsx";
@@ -67,7 +68,7 @@ test("a warm elsewhere that changes the row's facts makes the open editor read i
   });
   // Every fact is held and the list agrees with the saved model before the editor opens, so it writes nothing and its own
   // reads change nothing: the only event is the warm below.
-  await caller.connection.capabilities({ connectionId: created.id, reach: "full" });
+  capabilityReadOf(await caller.connection.capabilities({ connectionId: created.id, reach: "full" }));
   const routes = await routeTrpc(page, {
     ...createShellAmbientReads(root.corpus.wire, root.ownerId),
     ...serveCorpusProcedures(caller, [
@@ -96,7 +97,7 @@ test("a warm elsewhere that changes the row's facts makes the open editor read i
   // The server now states image input; past the mirror's ceiling another read warms the list again.
   input.current = ["text", "image"];
   root.clock.advance(MS_PER_WEEK);
-  const warmed = await caller.connection.capabilities({ connectionId: created.id, reach: "list" });
+  const warmed = capabilityReadOf(await caller.connection.capabilities({ connectionId: created.id, reach: "list" }));
   expect(warmed.capability).toMatchObject({ generation: { input: ["text", "image"] } });
 
   await expect.poll(() => routes.count("connection.get")).toBeGreaterThan(opened);

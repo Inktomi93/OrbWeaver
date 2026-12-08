@@ -9,6 +9,7 @@ import { createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } 
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { ModelRolesBusStory } from "./_model-roles-stories.tsx";
 
@@ -95,7 +96,7 @@ test("a warm that finds the model sees images moves the Utility role's image-inp
   // The server now states image input; past the mirror's ceiling the editor's capability read warms the list again.
   input.current = ["text", "image"];
   root.clock.advance(MS_PER_WEEK);
-  const warmed = await caller.connection.capabilities({ connectionId: created.id, reach: "list" });
+  const warmed = capabilityReadOf(await caller.connection.capabilities({ connectionId: created.id, reach: "list" }));
   // The control: the warm itself read the new answer, so a rail that stays unmet is a readout nobody refreshed.
   expect(warmed.capability).toMatchObject({ generation: { input: ["text", "image"] } });
 
