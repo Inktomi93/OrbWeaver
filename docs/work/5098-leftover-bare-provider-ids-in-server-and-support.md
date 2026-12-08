@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-08
 priority: P3
 challenge: C
 scores: 1,0,0,1,1
 area: tooling
+lane: wt/agent-a541042c572e58b4d
 plan: custom-endpoints
 ---
 
