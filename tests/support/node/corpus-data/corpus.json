@@ -5229,7 +5229,7 @@
       "presetRestored": { "isUserDefault": false, "gmRooms": [] },
       "presetEffective": {
         "cache": {
-          "prefix": { "action": "none", "format": null, "ttl": null, "cacheSystem": false, "historyDepth": null, "preservesBlockEnds": false },
+          "prefix": { "action": "none", "format": null, "ttl": null, "cacheSystem": false, "historyDepth": null },
           "implicit": { "supported": null, "disableApplied": false, "minimumRetentionSeconds": null, "refreshOnHit": null, "retention": null },
           "replay": { "supported": false, "enabled": false, "ttlSeconds": null, "refresh": false }
         },
@@ -14727,8 +14727,8 @@
     "stats.overview": [
       {
         "reasoningMs": 0,
-        "costUsd": 0.000644,
-        "estimatedCostUsd": 0.000644,
+        "costUsd": 0.0006460000000000001,
+        "estimatedCostUsd": 0.0006460000000000001,
         "forkedChats": 2,
         "variantMessages": 1,
         "throughputTps": 0,
@@ -14743,7 +14743,7 @@
         "userWords": 11901,
         "assistantWords": 973,
         "swipeWords": 18,
-        "tokensIn": 1468,
+        "tokensIn": 1470,
         "tokensOut": 493,
         "tokensInProvenance": "estimated",
         "tokensOutProvenance": "estimated",
@@ -14766,8 +14766,8 @@
         "replies": 30,
         "swipes": 2,
         "genTimeMs": 0,
-        "costUsd": 0.000644,
-        "estimatedCostUsd": 0.000644,
+        "costUsd": 0.0006460000000000001,
+        "estimatedCostUsd": 0.0006460000000000001,
         "avgSwipeDepth": 0,
         "swipeRate": 0.03333333333333333,
         "forkedChats": 2,
@@ -14813,7 +14813,7 @@
           "provider": "custom-openai",
           "generations": 3,
           "charactersUsedWith": 2,
-          "tokensIn": 263,
+          "tokensIn": 265,
           "tokensInProvenance": "estimated",
           "tokensOut": 45,
           "tokensOutProvenance": "estimated",
@@ -14821,8 +14821,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": 0.000353,
-          "estimatedCostUsd": 0.000353
+          "costUsd": 0.000355,
+          "estimatedCostUsd": 0.000355
         },
         {
           "model": "corpus-output-image-v1",
@@ -14965,12 +14965,12 @@
           "chatsCreated": 18,
           "userTurns": 132,
           "assistantTurns": 15,
-          "tokensIn": 988,
+          "tokensIn": 990,
           "tokensInProvenance": "estimated",
           "tokensOut": 313,
           "tokensOutProvenance": "estimated",
-          "costUsd": 0.000644,
-          "estimatedCostUsd": 0.000644,
+          "costUsd": 0.0006460000000000001,
+          "estimatedCostUsd": 0.0006460000000000001,
           "messageDatesApprox": false
         }
       ]
