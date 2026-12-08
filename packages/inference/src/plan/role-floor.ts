@@ -15,6 +15,10 @@
 //
 // A row that carries a tool part, reasoning, its own options or a wire hint keeps its own message and its name,
 // because grouping would move what belongs to one row onto the whole run.
+//
+// The step never opens a history on a user row, even at `strict`. SHAPE's opening row is the preset's new-chat marker,
+// text the user owns, and the step has none to write; no vendor row in `docs/law/model-matrix-anthropic.md` refuses an
+// assistant opening ("First turn from `assistant`"). A caller-built history that opens on the model goes out as built.
 
 import type { ResolvedWarning, RoleHandling, SystemRowFacts } from "@orb/contracts/inference";
 import {

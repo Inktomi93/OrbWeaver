@@ -7,7 +7,7 @@
 // Tagged `live`, so only `E2E_LIVE=1` runs it. Each route skips naming the keys it looked for when none is set, and skips as
 // "key unusable" when the service answers 401 or 403. It spends a few tokens per route.
 import type { ChatApi } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, keyUnusableReason, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
@@ -28,10 +28,10 @@ interface LiveRoute {
 const ROUTES: readonly LiveRoute[] = [
   { providerId: "deepseek", model: "deepseek-flash", api: "chat-completions" },
   { providerId: "deepseek", model: "deepseek-flash", api: "responses" },
-  { providerId: "openai", model: "gpt-4o-mini", api: "chat-completions" },
-  { providerId: "openai", model: "gpt-4o-mini", api: "responses" },
-  { providerId: "openai", model: "gpt-6-luna", api: "chat-completions" },
-  { providerId: "openai", model: "gpt-6-luna", api: "responses" },
+  { providerId: OPENAI_PROVIDER_ID, model: "gpt-4o-mini", api: "chat-completions" },
+  { providerId: OPENAI_PROVIDER_ID, model: "gpt-4o-mini", api: "responses" },
+  { providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api: "chat-completions" },
+  { providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api: "responses" },
 ];
 
 for (const route of ROUTES) {

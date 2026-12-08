@@ -7,7 +7,7 @@
 // A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
 // and a turn on it records an estimated cost from them.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
-import { ratesFor } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
 import { createFrozenClock, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
@@ -23,7 +23,7 @@ interface Rates {
 
 interface PricedRoute {
   readonly name: string;
-  readonly providerId: "openai" | "google" | "anthropic";
+  readonly providerId: typeof OPENAI_PROVIDER_ID | "google" | "anthropic";
   readonly model: string;
   readonly threshold: number;
   readonly short: Rates;
@@ -33,7 +33,7 @@ interface PricedRoute {
 const ROUTES: readonly PricedRoute[] = [
   {
     name: "OpenAI gpt-5.5",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "gpt-5.5",
     threshold: 272_000,
     short: { inputPerMTok: 5, outputPerMTok: 30, cacheReadPerMTok: 0.5 },
@@ -41,7 +41,7 @@ const ROUTES: readonly PricedRoute[] = [
   },
   {
     name: "OpenAI gpt-6-sol, with the 30m and 12h cache writes",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "gpt-6-sol",
     threshold: 272_000,
     short: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 5 },
@@ -78,11 +78,11 @@ test.for(ROUTES)("$name: a resolve carries the curated price, and the threshold 
 test("a price the user declares outranks the curated one, and a model the vendor prices flat carries none", async () => {
   await using root = await createRuntimeRoot();
   const declared = { inputPerMTok: 1, outputPerMTok: 2 };
-  const own = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-5.5", declaredFeatures: { pricing: declared } });
+  const own = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-5.5", declaredFeatures: { pricing: declared } });
   expect(own.features.pricing).toEqual(declared);
 
   // The vendor's pricing page lists no gpt-4.1-nano, so no curated row names it.
-  const unpriced = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-4.1-nano" });
+  const unpriced = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-4.1-nano" });
   expect(unpriced.features.pricing).toBeUndefined();
 });
 
@@ -150,7 +150,7 @@ const GEMINI_FLAT: readonly GeminiRow[] = [
 test("every flat OpenAI route carries the Standard rates the page lists, at every prompt length", async () => {
   await using root = await createRuntimeRoot();
   for (const [model, input, output, cacheRead] of OPENAI_FLAT) {
-    const resolved = await wireConnection(root, { task: "chat", providerId: "openai", model });
+    const resolved = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model });
     expect(resolved.features.pricing, model).toEqual({
       inputPerMTok: input,
       outputPerMTok: output,
@@ -228,7 +228,7 @@ test("a Gemini model whose price steps on a date carries the price before it and
 
 test("a dated snapshot reads its generation's price, and the same model through OpenRouter takes no direct price", async () => {
   await using root = await createRuntimeRoot();
-  const snapshot = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-4o-mini-2024-07-18" });
+  const snapshot = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-4o-mini-2024-07-18" });
   expect(snapshot.features.pricing).toEqual({ inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.075 });
   const routed = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "openai/gpt-4o-mini" });
   expect(routed.features.pricing).toBeUndefined();
@@ -241,7 +241,7 @@ test("an OpenAI turn on a flat route records its cost from the curated price", a
   // gpt-5-mini: 600 x 0.25 + 400 x 0.025 + 500 x 2 = 1,160 micro-dollars.
   const { turn } = await driveChat(
     { wire: "openai-compat", api: "chat-completions" },
-    { providerId: "openai", model: "gpt-5-mini", script: { ...CACHED_TURN, stop: "stop" } },
+    { providerId: OPENAI_PROVIDER_ID, model: "gpt-5-mini", script: { ...CACHED_TURN, stop: "stop" } },
   );
   expect(turn.usage.costUsd).toBeCloseTo(0.001_16, 9);
   expect(turn.usage.costProvenance).toBe("estimated");
@@ -250,7 +250,7 @@ test("an OpenAI turn on a flat route records its cost from the curated price", a
 test("an OpenAI turn on a route no curated row prices records no cost", async () => {
   const { turn } = await driveChat(
     { wire: "openai-compat", api: "chat-completions" },
-    { providerId: "openai", model: "gpt-4.1-nano", script: { ...CACHED_TURN, stop: "stop" } },
+    { providerId: OPENAI_PROVIDER_ID, model: "gpt-4.1-nano", script: { ...CACHED_TURN, stop: "stop" } },
   );
   expect(turn.usage).toMatchObject({ costUsd: null, costProvenance: "unrecorded", costDetails: { unpricedReason: "no-price" } });
 });

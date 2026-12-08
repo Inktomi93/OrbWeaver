@@ -4,6 +4,7 @@
 // model's JSON payload.
 // @subject packages/inference/src/roles/chat-rounds.ts
 import type { StructuredVehicle } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { carriesForcedToolRound, carriesOfferedTools, carriesStructured, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
@@ -31,7 +32,7 @@ function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent 
 
 test("a forced tool round rides a route whose tools travel in an array, and is refused by name where they do not", async () => {
   await using root = await createRuntimeRoot();
-  const carrying = await wireConnection(root, { task: "chat", providerId: "openai", model: "tool-model", capability: generationCapability() });
+  const carrying = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "tool-model", capability: generationCapability() });
   expect(carriesForcedToolRound(carrying)).toBe(true);
   expect(carriesOfferedTools(carrying)).toBe(true);
   const request = toForcedToolRoundRequest({
@@ -47,7 +48,7 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
 
   const none = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "no-tools-model",
     capability: generationCapability(),
     declaredFeatures: { toolCarriage: "none" },
@@ -73,7 +74,7 @@ test("a structured call is carried while a vehicle is left, and returns the mode
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "structured-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
@@ -98,7 +99,7 @@ test("a structured call the model's filter ended is refused, never returned as a
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "filtered-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
@@ -122,7 +123,7 @@ test("a vehicle the caller withholds is not sent: the structured call rides a fo
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "structured-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },

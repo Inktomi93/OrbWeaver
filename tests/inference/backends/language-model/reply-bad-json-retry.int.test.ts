@@ -4,6 +4,7 @@
 // pre-commit backoff on the root's own scheduler, and takes the next attempt's reply. The guard's own outcomes are read in
 // `reply-body-guard.test.ts`.
 // The wait is driven with the runtime's timer harness: the root's own timers never fire in a test, and no timeout is raised.
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -44,7 +45,7 @@ async function retriedAfter(first: Attempt): Promise<{ readonly waitMs: number; 
   });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "local-model",
     baseUrl: "http://box.local:8000/v1",
     capability: generationCapability(),

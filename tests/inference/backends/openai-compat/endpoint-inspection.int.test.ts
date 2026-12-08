@@ -1,6 +1,7 @@
 // "Send a test request" rides the route and the body shaper a chat turn uses, so a green test means chat works.
 // @subject packages/inference/src/backends/openai-compat/diagnostics.ts
 
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -66,7 +67,7 @@ test("a Custom row's test request takes /chat/completions with the row's own bod
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "m",
     capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
     extras: { ["mirostat_tau"]: 5 },
@@ -120,7 +121,7 @@ test.for([
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "gpt-6-luna",
     capability: generationCapability({
       reasoning: { mode: "effort", enabled: true, effortLevels: [...OPENAI_EFFORTS], defaultEffort: "medium", ...(mandatory ? { mandatory } : {}) },
@@ -137,7 +138,7 @@ test.for([
 test("a 2xx reply the chat path cannot read is not ok, shows the reply and says why", async () => {
   const unreadable: typeof fetch = () => Promise.resolve(new Response("not json at all", { status: 200, headers: { "content-type": "application/json" } }));
   await using root = await createRuntimeRoot({ providerFetch: unreadable });
-  const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "m", capability: generationCapability() });
+  const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", capability: generationCapability() });
 
   const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
 
@@ -156,7 +157,7 @@ test("a hung endpoint fails the test request at the row's request timeout, as it
   await using root = await createRuntimeRoot({ providerFetch: hung, timers: timer.timers });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "m",
     capability: generationCapability(),
     declaredFeatures: { requestTimeoutMs: idleMs },

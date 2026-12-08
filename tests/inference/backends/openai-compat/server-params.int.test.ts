@@ -3,7 +3,7 @@
 // declares.
 // @subject packages/inference/src/plan/server-params.ts
 import type { DeclaredCapability, DeclaredParam } from "@orb/contracts/inference";
-import { builtinProvider, declaredRouteKeysOf } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
@@ -12,7 +12,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const PROVIDER = "custom-openai";
+const PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 
 const TAU = { type: "slider", key: "tail_free", label: "Tail free", min: 0, max: 10, default: 5 } satisfies DeclaredParam;

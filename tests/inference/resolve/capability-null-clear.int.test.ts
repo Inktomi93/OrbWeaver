@@ -3,6 +3,7 @@
 // @subject packages/inference/src/capability/synthesize.ts
 
 import type { StructuredShape } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
@@ -12,7 +13,7 @@ test("a curated null clears the tools block for the model it names and no other"
   const capabilityOf = async (model: string): Promise<{ readonly tools: unknown; readonly structured: readonly StructuredShape[] | undefined }> => {
     const row = await root.services.connection.create({
       principal,
-      providerId: "openai",
+      providerId: OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: null,
       model,

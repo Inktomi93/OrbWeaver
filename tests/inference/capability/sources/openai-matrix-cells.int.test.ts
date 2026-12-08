@@ -3,6 +3,7 @@
 // connection. Each case names the matrix line it closes and holds a control that the cell is specific to the ids named.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -18,12 +19,12 @@ function generation(capability: Capability): GenerationCapability {
 }
 
 async function factsOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
-  return generation((await wireConnection(root, { task: "chat", providerId: "openai", model })).capability);
+  return generation((await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model })).capability);
 }
 
 /** The facts each route the direct connection offers states for `model`, by api. */
 async function routeFactsOf(root: ServerTestHarness, model: string): Promise<Partial<Record<ChatApi, GenerationCapability>>> {
-  const resolved = await wireConnection(root, { task: "chat", providerId: "openai", model });
+  const resolved = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model });
   return Object.fromEntries((resolved.routes ?? []).flatMap((route) => (route.api === null ? [] : [[route.api, generation(route.capability)]])));
 }
 
@@ -137,7 +138,7 @@ test("each reasoning id states its own effort set, and GPT-4o reasons not at all
 
 test("gpt-oss on a Custom endpoint offers low, medium and high effort", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const oss = generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "openai/gpt-oss-120b" })).capability);
+  const oss = generation((await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "openai/gpt-oss-120b" })).capability);
   expect({ mode: oss.reasoning.mode, levels: oss.reasoning.effortLevels }).toEqual({ mode: "effort", levels: ["low", "medium", "high"] });
 });
 

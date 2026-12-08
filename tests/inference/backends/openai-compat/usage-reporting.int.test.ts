@@ -6,7 +6,7 @@
 // @subject packages/inference/src/backends/openai-compat/model.ts
 
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -30,7 +30,7 @@ async function sendRecorded(row: Connection, usage: OpenAiReply["usage"]): Promi
     api: "chat-completions",
     ...row,
     task: "chat",
-    providerId: row.providerId ?? "custom-openai",
+    providerId: row.providerId ?? CUSTOM_OPENAI_PROVIDER_ID,
     model: row.model ?? "usage-model",
   });
   const turn = await root.app.runtime.executor.runChatTurn({
@@ -67,7 +67,7 @@ test("a vendor-reported cache_write_tokens reaches the usage record on a NON-ope
 test("the curated openai spelling keeps what the retired overlay read, beside the axes the default already carried", async () => {
   // The overlay's old home: a row with the `openai-breakpoint` format on `providerId === "openai"`.
   // Deleting the overlay must not lose the axis there — same vendor bytes, same numbers.
-  const openai: ProviderId = providerIdSchema.parse("openai");
+  const openai: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
   const breakpoint = generationCapability({
     turns: {
       assistantPrefill: false,

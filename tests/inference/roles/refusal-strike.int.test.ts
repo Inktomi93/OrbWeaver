@@ -5,7 +5,7 @@
 // a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { Capability, Task } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -121,7 +121,7 @@ const CASES: readonly Case[] = [
   ]),
   {
     task: "embed",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     answer: "a 403 for the model",
     status: HTTP_STATUS.forbidden,
     body: MODEL_REFUSAL_BODY,
@@ -223,7 +223,7 @@ test("a chat turn the route cannot compose fails as uncomposable before it dials
   // One route, so the refusal is the backend's own and reaches the strike decision the executor makes for every task.
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: MODEL,
     key: RUNTIME_KEY,
     capability: generationCapability({

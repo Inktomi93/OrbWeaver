@@ -5,7 +5,7 @@
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { joinRoleText } from "@orb/contracts/inference";
+import { joinRoleText, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -28,7 +28,7 @@ const NUM_PREDICT = "num_predict";
 const DROPPED_KEYS: ReadonlySet<string> = new Set([
   CHAT_BODY_KEY.messages,
   "tool_choice",
-  "parallel_tool_calls",
+  PARALLEL_TOOL_CALLS_FIELD,
   "stream_options",
   "response_format",
   CHAT_BODY_KEY.reasoningEffort,

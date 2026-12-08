@@ -7,7 +7,7 @@
 // @subject packages/inference/src/backends/language-model/result.ts
 
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -31,7 +31,7 @@ async function send(row: Connection, answer: OpenAiReply): Promise<ChatResult> {
   const connection = await wireConnection(root, {
     ...row,
     task: "chat",
-    providerId: row.providerId ?? "custom-openai",
+    providerId: row.providerId ?? CUSTOM_OPENAI_PROVIDER_ID,
     model: row.model ?? "fingerprint-model",
   });
   return await root.app.runtime.executor.runChatTurn({
@@ -53,7 +53,7 @@ test("a hyphenated row id carries the vendor's system_fingerprint into the turn 
 });
 
 test("a row id with no separator reports its fingerprint too — the derivation is not a hyphen special case", async () => {
-  const openai: ProviderId = providerIdSchema.parse("openai");
+  const openai: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
   const turn = await send({ providerId: openai }, { fingerprint: FINGERPRINT });
   expect(turn.reply).toBe("ok");
   expect(turn.systemFingerprint).toBe(FINGERPRINT);

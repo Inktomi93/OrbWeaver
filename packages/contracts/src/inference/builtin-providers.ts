@@ -3,7 +3,14 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  LITEROUTER_PROVIDER_ID,
+  NANOGPT_PROVIDER_ID,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  VLLM_PROVIDER_ID,
+} from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
 import type { ServerDiagnostics } from "./wires.ts";
@@ -192,7 +199,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://code.claude.com/docs/en/agent-sdk/overview",
   },
   {
-    id: "openai",
+    id: OPENAI_PROVIDER_ID,
     label: "OpenAI",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
@@ -776,7 +783,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://github.com/LostRuins/koboldcpp/wiki",
   },
   {
-    id: "custom-openai",
+    id: CUSTOM_OPENAI_PROVIDER_ID,
     label: "Custom OpenAI-compatible",
     wire: "openai-compat",
     dialect: "openai-compatible",

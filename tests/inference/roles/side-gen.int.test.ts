@@ -3,7 +3,14 @@
 
 import { setImmediate } from "node:timers/promises";
 import type { Capability } from "@orb/contracts/inference";
-import { contextLimitSource, requireGenerationRead, SETTABLE_WINDOW_FLOOR, WARNING_CODE, WIRE_DEFAULT_FEATURES } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  contextLimitSource,
+  requireGenerationRead,
+  SETTABLE_WINDOW_FLOOR,
+  WARNING_CODE,
+  WIRE_DEFAULT_FEATURES,
+} from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ProviderExecutor, Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
@@ -654,7 +661,13 @@ test("(10) an unterminated <think> block at the output cap leaves an empty summa
     providerFetch: server.execute,
   });
   const executor = root.app.runtime.executor;
-  const connection = await wireConnection(root, { task: "summarize", providerId: "custom-openai", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, {
+    task: "summarize",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: NO_REASONING,
+    baseUrl: LOCAL_URL,
+  });
   const result = await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], maxTokens: 64 });
   expect(result.items[0]?.text).toBe("");
 });
@@ -666,7 +679,13 @@ test("(10) a literal think tag inside a structured payload stays the payload's o
     providerFetch: server.execute,
   });
   const executor = root.app.runtime.executor;
-  const connection = await wireConnection(root, { task: "structured", providerId: "custom-openai", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, {
+    task: "structured",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: NO_REASONING,
+    baseUrl: LOCAL_URL,
+  });
   const responseFormat: ResponseFormat = { name: "row", schema: projectJsonSchema(z.object({ note: z.string() })) };
   const result = await executor.structured({ signal: new AbortController().signal, connection, inputs: [ITEM], responseFormat });
   expect(result.items[0]?.text).toBe(payload);
@@ -678,7 +697,13 @@ test("(10) the Utility preset's own tag pair splits a summarize reply in place o
     providerFetch: server.execute,
   });
   const executor = root.app.runtime.executor;
-  const connection = await wireConnection(root, { task: "summarize", providerId: "custom-openai", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, {
+    task: "summarize",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: NO_REASONING,
+    baseUrl: LOCAL_URL,
+  });
   const result = await executor.summarize({
     signal: new AbortController().signal,
     connection,
@@ -698,7 +723,13 @@ test("(10) a role tag pair wrapped in whitespace splits on its trimmed form, ST'
       providerFetch: server.execute,
     });
     const executor = root.app.runtime.executor;
-    const connection = await wireConnection(root, { task: "summarize", providerId: "custom-openai", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL });
+    const connection = await wireConnection(root, {
+      task: "summarize",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
+      model: "m",
+      capability: NO_REASONING,
+      baseUrl: LOCAL_URL,
+    });
     const result = await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], reasoningTags: pair });
     expect(result.items[0]?.text, tag).toBe("The scene, summarized.");
   }
@@ -710,7 +741,13 @@ test("(10) a role tag pair the splitter cannot carry falls back to the house pai
     providerFetch: server.execute,
   });
   const executor = root.app.runtime.executor;
-  const connection = await wireConnection(root, { task: "summarize", providerId: "custom-openai", model: "m", capability: NO_REASONING, baseUrl: LOCAL_URL });
+  const connection = await wireConnection(root, {
+    task: "summarize",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: NO_REASONING,
+    baseUrl: LOCAL_URL,
+  });
   const result = await executor.summarize({
     signal: new AbortController().signal,
     connection,

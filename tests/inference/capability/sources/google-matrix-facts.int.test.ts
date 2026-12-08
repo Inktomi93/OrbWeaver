@@ -7,7 +7,7 @@
 // @subject packages/inference/src/backends/openai-compat/chat.ts
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, EstimableTurn, GenerationCapability } from "@orb/contracts/inference";
-import { generationLeavesOf, turnSuggestionOf, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, generationLeavesOf, turnSuggestionOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -24,7 +24,7 @@ import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 type HistoryTurn = Extract<ChatRequest, { readonly history: unknown }>;
 type ChatHistory = HistoryTurn["history"];
-type Route = "google" | "custom-openai";
+type Route = "google" | typeof CUSTOM_OPENAI_PROVIDER_ID;
 
 const NATIVE_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "Hi!" }] }, finishReason: "STOP" }] };
 const ASKED: ChatHistory = [{ role: "user", content: [textPart("Say hi.")] }];
@@ -105,14 +105,15 @@ test("Google's OpenAI-compatible layer is offered no seed, penalty or top-k on a
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });
   for (const model of ["gemini-3.1-flash-lite", "gemini-3.1-pro-preview-customtools", "gemini-2.5-flash"]) {
-    expect(Object.keys((await factsOn(root, "custom-openai", model)).sampling).toSorted(), model).toEqual(["stop", "temperature", "topP"]);
+    expect(Object.keys((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, model)).sampling).toSorted(), model).toEqual(["stop", "temperature", "topP"]);
   }
   // The models that ignore temperature, top-p and top-k keep only the stop list there.
   for (const model of ["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-flash-latest"]) {
-    expect((await factsOn(root, "custom-openai", model)).sampling, model).toEqual({ stop: true });
+    expect((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, model)).sampling, model).toEqual({ stop: true });
   }
-  const { body } = (await appendedBy(host.sent, () => turnOn(root, "custom-openai", "gemini-3.1-flash-lite", { params: { ...SAMPLER_ASK, temperature: 0.4 } })))
-    .newest;
+  const { body } = (
+    await appendedBy(host.sent, () => turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite", { params: { ...SAMPLER_ASK, temperature: 0.4 } }))
+  ).newest;
   for (const field of REFUSED_COMPAT_FIELDS) {
     expect(body, field).not.toHaveProperty(field);
   }
@@ -124,13 +125,13 @@ test("a forced tool beside a JSON schema on the compatibility layer rides under 
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });
   const formatted = await appendedBy(host.sent, () =>
-    turnOn(root, "custom-openai", "gemini-3.1-flash-lite", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
+    turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
   );
   expect(warningCodes(formatted.outcome)).toContain(WARNING_CODE.toolChoiceDowngraded);
   expect(formatted.newest.body).toMatchObject({ ["tool_choice"]: "auto", ["response_format"]: { type: "json_schema" } });
   // Control: with no format the forced choice rides as asked.
   const plain = await appendedBy(host.sent, () =>
-    turnOn(root, "custom-openai", "gemini-3.1-flash-lite", { tools: [LOOKUP], toolChoice: { type: "required" } }),
+    turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite", { tools: [LOOKUP], toolChoice: { type: "required" } }),
   );
   expect(warningCodes(plain.outcome)).not.toContain(WARNING_CODE.toolChoiceDowngraded);
   expect(plain.newest.body).toMatchObject({ ["tool_choice"]: "required" });
@@ -219,7 +220,7 @@ const ALIASES: readonly AliasFacts[] = [
 
 test.for(ALIASES)("$model resolves as the model serving it on both routes: its levels, default, window and price", async (alias) => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
-  for (const providerId of ["google", "custom-openai"] as const) {
+  for (const providerId of ["google", CUSTOM_OPENAI_PROVIDER_ID] as const) {
     const facts = await factsOn(root, providerId, alias.model);
     expect
       .soft(
@@ -269,8 +270,8 @@ test("Gemma 4 sends the samplers each route honours and none it answers 400 to",
   expect(native["generationConfig"]).not.toHaveProperty("frequencyPenalty");
   expect(native["generationConfig"]).not.toHaveProperty("presencePenalty");
 
-  expect(Object.keys((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).sampling).toSorted()).toEqual(["stop", "temperature", "topP"]);
-  const compat = (await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { params: asked }))).newest.body;
+  expect(Object.keys((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it")).sampling).toSorted()).toEqual(["stop", "temperature", "topP"]);
+  const compat = (await appendedBy(host.sent, () => turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it", { params: asked }))).newest.body;
   expect(compat).toMatchObject({ temperature: 0.4, ["top_p"]: 0.9, stop: ["END"] });
   for (const field of REFUSED_COMPAT_FIELDS) {
     expect(compat, field).not.toHaveProperty(field);
@@ -279,27 +280,27 @@ test("Gemma 4 sends the samplers each route honours and none it answers 400 to",
 
 test("a Gemma 4 reply on the compatibility layer shows its thought as reasoning, never as reply text", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost(["<thought>The user wants a greeting.", "</thought>Hi!"]).fetch });
-  const turn = await turnOn(root, "custom-openai", "models/gemma-4-31b-it");
+  const turn = await turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it");
   expect({ reply: turn.reply, reasoning: turn.reasoning }).toEqual({ reply: "Hi!", reasoning: "The user wants a greeting." });
   // Control: a bare Gemma id names a user's own server, which states no tag pair, so its text stays as written.
   await using local = await createRuntimeRoot({ providerFetch: googleHost(["<thought>mine</thought>Hi!"]).fetch });
-  expect((await turnOn(local, "custom-openai", "gemma-4-31b-it")).reply).toBe("<thought>mine</thought>Hi!");
+  expect((await turnOn(local, CUSTOM_OPENAI_PROVIDER_ID, "gemma-4-31b-it")).reply).toBe("<thought>mine</thought>Hi!");
 });
 
 test("the model's own thought pair wins over a preset's tag pair on the compatibility layer", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost(["<thought>The user wants a greeting.", "</thought>Hi!"]).fetch });
   const presetPair = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT };
-  const turn = await turnOn(root, "custom-openai", "models/gemma-4-31b-it", { reasoningTags: presetPair });
+  const turn = await turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it", { reasoningTags: presetPair });
   expect({ reply: turn.reply, reasoning: turn.reasoning }).toEqual({ reply: "Hi!", reasoning: "The user wants a greeting." });
 });
 
 test("the compatibility layer states audio input, a later system row, json-object, implicit caching and the parallel switch it ignores", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
-  const compat = await factsOn(root, "custom-openai", "gemini-3.1-flash-lite");
+  const compat = await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite");
   expect({
     input: compat.input,
-    midConversationSystem: await shippedTurn(root, "custom-openai", "gemini-3.1-flash-lite", "midConversationSystem"),
-    historySystemRows: await shippedTurn(root, "custom-openai", "gemini-3.1-flash-lite", "historySystemRows"),
+    midConversationSystem: await shippedTurn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite", "midConversationSystem"),
+    historySystemRows: await shippedTurn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemini-3.1-flash-lite", "historySystemRows"),
     structured: compat.output.structured,
     implicit: compat.turns?.providerImplicitPromptCache,
     parallelControl: compat.tools?.parallelControl,
@@ -322,7 +323,7 @@ test("the compatibility layer states audio input, a later system row, json-objec
 test("Gemini limits and defaults the matrix measured: Gemini 4 limits on compat, the input limit, default levels and 2.5 Flash-Lite off", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
   for (const model of ["gemini-4-hydrogen", "gemini-4-argon"]) {
-    const facts = await factsOn(root, "custom-openai", model);
+    const facts = await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, model);
     expect.soft({ window: facts.context.window, output: facts.output.maxTokens.max }, model).toEqual({ window: 1_048_576, output: 65_536 });
   }
   // Gemini 3 and 2.5 state an input limit the reply does not share.
@@ -341,11 +342,11 @@ test("Gemini limits and defaults the matrix measured: Gemini 4 limits on compat,
 test("Gemma 4 on the compatibility layer offers a JSON schema, and a forced tool beside one rides under auto", async () => {
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });
-  expect((await factsOn(root, "custom-openai", "models/gemma-4-31b-it")).output.structured).toEqual(["schema"]);
-  const formatted = await appendedBy(host.sent, () => turnOn(root, "custom-openai", "models/gemma-4-31b-it", { responseFormat: ANSWER }));
+  expect((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it")).output.structured).toEqual(["schema"]);
+  const formatted = await appendedBy(host.sent, () => turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it", { responseFormat: ANSWER }));
   expect(formatted.newest.body).toMatchObject({ ["response_format"]: { type: "json_schema" } });
   const both = await appendedBy(host.sent, () =>
-    turnOn(root, "custom-openai", "models/gemma-4-31b-it", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
+    turnOn(root, CUSTOM_OPENAI_PROVIDER_ID, "models/gemma-4-31b-it", { tools: [LOOKUP], toolChoice: { type: "required" }, responseFormat: ANSWER }),
   );
   expect(warningCodes(both.outcome)).toContain(WARNING_CODE.toolChoiceDowngraded);
   expect(both.newest.body).toMatchObject({ ["tool_choice"]: "auto", ["response_format"]: { type: "json_schema" } });
@@ -364,8 +365,8 @@ test("Gemini states its message-handling floor: native folds every system row, t
   for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
     expect((await factsOn(root, "google", model)).turns?.roleHandlingFloor, model).toBe("semi-strict");
     // Behind a user's own server the compat row is a suggestion, so the cell holds the floor's guess until it is declared.
-    expect(await shippedTurn(root, "custom-openai", model, "roleHandlingFloor"), model).toBe("none");
-    expect((await factsOn(root, "custom-openai", model)).turns?.roleHandlingFloor, model).toBe("strict");
+    expect(await shippedTurn(root, CUSTOM_OPENAI_PROVIDER_ID, model, "roleHandlingFloor"), model).toBe("none");
+    expect((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, model)).turns?.roleHandlingFloor, model).toBe("strict");
   }
 });
 

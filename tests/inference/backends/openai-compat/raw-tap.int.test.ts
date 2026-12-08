@@ -7,7 +7,7 @@
 // content after something unread arrived. Each case streams the real frame through the production executor, with only
 // the provider's bytes scripted.
 import type { ConnectionTransportDoc, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
@@ -27,8 +27,8 @@ const MODEL = "scripted-model";
 
 /** The three chat dialects the refusal cases drive: the built-in OpenAI row (`@ai-sdk/openai`'s own chat model), the
  *  plain compatible row (`@ai-sdk/openai-compatible`) and OpenRouter (its own SDK). */
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
-const COMPATIBLE: ProviderId = providerIdSchema.parse("custom-openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
+const COMPATIBLE: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const OPENROUTER: ProviderId = providerIdSchema.parse("openrouter");
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
 const LITEROUTER: ProviderId = providerIdSchema.parse("literouter");

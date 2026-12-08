@@ -27,7 +27,7 @@
 // The samplers are stated by a declared capability, so the funnel sends them and the SDK is the only gate in the way.
 // The compatible package's route over the same input is the control that the gate is the native factory's.
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, EFFORT_LEVELS, OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent, ChatHistoryMessage, ChatTool } from "@orb/inference";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
@@ -41,8 +41,8 @@ import { createRuntimeRoot, generationCapability, retentionStatingCapability, wi
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
-const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse("custom-openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
+const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 
 // The four samplers `@ai-sdk/openai`'s chat model removes from a reasoning model.

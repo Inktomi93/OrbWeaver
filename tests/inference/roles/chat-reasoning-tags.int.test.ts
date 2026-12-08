@@ -3,6 +3,7 @@
 // @subject packages/inference/src/roles/chat-request.ts
 // @subject packages/inference/src/backends/openai-compat/chat.ts
 import type { GenerationCapability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
@@ -34,7 +35,7 @@ async function turnOf(
   };
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "tag-model",
     capability: generationCapability({ reasoning }),
   });

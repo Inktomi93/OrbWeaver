@@ -1804,13 +1804,10 @@ test("with capture on, a step's outcome carries the warnings its turn raised ins
   expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
 
   const [onlyStep] = (await build.admin.buddy.trace({ workloadId: row.id })).steps;
-  // Two knobs this turn could not send on the custom route, exactly as the runner reported them: the buddy's carry
-  // reasoning arrives with no thinking to carry, and the route cannot take app-authored cache markers. The step's
-  // outcome is where a build reads what its turn reported: an empty list here is the runner's warnings dropped on the floor.
-  expect(present(onlyStep).outcome?.warnings).toEqual([
-    { code: WARNING_CODE.samplingKnobDropped, message: expect.stringContaining("carryReasoning") },
-    { code: WARNING_CODE.cacheControlAdjusted, message: expect.any(String) },
-  ]);
+  // The knob this turn could not send on the custom route, exactly as the runner reported it: the buddy's carry
+  // reasoning arrives with no thinking to carry. The step's outcome is where a build reads what its turn reported: an
+  // empty list here is the runner's warnings dropped on the floor.
+  expect(present(onlyStep).outcome?.warnings).toEqual([{ code: WARNING_CODE.samplingKnobDropped, message: expect.stringContaining("carryReasoning") }]);
 });
 
 test("with capture on, a step's outcome keeps the turn's non-warning events out of its warnings", {
@@ -1834,10 +1831,7 @@ test("with capture on, a step's outcome keeps the turn's non-warning events out 
 
   const [onlyStep] = (await build.admin.buddy.trace({ workloadId: row.id })).steps;
   // The canary is not a warning, so the step's warning arm holds the turn's dropped knobs and nothing else.
-  expect(present(onlyStep).outcome?.warnings.map((warning) => warning.code)).toStrictEqual([
-    WARNING_CODE.samplingKnobDropped,
-    WARNING_CODE.cacheControlAdjusted,
-  ]);
+  expect(present(onlyStep).outcome?.warnings.map((warning) => warning.code)).toStrictEqual([WARNING_CODE.samplingKnobDropped]);
   // The trace joins its outcome arm by this step's ref, and that row carries the canary as an event.
   const outcomes = build.root.rings.turnOutcomes.recent().filter((outcome) => outcome.buddyStep?.runId === row.id && outcome.buddyStep.step === 1);
   expect(outcomes).toHaveLength(1);

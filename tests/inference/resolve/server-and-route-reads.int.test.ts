@@ -2,7 +2,7 @@
 // A server fact and a route fact are each read at one level: a connection's declared model-info reader is the one its
 // resolve dials, and a vLLM connection pinned to `/responses` reads that route's sampler set, never the chat body's.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
 
@@ -30,7 +30,7 @@ test("a connection's declared model-info reader is the list its resolve dials", 
   const resolveWith = async (features: { readonly modelInfoApi?: "nanogpt" }): Promise<void> => {
     const created = await root.services.connection.create({
       principal,
-      providerId: "custom-openai",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
       credentialId: null,
       baseUrl: RUNTIME_ENDPOINT,
       model: MODEL,

@@ -2,6 +2,7 @@
 // row withholds background work, reads as no connection (`resolved` answers null, a call refuses by name); a structured
 // call runs the bound model and returns its payload per input.
 // @subject packages/inference/src/roles/role-clients.ts
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -23,7 +24,7 @@ test("a task with no binding reads null, and one bound to a row that withholds b
 
   const foreground = await wireConnection(root, {
     task: "summarize",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "foreground-only",
     capability: generationCapability(),
   });
@@ -45,7 +46,7 @@ test("a bound summarize resolves for the caller, and a structured call returns o
   const principal = await root.principalFor(root.ownerId);
   const bound = await wireConnection(root, {
     task: "summarize",
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     model: "structured-model",
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },

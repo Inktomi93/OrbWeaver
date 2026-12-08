@@ -3,7 +3,14 @@
 // each fallback named by the row that required it, or refuses naming what collided.
 // @subject packages/inference/src/plan/compose.ts
 import type { ChatApi, ConflictRowId } from "@orb/contracts/inference";
-import { COMPOSE_AXES, PROTOCOL_DEFAULT_FEATURES, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  COMPOSE_AXES,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  OPENAI_PROVIDER_ID,
+  PROTOCOL_DEFAULT_FEATURES,
+  providerDefSchema,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, presetCarriageOf, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -65,7 +72,7 @@ function claude(root: Root, capability: Parameters<typeof planRoute>[1]["capabil
 /** A route whose tool calls need reasoning off, its structured carriers limited to `carriers`. */
 function reasoningOffTools(root: Root, carriers: readonly ("schema" | "json-object")[]): Promise<PlanRoute> {
   return planRoute(root, {
-    providerId: "openai",
+    providerId: OPENAI_PROVIDER_ID,
     capability: {
       reasoning: EFFORT_REASONING,
       tools: { parallel: true, requiresReasoningOff: true },
@@ -341,7 +348,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   },
   "forced-choice-beside-native-format": async (root) => {
     // Google's OpenAI-compatible layer answers 400 to a forced choice beside a JSON schema format, on its curated row.
-    const connection = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "gemini-3.5-flash-lite" });
+    const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "gemini-3.5-flash-lite" });
     const gemini: PlanRoute = { connection, generation: generationOf(connection, ROUTE_LABEL) };
     const turn = composed(
       composeTurn(

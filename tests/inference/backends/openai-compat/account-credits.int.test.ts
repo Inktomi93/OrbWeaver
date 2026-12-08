@@ -2,6 +2,7 @@
 // The credit read and the key check are server facts: a row states the path its credits and its key check read from the
 // base URL's origin, and the wire reads the row, never the provider. Two servers on the openai-compat wire state
 // different paths, and a third states none.
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -34,7 +35,7 @@ test("each server's credit read and key check go to the path its row states, and
   server.urls.length = 0;
   const billed = await wireConnection(root, {
     task: "chat",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "local-model",
     declaredFeatures: { creditsPath: "/billing/credits" },
   });
@@ -43,7 +44,7 @@ test("each server's credit read and key check go to the path its row states, and
 
   // A server that states no credit read is refused before any dial, and its key check reads its models list.
   server.urls.length = 0;
-  const plain = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: "local-model" });
+  const plain = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "local-model" });
   await expect(diagnostics.accountCredits({ connection: plain, signal })).rejects.toMatchObject({ kind: "invalid" });
   expect(server.urls).toEqual([]);
   await diagnostics.probe({ connection: plain, signal });

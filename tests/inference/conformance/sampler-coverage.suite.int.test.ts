@@ -10,7 +10,7 @@
 // fails here. A family also states the set for a model it does not describe, which is empty: a row that matches past
 // its route (an authored-row set reaching a built-in row) fills it.
 import type { SamplerKnob } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { BUILTIN_PROVIDER_ROWS } from "#contracts/inference/builtin-providers.ts";
@@ -188,7 +188,7 @@ const SOURCES = {
       "xtcThreshold",
     ],
   },
-  "custom-openai": {
+  [CUSTOM_OPENAI_PROVIDER_ID]: {
     kind: "provider-row",
     expected: ["frequencyPenalty", "logitBias", "presencePenalty", "seed", "stop", "temperature", "topP"],
   },

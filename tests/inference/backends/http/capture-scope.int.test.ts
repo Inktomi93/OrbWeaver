@@ -5,8 +5,10 @@
 // that route's next turns and leaves another route's turns uncaptured; a connection target does the same by connection;
 // and `WIRE_CAPTURE=on` is the server-wide switch, which captures every turn and arms nothing. Each entry the ring holds
 // names the route that produced it, and the armed state lists only targets with turns left.
+
 import type { CaptureTarget, WireCaptureScopeResponse } from "@orb/contracts/debug";
 import { WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureScopeResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -21,7 +23,7 @@ import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OPENAI_ROUTE: ChatRoute = { wire: "openai-compat", api: "chat-completions" };
 const ANTHROPIC_ROUTE: ChatRoute = { wire: "anthropic-messages", api: "anthropic-messages" };
-const OPENAI_PROVIDER = "custom-openai";
+const OPENAI_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const ANTHROPIC_PROVIDER = "anthropic";
 const SCRIPT = { deltas: ["ok"], stop: "stop", tokensIn: 5, tokensOut: 1 } as const;
 

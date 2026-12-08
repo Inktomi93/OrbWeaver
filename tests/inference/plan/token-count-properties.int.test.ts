@@ -4,6 +4,7 @@
 // against a scripted tokenize server. This file holds the property alone so a mutation run can drive it by itself
 // (`pnpm test:mutation <file> --tests <this file>`).
 import type { PassageCounter } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { promptExtensions } from "@orb/testkit/node/arbitraries";
@@ -35,7 +36,10 @@ test("a longer prompt never counts fewer tokens, and every count names its mecha
     [MEASURED, root.app.runtime.catalogs.passageCounter(await wireConnection(root, { task: "chat", providerId: "vllm", model: MODEL, baseUrl: BOX }), "turn")],
     [
       ESTIMATED,
-      root.app.runtime.catalogs.passageCounter(await wireConnection(root, { task: "chat", providerId: "custom-openai", model: MODEL, baseUrl: BOX }), "turn"),
+      root.app.runtime.catalogs.passageCounter(
+        await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: MODEL, baseUrl: BOX }),
+        "turn",
+      ),
     ],
   ];
   const signal = new AbortController().signal;

@@ -199,6 +199,28 @@ test("a terminal surface with a tool the lifter cannot shape is not mounted at a
   expect(run.capture).toMatchObject({ terminalTools: ["record_scene", "record_either"], terminalToolsMounted: false });
 });
 
+// Only the lifter's own refusal names an unmountable tool. A schema whose read faults is a defect the turn fails on, not
+// an unmountable surface: mounting nothing would drop the state plane while the turn reports success. No JSON-shaped
+// schema reaches this, so the case states the fault with a schema whose `properties` read throws.
+const FAULTING_SCHEMA_MESSAGE = "schema read faulted";
+
+test("a terminal tool whose schema faults while lifting fails the turn, where an unliftable one only goes unmounted", { tags: "slow" }, async () => {
+  const faulting: ChatTool = {
+    type: "function",
+    name: "record_fault",
+    description: "Record a fault.",
+    inputSchema: Object.defineProperty({ type: "object" }, "properties", {
+      enumerable: true,
+      get(): never {
+        throw new Error(FAULTING_SCHEMA_MESSAGE);
+      },
+    }),
+  };
+  const run = await attemptedTurn({ request: { tools: { terminal: [faulting] } } });
+  expect(run.outcome).toBeInstanceOf(Error);
+  expect(run.outcome).toMatchObject({ message: expect.stringContaining(FAULTING_SCHEMA_MESSAGE) });
+});
+
 const resultsOf = z.array(
   z.object({
     server: z.string(),

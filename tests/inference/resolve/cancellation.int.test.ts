@@ -1,4 +1,5 @@
 import { setImmediate } from "node:timers/promises";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { endpointCatalogKey } from "#inference/contract/catalog-keys.ts";
@@ -18,7 +19,7 @@ test("cancelling one connection waiter leaves the shared catalog and another cal
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",
@@ -54,7 +55,7 @@ test("already-aborted resolve and availability refuse before catalog requests or
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",

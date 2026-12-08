@@ -6,6 +6,7 @@
 // both still show the provider's words (Tier-3b-Providers §10.14).
 
 import type { Capability } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -33,7 +34,7 @@ test("a model list's error line shows the relay's words and none of a doubly esc
   await using root = await createRuntimeRoot({ providerFetch: relaying() });
   const listing = await root.services.connection.draftCatalogModels({
     principal: await root.principalFor(root.ownerId),
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     key: RUNTIME_KEY,
     baseUrl: "http://box.local/v1",
     signal: new AbortController().signal,
@@ -47,7 +48,7 @@ test("a failed call's error shows the relay's words and none of a doubly escaped
   await using root = await createRuntimeRoot({ providerFetch: relaying() });
   const connection = await wireConnection(root, {
     task: "embed",
-    providerId: "custom-openai",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "relay/embedder",
     capability: EMBEDDING,
     key: RUNTIME_KEY,

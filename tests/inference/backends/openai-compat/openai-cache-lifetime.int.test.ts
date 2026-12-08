@@ -5,7 +5,7 @@
 // choice sends 12h on Responses, 30m on Chat, and a 12h write prices at the long-write rate. A connection that states
 // no lifetime runs the shipped one, the short lifetime, on both routes.
 import type { PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -13,7 +13,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 /** A GPT-5.6-or-later model. */
 const MODEL = "gpt-6-luna";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };

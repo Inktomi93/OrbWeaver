@@ -6,7 +6,14 @@
 // real server kind, or a Custom connection that declares its own spelling.
 // @subject packages/inference/src/plan/sampling.ts
 import type { DeclaredCapability, GenerationCapability, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, NANOGPT_PROVIDER_ID, providerIdSchema, WARNING_CODE, WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredCapabilitySchema,
+  NANOGPT_PROVIDER_ID,
+  providerIdSchema,
+  WARNING_CODE,
+  WHOLE_CONTEXT_WINDOW,
+} from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -18,7 +25,7 @@ const LLAMA_CPP = providerIdSchema.parse("llama-cpp");
 const KOBOLDCPP = providerIdSchema.parse("koboldcpp");
 const OLLAMA = providerIdSchema.parse("ollama");
 const LM_STUDIO = providerIdSchema.parse("lm-studio");
-const CUSTOM = providerIdSchema.parse("custom-openai");
+const CUSTOM = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const NANOGPT = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 
 interface Sent {

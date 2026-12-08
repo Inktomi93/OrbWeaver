@@ -4,6 +4,7 @@
 // The model's facts come from the curated rows alone, so the case reads what a user's connection resolves.
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { ChatApi } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -31,7 +32,7 @@ type OpenAiApi = "chat-completions" | "responses";
 
 async function turnOn(api: OpenAiApi, providerFetch: typeof fetch): Promise<void> {
   await using root = await createRuntimeRoot({ providerFetch });
-  const connection = await wireConnection(root, { task: "chat", providerId: "openai", model: MODEL, api });
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: MODEL, api });
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api,
