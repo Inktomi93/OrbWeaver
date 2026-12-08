@@ -494,6 +494,22 @@ export const openaiRows = [
       cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna,gpt-6.1-terra} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'; developers.openai.com/api/docs/guides/deployment-checklist (read 2026-12-03): GPT-6.2 Astra and GPT-6.2 Sol support low, medium, high, xhigh, and max, and neither supports none",
     },
   },
+  // The ids whose model page names `medium` as the default effort: a turn with no preset effort reasons at medium
+  // there, so the plan sends it and asks for the summary. The ids whose default is `none` state no default.
+  {
+    match: {
+      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.5|5\\.6-(sol|terra|luna)|6-(sol|luna)|6\\.1-(terra|sol))$",
+    },
+    generation: {
+      reasoning: {
+        defaultEffort: "medium",
+      },
+    },
+    evidence: {
+      dated: "2026-12-08",
+      cite: "developers.openai.com/api/docs/models/{gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna,gpt-6.1-terra,gpt-6.1-sol} 'medium (default)'; openai.com/index/introducing-gpt-5-for-developers 'low, medium (default), and high' for gpt-5, -mini and -nano; gpt-5.5 with no reasoning block reported effort medium (req_c10c67f1597c494c84cab256782380e5, reports/inference-reasoning-audit/2026-12-08-verified.md, C9)",
+    },
+  },
   {
     match: {
       model: "^(openai/)?gpt-6(\\.2)?-astra(-healthcare)?$",

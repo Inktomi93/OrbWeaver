@@ -126,3 +126,18 @@ test.for(["gpt-5.3-codex", "gpt-6.2-sol-healthcare", "gpt-5.4-pro"])("%s, which 
   const body = await sentTo("responses", { model });
   expect(body["model"]).toBe(model);
 });
+
+const summarySchema = z.object({ effort: z.string(), summary: z.string() }).optional();
+
+test.for(["gpt-5.5", "gpt-6-luna", "gpt-5"] as const)(
+  "a turn with no preset effort on %s asks Responses for the vendor's medium and a reasoning summary",
+  async (model) => {
+    const body = await sentTo("responses", { model, api: "responses" });
+    expect(summarySchema.parse(body["reasoning"])).toMatchObject({ effort: "medium", summary: expect.any(String) });
+  },
+);
+
+test("the control: gpt-5.4, whose vendor default is none, sends no reasoning on a turn with no preset effort", async () => {
+  const body = await sentTo("responses", { model: "gpt-5.4", api: "responses" });
+  expect(body).not.toHaveProperty("reasoning");
+});
