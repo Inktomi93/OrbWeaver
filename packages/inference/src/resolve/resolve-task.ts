@@ -29,7 +29,7 @@ import type {
   Task,
   UserConnection,
 } from "@orb/contracts/inference";
-import { canFund, catalogReaderOf, connectionTasks, effectivePromptCache, routeTasks, taskDef, WIRE_DEFS } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, canFund, catalogReaderOf, connectionTasks, effectivePromptCache, routeTasks, taskDef, WIRE_DEFS } from "@orb/contracts/inference";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { explainOf } from "../capability/explain.ts";
@@ -233,7 +233,7 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   // A task the selected route cannot carry may still ride another route of the row, as a resolve would send it: any
   // route on `auto`, and on a pin only the pinned api's routes, which is all a resolve offers.
   const selected = selectRoute(provider, connection, kind);
-  const sendable = (slot: SelectedRoute): boolean => connection.api === "auto" || slot.api === selected.api;
+  const sendable = (slot: SelectedRoute): boolean => connection.api === CONNECTION_API_AUTO || slot.api === selected.api;
   // Each task lists its own alternatives as fresh slots, so a fold is kept by its route and api.
   const folds = new Map<string, ReturnType<typeof connectionCapability>>();
   const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> => {
@@ -322,7 +322,7 @@ async function resolveTaskFold<T extends Task>(
   const others = alternativeRoutes(provider, selected, args.task)
     .map(foldOf)
     .filter((candidate) => carries(candidate).ok);
-  const pinned = connection.api !== "auto";
+  const pinned = connection.api !== CONNECTION_API_AUTO;
   const offeredOthers = pinned ? others.filter((candidate) => candidate.api === selected.api) : others;
   const carrying = [...[first].filter((candidate) => carries(candidate).ok), ...offeredOthers];
   const chosen = carrying[0] ?? first;

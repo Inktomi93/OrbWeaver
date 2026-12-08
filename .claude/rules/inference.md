@@ -21,6 +21,8 @@ the fact instead, from one of:
 
 A comparison against a name literal compiles silently, then mishandles the next vendor or a
 user-declared Custom server. A new union member must fail `tsc` at every table that handles it.
+`orb/no-route-identity-branch` refuses the comparison and a switch whose default does not check
+`never` (`docs/law/Tier-3b-Providers.md` §11, invariant 14).
 
 An unknown server gets the protocol standard, never one server's defaults.
 

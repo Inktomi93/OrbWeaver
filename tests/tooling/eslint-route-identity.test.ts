@@ -1,9 +1,9 @@
-// `orb/no-route-identity-branch` through the repository's resolved config: a planner and the resolver read route data,
-// never who the route is (docs/plans/model-facts/design.md). The checker's type decides, whatever the operand is named:
-// a branch on a wire, an api or a dialect is refused against anything, a provider id or model id only against a literal
-// or a module constant, and a planner may not key a table by wire or api, read the protocol defaults or sniff a model
-// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there. A backend
-// owns its wire, so it may branch on the wire and api it speaks, but never on a dialect, a provider or a model.
+// `orb/no-route-identity-branch` through the repository's resolved config: inference and the server read route data,
+// never who the route is (.claude/rules/inference.md, docs/plans/model-facts/design.md). The checker's type decides,
+// whatever the operand is named: a closed axis (a wire, an api, a dialect, a server protocol, an image-plan wire)
+// compared with a fixed value or switched on without a `never` default, and a provider id or model id compared with a
+// literal or a module constant. A total table keyed by the axis and a total switch pass. A planner may not key a table
+// by wire or api, read the protocol defaults or sniff a model family, and a backend keys no read by dialect.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -17,6 +17,7 @@ const RULE = "orb/no-route-identity-branch";
 const TSCONFIG = "packages/inference/tsconfig.json";
 const PLANNER = "packages/inference/src/plan/route-identity-probe.ts";
 const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
+const ROLES = "packages/inference/src/roles/route-identity-probe.ts";
 const BACKEND = "packages/inference/src/backends/route-identity-probe.ts";
 const SERVER = "packages/server/src/domain/route-identity-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
@@ -27,16 +28,25 @@ beforeAll(async () => {
 }, 120_000);
 
 const DECLARATIONS = [
-  'import type { ChatApi, Dialect, ProviderId, Wire, PrefillMode } from "@orb/contracts/inference";',
+  'import type { CatalogReader, ChatApi, ConnectionApi, Dialect, ModelInfoApi, NativeChatApi, ProviderId, ServerDiagnostics, Wire, PrefillMode } from "@orb/contracts/inference";',
+  'import { CONNECTION_API_AUTO } from "@orb/contracts/inference";',
   'import type { ModelId } from "@orb/kit/ids";',
   "declare const route: { readonly wire: Wire; readonly api: ChatApi | null; readonly dialect: Dialect; readonly provider: ProviderId; readonly model: ModelId; readonly prefill: PrefillMode };",
-  "declare const other: { readonly provider: ProviderId; readonly model: ModelId };",
+  "declare const row: { readonly wire: Wire; readonly api: ChatApi; readonly pin: ConnectionApi };",
+  "declare const server: { readonly nativeChat: NativeChatApi; readonly modelInfoApi: ModelInfoApi; readonly catalogReader: CatalogReader; readonly diagnostics: ServerDiagnostics };",
+  "declare const other: { readonly wire: Wire; readonly provider: ProviderId; readonly model: ModelId };",
   'declare const narrowed: Exclude<Wire, "agent-sdk">;',
   "declare const byWire: Readonly<Record<string, number>>;",
   "declare const apis: readonly ChatApi[];",
+  "declare function assertNever(value: never, where: string): never;",
   'const ANTHROPIC = "anthropic" as const;',
-  "export const keep = [byWire, apis, ANTHROPIC, other] as const;",
+  "export const keep = [byWire, apis, ANTHROPIC, other, row, server, CONNECTION_API_AUTO, assertNever] as const;",
 ].join("\n");
+
+const TOTAL_TABLE =
+  'const ANSWERS_AS_GOOGLE: Readonly<Record<Wire, boolean>> = { "google-generative-ai": true, "openai-compat": false, "anthropic-messages": false, "agent-sdk": false, "local-light": false };\nexport const f = (): boolean => ANSWERS_AS_GOOGLE[row.wire];';
+const TOTAL_SWITCH =
+  'export function f(): number {\n  switch (row.api) {\n    case "chat-completions":\n    case "responses":\n      return 1;\n    case "anthropic-messages":\n    case "google-generative-ai":\n    case "agent-sdk":\n      return 2;\n    default:\n      return assertNever(row.api, "f");\n  }\n}';
 
 async function findings(path: string, body: string): Promise<number> {
   const fileName = join(ROOT, path);
@@ -105,39 +115,64 @@ test.for([
   ["a route feature read", 'export const f = (): boolean => route.prefill === "prefix-flag";'],
   ["a provider id compared with another route's", "export const f = (): boolean => route.provider === other.provider;"],
   ["a presence test on the api", "export const f = (): boolean => route.api === null;"],
-  ["an openrouter literal that is no dialect", 'export const f = (reader: "openrouter" | "none"): boolean => reader === "openrouter";'],
+  ["an openrouter literal of no axis", 'export const f = (reader: "openrouter" | "elsewhere"): boolean => reader === "openrouter";'],
   [
     "a route feature whose members a dialect shares",
     'import type { ImageSpelling } from "@orb/contracts/inference";\nexport const f = (s: ImageSpelling): boolean => s !== "openai" && s === "openrouter";',
   ],
-  [
-    "a catalog reader narrowed to the router",
-    'import type { CatalogReader } from "@orb/contracts/inference";\nexport const f = (reader: CatalogReader): boolean => reader === "openrouter";',
-  ],
+  ["a total switch on the api", TOTAL_SWITCH],
 ] as const)("the planner scope passes %s", async ([, body]) => {
   expect(await findings(PLANNER, body)).toBe(0);
 });
 
-test("the resolver scope picks routes by api and reads the wire's own facts, but never branches on a wire, dialect or name", async () => {
-  // Refused: the same identity branches a planner may not take.
-  for (const body of [
-    'export const f = (): boolean => route.wire === "anthropic";',
-    'export const f = (): boolean => route.dialect === "openrouter";',
-    'export const f = (): boolean => route.model === "deepseek-chat";',
-  ]) {
-    expect(await findings(RESOLVER, body), body).toBe(1);
-  }
-  // Allowed: an api pick, and a keyed read of the wire's own definition.
-  for (const body of [
-    'export const f = (): boolean => route.api === "responses";',
-    'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;',
-  ]) {
-    expect(await findings(RESOLVER, body), body).toBe(0);
-  }
+// One row per closed axis, so an axis the rule stops reading fails here.
+test.for([
+  ["a wire against a literal", 'export const f = (): boolean => route.wire === "google-generative-ai";'],
+  ["a wire against a module constant", 'const GOOGLE = "google-generative-ai" satisfies Wire;\nexport const f = (): boolean => row.wire !== GOOGLE;'],
+  ["a wire through optional chaining", 'declare const maybe: typeof row | undefined;\nexport const f = (): boolean => maybe?.wire === "agent-sdk";'],
+  ["a wire through a computed key", 'export const f = (): boolean => row["wire"] === "agent-sdk";'],
+  ["an api against a literal", 'export const f = (): boolean => row.api === "responses";'],
+  ["a native chat protocol", 'export const f = (): boolean => server.nativeChat === "ollama";'],
+  ["a model-info protocol", 'export const f = (): boolean => server.modelInfoApi !== "nanogpt";'],
+  ["a catalog reader", 'export const f = (): boolean => server.catalogReader === "openrouter";'],
+  ["a diagnostics protocol", 'export const f = (): boolean => server.diagnostics === "google";'],
+  ["a pin compared with an api it may hold", 'export const f = (): boolean => row.pin === "responses";'],
+  [
+    "a switch on the api whose default absorbs a new member",
+    'export function f(): number {\n  switch (row.api) {\n    case "responses":\n      return 1;\n    default:\n      return 0;\n  }\n}',
+  ],
+  [
+    "a switch on a native chat protocol with no default",
+    'export function f(): number {\n  switch (server.nativeChat) {\n    case "ollama":\n      return 1;\n    case "none":\n      return 0;\n  }\n}',
+  ],
+  ["a fixed list probed for an api", 'export const f = (): boolean => (["responses", "agent-sdk"] as readonly ChatApi[]).includes(row.api);'],
+] as const)("the inference scope refuses %s", async ([, body]) => {
+  expect(await findings(ROLES, body)).toBe(1);
 });
 
-test("the backend scope branches on its own wire and api, but never on a dialect, a provider or a model", async () => {
+test.for([
+  ["a total table keyed by the wire", TOTAL_TABLE],
+  ["a total switch on the api", TOTAL_SWITCH],
+  ["a wire compared with another route's", "export const f = (): boolean => row.wire === other.wire;"],
+  ["a pin compared with its sentinel", "export const f = (): boolean => row.pin === CONNECTION_API_AUTO;"],
+  ["a list of route data probed for an api", "export const f = (offered: readonly ChatApi[]): boolean => offered.includes(row.api);"],
+  ["a curated row's pattern run over a model", "export const f = (pattern: RegExp): boolean => pattern.test(route.model);"],
+] as const)("the inference scope passes %s", async ([, body]) => {
+  expect(await findings(ROLES, body)).toBe(0);
+});
+
+test("the resolver is an inference file: it refuses an api pick by name and reads the wire's own facts", async () => {
+  expect(await findings(RESOLVER, 'export const f = (): boolean => route.api === "responses";')).toBe(1);
+  expect(
+    await findings(RESOLVER, 'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;'),
+  ).toBe(0);
+});
+
+test("the backend scope reads its wire and api through tables, and never keys a read by dialect, provider or model", async () => {
   for (const body of [
+    'export const f = (): boolean => route.wire === "google-generative-ai";',
+    'export const f = (): boolean => route.api === "responses";',
+    'export function f(): number {\n  switch (row.api) {\n    case "responses":\n      return 1;\n    default:\n      return 0;\n  }\n}',
     'export const f = (): boolean => route.dialect === "openrouter";',
     'export const f = (): boolean => route.provider === "anthropic";',
     'export const f = (): boolean => route.model === "deepseek-chat";',
@@ -149,8 +184,8 @@ test("the backend scope branches on its own wire and api, but never on a dialect
     expect(await findings(BACKEND, body), body).toBe(1);
   }
   for (const body of [
-    'export const f = (): boolean => route.wire === "anthropic-messages";',
-    'export const f = (): boolean => route.api === "responses";',
+    TOTAL_TABLE,
+    TOTAL_SWITCH,
     "declare const OPTIONS_KEY: ProviderId;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[OPTIONS_KEY];",
     'const ROUTER_KEY = "openrouter" as const;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[ROUTER_KEY];',
   ]) {
@@ -185,7 +220,7 @@ test("the server scope asks inference for route facts: no branch on a wire, api,
 
 test("every scope refuses a literal api handed to the route fold and a model or provider sniffed by its spelling", async () => {
   const foldImport = 'import { foldRouteFeatures } from "@orb/contracts/inference";';
-  for (const path of [PLANNER, RESOLVER, BACKEND, SERVER]) {
+  for (const path of [PLANNER, RESOLVER, ROLES, BACKEND, SERVER]) {
     for (const body of [
       `${foldImport}\nexport const f = (): unknown => foldRouteFeatures("responses");`,
       `${foldImport}\nexport const f = (): unknown => foldRouteFeatures(\`chat-completions\`);`,
@@ -223,10 +258,11 @@ test("a server file the allowance table names may branch on its one axis there, 
   expect(await findings(SERVER, 'export const f = (): boolean => route.provider === "openrouter";')).toBe(1);
 });
 
-test("the rule is on for every planner, resolve, backend and server file, and off outside them", async () => {
+test("the rule is on for every inference and server file, and off outside them", async () => {
   expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
-  expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "resolver" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "inference" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toEqual([2, { scope: "inference" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toEqual([2, { scope: "backend" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/server/src/domain/chat/engine/engine.ts"))).rules[RULE]).toEqual([2, { scope: "server" }]);
-  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toBeUndefined();
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/contracts/src/inference/wires.ts"))).rules[RULE]).toBeUndefined();
 });
