@@ -189,7 +189,14 @@ const RUNTIME_SCOPES: Readonly<Record<AgentSdkAuth, (credentialId: UserCredentia
   apiKey: (credentialId) => ({ tool: "claude-api", credentialId }),
 };
 
-const AGENT_SDK_WIRE: Wire = "agent-sdk";
+// The wires whose routes spawn Claude runtime children.
+const SPAWNS_CLAUDE: Readonly<Record<Wire, boolean>> = {
+  "agent-sdk": true,
+  "openai-compat": false,
+  "anthropic-messages": false,
+  "google-generative-ai": false,
+  "local-light": false,
+};
 
 /** The runtime directory scope a key's children run in, from the sign-in of the row it was saved for; `undefined` for a
  *  key whose children keep no runtime directory (a row with no agent-sdk route, or an auth the agent-sdk wire refuses).
@@ -199,7 +206,7 @@ export function claudeRuntimeScopeOf(
   signIn: { readonly routes: readonly { readonly wire: Wire }[]; readonly auth: ProviderAuth },
   credentialId: UserCredentialId,
 ): ClaudeRuntimeScope | undefined {
-  return signIn.routes.some((route) => route.wire === AGENT_SDK_WIRE) && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
+  return signIn.routes.some((route) => SPAWNS_CLAUDE[route.wire]) && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
 }
 
 // What a sign-in with no saved secret tells its owner to supply.

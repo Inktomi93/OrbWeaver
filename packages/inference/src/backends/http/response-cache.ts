@@ -137,6 +137,12 @@ function breakpointTtlOf(policy: CachePolicy): BreakpointTtl {
   return BREAKPOINT_TTLS.find((entry) => entry.seconds === policy.implicit.minimumRetentionSeconds)?.ttl ?? STANDARD_BREAKPOINT.ttl;
 }
 
+/** The breakpoint lifetime each openai-compat api sends: Responses spells the resolved retention, Chat only the standard. */
+const API_BREAKPOINT_TTL: Readonly<Record<"chat-completions" | "responses", (policy: CachePolicy) => BreakpointTtl>> = {
+  "chat-completions": () => STANDARD_BREAKPOINT.ttl,
+  responses: breakpointTtlOf,
+};
+
 /** Whether the breakpoint the turn sends keeps the long lifetime, so its cache writes bill at the long-write rate. */
 export function breakpointKeepsLong(fields: ImplicitPromptCacheFields): boolean {
   return fields.breakpoint?.ttl === LONG_BREAKPOINT.ttl;
@@ -160,7 +166,7 @@ export function implicitPromptCacheFields(
   chatId: ChatId | undefined,
   api: "chat-completions" | "responses",
 ): ImplicitPromptCacheFields {
-  const ttl = api === "responses" ? breakpointTtlOf(policy) : STANDARD_BREAKPOINT.ttl;
+  const ttl = API_BREAKPOINT_TTL[api](policy);
   return {
     retention: policy.implicit.retention,
     key: generation?.turns?.promptCacheKey === true && chatId !== undefined ? chatId : null,

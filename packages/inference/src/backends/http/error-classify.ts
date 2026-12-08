@@ -97,7 +97,7 @@ function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wir
   if (status === HTTP_STATUS.badRequest && namesTheKey) {
     return { kind: "auth_failed", retryable: false };
   }
-  if (status === HTTP_STATUS.forbidden && wire === GOOGLE_WIRE && !namesTheKey) {
+  if (status === HTTP_STATUS.forbidden && ANSWERS_AS_GOOGLE[wire] && !namesTheKey) {
     return { kind: "invalid", retryable: false };
   }
   if (status === HTTP_STATUS.tooManyRequests && namesSpendCap(body)) {
@@ -316,9 +316,15 @@ const GOOGLE_ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 const googleErrorBodySchema = z.looseObject({ error: z.looseObject({ details: z.array(z.unknown()) }) });
 const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: z.enum(GOOGLE_KEY_REASONS) });
 const googleMessageBodySchema = z.looseObject({ error: z.looseObject({ message: z.string() }) });
-/** The one wire whose answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
+/** Whether a wire's error answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
  *  own Google key, so the `ErrorInfo` reason judges that key and never the one we sent. */
-const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
+const ANSWERS_AS_GOOGLE: Readonly<Record<Wire, boolean>> = {
+  "google-generative-ai": true,
+  "openai-compat": false,
+  "anthropic-messages": false,
+  "agent-sdk": false,
+  "local-light": false,
+};
 
 /** The structured code a parsed upstream body names the key by, if any, in the shapes `wire` speaks. */
 function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_CODES)[number] | undefined {
@@ -326,7 +332,7 @@ function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_C
   if (openAi.success) {
     return openAi.data.error.code;
   }
-  if (wire !== GOOGLE_WIRE) {
+  if (!ANSWERS_AS_GOOGLE[wire]) {
     return undefined;
   }
   for (const detail of googleErrorBodySchema.safeParse(body).data?.error.details ?? []) {

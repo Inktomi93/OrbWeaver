@@ -55,19 +55,21 @@ const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inp
 ];
 
 /** Google's OpenAI-compatible layer is reached two ways: the built-in row's compat route, and a user's `custom-openai` row
- *  pointed at it. Each compat fact holds on both. */
-const COMPAT_SCOPES = [{ provider: "google", api: "chat-completions" }, { provider: CUSTOM_OPENAI_PROVIDER_ID }] as const;
+ *  pointed at it. Each compat fact holds on both. Only the built-in row's catalog stores bare ids (`googleModelId`). */
+const COMPAT_SCOPES = [
+  { match: { provider: "google", api: "chat-completions" }, bareIds: true },
+  { match: { provider: CUSTOM_OPENAI_PROVIDER_ID }, bareIds: false },
+] as const;
 
-/** `row` on both compat scopes. `onGoogle` replaces the model pattern on the built-in row, whose catalog stores bare ids
- *  (`googleModelId`): a Gemma pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server
- *  has no such clash there. */
+/** `row` on both compat scopes. `onGoogle` replaces the model pattern on the scope whose catalog stores bare ids: a Gemma
+ *  pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server has no such clash there. */
 function onCompat(
   row: ShippedRowInput & { readonly match: { readonly model: string } },
   onGoogle: { readonly model?: string } = {},
 ): readonly ShippedRowInput[] {
   return COMPAT_SCOPES.map((scope) => ({
     ...row,
-    match: { ...row.match, ...(scope.provider === "google" && onGoogle.model !== undefined ? { model: onGoogle.model } : {}), ...scope },
+    match: { ...row.match, ...(scope.bareIds && onGoogle.model !== undefined ? { model: onGoogle.model } : {}), ...scope.match },
   }));
 }
 
