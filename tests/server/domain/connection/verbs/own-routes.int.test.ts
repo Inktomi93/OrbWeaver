@@ -27,6 +27,15 @@ const CHAT: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatib
 const RESPONSES: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] };
 const MESSAGES: ConnectionRoute = { wire: "anthropic-messages", apis: ["anthropic-messages"] };
 
+/** The built-in local server row a pick lends from. */
+function serverRowOf(id: Parameters<typeof serverTypeRowOf>[0]): ProviderDef {
+  const row = serverTypeRowOf(id);
+  if (row === undefined) {
+    throw new Error(`${id} is a built-in server type`);
+  }
+  return row;
+}
+
 const owning = (extra: Partial<DeclaredCapability>): DeclaredCapability => ({ kind: "generation", server: { detectServer: false }, ...extra });
 
 interface Dial {
@@ -125,11 +134,7 @@ test("a picked vLLM server lends its routes and features, and the connection's o
     },
   });
   // The pick wrote vLLM's protocols onto the connection, so what it answers is stored rather than inferred later.
-  expect(row.declared?.ownRoutes?.map((route) => [route.wire, ...route.apis])).toEqual([
-    ["openai-compat", "chat-completions"],
-    ["openai-compat", "responses"],
-    ["anthropic-messages", "anthropic-messages"],
-  ]);
+  expect(row.declared?.ownRoutes).toEqual(borrowedRoutes(serverRowOf(VLLM_PROVIDER_ID)));
 
   const { resolved } = await root.services.connection.resolve({
     reach: "full",
@@ -313,15 +318,12 @@ test("changing the server type on a saved connection lends the new type's routes
     model: MODEL,
     declared: { kind: "generation", server: { detectServer: false }, serverType: VLLM_PROVIDER_ID, generation: { sampling }, routes: [onResponses] },
   });
-  expect(saved.declared?.ownRoutes?.map((route) => route.apis[0])).toEqual(["chat-completions", "responses", "anthropic-messages"]);
+  expect(saved.declared?.ownRoutes).toEqual(borrowedRoutes(serverRowOf(VLLM_PROVIDER_ID)));
 
   // The editor sends the block without the stored routes and names the new type; the write lends the new type's routes.
   const { ownRoutes: _lent, serverType: _picked, ...kept } = saved.declared ?? {};
   const ollama = providerIdSchema.parse("ollama");
-  const ollamaRow = serverTypeRowOf(ollama);
-  if (ollamaRow === undefined) {
-    throw new Error("No Ollama server type");
-  }
+  const ollamaRow = serverRowOf(ollama);
   const changed = await caller.connection.update({ connectionId: saved.id, patch: { declared: { ...kept, serverType: ollama } } });
   expect(changed.declared?.serverType).toBe(ollama);
   expect(changed.declared?.ownRoutes).toEqual(borrowedRoutes(ollamaRow));

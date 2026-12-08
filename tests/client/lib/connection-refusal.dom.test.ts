@@ -5,12 +5,6 @@
 import { connectionEditorRefusalLine, connectionFieldRefusalOf, connectionUpdateToast, editorPlacesRefusal } from "@orb/client/lib";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import {
-  DECLARED_PARAM_REFUSAL_REASON,
-  DECLARED_PARAM_REFUSAL_STEP,
-  SAMPLER_KEY_REFUSAL_REASON,
-  SAMPLER_KEY_REFUSAL_STEP,
-} from "#client/lib/connection-refusal-words.ts";
 
 const PICKS = /\bpick\b/iu;
 
@@ -62,15 +56,17 @@ test("a refused name, Server URL or model on a connection update says its words 
   expect(toast(new Error("network down"))).toBe(fallback);
 });
 
-test("a refused server parameter and a refused sent-as name read in plain words, never as the generic save failure", () => {
-  const stated = [
-    { reason: CONNECTION_OP_CODES.declaredParamRefused, copy: `${DECLARED_PARAM_REFUSAL_REASON}. ${DECLARED_PARAM_REFUSAL_STEP}` },
-    { reason: CONNECTION_OP_CODES.samplerKeyRefused, copy: `${SAMPLER_KEY_REFUSAL_REASON}. ${SAMPLER_KEY_REFUSAL_STEP}` },
-  ] as const;
-  for (const { reason, copy } of stated) {
+test("a refused server parameter and a refused sent-as name land on the declaration, never as the generic save failure", () => {
+  const fallback = "the update's own failure line";
+  const toast = connectionUpdateToast(fallback);
+  for (const reason of [CONNECTION_OP_CODES.declaredParamRefused, CONNECTION_OP_CODES.samplerKeyRefused]) {
     const refusal = refusalOf(reason);
-    expect(refusal.copy).toBe(copy);
-    // No field of the editor holds a declaration, so the editor says the whole line with its step.
-    expect(connectionEditorRefusalLine(refusal, null)).toBe(copy);
+    // No field of the editor holds a declaration, so the refusal rides the route target and the editor shows its whole line.
+    expect(refusal.target, reason).toBe("route");
+    expect(editorPlacesRefusal(refusal.target), reason).toBe(false);
+    expect(connectionEditorRefusalLine(refusal, null), reason).toBe(refusal.copy);
+    // The control: a failure that is no refusal code takes the fallback, so the refusal's line is not it.
+    expect(toast(new Error("network down"))).toBe(fallback);
+    expect(toast({ data: { code: "BAD_REQUEST", reason } }), reason).toBe(refusal.copy);
   }
 });
