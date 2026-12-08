@@ -45,7 +45,7 @@ test("a detected server never takes the registered row's routes or task ceiling 
   });
   // Positive control: the server did identify as the built-in row, so this read really ran against a detected row.
   const read = await caller.connection.capabilities({ reach: "full", connectionId: row.id });
-  expect(read.detectedProviderId).toBe(DETECTED);
+  expect(read.behavedAs).toEqual({ source: "detected", providerId: DETECTED });
   // The ceiling is the registered row's narrowing, never the wire's whole generation set the detected row would offer.
   expect(read.tasks).toEqual(["chat"]);
 

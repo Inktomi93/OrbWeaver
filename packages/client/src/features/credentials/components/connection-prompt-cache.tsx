@@ -3,7 +3,7 @@
 // per keystroke. App controls and provider-managed implicit caching remain distinct.
 
 import type { CachePolicy, GenerationCapability, PromptCacheFormat, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
-import { effectivePromptCache } from "@orb/contracts/inference";
+import { effectivePromptCache, generationPromptCache } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row, Stack } from "@orb/ui/layout";
@@ -55,20 +55,21 @@ export interface ConnectionPromptCacheProps {
   /** The connection's label, for the controls' accessible names. */
   readonly connectionLabel: string;
   readonly busy: boolean;
-  readonly fixedTtl?: PromptCacheTtl | undefined;
-  readonly defaultEnabled?: boolean | undefined;
   /** Persist the whole document; the autosave session calls it once per save window. */
   readonly save: (next: PromptCacheSettings) => Promise<unknown>;
   /** Write `null`, so the connection goes back to the shipped behavior. */
   readonly onReset: () => void;
 }
 
-export function ConnectionPromptCache({ connectionId, stored, save, defaultEnabled, fixedTtl, ...body }: ConnectionPromptCacheProps): ReactElement {
+/** The settings the route runs when the connection stores none: the same default the turn resolves. */
+function routeDefaultsOf(generation: GenerationCapability | null): PromptCacheSettings {
+  return generation === null ? effectivePromptCache(null) : generationPromptCache(null, generation);
+}
+
+export function ConnectionPromptCache({ connectionId, stored, save, ...body }: ConnectionPromptCacheProps): ReactElement {
   return (
-    <PromptCacheAutosaveForm entityId={connectionId} save={save} serverValues={effectivePromptCache(stored, defaultEnabled, fixedTtl)}>
-      {(session): ReactElement => (
-        <PromptCacheBody {...body} defaultEnabled={defaultEnabled} fixedTtl={fixedTtl} hasStored={stored !== null} session={session} />
-      )}
+    <PromptCacheAutosaveForm entityId={connectionId} save={save} serverValues={stored ?? routeDefaultsOf(body.generation)}>
+      {(session): ReactElement => <PromptCacheBody {...body} fixedTtl={body.generation?.turns?.fixedCacheTtl} hasStored={stored !== null} session={session} />}
     </PromptCacheAutosaveForm>
   );
 }
@@ -82,14 +83,13 @@ interface PromptCacheBodyProps extends Pick<ConnectionPromptCacheProps, "onReset
   readonly connectionLabel: string;
   readonly busy: boolean;
   readonly fixedTtl?: PromptCacheTtl | undefined;
-  readonly defaultEnabled?: boolean | undefined;
 }
 
 function PromptCacheBody(props: PromptCacheBodyProps): ReactElement {
-  const { session, hasStored, busy, onReset, defaultEnabled, fixedTtl, generation, policy, warnings } = props;
+  const { session, hasStored, busy, onReset, generation, policy, warnings } = props;
   const controllable = generation?.turns?.explicitPromptCache === true || generation?.turns?.requestAutomaticPromptCache === true;
   const reset = (): void => {
-    session.reseed(effectivePromptCache(null, defaultEnabled, fixedTtl));
+    session.reseed(routeDefaultsOf(generation));
     onReset();
   };
   return (

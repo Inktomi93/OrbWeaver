@@ -23,6 +23,7 @@ import {
   ADD_CONNECTION_DEFAULTS,
   acceptsKey,
   CONNECTION_FORM_COPY,
+  detectedServerPreselect,
   draftModelReason,
   formHoldsRefusalTarget,
   keyStorageBlocks,
@@ -161,9 +162,9 @@ export function AddConnectionFormBody({
   const listOnPick = (provider: ProviderDef): void => {
     const forDraft = listingKeyFor(provider, { baseUrl: "", headers: "", key: "", credentialId: null });
     const answer = (source: ModelCatalogSource): void =>
-      setListing((current) => (current === null || current.forDraft === forDraft ? { forDraft, source } : current));
+      setListing((current) => (current === null || current.forDraft === forDraft ? { forDraft, source, detectedServer: null } : current));
     const retry = (): void => listOnPick(provider);
-    setListing({ forDraft, source: { status: "loading" } });
+    setListing({ forDraft, source: { status: "loading" }, detectedServer: null });
     void draftModels
       .mutateAsync({ providerId: provider.id })
       .then((result): void => answer(modelListSource(result, retry)))
@@ -322,7 +323,7 @@ export function AddConnectionFormBody({
                 form.resetField("credentialId");
                 form.resetField("model");
                 form.resetField("api");
-                form.setFieldValue("serverType", "");
+                form.resetField("serverType");
                 form.setFieldValue("protocols", provider === undefined ? ADD_CONNECTION_DEFAULTS.protocols : protocolTicksOf(provider));
                 setListing(null);
                 if (provider !== undefined && listsOnPick(provider)) {
@@ -352,9 +353,24 @@ export function AddConnectionFormBody({
                   onListing={(answer): void => {
                     const current = form.state.values;
                     const currentProvider = providerOf(current.providerId);
-                    if (currentProvider !== undefined && answer.forDraft === listingKeyFor(currentProvider, current)) {
-                      setListing(answer);
+                    if (currentProvider === undefined || answer.forDraft !== listingKeyFor(currentProvider, current)) {
+                      return;
                     }
+                    // The server the list's URL answered as sets "What is it?" unless the user chose it; the answer is
+                    // then about the draft as it now stands, which the new type's key names.
+                    const preselect = detectedServerPreselect(
+                      currentProvider,
+                      current,
+                      answer.detectedServer,
+                      form.getFieldMeta("serverType")?.isTouched === true,
+                    );
+                    if (preselect === null) {
+                      setListing(answer);
+                      return;
+                    }
+                    form.setFieldValue("serverType", preselect.serverType, { dontRunListeners: true });
+                    form.setFieldValue("protocols", preselect.protocols);
+                    setListing({ ...answer, forDraft: listingKeyFor(currentProvider, { ...current, ...preselect }) });
                   }}
                   onUrlRefusal={markUrlRefused}
                   onUrlEdited={clearUrlRefusal}

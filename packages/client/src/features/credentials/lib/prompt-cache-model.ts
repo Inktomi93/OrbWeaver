@@ -1,7 +1,7 @@
 // Display support and stored overrides; effective cache policy is resolved server-side, not reconstructed here.
 
 import type { Capability, GenerationCapability, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
-import { effectivePromptCache, PROMPT_CACHE_DEPTH_CEIL, PROMPT_CACHE_DEPTH_MIN, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "@orb/contracts/inference";
+import { connectionPromptCache, PROMPT_CACHE_DEPTH_CEIL, PROMPT_CACHE_DEPTH_MIN, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "@orb/contracts/inference";
 
 /** Show both controllable prefix caching and documented provider-managed implicit caching. */
 export function showsPromptCache(capability: Capability | null): boolean {
@@ -24,10 +24,8 @@ const SETTING_KEYS = [
 
 /** How many settings differ from the shipped behavior — the tier's count badge. A NULL row is zero. */
 export function promptCacheChangedCount(stored: PromptCacheSettings | null, capability?: Capability | null): number {
-  const enabled = capability?.kind === "generation" ? capability.generation.turns?.promptCacheDefaultEnabled : undefined;
-  const ttl = capability?.kind === "generation" ? capability.generation.turns?.fixedCacheTtl : undefined;
-  const defaults = effectivePromptCache(null, enabled, ttl);
-  const settings = effectivePromptCache(stored, enabled, ttl);
+  const defaults = connectionPromptCache(null, capability ?? null);
+  const settings = connectionPromptCache(stored, capability ?? null);
   return SETTING_KEYS.filter((key) => settings[key] !== defaults[key]).length;
 }
 

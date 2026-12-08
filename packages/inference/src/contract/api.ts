@@ -1,5 +1,6 @@
 import type { Principal } from "@orb/contracts/identity";
 import type {
+  BehavedAs,
   CachePolicyContext,
   Capability,
   CapabilityExplanation,
@@ -15,7 +16,6 @@ import type {
   OwnServerFeature,
   PassageCounter,
   ProviderAvailability,
-  ProviderDef,
   ProviderId,
   RouteKey,
   SendAvailability,
@@ -52,9 +52,9 @@ export interface CapabilityRead extends SynthesizedCapability {
   /** The tasks this row may serve (`connectionTasks`), so the pane's requirement badges and the Model-roles
    *  slots read one object. */
   readonly tasks: readonly Task[];
-  /** The built-in row a detecting row's server identified as (`features.detectServer`); absent when the row
-   *  reads as itself. The editor names it and lists that row's quirks. */
-  readonly detectedProviderId?: ProviderDef["id"] | undefined;
+  /** The built-in row the connection reads its server facts from, and whether the user picked it or detection named it;
+   *  absent when the row reads as itself. The editor names it and lists that row's quirks. */
+  readonly behavedAs?: BehavedAs | undefined;
   /** The own-server features the connection can use (`ownServerFeaturesOffered`), so the editor offers exactly those. */
   readonly ownServerFeatures: readonly OwnServerFeature[];
 }

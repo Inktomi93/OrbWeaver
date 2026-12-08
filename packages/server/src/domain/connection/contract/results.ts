@@ -4,23 +4,23 @@
 // output parser: an extra key fails the call instead of reaching the browser.
 
 import type {
+  BehavedAs,
   CachePolicy,
   Capability,
   CapabilityFacts,
   OwnServerFeature,
-  ProviderId,
   ResolvedWarning,
   RoutableTask,
   RouteKey,
   Task,
 } from "@orb/contracts/inference";
 import {
+  behavedAsSchema,
   cachePolicySchema,
   capabilityFactsSchema,
   capabilitySchema,
   emittedWarningSchema,
   OWN_SERVER_FEATURES,
-  providerIdSchema,
   routeKeySchema,
   taskSchema,
 } from "@orb/contracts/inference";
@@ -40,8 +40,8 @@ export interface ConnectionCapabilityView {
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
   readonly tasks: readonly Task[];
-  /** The built-in row this row's server was detected as (`features.detectServer`); absent when it reads as itself. */
-  readonly detectedProviderId?: ProviderId | undefined;
+  /** The built-in row this connection reads its server facts from, picked by the user or detected; absent when it reads as itself. */
+  readonly behavedAs?: BehavedAs | undefined;
   /** The own-server features this connection can use: the editor offers these and no other. */
   readonly ownServerFeatures: readonly OwnServerFeature[];
 }
@@ -55,7 +55,7 @@ export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView>
   route: routeKeySchema,
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),
-  detectedProviderId: providerIdSchema.optional(),
+  behavedAs: behavedAsSchema.optional(),
   ownServerFeatures: z.array(z.enum(OWN_SERVER_FEATURES)).readonly(),
 });
 

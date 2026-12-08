@@ -279,6 +279,9 @@ export interface CatalogDraft {
   readonly secret: CatalogSecret;
   readonly baseUrl: string | null;
   readonly headers?: Readonly<Record<string, string>> | undefined;
+  /** The caller wants the server at `baseUrl` named, where its row detects: a draft being authored asks, a saved row's
+   *  picker does not, so a re-list never spends the identification probes. */
+  readonly detectServer: boolean;
   readonly signal: AbortSignal;
 }
 

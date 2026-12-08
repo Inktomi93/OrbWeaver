@@ -1,7 +1,16 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
-import type { AttemptOutcome, ChatApi, DeclarableApi, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type {
+  AttemptOutcome,
+  BehavedAs,
+  ChatApi,
+  DeclarableApi,
+  FactSource,
+  PromptCacheRetention,
+  ProviderId,
+  StructuredShape,
+} from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
@@ -507,6 +516,15 @@ export const SERVER_TYPE_EDITOR_COPY = {
   keeps: "Your declared facts, samplers, parameters and the statements for routes that stay are kept as they are.",
   save: "Save server type",
   cancel: "Keep it as it is",
+} as const;
+
+/** What the editor prints before the server it reads facts from: the user's own pick, or the guess detection made. */
+export const BEHAVED_AS_LABELS = { picked: "Picked", detected: "Detected" } as const satisfies Record<BehavedAs["source"], string>;
+
+/** The Protocol pin, in the add dialog and the connection editor alike: which of the server's protocols the connection speaks. */
+export const PROTOCOL_PIN_COPY = {
+  hint: "Auto speaks the server's first protocol. Pin one when the server answers more than one and you want a particular one.",
+  auto: "Auto",
 } as const;
 
 /** The editor's focus registry key for the "What is it?" picker, which takes focus back after its write settles. */

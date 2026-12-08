@@ -4,6 +4,7 @@
 
 import type {
   ApiFeatures,
+  BehavedAs,
   ChatApi,
   EndpointFeatures,
   OwnServerFeature,
@@ -34,15 +35,16 @@ import { READER_FACTS } from "./reader-facts.ts";
 /** The URL a detecting row probes, or `null` when the row does not detect: the knob is off, the connection
  *  declares its own reader (declared beats detected), or the server publishes no OpenAI-shaped model list. */
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
-  const declared = connection.declared?.server;
-  if (
-    !READER_FACTS[catalogReaderOf(provider)].detects ||
-    foldFeatures(provider.features, declared).detectServer !== true ||
-    declared?.modelInfoApi !== undefined
-  ) {
-    return null;
-  }
-  return provider.baseUrl ?? connection.baseUrl;
+  return rowDetectsServer(provider, connection.declared?.server) ? (provider.baseUrl ?? connection.baseUrl) : null;
+}
+
+/** Whether a row that states `declared` as its server block detects the server behind its URL: its reader publishes an
+ *  OpenAI-shaped list, the folded knob is on, and the block names no reader of its own. A draft that has no connection yet
+ *  asks with no block. */
+export function rowDetectsServer(provider: ProviderDef, declared?: ServerFeatures): boolean {
+  return (
+    READER_FACTS[catalogReaderOf(provider)].detects && foldFeatures(provider.features, declared).detectServer === true && declared?.modelInfoApi === undefined
+  );
 }
 
 /** The URL whose detect answer names this connection's server: its own, or behind a proxy the proxy's root for the
@@ -104,19 +106,29 @@ export function connectionRow(registry: Pick<ProviderRegistry, "get">, connectio
  *  pick lends its routes when the connection is written (`borrowedRoutes`), and keeps the model list the connection's
  *  own routes publish. */
 export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+  return behavedRow(ctx, provider, connection).row;
+}
+
+/** The row {@link behaveAs} reads and who chose it; `source` is `null` when the connection reads its registered row. */
+export function behavedRow(
+  ctx: DetectCache,
+  provider: ProviderDef,
+  connection: UserConnection,
+): { readonly row: ProviderDef; readonly source: BehavedAs["source"] | null } {
   const picked = connection.declared?.serverType;
   if (picked !== undefined) {
     const row = picked === provider.id ? provider : serverTypeRowOf(picked);
     if (row === undefined || row === provider) {
-      return provider;
+      return { row: provider, source: null };
     }
     // The picked row keeps its routes, whose features the fold borrows by api; the list and diagnostics stay the ones the
     // connection's own routes speak.
-    return { ...withOwnRoutes(row, connection.declared), routes: row.routes };
+    return { row: { ...withOwnRoutes(row, connection.declared), routes: row.routes }, source: "picked" };
   }
   const url = serverDetectUrl(ctx, provider, connection);
   const detected = url === null ? null : ctx.detectedServer(url).get()?.server;
-  return (detected === null || detected === undefined ? undefined : serverTypeRowOf(detected)) ?? provider;
+  const row = detected === null || detected === undefined ? undefined : serverTypeRowOf(detected);
+  return row === undefined || row === provider ? { row: provider, source: null } : { row, source: "detected" };
 }
 
 /** The detected row's route that answers a registered route: the first speaking one of its apis, else the detected

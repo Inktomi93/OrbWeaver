@@ -11,17 +11,27 @@
 // scrubbed reason, never an empty list.
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
-import type { CatalogRefreshOutcome, CatalogSource, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
-import { catalogSourceOf, catalogWire, leadingRouteKey, providerDialect, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import type { CatalogRefreshOutcome, CatalogSource, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef, ProviderId } from "@orb/contracts/inference";
+import { catalogSourceOf, catalogWire, leadingRouteKey, providerDialect, serverFeaturesOf, serverTypeRowOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { authHeaders, deadlineSignal, fetchJson, judgesTheKey, keyCheckUrl, resolvedScrubSet, SERVER_READ_TIMEOUT_MS } from "#backends/http";
 import type { ListingDoor } from "#backends/wire";
-import { bareCatalogEntry, failedListing, listingOf, needsServerUrlReason, runtimeAbsentReason, savedCredentialOnlyReason } from "#backends/wire";
+import {
+  bareCatalogEntry,
+  failedListing,
+  listingOf,
+  needsServerUrlReason,
+  runtimeAbsentReason,
+  savedCredentialOnlyReason,
+  scrubbedReason,
+} from "#backends/wire";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
 import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
+import { rowDetectsServer } from "../resolve/index.ts";
+import { detectServer } from "./detect.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listAnthropicModels, listGoogleModels } from "./readers/index.ts";
 
@@ -176,6 +186,29 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       });
     };
 
+  /** The built-in server row a draft's URL identifies as, or `undefined` when it is none of them or the probes got no
+   *  answer: a list that already answered is never failed by the identification that follows it. */
+  const detectedServerOf = async (
+    draft: CatalogDraft,
+    provider: ProviderDef,
+    target: { readonly baseUrl: string; readonly secret: string | null; readonly secrets: ProviderScrubSet },
+  ): Promise<ProviderId | undefined> => {
+    try {
+      const { server } = await detectServer({
+        scheduleTimeout: deps.scheduleTimeout,
+        fetch: deps.fetch,
+        baseUrl: target.baseUrl,
+        secret: target.secret,
+        headers: draft.headers,
+        signal: draft.signal,
+      });
+      return server === null ? undefined : serverTypeRowOf(server)?.id;
+    } catch (err) {
+      deps.warn({ providerId: provider.id }, `server detection failed: ${scrubbedReason(err, target.secrets)}`);
+      return undefined;
+    }
+  };
+
   const endpointListing = async (draft: CatalogDraft, provider: ProviderDef): Promise<ModelListing> => {
     const baseUrl = provider.baseUrl ?? draft.baseUrl;
     if (baseUrl === null) {
@@ -198,7 +231,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
           deps.warn({ providerId: provider.id }, message);
         },
       });
-      return await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider)), {
+      const listing = await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider)), {
         provider,
         baseUrl,
         secret,
@@ -206,6 +239,11 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         secrets,
         signal: draft.signal,
       });
+      if (!(listing.listed && draft.detectServer && rowDetectsServer(provider))) {
+        return listing;
+      }
+      const detectedServer = await detectedServerOf(draft, provider, { baseUrl, secret, secrets });
+      return detectedServer === undefined ? listing : { ...listing, detectedServer };
       // a failed dial is returned as `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts); the model picker (client credentials/lib/model-picker-model.ts) turns it into its failed arm with the reason and a retry, and the pane offers a typed id. Ends if callers require a successful catalog.
     } catch (err) {
       return failedListing(err, secrets, serverFeaturesOf(provider).forbiddenIsNotCredentialVerdict === true);

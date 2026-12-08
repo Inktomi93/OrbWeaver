@@ -14,14 +14,17 @@ import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import {
+  BEHAVED_AS_LABELS,
   OWN_SERVER_COPY,
+  PROTOCOL_PIN_COPY,
+  PROTOCOL_PIN_FIELD_NAME,
   SERVER_TYPE_EDITOR_COPY,
   serverTypePinResetLine,
   serverTypeStaleLine,
   serverTypeStartsLine,
   serverTypeStopsLine,
 } from "#client/features/credentials/lib/credentials-names.ts";
-import { declaredRouteLabel } from "#client/lib/index.ts";
+import { CHAT_API_LABELS, declaredRouteLabel } from "#client/lib/index.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -106,6 +109,7 @@ test("detection pre-selects the picker, the user's pick wins, and nothing is wri
 
   // Detection named vLLM, so the picker says so and the editor offers to state it.
   await expect(picker).toHaveText(providerDisplayLabel(vllm));
+  await expect(editor.getByText(`${BEHAVED_AS_LABELS.detected}: ${providerDisplayLabel(vllm)}`, { exact: true })).toBeVisible();
   await expect(editor.getByText(serverTypeStartsLine("responses"), { exact: true })).toBeVisible();
   await expect(editor.getByText(serverTypeStartsLine("anthropic-messages"), { exact: true })).toBeVisible();
 
@@ -123,6 +127,9 @@ test("detection pre-selects the picker, the user's pick wins, and nothing is wri
   await editor.getByRole("button", { name: SERVER_TYPE_EDITOR_COPY.save, exact: true }).click();
   await expect.poll(async () => (await caller.connection.get({ connectionId: saved.id })).declared?.serverType).toBe(LLAMA_CPP);
   expect((await caller.connection.get({ connectionId: saved.id })).declared?.ownRoutes).toEqual(borrowedRoutes(llamaCpp));
+  // Once stated the server is the user's own statement, and the editor says so.
+  await expect(editor.getByText(`${BEHAVED_AS_LABELS.picked}: ${providerDisplayLabel(llamaCpp)}`, { exact: true })).toBeVisible();
+  await expect(editor.getByText(`${BEHAVED_AS_LABELS.detected}: `, { exact: false })).toHaveCount(0);
 });
 
 test("changing the type says what it replaces and leaves, writes only on Save, and keeps the connection's own statements", async ({ mount, page }) => {
@@ -143,6 +150,7 @@ test("changing the type says what it replaces and leaves, writes only on Save, a
   const save = editor.getByRole("button", { name: SERVER_TYPE_EDITOR_COPY.save, exact: true });
   // The positive control: the stated type is the picker's value, and a connection that states what it is has nothing to save.
   await expect(picker).toHaveText(providerDisplayLabel(serverRow(VLLM_PROVIDER_ID)));
+  await expect(editor.getByText(`${BEHAVED_AS_LABELS.picked}: ${providerDisplayLabel(serverRow(VLLM_PROVIDER_ID))}`, { exact: true })).toBeVisible();
   await expect(save).toHaveCount(0);
 
   await picker.click();
@@ -174,4 +182,25 @@ test("changing the type says what it replaces and leaves, writes only on Save, a
   // What the user stated stays, the statement for the route the server no longer answers included.
   expect(after.declared?.generation?.sampling).toEqual(sampling);
   expect(after.declared?.routes).toEqual([ON_RESPONSES]);
+});
+
+test("the Protocol pin is offered in the editor, starts on Auto and a pick is written at once", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const saved = await caller.connection.create({
+    providerId: CUSTOM,
+    credentialId: null,
+    baseUrl: BOX_URL,
+    model: MODEL,
+    label: LABEL,
+    declared: { serverType: VLLM_PROVIDER_ID },
+  });
+  const editor = await openEditor(root, page, mount);
+  const pin = editor.getByRole("combobox", { name: PROTOCOL_PIN_FIELD_NAME, exact: true });
+  await expect(pin).toHaveText(PROTOCOL_PIN_COPY.auto);
+
+  await pin.click();
+  await page.getByRole("option", { name: CHAT_API_LABELS.responses, exact: true }).click();
+  await expect(pin).toHaveText(CHAT_API_LABELS.responses);
+  await expect.poll(async () => (await caller.connection.get({ connectionId: saved.id })).api).toBe("responses");
 });

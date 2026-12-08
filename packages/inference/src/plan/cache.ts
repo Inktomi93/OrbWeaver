@@ -1,7 +1,7 @@
 // Cache policy is pure; adapters spell controls and the shared placer owns conversational boundaries. The marker
 // spelling is the model's fact on this route (`turns.promptCacheFormat`), never read off the wire or a model name.
 import type { CachePolicy, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
-import { PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL, takesPrefixMarkers } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
@@ -31,12 +31,6 @@ export function unusableReplayTtlWarning(value: string): string {
 /** The warning for a saved retention the route's fixed retention replaces. */
 export function fixedRetentionWarning(fixed: string, saved: string): string {
   return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
-}
-
-/** Whether the route takes app-authored prefix markers: a model that caches by explicit blocks and states how a marker is
- *  spelled. It gates the marker arm of the plan and the default a connection with no stored setting runs. */
-export function takesPrefixMarkers(turns: GenerationCapability["turns"]): boolean {
-  return turns?.explicitPromptCache === true && turns.promptCacheFormat !== undefined;
 }
 
 function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["prefix"] {

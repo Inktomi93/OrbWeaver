@@ -3,7 +3,7 @@
 // it changes (protocols, the routes stated by hand, statements that stop being read), and Save writes it with the server
 // verb lending the new type's routes. The user's pick wins over detection.
 
-import type { ConnectionApi, DeclaredCapability, ProviderDef, ProviderId } from "@orb/contracts/inference";
+import type { BehavedAs, ConnectionApi, DeclaredCapability, ProviderDef, ProviderId } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
@@ -19,15 +19,15 @@ export interface ConnectionServerTypeProps {
   readonly declared: DeclaredCapability | null;
   /** The connection's Protocol pin. */
   readonly api: ConnectionApi;
-  /** The server type the connection's resolve behaves as when the connection states none: what detection named. */
-  readonly detectedId: ProviderId | undefined;
+  /** The server the connection reads its facts from: the picked type, else what detection named. */
+  readonly behavedAs: BehavedAs | undefined;
   readonly busy: boolean;
   /** The editor's write. It returns focus to the node registered under {@link SERVER_TYPE_FOCUS_PATH} once it settles. */
   readonly onPatch: (part: { readonly declared: DeclaredCapability | null; readonly api?: ConnectionApi }, focusPath: string) => void;
   readonly register: (path: string, node: HTMLElement | null) => void;
 }
 
-export function ConnectionServerType({ provider, declared, api, detectedId, busy, onPatch, register }: ConnectionServerTypeProps): ReactElement | null {
+export function ConnectionServerType({ provider, declared, api, behavedAs, busy, onPatch, register }: ConnectionServerTypeProps): ReactElement | null {
   const [picked, setPicked] = useState<ProviderId | "" | undefined>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function ConnectionServerType({ provider, declared, api, detectedId, busy
   if (!needsBaseUrl(provider)) {
     return null;
   }
-  const shown = shownServerType(provider, picked, declared, detectedId);
+  const shown = shownServerType(provider, picked, declared, behavedAs?.providerId);
   const change = shown === (declared?.serverType ?? "") ? null : serverTypeChangeOf(provider, declared, api, shown);
   return (
     <Stack data-slot="connection-editor-server-type" gap="tight">

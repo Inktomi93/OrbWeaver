@@ -18,7 +18,7 @@
 // THE ENDPOINT BUTTON STAYS FOCUSABLE WHILE PENDING (`loading`, which renders `aria-disabled`): a natively disabled
 // button drops focus to the document, and the picker then takes the caret when the list lands.
 
-import type { DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
+import type { DeclaredCapability, ProviderDef, ProviderId } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
@@ -37,6 +37,8 @@ import type { ModelPickerProps } from "./model-picker.tsx";
 export interface DraftListing {
   readonly forDraft: string;
   readonly source: ModelPickerProps["source"];
+  /** The built-in local server the list's URL identified as; `null` while loading, on a failed list, and for a server that is none of them. */
+  readonly detectedServer: ProviderId | null;
 }
 
 export interface DraftModelsCheckProps {
@@ -102,7 +104,7 @@ export function DraftModelsCheck({
       return;
     }
     const retry = (): void => runCheck(draft);
-    onListing({ forDraft: draft, source: { status: "loading" } });
+    onListing({ forDraft: draft, source: { status: "loading" }, detectedServer: null });
     void list
       .mutateAsync({
         providerId,
@@ -111,9 +113,11 @@ export function DraftModelsCheck({
         ...(ownServer === undefined ? {} : { declared: ownServer }),
         ...auth,
       })
-      .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry) }))
+      .then((result): void =>
+        onListing({ forDraft: draft, source: modelListSource(result, retry), detectedServer: result.listed ? (result.detectedServer ?? null) : null }),
+      )
       .catch((err: unknown): void => {
-        onListing({ forDraft: draft, source: failedCatalogSource(err, retry) });
+        onListing({ forDraft: draft, source: failedCatalogSource(err, retry), detectedServer: null });
         const reason = trpcErrorReason(err);
         if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
           onUrlRefusal(err);

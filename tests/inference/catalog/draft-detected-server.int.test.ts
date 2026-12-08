@@ -1,0 +1,55 @@
+// @subject packages/inference/src/catalog/listing.ts
+// A draft's model list names the server its URL answers as, so the add dialog can pre-select "What is it?" before
+// anything is saved. Only a draft asks: the list of a saved connection spends no identification probes. A server none of
+// the known ones answers as, and a row that does not detect, name no server.
+
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
+import { expect, test } from "@orb/testkit/node";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
+
+const ROOT = "http://8.8.8.8:9999";
+const BASE_URL = `${ROOT}/v1`;
+const MODEL = "vendor/model";
+
+const VLLM_CARD = { id: MODEL, object: "model", ["owned_by"]: "vllm", root: null, permission: [] };
+
+/** A server whose list is `card`'s, counting every request it answers. */
+function serverOf(card: object, requests: string[]): typeof fetch {
+  return (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    requests.push(pathname);
+    return Promise.resolve(pathname === "/v1/models" ? Response.json({ object: "list", data: [card] }) : new Response("{}", { status: HTTP_STATUS.notFound }));
+  };
+}
+
+test("a draft's list names the server its URL answers as, and a saved connection's list asks nothing more", async () => {
+  const requests: string[] = [];
+  await using root = await createServerHarness({ startJobs: false, providerFetch: serverOf(VLLM_CARD, requests) });
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  const draft = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL });
+  expect(draft).toMatchObject({ listed: true, detectedServer: VLLM_PROVIDER_ID });
+  // The positive control for the absence below: the identification probes do reach this server when a draft asks.
+  expect(requests).toContain("/props");
+
+  // The same server read as a saved connection's list: it lists, and spends no probe beyond the list itself.
+  const saved = await caller.connection.create({ providerId: CUSTOM_OPENAI_PROVIDER_ID, credentialId: null, baseUrl: BASE_URL, model: MODEL });
+  requests.length = 0;
+  const relisted = await caller.connection.catalogModels({ connectionId: saved.id });
+  expect(relisted.listed).toBe(true);
+  expect(relisted).not.toHaveProperty("detectedServer");
+  expect(requests).not.toContain("/props");
+});
+
+test("a server none of the known ones answers as is listed with no detected server", async () => {
+  const requests: string[] = [];
+  await using root = await createServerHarness({ startJobs: false, providerFetch: serverOf({ id: MODEL, object: "model" }, requests) });
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  const draft = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL });
+  expect(draft.listed).toBe(true);
+  expect(draft).not.toHaveProperty("detectedServer");
+  // The positive control: the draft did ask the server to identify itself, and it answered as none of them.
+  expect(requests).toContain("/props");
+});

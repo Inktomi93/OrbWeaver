@@ -400,3 +400,33 @@ for (const width of [870, 486]) {
     await testInfo.attach("prompt-cache", { path: screenshot });
   });
 }
+
+// A route the user states caches by explicit blocks, with no fact saying how a marker is spelled: it takes no markers, so
+// the turn's default is off. The tier opens on that same default.
+const EXPLICIT_WITHOUT_FORMAT: DeclaredCapability = { kind: "generation", generation: { turns: { explicitPromptCache: true } } };
+
+test("a route that cannot place markers opens with the request toggle off, the turn's own default", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "cache-witness-model", { declared: EXPLICIT_WITHOUT_FORMAT });
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+});
+
+test("a route that takes markers opens with the request toggle on", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5-5");
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 486,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByRole("switch", { name: itemSwitchName(PROMPT_CACHE_REQUEST_SETTING, ROUTE_LABEL), exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});

@@ -14,6 +14,8 @@ import { z } from "zod";
 import type { EvidenceTier } from "../evidence.ts";
 import { EVIDENCE_TIERS } from "../evidence.ts";
 import type { Modality } from "../modalities.ts";
+import type { PromptCacheSettings } from "../prompt-cache.ts";
+import { effectivePromptCache } from "../prompt-cache.ts";
 import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
@@ -277,6 +279,25 @@ export function turnSuggestionOf(leaves: GenerationLeaves, cell: EstimableTurn):
     return undefined;
   }
   return attempt.cite === undefined ? { value: attempt.value } : { value: attempt.value, cite: attempt.cite };
+}
+
+/** Whether the route takes app-authored prefix markers: a model that caches by explicit blocks and states how a marker is
+ *  spelled. It gates the marker arm of the cache plan and the default a connection with no stored setting runs. */
+export function takesPrefixMarkers(turns: GenerationCapability["turns"]): boolean {
+  return turns?.explicitPromptCache === true && turns.promptCacheFormat !== undefined;
+}
+
+/** The prompt-cache settings a connection runs on a route whose model folded to `capability`: its stored settings, else
+ *  the route's default. A route runs markers by default only where it takes them, so a default setup never asks for what
+ *  the route cannot place. The turn, the editor and its changed-count badge all read the default here. */
+export function connectionPromptCache(stored: PromptCacheSettings | null, capability: Capability | null): PromptCacheSettings {
+  return capability?.kind === "generation" ? generationPromptCache(stored, capability.generation) : effectivePromptCache(stored);
+}
+
+/** {@link connectionPromptCache} for a route known to fold to a generation model. */
+export function generationPromptCache(stored: PromptCacheSettings | null, generation: GenerationCapability): PromptCacheSettings {
+  const { turns } = generation;
+  return effectivePromptCache(stored, turns?.promptCacheDefaultEnabled ?? takesPrefixMarkers(turns), turns?.fixedCacheTtl);
 }
 
 /** MAY this wire carry `system` rows INSIDE the delivered history? Absent `turns` ⇒ floor ⇒ false. */

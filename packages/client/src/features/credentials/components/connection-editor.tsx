@@ -89,6 +89,7 @@ import {
 import { promptCacheChangedCount, showsPromptCache } from "../lib/prompt-cache-model.ts";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { ConnectionAccount } from "./connection-account.tsx";
+import { ConnectionBehavedAs } from "./connection-behaved-as.tsx";
 import { ModelField, SavedTextField } from "./connection-editor-essential.tsx";
 import { factNoteOf, focusFact, landOnFact } from "./connection-editor-fact-note.tsx";
 import { CapabilityRail, KindVerdict, PurposeNotes } from "./connection-editor-purpose.tsx";
@@ -102,6 +103,7 @@ import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionParamsBlock } from "./connection-params-editor.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
+import { ConnectionProtocolPin } from "./connection-protocol-pin.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
 import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionSamplerGrid } from "./connection-sampler-grid.tsx";
@@ -255,8 +257,10 @@ function AvailableConnectionEditorBody({
   const [checking, setChecking] = useState<EditorEmbedderCheck | null>(null);
   const toastRefusalIfClosed = useEmbedRefusalToastAfterUnmount();
   const providerLabel = providerDisplayLabel(provider);
-  // A detecting row (`features.detectServer`) reads the quirks of the server it found; its own knob stays listed.
-  const detected = providers.find((row) => row.id === capabilityView.detectedProviderId);
+  // A connection reads the quirks of the server the user picked, else the one its detecting row (`features.detectServer`)
+  // found; its own knob stays listed.
+  const behavedAs = capabilityView.behavedAs;
+  const detected = providers.find((row) => row.id === behavedAs?.providerId);
   const quirkLabel = detected === undefined ? providerLabel : providerDisplayLabel(detected);
   // The route-scoped statements (quirks, price, extra fields, body fields) are edited for one route: the one the connection
   // resolved on, until the user picks another of the row's routes.
@@ -418,21 +422,18 @@ function AvailableConnectionEditorBody({
               <Text data-slot="connection-editor-provider" voice="datum">
                 {providerLabel}
               </Text>
-              {detected === undefined ? null : (
-                <Text data-slot="connection-editor-detected" voice="gloss">
-                  Detected: {quirkLabel}
-                </Text>
-              )}
+              <ConnectionBehavedAs behavedAs={behavedAs} label={quirkLabel} />
             </Field>
             <ConnectionServerType
               api={connection.api}
               busy={busy}
               declared={stored}
-              detectedId={detected?.id}
+              behavedAs={behavedAs}
               onPatch={patch}
               provider={provider}
               register={registerFact}
             />
+            <ConnectionProtocolPin api={connection.api} busy={busy} declared={stored} onChange={(next): void => patch({ api: next })} provider={provider} />
             {connection.baseUrl === null ? (
               <Field description="Stored once and never shown again. Replace or revoke it under Saved keys." label={API_KEY_FIELD_NAME}>
                 <Text voice="datum">{credentialReadout(provider.auth, connection.credentialId)}</Text>
@@ -543,10 +544,6 @@ function AvailableConnectionEditorBody({
               policy={capabilityView.cache}
               warnings={capabilityView.cacheWarnings.map((warning) => warning.message)}
               busy={busy}
-              defaultEnabled={
-                capabilityView.capability.kind === "generation" ? capabilityView.capability.generation.turns?.promptCacheDefaultEnabled : undefined
-              }
-              fixedTtl={capabilityView.capability.kind === "generation" ? capabilityView.capability.generation.turns?.fixedCacheTtl : undefined}
               connectionId={connectionId}
               connectionLabel={connection.label}
               onReset={(): void => patch({ promptCache: null })}

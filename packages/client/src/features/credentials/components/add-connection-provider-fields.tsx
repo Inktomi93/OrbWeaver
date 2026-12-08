@@ -18,7 +18,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MutedLine } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { touchedFieldError } from "#forms/editor";
-import { CHAT_API_LABELS, connectionHost, DIALOG_VERBS } from "#lib";
+import { connectionHost, DIALOG_VERBS } from "#lib";
 import type { useAddConnectionForm } from "../hooks/use-add-connection-form.ts";
 import type { AddConnectionFormValues, ProtocolTicks } from "../lib/add-connection-form-model.ts";
 import {
@@ -34,6 +34,7 @@ import {
   needsBaseUrl,
   needsKey,
   pinnableApis,
+  protocolPinItems,
   SAVED_KEY_UNAVAILABLE,
   savedKeyName,
 } from "../lib/add-connection-form-model.ts";
@@ -258,12 +259,7 @@ function LaterFields({
           const apis = pinnableApis(provider, protocols);
           return apis.length > 1 ? (
             <form.AppField name="api">
-              {(field): ReactElement => (
-                <field.SelectField
-                  label={PROTOCOL_PIN_FIELD_NAME}
-                  items={[{ label: "Auto", value: "auto" }, ...apis.map((api) => ({ label: CHAT_API_LABELS[api], value: api }))]}
-                />
-              )}
+              {(field): ReactElement => <field.SelectField label={PROTOCOL_PIN_FIELD_NAME} items={protocolPinItems(apis)} />}
             </form.AppField>
           ) : null;
         }}

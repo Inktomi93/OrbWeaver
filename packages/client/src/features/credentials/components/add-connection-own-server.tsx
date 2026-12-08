@@ -87,7 +87,16 @@ export function ServerTypeField({ form, provider }: { readonly form: AddConnecti
       }}
     >
       {(field): ReactElement => (
-        <ServerTypePicker description={OWN_SERVER_COPY.serverTypeHint} onValueChange={field.handleChange} provider={provider} value={field.state.value} />
+        <ServerTypePicker
+          description={OWN_SERVER_COPY.serverTypeHint}
+          // A touched field is the user's own pick, which a listing's detected server never replaces.
+          onValueChange={(next): void => {
+            field.handleChange(next);
+            field.handleBlur();
+          }}
+          provider={provider}
+          value={field.state.value}
+        />
       )}
     </form.AppField>
   );
