@@ -1,7 +1,6 @@
-// The credential-FREE projection of a resolved connection — what `connection.resolveChatCapability` hands
-// the client and what every domain reads. The full `Resolved<Task>` (credential, base URL, folded
-// features, extras, transport) lives in `@orb/inference`'s contract: it carries a secret, and this module
-// must stay importable by a bus contract (D16 fences the secret-bearing shapes to `#credentials`).
+// The credential-free projection of a resolved connection: what `connection.resolveChatCapability` hands the client and
+// what every domain reads. The full `Resolved<Task>` (credential, base URL, folded features, extras, transport) lives in
+// `@orb/inference`'s contract because it carries a secret, and this module must stay importable by a bus contract.
 
 import type { ModelId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -73,9 +72,9 @@ export const unavailableCauseSchema = z.enum(UNAVAILABLE_CAUSES) satisfies z.Zod
 
 export type SendAvailability = { readonly available: true } | { readonly available: false; readonly cause: UnavailableCause };
 
-/** What the picker may OFFER, per provider row (§3.3 `providers.available`): a row on a wire whose backend is
- *  not built reads `unavailable`; an agent-sdk row with no `claude` executable reads `runtime-missing` and renders
- *  DISABLED with its reason (§5.3a). The picker never offers a source that is not wired. */
+/** What the picker may OFFER, per provider row: a row on a wire whose backend is not built reads `unavailable`; an
+ *  agent-sdk row with no `claude` executable reads `runtime-missing` and renders disabled with its reason. The picker
+ *  never offers a source that is not wired. */
 export interface ProviderAvailability {
   readonly provider: ProviderDef;
   readonly available: boolean;

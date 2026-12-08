@@ -1,8 +1,9 @@
-// The normalized "why did generation stop?" vocabulary — a CLOSED tuple with a SQL CHECK on
-// `message_variants.finish_reason` (§5.3c class 1). It lives in contracts because a db CHECK cannot import
-// the server. The raw upstream word rides `stop_reason` as declared-opaque
-// provenance beside it; the per-wire raw→normalized fold lives in the package (`FINISH_REASON_MAP`), where
-// `other` is a NAMED arm for a recognised-but-unclassified value, never a fallthrough.
+// The normalized "why did generation stop?" vocabulary: a closed tuple with a SQL CHECK on
+// `message_variants.finish_reason`. It lives in contracts because a db CHECK cannot import the server. The raw upstream
+// word rides `stop_reason` as opaque provenance beside it; the raw→normalized folds live in the package
+// (`finishReasonOfV4` in `packages/inference/src/contract/chat.ts`, `agentSdkFinishReasonOf` in
+// `packages/inference/src/backends/agent-sdk/verify.ts`), where `other` is a named arm for a recognised-but-unclassified
+// value, never a fallthrough.
 
 import { z } from "zod";
 

@@ -1,7 +1,7 @@
-// A `ConnectionRef` is a bare branded connection id — NOTHING ELSE. No per-use model override: the model has
-// ONE home, `user_connections.model`; "the connection IS the pick". No `{ builtin }` union arm (the
-// local-light floor is two SEEDED rows, §7.2). Every actor's refs are `connection_bindings` ROWS keyed
-// `(actorKind, actor, task)`; a chat is NOT an actor and neither is an rpg game.
+// A `ConnectionRef` is a bare branded connection id and nothing else. There is no per-use model override: the model has
+// one home, `user_connections.model`, and the connection is the pick. There is no `{ builtin }` union arm: the
+// local-light floor is two seeded rows. Every actor's refs are `connection_bindings` rows keyed
+// `(actorKind, actor, task)`; a chat is not an actor and neither is an rpg game.
 
 import type { AutomationRuleId, PluginId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -21,7 +21,7 @@ export type CapabilityTarget = z.output<typeof capabilityTargetSchema>;
 /** The actor kinds a binding row may carry — ALL per-user: `user` (that user's defaults per task — bindings are
  *  where role defaults live), `automation-rule` (the rule's AUTHOR picks a row for it),
  *  `plugin-grant` (the installing user grants the plugin a row per task; a plugin never inherits a user's
- *  defaults silently). An agent principal is a future kind when D60 builds it. */
+ *  defaults silently). */
 export const BINDING_ACTOR_KINDS = ["user", "automation-rule", "plugin-grant"] as const;
 export type BindingActorKind = (typeof BINDING_ACTOR_KINDS)[number];
 

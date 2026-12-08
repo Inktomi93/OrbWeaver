@@ -152,21 +152,15 @@ export function embedSpaceFactsOf(embedding: EmbeddingCapability, scope: EmbedSp
  *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
 export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
 
-/** THE VECTOR-SPACE IDENTITY of an embedding — `<model>` or `<model>@<dtype>`. THE ONE derivation of the
- *  space tag every vector row is keyed on, every retrieval scan filters on, and a generation's identity is
- *  minted from. It lives here, in contracts, because BOTH sides must spell it identically or the box breaks
- *  silently: the backend stamps the tag on its `EmbedResult.model` (the provider's
- *  own report is the truth of what geometry a vector is in), while the read side derives it from the owner's
- *  resolved connection. Two private copies of `${model}@${dtype}` drift silently: the write stamps one tag and
- *  the read derives another, so search answers empty forever and an old-space purge reclaims the live rows,
- *  with no error on any path.
+/** The vector-space identity of an embedding, `<model>` or `<model>@<dtype>`: the one derivation of the space tag every
+ *  vector row is keyed on, every retrieval scan filters on, and a generation's identity is minted from.
  *
- *  The dtype rides INSIDE the tag rather than in a column because a re-quantised encoder produces different
- *  vectors — it is a different space, and a flip must re-index through the model-change machinery (§10-2). `@` cannot occur in a HuggingFace repo id, so the tag never collides with a real model id.
- *
- *  The two sides read their dtype from two different facts (the deployment's served precision vs the curated
- *  capability row), which they are expected to agree on; `embeddings.store` refuses a write where they do
- *  not, so a disagreement is LOUD rather than a silently split corpus. */
+ *  @remarks Both sides must spell it identically. The backend stamps the tag on its `EmbedResult.model` and the read side
+ *  derives it from the owner's resolved connection; two private copies of `${model}@${dtype}` drift without an error on
+ *  any path: the write stamps one tag and the read derives another, so search answers empty forever and an old-space
+ *  purge reclaims the live rows. The dtype rides inside the tag because a re-quantised encoder produces different
+ *  vectors, so a flip must re-index through the model-change machinery. `@` cannot occur in a HuggingFace repo id, so
+ *  the tag never collides with a real model id. */
 export function embedSpaceOf(model: ModelId, dtype: string | undefined): string {
   return dtype === undefined ? model : `${model}@${dtype}`;
 }

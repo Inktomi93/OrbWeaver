@@ -1,7 +1,7 @@
-// The model KIND axis — what a model IS, which decides which capability schema describes it and which
-// tasks a connection on it can serve. Three members, closed: `generation` (chat, summarize, structured,
-// generateImage — image generation is a GENERATION model whose `output` modalities include `image`, never a
-// fourth kind), `embedding` (embed, imageEmbed), `rerank`. One connection = one model = one kind.
+// The model KIND axis: what a model is, which decides which capability schema describes it and which tasks a
+// connection on it can serve. The set is closed: `generation` (chat, summarize, structured, generateImage; image
+// generation is a generation model whose `output` modalities include `image`, never a kind of its own), `embedding`
+// (embed, imageEmbed), `rerank`. One connection is one model is one kind.
 
 import { z } from "zod";
 

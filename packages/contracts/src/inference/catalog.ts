@@ -42,7 +42,7 @@ export const modelCatalogEntrySchema = z
     name: z.string(),
     /** One line on when to pick this model over its neighbours; the built-in catalog and the Claude subscription's own model list state one. */
     description: z.string().optional(),
-    /** Only OpenRouter's catalog carries a kind; every other `/v1/models` is kindless (§5.7 `kindOf`). */
+    /** Only OpenRouter's catalog carries a kind; every other `/v1/models` is kindless. */
     kind: modelKindSchema.optional(),
     contextLength: z.number().positive().nullable(),
     /** The route price the list states, in the one price vocabulary every cost reads ({@link TokenPricing}), prompt-length

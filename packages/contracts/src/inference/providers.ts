@@ -1,12 +1,10 @@
-// The PROVIDER axis — registry ROWS, data. OpenRouter, Anthropic, OpenAI, vLLM, LM Studio, Ollama, the BYO
-// row: each is a `ProviderDef` parsed through ONE schema — the built-ins from `builtin-providers.ts`, a plugin's
-// from its manifest, an admin's from `provider_rows`. Most rows are `wire: openai-compat` + a `features`
-// block and need ZERO code; adding a provider is a row edit + the table test, never a `Record` entry.
+// The provider axis: registry rows, data. Each is a `ProviderDef` parsed through one schema: the built-ins from
+// `builtin-providers.ts`, a plugin's from its manifest, an admin's from `provider_rows`. Adding a provider is a row edit,
+// never a `Record` entry.
 //
-// The id is HALF OF THE CREDENTIAL AAD (`${userId}|${provider}`), which is why built-ins are bare and
-// runtime rows are namespaced (`plugin:<name>/<id>`): a plugin row can never shadow a built-in id and
-// inherit its sealed rows (§5.9). A rename orphans the credentials sealed under the old id by
-// construction; the pane says so.
+// The id is half of the credential AAD (`${userId}|${provider}`), which is why built-ins are bare and runtime rows are
+// namespaced (`plugin:<name>/<id>`): a plugin row can never shadow a built-in id and inherit its sealed rows. A rename
+// orphans the credentials sealed under the old id by construction; the pane says so.
 
 import type { Branded, LookupText } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
@@ -27,8 +25,8 @@ import { parseUrl } from "./url-parse.ts";
 import type { CatalogReader, ServerDiagnostics, Wire } from "./wires.ts";
 import { DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
-// A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
-//  place so the two populations can never cross (§5.9).
+// A built-in row's id is bare and a plugin row's is namespaced. The parse refuses the other spelling in each place, so
+//  the two populations can never cross.
 const builtinProviderDefSchema = providerDefSchema.refine((row) => !isPluginProviderId(row.id), {
   message: `a built-in provider id is bare, never ${PLUGIN_PROVIDER_ID_PREFIX}-namespaced`,
   path: ["id"],
@@ -257,8 +255,8 @@ export function routeTasks(route: ProviderRoute): readonly Task[] {
   return route.serves === undefined ? wire : wire.filter((task) => route.serves?.includes(task) === true);
 }
 
-/** The apis a provider's routes may pick — the ONE coherence home (no `assertCoherent` matrix, no client
- *  mirror): the picker offers this, the write validates against it, resolve re-checks it. */
+/** The apis a provider's routes may pick, in row order: the one coherence home. The picker offers this, the write
+ *  validates against it and resolve re-checks it. */
 export function coherentApis(provider: ProviderDef): readonly ChatApi[] {
   const apis: ChatApi[] = [];
   for (const route of provider.routes) {

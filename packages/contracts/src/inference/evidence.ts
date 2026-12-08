@@ -1,11 +1,11 @@
-// THE ONE spelling of the capability evidence ladder (§6.2). Every synthesis fold reads this order;
-// nothing re-spells it. Higher tiers override only the fields they state.
+// The one spelling of the capability evidence ladder. Every synthesis fold reads this order; nothing re-spells it.
+// Higher tiers override only the fields they state.
 //
-//   declared      — the CONNECTION's own block: the user's box is the truth about the user's box. Wins over
-//                   a dated measurement WITH a `declared_overrides_measured` warning naming the field.
-//   measured      — a probe receipt: dated, named script.
-//   advertised    — a catalog row / daemon row / `/v1/models` window.
-//   curated       — the shipped JSON rows, cited.
+//   declared      — the connection's own block: the user's box is the truth about the user's box. Wins over
+//                   a dated measurement with a `declared_overrides_measured` warning naming the field.
+//   measured      — a dated probe measurement.
+//   advertised    — a catalog row, daemon row or `/v1/models` window.
+//   curated       — the shipped curated rows, cited.
 //   sibling-route — the same model's listing on another route's persisted catalog, generation leaves only.
 //   kind-floor    — the canonical per-kind capability floor used by synthesis.
 

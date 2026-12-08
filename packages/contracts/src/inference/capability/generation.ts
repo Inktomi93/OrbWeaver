@@ -36,9 +36,8 @@ export const VERBOSITY_LEVELS = ["low", "medium", "high"] as const;
 export type Verbosity = (typeof VERBOSITY_LEVELS)[number];
 const verbositySchema = z.enum(VERBOSITY_LEVELS) satisfies z.ZodType<Verbosity>;
 
-// WHAT THE MODEL WILL ACCEPT BACK when a prior reply's thinking rides the next request (§8.8). A
-//  CAPABILITY, not an `EndpointFeatures` quirk: features is the openai-compat chat body/stream schema
-//  (§8.1b) and this fact must hold for `anthropic-messages` and `agent-sdk` too.
+// What the model accepts back when a prior reply's thinking rides the next request. A capability, not an
+//  `EndpointFeatures` quirk, because the fact must hold for `anthropic-messages` and `agent-sdk` too.
 //
 //  • `signed` — the wire round-trips an opaque signature / encrypted block (Anthropic thinking blocks,
 //    OpenRouter `reasoning_details`, Gemini thought signatures). The replay is VERIFIED thinking.
@@ -116,9 +115,8 @@ export const rangeSchema = z.object({ min: z.number(), max: z.number() }).strip(
 export type Range = z.infer<typeof rangeSchema>;
 
 /** THE HOME of the NUMERIC sampling knobs: each is a preset field (`UserIntent`), a capability `Range`, a
- *  resolved value and a drop-warning knob name under the same key. The first eight are the hosted-API set; the
- *  rest are the local-server samplers (llama.cpp, KoboldCpp) a model reaches only through a row that states
- *  them. A new member fails `tsc` at the capability shape below, the funnel, the editor catalog and the
+ *  resolved value and a drop-warning knob name under the same key. The hosted-API set leads; the rest are the
+ *  local-server samplers (llama.cpp, KoboldCpp) a model reaches only through a row that states them. A new member fails `tsc` at the capability shape below, the funnel, the editor catalog and the
  *  wire spelling table until each names it; the wire's body list ({@link BODY_SAMPLER_KNOBS}) derives from it. */
 export const SAMPLING_RANGE_KNOBS = [
   "temperature",
@@ -419,7 +417,7 @@ const reasoningCapabilitySchema = z
      *  `@orb/inference`'s resolve contract). */
     defaultEnabled: z.boolean().optional(),
     defaultEffort: effortLevelSchema.optional(),
-    /** What a REPLAYED prior reasoning block may carry on this wire (§8.8). Rides `EVIDENCE_TIERS` like every
+    /** What a REPLAYED prior reasoning block may carry on this wire. Rides `EVIDENCE_TIERS` like every
      *  other cell, so a curated family default is overridable by a dated `measured/*` row and by the user's own
      *  `declared` block. Absent ⇒ {@link REASONING_REPLAY_FLOOR}. */
     replay: reasoningReplayModeSchema.optional(),
@@ -457,7 +455,7 @@ const turnsCapabilitySchema = z
     midConversationSystem: z.boolean(),
     /** MEASURED: the model takes a `system` row INSIDE the delivered history (before an assistant row). A sibling
      *  fact, never inferred from `midConversationSystem`: one wire can take the tail and refuse mid-array. It gates
-     *  an injection's delivery and nothing about a canon row's role (the narrator mapping is owner-ruled out). */
+     *  where a system row may sit and says nothing about any row's role. */
     historySystemRows: z.boolean(),
     /** The least strict {@link ROLE_HANDLING} level this (model × wire) takes. A model that takes a system row
      *  only in its legal slot states `slotted`. */
@@ -506,14 +504,13 @@ export const ESTIMABLE_TURNS = [
 export type EstimableTurn = (typeof ESTIMABLE_TURNS)[number];
 
 /** Present ⇒ offers `tools[]`, subject to the stated turn conditions. `silencesProse` = MEASURED: attaching tools suppresses the assistant's
- *  prose on this (model × wire) — local vLLM's Qwen3-VL wrote 0 chars on 36/36 tool-attached turns. Absent
- *  `silencesProse` ⇒ the wire CO-EMITS (the hosted 6/6). Read through `coEmitsProseWithTools`.
+ *  prose on this (model × wire). Absent `silencesProse` ⇒ the wire CO-EMITS. Read through `coEmitsProseWithTools`.
  *
  *  `requiredChoice: false` / `namedChoice: false` = a forced tool choice of that form (`required`, or a named
  *  function — Anthropic's `any` / `tool`) does not reach the model as forced: Anthropic answers both with a
  *  400, llama.cpp runs a named choice as `auto`, Ollama and KoboldCpp take neither. A wire downgrades that
  *  form to `auto` loudly, and the structured vehicle avoids the named tool. Absent ⇒ ACCEPTED, deliberately not
- *  fail-closed: `required` is measured and load-bearing on the vLLM and OpenRouter routes. Read through
+ *  fail-closed: `required` is measured on the vLLM and OpenRouter routes. Read through
  *  `acceptsRequiredToolChoice` / `acceptsNamedToolChoice`.
  *
  *  `noneChoice: false` = a `none` choice does not reach the model either (Ollama, and KoboldCpp, whose chat route
@@ -671,7 +668,7 @@ export const generationCapabilitySchema = z
           })
           .strip()
           .optional(),
-        /** What the model can PRODUCE. `image` here is what makes a chat model answer with pictures (§6.7) and
+        /** What the model can PRODUCE. `image` here is what makes a chat model answer with pictures and
          *  what `generateImage` requires. */
         modalities: z.array(modalitySchema),
       })
