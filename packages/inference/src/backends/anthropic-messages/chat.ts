@@ -313,7 +313,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     // The Messages converter makes each same-role run one message of blocks; the step grouping it sends the same body.
-    history: floorHistoryOf(req, { wireGroupsSameRole: true }),
+    history: floorHistoryOf(req, { user: "wire", assistant: "wire" }),
     rowOptions: rowOptionsFor(generation, rowWarnings),
     splitSystem: true,
   });

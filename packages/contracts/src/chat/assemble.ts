@@ -484,11 +484,10 @@ export type ShapeBreakpointDecision = (typeof SHAPE_BREAKPOINT_DECISIONS)[number
 //                   `in_chat` injection, the group/continuation nudge, or the synthetic user turn a
 //                   regen/continue appends. Deliberately NOT called "injected" — the nudge and the synthetic
 //                   turn are not injections, and naming the arm after one of its three producers would be a
-//                   surface that lies about the other two;
-//   • `merged`    — the adjacent-same-role squash folded BOTH kinds into one delivered row. Its own arm rather
-//                   than reporting as `canon`, because that fold is exactly the INJECT-NAMED-AS-PLAYER shape (a
-//                   demoted system note absorbed into the player's turn) and calling it canon would hide it.
-const SHAPE_ROW_SOURCES = ["canon", "assembled", "merged"] as const;
+//                   surface that lies about the other two.
+// SHAPE's squash joins only system runs, and no stored message enters the prompt as a system row, so a
+// delivered row never mixes the two arms.
+const SHAPE_ROW_SOURCES = ["canon", "assembled"] as const;
 export type ShapeRowSource = (typeof SHAPE_ROW_SOURCES)[number];
 
 // WHY a system-role row reached the wire as user text instead of a real `system` row — the fold axis of

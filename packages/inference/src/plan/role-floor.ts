@@ -7,10 +7,11 @@
 //   1. fold a system row the level or the model does not take where it sits into bare user text;
 //   2. at every level but `none`, inline each speaker name into its row (`inlineSpeaker`), so two speakers' rows can
 //      share one turn and each stays attributed, and join adjacent system rows (`joinRoleText`);
-//   3. at every level but `none`, make adjacent user or assistant rows one turn without joining their text. Where the
-//      backend states that its wire groups consecutive same-role rows itself (`SameRoleCarriage`), the rows go apart and
-//      the wire makes them one message of parts; elsewhere this step makes one message with every row's parts. The
-//      backend states it because it is a fact of its converter, which no route or server changes.
+//   3. at every level but `none`, make adjacent user or assistant rows one turn. The backend states per role how its
+//      converter carries a run (`SameRoleCarriage`): where it groups consecutive rows itself the rows go apart, where it
+//      sends a message of parts the step makes one message with every row's parts, and where it sends one item per
+//      text part the step joins the run's text (`joinRoleText`). The backend states it because it is a fact of its
+//      converter, which no route or server changes.
 //
 // A row that carries a tool part, reasoning, its own options or a wire hint keeps its own message and its name,
 // because grouping would move what belongs to one row onto the whole run.
@@ -36,11 +37,16 @@ export interface RoleFloorTurn {
   readonly warnings: readonly ResolvedWarning[];
 }
 
-/** What a backend states about its own wire: whether it makes consecutive same-role user or assistant rows one message
- *  of parts by itself. A wire that does gets the rows apart, so its converter never sees a merged row it would
- *  re-spell. */
+const SAME_ROLE_SPELLINGS = ["wire", "parts", "text"] as const;
+type SameRoleSpelling = (typeof SAME_ROLE_SPELLINGS)[number];
+
+/** What a backend states about its own converter, per role a run can share a turn in. `wire`: the converter makes
+ *  consecutive rows one message itself, so the step leaves them apart and the converter never re-spells a merged row.
+ *  `parts`: it sends one message per row and keeps a message's parts, so the step makes the run one message of parts.
+ *  `text`: it sends one item per text part, so the step joins the run's text into one part. */
 export interface SameRoleCarriage {
-  readonly wireGroupsSameRole: boolean;
+  readonly user: SameRoleSpelling;
+  readonly assistant: SameRoleSpelling;
 }
 
 /** The history after the system-row fold and the name step, before grouping: every row field it holds reaches the
@@ -87,10 +93,17 @@ function isPlainRow(row: ChatHistoryMessage): boolean {
   return row.role === "system" || row.content.every((part) => JOINABLE_PARTS.has(part.type));
 }
 
-// Whether the row may share a message with its same-role neighbours here. Where the wire groups user and assistant runs
-// itself, only a system run joins.
-function joins(row: ChatHistoryMessage, wireGroups: boolean): boolean {
-  return isPlainRow(row) && isLive(row) && (row.role === "system" || !wireGroups);
+// Whether the row may share a message with its same-role neighbours here. A run the wire groups itself stays apart, and
+// a run whose text joins takes only text parts.
+function joins(row: ChatHistoryMessage, carriage: SameRoleCarriage): boolean {
+  if (!(isPlainRow(row) && isLive(row))) {
+    return false;
+  }
+  if (row.role !== "user" && row.role !== "assistant") {
+    return row.role === "system";
+  }
+  const spelling = carriage[row.role];
+  return spelling === "parts" || (spelling === "text" && row.content.every((part) => part.type === "text"));
 }
 
 type JoinedPart = Extract<ChatHistoryMessage, { readonly role: "user" }>["content"][number];
@@ -138,21 +151,35 @@ function joinRows(previous: ChatHistoryMessage, row: ChatHistoryMessage): ChatHi
   return row;
 }
 
+// A run the wire carries as one text per part: its parts, all text (`joins` admitted no other), as one text part.
+function joinedText(row: ChatHistoryMessage): ChatHistoryMessage {
+  if (row.role !== "user" && row.role !== "assistant") {
+    return row;
+  }
+  const texts = row.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
+  return { ...row, content: [{ type: "text", text: joinRoleText(texts) }] };
+}
+
 function isJoinedPart(part: Extract<ChatHistoryMessage, { readonly role: "assistant" }>["content"][number]): part is JoinedPart {
   return JOINABLE_PARTS.has(part.type);
 }
 
 // The rows as the wire receives them: each same-role run one turn. Grouping only spells turns the history already holds,
 // so it raises no warning.
-function groupSameRole(rows: readonly ChatHistoryMessage[], wireGroups: boolean): readonly ChatHistoryMessage[] {
-  const runs = sameRoleRuns(rows.map((row) => ({ role: row.role, joins: joins(row, wireGroups) })));
+function groupSameRole(rows: readonly ChatHistoryMessage[], carriage: SameRoleCarriage): readonly ChatHistoryMessage[] {
+  const runs = sameRoleRuns(rows.map((row) => ({ role: row.role, joins: joins(row, carriage) })));
   if (runs.length === rows.length) {
     return rows;
   }
   return runs.flatMap((run) => {
     const members = run.flatMap((index) => rows[index] ?? []);
     const [head, ...rest] = members;
-    return head === undefined ? [] : [rest.reduce(joinRows, head)];
+    if (head === undefined) {
+      return [];
+    }
+    const joined = rest.reduce(joinRows, head);
+    const spelling = joined.role === "user" || joined.role === "assistant" ? carriage[joined.role] : undefined;
+    return [rest.length > 0 && spelling === "text" ? joinedText(joined) : joined];
   });
 }
 
@@ -183,7 +210,7 @@ export function flooredRowsOf(req: TranscriptChatRequest): FlooredRows {
  *  handling, beside one warning when a row's content changed. */
 export function roleFloorTurnOf(req: TranscriptChatRequest, carriage: SameRoleCarriage): RoleFloorTurn {
   const { level, rows, warnings } = flooredRowsOf(req);
-  const floored = level === "none" ? rows : groupSameRole(rows, carriage.wireGroupsSameRole);
+  const floored = level === "none" ? rows : groupSameRole(rows, carriage);
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the FlooredHistory brand mints only at this step (UNSAFE_CAST_HOMES)
   return { history: floored as FlooredHistory, warnings };
 }

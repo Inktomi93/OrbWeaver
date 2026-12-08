@@ -430,12 +430,11 @@ function computeHistoryBreakpoint(delivered: readonly { readonly role: MessageRo
  *  type (the wire shape is `@orb/contracts/chat`'s `ShapeTraceRow`). */
 type RowFacts = Readonly<Pick<ShapeTraceRow, "source" | "name" | "kind" | "folded">>;
 
-/** Collapse a delivered row's contributing rows into one fact. Uniform provenance ⇒ that arm; MIXED ⇒
- *  `merged`, never the head's arm — a squash that folded an injected note into an adjacent canon turn is the
- *  INJECT-NAMED-AS-PLAYER shape, and reporting it as `canon` would hide exactly the row worth seeing. The
- *  voice is the first contributor that carries one (the merge keeps the head's identity). */
+/** Collapse a delivered row's contributing rows into one fact. The squash joins only system runs, which are all
+ *  `assembled`, so the head's provenance is the row's. The voice is the first contributor that carries one (the
+ *  join keeps the head's identity). */
 function mergeRowFacts(parts: readonly RowFacts[]): RowFacts {
-  const source = collapseSources(parts);
+  const source = parts[0]?.source ?? "assembled";
   const name = parts.find((part) => part.name !== undefined)?.name;
   const kind = parts.find((part) => part.kind !== undefined)?.kind;
   const folded = parts.find((part) => part.folded !== undefined)?.folded;
@@ -445,14 +444,6 @@ function mergeRowFacts(parts: readonly RowFacts[]): RowFacts {
     ...(kind === undefined ? {} : { kind }),
     ...(folded === undefined ? {} : { folded }),
   };
-}
-
-function collapseSources(parts: readonly RowFacts[]): ShapeRowSource {
-  const first = parts[0];
-  if (first === undefined) {
-    return "assembled";
-  }
-  return parts.every((part) => part.source === first.source) ? first.source : "merged";
 }
 
 /** What a spliced row says about its voice and purpose before the name-stamp: only a canon row declares either. */
