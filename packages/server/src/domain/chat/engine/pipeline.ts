@@ -33,7 +33,7 @@ import type {
   ToolCallRecord,
   TurnKind,
 } from "@orb/contracts/chat";
-import type { AttachmentQuality, GenerationUsage, ModelDelta, ReasoningReplayMode } from "@orb/contracts/inference";
+import type { AttachmentQuality, GenerationUsage, ModelDelta, ReasoningReplayMode, SystemRowFacts } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   coEmitsProseWithTools,
@@ -43,6 +43,7 @@ import {
   projectGenerationUsage,
   reasoningReplayOf,
   roleLevelFor,
+  SYSTEM_ROW_PLACEMENT,
   turnsLevelFor,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
@@ -128,6 +129,7 @@ import {
 } from "../substrate/assembly-access.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
 import {
+  appendToolExchange,
   buildWireHistory,
   convertsToEmptyWireRow,
   dropEmptyWireRows,
@@ -1338,6 +1340,15 @@ function attachResponseFormat(args: RunTurnPipelineArgs, baseRequest: TurnReques
   return { request: args.responseFormat === undefined ? baseRequest : { ...baseRequest, responseFormat: args.responseFormat } };
 }
 
+// The system-row facts the route's role floor reads on this turn, composed as the floor composes them. A trailing note is
+// never cued here: the recursion request's last row is a tool result.
+function systemRowFactsOf(connection: Resolved<"chat">, intent: UserIntent): SystemRowFacts {
+  const read = generationReadOf(connection);
+  const knob = intent.advanced?.roleHandling;
+  const { midConversationSystem, historySystemRows } = turnsLevelFor(read, knob);
+  return { placement: SYSTEM_ROW_PLACEMENT[roleLevelFor(read, knob)], midConversationSystem, historySystemRows, cued: false };
+}
+
 // The recurse loop: finishReason:"tool" is the only pivot, never text-sniffing. The exchange is
 // materialized from the records (arguments/result verbatim); streaming is continuous across depths on the
 // one variant; usage aggregates into one economics row; at the limit, pending calls are recorded not
@@ -1478,16 +1489,17 @@ async function runRecurseLoop(input: {
       () => ({ loop: totals(), inFlight: null, completedCalls: completedCalls + 1 }),
     );
     records.push(...recordToolBoundary(batch, { textOffset: content.length, turnId: args.toolExecFrame.turnId, firstOrdinal, calls, prefix: contentStart }));
-    history = [
-      ...history,
-      ...receivedToolExchangeMessages({
+    history = appendToolExchange(
+      history,
+      receivedToolExchangeMessages({
         content: reduced.content,
         records: batch,
         reasoning: carriedReasoning(reduced.economics, input.carryReasoning, replay),
         calls,
         economics: reduced.economics,
       }),
-    ];
+      systemRowFactsOf(args.connection, input.request.intent),
+    );
     depth += 1;
   }
   return totals();

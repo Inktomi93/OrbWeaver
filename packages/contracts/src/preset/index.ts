@@ -308,6 +308,35 @@ function withoutRefusedClaudeEnv(params: unknown): unknown {
   const kept = Object.fromEntries(Object.entries(env).filter(([key]) => isAllowedClaudeRuntimeEnvKey(key)));
   return { ...params, advanced: { ...params["advanced"], claudeEnv: kept } };
 }
+// Where a params blob carries the server-parameter values, as an import note names it.
+const SERVER_PARAMS_FIELD = "params.serverParams";
+
+/** An imported config with each server-parameter value or key past a bound the save door meets dropped, and a note per
+ *  drop. The save door's own check names the offenders, so the import restates no bound. Every other value stays: a
+ *  file is never refused over one. The note names the field and the bound, never the value. */
+function withoutOverBoundServerParams(config: unknown): { readonly config: unknown; readonly notes: ImportFieldNote[] } {
+  const params = isPlainObject(config) ? config["params"] : undefined;
+  const values = isPlainObject(params) ? params["serverParams"] : undefined;
+  if (!(isPlainObject(config) && isPlainObject(params) && isPlainObject(values))) {
+    return { config, notes: [] };
+  }
+  const over = new Map<string, string>();
+  for (const { code, path, message } of declaredParamValuesWriteSchema.safeParse(values).error?.issues ?? []) {
+    const [key] = path;
+    if (code === "custom" && typeof key === "string" && !over.has(key)) {
+      over.set(key, message);
+    }
+  }
+  if (over.size === 0) {
+    return { config, notes: [] };
+  }
+  const kept = Object.fromEntries(Object.entries(values).filter(([key]) => !over.has(key)));
+  return {
+    config: { ...config, params: { ...params, serverParams: kept } },
+    notes: [...over].map(([key, message]) => ({ field: `${SERVER_PARAMS_FIELD}.${key}`, reason: `${message}, so this server parameter was left out` })),
+  };
+}
+
 /** The cap on an authored TURN-INJECTION TEMPLATE — the ONE number for that whole class (owner ruling).
  *  Two schemas wear it and they are the same kind of thing: a `formatStrings` slot and a
  *  `guidedActions.*.prompt` are both macro-carrying text spliced into a turn, and both reach the preset row and
@@ -4208,7 +4237,8 @@ export function parsePresetFile(raw: unknown): ParsePresetResult {
       ? envelopeVersion
       : probeSchemaVersion(rawConfig["schemaVersion"]);
   const lifted = liftConfigForward(rawConfig, startVersion, CONFIG_LIFTS);
-  const result = presetFileConfigSchema.safeParse(lifted?.config);
+  const bounded = withoutOverBoundServerParams(lifted?.config);
+  const result = presetFileConfigSchema.safeParse(bounded.config);
   if (!result.success) {
     // `z.prettifyError` (not `issues[0].message`): the flattened form prints "Too small: expected string to
     // have >=1 characters" with NO path, so an operator importing a 500-section preset is told a field was bad
@@ -4222,7 +4252,7 @@ export function parsePresetFile(raw: unknown): ParsePresetResult {
   }
   const rawName = o["name"];
   const name = typeof rawName === "string" && rawName.trim().length > 0 ? rawName : "Imported preset";
-  return { ok: true, name, config: result.data, leftOut: refusedClaudeEnvNotes(lifted?.config) };
+  return { ok: true, name, config: result.data, leftOut: [...refusedClaudeEnvNotes(lifted?.config), ...bounded.notes] };
 }
 
 export type { CopyPresetToUser, ExportPresets, ImportPresets, PresetImportFile, PresetReadable } from "./owner-ops.ts";
