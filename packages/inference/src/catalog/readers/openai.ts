@@ -12,7 +12,7 @@ import { listedIdSchema } from "#src/contract/runtime.ts";
 
 const LABEL = "OpenAI models";
 
-/** The fields this reader keeps: the id, and the shutdown day (`null` when none is announced). */
+// The fields this reader keeps: the id, and the shutdown day (`null` when none is announced).
 const openAiRowSchema = z.looseObject({ id: listedIdSchema, shutdown_date: STATED_DATE });
 
 async function fetchOpenAiModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {

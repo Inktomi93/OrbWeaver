@@ -117,8 +117,8 @@ export interface InferenceRuntime {
   readonly roleClientsFor: BindRoleClients;
   readonly catalogs: {
     /** What a provider can list, for a connection being authored or a saved row read through the same draft
-     *  (`catalog/listing.ts` owns the strategy arms). A failed or empty list is `listed: false` with its reason —
-     *  the pane's typed-id fallback (§7.4); a credential the caller does not hold is a thrown refusal. */
+     *  (`packages/inference/src/catalog/listing.ts` owns the strategy arms). A failed or empty list is `listed: false`
+     *  with its reason — the pane's typed-id fallback; a credential the caller does not hold is a thrown refusal. */
     readonly models: (draft: CatalogDraft) => Promise<ModelListing>;
     /** A `builtin` provider's closed model set (the curated rows), or `null` for a `url` provider, whose list
      *  can lag the provider and so admits a typed id. The write seam refuses an id outside a closed set. */
@@ -149,8 +149,8 @@ export interface InferenceRuntime {
   readonly diagnostics: ProviderDiagnostics;
   readonly providers: {
     readonly registry: ProviderRegistry;
-    /** What the picker may offer `principal` — every row it may use with its wire's build state (§5.3a:
-     *  an agent-sdk row renders disabled with `runtime-missing`). A row on an unbuilt wire is LISTED, never hidden;
+    /** What the picker may offer `principal` — every row it may use with its wire's build state (an agent-sdk row
+     *  renders disabled with `runtime-missing`). A row on an unbuilt wire is LISTED, never hidden;
      *  a plugin row none of the principal's enabled installs contributes is absent (D147). */
     readonly available: (principal: Principal) => readonly ProviderAvailability[];
     readonly createAdmin: ProviderRegistry["createAdmin"];

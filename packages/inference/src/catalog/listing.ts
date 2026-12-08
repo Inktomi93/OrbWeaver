@@ -1,4 +1,4 @@
-// THE ONE model-list read (§7.4): what a provider can list, for a connection being AUTHORED (no row yet) or
+// THE ONE model-list read: what a provider can list, for a connection being AUTHORED (no row yet) or
 // for a saved row read through the same draft shape. The provider's `catalog` strategy picks the arm:
 //   • `builtin` — the curated rows, no dial;
 //   • the OpenRouter dialect — the keyless enriched catalog, through its process-wide mirror;
@@ -54,8 +54,8 @@ function builtinListing(provider: ProviderDef, door: ListingDoor): ModelListing 
   return listingOf(builtinCatalog(provider), door);
 }
 
-/** An endpoint list row as a catalog entry: the facts its reader stated, every other field unknown. Stated tool support
- *  rides `supportedParameters` as OpenRouter's entries carry it, so the picker reads one seat. */
+// An endpoint list row as a catalog entry: the facts its reader stated, every other field unknown. Stated tool support
+// rides `supportedParameters` as OpenRouter's entries carry it, so the picker reads one seat.
 function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
   return {
     ...bareCatalogEntry(row),
@@ -79,7 +79,7 @@ export function refreshOutcomeOf(warm: MirrorWarm<readonly ModelCatalogEntry[], 
     : { state: "partial", models: warm.partial.length, missingKinds: [...warm.missing], reason: warm.reason };
 }
 
-/** A wire whose list authenticates only through a branded `ResolvedSecret` cannot take a raw draft key. */
+// A wire whose list authenticates only through a branded `ResolvedSecret` cannot take a raw draft key.
 function savedCredentialOnly(provider: ProviderDef): ModelListing {
   return { listed: false, reason: savedCredentialOnlyReason(provider.label) };
 }
@@ -126,7 +126,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     }
   };
 
-  /** Where a draft's list is read: the provider's leading route, whose list every route shares. */
+  // Where a draft's list is read: the provider's leading route, whose list every route shares.
   const doorOf = (provider: ProviderDef): ListingDoor => ({
     route: leadingRouteKey(provider),
     label: `${provider.id} models`,
@@ -185,8 +185,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       });
     };
 
-  /** The built-in server row a draft's URL identifies as, or `undefined` when it is none of them or the probes got no
-   *  answer: a list that already answered is never failed by the identification that follows it. */
+  // The built-in server row a draft's URL identifies as, or `undefined` when it is none of them or the probes got no
+  // answer: a list that already answered is never failed by the identification that follows it.
   const detectedServerOf = async (
     draft: CatalogDraft,
     provider: ProviderDef,
@@ -243,7 +243,6 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       }
       const detectedServer = await detectedServerOf(draft, provider, { baseUrl, secret, secrets });
       return detectedServer === undefined ? listing : { ...listing, detectedServer };
-      // a failed dial is returned as `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts); the model picker (client credentials/lib/model-picker-model.ts) turns it into its failed arm with the reason and a retry, and the pane offers a typed id. Ends if callers require a successful catalog.
     } catch (err) {
       return failedListing(err, secrets, serverFeaturesOf(provider).forbiddenIsNotCredentialVerdict === true);
     }

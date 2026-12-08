@@ -20,9 +20,9 @@ const LIST_LABEL = "Anthropic models";
 const WINDOW_FIELD: LimitField = ["max_input_tokens"];
 const OUTPUT_FIELD: LimitField = ["max_tokens"];
 
-/** A `{ supported }` flag; any other shape states nothing. */
+// A `{ supported }` flag; any other shape states nothing.
 const FLAG = z.object({ supported: z.boolean() }).strip().optional().catch(undefined);
-/** A flag group whose other keys name members, each a flag of its own (`thinking.types`, `effort`). */
+// A flag group whose other keys name members, each a flag of its own (`thinking.types`, `effort`).
 const MEMBERS = z.record(z.string(), z.unknown()).optional().catch(undefined);
 
 const rowSchema = z.looseObject({
@@ -47,7 +47,7 @@ const rowSchema = z.looseObject({
 });
 type RawRow = z.infer<typeof rowSchema>;
 
-/** The widest page the Models API allows; its default is 20, which a key with more models would hide the rest behind. */
+// The widest page the Models API allows; its default is 20, which a key with more models would hide the rest behind.
 const PAGE_LIMIT = 1000;
 
 const listSchema = z.looseObject({
@@ -56,7 +56,7 @@ const listSchema = z.looseObject({
   ["last_id"]: z.string().nullish().catch(undefined),
 });
 
-/** The members of a flag group the list marks supported. */
+// The members of a flag group the list marks supported.
 function supportedMembers(group: Readonly<Record<string, unknown>> | undefined): string[] {
   return Object.entries(group ?? {}).flatMap(([name, flag]) => (FLAG.parse(flag)?.supported === true ? [name] : []));
 }
@@ -67,7 +67,7 @@ function headersOf(dial: ModelsDial): Record<string, string> {
   return { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [ANTHROPIC_KEY_HEADER]: secret } : {}), ...dial.headers };
 }
 
-/** What a row's `capabilities` block states: input, structured output, and the thinking types and efforts. */
+// What a row's `capabilities` block states: input, structured output, and the thinking types and efforts.
 function capabilityFactsOf(capabilities: RawRow["capabilities"]): Pick<EndpointModel, "input" | "structured" | "anthropic"> {
   if (capabilities === undefined) {
     return {};
@@ -102,7 +102,7 @@ function endpointModelOf(row: RawRow): EndpointModel {
   };
 }
 
-/** A draft may name no server yet; a list read needs one. */
+// A draft may name no server yet; a list read needs one.
 function dialUrl(dial: ModelsDial): string {
   if (dial.baseUrl === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the connection carries no base URL` });
@@ -146,7 +146,7 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
   return rows.map(endpointModelOf);
 }
 
-/** The model list for one dial, a saved row's or a draft's (`catalog/listing.ts`): each row's id, name, window, output
+/** The model list for one dial, a saved row's or a draft's (`packages/inference/src/catalog/listing.ts`): each row's id, name, window, output
  *  ceiling, input and retirement as the picker reads them. */
 export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
   try {

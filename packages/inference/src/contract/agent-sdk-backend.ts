@@ -20,7 +20,7 @@ import type { PlannedResponseFormat } from "./structured.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
 /** Per-turn knobs written into the subprocess env. Boolean fields opt OUT with `=== false`, distinguishing
- *  "unset" from "explicitly off". Knob names verified against the bundled claude runtime binary. */
+ *  "unset" from "explicitly off". */
 export type ClaudeRuntimeOverrides = {
   maxOutputTokens?: number | undefined;
   /** Default OFF; set `false` to engage (then the typed thinking/effort SDK Options drive depth). */
@@ -43,7 +43,7 @@ export interface ClaudeSdkEnvArgs {
   readonly hostEnv: Readonly<Record<string, string>>;
   /** The connection's resolved credential; the builder writes it under its auth's one variable and unsets the rest. */
   readonly credential: ClaudeChildCredential;
-  /** The runtime's writable state: the owner's subscription directory, or the API-key credential's own (`ClaudeRuntimeScope`). */
+  /** The runtime's writable state: the owner's subscription directory, or the API-key credential's own. */
   readonly configDir: string;
   readonly overrides?: ClaudeRuntimeOverrides | undefined;
 }
@@ -66,16 +66,13 @@ export interface AgentSdkBackendDeps {
 
 export interface AgentSdkBackend extends AgentSdkLifetime {
   readonly backend: Backend<"agent-sdk">;
-  /** The daemon catalog under a USER's token — the resolver's `warmAgentSdk` arm (no host credential exists to
-   *  run it under, so the scheduled workload dropped this lane; the result is process-wide because the model
-   *  list is not per-user). */
+  /** The daemon catalog under a USER's token: no host credential exists to run it under. The result is process-wide
+   *  because the model list is not per-user. */
   readonly catalog: (identity: SpawnIdentity, signal: AbortSignal) => Promise<AgentSdkModel[]>;
 }
 
-// ── The SDK-free tool-server seam (agent mode) ─────────────────────────────────────────────────────────
-
-/** A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. The SDK reads each
- *  block's `type` to tell a text block from an image or a resource; this seam carries text blocks only. */
+// A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. The SDK reads each
+// block's `type` to tell a text block from an image or a resource; this seam carries text blocks only.
 interface AgentToolResult {
   readonly content: ReadonlyArray<{ readonly type: "text"; readonly text: string }>;
   readonly isError?: boolean;
@@ -116,7 +113,7 @@ export interface AgentSdkLog {
 
 /** Subset of SDK `Options` the firewall base (`disciplineOptions`) pins; spread into `query` options. */
 export interface DisciplineOptions {
-  /** Removes the host "cowork" bundle that `tools:[]` alone doesn't — see translate.ts. */
+  /** Removes the host "cowork" bundle that `tools:[]` alone doesn't — see `packages/inference/src/backends/agent-sdk/translate.ts`. */
   readonly disallowedTools: string[];
   readonly tools: string[];
   readonly mcpServers: Record<string, never>;
@@ -130,7 +127,7 @@ export interface AgentSdkDeps {
   readonly now: Clock;
   readonly log: InferenceLog;
   readonly execution: AgentSdkExecution;
-  /** The shared outbound-image seam (MA-10): a summarize item's images ride the SDK streaming-input prompt. */
+  /** The shared outbound-image seam: a summarize item's images ride the SDK streaming-input prompt. */
   readonly normalizeImageBytes: NormalizeImageBytes;
   /** The TIMER seam every bound in this backend arms through — injected so a test trips a bound by hand. */
   readonly scheduleTimeout: ScheduleOp;
@@ -165,7 +162,7 @@ export interface TurnStreamContext {
   readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];
   /** The planned payload when the request carried a `responseFormat` (`outputFormat: json_schema` mounted). */
   readonly structured?: PlannedResponseFormat | undefined;
-  /** True when the request's TERMINAL tools actually MOUNTED (D112 R1). */
+  /** True when the request's TERMINAL tools actually MOUNTED (D112). */
   readonly captureTerminalTools?: boolean | undefined;
   /** What the spawned runtime was told for effort (`ChatResult.appliedEffort`): `none` when thinking was disabled,
    *  the SDK effort word when one was set, `null` when neither (the runtime's own default — unrecorded). */
@@ -245,7 +242,7 @@ export type AgentSdkApiKeySource = (typeof AGENT_SDK_API_KEY_SOURCES)[number];
 export const agentSdkTerminalReasonSchema = z.enum(AGENT_SDK_TERMINAL_REASONS).catch(UNRECOGNIZED_SDK_VALUE);
 export const agentSdkApiKeySourceSchema = z.enum(AGENT_SDK_API_KEY_SOURCES).catch(UNRECOGNIZED_SDK_VALUE);
 
-/** One-line-per-turn anchor (`provider.turn`, info) — success or failure. */
+// One-line-per-turn anchor (`provider.turn`, info) — success or failure.
 interface ProviderTurnLog {
   readonly turnId?: string;
   readonly chatId?: ChatId;

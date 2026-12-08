@@ -1,8 +1,6 @@
-// The KEYLESS OpenRouter catalog fetch — one of the three plain-fetch calls the provider package lacks
-// (§8.2). THREE lists, not one (measured 2026-09-19 against the live API + raw SDK 1.1.8): the bare
-// `GET /models` is the CHAT catalog only — embedding and rerank models are excluded from it and listed by
-// `GET /models?output_modalities=<word>` for each non-chat output word in `NON_CHAT_OUTPUTS` (the raw SDK's
-// `embeddingsListModels` hits `/embeddings/models`, the same rows). A row's KIND is therefore its
+// The KEYLESS OpenRouter catalog fetch. THREE lists, not one: the bare `GET /models` is the CHAT catalog only —
+// embedding and rerank models are excluded from it and listed by `GET /models?output_modalities=<word>` for each
+// non-chat output word in `NON_CHAT_OUTPUTS`. A row's KIND is therefore its
 // `architecture.output_modalities` (a word in that table, else generation), which is
 // how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
 // into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
@@ -119,12 +117,12 @@ function toNumberOrNull(value: string | undefined): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-/** The per-token price parts a base price or an override states. */
+// The per-token price parts a base price or an override states.
 const RATE_KEYS = ["prompt", "completion", "input_cache_read", "input_cache_write", "input_cache_write_1h", "audio", "input_audio_cache"] as const;
 type RateKey = (typeof RATE_KEYS)[number];
 
-/** Whether a row states a negative price, in its base price or in an override, so the line that names it can say why
- *  the row reads as unpriced. */
+// Whether a row states a negative price, in its base price or in an override, so the line that names it can say why
+// the row reads as unpriced.
 function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
   return [pricing, ...(pricing?.overrides ?? [])].some((source) =>
     RATE_KEYS.some((key) => {
@@ -136,8 +134,8 @@ function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
 
 type RawReasoning = NonNullable<z.infer<typeof rowSchema>["reasoning"]>;
 
-/** OR's `reasoning` object → the snapshot shape. `supported_efforts` drops the wire's stray nulls (a `null`
- *  allowlist stays null = "no allowlist, all efforts accepted"). */
+// OR's `reasoning` object → the snapshot shape. `supported_efforts` drops the wire's stray nulls (a `null`
+// allowlist stays null = "no allowlist, all efforts accepted").
 function toReasoning(reasoning: RawReasoning): NonNullable<ModelCatalogEntry["reasoning"]> {
   const efforts = reasoning.supported_efforts;
   return {
@@ -149,8 +147,8 @@ function toReasoning(reasoning: RawReasoning): NonNullable<ModelCatalogEntry["re
   };
 }
 
-/** The output word OR spells each non-chat kind by, never by model name. The one table the kind lists' queries, a row's
- *  kind and the unknown-modality filter read, in that order of precedence; a row naming neither word is generation. */
+// The output word OR spells each non-chat kind by, never by model name. The one table the kind lists' queries, a row's
+// kind and the unknown-modality filter read, in that order of precedence; a row naming neither word is generation.
 const NON_CHAT_OUTPUTS = [
   { word: "embeddings", kind: "embedding" },
   { word: "rerank", kind: "rerank" },
@@ -162,8 +160,8 @@ function kindOf(outputModalities: readonly string[]): ModelKind {
 
 type RawRow = z.infer<typeof rowSchema>;
 
-/** The modality words a row states that no capability reads: the closed tuple's miss, minus the output words this
- *  reader itself reads as the row's kind. */
+// The modality words a row states that no capability reads: the closed tuple's miss, minus the output words this
+// reader itself reads as the row's kind.
 function unknownModalitiesOf(row: RawRow): UnknownModalities[] {
   const input = row.architecture?.input_modalities ?? [];
   const output = (row.architecture?.output_modalities ?? []).filter((word) => !NON_CHAT_OUTPUTS.some((kindWord) => kindWord.word === word));
@@ -171,7 +169,7 @@ function unknownModalitiesOf(row: RawRow): UnknownModalities[] {
   return words.length === 0 ? [] : [{ row: row.id, words }];
 }
 
-/** The path below the API base each chat api dials on OpenRouter; an api OpenRouter does not speak dials none. */
+// The path below the API base each chat api dials on OpenRouter; an api OpenRouter does not speak dials none.
 const CHAT_API_PATHS: Readonly<Record<ChatApi, string | null>> = {
   "chat-completions": "/chat/completions",
   responses: "/responses",
@@ -181,7 +179,7 @@ const CHAT_API_PATHS: Readonly<Record<ChatApi, string | null>> = {
 };
 const EMBEDDINGS_PATH = "/embeddings";
 
-/** Every request path a route of the row dials, rooted at the host as a list row's `endpoints` spells it. */
+// Every request path a route of the row dials, rooted at the host as a list row's `endpoints` spells it.
 function servedPaths(provider: ProviderDef, baseUrl: string): ReadonlySet<string> {
   const root = new URL(baseUrl).pathname.replace(TRAILING_SLASH_RE, "");
   const tasks = providerTasks(provider);
@@ -203,7 +201,7 @@ function openRouterRow(): ProviderDef {
   return provider;
 }
 
-/** Whether a route of the row can dial the model. A row that states no `endpoints` is kept: it says nothing against it. */
+// Whether a route of the row can dial the model. A row that states no `endpoints` is kept: it says nothing against it.
 function isServed(row: RawRow, served: ReadonlySet<string>): boolean {
   return row.endpoints === undefined || row.endpoints.some((path) => served.has(path));
 }
@@ -212,26 +210,26 @@ type RawPricing = NonNullable<RawRow["pricing"]>;
 type RawOverride = NonNullable<RawPricing["overrides"]>[number];
 type PriceTier = NonNullable<TokenPricing["tiers"]>[number];
 type PriceWindow = NonNullable<TokenPricing["windows"]>[number];
-/** The rates a base price, a step or a window states. */
+// The rates a base price, a step or a window states.
 type StatedRates = Pick<PriceTier, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "cacheWrite1hPerMTok" | "inputByModality">;
 
-/** A per-token price string as the rate per million tokens after the row's discount, or `null` where it states none. */
+// A per-token price string as the rate per million tokens after the row's discount, or `null` where it states none.
 function perMTokOrNull(value: string | undefined, scale: number): number | null {
   const perToken = toNumberOrNull(value);
   return perToken === null ? null : perToken * TOKENS_PER_MTOK * scale;
 }
 
-/** The share of a stated price the row charges: `discount` is a fraction off every price part. */
+// The share of a stated price the row charges: `discount` is a fraction off every price part.
 function discountScale(pricing: RawPricing | undefined): number {
   const discount = pricing?.discount;
   return discount === undefined || discount < 0 || discount > 1 ? 1 : 1 - discount;
 }
 
-/** The token rates `source` states, each the override's own, else the base price's, as the vendor's own reading says.
- *  Audio input is billed apart only where its rate differs from the prompt rate. Every chat row of the live list states an
- *  `image` rate equal to its prompt rate, and `image_token` sits on embedding rows only, whose image calls read as
- *  unpriced; `image_output`, `audio_output` and `web_search` price what no usage count of ours states, so a turn that
- *  makes media or searches carries OpenRouter's own measured cost instead. */
+// The token rates `source` states, each the override's own, else the base price's, as the vendor's own reading says.
+// Audio input is billed apart only where its rate differs from the prompt rate. Every chat row of the live list states an
+// `image` rate equal to its prompt rate, and `image_token` sits on embedding rows only, whose image calls read as
+// unpriced; `image_output`, `audio_output` and `web_search` price what no usage count of ours states, so a turn that
+// makes media or searches carries OpenRouter's own measured cost instead.
 function statedRates(source: RawOverride | RawPricing | undefined, base: RawPricing | undefined, scale: number): StatedRates | undefined {
   const rate = (key: RateKey): number | null => perMTokOrNull(source?.[key] ?? base?.[key], scale);
   const input = rate("prompt");
@@ -260,7 +258,7 @@ const HHMM_HOUR = 100;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
-/** An `HHMM` clock number as minutes after midnight, or `null` for a value that is no clock time. `2400` is the day's end. */
+// An `HHMM` clock number as minutes after midnight, or `null` for a value that is no clock time. `2400` is the day's end.
 function minuteOf(hhmm: number | undefined): number | null {
   if (hhmm === undefined) {
     return 0;
@@ -275,8 +273,8 @@ function isPriceWeekday(day: string): day is PriceWeekday {
   return PRICE_WEEKDAYS.some((weekday) => weekday === day);
 }
 
-/** A time-of-day override as a price window, or `null` where its clock or days are not ones a window states. A window
- *  with no clock bounds covers its whole days. */
+// A time-of-day override as a price window, or `null` where its clock or days are not ones a window states. A window
+// with no clock bounds covers its whole days.
 function windowOf(override: RawOverride, rates: StatedRates): PriceWindow | null {
   const startMinute = minuteOf(override.utc_start);
   const endMinute = minuteOf(override.utc_end);
@@ -287,9 +285,9 @@ function windowOf(override: RawOverride, rates: StatedRates): PriceWindow | null
   return { startMinute, endMinute, ...(days === undefined ? {} : { days: days.filter(isPriceWeekday) }), ...rates };
 }
 
-/** A row's overrides read as prompt-length steps and time-of-day windows, and how many it could not read as either: an
- *  override that names both, a threshold that is no positive whole number, a clock that is no time of day, or a half of
- *  the price unstated. */
+// A row's overrides read as prompt-length steps and time-of-day windows, and how many it could not read as either: an
+// override that names both, a threshold that is no positive whole number, a clock that is no time of day, or a half of
+// the price unstated.
 function priceOverridesOf(
   pricing: RawPricing | undefined,
   scale: number,
@@ -313,9 +311,9 @@ function priceOverridesOf(
   return { tiers, windows, unread };
 }
 
-/** A row's price in the one price vocabulary, or `undefined` (unpriced) where a token rate is unstated. A request fee is
- *  a price part of its own, so a reranker whose prompt rate is "0" beside a request fee reads as priced per search
- *  unit, never as free. */
+// A row's price in the one price vocabulary, or `undefined` (unpriced) where a token rate is unstated. A request fee is
+// a price part of its own, so a reranker whose prompt rate is "0" beside a request fee reads as priced per search
+// unit, never as free.
 function pricingOf(pricing: RawPricing | undefined): TokenPricing | undefined {
   const scale = discountScale(pricing);
   const rates = statedRates(pricing, undefined, scale);
@@ -361,19 +359,19 @@ function toEntry(row: RawRow): ModelCatalogEntry {
   };
 }
 
-/** One list of the catalog: its query, and the failure prefix a user may read. The label names the provider and
- *  the list, never the request path or query. */
+// One list of the catalog: its query, and the failure prefix a user may read. The label names the provider and
+// the list, never the request path or query.
 interface CatalogList {
   readonly query: string;
   readonly label: string;
 }
 
-/** A list apart from the chat list, and the kind of every model on it. */
+// A list apart from the chat list, and the kind of every model on it.
 interface KindList extends CatalogList {
   readonly kind: ModelKind;
 }
 
-/** The three lists that together are the catalog: chat (bare) first, then embeddings and rerank. */
+// The three lists that together are the catalog: chat (bare) first, then embeddings and rerank.
 const CHAT_LIST: CatalogList = { query: "", label: "OpenRouter models" };
 const KIND_LISTS: readonly KindList[] = NON_CHAT_OUTPUTS.map(({ word, kind }) => ({
   query: `?output_modalities=${word}`,
@@ -459,8 +457,6 @@ export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<Mi
     ? { complete: entries }
     : { partial: entries, reason: failed.map((list) => list.reason).join("; "), missing: failed.map((list) => list.kind) };
 }
-
-// ── the per-model upstream list ──────────────────────────────────────────────────────────────────────
 
 const upstreamSchema = z.looseObject({
   supported_parameters: z.array(z.string()),

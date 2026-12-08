@@ -3,13 +3,13 @@
 
 import type { ResolvedRouteFeatures, Task } from "@orb/contracts/inference";
 
-/** How a chat request's reasoning resolves. `chat` is a delivered turn. `side-gen` is a summarize or structured
- *  item: reasoning is off unless the role preset states an effort or a budget, and the output cap grows by the
- *  room reasoning that runs may take. */
+// How a chat request's reasoning resolves. `chat` is a delivered turn. `side-gen` is a summarize or structured
+// item: reasoning is off unless the role preset states an effort or a budget, and the output cap grows by the
+// room reasoning that runs may take.
 const CHAT_POSTURES = ["chat", "side-gen"] as const;
 export type ChatPosture = (typeof CHAT_POSTURES)[number];
 
-/** The tasks whose items run as side-generation chat turns (`roles/side-gen.ts`). */
+// The tasks whose items run as side-generation chat turns (`roles/side-gen.ts`).
 const SIDE_GEN_TASKS: ReadonlySet<Task> = new Set<Task>(["summarize", "structured"]);
 
 /** The posture a task's chat turn runs under, so a readout of a role resolves as that role's turn does. */

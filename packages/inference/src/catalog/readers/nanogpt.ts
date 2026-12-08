@@ -30,7 +30,7 @@ import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
-/** The detailed list's fields this reader keeps (docs.nano-gpt.com Models). */
+// The detailed list's fields this reader keeps (docs.nano-gpt.com Models).
 const nanoGptRowSchema = z.looseObject({
   id: listedIdSchema,
   name: STATED_TEXT,
@@ -97,10 +97,10 @@ type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 export const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
 
-/** The embedding list's fields this reader keeps (docs.nano-gpt.com Embedding Models): `dimensions` is the default
- *  width the route returns when a request names none, `max_tokens` the longest input, and `supports_dimensions`
- *  whether a request may name a smaller width. `max_inputs`, the most inputs one request takes, is on the live list
- *  though the page omits it. */
+// The embedding list's fields this reader keeps (docs.nano-gpt.com Embedding Models): `dimensions` is the default
+// width the route returns when a request names none, `max_tokens` the longest input, and `supports_dimensions`
+// whether a request may name a smaller width. `max_inputs`, the most inputs one request takes, is on the live list
+// though the page omits it.
 const nanoGptEmbedderSchema = z.looseObject({
   id: listedIdSchema,
   name: STATED_TEXT,
@@ -111,7 +111,7 @@ const nanoGptEmbedderSchema = z.looseObject({
   pricing: z.looseObject({ per_million_tokens: STATED_PRICE }).optional().catch(undefined),
 });
 
-/** The rerank list's fields this reader keeps (the Rerank page): `max_tokens` bounds one query and document pair. */
+// The rerank list's fields this reader keeps (the Rerank page): `max_tokens` bounds one query and document pair.
 const nanoGptRerankerSchema = z.looseObject({
   id: listedIdSchema,
   name: STATED_TEXT,
@@ -122,10 +122,10 @@ const nanoGptRerankerSchema = z.looseObject({
 const NANOGPT_EMBEDDING_PATH = "/embedding-models";
 const NANOGPT_RERANK_PATH = "/rerank-models";
 
-/** The detailed list read in place of the bare one, which carries ids only, then the embedding and rerank lists, which
- *  sit outside it. A `null` limit states nothing, so the capability keeps that limit marked assumed. A row whose stated
- *  output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
- *  and never the chat list. */
+// The detailed list read in place of the bare one, which carries ids only, then the embedding and rerank lists, which
+// sit outside it. A `null` limit states nothing, so the capability keeps that limit marked assumed. A row whose stated
+// output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
+// and never the chat list.
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
@@ -191,22 +191,22 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
 
 const NANOGPT_DECLARED = "declared";
 const NANOGPT_PROVIDER = builtinProvider(NANOGPT_PROVIDER_ID);
-/** Each sampler knob under the name NanoGPT's list and request spell it: the row's own spellings over the shared ones. */
+// Each sampler knob under the name NanoGPT's list and request spell it: the row's own spellings over the shared ones.
 const NANOGPT_SAMPLER_NAMES: Readonly<Record<SamplerKnob, string>> = {
   ...DEFAULT_SAMPLER_KEYS,
   ...(NANOGPT_PROVIDER === undefined ? {} : primaryRoute(NANOGPT_PROVIDER).features?.samplerKeys),
 };
 
-/** The span a sampler runs at: the list's stated bound where it states one, else the curated span. */
+// The span a sampler runs at: the list's stated bound where it states one, else the curated span.
 function statedSpan(span: Range, stated: { readonly minimum?: number | undefined; readonly maximum?: number | undefined } | undefined): Range {
   return { min: stated?.minimum ?? span.min, max: stated?.maximum ?? span.max };
 }
 
 const NANOGPT_SPANS: SamplingCapability = NANOGPT_SAMPLER_SPANS;
 
-/** The samplers a `declared` row names, each at its stated or curated span. A row with any other status, or no list,
- *  states none, and the curated row offers every sampler the chat page names. A stated span the capability cannot hold
- *  (a minimum above its maximum) states nothing, so the curated row stands. */
+// The samplers a `declared` row names, each at its stated or curated span. A row with any other status, or no list,
+// states none, and the curated row offers every sampler the chat page names. A stated span the capability cannot hold
+// (a minimum above its maximum) states nothing, so the curated row stands.
 function nanoGptSampling(row: NanoGptRow): EndpointModel["sampling"] {
   const declared = row.sampling_parameters;
   const names = declared?.supported_parameters;

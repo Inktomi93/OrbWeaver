@@ -23,14 +23,14 @@ const koboldCppPropsSchema = z.looseObject({
   chat_template: z.string().nullable().optional(),
 });
 const koboldCppValueSchema = z.looseObject({ value: z.number().int().positive() });
-/** The release that added `response_format` with a JSON schema to the OpenAI chat endpoint. */
+// The release that added `response_format` with a JSON schema to the OpenAI chat endpoint.
 const KOBOLDCPP_STRUCTURED_FLOOR = "1.90";
-/** Without `--jinja_tools` the server picks ONE tool itself and grammar-forces it; with it, the choice is ignored
- *  for generation. Neither honours a forced choice or `none` the request names, nor `parallel_tool_calls`. */
+// Without `--jinja_tools` the server picks ONE tool itself and grammar-forces it; with it, the choice is ignored
+// for generation. Neither honours a forced choice or `none` the request names, nor `parallel_tool_calls`.
 const KOBOLDCPP_TOOL_CHOICE = { required: false, named: false, none: false, parallel: false } as const;
 
-/** What the listed row is: a server with no text model and an embedder lists that embedder as its one row. With
- *  both loaded, the embedder is not listed at all and the row is the text model. */
+// What the listed row is: a server with no text model and an embedder lists that embedder as its one row. With
+// both loaded, the embedder is not listed at all and the row is the text model.
 function koboldCppKind(version: z.infer<typeof koboldCppVersionSchema> | null): ModelKind | undefined {
   if (version?.llm === true) {
     return "generation";
@@ -38,12 +38,12 @@ function koboldCppKind(version: z.infer<typeof koboldCppVersionSchema> | null): 
   return version?.llm === false && version.embeddings === true ? "embedding" : undefined;
 }
 
-/** KoboldCpp serves one text model, so `/api/extra/version` describes every listed row: whether a projector is
- *  loaded, whether a text model or only an embedder is, and a version the structured-output floor reads. Tools
- *  stay unstated: the server accepts `tools[]` for every model, but whether a call comes back as `tool_calls`
- *  depends on the model matching its parser (the rig's Qwen2.5-0.5B round-tripped on Ollama and llama.cpp and
- *  not here), so the user declares them. Both chat paths continue a trailing assistant row, so prefill is
- *  `deliver` without a probe. */
+// KoboldCpp serves one text model, so `/api/extra/version` describes every listed row: whether a projector is
+// loaded, whether a text model or only an embedder is, and a version the structured-output floor reads. Tools
+// stay unstated: the server accepts `tools[]` for every model, but whether a call comes back as `tool_calls`
+// depends on the model matching its parser (a small Qwen round-tripped on Ollama and llama.cpp and not here), so
+// the user declares them. Both chat paths continue a trailing assistant row, so prefill is
+// `deliver` without a probe.
 async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const version = await nativeRead(args, () => read("/api/extra/version").then((json) => koboldCppVersionSchema.parse(json)));
@@ -74,7 +74,7 @@ async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly Endpoin
   return out;
 }
 
-/** The fact only the embedder answers: its measured width. */
+// The fact only the embedder answers: its measured width.
 async function koboldCppModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
   return { embeddingDims: width ?? undefined, probed: true };

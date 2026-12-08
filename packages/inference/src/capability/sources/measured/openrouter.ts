@@ -1,12 +1,12 @@
 // DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: OPENROUTER_PROVIDER_ID` on the
 // `openai-compat` wire and the `chat-completions` api, any model family). Every row names that route, so another
-// OpenRouter route never inherits a measurement taken on this one, except a row whose fact is the model's own on every api. WHY a tier above the advertisement exists at all:
-// OpenRouter's `GET /models` `supported_parameters` is per-model but its upstream normalisation is per-provider, and
-// the two have disagreed: the list once advertised `temperature` for `anthropic/claude-opus-5` and `claude-opus-4.8`
-// while the body OR builds upstream carried no `temperature`/`top_p` and nothing warned. The live list (2026-12-06)
-// states no sampler for any Claude id from 4.7 on; the measured `sampling: {}` rows keep the stated set if a list row
-// advertises one again (the fold REPLACES `sampling`, `capability/synthesize.ts`), so a preset value drops with
-// `sampling_knob_dropped` instead of the record claiming it applied.
+// OpenRouter route never inherits a measurement taken on this one, except a row whose fact is the model's own on every api.
+// A tier above the advertisement exists because OpenRouter's `GET /models` `supported_parameters` is per-model while its
+// upstream normalisation is per-provider, and the two can disagree: the list can advertise `temperature` for a Claude id
+// while the body OR builds upstream carries no `temperature`/`top_p` and nothing warns. A measured `sampling: {}` row keeps
+// the stated set empty if a list row advertises one (the fold REPLACES `sampling`, see
+// `packages/inference/src/capability/synthesize.ts`), so a preset value drops with `sampling_knob_dropped` instead of the
+// record claiming it applied.
 // Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";

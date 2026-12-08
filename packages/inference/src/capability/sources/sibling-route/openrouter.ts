@@ -1,6 +1,6 @@
 // The SIBLING-ROUTE tier: what the persisted OpenRouter catalog states about a model, offered to a route that is not
-// OpenRouter's, ranked below `curated` so a vendor cite or the route's own statement always wins (decision 8 of the
-// model-facts plan). Generation-only and whitelisted (decision 6), because an embedding or rerank leaf is hashed into a
+// OpenRouter's, ranked below `curated` so a vendor cite or the route's own statement always wins. Generation-only and
+// whitelisted, because an embedding or rerank leaf is hashed into a
 // persisted generation id and a copied value would move a live vector space. Nothing is copied onto an `auth: endpoint`
 // row: its own server is the truth about the window it serves and the input it takes. The whitelist, onto any other row:
 //   • the model's context window, from the row's model-level `context_length`, never a served window;
@@ -26,7 +26,7 @@ export interface SiblingTarget {
   readonly endpointRow: boolean;
 }
 
-/** The catalog rows that state a model's own facts: generation rows that are not an alias of another id. */
+// The catalog rows that state a model's own facts: generation rows that are not an alias of another id.
 function modelRows(catalog: readonly ModelCatalogEntry[]): readonly ModelCatalogEntry[] {
   return catalog.filter((entry) => (entry.kind === undefined || entry.kind === "generation") && entry.aliasOf === undefined);
 }

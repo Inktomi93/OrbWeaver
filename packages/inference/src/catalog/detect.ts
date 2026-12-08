@@ -21,31 +21,31 @@ import { listedIdSchema } from "../contract/runtime.ts";
 import { llamaCppPropsSchema, namesLlamaCpp } from "./llama-cpp-props.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
-/** Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
- *  can answer. */
+// Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
+// can answer.
 const OLLAMA_ROOT_TEXT = "Ollama is running";
-/** Past this a root page is not Ollama's one line, and nothing more of it is read. */
+// Past this a root page is not Ollama's one line, and nothing more of it is read.
 const TEXT_PROBE_LIMIT = 64;
-/** llama-swap stamps every model it lists with its own name. */
+// llama-swap stamps every model it lists with its own name.
 const LLAMA_SWAP_OWNER = "llama-swap";
-/** The only state in which llama-swap's pass-through answers without loading the model. */
+// The only state in which llama-swap's pass-through answers without loading the model.
 const LLAMA_SWAP_READY = "ready";
 const MODEL_LIST_PATH = "/v1/models";
 const UPSTREAM_API_PATH = "/v1";
 
 const koboldVersionSchema = z.looseObject({ result: z.literal(KOBOLDCPP_RESULT) });
 const ollamaRootSchema = z.literal(OLLAMA_ROOT_TEXT);
-/** vLLM's model card (`ModelCard` in its OpenAI server) stamps `owned_by: "vllm"` and always serializes `root` and
- *  `permission`; a gateway that relabels or rebuilds the list carries neither. */
+// vLLM's model card (`ModelCard` in its OpenAI server) stamps `owned_by: "vllm"` and always serializes `root` and
+// `permission`; a gateway that relabels or rebuilds the list carries neither.
 const vllmModelsSchema = z.looseObject({
   data: z.array(z.looseObject({ ["owned_by"]: z.literal("vllm"), root: z.string().nullable(), permission: z.array(z.unknown()) })).min(1),
 });
 const llamaSwapModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["owned_by"]: z.literal(LLAMA_SWAP_OWNER) })).min(1) });
-/** llama-swap's `/running`: each upstream it has started, by model id, with its state. */
+// llama-swap's `/running`: each upstream it has started, by model id, with its state.
 const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ model: z.string(), state: z.string() })) });
-/** The proxy's own lane list (`/models`): a row per lane it is configured to serve, with the window it states for that
- *  lane (`context_length`, and `context_window` from the release that added the spelling) and the aliases it routes to
- *  it. A lane it has never loaded states neither window, or both as null. A malformed `meta` costs only the aliases. */
+// The proxy's own lane list (`/models`): a row per lane it is configured to serve, with the window it states for that
+// lane (`context_length`, and `context_window` from the release that added the spelling) and the aliases it routes to
+// it. A lane it has never loaded states neither window, or both as null. A malformed `meta` costs only the aliases.
 const llamaSwapLanesSchema = z.looseObject({
   data: z.array(
     z.looseObject({
@@ -59,9 +59,9 @@ const llamaSwapLanesSchema = z.looseObject({
     }),
   ),
 });
-/** LM Studio's v0 REST list: every row is its own `"object": "model"` carrying the load state and runtime format, and
- *  the envelope is its own `"list"`. `max_context_length` is deliberately not required — the window is a fact the
- *  reader takes, not part of what names the server. */
+// LM Studio's v0 REST list: every row is its own `"object": "model"` carrying the load state and runtime format, and
+// the envelope is its own `"list"`. `max_context_length` is deliberately not required — the window is a fact the
+// reader takes, not part of what names the server.
 const lmStudioModelsSchema = z.looseObject({
   object: z.literal("list"),
   data: z.array(z.looseObject({ object: z.literal("model"), compatibility_type: z.string(), state: z.string() })).min(1),
@@ -77,9 +77,9 @@ const PROBES = [
 
 type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
 
-/** One GET: the body of a 2xx (JSON parsed, or a capped text), `null` for any other answer, and a throw only when
- *  nothing answered. A redirect is never followed (host pin #25): it would carry the transport headers to another
- *  origin, and that origin's answer would decide the shared detect cache. */
+// One GET: the body of a 2xx (JSON parsed, or a capped text), `null` for any other answer, and a throw only when
+// nothing answered. A redirect is never followed: it would carry the transport headers to another origin, and that
+// origin's answer would decide the shared detect cache.
 async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body"]): Promise<unknown> {
   const res = await args.fetch(`${serverRootOf(args.baseUrl)}${path}`, {
     headers: authHeaders(args.secret, args.headers),
@@ -126,7 +126,7 @@ export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
   }
 }
 
-/** Whether a catalog reader publishes an OpenAI-shaped model list, the only list a server can be identified behind. */
+// Whether a catalog reader publishes an OpenAI-shaped model list, the only list a server can be identified behind.
 const READER_DETECTS: Readonly<Record<CatalogReader, boolean>> = {
   openrouter: false,
   "agent-sdk": false,

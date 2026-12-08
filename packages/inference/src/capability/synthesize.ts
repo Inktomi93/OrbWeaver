@@ -1,11 +1,11 @@
-// The capability synthesis: ONE fold over the evidence bundle in `EVIDENCE_TIERS` order (§6.2), written into the fact
-// record (`record.ts`), which is its only output.
+// The capability synthesis: ONE fold over the evidence bundle in `EVIDENCE_TIERS` order, written into the fact record
+// (`packages/inference/src/capability/record.ts`), which is its only output.
 // The kind floor seeds every leaf as a guess; each tier's patch adds an attempt on every leaf it states, at the granularity `LEAF_GRANULARITY` declares. `declared` WINS over a dated
 // measurement WITH a `declared_overrides_measured` warning naming the field: the user's box is the truth about the
 // user's box; a shipped measurement describes OUR probe of SOME deployment.
 //
-// `sampling` is one fact: it is the STATED SET of knobs a tier vouches for (§8.7 step 2: absent ⇒ not honoured; D68:
-// absence is the fail-closed truth), and a patch grammar cannot express a measured ABSENCE. The case that fixes the
+// `sampling` is one fact: it is the STATED SET of knobs a tier vouches for (absent means not honoured; absence is the
+// fail-closed truth, D68), and a patch grammar cannot express a measured ABSENCE. The case that fixes the
 // rule: OpenRouter's catalog ADVERTISES `temperature` for anthropic/claude-opus-5 and strips it upstream, so the dated
 // measured `{}` must beat the advertised range. The same rule makes a connection's `declared.sampling` the WHOLE list
 // it checkboxes.
@@ -25,21 +25,21 @@ import type { CapabilityRecord, PatchStatement } from "./record.ts";
 import { derive, FoldWriter, statedLeafKeys, valuesOf, winnerAt } from "./record.ts";
 import { SIBLING_ROUTE_CITE } from "./sources/sibling-route/openrouter.ts";
 
-/** The tiers that carry evidence rows. The kind floor is code, seeded before the fold. */
+// The tiers that carry evidence rows. The kind floor is code, seeded before the fold.
 type FoldTier = Exclude<EvidenceTier, "kind-floor">;
 
-/** The tiers a connection's evidence rows fill; `sibling-route` is read from another route's listing, generation only. */
+// The tiers a connection's evidence rows fill; `sibling-route` is read from another route's listing, generation only.
 type RowTier = Exclude<FoldTier, "sibling-route">;
 
-/** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder, without the kind floor
- *  that is seeded, never folded. */
+// The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder, without the kind floor
+// that is seeded, never folded.
 const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.filter((tier): tier is FoldTier => tier !== "kind-floor").toReversed();
 
-/** The generation leaves a model list's row never states, so a missing row is no miss about them. */
+// The generation leaves a model list's row never states, so a missing row is no miss about them.
 const CATALOG_SILENT_GENERATION = [["turns"]] as const;
 
-/** The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a
- *  value copied from another route would move a live vector space (decision 6 of the model-facts plan). */
+// The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a
+// value copied from another route would move a live vector space.
 const NO_SIBLING: readonly never[] = [];
 
 /** What the fold hands the resolver: the record, and the warnings the fold raised. */
@@ -48,15 +48,15 @@ export interface SynthesizedRecord {
   readonly warnings: readonly ResolvedWarning[];
 }
 
-/** One patch, with the cite of the evidence row it came from and the leaves its source states only as a guess. A
- *  list's arm and a declaration are no row. */
+// One patch, with the cite of the evidence row it came from and the leaves its source states only as a guess. A
+// list's arm and a declaration are no row.
 interface TierPatch<P> extends PatchStatement {
   readonly patch: P;
 }
 
-/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` the list's patch then the patch a second
- *  list of the same source decided under that list's cite, and `declared` the connection's own patches, lowest first.
- *  The record type fails `tsc` when a tier joins the ladder without a source here. */
+// One kind's patches per tier: `curated` and `measured` hold rows, `advertised` the list's patch then the patch a second
+// list of the same source decided under that list's cite, and `declared` the connection's own patches, lowest first.
+// The record type fails `tsc` when a tier joins the ladder without a source here.
 function patchesByTier<P extends object>(
   evidence: Evidence,
   armOf: (row: CapabilityOverride) => P | undefined,
@@ -85,13 +85,13 @@ function patchesByTier<P extends object>(
   };
 }
 
-/** Every patch, lowest tier first. */
+// Every patch, lowest tier first.
 function inFoldOrder<P>(byTier: Record<FoldTier, readonly TierPatch<P>[]>): readonly P[] {
   return FOLD_ORDER.flatMap((tier) => byTier[tier].map(({ patch }) => patch));
 }
 
-/** The facts a `declared` block states that a measured row ALSO states, leaf by leaf: each is a warning, never silent. A
- *  declared window beside a measured output cap overlaps nowhere, though both sit under one block key. */
+// The facts a `declared` block states that a measured row ALSO states, leaf by leaf: each is a warning, never silent. A
+// declared window beside a measured output cap overlaps nowhere, though both sit under one block key.
 function declaredOverridesMeasured(
   block: CapabilityBlockName,
   declared: readonly (object | undefined)[],
@@ -108,7 +108,7 @@ function declaredOverridesMeasured(
     .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
 }
 
-/** An advertised arm whose route takes a reasoning token budget cannot unseat a budget mode a lower tier stated. */
+// An advertised arm whose route takes a reasoning token budget cannot unseat a budget mode a lower tier stated.
 function budgetOverEffortMode(record: CapabilityRecord, advertised: GenerationPatch): GenerationPatch {
   const reasoning = advertised.reasoning;
   const folded = valuesOf(record);
@@ -144,9 +144,9 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   };
 }
 
-/** The input cap a vendor states only as the pair: window − max output, an `input-limit` attempt of its own. A row
- *  names the rule (`derive`); an explicit `maxInputTokens` from any tier outranks it. The arithmetic needs BOTH halves
- *  stated: a guessed window or a guessed cap derives nothing, so the leaf stays unstated rather than invented (D68). */
+// The input cap a vendor states only as the pair: window − max output, an `input-limit` attempt of its own. A row
+// names the rule (`derive`); an explicit `maxInputTokens` from any tier outranks it. The arithmetic needs BOTH halves
+// stated: a guessed window or a guessed cap derives nothing, so the leaf stays unstated rather than invented (D68).
 function withDerivedInputLimit(record: CapabilityRecord, patches: readonly GenerationPatch[], rows: readonly CapabilityOverride[]): CapabilityRecord {
   if (record.kind !== "generation") {
     return record;
@@ -183,7 +183,7 @@ function measuredPatches<P>(byTier: Record<RowTier, readonly TierPatch<P>[]>): r
   return byTier.measured.map(({ patch }) => patch);
 }
 
-/** Every patch into the record, lowest tier first, each filed under its tier with its row's cite. */
+// Every patch into the record, lowest tier first, each filed under its tier with its row's cite.
 function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly TierPatch<Readonly<Record<string, unknown>>>[]>): void {
   for (const tier of FOLD_ORDER) {
     for (const { patch, ...filed } of byTier[tier]) {
@@ -192,7 +192,7 @@ function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly 
   }
 }
 
-/** A reranker's pair window never sits below the room a pair's special tokens need. A raised guess stays a guess. */
+// A reranker's pair window never sits below the room a pair's special tokens need. A raised guess stays a guess.
 function withMinimumWindow(record: CapabilityRecord): CapabilityRecord {
   const folded = valuesOf(record);
   if (record.kind !== "rerank" || folded.kind !== "rerank" || folded.rerank.maxInputTokens >= RERANK_MIN_WINDOW_TOKENS) {

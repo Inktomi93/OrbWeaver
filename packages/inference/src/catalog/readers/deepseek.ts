@@ -10,9 +10,9 @@ import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.t
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
-/** The live list's fields this reader keeps (api-docs.deepseek.com Models list, live 2026-11-16): the window and
- *  output cap the service runs, what each model takes as input, and the effort levels its `reasoning_effort`
- *  accepts. `api_capabilities` describes the Anthropic route and stays a loose unknown. */
+// The live list's fields this reader keeps (api-docs.deepseek.com Models list): the window and
+// output cap the service runs, what each model takes as input, and the effort levels its `reasoning_effort`
+// accepts. `api_capabilities` describes the Anthropic route and stays a loose unknown.
 const deepseekRowSchema = z.looseObject({
   id: listedIdSchema,
   name: STATED_TEXT,
@@ -23,9 +23,9 @@ const deepseekRowSchema = z.looseObject({
 });
 type DeepSeekRow = z.infer<typeof deepseekRowSchema>;
 
-/** The effort words the model states, and whether thinking is switchable: `reasoning_effort: "none"` is the off
- *  (Thinking Mode guide; measured 2026-11-16 — no `reasoning_content` came back), so `false` is always among the
- *  values and this reader never states a mandatory thinker. */
+// The effort words the model states, and whether thinking is switchable: `reasoning_effort: "none"` is the off
+// (Thinking Mode guide; measured: no `reasoning_content` came back), so `false` is always among the
+// values and this reader never states a mandatory thinker.
 function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
   const stated = row.effort?.supported_levels;
   if (stated === undefined) {

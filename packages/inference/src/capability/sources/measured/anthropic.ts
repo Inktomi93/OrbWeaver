@@ -3,7 +3,6 @@
 // API honoured for its models on this wire, and a knob it refused stays unstated (D68). The probe sends each field
 // alone on a `max_tokens: 4` request; a 400 naming the field is a refusal, a 400 naming a range is the span, and a 200
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
-// Same authoring form as every row module: `as const satisfies`, zod-parsed at load.
 
 import type { ShippedRowInput } from "../rows.ts";
 

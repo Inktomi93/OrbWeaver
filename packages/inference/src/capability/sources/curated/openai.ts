@@ -1,6 +1,5 @@
-// Curated capability rows — openai. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// Curated capability rows — openai. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
+// File order is composition order: a later row refines an earlier one.
 
 import { LITEROUTER_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
@@ -19,9 +18,9 @@ const IMPLICIT_CACHE_IDS =
 const NATIVE_IMPLICIT_CACHE_IDS =
   "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|gpt-5\\.4-(mini|nano)|chat-latest|o1|o3(-mini)?|o4-mini";
 const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
-/** The OpenAI fact matrix's probe record, which the measured cells below cite. */
+// The OpenAI fact matrix's probe record, which the measured cells below cite.
 const MATRIX = "docs/law/model-matrix-openai-2.md";
-/** The long breakpoint lifetime GPT-5.6 and later take on Responses. */
+// The long breakpoint lifetime GPT-5.6 and later take on Responses.
 const TWELVE_HOURS_SECONDS = 43_200;
 const EXPLICIT_CACHE = {
   explicitPromptCache: true,
@@ -34,15 +33,15 @@ const EXPLICIT_CACHE = {
   cacheRetentionRefresh: true,
 } as const;
 
-/** The direct API's realtime, live, transcription and speech ids: each is served by its own endpoint, never by a chat
- *  route (`docs/law/openai-api-surface.md`, Models, and `docs/law/openai-api-surface-replies.md`, Endpoints not modelled). */
+// The direct API's realtime, live, transcription and speech ids: each is served by its own endpoint, never by a chat
+// route (`docs/law/openai-api-surface.md`, Models, and `docs/law/openai-api-surface-replies.md`, Endpoints not modelled).
 const REALTIME_IDS = "gpt-(realtime|live)([-.]|$)";
 const TRANSCRIBE_IDS = "(whisper-1([-.]|$)|gpt-([-.a-z0-9]*-)?transcribe([-.]|$))";
 const SPEECH_IDS = "(tts-1(-hd)?([-.]|$)|gpt-([-.a-z0-9]*-)?tts([-.]|$))";
 const NO_CHAT_FAMILIES = `${REALTIME_IDS}|${TRANSCRIBE_IDS}|${SPEECH_IDS}`;
-/** The ids the vendor serves on Responses only: the `-pro`, codex and healthcare ids. */
+// The ids the vendor serves on Responses only: the `-pro`, codex and healthcare ids.
 const RESPONSES_ONLY_IDS = "^((gpt-5(\\.[0-9]+)?|o[13])-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
-/** The probe that read a `-pro`, realtime and transcription id on Chat. */
+// The probe that read a `-pro`, realtime and transcription id on Chat.
 const NOT_A_CHAT_MODEL_PROBE =
   "docs/law/openai-api-surface-replies.md probe record (2026-12-06): Chat answers 404 'This is not a chat model and thus not supported in the v1/chat/completions endpoint' for gpt-5.5-pro (req_5b2f2d7801f14ecd89a594c42887a4ba), gpt-realtime-2 and gpt-transcribe";
 
@@ -53,28 +52,28 @@ const SWEPT_TURNS = {
   roleHandlingFloor: "none",
 } as const;
 
-/** The output caps the model pages state, one per family. The window rows and the Responses floor rows read the same
- *  constant, because a row's `maxTokens` replaces the earlier row's whole. */
+// The output caps the model pages state, one per family. The window rows and the Responses floor rows read the same
+// constant, because a row's `maxTokens` replaces the earlier row's whole.
 const GPT5_MAX_OUTPUT = 128_000;
 const O_SERIES_MAX_OUTPUT = 100_000;
 const GPT5_PRO_MAX_OUTPUT = 272_000;
 const GPT41_MAX_OUTPUT = 32_768;
 const GPT4O_MAX_OUTPUT = 16_384;
-/** The smallest `max_output_tokens` Responses takes; under it the request answers 400 `integer_below_min_value`. */
+// The smallest `max_output_tokens` Responses takes; under it the request answers 400 `integer_below_min_value`.
 const RESPONSES_MIN_OUTPUT = 16;
-/** The window rows' families, each with its output cap above. */
-// A `-healthcare` id is its base model served under the healthcare terms, with the base model's limits.
+// The window rows' families, each with its output cap above. A `-healthcare` id is its base model served under the
+// healthcare terms, with the base model's limits.
 const GPT5_WINDOW_IDS = "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)(-healthcare)?|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$";
 const GPT5_400K_IDS = "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$";
 const O_SERIES_IDS = "^(openai/)?o(1|3|3-mini|4-mini)$";
 const GPT41_IDS = "^(openai/)?gpt-4\\.1(-mini|-nano)?$";
 const GPT4O_IDS = "^(openai/)?gpt-4o(-mini)?$";
 const CHAT_LATEST_IDS = "^(openai/)?chat-latest$";
-/** The chat families whose model page lists text and image input. */
+// The chat families whose model page lists text and image input.
 const VISION_CHAT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-(sol|terra)|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini";
 
-/** A request whose prompt is strictly longer than this pays the long-context rates for the whole request. */
+// A request whose prompt is strictly longer than this pays the long-context rates for the whole request.
 const LONG_CONTEXT_ABOVE_TOKENS = 272_000;
 
 interface PerMTok {
@@ -86,9 +85,9 @@ interface PerMTok {
   readonly cacheWrite12h?: number;
 }
 
-/** The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. `cacheWrite` is the 30m
- *  write and `cacheWrite12h` the 12h one, which prices as the long-lifetime write. The `-pro` models state no cached-input
- *  rate. */
+// The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. `cacheWrite` is the 30m
+// write and `cacheWrite12h` the 12h one, which prices as the long-lifetime write. The `-pro` models state no cached-input
+// rate.
 const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly short: PerMTok; readonly long: PerMTok }[] = [
   {
     model: "gpt-6.2-astra",
@@ -146,8 +145,8 @@ const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly sh
   { model: "gpt-5.4-pro", short: { input: 30, output: 180 }, long: { input: 60, output: 270 } },
 ];
 
-/** The direct models the vendor prices flat, per 1M tokens, Standard processing. A model with no cached-input rate
- *  (the `-pro` models) states none. */
+// The direct models the vendor prices flat, per 1M tokens, Standard processing. A model with no cached-input rate
+// (the `-pro` models) states none.
 const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: PerMTok }[] = [
   { model: "gpt-5.4-mini", price: { input: 0.75, output: 4.5, cacheRead: 0.075 } },
   { model: "gpt-5.4-nano", price: { input: 0.2, output: 1.25, cacheRead: 0.02 } },
@@ -167,21 +166,21 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
   { model: "chat-latest", price: { input: 5, output: 30, cacheRead: 0.5 } },
 ];
 
-/** The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
- *  `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none. */
+// The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
+// `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none.
 const NON_REASONING_LOGPROB_IDS = "gpt-4(\\.1|o)(-mini)?";
 const OFF_ONLY_LOGPROB_IDS = "gpt-(5\\.(1|2|4(-mini|-nano)?|5|6-(luna|terra|sol))|6-(luna|sol)|6\\.1-terra)";
 const LOGPROB_PROBE_DATED = "2026-12-06";
 const LOGPROB_PROBE_CITE =
   "live probe 2026-12-06, logprobs + top_logprobs on /v1/chat/completions and top_logprobs + include message.output_text.logprobs on /v1/responses: gpt-4o and gpt-4.1 200 with 20 alternatives on both, gpt-4o-mini and gpt-4.1-mini on chat, 21 answers 400 'must be less than or equal to 20'; gpt-5.1 through gpt-6.1-terra at effort none 200 on both, chat answers 400 'must be less than or equal to 5' at 20 and responses returns up to 20; gpt-5.4-mini at effort low answers 400 'logprobs is not supported with this model' (chat) and 'logprobs are not supported with reasoning models' (responses); gpt-5 and gpt-5-mini answer 403 'You are not allowed to request logprobs from this model'. developers.openai.com/api/docs/guides/latest-model: 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'";
 
-/** The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row. */
+// The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row.
 function exactModel(model: string): string {
   return `^${model.replaceAll(".", "\\.")}$`;
 }
 
-/** How each host of OpenAI's GPT families spells their ids, and the api its cache rows hold on: OpenRouter prefixes the
- *  vendor and states its cache rows on Chat alone, and its implicit-cache list reaches models OpenAI's own Chat does not. */
+// How each host of OpenAI's GPT families spells their ids, and the api its cache rows hold on: OpenRouter prefixes the
+// vendor and states its cache rows on Chat alone, and its implicit-cache list reaches models OpenAI's own Chat does not.
 const GPT_HOSTS = {
   [OPENAI_PROVIDER_ID]: { idPrefix: "", cacheApi: undefined, implicitCacheIds: NATIVE_IMPLICIT_CACHE_IDS },
   [OPENROUTER_PROVIDER_ID]: { idPrefix: "openai/", cacheApi: "chat-completions", implicitCacheIds: IMPLICIT_CACHE_IDS },
@@ -621,11 +620,9 @@ export const openaiRows = [
     },
     generation: {
       // The reasoning models take temperature at its default only (`unsupported_value: 'temperature' does not
-      // support 0.7 with this model. Only the default (1) value is supported`, measured 2026-09-20 on gpt-5-mini) —
-      // the stated set is empty. On the direct `openai` row this is ALREADY the floor (an apiKey row advertises no
-      // sampling); via OpenRouter the advertised set replaces it (the fold's REPLACE rule), and OR's own list
-      // omits temperature for gpt-5.4 (consistent with the upstream strip measured through OpenRouter). Stated and
-      // cited so nobody re-derives the fail-closed floor as an accident.
+      // support 0.7 with this model. Only the default (1) value is supported`, measured on gpt-5-mini), so the
+      // stated set is empty. On the direct `openai` row that is already the floor (an apiKey row advertises no
+      // sampling); via OpenRouter the advertised set replaces it, and OR's own list omits temperature for gpt-5.4.
       sampling: {},
       // The REASONING ids only: via OpenRouter these route to the Responses API with
       // `include: ["reasoning.encrypted_content"]` (measured), which is the same signed-replay contract.

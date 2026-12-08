@@ -55,7 +55,7 @@ export interface Stated<Patch> {
 
 export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 
-/** The patch each model kind's advertised statement carries. */
+// The patch each model kind's advertised statement carries.
 interface KindPatch {
   readonly generation: GenerationPatch;
   readonly embedding: Partial<EmbeddingCapability>;
@@ -78,7 +78,7 @@ export interface Evidence {
    *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
   readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
-  /** What another route's catalog states about a generation model (`capability/sources/sibling-route/`). */
+  /** What another route's catalog states about a generation model (`packages/inference/src/capability/sources/sibling-route/`). */
   readonly siblingRoute?: Stated<GenerationPatch> | undefined;
 }
 
