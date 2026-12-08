@@ -1,8 +1,7 @@
-// The init-frame SHAPE GUARD + the SDK error classifiers.
-// All three speak the SDK's PRIVATE vocab (SDKAssistantMessageError codes, SDKResultError subtypes, the
-// init frame), so they live in THIS backend (D8 — the SDK is the agent-sdk backend's private dep), NOT
-// in the shared `backends/http` and `backends/wire` (SDK-free OpenAI-wire helpers). They map onto the SDK-free
-// `ProviderErrorKind` vocab so the runner builds one `ProviderError` surface for every caller.
+// The init-frame shape guard, the SDK error classifiers and the finish-reason table of the agent-sdk wire.
+// They speak the SDK's private vocabulary (`SDKAssistantMessageError` codes, `SDKResultError` subtypes, the init frame),
+// so they live in this backend (D8), not in the SDK-free `backends/http` and `backends/wire`. They map onto the SDK-free
+// `ProviderErrorKind` vocabulary so the runner builds one `ProviderError` surface for every caller.
 
 import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
@@ -11,11 +10,9 @@ import type { ErrorClassification } from "#src/contract/http.ts";
 import { initFrameMissingMessage } from "./wire-read-copy.ts";
 
 /**
- * The init-frame SHAPE GUARD (Tier-3b-Providers.md Esoteric §3). The SDK's `system/init` frame carries the
- * `session_id` every later resume lookup is keyed by, plus `apiKeySource` (the sub-vs-key canary). If a
- * future SDK version drops/renames either, every subsequent `session_id`-keyed lookup would silently
- * corrupt — so we throw LOUDLY at the first turn instead of orphaning a thousand session rows later. A
- * fresh boot fails fast; pin or upgrade the SDK carefully when this fires.
+ * The init-frame shape guard. The SDK's `system/init` frame carries the `session_id` every later resume lookup is keyed
+ * by, plus `apiKeySource` (the subscription-versus-key canary). If an SDK release drops or renames either, every later
+ * `session_id`-keyed lookup would silently corrupt, so the first turn throws loudly instead.
  */
 export function assertInitFrameShape(message: unknown): void {
   const init = isPlainObject(message) ? message : {};
@@ -29,8 +26,8 @@ export function assertInitFrameShape(message: unknown): void {
 
 /**
  * Classify an SDK assistant-error code → the normalized vocab. Exhaustive (no `default`) so a new SDK
- * error code is a `tsc` error here, not a silent collapse to "server". `overloaded` (SDK ≥0.3.161) is
- * transient capacity pressure; `max_output_tokens` is retryable (a smaller cap / continuation recovers).
+ * error code is a `tsc` error here, not a silent collapse to "server". `overloaded` is transient capacity
+ * pressure; `max_output_tokens` is retryable (a smaller cap or a continuation recovers).
  */
 export function classifyAssistantError(code: SDKAssistantMessageError): ErrorClassification {
   switch (code) {
@@ -85,20 +82,10 @@ export function classifyResultSubtype(subtype: SDKResultError["subtype"]): Error
   }
 }
 
-/**
- * Classify an SDK loop-level `TerminalReason` → the normalized vocab. Exhaustive over the `TerminalReason`
- * union (SDK 0.3.206) so a new member is a `tsc` error, never a silent collapse to a generic subtype. Unlike
- * `classifyResultSubtype` (4 coarse subtypes), the terminal reason distinguishes the ban-risk +
- * context-overflow + input-error causes an error RESULT otherwise flattens — `buildResultError` prefers
- * it. Ban-risk vs transient: `blocking_limit` is a HARD block (fail-fast, non-retryable — retrying courts
- * the ban the locked decisions guard against); `rapid_refill_breaker` is a transient breaker (retry after
- * backoff). Both keep `kind:"rate_limit"`; the specific member rides `terminalReason`/`detail` provenance
- * so a consumer distinguishes them without a new error kind.
- */
 type StopReason = NonNullable<SDKAssistantMessage["message"]["stop_reason"]>;
 
-/** Each stop and terminal reason the SDK reports as the reason a turn records. Total over both unions, so a reason
- *  the SDK adds fails `tsc` here. */
+// Each stop and terminal reason the SDK reports as the reason a turn records. Total over both unions, so a reason
+// the SDK adds fails `tsc` here.
 const AGENT_SDK_FINISH_REASON = {
   ["end_turn"]: "stop",
   ["stop_sequence"]: "stop",
@@ -142,6 +129,14 @@ export function agentSdkFinishReasonOf(raw: string | null): NormalizedFinishReas
   return isAgentSdkReason(raw) ? AGENT_SDK_FINISH_REASON[raw] : "other";
 }
 
+/**
+ * Classify an SDK loop-level `TerminalReason` → the normalized vocab. Exhaustive over the `TerminalReason` union, so a
+ * new member is a `tsc` error. Unlike `classifyResultSubtype`, the terminal reason distinguishes the ban-risk,
+ * context-overflow and input-error causes an error result otherwise flattens, so `buildResultError` prefers it.
+ * `blocking_limit` is a hard block (non-retryable: retrying courts a ban); `rapid_refill_breaker` is a transient
+ * breaker (retry after backoff). Both keep `kind:"rate_limit"`; the member rides `terminalReason` and `detail`, so a
+ * consumer tells them apart without a new error kind.
+ */
 export function classifyTerminalReason(reason: TerminalReason): ErrorClassification {
   switch (reason) {
     case "blocking_limit":
@@ -188,8 +183,8 @@ export function classifyTerminalReason(reason: TerminalReason): ErrorClassificat
   }
 }
 
-/** Compile-time exhaustiveness guard — a new SDK union member makes `value` non-`never` (a `tsc` error).
- *  Falls back to the conservative non-retryable "unknown" if ever reached at runtime. */
+// Compile-time exhaustiveness guard — a new SDK union member makes `value` non-`never` (a `tsc` error).
+// Falls back to the conservative non-retryable "unknown" if ever reached at runtime.
 function assertNeverClassification(_value: never): ErrorClassification {
   return { kind: "unknown", retryable: false };
 }

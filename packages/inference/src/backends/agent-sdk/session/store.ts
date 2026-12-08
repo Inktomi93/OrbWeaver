@@ -28,7 +28,7 @@ const MAX_SESSION_LINEAGES = 256;
 // Salt ceiling for ensureSeededSession's diverged-id walk; past this the turn runs fresh rather than looping.
 export const MAX_SEED_SALT = 4;
 
-/** sessionId + subpath — projectKey is deliberately ignored (see file header). */
+// sessionId + subpath — projectKey is deliberately ignored (see file header).
 function composite(key: SessionKey): string {
   return `${key.sessionId}${KEY_SEP}${key.subpath ?? MAIN_TRANSCRIPT_SUBPATH}`;
 }
@@ -36,10 +36,9 @@ function composite(key: SessionKey): string {
 /** The warn line a refused `session_entries` write leaves: the in-memory store answers the turn, so the row is best-effort. */
 export const SESSION_PERSIST_FAILED_MESSAGE = "agent-sdk: session_entries persist failed (best-effort, cache unaffected)";
 
-/**
- * Best-effort INSERT: a `session_entries` write failure never takes down a chat turn (the in-memory
- *  cache is the correctness path; the row is an observability/reap-substrate optimization). Resolves to the
- *  lineages the writer reaped, none on a failure. */
+// Best-effort INSERT: a `session_entries` write failure never takes down a chat turn (the in-memory
+// cache is the correctness path; the row is an observability/reap-substrate optimization). Resolves to the
+// lineages the writer reaped, none on a failure.
 async function persistInsert(
   writer: SessionEntryWriter | undefined,
   log: InferenceLog,
@@ -56,8 +55,8 @@ async function persistInsert(
   }
 }
 
-/** Best-effort UPDATE counterpart of {@link persistInsert} (`reseeded`/`rewound`/`readopted` — same
- *  `sdkSessionId`). */
+// Best-effort UPDATE counterpart of `persistInsert` (`reseeded`/`rewound`/`readopted` — same
+// `sdkSessionId`).
 async function persistUpdate(writer: SessionEntryWriter | undefined, log: InferenceLog, entry: Parameters<SessionEntryWriter["update"]>[0]): Promise<void> {
   if (writer === undefined) {
     return;
@@ -69,12 +68,10 @@ async function persistUpdate(writer: SessionEntryWriter | undefined, log: Infere
   }
 }
 
-/**
- * Process-local in-memory {@link SessionStore}, keyed by (sessionId, subpath). uuid-bearing frames dedup
- * (the SDK replays uuids on retry/resume-import); uuid-less frames always append. Bounded to
- * {@link MAX_SESSION_LINEAGES} lineages, LRU by lineage (a lineage groups every composite key of one
- * sessionId, so eviction drops a whole session atomically, never a partial transcript).
- */
+// Process-local in-memory `SessionStore`, keyed by (sessionId, subpath). uuid-bearing frames dedup
+// (the SDK replays uuids on retry/resume-import); uuid-less frames always append. Bounded to
+// `MAX_SESSION_LINEAGES` lineages, LRU by lineage (a lineage groups every composite key of one
+// sessionId, so eviction drops a whole session atomically, never a partial transcript).
 class InMemorySessionStore implements ReplaceableSessionStore {
   private readonly entries = new Map<string, SessionStoreEntry[]>();
   // LRU recency order over lineages: Map iteration is insertion-ordered, so the first key is least-recently-touched.

@@ -7,7 +7,7 @@ import { OWN_SERVER_FEATURES } from "./features.ts";
 import { routeKeySchema } from "./route-key.ts";
 
 /** One code per distinct drop or clamp site a resolver/transport actually emits. Every member has a
- *  NAMED client home (§5.3a): the ambient capability panel, the aggregated per-turn notice, the Extras row,
+ *  NAMED client home: the ambient capability panel, the aggregated per-turn notice, the Extras row,
  *  the connection badge, or the room. */
 export const WARNING_CODE = {
   // A sampling/quality knob was not sent: the resolved model exposes no range for it, does not support it, or (for
@@ -46,7 +46,7 @@ export const WARNING_CODE = {
   // what that effort can think: the pick rides unchanged, and the reply may end empty at the cap.
   effortMayFillOutputCap: "effort_may_fill_output_cap",
   // A connection's `extras` key was DROPPED: the openrouter transport takes no extras beyond its modelled
-  // ones, and on openai-compatible a belt-owned key is dropped (any other key merges over the computed body).
+  // ones, and on openai-compatible a key the computed body owns is dropped (any other key merges over the computed body).
   // Carries `key`. Emitted at AUTHORING time by the Extras editor too.
   customParametersIgnored: "custom_parameters_ignored",
   cacheControlAdjusted: "cache_control_adjusted",
@@ -82,8 +82,8 @@ export const WARNING_CODE = {
   // that names no continue stamp): the row rode as a plain message, so the model answered it as a fresh reply instead
   // of continuing it.
   prefillContinuationLost: "prefill_continuation_lost",
-  // The CONNECTION's `declared` block overrode a dated measurement on the named field (§6.2). NEVER on the turn
-  // stream — a badge on the connection row (the user asked for it).
+  // The CONNECTION's `declared` block overrode a dated measurement on the named field. NEVER on the turn
+  // stream — a badge on the connection row.
   declaredOverridesMeasured: "declared_overrides_measured",
   // A background task (digests/caption/…) had no fundable row: the shared "nothing ran" notice.
   backgroundTaskDegraded: "background_task_degraded",
@@ -94,7 +94,7 @@ export const WARNING_CODE = {
   // These three carry what the Vercel provider strips AFTER our funnel runs, a SECOND gate the capability
   // fold does not model: the funnel can resolve `temperature` from a measured range and the
   // provider still refuse it for this model. Distinct codes (not the funnel's `sampling_knob_dropped`) so a
-  // receipt says WHO dropped the knob — ours or the SDK's — which is the difference between a wrong curated
+  // warning says WHO dropped the knob — ours or the SDK's — which is the difference between a wrong curated
   // cell and a wrong model id.
   //
   // A setting the provider does not support for this model (`SharedV4Warning.type: "unsupported"` on a
@@ -117,7 +117,7 @@ export const WARNING_CODE = {
   // log, never a room notice.
   requestFieldDropped: "request_field_dropped",
   // A history attachment of this kind was left out because the route the turn ran on has no part for its type
-  // (`fitAttachmentsToRoute` in the witness file above). The room shows it as the chat code `<kind>_dropped`; the
+  // (`fitAttachmentsToRoute` in `packages/inference/src/roles/attachment-fit.ts`). The room shows it as the chat code `<kind>_dropped`; the
   // spelling differs so the inference and chat vocabularies stay disjoint.
   imageWithheld: "image_withheld",
   videoWithheld: "video_withheld",

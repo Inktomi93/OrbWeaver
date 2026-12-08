@@ -1,5 +1,5 @@
 // Chat-turn orchestration on the agent-sdk wire: the turn's SDK options, the spawn, the per-chat resume, the wire
-// capture of the query input and the turn's receipts. The message stream it reads reduces in
+// capture of the query input and the turn's log and span records. The message stream it reads reduces in
 // `packages/inference/src/backends/agent-sdk/turn-stream.ts`.
 
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -26,9 +26,9 @@ import { terminalToolOptions } from "./terminal-tools.ts";
 import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, tailSystemOptions, toSdkGeneration } from "./translate.ts";
 import { consumeTurnStream } from "./turn-stream.ts";
 
-/** The SDK query options for a turn's structured request: the planned schema as `outputFormat`, refused before
- *  the spawn when it does not fit, and nothing for a turn that asks for none. The agent-sdk carries only the native
- *  format, so the plan's vehicle is always `response-format`. */
+// The SDK query options for a turn's structured request: the planned schema as `outputFormat`, refused before
+// the spawn when it does not fit, and nothing for a turn that asks for none. The agent-sdk carries only the native
+// format, so the plan's vehicle is always `response-format`.
 function sdkOutputFormatOf(
   connection: Resolved,
   format: ResponseFormat | undefined,
@@ -44,14 +44,14 @@ function sdkOutputFormatOf(
   return { options: { outputFormat: { type: "json_schema", schema: planned.schema } }, planned };
 }
 
-/** chatId-derived metadata label only — never the user's chat title text. */
+// chatId-derived metadata label only — never the user's chat title text.
 function sdkChatTitle(chatId: ChatId | undefined): string {
   return chatId !== undefined ? `orb:${chatId}` : "orbweaver";
 }
 const DEFAULT_CHAT_TOOL_ROUNDS = 4;
 // A structured turn floors at 2: the runtime's own schema-validation retry consumes a turn.
 const STRUCTURED_MIN_TURNS = 2;
-// A TERMINAL-tool turn floors at 2 as the degrade budget: a failed stop costs a CALL, never a BEAT (D112 (2b)).
+// A TERMINAL-tool turn floors at 2 as the degrade budget: a failed stop costs a CALL, never a BEAT (D112).
 const TERMINAL_MIN_TURNS = 2;
 const TEXT_BLOCK = "text";
 const USER_ROLE = "user";
@@ -78,7 +78,7 @@ function roundGateHook(gate: () => Promise<string | null>): HookCallback {
   };
 }
 
-/** Mount the domain's in-process MCP tool server (the STATEFUL tool channel), and its round gate when it has one. */
+// Mount the domain's in-process MCP tool server (the STATEFUL tool channel), and its round gate when it has one.
 function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdkLog): MountedOptions {
   if (req.toolServer === undefined) {
     return {};
@@ -94,8 +94,8 @@ function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdk
   };
 }
 
-/** UNION the channel fragments instead of spreading them (a spread lets the later fragment DELETE the earlier
- *  one's whole map). The per-key merge stays a SPREAD, never `Object.assign` — `__proto__` would land as an own key. */
+// UNION the channel fragments instead of spreading them (a spread lets the later fragment DELETE the earlier
+// one's whole map). The per-key merge stays a SPREAD, never `Object.assign` — `__proto__` would land as an own key.
 function mergeMountedOptions(...fragments: readonly Partial<MountedOptions>[]): MountedOptions {
   const merged: MountedOptions = {};
   for (const { hooks, mcpServers, allowedTools } of fragments) {
@@ -122,8 +122,8 @@ function mergeMountedOptions(...fragments: readonly Partial<MountedOptions>[]): 
 
 type UserContentBlock = { readonly type: "text"; readonly text: string } | AnthImageBlock;
 
-/** The query prompt: a plain string, or, when images ride the user turn, the SDK's streaming-input form (one full
- *  `MessageParam`) so the model receives real image blocks. */
+// The query prompt: a plain string, or, when images ride the user turn, the SDK's streaming-input form (one full
+// `MessageParam`) so the model receives real image blocks.
 async function queryPromptOf(req: AgentSdkChatRequest, normalize: NormalizeImageBytes): Promise<string | AsyncIterable<SDKUserMessage>> {
   const images = req.promptImages ?? [];
   if (images.length === 0) {
@@ -209,7 +209,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       now: deps.now,
       structured: structured.planned,
       captureTerminalTools: terminal !== null,
-      // What the runtime was TOLD (B1): thinking off is `none`; a set effort is the word; nothing set is unrecorded.
+      // What the runtime was TOLD: thinking off is `none`; a set effort is the word; nothing set is unrecorded.
       appliedEffort: gen.options.thinking?.type === "disabled" ? "none" : (gen.options.effort ?? null),
       stderrTail: lease.stderrTail,
       safeErrorMessage: lease.safeErrorMessage,
@@ -230,9 +230,8 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   );
   // A runtime frame no table names rides as a warning; the answer comes by other frames, so it never fails the turn.
   foldUnnamedFields(witnessed.report(), { label: `agent-sdk chat (${connection.model})`, route: connection.route, warnings, log: log.base, logged });
-  // The pair rides the shared canon like the four hosted wires. The warnings array is final HERE (the
-  // funnel's drops, the translator's second gate, the tool and prefill drops, the witnessed frames), so the emit waits
-  // only for `result.usage` — and like the hosted wires, a turn that throws before its result emits nothing.
+  // The warnings array is final HERE (the funnel's drops, the translator's second gate, the tool and prefill drops,
+  // the witnessed frames), so the emit waits only for `result.usage`; a turn that throws before its result emits nothing.
   emitTurnReceipts({
     log: log.base,
     knobs: gen.knobs,
@@ -247,9 +246,9 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   return appendWarnings(result, warnings, deps.now(), req.onEvent);
 }
 
-/** The abort a turn's subprocess takes, and the frames the turn reads. A side-generation item often has no caller
- *  signal and nothing else waits on it, so a wedged subprocess would pin its batch forever: it takes the same idle
- *  ceiling the HTTP wires use. */
+// The abort a turn's subprocess takes, and the frames the turn reads. A side-generation item often has no caller
+// signal and nothing else waits on it, so a wedged subprocess would pin its batch forever: it takes the same idle
+// ceiling the HTTP wires use.
 function turnAbortOf(
   req: AgentSdkChatRequest,
   scheduleIdleTimeout: AgentSdkDeps["scheduleIdleTimeout"],
@@ -267,8 +266,8 @@ function turnAbortOf(
   };
 }
 
-/** The turn's frames, each restarting the idle window. A window with no frame aborts the subprocess and fails the
- *  turn retryably even if the SDK's iterator never settles; the caller's own cancel stays a non-retryable abort. */
+// The turn's frames, each restarting the idle window. A window with no frame aborts the subprocess and fails the
+// turn retryably even if the SDK's iterator never settles; the caller's own cancel stays a non-retryable abort.
 async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, model: ModelId): AsyncGenerator<SDKMessage> {
   const tripped = new Promise<never>((_resolve, reject) => {
     idle.signal.addEventListener(
@@ -297,8 +296,8 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
   }
 }
 
-/** The warning a preset's `advanced.parallelToolCalls` earns on this wire (`plan/tools.ts` owns it). Asked only on a turn
- *  that carries tools: without tools the setting governs nothing on any wire. */
+// The warning a preset's `advanced.parallelToolCalls` earns on this wire (`plan/tools.ts` owns it). Asked only on a turn
+// that carries tools: without tools the setting governs nothing on any wire.
 function parallelToolWarnings(req: AgentSdkChatRequest): readonly ResolvedWarning[] {
   const carriesTools = req.toolServer !== undefined || (req.terminalTools?.length ?? 0) > 0;
   return carriesTools ? planParallelControl(req.connection, req.params).warnings : [];
@@ -344,8 +343,8 @@ function captureAgentSdkWire(
   });
 }
 
-/** The system-region halves join the system prompt, where the prompt order put them; the system rows below the
- *  history ride the `UserPromptSubmit` hook beside the prompt. */
+// The system-region halves join the system prompt, where the prompt order put them; the system rows below the
+// history ride the `UserPromptSubmit` hook beside the prompt.
 function systemChannels(req: AgentSdkChatRequest): { systemPrompt: string | undefined; dynamicHook: Pick<Options, "hooks"> } {
   return { systemPrompt: buildSystemPrompt(req.systemPrompt), dynamicHook: req.tailSystem === undefined ? {} : tailSystemOptions(req.tailSystem) };
 }

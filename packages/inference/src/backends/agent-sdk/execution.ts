@@ -1,4 +1,4 @@
-// Own native Query cleanup and actual child close receipts; never replace the omitted SDK spawn.
+// Owns native Query cleanup and the actual child close; never replaces the omitted SDK spawn.
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";

@@ -19,7 +19,7 @@ const WIRE_SCHEMA_CEILINGS = [
 ] as const;
 type WireSchemaCeiling = (typeof WIRE_SCHEMA_CEILINGS)[number];
 
-/** Where in a plan a violation came from: the vehicle it was tried on. */
+// Where in a plan a violation came from: the vehicle it was tried on.
 interface ViolationOrigin {
   readonly mode: WireSchemaMode;
   readonly vehicle?: StructuredVehicle | undefined;
@@ -42,7 +42,7 @@ interface PathViolation extends ViolationOrigin {
   readonly path: string;
 }
 
-/** Why a structured or tool request has no permitted carrier on this turn. */
+// Why a structured or tool request has no permitted carrier on this turn.
 const NO_VEHICLE_CAUSES = [
   "unsupported",
   "assistant-prefill",
@@ -70,7 +70,7 @@ interface NoVehicleViolation extends ViolationOrigin {
   readonly cause: NoVehicleCause;
 }
 
-/** A vendor refused the schema without naming a count: `rule` is the matched refusal's name, never its body. */
+// A vendor refused the schema without naming a count: `rule` is the matched refusal's name, never its body.
 interface VendorRefusedViolation extends ViolationOrigin {
   readonly kind: "vendor-refused";
   readonly rule: string;
@@ -187,7 +187,7 @@ function weighNames(node: Record<string, unknown>, weight: SchemaWeight): void {
   }
 }
 
-/** A JSON Schema's weight as a structured-output grammar counts it. `depth` is object nesting, the root object 1. */
+// A JSON Schema's weight as a structured-output grammar counts it. `depth` is object nesting, the root object 1.
 function weighSchema(schema: unknown): SchemaWeight {
   const weight = emptyWeight();
   const visit = (node: unknown, depth: number): void => {
@@ -216,7 +216,7 @@ function childSchemas(node: Record<string, unknown>): unknown[] {
   return Object.entries(node).flatMap(([key, value]) => (NAME_MAP_KEYWORDS.has(key) && isPlainObject(value) ? Object.values(value) : [value]));
 }
 
-/** Each ceiling's count over a request's summed weight, keyed by the ceiling kind. */
+// Each ceiling's count over a request's summed weight, keyed by the ceiling kind.
 const CEILING_READS: Readonly<
   Record<WireSchemaCeiling, { readonly limit: keyof WireSchemaLimits; readonly count: (w: SchemaWeight, tools: number) => number }>
 > = {

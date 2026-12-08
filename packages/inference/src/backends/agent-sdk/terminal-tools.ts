@@ -1,4 +1,4 @@
-// The agent-sdk wire's TERMINAL-TOOL channel (D112 R1 — the folded state extraction): DECLARE + CAPTURE,
+// The agent-sdk wire's TERMINAL-TOOL channel (D112): DECLARE + CAPTURE,
 // never EXECUTE. The declaration rides the ONE channel the SDK reads — an in-process MCP server — under its
 // OWN namespace, and the call is stopped dead at the permission seam (a `PreToolUse` hook returning
 // `continue:false` + a hook-sourced DENY: the loop returns `hook_stopped`, no tool_result is fed back, no second
@@ -34,8 +34,8 @@ interface UnliftableTool {
   readonly path: string;
 }
 
-/** Lift every wire declaration into its zod raw shape, or name the first tool that would not lift.
- *  All-or-nothing: a half-mounted state surface silently loses a plane the model can no longer write. */
+// Lift every wire declaration into its zod raw shape, or name the first tool that would not lift.
+// All-or-nothing: a half-mounted state surface silently loses a plane the model can no longer write.
 function liftShapes(
   tools: readonly ChatTool[],
 ): { readonly lifted: { readonly wire: ChatTool; readonly shape: ZodRawShape }[] } | { readonly unliftable: UnliftableTool } {
@@ -54,7 +54,7 @@ function liftShapes(
   return { lifted };
 }
 
-/** The PreToolUse deny-and-stop hook. Anything that is not a terminal call passes through untouched. */
+// The PreToolUse deny-and-stop hook. Anything that is not a terminal call passes through untouched.
 function terminalStopHook(input: HookInput): Promise<HookJSONOutput> {
   if (input.hook_event_name !== "PreToolUse" || !isTerminalToolCall(input.tool_name)) {
     return Promise.resolve({});

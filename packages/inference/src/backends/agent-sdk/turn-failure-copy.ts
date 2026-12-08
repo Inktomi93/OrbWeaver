@@ -6,7 +6,7 @@ export function turnFailedLabel(detail: string): string {
   return `agent-sdk: turn failed (${detail})`;
 }
 
-/** Why a runtime retry of a failure no retry recovers ends the turn at once. */
+/** The message of a turn ended at once because the runtime was retrying a failure no retry recovers. */
 export function futileRetryMessage(kind: string): string {
   return `agent-sdk: backend returned a non-retryable error (${kind}); aborting futile retry`;
 }

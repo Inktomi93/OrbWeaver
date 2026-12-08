@@ -27,30 +27,18 @@ import { createAgentToolServer } from "./index.ts";
 import { AGENT_ROW_LABEL_COPY, DROPPED_FILE_COPY, DROPPED_MEDIA_COPY, DROPPED_PART_COPY } from "./seed-copy.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
 
-/**
- * One part of a non-system history row — DERIVED from the request contract's row, never re-spelled: this module
- * maps the parts it is handed onto seed frames, and this alias is the type of what is already in its hand. A system
- * row's content is a string.
- */
+// One part of a non-system history row — DERIVED from the request contract's row, never re-spelled: this module
+// maps the parts it is handed onto seed frames, and this alias is the type of what is already in its hand. A system
+// row's content is a string.
 type HistoryPart = Exclude<ChatHistoryMessage, { readonly role: "system" }>["content"][number];
 
-/**
- * What a NON-TEXT content part leaves behind in a seed frame's text — TOTAL over the part union, because the
- * honest answer is per-KIND. One marker for every part makes a real `tool` row — which carries a `tool-result`
- * part and no text (the caller's tool loop materializes it) — announce itself to the model as
- * `Tool result: [Image]`: a false statement about the transcript, and one that hides the drop (the model cannot
- * tell that bytes it was told about are missing).
- *
- * NAMES THE KIND, NEVER THE PAYLOAD. Emitting a tool result's bytes here would widen what the request carries —
- * the separate structural arm, not a rendering decision. The wording follows the house drop vocabulary
- * (`[<kind> omitted]`). A file part names its media kind ({@link DROPPED_MEDIA_TEXT}).
- *
- * A MAPPED RECORD, not a switch (§5.5 admits both, and only one of them lints): a `switch` over a value typed
- * `Exclude<HistoryPart, {type:"text"}>` makes biome's type service call EVERY case unreachable
- * (`noUnnecessaryConditions` (off in `tooling/src/biome-config/policy.config.ts`) — the computed-type sibling of the cross-module-union and
- * intersection cases). The Record keeps the enforcement identical: a new content-part member is a missing
- * property here and fails `tsc`.
- */
+// What a non-text content part leaves behind in a seed frame's text, per kind: one marker for every part would make a
+// real `tool` row (a `tool-result` part, no text) announce itself as `Tool result: [Image]`, a false statement about
+// the transcript that hides the drop. It names the kind, never the payload: a tool result's bytes would widen what the
+// request carries. A file part names its media kind (`DROPPED_MEDIA_TEXT`).
+//
+// A mapped Record, not a switch: biome's type service calls every case of a switch over a value typed
+// `Exclude<HistoryPart, {type:"text"}>` unreachable. A new content-part member is a missing property here and fails `tsc`.
 const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, string> = DROPPED_PART_COPY;
 
 const DROPPED_FILE_TEXT = DROPPED_FILE_COPY;
@@ -64,7 +52,7 @@ function droppedPartText(part: Exclude<HistoryPart, { readonly type: "text" }>):
   return kind === null ? DROPPED_FILE_TEXT : DROPPED_MEDIA_TEXT[kind];
 }
 
-/** A row's parts as text: a system row's own string, every other row's parts rendered part by part. */
+// A row's parts as text: a system row's own string, every other row's parts rendered part by part.
 function rowPartsText(m: ChatHistoryMessage, parts: readonly HistoryPart[] | undefined): string {
   if (m.role === "system") {
     return m.content;
@@ -72,14 +60,9 @@ function rowPartsText(m: ChatHistoryMessage, parts: readonly HistoryPart[] | und
   return (parts ?? m.content).map((c) => (c.type === "text" ? c.text : droppedPartText(c))).join("");
 }
 
-/**
- * One rendered row: a non-text part leaves the marker naming its own kind ({@link DROPPED_PART_TEXT}); the wire
- * `name` label is stamped into the text (seed frames carry no `name` field).
- *
- * `parts` defaults to the whole row and is narrowed by the seed builder, which lifts the parts that ride as
- * REAL SDK blocks out first and renders only what is left. An EMPTY render takes no name stamp: an
- * empty row is not a turn, and `Alice: ` is not a truer statement of that than an empty string is.
- */
+// One rendered row: a non-text part leaves the marker naming its own kind; the wire `name` label is stamped into the
+// text (seed frames carry no `name` field). `parts` defaults to the whole row and is narrowed by the seed builder, which
+// lifts the parts that ride as real SDK blocks out first. An empty render takes no name stamp: an empty row is not a turn.
 function agentRowText(m: ChatHistoryMessage, parts?: readonly HistoryPart[]): string {
   const text = rowPartsText(m, parts);
   if (text.length === 0) {
@@ -88,27 +71,18 @@ function agentRowText(m: ChatHistoryMessage, parts?: readonly HistoryPart[]): st
   return m.name !== undefined && m.name.length > 0 ? `${m.name}: ${text}` : text;
 }
 
-// Lift the capability-kept `system` rows near the tail (depth-0 mid-conversation system injections — the chat
-// engine emits them only when `turns.midConversationSystem`) off the history. On this backend the honest
-// system-authority channel at the tail is the `UserPromptSubmit` hook, not a transcript row: the projection
-// carries the extracted text as `tailSystem`, and the remaining history keeps a clean user prompt — the
-// volatile injection never enters the recorded transcript, so the session↔seed comparator still matches next
-// turn (resume, not reseed).
+// Lift the depth-0 mid-conversation system rows (kept only when `turns.midConversationSystem`) off the history. On this
+// backend the system-authority channel at the tail is the `UserPromptSubmit` hook, not a transcript row: the projection
+// carries the extracted text as `tailSystem`, and the volatile injection never enters the recorded transcript, so the
+// session-versus-seed comparator still matches next turn (resume, not reseed).
 //
-// NOT strictly tail-FINAL: the engine appends the group/CONTINUATION nudge as a trailing USER row AFTER
-// the depth-0 system row, so the real shape is `[…canon…, system, user-nudge]` — a system row with a nudge tail
-// AFTER it, not a tail-final run. A pure trailing-run scan misses it and leaves the reminder to fall bare into the
-// prompt tail (unframed system-authority text reaching the model as user content + entering the transcript →
-// reseed churn). So this scans for a contiguous SYSTEM run and lifts it even when NON-system (nudge) rows trail
-// it; those trailing rows stay in `rows` (the nudge is a legitimate user turn — only the system row folds into
-// the hook). A system run inside canon is NOT reachable here — the engine only ever emits depth-0 system
-// at/after the last canon assistant, so the run found is always the injection band.
+// The system band is not always tail-final: a trailing user nudge can follow it (`[…, system, user-nudge]`). A pure
+// trailing-run scan would miss the band and let system-authority text fall into the prompt tail as user content. So this
+// scans for the contiguous system run and lifts it even when non-system rows trail it; those rows stay in `rows`.
 //
-// THAT LAST CLAIM IS CAPABILITY-CONDITIONAL, and the condition holds on this wire. The engine can also
-// emit a MID-ARRAY system row — a depth \> 0 system injection — gated on `turns.historySystemRows`, which no
-// agent-sdk capability cell declares (only a live probe may flip one). This walk-back would lift a mid-array run
-// out of position if one ever reached it, so a future cell declaring `historySystemRows` on this wire MUST come
-// here first — the enforcer is the capability cell, and this is the coupling it protects.
+// A system run inside the history is not reachable here only while no agent-sdk capability cell declares
+// `turns.historySystemRows` (only a live probe may flip one). This walk-back would lift a mid-array run out of position,
+// so a cell declaring it on this wire must change this function first.
 function extractTrailingSystemRows(history: readonly ChatHistoryMessage[]): {
   readonly rows: readonly ChatHistoryMessage[];
   readonly systemText: string | null;
@@ -137,32 +111,20 @@ function extractTrailingSystemRows(history: readonly ChatHistoryMessage[]): {
   return { rows, systemText: text.length > 0 ? text : null };
 }
 
-/**
- * The turn label a history row announces itself with. TOTAL over `HistoryRole`, and that is the security
- * property, not a tidiness one: a partial record with a `?? "User"` default renders every tool RESULT as
- * `User: <tool output>` — promoting attacker-influenced bytes (a fetched page, a databank row, a search hit)
- * from DATA the model may reason about to an INSTRUCTION apparently authored by the human, which is the
- * confusion role separation exists to prevent. TOTAL, not defaulted, so the recurrence is a COMPILE
- * error: a new `HistoryRole` member with no label here fails `tsc` instead of silently inheriting the user's
- * voice (the §5.5 mapped-Record dispatch shape).
- *
- * The labels announce a SEED FRAME rather than a line in a flattened blob, so a label is no longer a boundary
- * anything could forge — but it is still the only thing that says whose voice a `user`-framed row speaks in.
- */
+// The turn label a history row announces itself with. Total over the role union, and that is a security property: a
+// partial record with a `?? "User"` default would render every tool result as `User: <tool output>`, promoting
+// attacker-influenced bytes (a fetched page, a databank row, a search hit) from data the model may reason about to an
+// instruction apparently authored by the human. Total, not defaulted, so a new role member with no label here fails
+// `tsc` instead of silently inheriting the user's voice. The label is the only thing that says whose voice a
+// `user`-framed row speaks in.
 const AGENT_ROW_LABELS: Record<ChatHistoryMessage["role"], string> = AGENT_ROW_LABEL_COPY;
 
-/**
- * How each history role rides the SESSION SEED. TOTAL, and both facts are load-bearing: `frame` is the SDK frame
- * role (the seed vocabulary has exactly two — {@link AgentSeedTurn}), and `announce` says whether the frame's text
- * must carry its own label. A role with no native frame (`tool`, `system`) can only ride as a `user` frame, so it
- * MUST announce itself or it wears the human's voice — the role-confusion the label map above exists to stop. A
- * new `HistoryRole` member fails `tsc` here instead of silently inheriting `user`.
- *
- * `announce` governs the TEXT half only. A tool exchange that rides as real `tool_use`/`tool_result` blocks
- * needs no label at all — the wire carries the role — and {@link seedBlocksFor} stamps one only on what is
- * left as prose. The `tool` row's `user` frame is therefore the CARRIER of the blocks, not a claim about who
- * spoke.
- */
+// How each history role rides the session seed. Total: `frame` is the SDK frame role (the seed vocabulary has exactly
+// two, `AgentSeedTurn`), and `announce` says whether the frame's text must carry its own label. A role with no native
+// frame (`tool`, `system`) can only ride as a `user` frame, so it must announce itself or it wears the human's voice.
+// `announce` governs the text half only: a tool exchange that rides as real `tool_use`/`tool_result` blocks needs no
+// label, and `seedBlocksFor` stamps one only on what is left as prose. The `tool` row's `user` frame carries the
+// blocks and claims nothing about who spoke.
 const AGENT_SEED_FRAMES: Record<ChatHistoryMessage["role"], { readonly frame: AgentSeedTurn["role"]; readonly announce: boolean }> = {
   user: { frame: "user", announce: false },
   assistant: { frame: "assistant", announce: false },
@@ -170,27 +132,23 @@ const AGENT_SEED_FRAMES: Record<ChatHistoryMessage["role"], { readonly frame: Ag
   tool: { frame: "user", announce: true },
 };
 
-// Split the history into the session seed + the prompt this turn queries with. TOTAL — every history reaches the
-// SDK as frames plus one prompt, and there is no other agent-sdk turn shape.
+// Split the history into the session seed and the prompt this turn queries with. Total: every history reaches the SDK
+// as frames plus one prompt.
 //
-// THIS IS THE STRUCTURAL ARM. The seed is not a nicety —
-// `session/frames.ts::buildSeedFrames` emits ONE `SessionStoreEntry` per seed turn, so a turn boundary here is a
-// JSON frame and content inside a frame cannot create another frame. A `tool` row therefore never forces a flat
-// string: it rides as an ANNOUNCED `user` frame instead.
+// The seed is the structural arm: `buildSeedFrames` (`./session/frames.ts`) emits one `SessionStoreEntry` per seed
+// turn, so content inside a frame cannot create another frame. A `tool` row therefore never forces a flat string: it
+// rides as an announced `user` frame.
 //
-// THE TAIL IS THE TRAILING RUN OF `user` ROWS, never "everything after the last assistant". The two rules agree on
-// every tool-free history (system rows near the tail are lifted by {@link extractTrailingSystemRows} first), and
-// they differ exactly where it matters: a `tool` row after the last assistant would otherwise become the QUERY
-// PROMPT — tool output handed to the model as the human's own message, the role confusion arriving by the other
-// door. The tail carries NO host labels, so there is nothing in it for content to imitate.
+// The tail is the trailing run of `user` rows, never "everything after the last assistant": a `tool` row after the
+// last assistant would otherwise become the query prompt, tool output handed to the model as the human's own message.
+// The tail carries no host labels, so there is nothing in it for content to imitate.
 //
-// NO TAIL ⇒ THE HOST-AUTHORED {@link AGENT_CONTINUATION_PROMPT_STUB}, and the WHOLE history seeds. That case is
-// live, not theoretical: a tool exchange leaves `[…, assistant, tool]` on a recursion's next request, and a turn
-// whose verb appends no user row ends on an assistant. Rows keep their bytes here — they are separate frames, so
-// no paragraph can collapse into another.
+// No tail means the host-authored `AGENT_CONTINUATION_PROMPT_STUB` is the prompt and the whole history seeds. That case
+// is live: a tool exchange leaves `[…, assistant, tool]` on a recursion's next request. Rows keep their bytes, since
+// they are separate frames.
 //
-// AN EMPTY-TEXT ROW IS NOT A TURN and never becomes a frame: `message.content: [{type:"text", text:""}]` is a
-// body the Anthropic wire rejects, which would fail every later turn on that lineage rather than this one.
+// An empty-text row is not a turn and never becomes a frame: `content: [{type:"text", text:""}]` is a body the
+// Anthropic wire rejects, which would fail every later turn on that lineage.
 function splitAgentHistory(history: readonly ChatHistoryMessage[]): { readonly seed: readonly AgentSeedTurn[]; readonly prompt: string } {
   let tailStart = history.length;
   while (tailStart > 0 && history[tailStart - 1]?.role === "user") {
@@ -207,24 +165,17 @@ function splitAgentHistory(history: readonly ChatHistoryMessage[]): { readonly s
   return { seed: seedTurnsFor(seedRows), prompt: tail.length > 0 ? tail : AGENT_CONTINUATION_PROMPT_STUB };
 }
 
-/**
- * The tool-call ids whose exchange may ride the seed STRUCTURALLY — both halves present AND ADJACENT: a
- * `tool-call` part on an assistant row, answered by a `tool-result` with the same id in the tool run that
- * immediately follows it.
- *
- * THE ADJACENCY IS A FAIL-CLOSED RULE, not tidiness. The Anthropic wire requires every `tool_use` to be answered
- * by a `tool_result` in the very next message and refuses an orphan in either direction, so a seed that emits
- * half a pair is not a degraded turn — it is a 400 on EVERY later turn of that lineage. A history can arrive
- * half-paired for ordinary reasons (a context-window slide cuts between the call and its result, an assembly
- * materializes a recorded-but-unexecuted call), so the unpaired half degrades to announced text and the turn
- * still runs.
- *
- * PARSEABILITY IS PART OF THE SAME QUESTION. The wire's `tool_use.input` is an OBJECT, and a call whose
- * model-emitted arguments did not parse to one carries the raw string or another JSON value, which cannot become a
- * valid `tool_use` — and the decision has to be made HERE, with the pair, or the frame builder would drop one half of
- * a pair this function had already blessed and mint the orphan itself. A non-object call and its pair degrade to
- * announced text the model receives.
- */
+// The tool-call ids whose exchange may ride the seed structurally: both halves present and adjacent, a `tool-call` part
+// on an assistant row answered by a `tool-result` with the same id in the tool run that immediately follows it.
+//
+// Adjacency is fail-closed. The Anthropic wire requires every `tool_use` to be answered by a `tool_result` in the very
+// next message and refuses an orphan in either direction, so a seed that emits half a pair is a 400 on every later turn
+// of that lineage. A history can arrive half-paired (a context-window slide cuts between the call and its result), so
+// the unpaired half degrades to announced text and the turn still runs.
+//
+// Parseability is part of the same question: the wire's `tool_use.input` is an object, and a call whose arguments did
+// not parse to one cannot become a valid `tool_use`. The decision is made here, with the pair, or the frame builder
+// would drop one half of a pair this function had blessed and mint the orphan itself.
 function pairedToolCallIds(history: readonly ChatHistoryMessage[]): ReadonlySet<string> {
   const paired = new Set<string>();
   history.forEach((row, index) => {
@@ -241,8 +192,8 @@ function pairedToolCallIds(history: readonly ChatHistoryMessage[]): ReadonlySet<
   return paired;
 }
 
-/** The tool-call ids answered by the run of `tool` rows IMMEDIATELY following `index` — the only place the wire
- *  accepts an answer, so a result further down the transcript does not count as one. */
+// The tool-call ids answered by the run of `tool` rows immediately following `index`, the only place the wire accepts
+// an answer.
 function answeredIdsAfter(history: readonly ChatHistoryMessage[], index: number): ReadonlySet<string> {
   const answered = new Set<string>();
   for (let j = index + 1; j < history.length; j += 1) {
@@ -259,22 +210,16 @@ function answeredIdsAfter(history: readonly ChatHistoryMessage[], index: number)
   return answered;
 }
 
-/** Is this part riding as a REAL SDK block rather than as announced text? Only a tool part, and only when its
- *  other half is present and adjacent ({@link pairedToolCallIds}). */
+// Does this part ride as a real SDK block rather than announced text? Only a tool part whose other half is present and
+// adjacent (`pairedToolCallIds`).
 function ridesAsBlock(part: HistoryPart, paired: ReadonlySet<string>): part is Extract<AgentSeedBlock, { type: "tool-call" | "tool-result" }> {
   return (part.type === "tool-call" || part.type === "tool-result") && paired.has(part.toolCallId);
 }
 
-/**
- * One history row's seed blocks: the rendered text (label- and name-stamped) FIRST, then the structural tool
- * blocks in their own order — the shape a tool loop actually produces (`[text?, tool-call…]` on the assistant
- * row, `[tool-result]` on each tool row).
- *
- * A STRUCTURAL BLOCK TAKES NO LABEL, and that is the point of the arm: `Tool result:` is a host claim the model
- * has to believe, where a `tool_result` block is a role the wire itself carries. The label survives for
- * everything that still rides as text — a degraded pair, a system row — so nothing ever wears the human's voice
- * by default.
- */
+// One history row's seed blocks: the rendered text (label- and name-stamped) first, then the structural tool blocks in
+// their own order, the shape a tool loop produces. A structural block takes no label: `Tool result:` is a host claim
+// the model has to believe, where a `tool_result` block is a role the wire itself carries. The label survives for what
+// still rides as text (a degraded pair, a system row), so nothing wears the human's voice by default.
 function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): AgentSeedBlock[] {
   const structural: AgentSeedBlock[] = [];
   const rendered: HistoryPart[] = [];
@@ -290,21 +235,16 @@ function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): Agen
   return [...(labelled.length > 0 ? [{ type: "text", text: labelled } as const] : []), ...structural];
 }
 
-/**
- * The seed: one turn per history row, EXCEPT that a contiguous run of `tool` rows folds into ONE `user` turn. The
- * fold is required by the same wire rule the pairing check serves — every `tool_result` answering one assistant
- * message must ride in a SINGLE following user message, and a tool loop emits one `tool` row per executed call,
- * so a row-per-turn seed would split a two-call batch across two user messages and 400.
- *
- * A row that renders to nothing contributes NO frame: `content: [{type:"text", text:""}]` is a body the Anthropic
- * wire rejects, and an empty frame is not a turn anyone took.
- */
+// The seed: one turn per history row, except that a contiguous run of `tool` rows folds into one `user` turn. Every
+// `tool_result` answering one assistant message must ride in a single following user message, and a tool loop emits
+// one `tool` row per executed call, so a row-per-turn seed would split a two-call batch across two user messages and
+// 400. A row that renders to nothing contributes no frame.
 function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
   const paired = pairedToolCallIds(rows);
   const seed: AgentSeedTurn[] = [];
-  // A same-role run is one frame with a block per row: the seed alternates as the house shape, not because the wire
-  // requires it (the Anthropic API combines consecutive same-role turns). No row reaches this backend through the
-  // role-floor step, which makes the run one message on every other wire.
+  // A same-role run is one frame with a block per row: the seed alternates, though the wire does not require it (the
+  // Anthropic API combines consecutive same-role turns). This backend takes no history through the role-floor step,
+  // which makes the run one message on every other wire.
   const push = (frame: AgentSeedTurn): void => {
     const last = seed.at(-1);
     if (last?.role === frame.role) {
@@ -337,7 +277,7 @@ function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
   return seed;
 }
 
-/** The blocks of the whole contiguous `tool` run starting at `start`, plus the index after it. */
+// The blocks of the whole contiguous `tool` run starting at `start`, plus the index after it.
 function foldToolRun(rows: readonly ChatHistoryMessage[], start: number, paired: ReadonlySet<string>): { content: AgentSeedBlock[]; next: number } {
   const content: AgentSeedBlock[] = [];
   let i = start;
@@ -352,16 +292,12 @@ function foldToolRun(rows: readonly ChatHistoryMessage[], start: number, paired:
   return { content, next: i };
 }
 
-/**
- * The caller's executable tools as the in-process MCP server this backend mounts. Each handler hands ONE call to
- * the caller's `execute` and maps its outcome onto the MCP `CallToolResult`; the caller decides everything that
- * happens after a call (validation, permission, the record it keeps).
- *
- * THE CALL ID IS SYNTHESIZED HERE, because only this backend lacks one: the SDK owns the loop and does not hand a
- * provider tool-call id to a wrapped handler. The id is a stable per-server ordinal (`mcp_<name>_<n>`, counted
- * across every tool on the server), minted once per mount so a turn's records are distinguishable; nothing reads
- * it beyond the record.
- */
+// The caller's executable tools as the in-process MCP server this backend mounts. Each handler hands one call to the
+// caller's `execute` and maps its outcome onto the MCP `CallToolResult`; the caller decides everything after a call.
+//
+// The call id is synthesized here, because the SDK owns the loop and hands no provider tool-call id to a wrapped
+// handler: a per-server ordinal (`mcp_<name>_<n>`, counted across every tool on the server) that only distinguishes the
+// turn's records.
 function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
   let ordinal = 0;
   const tools: readonly AgentToolSpec[] = offer.definitions.map((definition) => ({
@@ -386,15 +322,13 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
 }
 
 /**
- * The neutral turn → this backend's request arm. Trailing depth-0 system rows are lifted out of the transcript
- * ({@link extractTrailingSystemRows}) into `tailSystem`, because the SDK delivers mid-conversation system
- * authority through the `UserPromptSubmit` hook rather than as history rows; the system prompt keeps only the
- * system-region halves. The history then splits into
- * seed frames + a prompt ({@link splitAgentHistory}); the executable tools mount as an MCP server
- * ({@link mountToolOffer}) with the offer's round ceiling; the terminal tools ride their own channel, which the
- * runner mounts deny-on-use (`terminal-tools.ts`). Every other stated field rides, so the runner carries it or names
- * its drop (`backends/wire/chat-request-witness.ts`); `reasoningTags` stays behind, because the engine's post-hoc pass
- * splits this wire's reply.
+ * The neutral turn → this backend's request arm. Trailing depth-0 system rows are lifted out of the transcript into
+ * `tailSystem`, because the SDK delivers mid-conversation system authority through the `UserPromptSubmit` hook rather
+ * than as history rows; the system prompt keeps only the system-region halves. The history then splits into seed
+ * frames and a prompt; the executable tools mount as an MCP server with the offer's round ceiling; the terminal tools
+ * ride their own channel, which the runner mounts deny-on-use (`./terminal-tools.ts`). Every other stated field rides, so
+ * the runner carries it or names its drop (`packages/inference/src/backends/wire/chat-request-witness.ts`);
+ * `reasoningTags` stays behind, because the engine's post-hoc pass splits this wire's reply.
  */
 export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdkChatRequest["connection"]): AgentSdkChatRequest {
   const extract = extractTrailingSystemRows(input.history);
@@ -402,8 +336,8 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
   const offer = input.tools?.offer;
   const terminal = input.tools?.terminal;
   return {
-    // The WHOLE resolved connection rides the request (§8.4-3): provider row, credential, folded features,
-    // extras and capability — the runtime picks the wire off it; nothing here re-derives a routing fact.
+    // The whole resolved connection rides the request: provider row, credential, folded features, extras and
+    // capability. The runtime picks the wire off it; nothing here re-derives a routing fact.
     connection,
     params: input.params,
     onObservedResult: input.onObservedResult,
@@ -424,7 +358,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
       : {}),
     // responseFormat rides the SDK's own outputFormat (json_schema) — never silently dropped.
     ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
-    // The TERMINAL channel (D112 R1): the runner mounts these as its own deny-on-use MCP server and hands the
+    // The TERMINAL channel (D112): the runner mounts these as its own deny-on-use MCP server and hands the
     // co-emitted calls back on `result.toolCalls` — the SAME field the array wires report.
     ...(terminal !== undefined ? { terminalTools: terminal } : {}),
     // The seed rides so the RUNNER names its drop (`prefill_reasoning_dropped`): the SDK prompt has no slot

@@ -115,7 +115,7 @@ const wireDefinitions = {
     rerankNeedsPath: false,
     takesDialect: false,
   },
-  // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK (§8.1), and two
+  // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK, and two
   // chat protocols: `/chat/completions` and `/responses` (the latter over `@ai-sdk/openai`'s `.responses()`;
   // provider rows list the subset they actually serve).
   // `generateImage` rides the row's `features.images` arm, `rerank` the row's `features.rerankPath`,
@@ -130,7 +130,7 @@ const wireDefinitions = {
     rerankNeedsPath: true,
     takesDialect: true,
   },
-  // First-party API key over `@ai-sdk/anthropic` (§8.5).
+  // First-party API key over `@ai-sdk/anthropic`.
   "anthropic-messages": {
     apis: ["anthropic-messages"],
     serves: ["chat", "summarize", "structured", "buddy"],
