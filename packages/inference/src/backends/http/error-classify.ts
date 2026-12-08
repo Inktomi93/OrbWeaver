@@ -15,11 +15,11 @@ import { z } from "zod";
 import type { ProviderErrorKind, ProviderScrubSet } from "#contract";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
 import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
+import { redactSecretsFromText } from "./secret-scrub.ts";
 
 // Transport-name patterns on the hot error-classification path.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;

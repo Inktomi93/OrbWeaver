@@ -13,10 +13,10 @@
 
 import type { NormalizedFinishReason, ResolvedWarning, RouteKey } from "@orb/contracts/inference";
 import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
+import { PROVIDER_UNMODELLED_EVENT } from "#backends/http";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { StreamDrain } from "#src/contract/v4.ts";
-import { PROVIDER_UNMODELLED_EVENT } from "../http/provider-log.ts";
 
 /** A real vendor change adds one or two names; a turn that names more than this is a route whose names vary per
  *  chunk, and the warnings persist on the turn record, so the list stops here. */

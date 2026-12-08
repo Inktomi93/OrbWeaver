@@ -5,9 +5,9 @@
 import type { AgentSdkModel, ModelInfoApi, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogReaderOf, routeKeysOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
+import { curatedKind } from "#capability";
 import { probesListedModels } from "#catalog";
 import { findModel } from "#identity";
-import { curatedKind } from "../capability/sources/curated/loader.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";

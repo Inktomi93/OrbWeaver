@@ -25,7 +25,7 @@ import {
   serverTypeRowOf,
   withOwnRoutes,
 } from "@orb/contracts/inference";
-import { proxyUpstreamBase, proxyUpstreamUrl, rowDetectsServer } from "../catalog/detect.ts";
+import { proxyUpstreamBase, proxyUpstreamUrl, rowDetectsServer } from "#catalog";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";

@@ -10,14 +10,12 @@ import { keyNeedOf } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
 import { z } from "zod";
+import { judgesTheKey, redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
 import { curatedUnlisted } from "#capability";
 import type { DiagnosticRequestCommon, ModelsDial, ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { RouteScope } from "#src/contract/identity.ts";
-import { judgesTheKey } from "../http/error-classify.ts";
-import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { reportUnlisted } from "./list-rows.ts";
-import { redactSecretsFromText } from "./openai-body.ts";
 
 const NO_MODELS_LISTED = "the provider listed no models";
 const NO_KEY_TO_CHECK = "the connection holds no key to check";

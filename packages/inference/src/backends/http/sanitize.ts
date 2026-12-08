@@ -27,7 +27,7 @@
 // (`SECRET_BODY_KEYS`), matched on the normalized key at any depth, collecting string leaves only. Three alternatives lose:
 //   • Every string value: `includeBody` also holds routing and sampling strings (`provider`, `stop`, a served model name),
 //     and scrubbing those by value deletes them from every wire capture and provider error that mentions them.
-//   • `SECRET_HEADER_RE`, the header-name signal in `../wire/openai-body.ts`: it matches `max_tokens`, `min_tokens` and
+//   • `SECRET_HEADER_RE`, the header-name signal in `./secret-scrub.ts`: it matches `max_tokens`, `min_tokens` and
 //     `stop_token_ids`, all ordinary body fields. Header names are unpredictable, so a regex fits there; body key names
 //     collide with the sampling vocabulary.
 //   • A per-credential "this field is secret" mark at authoring time: it needs a contract field and a form control the
@@ -42,7 +42,7 @@ import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
 import type { ScrubSource } from "#src/contract/http.ts";
-import { secretHeaderValues } from "../wire/openai-body.ts";
+import { secretHeaderValues } from "./secret-scrub.ts";
 
 const DEFAULT_SANITIZE_MAX_LEN = 500;
 

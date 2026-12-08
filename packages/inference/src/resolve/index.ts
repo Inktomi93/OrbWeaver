@@ -28,4 +28,5 @@ export {
   resolveTaskExplanation,
   resolveTaskWithBaseline,
 } from "./resolve-task.ts";
+export { NoServerUrlError } from "./route-address.ts";
 export { resolveSideGenSampling } from "./side-gen.ts";

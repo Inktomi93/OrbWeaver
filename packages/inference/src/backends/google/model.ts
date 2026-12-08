@@ -10,10 +10,10 @@
 import type { GoogleProvider } from "@ai-sdk/google";
 import { createGoogle } from "@ai-sdk/google";
 import { resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
+import { captureOf, wrapFetch } from "#backends/language-model";
 import { mergeUserBody, upstreamEchoOf, withGoogleLogprobs } from "#backends/wire";
 import type { GoogleCall } from "#contract";
 import { ProviderError } from "#contract";
-import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
 
 const MODEL_PREFIX = "models/";

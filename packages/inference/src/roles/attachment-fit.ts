@@ -8,10 +8,10 @@ import type { LanguageModelV4FilePart, LanguageModelV4TextPart } from "@ai-sdk/p
 import type { CarriedOnlyAttachmentType } from "@orb/contracts/assets";
 import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
 import type { ChatApi, NativeChatApi } from "@orb/contracts/inference";
+import { transportFactsOf } from "#backends/openai-compat";
 import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
 import { carriesHistory, mediaKindOf, mediaKindOfType } from "#contract";
 import { AUDIO_FORMATS } from "#src/contract/chat.ts";
-import { transportFactsOf } from "../backends/openai-compat/model.ts";
 
 // What each converter does with each attachment media type a history file part can carry. The converter is the SDK
 // arm that turns the part into the provider's own: it is chosen by the route's wire and api and, on `openai-compat`, by

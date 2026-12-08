@@ -11,6 +11,7 @@ import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatPromptCacheFields } from "#backends/http";
 import { implicitPromptCacheFields } from "#backends/http";
+import { plannedOptions, standardSampling } from "#backends/language-model";
 import { chatLogprobsBody, contextCompressionBody, effortWordOf, upstreamRoutingBody } from "#backends/wire";
 import type { OpenAiCompatChatRequest, ResolvedChatKnobs } from "#contract";
 import type { ChatCompletionsReasoningSpelling } from "#src/contract/compose.ts";
@@ -20,7 +21,6 @@ import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
-import { plannedOptions, standardSampling } from "../language-model/options.ts";
 import type { transportFactsOf } from "./model.ts";
 import { OLLAMA_THINK_KEY } from "./ollama-native.ts";
 

@@ -35,30 +35,34 @@ import {
   WIRE_DEFS,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import { modelKeyOf } from "#identity";
-import { explainOf } from "../capability/explain.ts";
-import type { RouteFacts } from "../capability/floor.ts";
+import type { CapabilityRecord, Restatement, RouteFacts } from "#capability";
 import {
+  advertisedFromAgentSdk,
+  advertisedFromAnthropic,
+  advertisedFromGoogle,
+  advertisedFromOpenAiCompat,
+  advertisedFromOpenRouter,
+  advertisedStatesInput,
+  agentSdkRowFor,
   applyEndpointPosture,
   applyServerToolChoice,
   clampToServedWindow,
   clampToTrainedWindow,
+  curatedPricing,
+  curatedRows,
+  explainOf,
   markRouteFacts,
   markSentWindow,
+  measuredRows,
+  restate,
   routeToolChoice,
+  siblingFromOpenRouter,
   suggestedTurns,
-} from "../capability/floor.ts";
-import type { CapabilityRecord, Restatement } from "../capability/record.ts";
-import { restate, valuesOf, winnerAt } from "../capability/record.ts";
-import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
-import { advertisedFromAnthropic } from "../capability/sources/advertised/anthropic.ts";
-import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
-import { advertisedFromOpenAiCompat, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
-import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
-import { curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
-import { measuredRows } from "../capability/sources/measured/loader.ts";
-import { siblingFromOpenRouter } from "../capability/sources/sibling-route/openrouter.ts";
-import { synthesizeCapability } from "../capability/synthesize.ts";
+  synthesizeCapability,
+  valuesOf,
+  winnerAt,
+} from "#capability";
+import { modelKeyOf } from "#identity";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";

@@ -23,10 +23,9 @@
 
 import type { CachePolicyContext, ChatApi, TranscriptChatApi } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
-import { planGoogleTurn } from "../backends/google/chat.ts";
-import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
-import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
+import { planAnthropicTurn } from "#backends/anthropic-messages";
+import { planGoogleTurn } from "#backends/google";
+import { planChatCompletionsTurn, planResponsesTurn } from "#backends/openai-compat";
 import type { ChatRequest, ChatRequestOnApi, ChatTurnTask, SessionWire, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsSession, holdsTranscript } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";

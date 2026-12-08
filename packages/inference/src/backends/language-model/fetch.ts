@@ -38,11 +38,12 @@ import {
   isRedirect,
   JSON_CONTENT_TYPE,
   parseOpenAiSse,
+  redactSecretsFromText,
   redirectRefusal,
   SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
 } from "#backends/http";
-import { asksEcho, echoedBodyOf, redactSecretsFromText } from "#backends/wire";
+import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";

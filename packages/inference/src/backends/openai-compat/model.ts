@@ -31,6 +31,7 @@ import {
   speaksResponseReplay,
   withoutEmptyKeyHeader,
 } from "#backends/http";
+import { captureOf, wrapFetch } from "#backends/language-model";
 import type { MetadataTable } from "#backends/wire";
 import { upstreamEchoOf, VENDOR_METADATA_WITNESS, withResponsesLogprobs } from "#backends/wire";
 import type { Resolved } from "#contract";
@@ -39,7 +40,6 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";

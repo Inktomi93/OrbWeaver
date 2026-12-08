@@ -7,14 +7,25 @@ import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inferenc
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { abortableWait, NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
+import type { ProxyReadiness } from "#backends/openai-compat";
+import { proxySilentLine } from "#backends/openai-compat";
 import { scrubbedReason } from "#backends/wire";
-import { fetchAnthropicModels, fetchGoogleModels, fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#catalog";
+import {
+  detectServer,
+  fetchAnthropicModels,
+  fetchEndpointModels,
+  fetchGoogleModels,
+  fetchOpenRouterCatalog,
+  fetchOpenRouterUpstreams,
+  fetchProxyLane,
+  joinedWarms,
+  ProxyModelNotLoaded,
+  probeListedModel,
+  proxyModelReady,
+  proxyUpstreamBase,
+  whileLoaded,
+} from "#catalog";
 import { findModel } from "#identity";
-import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
-import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
-import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, whileLoaded } from "../catalog/detect.ts";
-import { fetchEndpointModels, probeListedModel } from "../catalog/endpoint.ts";
-import { joinedWarms } from "../catalog/joined-warm.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";

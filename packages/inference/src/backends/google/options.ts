@@ -2,12 +2,12 @@ import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { plannedOptions, standardSampling } from "#backends/language-model";
 import type { GoogleChatRequest, Resolved } from "#contract";
 import { historyCarriesImage, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { plannedOptions, standardSampling } from "../language-model/options.ts";
 
 /** The wire id this backend serves; the chat api it speaks is the same string. */
 export const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;

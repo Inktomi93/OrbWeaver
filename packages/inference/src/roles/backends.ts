@@ -2,12 +2,12 @@
 
 import type { Wire } from "@orb/contracts/inference";
 import { WIRES } from "@orb/contracts/inference";
+import { curatedPricing, curatedRows } from "#capability";
 import { createAgentSdkBackend } from "../backends/agent-sdk/index.ts";
 import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts";
 import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
-import { curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { fetchAnthropicModels, fetchGoogleModels, listAnthropicModels, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";

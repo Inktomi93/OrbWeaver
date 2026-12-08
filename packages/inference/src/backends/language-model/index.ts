@@ -1,0 +1,8 @@
+// The AI SDK language-model seam the SDK-backed wires share: the fetch wrapper, the call options, the prompt plan, the
+// stream drain and the result fold. Only what another module imports is forwarded.
+
+export { captureOf, wrapFetch } from "./fetch.ts";
+export { plannedOptions, standardSampling } from "./options.ts";
+export { buildWirePlan, replayedPlan, withImagePartOptions, withMessageOptions, withoutEncryptedReasoning, withPartBreakpoints } from "./prompt.ts";
+export { cutCallWarnings, emitTurnReceipts, generationUsageOf, reportedCostOf, sdkWarnings, toChatResult } from "./result.ts";
+export { drainStream, filteredFinish, generatedImageOf } from "./stream.ts";

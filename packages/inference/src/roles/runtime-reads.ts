@@ -16,10 +16,9 @@ import type {
 import { catalogReaderOf, connectionTasks, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
-import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.ts";
-import { measureTokensFor, tokenTargetOf } from "../backends/openai-compat/tokens.ts";
-import { whileLoaded } from "../catalog/detect.ts";
-import { builtinCatalog, refreshOutcomeOf } from "../catalog/listing.ts";
+import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf } from "#backends/openai-compat";
+import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
+import { NoServerUrlError } from "#resolve";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -36,7 +35,6 @@ import {
   resolveTaskExplanation,
   resolveTaskWithBaseline,
 } from "../resolve/index.ts";
-import { NoServerUrlError } from "../resolve/route-address.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";

@@ -34,13 +34,13 @@ import {
   responseCacheOf,
   speaksResponseReplay,
 } from "#backends/http";
+import { reportedCostOf } from "#backends/language-model";
 import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY } from "#backends/wire";
 import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { EmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { reportedCostOf } from "../language-model/result.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
 
 // An embed that names no side is a document, as the native Google embed reads it.

@@ -37,6 +37,19 @@ import {
   turnAbortSignal,
   withSchemaRejection,
 } from "#backends/http";
+import {
+  buildWirePlan,
+  cutCallWarnings,
+  drainStream,
+  emitTurnReceipts,
+  plannedOptions,
+  replayedPlan,
+  reportedCostOf,
+  sdkWarnings,
+  standardSampling,
+  toChatResult,
+  withMessageOptions,
+} from "#backends/language-model";
 import type { WitnessBook } from "#backends/wire";
 import {
   ATTACHMENT_DROP_CODES,
@@ -75,10 +88,6 @@ import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { plannedOptions, standardSampling } from "../language-model/options.ts";
-import { buildWirePlan, replayedPlan, withMessageOptions } from "../language-model/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
-import { drainStream } from "../language-model/stream.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";

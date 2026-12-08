@@ -24,8 +24,8 @@ import {
   savedCredentialOnlyReason,
   scrubbedReason,
 } from "#backends/wire";
+import { curatedIdsFor, curatedKind, curatedRows } from "#capability";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
-import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
 import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";

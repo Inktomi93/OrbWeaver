@@ -1,0 +1,34 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-08
+priority: P3
+challenge: A
+scores: 3,1,2,1,2
+area: tooling
+---
+
+# Every package's relative imports enter sibling modules only through their doors
+
+## What
+
+Extend the door rule that inference enforces to every package, and fold it into policy `package-subpath-crossing`.
+
+- The rule judges `local`, `aliased-subpath-import` and type-only edges. A planted `import type` from a sibling's internal file must be refused. Keep the package root `index.ts` and cross-package workspace imports out of it: dropping the dependency-type filter outright refuses both.
+- The rule reads the packages it enforces from one table beside `GROUPING_DIRS` in `tooling/src/eslint/module-shapes.ts`. Core-0 §1 points at that table and lists no package, so the law never states more than the table enforces. Each package's step is one table row plus its fixes.
+- The first step adds kit and workbench, which have no hits, and moves inference from dep-cruiser rule `inference-sibling-door` into the shared rule. Give default-content, plugin-sdk, plugin-toolchain and showcase-plugins a row, or rule them out of scope with the reason.
+- Exempt the server composition root edge by edge, never by a glob under `packages/server/src/entry/`. Each exempt edge gets a row with its reason, as `SUBPATH_LEAF_IMPORTERS` does. Before you exempt a two-way pair (compose and http, compose and boot), move the file that sits on the wrong side.
+- Rule first whether client `lib/` is one module or a folder of leaves.
+- Fix each other hit with a door export, or by moving code that sits in the wrong module.
+
+## Why
+
+Core-0 §1 states that a relative import obeys the same door as an aliased one, so one edge has one verdict whatever its spelling. Only inference enforces it today.
+
+## Done when
+
+The table lists every package or its out-of-scope ruling, and `pnpm depcruise` passes with the one shared rule. dep-cruiser rule `inference-sibling-door` is gone. A planted type-only sibling import is refused. Core-0 §1 names the table, not a package list or this item.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.

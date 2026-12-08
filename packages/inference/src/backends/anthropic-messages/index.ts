@@ -65,3 +65,4 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<type
     listModels: (req) => deps.listAnthropicModels(dialOf(req), deps.fetch, req.connection.providerId),
   };
 }
+export { planAnthropicTurn } from "./chat.ts";

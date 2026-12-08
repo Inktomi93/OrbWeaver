@@ -6,9 +6,8 @@ import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ModelKind, UserCon
 import { agentSdkModelSchema, modelCatalogEntrySchema } from "@orb/contracts/inference";
 import type { UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
-import { claudeRuntimeScopeOf } from "../backends/agent-sdk/env.ts";
-import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
-import { createMirror } from "../catalog/mirror.ts";
+import { claudeRuntimeScopeOf } from "#backends/agent-sdk";
+import { createMirror, proxyUpstreamBase, proxyUpstreamUrl } from "#catalog";
 import type { InferenceRuntime } from "../contract/api.ts";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
 import type { AgentSdkCatalogKey } from "../contract/catalog-keys.ts";

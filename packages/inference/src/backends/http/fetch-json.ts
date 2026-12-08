@@ -26,10 +26,10 @@ import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { classifyHttpAnswer, credentialDetail } from "./error-classify.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { decodedJsonText, sanitizeApiError } from "./sanitize.ts";
+import { redactSecretsFromText } from "./secret-scrub.ts";
 import { CONTENT_TYPE, ERROR_BODY_LIMIT, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)

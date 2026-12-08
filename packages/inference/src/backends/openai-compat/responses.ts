@@ -36,6 +36,21 @@ import {
   speaksResponseReplay,
   turnAbortSignal,
 } from "#backends/http";
+import {
+  buildWirePlan,
+  cutCallWarnings,
+  drainStream,
+  emitTurnReceipts,
+  plannedOptions,
+  replayedPlan,
+  reportedCostOf,
+  sdkWarnings,
+  standardSampling,
+  toChatResult,
+  withImagePartOptions,
+  withoutEncryptedReasoning,
+  withPartBreakpoints,
+} from "#backends/language-model";
 import type { LogprobTap } from "#backends/wire";
 import {
   CHAT_REQUEST_WITNESS,
@@ -63,10 +78,6 @@ import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
-import { plannedOptions, standardSampling } from "../language-model/options.ts";
-import { buildWirePlan, replayedPlan, withImagePartOptions, withoutEncryptedReasoning, withPartBreakpoints } from "../language-model/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
-import { drainStream } from "../language-model/stream.ts";
 import { openAiCompatCachePolicy, TOOL_RESULT_ERROR_DROPPED } from "./chat.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";

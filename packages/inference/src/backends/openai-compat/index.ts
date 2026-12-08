@@ -131,3 +131,9 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     },
   };
 }
+export { planChatCompletionsTurn } from "./chat.ts";
+export { transportFactsOf } from "./model.ts";
+export { planResponsesTurn } from "./responses.ts";
+export type { ProxyReadiness } from "./tokenize-copy.ts";
+export { proxySilentLine, TOKENIZER_GATE_REASONS } from "./tokenize-copy.ts";
+export { measureTokensFor, tokenTargetOf } from "./tokens.ts";

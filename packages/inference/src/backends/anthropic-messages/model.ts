@@ -12,10 +12,10 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { isPlainObject } from "@orb/kit/guards";
 import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmptyKeyHeader } from "#backends/http";
+import { captureOf, wrapFetch } from "#backends/language-model";
 import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
 import type { Resolved } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
-import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";

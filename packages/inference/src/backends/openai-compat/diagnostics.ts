@@ -18,11 +18,13 @@ import {
   keyCheckUrl,
   MODELS_PATH,
   openAiPath,
+  redactHeaders,
+  redactSecretsFromText,
   resolvedScrubSet,
   sanitizeApiError,
   turnAbortSignal,
 } from "#backends/http";
-import { credentialHealthOfList, redactHeaders, redactSecretsFromText } from "#backends/wire";
+import { credentialHealthOfList } from "#backends/wire";
 import type { ChatPosture, DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";

@@ -11,7 +11,7 @@ import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
-import { INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
+import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
 import { GROUPING_DIRS } from "./tooling/src/eslint/module-shapes.ts";
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
@@ -89,6 +89,15 @@ const D117_WORKLOADS_DOOR = `${SRV}domain/workloads/index\\.ts$`;
 const CLIENT_TRPC = `${CLIENT}data/trpc\\.ts$`;
 const SERVER_ROOT = "^packages/server/dist/router-types/packages/server/src/index\\.d\\.ts$";
 const INFERENCE = "^packages/inference/src/";
+// The importer's own module: a grouping area's child directory, or a whole directory area.
+const INFERENCE_GROUPING = `(?:${INFERENCE_AREAS.grouping.join("|")})`;
+const INFERENCE_MODULE = `${INFERENCE_GROUPING}/[^/]+/|(?:${INFERENCE_AREAS.directory.join("|")})/`;
+// What a sibling may import: a module-level door, or a file directly under a grouping area (its own module).
+const INFERENCE_DOORS = [
+  `${INFERENCE}(?:${INFERENCE_GROUPING}/[^/]+|${INFERENCE_AREAS.directory.join("|")})/index\\.ts$`,
+  `${INFERENCE}${INFERENCE_GROUPING}/[^/]+\\.ts$`,
+  `${INFERENCE}index\\.ts$`,
+];
 const WORKBENCH = "^packages/workbench/src/";
 const TEST_FILES = `(?:${TEST_KIND_SUFFIXES.map((suffix) => suffix.replaceAll(".", "\\.")).join("|")})$`;
 const TEST_BROWSER_SUPPORT = "^tests/support/browser/";
@@ -2757,6 +2766,28 @@ const EXECUTOR_BOUNDARIES = [
     severity: "error",
     from: { path: `${INFERENCE}backends/[^/]+/` },
     to: { path: `${INFERENCE}backends/[^/]+\\.ts$` },
+  },
+  {
+    name: "inference-sibling-door",
+    comment:
+      "An inference module is one door (inference-tiers.ts): a sibling enters it through its index.ts, relative or aliased, so its internals stay its own.",
+    severity: "error",
+    from: { path: `${INFERENCE}(${INFERENCE_MODULE})` },
+    to: { path: INFERENCE, pathNot: [`${INFERENCE}$1`, ...INFERENCE_DOORS] },
+  },
+  {
+    name: "inference-http-is-seam-floor",
+    comment: "backends/http is the transport floor every seam and wire shares, so it imports no other backends module.",
+    severity: "error",
+    from: { path: `${INFERENCE}backends/http/` },
+    to: { path: `${INFERENCE}backends/`, pathNot: `${INFERENCE}backends/http/` },
+  },
+  {
+    name: "inference-loose-file-sibling-door",
+    comment: "A file directly under a grouping area is its own module and enters every other module through its door.",
+    severity: "error",
+    from: { path: `${INFERENCE}${INFERENCE_GROUPING}/[^/]+\\.ts$` },
+    to: { path: INFERENCE, pathNot: INFERENCE_DOORS },
   },
   {
     name: "tests-providers-public-surface-only",

@@ -4,12 +4,12 @@
 // The SDK is this backend's PRIVATE dep — it never leaks upward (D8). Registration of the wire is "the bundled
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
-import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry, Wire } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
-import type { AgentSdkChatRequest, AgentToolServer, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
-import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, AgentToolSpec, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
+import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
+import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
@@ -78,18 +78,6 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   };
 }
 
-// ── The SDK-free tool-server seam ──────────────────────────────────────────────────────────────────────
-
-/** Build an opaque {@link AgentToolServer} from domain-supplied tool specs WITHOUT the domain importing the SDK. */
-export function createAgentToolServer(opts: { readonly name: string; readonly version: string; readonly tools: readonly AgentToolSpec[] }): AgentToolServer {
-  const sdkTools = opts.tools.map((spec) =>
-    tool(spec.name, spec.description, spec.inputSchema, async (args: Record<string, unknown>) => {
-      const result = await spec.handler(args);
-      return {
-        content: result.content.map((c) => ({ type: c.type, text: c.text })),
-        ...(result.isError !== undefined ? { isError: result.isError } : {}),
-      };
-    }),
-  );
-  return createSdkMcpServer({ name: opts.name, version: opts.version, tools: sdkTools });
-}
+export { claudeRuntimeScopeOf } from "./env.ts";
+export { createAgentToolServer } from "./tool-server.ts";
+export { toAgentSdkChatRequest } from "./turn-input.ts";

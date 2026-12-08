@@ -1,4 +1,17 @@
-export { probesListedModels } from "./endpoint.ts";
+export {
+  detectServer,
+  fetchProxyLane,
+  ProxyModelNotLoaded,
+  proxyModelReady,
+  proxyUpstreamBase,
+  proxyUpstreamUrl,
+  rowDetectsServer,
+  whileLoaded,
+} from "./detect.ts";
+export { fetchEndpointModels, probeListedModel, probesListedModels } from "./endpoint.ts";
+export { joinedWarms } from "./joined-warm.ts";
+export { builtinCatalog, refreshOutcomeOf } from "./listing.ts";
+export { createMirror } from "./mirror.ts";
 export {
   fetchAnthropicModels,
   fetchGoogleModels,

@@ -60,3 +60,4 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch, req.connection.providerId),
   };
 }
+export { planGoogleTurn } from "./chat.ts";

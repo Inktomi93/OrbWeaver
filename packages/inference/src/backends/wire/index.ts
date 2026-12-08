@@ -33,7 +33,7 @@ export type { LogprobTap } from "./logprobs.ts";
 export { chatLogprobsBody, logprobTap, withGoogleLogprobs, withResponsesLogprobs } from "./logprobs.ts";
 export type { ListingDoor } from "./model-listing.ts";
 export { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf, scrubbedReason } from "./model-listing.ts";
-export { applyIncludeExclude, redactHeaders, redactSecretsFromText } from "./openai-body.ts";
+export { applyIncludeExclude } from "./openai-body.ts";
 export { ownServerRefusals } from "./own-server-refusals.ts";
 export { agentSdkVariantMetadata, prefixBindingDropsOf, systemFingerprintOf, variantProviderMetadataOf } from "./provider-metadata.ts";
 export type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";

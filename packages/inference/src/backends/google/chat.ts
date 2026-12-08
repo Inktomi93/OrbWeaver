@@ -19,6 +19,17 @@ import {
   withSchemaRejection,
 } from "#backends/http";
 import {
+  buildWirePlan,
+  cutCallWarnings,
+  drainStream,
+  emitTurnReceipts,
+  filteredFinish,
+  replayedPlan,
+  reportedCostOf,
+  sdkWarnings,
+  toChatResult,
+} from "#backends/language-model";
+import {
   CHAT_REQUEST_WITNESS,
   effortWordOf,
   foldWitnesses,
@@ -38,9 +49,6 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
-import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
-import { drainStream, filteredFinish } from "../language-model/stream.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { GOOGLE_OPTION_KEY, GOOGLE_THINKING_KEY, GOOGLE_WIRE, googleOptions } from "./options.ts";

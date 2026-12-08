@@ -4,7 +4,7 @@
 // `tools[]` array on a history wire — is decided here and in the backend's own projection, never by the caller
 // (D177).
 
-import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
+import { toAgentSdkChatRequest } from "#backends/agent-sdk";
 import type { ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput, ChatTurnTools, TranscriptChatRequest } from "../contract/chat.ts";
 import { holdsSession } from "../contract/chat.ts";
 

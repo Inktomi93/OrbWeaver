@@ -35,6 +35,8 @@ export { createLiveEvents } from "./live-events.ts";
 export {
   EMBED_CLAMPED_EVENT,
   logTaskWarnings,
+  PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT,
+  PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT,
   PROVIDER_COMPACTION_EVENT,
   PROVIDER_DRIFT_EVENT,
   PROVIDER_ERROR_EVENT,
@@ -47,6 +49,7 @@ export {
   PROVIDER_TERMINAL_TOOLS_EVENT,
   PROVIDER_THINKING_DROPPED_EVENT,
   PROVIDER_TURN_EVENT,
+  PROVIDER_UNMODELLED_EVENT,
   providerLogger,
   RERANK_CLAMPED_EVENT,
 } from "./provider-log.ts";
@@ -64,6 +67,7 @@ export {
 } from "./response-cache.ts";
 export { runWithPreCommitRetry } from "./retry.ts";
 export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
+export { redactHeaders, redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
 export { waitForTimeout } from "./timers.ts";
 export { emitTurnSpanEvents } from "./turn-span.ts";

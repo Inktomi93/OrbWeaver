@@ -16,11 +16,11 @@ import {
   extractHttpErrorDiagnostic,
   NO_PROVIDER_SECRETS,
   providerErrorFromHttp,
+  redactSecretsFromText,
   refusedRequestFieldOf,
   sanitizeApiError,
   withSchemaRejection,
 } from "#backends/http";
-import { redactSecretsFromText } from "#backends/wire";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";

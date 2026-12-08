@@ -28,6 +28,16 @@ import {
   speaksResponseReplay,
   turnAbortSignal,
 } from "#backends/http";
+import {
+  buildWirePlan,
+  cutCallWarnings,
+  drainStream,
+  emitTurnReceipts,
+  replayedPlan,
+  reportedCostOf,
+  sdkWarnings,
+  toChatResult,
+} from "#backends/language-model";
 import type { LogprobTap } from "#backends/wire";
 import {
   automaticCachePlan,
@@ -50,9 +60,6 @@ import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, planned
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { mergesSameRole } from "#src/plan/role-floor.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
-import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
-import { drainStream } from "../language-model/stream.ts";
 import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
 import { appliedEffortOf, chatShapeOf, prefixOptions } from "./chat-shapes.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";

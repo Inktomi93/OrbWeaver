@@ -25,9 +25,9 @@ boundaries are physics, not policy.
    An aliased import enters another module only through its front door, `#<module>`. `#src/<path>` names a file in the
    importer's own module and never crosses into another one. A file directly under a grouping directory is its
    own module, and `#src/<file>` is its front door. Inside a package's `src`, a parent-relative import climbs at most one
-   directory, and that one climb may reach a sibling module's internal file: a module's `index.ts` is a door, not a
-   wall (`docs/law/inference-model-facts-detail.md`, "The package layout and the gates it must satisfy"). A target
-   outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
+   directory, and it obeys the same door: it enters another module only through its `index.ts`, so one edge has one
+   verdict whatever its spelling. Inference enforces this (`docs/law/inference-model-facts-detail.md`, "The package
+   layout and the gates it must satisfy"); the other packages are tracked in `docs/work/5132-every-package-s-relative-imports-enter-sibling-modules.md`. A target outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
    climb, and `package-subpath-crossing` refuses a subpath import into another module's internals.
    A consumer imports a type from its home. Only a door forwards a type. A door is a module's `index.ts` or a file
    the package's `exports` map names. A file directly under `src` or under a grouping directory is also a door. A door below a package root never

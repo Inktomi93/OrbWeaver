@@ -96,3 +96,4 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
     settle,
   };
 }
+export { resolveEmbedDtype } from "./model-cache.ts";
