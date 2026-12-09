@@ -1,0 +1,27 @@
+---
+kind: work
+status: open
+updated: 2026-12-09
+priority: P2
+challenge: B
+scores: 3,1,1,1,2
+area: contracts
+---
+
+# One-side engines leave contracts for the package that runs them
+
+## What
+
+Move the one-side functions the contracts audit lists (client, inference less the law-ruled ones, server single-domain rows outside rpg) to their consumer package by codemod, starting with those no contracts file uses. Evidence: `reports/code-reviewer/2026-12-09-contracts-package-audit.md`, F1 and its per-function list. The multi-domain server rows wait for the shared-server-logic ruling.
+
+## Why
+
+Logic one package runs couples every other contracts consumer to it.
+
+## Done when
+
+Each listed function sits in its consumer package or has a recorded keep reason, and the moved suites pass.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.

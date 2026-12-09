@@ -12,7 +12,7 @@ area: contracts
 
 ## What
 
-Owner asked whether the contracts package has rules and whether it should: "its basically the wild west it seems" (deja:61275a0a-0c69-4e70-a7df-96caa953232b). Core-0 §2 says `packages/contracts` holds "cross-boundary types + zod schemas", yet `packages/contracts/src` exports several hundred functions (`rg '^export (async )?function '`): predicates, parsers and healers, and also resolvers, folds, renderers and window math, most of them in `inference`, `chat` and `rpg`. Recommended ruling: contracts may hold a function only when both sides of the wire must compute it identically (a schema, its parse and heal, a predicate or total table over a wire type); engines, resolution and rendering move to `kit` (pure, shared) or to the package that runs them. Record the ruling in Core-0 §2 and the contracts rule file, sort the existing functions into keep and move, and add a check for the kept forms.
+Owner asked whether the contracts package has rules and whether it should: "its basically the wild west it seems" (deja:61275a0a-0c69-4e70-a7df-96caa953232b). Core-0 §2 says `packages/contracts` holds "cross-boundary types + zod schemas", yet the contracts audit (`reports/code-reviewer/2026-12-09-contracts-package-audit.md`) found most exported functions are wire meaning, a sizable share run on one side only, and some are shared engines. Recommended line, keep by consumer, not by form: a wire-meaning form over a contracts type stays at any consumer count; any logic two or more packages must compute identically stays; a domain-free engine moves to kit; a one-side engine, renderer or model prompt text moves to its package. Record it in Core-0 §2 and the contracts rule file. The check is a consumer census (extend the unwired `shapes` scan to functions), not a per-form lint, because form does not decide the line.
 
 ## Why
 
@@ -20,7 +20,7 @@ The law and the package disagree, so nothing decides where a new function goes, 
 
 ## Done when
 
-Core-0 §2 states which functions contracts may hold, every exported function either fits that statement or has moved, and a check refuses a planted function of a forbidden form.
+Core-0 §2 states which functions contracts may hold, the census reports every contracts function with one consumer package, and it refuses a planted one-side function.
 
 ## Evidence
 
