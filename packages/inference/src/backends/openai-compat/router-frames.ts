@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { WitnessKind } from "#backends/wire";
 import { unmodelledWarnings, witnessBook } from "#backends/wire";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
-import { CHAT_PART_TYPE, DATA_URL_RE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
@@ -146,9 +146,9 @@ function imagePart(value: unknown): Extract<LanguageModelV4Content, { readonly t
     return null;
   }
   const url = image.data[CHAT_PART_TYPE.imageUrl].url;
-  const groups = DATA_URL_RE.exec(url)?.groups;
-  if (groups !== undefined) {
-    return { type: "file", mediaType: groups["mime"] ?? PNG_MEDIA_TYPE, data: { type: "data", data: groups["data"] ?? "" } };
+  const inline = parseDataUrl(url);
+  if (inline !== null) {
+    return { type: "file", mediaType: inline.mime, data: { type: "data", data: inline.data } };
   }
   const parsed = URL.parse(url);
   return parsed === null ? null : { type: "file", mediaType: PNG_MEDIA_TYPE, data: { type: "url", url: parsed } };

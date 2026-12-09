@@ -19,7 +19,7 @@ import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { BASE64, CHAT_PART_TYPE, DATA_URL_RE, PNG_MEDIA_TYPE } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_PART_TYPE, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -53,9 +53,9 @@ function imageApiUsage(
 
 async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): Promise<ImageModelV4File> {
   if (typeof image === "string") {
-    const match = DATA_URL_RE.exec(image);
-    if (match?.groups !== undefined) {
-      return { type: "file", mediaType: match.groups["mime"] ?? PNG_MEDIA_TYPE, data: match.groups["data"] ?? "" };
+    const parsed = parseDataUrl(image);
+    if (parsed !== null) {
+      return { type: "file", mediaType: parsed.mime, data: parsed.data };
     }
     throw new ProviderError({ kind: "invalid", retryable: false, message: "the images API takes image BYTES or a data URL, not a remote URL" });
   }

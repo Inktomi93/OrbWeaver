@@ -45,9 +45,9 @@ import type { WirePlan } from "#backends/language-model";
 import { admittedIncludeBody, applyIncludeExclude, mergeUserBody } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
-import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
+import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, DATA_URL_RE, OUTPUT_CAP_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { ShapeArgs } from "./contract.ts";
@@ -84,15 +84,15 @@ function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeAr
 // The base64 payload and media type of a media's data URL. A recording, a PDF and a text file ride as bytes, as the
 // compatible converter spells them for a user row, so a URL reference has no spelling on this wire.
 function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: string } {
-  const groups = DATA_URL_RE.exec(media.url)?.groups;
-  if (groups?.["mime"] === undefined || groups["data"] === undefined) {
+  const parsed = parseDataUrl(media.url);
+  if (parsed === null) {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
       message: `A prior reply's ${media.kind} part rides this wire only as inline data, not a URL`,
     });
   }
-  return { mime: groups["mime"].toLowerCase(), data: groups["data"] };
+  return { mime: parsed.mime.toLowerCase(), data: parsed.data };
 }
 
 // A prior reply's media as the part its kind has on this wire: both converters drop an assistant `file` part, so
@@ -105,6 +105,9 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
       return { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
     case "audio": {
       const { mime, data } = dataOf(media);
+      if (!isCarriedAudio(mime)) {
+        throw new ProviderError({ kind: "invalid", retryable: false, message: `A prior reply's ${mime} recording has no input_audio format on this wire` });
+      }
       return { type: INPUT_AUDIO_TYPE, input_audio: { data, format: AUDIO_FORMATS[mime] } };
     }
     case "file": {

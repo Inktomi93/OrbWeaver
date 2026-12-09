@@ -8,7 +8,7 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import type { AnthImageBlock, AnthImageMediaType } from "#contract";
 import { ANTH_IMAGE_MEDIA_TYPES, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { BASE64, DATA_URL_RE, PNG_MEDIA_TYPE } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 // The Anthropic wire's OWN closed set of image media types, so the block is assignable to the SDK's
 // `ImageBlockParam` without a cast; anything else is refused up front.
@@ -26,9 +26,9 @@ function anthMediaType(mime: string): AnthImageMediaType {
 
 export async function toAnthImageBlock(image: ImageInput, normalize: NormalizeImageBytes): Promise<AnthImageBlock> {
   if (typeof image === "string") {
-    const match = DATA_URL_RE.exec(image);
-    if (match?.groups !== undefined) {
-      return { type: "image", source: { type: "base64", media_type: anthMediaType(match.groups["mime"] ?? PNG_MEDIA_TYPE), data: match.groups["data"] ?? "" } };
+    const parsed = parseDataUrl(image);
+    if (parsed !== null) {
+      return { type: "image", source: { type: "base64", media_type: anthMediaType(parsed.mime), data: parsed.data } };
     }
     return { type: "image", source: { type: "url", url: image } };
   }

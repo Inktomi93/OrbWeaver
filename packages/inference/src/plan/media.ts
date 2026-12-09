@@ -18,7 +18,7 @@ import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
-import { BASE64, DROPPED_PREFIX, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, DROPPED_PREFIX, dataUrlOf, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The witness table
@@ -568,7 +568,6 @@ export function imageReplyOf(
 // metadata before the bytes leave the box. `@orb/kit/image-sniff` decides synchronously, so the common static-format path
 // never allocates a second buffer.
 
-const DATA_URL_PREFIX = "data:";
 const JPEG_MIME = "image/jpeg";
 const WEBP_MIME = "image/webp";
 
@@ -599,5 +598,5 @@ export async function toImageUrl(image: ImageInput, normalize: NormalizeImageByt
     return image;
   }
   const { bytes, mediaType } = await normalize(image);
-  return `${DATA_URL_PREFIX}${mediaType};base64,${Buffer.from(bytes).toString(BASE64)}`;
+  return dataUrlOf(mediaType, Buffer.from(bytes).toString(BASE64));
 }

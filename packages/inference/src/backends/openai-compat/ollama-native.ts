@@ -23,7 +23,7 @@ import {
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
-import { CHAT_BODY_KEY, CHAT_PART_TYPE, DATA_URL_RE, OUTPUT_CAP_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
@@ -52,12 +52,12 @@ type Json = Record<string, unknown>;
 function imageData(part: Json, label: string): string {
   const payload = part[CHAT_PART_TYPE.imageUrl];
   const url = isPlainObject(payload) ? payload["url"] : undefined;
-  const match = typeof url === "string" ? DATA_URL_RE.exec(url) : null;
-  if (match?.groups?.["data"] === undefined) {
+  const parsed = typeof url === "string" ? parseDataUrl(url) : null;
+  if (parsed === null) {
     // `/api/chat` takes base64 image bytes only; it never fetches a URL.
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: Ollama's chat route takes inline images only, and this one is a URL` });
   }
-  return match.groups["data"];
+  return parsed.data;
 }
 
 function contentOf(content: unknown, label: string): { readonly text: string; readonly images: readonly string[] } {

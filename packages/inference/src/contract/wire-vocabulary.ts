@@ -73,9 +73,22 @@ export const reportedCountSchema = z.number().int().nonnegative().nullish().catc
 /** The media type every image is normalised to, and the one a reply image with no stated type is taken as. */
 export const PNG_MEDIA_TYPE = "image/png";
 
-/** A base64 data URL: its media type and its payload. */
-export const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
 export const BASE64 = "base64";
+
+const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
+
+/** A base64 data URL, the one writer of the shape {@link parseDataUrl} reads. */
+export function dataUrlOf(mediaType: string, base64: string): string {
+  return `data:${mediaType};base64,${base64}`;
+}
+
+/** The media type and base64 payload of a data URL, or `null` for any other string. Both parts are present or the URL is not one. */
+export function parseDataUrl(url: string): { readonly mime: string; readonly data: string } | null {
+  const groups = DATA_URL_RE.exec(url)?.groups;
+  const mime = groups?.["mime"];
+  const data = groups?.["data"];
+  return mime === undefined || data === undefined ? null : { mime, data };
+}
 
 /** The V4 finish a vendor's content block normalises to. */
 export const CONTENT_FILTER_FINISH = "content-filter" satisfies LanguageModelV4FinishReason["unified"];

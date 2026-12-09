@@ -69,7 +69,7 @@ import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
-import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
+import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
  *  ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -116,9 +116,22 @@ export type HistoryMediaKind = (typeof HISTORY_MEDIA_KINDS)[number];
 /** The document types a `file` part carries: a PDF, or text of any subtype. */
 export const PDF_MEDIA_TYPE = "application/pdf";
 
-/** The recordings the OpenAI-shaped converters spell as `input_audio`, by media type. The attachment fit withholds every
- *  other recording before a body is built, so a body sees only these. */
-export const AUDIO_FORMATS: Readonly<Record<string, string>> = { "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3" };
+/** The recording types the OpenAI-shaped converters spell as `input_audio`. The attachment fit withholds every other
+ *  recording before a body is built, so a body sees only these. */
+const CARRIED_AUDIO_TYPES = ["audio/wav", "audio/mp3", "audio/mpeg"] as const;
+export type CarriedAudioType = (typeof CARRIED_AUDIO_TYPES)[number];
+
+/** The `input_audio` format of each carried recording type. */
+export const AUDIO_FORMATS = { "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3" } as const satisfies Readonly<Record<CarriedAudioType, string>>;
+
+export function isCarriedAudio(type: string): type is CarriedAudioType {
+  return CARRIED_AUDIO_TYPES.some((carried) => carried === type);
+}
+
+/** A media type without its parameters, lowercased: the part a converter's table is keyed by. */
+export function baseMediaTypeOf(mediaType: string): string {
+  return mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+}
 const TEXT_TOP_LEVEL = "text";
 
 /** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind, with the media type its
@@ -146,14 +159,9 @@ type OutboundFilePart = LanguageModelV4FilePart & { readonly data: Extract<Langu
  *  re-encodes `data` parts with the resolved media type); an http(s) URL rides as a `url` part labelled by its media
  *  type, or by its kind where none is stated. */
 export function mediaPart(media: OutboundMedia, thoughtSignature?: string | undefined): OutboundFilePart {
-  const match = DATA_URL_RE.exec(media.url);
-  if (match?.groups !== undefined) {
-    return {
-      type: "file",
-      mediaType: match.groups["mime"] ?? media.kind,
-      data: { type: "data", data: match.groups["data"] ?? "" },
-      ...googleSignature(thoughtSignature),
-    };
+  const inline = parseDataUrl(media.url);
+  if (inline !== null) {
+    return { type: "file", mediaType: inline.mime, data: { type: "data", data: inline.data }, ...googleSignature(thoughtSignature) };
   }
   return {
     type: "file",
@@ -172,7 +180,7 @@ export function mediaKindOf(part: LanguageModelV4FilePart): HistoryMediaKind | n
 
 /** The media kind of an attachment by its media type, as {@link mediaKindOf} reads a part's. */
 export function mediaKindOfType(mediaType: string): HistoryMediaKind | null {
-  const base = mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const base = baseMediaTypeOf(mediaType);
   const top = base.split("/", 1)[0];
   const picture = HISTORY_MEDIA_KINDS.find((kind): kind is Exclude<HistoryMediaKind, "file"> => kind !== "file" && kind === top);
   if (picture !== undefined) {
@@ -194,7 +202,7 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
     case "url":
       return part.data.url.href;
     case "data":
-      return typeof part.data.data === "string" ? `data:${part.mediaType};base64,${part.data.data}` : null;
+      return typeof part.data.data === "string" ? dataUrlOf(part.mediaType, part.data.data) : null;
     case "reference":
     case "text":
       return null;

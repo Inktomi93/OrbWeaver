@@ -27,7 +27,7 @@ import { z } from "zod";
 import { authHeaders, fetchJson, resolvedScrubSet } from "#backends/http";
 import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, TranscriptChatRequest, UserContentPart } from "#contract";
 import { carriesHistory, ProviderError } from "#contract";
-import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
+import { baseMediaTypeOf, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
 
@@ -80,7 +80,7 @@ interface UploadOutcome {
 
 // A PDF the row carries inline, with its bytes; `null` for any other part, which rides as it is.
 function inlineDocumentOf(part: UserContentPart): InlineDocument | null {
-  if (part.type !== "file" || part.data.type !== "data" || part.mediaType.split(";", 1)[0]?.trim().toLowerCase() !== PDF_MEDIA_TYPE) {
+  if (part.type !== "file" || part.data.type !== "data" || baseMediaTypeOf(part.mediaType) !== PDF_MEDIA_TYPE) {
     return null;
   }
   const { data } = part.data;
