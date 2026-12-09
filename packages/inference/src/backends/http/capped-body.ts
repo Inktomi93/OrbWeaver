@@ -1,0 +1,71 @@
+// The one capped reader of an HTTP body, and the one scrub every capped body takes. Scrub before you mangle
+// (`./sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
+// spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
+// text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
+// sliced to the display cap.
+
+import { secretScrubReach } from "@orb/kit/secret-redaction";
+import type { ProviderScrubSet } from "#contract";
+import { decodedJsonText } from "./sanitize.ts";
+import { redactSecretsFromText } from "./secret-scrub.ts";
+import { ERROR_BODY_LIMIT } from "./wire-literals.ts";
+
+/** What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
+ *  because the callers want opposite things from it: an error-body read rethrows (a truncated error body must never reach
+ *  a classifier dressed as a complete one), while the reply tap keeps the partial bytes (its read runs on a floating
+ *  promise where a throw would have nowhere to land). */
+export interface CappedRead {
+  readonly text: string;
+  readonly tearDown: { readonly error: unknown } | null;
+}
+
+/** Read one stream to `limit` UTF-16 code units, cancelling the source past it rather than draining it. `limit` is counted
+ *  in code units because that is the unit `String.includes` matches in, so a byte-counted read against a code-unit slice
+ *  would reopen the straddle hole for any body with multi-byte content ahead of the credential. */
+export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number): Promise<CappedRead> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let out = "";
+  let tearDown: { readonly error: unknown } | null = null;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        out += decoder.decode();
+        break;
+      }
+      out += decoder.decode(chunk.value, { stream: true });
+      if (out.length >= limit) {
+        await reader.cancel();
+        break;
+      }
+    }
+  } catch (error) {
+    tearDown = { error };
+  } finally {
+    reader.releaseLock();
+  }
+  return { text: out.slice(0, limit), tearDown };
+}
+
+/** The read bound of a body shown to a reader: the display cap plus the scrub's reach over the connection's credentials. */
+export function overreadLimit(secrets: ProviderScrubSet): number {
+  return ERROR_BODY_LIMIT + secretScrubReach(secrets);
+}
+
+/** A body read to `limit`; a read the abort or reset cut short throws, so the caller never takes it for a whole one. */
+export async function readCapped(res: Response, limit: number): Promise<string> {
+  if (res.body === null) {
+    return "";
+  }
+  const read = await readCappedStream(res.body, limit);
+  if (read.tearDown !== null) {
+    throw read.tearDown.error;
+  }
+  return read.text;
+}
+
+/** The over-read text of a body, decoded, scrubbed whole, then cut to the display cap. */
+export function scrubbedBodyText(raw: string, secrets: ProviderScrubSet): string {
+  return redactSecretsFromText(decodedJsonText(raw), secrets).slice(0, ERROR_BODY_LIMIT);
+}

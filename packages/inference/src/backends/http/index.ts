@@ -3,6 +3,7 @@
 
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
 export { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "./abort-wait.ts";
+export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,
@@ -22,7 +23,6 @@ export {
   isRedirect,
   keyCheckUrl,
   openAiPath,
-  readCapped,
   redirectRefusal,
   SERVER_READ_TIMEOUT_MS,
   serverRootOf,

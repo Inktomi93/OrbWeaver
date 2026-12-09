@@ -4,7 +4,7 @@
 //     Node's default follow re-sends `Authorization: Bearer …` to whatever host `Location` names.
 //   • Error bodies are read capped at `ERROR_BODY_LIMIT` with `reader.cancel()` past it, then handed to the SDK as a
 //     re-framed `Response` so its own failed-response handler classifies the scrubbed text. The read over-reads by
-//     `secretScrubReach` and scrubs before it slices (`scrubToLimit`).
+//     `secretScrubReach`, decodes, scrubs and only then slices (`backends/http/capped-body.ts`).
 //   • Wire-capture bodies are secret-scrubbed by value before the ring (`transport.includeBody` can carry key-in-body
 //     auth), and the entry is emitted after the attempt so the response headers ride with it. The capture lives here
 //     rather than at the `doStream` result because the bytes this file holds are the final ones, after
@@ -29,19 +29,21 @@ import type { BuddyStepRef, EchoSpelling } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
-import { secretScrubReach } from "@orb/kit/secret-redaction";
 import {
   CONTENT_TYPE,
-  ERROR_BODY_LIMIT,
   EVENT_STREAM,
   encodeSseData,
   isRedirect,
   JSON_CONTENT_TYPE,
+  overreadLimit,
   parseOpenAiSse,
+  readCapped,
+  readCappedStream,
   redactSecretsFromText,
   redirectRefusal,
   SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
+  scrubbedBodyText,
 } from "#backends/http";
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
@@ -54,67 +56,6 @@ import type { WrapFetchArgs } from "./contract.ts";
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
 const REASONING_CONTENT_KEY = "reasoning_content";
 const REFUSAL_KEY = "refusal";
-
-// What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
-// because the two callers want opposite things from it: the error-body path rethrows (a truncated error body must never
-// reach the SDK's classifier dressed as a complete one), while the reply tap keeps the partial bytes (its read runs on a
-// floating promise where a throw would have nowhere to land).
-interface CappedRead {
-  readonly text: string;
-  readonly tearDown: { readonly error: unknown } | null;
-}
-
-// Read one stream to `limit` UTF-16 code units, cancelling the source past it rather than draining it. `limit` is the
-// display cap plus `secretScrubReach` (`scrubToLimit`).
-async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number): Promise<CappedRead> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let out = "";
-  let tearDown: { readonly error: unknown } | null = null;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) {
-        out += decoder.decode();
-        break;
-      }
-      out += decoder.decode(chunk.value, { stream: true });
-      if (out.length >= limit) {
-        await reader.cancel();
-        break;
-      }
-    }
-    // The read failure is carried in `CappedRead.tearDown`, never thrown from here.
-  } catch (error) {
-    tearDown = { error };
-  } finally {
-    reader.releaseLock();
-  }
-  return { text: out.slice(0, limit), tearDown };
-}
-
-// Scrub before you mangle: a reader that truncates first leaves a credential straddling the cut matching neither
-// spelling, and its surviving prefix is real key material. So every read here over-reads by `secretScrubReach`, scrubs
-// the whole buffer, and only then slices to the display cap. Both byte directions of this file use this pair.
-function overreadLimit(secrets: ProviderScrubSet): number {
-  return ERROR_BODY_LIMIT + secretScrubReach(secrets);
-}
-
-function scrubToLimit(text: string, secrets: ProviderScrubSet): string {
-  return redactSecretsFromText(text, secrets).slice(0, ERROR_BODY_LIMIT);
-}
-
-// The over-read, UNSCRUBBED error body. Every caller pairs it with `scrubToLimit`.
-async function readCapped(res: Response, secrets: ProviderScrubSet): Promise<string> {
-  if (res.body === null) {
-    return "";
-  }
-  const read = await readCappedStream(res.body, overreadLimit(secrets));
-  if (read.tearDown !== null) {
-    throw read.tearDown.error;
-  }
-  return read.text;
-}
 
 // Every path present — `Required<ResponseMap>` keeps `| undefined` under `exactOptionalPropertyTypes`.
 type FullResponseMap = { readonly [K in keyof ResponseMap]-?: string };
@@ -366,7 +307,7 @@ function emitCapture(args: WrapFetchArgs, body: Record<string, unknown> | null, 
     // `debug.echo_upstream_body`) hands us our own key-in-body credential, and the provider's redaction is not ours.
     ...(came?.upstreamBody !== undefined ? { upstreamBody: scrubCapturedBody(came.upstreamBody, args.secrets) } : {}),
     ...(headers !== undefined ? { responseHeaders: capturedHeaders(headers, args.secrets) } : {}),
-    ...(came?.reply !== undefined ? { responseBody: scrubToLimit(came.reply, args.secrets) } : {}),
+    ...(came?.reply !== undefined ? { responseBody: scrubbedBodyText(came.reply, args.secrets) } : {}),
   });
 }
 
@@ -466,11 +407,11 @@ function requestUrlOf(input: Parameters<typeof fetch>[0]): string {
 // The error body capped and scrubbed, then re-framed so the SDK's failed-response handler reads a bounded body. The
 // capture rides the same text: on a failure the error body is the reply, and it is already in hand.
 async function failedResponse(args: WrapFetchArgs, res: Response, body: Record<string, unknown> | null): Promise<Response> {
-  const raw = await readCapped(res, args.secrets);
+  const raw = await readCapped(res, overreadLimit(args.secrets));
   // The entry takes the RAW over-read text: `emitCapture` runs the same scrub-then-slice pair, and handing it
   // the already-sliced copy would re-introduce the truncate-first order the pair exists to avoid.
   emitCapture(args, body, res.headers, capturesReply(args) ? { reply: raw } : undefined);
-  return await translated(args, new Response(scrubToLimit(raw, args.secrets), { status: res.status, statusText: res.statusText, headers: res.headers }));
+  return await translated(args, new Response(scrubbedBodyText(raw, args.secrets), { status: res.status, statusText: res.statusText, headers: res.headers }));
 }
 
 // A native route's reply as the SDK reads it; any other reply untouched.

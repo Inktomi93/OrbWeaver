@@ -22,15 +22,15 @@
 import type { DeclaredPath } from "@orb/contracts/inference";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
-import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
+import { overreadLimit, readCapped, scrubbedBodyText } from "./capped-body.ts";
 import { classifyHttpAnswer, credentialDetail } from "./error-classify.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
-import { decodedJsonText, sanitizeApiError } from "./sanitize.ts";
+import { sanitizeApiError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
-import { CONTENT_TYPE, ERROR_BODY_LIMIT, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
+import { CONTENT_TYPE, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
  *  before it reads as not answering: the reachability probe's `down`, and the bound on a catalog warm's dials. */
@@ -42,43 +42,13 @@ export function bodyByteReader(body: ReadableStream<Uint8Array>): ReadableStream
   return body.getReader();
 }
 
-/** Read at most `limit` UTF-16 code units of the body, cancelling the stream past it. `limit` is the
- *  caller's display bound PLUS the scrub over-read — it is counted in code units because that is the
- *  unit `String.includes` matches in, so a byte-counted read against a code-unit slice would reopen the
- *  straddle hole for any body with multi-byte content ahead of the credential. */
-export async function readCapped(res: Response, limit: number): Promise<string> {
-  if (res.body === null) {
-    return "";
-  }
-  const reader = bodyByteReader(res.body);
-  const decoder = new TextDecoder();
-  let out = "";
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) {
-        out += decoder.decode();
-        break;
-      }
-      out += decoder.decode(chunk.value, { stream: true });
-      if (out.length >= limit) {
-        await reader.cancel();
-        break;
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return out.slice(0, limit);
-}
-
 // The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
 // escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
 // The order is the one this file's header and `./sanitize.ts` state.
 async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly body: unknown }> {
-  const raw = await readCapped(res, ERROR_BODY_LIMIT + secretScrubReach(secrets));
+  const raw = await readCapped(res, overreadLimit(secrets));
   // `body` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
-  return { text: sanitizeApiError(redactSecretsFromText(decodedJsonText(raw), secrets).slice(0, ERROR_BODY_LIMIT)), body: parseJsonText(raw) };
+  return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), body: parseJsonText(raw) };
 }
 
 /** HOST-PIN: a 3xx, or the opaque redirect `redirect: "manual"` yields, is never followed. */

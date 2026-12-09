@@ -82,3 +82,19 @@ test("a credential that straddles the error-body cut is scrubbed before the cut,
   // The control: the cut is real, and the text before the key is kept.
   expect(text.startsWith("x".repeat(ERROR_BODY_LIMIT - half - 1))).toBe(true);
 });
+
+/** The text of `value` as a JSON string body spells it with every character a `\\u` escape, which a by-value scrub reads only after decoding. */
+function escapedJson(value: string): string {
+  return Array.from(value, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
+}
+
+test("a credential a JSON body spells as escapes and that straddles the cut is redacted before the cut, whichever reader takes the body", async () => {
+  const half = SECRET.length / 2;
+  const padding = "x".repeat(ERROR_BODY_LIMIT - half);
+  const body = `{"error":{"message":"${padding}${escapedJson(SECRET)}${"y".repeat(64)}"}}`;
+  const text = await (await failedWith(500, body)).text();
+  expect(text).not.toContain(SECRET.slice(0, 8));
+  expect(text).not.toContain(SECRET.slice(-8));
+  expect(text).not.toContain(escapedJson(SECRET.slice(0, 8)));
+  expect(text).not.toContain(escapedJson(SECRET.slice(-8)));
+});
