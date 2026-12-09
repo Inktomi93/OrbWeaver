@@ -13,6 +13,7 @@ import {
   OPENROUTER_PROVIDER_ID,
   providerIdSchema,
   VLLM_PROVIDER_ID,
+  WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
@@ -21,7 +22,9 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
-import { routedChatRequest } from "#inference/route/select.ts";
+import type { TranscriptChatRequest } from "#inference/contract/chat.ts";
+import { onRoute } from "#inference/contract/resolved.ts";
+import { composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
@@ -114,6 +117,30 @@ test("OpenRouter: a turn every route carries whole goes on the model's native ap
   expect(routed(pinned, DISPLAY).routeOffer).toBe("anthropic-messages");
   // OpenRouter offers no Gemini api, so a Gemini model's tie falls to row order.
   expect(routed(await resolvedOn(root, OPENROUTER, "google/gemini-4-hydrogen")).connection.api).toBe("chat-completions");
+});
+
+test("OpenRouter codex: an effort above the model's top level is clamped on every route, so no route carries it whole and row order wins", async () => {
+  await using root = await createRuntimeRoot();
+  const codex = await resolvedOn(root, OPENROUTER, "openai/gpt-5.1-codex");
+  expect(codex.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
+  // Control: a level the model lists is carried whole by the routes, so the native Responses route wins.
+  expect(routed(codex, { effort: "high" }).connection.api).toBe("responses");
+  // Every route sends xhigh as the model's top level, high, naming the clamp: none gives it up less than another.
+  const xhigh: UserIntent = { effort: "xhigh" };
+  const clamps = (codex.routes ?? []).map((route) => {
+    const request: TranscriptChatRequest = {
+      connection: transcriptConnection(onRoute(codex, route)),
+      signal: new AbortController().signal,
+      params: statedOnConnection(xhigh, codex),
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    };
+    const composed = composedTurnOf(request);
+    return composed.ok ? composed.warnings.filter((warning) => warning.code === WARNING_CODE.effortClamped).map((warning) => warning.appliedEffort) : composed;
+  });
+  expect(clamps).toEqual([["high"], ["high"], ["high"]]);
+  // Equal gives-up leave only row order, which puts chat completions first: the clamp, not a Responses refusal, moves the turn.
+  expect(routed(codex, xhigh).connection.api).toBe("chat-completions");
 });
 
 test("LiteRouter: GPT ties go to Responses and Gemini ties to the native API, while a turn only chat carries whole stays there", async () => {
