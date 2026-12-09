@@ -16,8 +16,12 @@ const FIXTURE_PREFIX = "tests";
 const CROSS_FILE = "tests-crossfile";
 // A refusal case has an `input/` the codemod must fail on and an `error.txt` holding a fragment of its message.
 const REFUSALS = "tests-refusals";
-// `plugin-node-sources/tests-schemas/` proves the second script of that codemod, not its transform.
-const SCRIPT_BY_FIXTURES: Readonly<Record<string, string>> = { "tests-schemas": "scripts/node-schemas.ts" };
+// A fixtures directory named here proves a codemod's other script, not its transform.
+const SCRIPT_BY_FIXTURES: Readonly<Record<string, string>> = {
+  "tests-schemas": "scripts/node-schemas.ts",
+  "tests-arm-connection": "scripts/arm-connection.ts",
+  "tests-retask": "scripts/retask.ts",
+};
 const TRANSFORM = "scripts/codemod.ts";
 
 function languageOf(fixtures: string): "css" | "tsx" | "typescript" {
