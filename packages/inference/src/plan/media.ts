@@ -18,7 +18,7 @@ import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
-import { BASE64, DROPPED_PREFIX, REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, DROPPED_PREFIX, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The witness table
@@ -447,26 +447,25 @@ export function requireImagePlan<P extends ImagePlan>(req: ImageGenerateRequest,
 // ---------------------------------------------------------------------------------------------------------------------
 // The reply
 
-const reportedCount = z.number().int().nonnegative().nullish().catch(null);
 const imageTokenDetailFieldsSchema = z
   .object({
-    ["text_tokens"]: reportedCount,
-    ["image_tokens"]: reportedCount,
-    ["audio_tokens"]: reportedCount,
-    ["video_tokens"]: reportedCount,
-    ["file_tokens"]: reportedCount,
-    ["cached_tokens"]: reportedCount,
-    ["cache_write_tokens"]: reportedCount,
-    ["reasoning_tokens"]: reportedCount,
+    ["text_tokens"]: reportedCountSchema,
+    ["image_tokens"]: reportedCountSchema,
+    ["audio_tokens"]: reportedCountSchema,
+    ["video_tokens"]: reportedCountSchema,
+    ["file_tokens"]: reportedCountSchema,
+    ["cached_tokens"]: reportedCountSchema,
+    ["cache_write_tokens"]: reportedCountSchema,
+    ["reasoning_tokens"]: reportedCountSchema,
   })
   .strip();
 const imageTokenDetailSchema = imageTokenDetailFieldsSchema.nullish().catch(null);
 const imageReplyUsageSchema = z
   .looseObject({
-    ["input_tokens"]: reportedCount,
-    ["output_tokens"]: reportedCount,
-    ["prompt_tokens"]: reportedCount,
-    ["completion_tokens"]: reportedCount,
+    ["input_tokens"]: reportedCountSchema,
+    ["output_tokens"]: reportedCountSchema,
+    ["prompt_tokens"]: reportedCountSchema,
+    ["completion_tokens"]: reportedCountSchema,
     ["input_tokens_details"]: imageTokenDetailSchema,
     ["output_tokens_details"]: imageTokenDetailSchema,
     ["prompt_tokens_details"]: imageTokenDetailSchema,
@@ -570,7 +569,6 @@ export function imageReplyOf(
 // never allocates a second buffer.
 
 const DATA_URL_PREFIX = "data:";
-const PNG_MIME = "image/png";
 const JPEG_MIME = "image/jpeg";
 const WEBP_MIME = "image/webp";
 
@@ -579,15 +577,15 @@ const WEBP_MIME = "image/webp";
 function createImageNormalizer(toPng: ImageToPng): NormalizeImageBytes {
   return async (bytes) => {
     const mime = sniffMime(bytes);
-    if (mime === PNG_MIME || mime === JPEG_MIME || mime === WEBP_MIME) {
+    if (mime === PNG_MEDIA_TYPE || mime === JPEG_MIME || mime === WEBP_MIME) {
       return { bytes, mediaType: mime };
     }
-    return { bytes: await toPng(bytes), mediaType: PNG_MIME };
+    return { bytes: await toPng(bytes), mediaType: PNG_MEDIA_TYPE };
   };
 }
 
 // The normalizer when no transform is wired: byte-identical passthrough labelled `image/png`, with no GIF decode.
-const passthroughImageNormalizer: NormalizeImageBytes = (bytes) => Promise.resolve({ bytes, mediaType: PNG_MIME });
+const passthroughImageNormalizer: NormalizeImageBytes = (bytes) => Promise.resolve({ bytes, mediaType: PNG_MEDIA_TYPE });
 
 /** The normalizer a backend uses: the decoding one when a transform is wired, else the passthrough. */
 export function imageNormalizerFor(toPng: ImageToPng | undefined): NormalizeImageBytes {

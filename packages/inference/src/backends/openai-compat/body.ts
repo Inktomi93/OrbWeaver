@@ -47,23 +47,19 @@ import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import { BASE64, CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, DATA_URL_RE, OUTPUT_CAP_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { ShapeArgs } from "./contract.ts";
 
-const MAX_TOKENS_KEY = "max_tokens";
-const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";
 const PREFIX_FLAG_KEY = "prefix";
 const PREFILL_REASONING_KEY = "reasoning_content";
 const MODALITIES_KEY = "modalities";
 const REPLY_MODALITIES = ["text", "image"] as const;
-const IMAGE_URL_TYPE = "image_url";
 const VIDEO_URL_TYPE = "video_url";
 const INPUT_AUDIO_TYPE = "input_audio";
 const FILE_TYPE = "file";
 const PDF_FILENAME = "document.pdf";
-const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
 // The compatible SDK models none of the user's keys under names of its own.
@@ -104,7 +100,7 @@ function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: s
 function mediaPart(media: OutboundMedia): Record<string, unknown> {
   switch (media.kind) {
     case "image":
-      return { type: IMAGE_URL_TYPE, image_url: { url: media.url } };
+      return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: media.url } };
     case "video":
       return { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
     case "audio": {
@@ -115,7 +111,7 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
       const { mime, data } = dataOf(media);
       return mime === PDF_MEDIA_TYPE
         ? { type: FILE_TYPE, file: { filename: PDF_FILENAME, file_data: media.url } }
-        : { type: TEXT_TYPE, text: Buffer.from(data, BASE64).toString("utf8") };
+        : { type: CHAT_PART_TYPE.text, text: Buffer.from(data, BASE64).toString("utf8") };
     }
     default:
       return assertNever(media, "mediaPart");
@@ -126,7 +122,7 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
 // text part, an array is kept, anything else (null content on a tool-call-only row) starts empty.
 function contentParts(content: unknown): unknown[] {
   if (typeof content === "string") {
-    return content.length > 0 ? [{ type: TEXT_TYPE, text: content }] : [];
+    return content.length > 0 ? [{ type: CHAT_PART_TYPE.text, text: content }] : [];
   }
   return Array.isArray(content) ? content : [];
 }
@@ -215,15 +211,16 @@ function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): 
 // declares `max_completion_tokens` gets it renamed, nothing else is touched. A `max_tokens` the user's own body
 // set stays; a `max_completion_tokens` it set or excluded is the cap, and the SDK's `max_tokens` is dropped.
 function applyOutputCapSpelling(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  if (args.features.outputCapField !== MAX_COMPLETION_TOKENS_KEY || !(MAX_TOKENS_KEY in body) || owned.has(MAX_TOKENS_KEY)) {
+  const { maxTokens, maxCompletionTokens } = OUTPUT_CAP_BODY_KEY;
+  if (args.features.outputCapField !== maxCompletionTokens || !(maxTokens in body) || owned.has(maxTokens)) {
     return body;
   }
-  const { [MAX_TOKENS_KEY]: cap, ...rest } = body;
-  return owned.has(MAX_COMPLETION_TOKENS_KEY) ? rest : { ...rest, [MAX_COMPLETION_TOKENS_KEY]: cap };
+  const { [maxTokens]: cap, ...rest } = body;
+  return owned.has(maxCompletionTokens) ? rest : { ...rest, [maxCompletionTokens]: cap };
 }
 
 function isTextPart(part: unknown): part is Record<string, unknown> {
-  return isPlainObject(part) && part["type"] === TEXT_TYPE;
+  return isPlainObject(part) && part["type"] === CHAT_PART_TYPE.text;
 }
 
 function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
@@ -348,7 +345,7 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
  *  endpoint's final word through `includeBody`/`excludeBody`. The chat shaper layers its chat-body rules
  *  (rows, prefill, cache markers) on top of these two; the `/responses` route runs THESE and only these —
  *  its body shape belongs to the SDK, and a chat-shaped rule would corrupt it. */
-export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
+export function applyRowExtras(raw: Readonly<Record<string, unknown>>, args: ShapeArgs): Record<string, unknown> {
   return applyIncludeExclude(
     mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings),
     admittedIncludeBody(args.transport?.includeBody ?? null, args.warnings),
@@ -356,15 +353,9 @@ export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): R
   );
 }
 
-/** The top-level body keys the user's own body settles: every `extras`, `includeBody` and `excludeBody` key, as
- *  {@link shapeOutboundBody} merges them. A computed field never lands over one of these. */
-export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras" | "features">): ReadonlySet<string> {
-  return userOwnedBodyKeys(owner);
-}
-
 /** The whole shaper, in rule order. */
-export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const owned = ownedBodyKeysOf(args);
+export function shapeOutboundBody(raw: Readonly<Record<string, unknown>>, args: ShapeArgs): Record<string, unknown> {
+  const owned = userOwnedBodyKeys(args);
   let body = applySamplerAliasOwnership(applyRowExtras(raw, args), args, owned);
   const rowsOwned = owned.has(CHAT_BODY_KEY.messages);
   if (args.plan !== null && !rowsOwned) {
@@ -424,11 +415,12 @@ function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | u
       }
       return {
         ...message,
-        content: message["content"].map((part: unknown) =>
-          isPlainObject(part) && part["type"] === IMAGE_URL_TYPE && isPlainObject(part[IMAGE_URL_TYPE])
-            ? { ...part, [IMAGE_URL_TYPE]: { ...part[IMAGE_URL_TYPE], detail } }
-            : part,
-        ),
+        content: message["content"].map((part: unknown) => {
+          const payload = isPlainObject(part) ? part[CHAT_PART_TYPE.imageUrl] : undefined;
+          return isPlainObject(part) && part["type"] === CHAT_PART_TYPE.imageUrl && isPlainObject(payload)
+            ? { ...part, [CHAT_PART_TYPE.imageUrl]: { ...payload, detail } }
+            : part;
+        }),
       };
     }),
   };

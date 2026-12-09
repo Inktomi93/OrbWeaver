@@ -19,15 +19,13 @@ import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_PART_TYPE, DATA_URL_RE, PNG_MEDIA_TYPE } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImagesDeps, ModelCall } from "./contract.ts";
 import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";
 
-const PNG_MEDIA = "image/png";
-const IMAGE_URL_PART = "image_url";
 const ROUTER_IMAGES_PATH = "/images";
 
 // The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit.
@@ -58,7 +56,7 @@ async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): P
   if (typeof image === "string") {
     const match = DATA_URL_RE.exec(image);
     if (match?.groups !== undefined) {
-      return { type: "file", mediaType: match.groups["mime"] ?? PNG_MEDIA, data: match.groups["data"] ?? "" };
+      return { type: "file", mediaType: match.groups["mime"] ?? PNG_MEDIA_TYPE, data: match.groups["data"] ?? "" };
     }
     throw new ProviderError({ kind: "invalid", retryable: false, message: "the images API takes image BYTES or a data URL, not a remote URL" });
   }
@@ -82,7 +80,7 @@ async function runRouterImages(
   const { connection } = call;
   const { baseUrl } = connection;
   const references = await Promise.all(
-    plan.sources.map(async (image) => ({ type: IMAGE_URL_PART, [IMAGE_URL_PART]: { url: await toImageUrl(image, deps.normalize) } })),
+    plan.sources.map(async (image) => ({ type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: await toImageUrl(image, deps.normalize) } })),
   );
   const secrets = resolvedScrubSet(req.connection);
   const result = await fetchJson({
@@ -106,7 +104,7 @@ async function runRouterImages(
   });
   const parsed = routerImagesResponseSchema.parse(result.json);
   const reply = imageReplyOf(plan, {
-    images: parsed.data.map((image): GeneratedImage => ({ url: undefined, base64: image["b64_json"], mediaType: PNG_MEDIA })),
+    images: parsed.data.map((image): GeneratedImage => ({ url: undefined, base64: image["b64_json"], mediaType: PNG_MEDIA_TYPE })),
     label: call.label,
     model: req.connection.model,
     retryable: true,
@@ -153,7 +151,11 @@ async function runImagesApi(
   });
   const reply = imageReplyOf(plan, {
     images: result.images.map(
-      (image): GeneratedImage => ({ url: undefined, base64: typeof image === "string" ? image : Buffer.from(image).toString(BASE64), mediaType: PNG_MEDIA }),
+      (image): GeneratedImage => ({
+        url: undefined,
+        base64: typeof image === "string" ? image : Buffer.from(image).toString(BASE64),
+        mediaType: PNG_MEDIA_TYPE,
+      }),
     ),
     label: call.label,
     model: req.connection.model,

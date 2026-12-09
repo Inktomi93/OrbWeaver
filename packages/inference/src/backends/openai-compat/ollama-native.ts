@@ -13,7 +13,7 @@ import { bodyByteReader, CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, encodeSse
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
-import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, DATA_URL_RE, OUTPUT_CAP_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
@@ -22,7 +22,7 @@ export const OLLAMA_THINK_KEY = "think";
 
 // The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
 // `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
-const OUTPUT_CAP_KEYS: ReadonlySet<string> = new Set(["max_tokens", "max_completion_tokens"]);
+const OUTPUT_CAP_KEYS: readonly string[] = Object.values(OUTPUT_CAP_BODY_KEY);
 const NUM_PREDICT = "num_predict";
 // OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here.
 const DROPPED_KEYS: ReadonlySet<string> = new Set([
@@ -40,7 +40,8 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
 type Json = Record<string, unknown>;
 
 function imageData(part: Json, label: string): string {
-  const url = isPlainObject(part["image_url"]) ? part["image_url"]["url"] : undefined;
+  const payload = part[CHAT_PART_TYPE.imageUrl];
+  const url = isPlainObject(payload) ? payload["url"] : undefined;
   const match = typeof url === "string" ? DATA_URL_RE.exec(url) : null;
   if (match?.groups?.["data"] === undefined) {
     // `/api/chat` takes base64 image bytes only; it never fetches a URL.
@@ -55,8 +56,8 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
   }
   const parts = Array.isArray(content) ? content.filter(isPlainObject) : [];
   // `/api/chat` takes one string per message, so a run the same-role fold made one message of parts joins here.
-  const text = joinRoleText(parts.flatMap((part) => (part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : [])));
-  const images = parts.filter((part) => part["type"] === "image_url").map((part) => imageData(part, label));
+  const text = joinRoleText(parts.flatMap((part) => (part["type"] === CHAT_PART_TYPE.text && typeof part["text"] === "string" ? [part["text"]] : [])));
+  const images = parts.filter((part) => part["type"] === CHAT_PART_TYPE.imageUrl).map((part) => imageData(part, label));
   return { text, images };
 }
 
@@ -225,12 +226,12 @@ export function toOllamaChat(
     readonly numCtx: number | undefined;
     readonly samplerKeys: ReadonlySet<string>;
     readonly label: string;
-    readonly think?: NativeThinkPlan | undefined;
-    readonly userOwned?: ReadonlySet<string> | undefined;
-    readonly keepAlive?: string | undefined;
-    readonly numBatch?: number | undefined;
+    readonly think: NativeThinkPlan | undefined;
+    readonly userOwned: ReadonlySet<string>;
+    readonly keepAlive: string | undefined;
+    readonly numBatch: number | undefined;
     /** Where a level `think` cannot spell is said. */
-    readonly warnings?: ResolvedWarning[] | undefined;
+    readonly warnings: ResolvedWarning[];
   },
 ): Json {
   const options: Json = {};
@@ -238,13 +239,13 @@ export function toOllamaChat(
   for (const [key, value] of Object.entries(body)) {
     if (args.samplerKeys.has(key)) {
       options[key] = value;
-    } else if (OUTPUT_CAP_KEYS.has(key)) {
+    } else if (OUTPUT_CAP_KEYS.includes(key)) {
       options[NUM_PREDICT] = value;
     } else if (!DROPPED_KEYS.has(key) && key !== OPTIONS_KEY) {
       rest[key] = value;
     }
   }
-  const userOwned = args.userOwned ?? new Set<string>();
+  const { userOwned } = args;
   return {
     ...rest,
     ...computedTopLevel(body, args, userOwned),

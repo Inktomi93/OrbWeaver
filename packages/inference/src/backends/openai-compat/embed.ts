@@ -39,6 +39,7 @@ import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_
 import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
+import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { EmbedDeps, ModelCall } from "./contract.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
@@ -48,11 +49,10 @@ const DOCUMENT_INPUT = "document" satisfies NonNullable<EmbedRequest["inputType"
 const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;
-const reportedCount = z.number().int().nonnegative().nullish().catch(null);
 const embeddingResponseSchema = z
   .object({
     model: z.string().min(1).nullish().catch(null),
-    usage: z.looseObject({ prompt_tokens: reportedCount, total_tokens: reportedCount }).nullish().catch(null),
+    usage: z.looseObject({ prompt_tokens: reportedCountSchema, total_tokens: reportedCountSchema }).nullish().catch(null),
   })
   .strip();
 

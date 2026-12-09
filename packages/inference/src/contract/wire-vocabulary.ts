@@ -4,6 +4,7 @@
 
 import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
 import type { BeltOwnedBodyKey, PlannedBodyKey } from "@orb/contracts/inference";
+import { z } from "zod";
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
@@ -39,9 +40,24 @@ export const CHAT_BODY_KEY = {
   reasoningEffort: "reasoning_effort",
 } as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
+/** The two spellings of the output cap an openai-compatible chat body takes; the row's `outputCapField` picks between them. */
+export const OUTPUT_CAP_BODY_KEY = { maxTokens: "max_tokens", maxCompletionTokens: "max_completion_tokens" } as const;
+
+/** The content-part types of an openai-compatible chat body. A part of the type `imageUrl` also names its payload under
+ *  the same key (`image_url: { url }`). */
+export const CHAT_PART_TYPE = { text: "text", imageUrl: "image_url" } as const;
+
+/** A text or image part of a chat message's content array, as every writer and reader of this body spells it. */
+export type ChatContentPart =
+  | { readonly type: typeof CHAT_PART_TYPE.text; readonly text: string }
+  | { readonly type: typeof CHAT_PART_TYPE.imageUrl; readonly [CHAT_PART_TYPE.imageUrl]: { readonly url: string } };
+
 /** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */
 export const DROPPED_PREFIX = "dropped: ";
 export const REFUSED_PREFIX = "refused: ";
+/** The verdict of a table whose reader folds the thing itself, with the reader named after the prefix. */
+export const READ_PREFIX = "read: ";
+export type ReadVerdict = `${typeof READ_PREFIX}${string}`;
 export type DroppedVerdict = `${typeof DROPPED_PREFIX}${string}`;
 export type RefusedVerdict = `${typeof REFUSED_PREFIX}${string}`;
 export type Witness = "carried" | DroppedVerdict | RefusedVerdict;
@@ -49,6 +65,12 @@ export type Witness = "carried" | DroppedVerdict | RefusedVerdict;
 /** The member the vendor's per-generation fingerprint is filed under in a provider metadata bag: ours, since the SDK only
  *  decides where the bag sits. The extractor writes it and the bag reader reads it. */
 export const SYSTEM_FINGERPRINT_BAG_FIELD = "systemFingerprint";
+
+/** A token count a vendor reports: a malformed or absent one reads as unreported (`null`), never as a failed reply. */
+export const reportedCountSchema = z.number().int().nonnegative().nullish().catch(null);
+
+/** The media type every image is normalised to, and the one a reply image with no stated type is taken as. */
+export const PNG_MEDIA_TYPE = "image/png";
 
 /** A base64 data URL: its media type and its payload. */
 export const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;

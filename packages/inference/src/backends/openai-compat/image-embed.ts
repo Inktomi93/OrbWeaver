@@ -21,6 +21,8 @@ import { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, decodeEmbeddingVector, embeddingC
 import type { ImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
@@ -30,10 +32,9 @@ const EMBEDDINGS_PATH = "/embeddings";
 // The `ModelCall.api` an image embed send names on its capture entry.
 const IMAGE_EMBED_API = "imageEmbed" satisfies Task;
 
-type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
 interface WireMessage {
   readonly role: "system" | "user";
-  readonly content: ContentPart[];
+  readonly content: ChatContentPart[];
 }
 const embeddingsResponseSchema = z.looseObject({
   data: z.array(z.looseObject({ index: z.number(), embedding: z.union([z.array(z.number()), z.string()]) })),
@@ -48,27 +49,27 @@ type EmbeddingsResponse = z.infer<typeof embeddingsResponseSchema>;
 
 type Body = Readonly<Record<string, unknown>>;
 
-function toMessages(instruction: string, content: ContentPart[]): WireMessage[] {
+function toMessages(instruction: string, content: ChatContentPart[]): WireMessage[] {
   return [
-    { role: "system", content: [{ type: "text", text: instruction }] },
+    { role: "system", content: [{ type: CHAT_PART_TYPE.text, text: instruction }] },
     { role: "user", content },
   ];
 }
 
-function imagePart(url: string): ContentPart {
-  return { type: "image_url", image_url: { url } };
+function imagePart(url: string): ChatContentPart {
+  return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url } };
 }
 
-async function pairParts(pair: ImageEmbedPair, normalize: NormalizeImageBytes): Promise<ContentPart[]> {
-  const parts: ContentPart[] = [imagePart(await toImageUrl(pair.image, normalize))];
+async function pairParts(pair: ImageEmbedPair, normalize: NormalizeImageBytes): Promise<ChatContentPart[]> {
+  const parts: ChatContentPart[] = [imagePart(await toImageUrl(pair.image, normalize))];
   if (pair.text.trim().length > 0) {
-    parts.push({ type: "text", text: pair.text });
+    parts.push({ type: CHAT_PART_TYPE.text, text: pair.text });
   }
   return parts;
 }
 
 // Each input's content: a text side stays a string, an image side is its parts (`null` = a filtered/empty slot).
-async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes): Promise<(string | ContentPart[] | null)[]> {
+async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes): Promise<(string | ChatContentPart[] | null)[]> {
   if (input.kind === "text") {
     const texts = Array.isArray(input.input) ? input.input : [input.input];
     return texts.map((text) => (text.trim().length > 0 ? text : null));
@@ -81,13 +82,15 @@ async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes
   return await Promise.all(pairs.map(async (pair) => await pairParts(pair, normalize)));
 }
 
-function messagesBody(input: ImageEmbedInput, content: string | ContentPart[]): Body {
+function messagesBody(input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
   const messages =
-    typeof content === "string" ? toMessages(input.instruction ?? QUERY_INSTRUCTION, [{ type: "text", text: content }]) : toMessages(DOC_INSTRUCTION, content);
+    typeof content === "string"
+      ? toMessages(input.instruction ?? QUERY_INSTRUCTION, [{ type: CHAT_PART_TYPE.text, text: content }])
+      : toMessages(DOC_INSTRUCTION, content);
   return { add_generation_prompt: true, messages };
 }
 
-function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem, content: string | ContentPart[]): Body {
+function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem, content: string | ChatContentPart[]): Body {
   const item = typeof content === "string" || imageItem === "part-array" ? content : { content };
   if (embedding.takesInputType !== true) {
     return { input: [item] };

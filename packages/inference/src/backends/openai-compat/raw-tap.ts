@@ -38,16 +38,22 @@ import type { DrainCallbacks, MetadataTable, StreamDrain, WitnessBook } from "#b
 import { foldUnnamedFields, foldWitnesses, hasOutcome, witnessBook, witnessUnnamedFields } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
+import type { ReadVerdict } from "#src/contract/wire-vocabulary.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
-import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
+import {
+  isModelledResponsesFrame,
+  RESPONSES_OUTPUT_ITEM_ADDED,
+  RESPONSES_OUTPUT_ITEM_DONE,
+  RESPONSES_REFUSAL_DELTA,
+  RESPONSES_REFUSAL_DONE,
+} from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
 import { SYSTEM_FINGERPRINT_WIRE_KEY, systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
 const REFUSAL_KEY = "refusal";
-const OUTPUT_ITEM_FRAMES = ["response.output_item.added", "response.output_item.done"] as const;
-const OUTPUT_ITEM_DONE = "response.output_item.done";
+const OUTPUT_ITEM_FRAMES = [RESPONSES_OUTPUT_ITEM_ADDED, RESPONSES_OUTPUT_ITEM_DONE] as const;
 const REFUSAL_PART = "refusal";
 
 /** One attempt's reader of the raw stream. */
@@ -86,7 +92,6 @@ const CHAT_DELTA_KEYS = [
 ] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
 const FORWARDED_PREFIX = "forwarded: ";
-const READ_PREFIX = "read: ";
 const WITNESSED_PREFIX = "witnessed: ";
 const ROUTER_PREFIX = "router: ";
 const UNSENT_PREFIX = "unsent: ";
@@ -95,7 +100,7 @@ const UNSENT_PREFIX = "unsent: ";
 // and it carries nothing this route can show or send back, so it is neither read nor witnessed.
 type DeltaHandling =
   | `${typeof FORWARDED_PREFIX}${string}`
-  | `${typeof READ_PREFIX}${string}`
+  | ReadVerdict
   | `${typeof WITNESSED_PREFIX}${string}`
   | `${typeof ROUTER_PREFIX}${string}`
   | `${typeof UNSENT_PREFIX}${string}`;
@@ -436,7 +441,7 @@ export function responsesTap(): RawTap {
       } else if (type === RESPONSES_REFUSAL_DONE) {
         final = frame.data.refusal;
       }
-      if (type === OUTPUT_ITEM_DONE) {
+      if (type === RESPONSES_OUTPUT_ITEM_DONE) {
         inItems += (item?.content ?? []).map((part) => (part.type === REFUSAL_PART ? (part.refusal ?? "") : "")).join("");
       }
     },

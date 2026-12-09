@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { WitnessKind } from "#backends/wire";
 import { unmodelledWarnings, witnessBook } from "#backends/wire";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
-import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, DATA_URL_RE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
@@ -42,15 +42,13 @@ const SIGNING_FORMATS: ReadonlySet<unknown> = new Set(["anthropic-claude-v1", "g
 // replays to an upstream that would refuse it.
 const DEFAULT_DETAIL_FORMAT = "anthropic-claude-v1";
 const URL_CITATION = "url_citation";
-const IMAGE_URL = "image_url";
-const PNG_MEDIA = "image/png";
 // The id of the reasoning block this middleware opens for details that arrived with no reasoning text.
 const DETAILS_BLOCK_ID = "router-reasoning-details";
 
 const detailSchema = z.looseObject({ type: z.string() });
 type Detail = z.infer<typeof detailSchema>;
 
-const imageSchema = z.looseObject({ type: z.literal(IMAGE_URL), [IMAGE_URL]: z.looseObject({ url: z.string() }) });
+const imageSchema = z.looseObject({ type: z.literal(CHAT_PART_TYPE.imageUrl), [CHAT_PART_TYPE.imageUrl]: z.looseObject({ url: z.string() }) });
 const citationSchema = z.looseObject({
   type: z.literal(URL_CITATION),
   [URL_CITATION]: z.looseObject({
@@ -147,13 +145,13 @@ function imagePart(value: unknown): Extract<LanguageModelV4Content, { readonly t
   if (!image.success) {
     return null;
   }
-  const url = image.data[IMAGE_URL].url;
+  const url = image.data[CHAT_PART_TYPE.imageUrl].url;
   const groups = DATA_URL_RE.exec(url)?.groups;
   if (groups !== undefined) {
-    return { type: "file", mediaType: groups["mime"] ?? PNG_MEDIA, data: { type: "data", data: groups["data"] ?? "" } };
+    return { type: "file", mediaType: groups["mime"] ?? PNG_MEDIA_TYPE, data: { type: "data", data: groups["data"] ?? "" } };
   }
   const parsed = URL.parse(url);
-  return parsed === null ? null : { type: "file", mediaType: PNG_MEDIA, data: { type: "url", url: parsed } };
+  return parsed === null ? null : { type: "file", mediaType: PNG_MEDIA_TYPE, data: { type: "url", url: parsed } };
 }
 
 // One citation frame as the source part the fold reads, its span and passage in the router's bag.

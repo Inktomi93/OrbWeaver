@@ -9,7 +9,7 @@ import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { OpenaiResponsesProviderMetadata, OpenaiResponsesReasoningProviderMetadata } from "@ai-sdk/openai";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
-import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
+import { READ_PREFIX, SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
 import type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
 import { foldWitnesses } from "./unmodelled-witness.ts";
 
@@ -29,8 +29,7 @@ type MetadataReader = (typeof METADATA_READER)[keyof typeof METADATA_READER];
 
 // A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
 // exists to delete.
-type MetadataVerdict = `read: ${MetadataReader}${string}` | `not read: ${string}`;
-const READ_PREFIX = "read: ";
+type MetadataVerdict = `${typeof READ_PREFIX}${MetadataReader}${string}` | `not read: ${string}`;
 
 // The per-part reasoning provenance `@ai-sdk/anthropic@4.0.115` files under `providerMetadata.anthropic` (dist
 // `index.js`, the reasoning metadata schema); the SDK exports no type for it.

@@ -22,9 +22,7 @@
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import { jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
-
-// A vendor-reported count: a non-negative integer, or no fact at all. Junk reads as no fact, never as a number.
-const reportedCount = z.number().int().nonnegative().nullish().catch(null);
+import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 
 // The vendor's own usage vocabulary, read through validation: the SDK's chunk schema is a `z.looseObject`
 // (`openaiCompatibleTokenUsageSchema`), which is why keys it never names, `cache_write_tokens` among them, survive to
@@ -32,17 +30,17 @@ const reportedCount = z.number().int().nonnegative().nullish().catch(null);
 // literal as a member name.
 const usageFrameSchema = z
   .object({
-    ["prompt_tokens"]: reportedCount,
-    ["completion_tokens"]: reportedCount,
-    ["cache_creation_input_tokens"]: reportedCount,
-    ["cache_read_input_tokens"]: reportedCount,
+    ["prompt_tokens"]: reportedCountSchema,
+    ["completion_tokens"]: reportedCountSchema,
+    ["cache_creation_input_tokens"]: reportedCountSchema,
+    ["cache_read_input_tokens"]: reportedCountSchema,
     ["prompt_tokens_details"]: z
-      .object({ ["cached_tokens"]: reportedCount, ["cache_write_tokens"]: reportedCount })
+      .object({ ["cached_tokens"]: reportedCountSchema, ["cache_write_tokens"]: reportedCountSchema })
       .strip()
       .nullish()
       .catch(null),
     ["completion_tokens_details"]: z
-      .object({ ["reasoning_tokens"]: reportedCount })
+      .object({ ["reasoning_tokens"]: reportedCountSchema })
       .strip()
       .nullish()
       .catch(null),

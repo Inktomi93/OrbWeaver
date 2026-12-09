@@ -36,7 +36,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, sseDataPayload, sseFrameTransform } from "#backends/http";
 import { ProviderError } from "#contract";
-import type { DroppedVerdict, RefusedVerdict } from "#src/contract/wire-vocabulary.ts";
+import type { DroppedVerdict, ReadVerdict, RefusedVerdict } from "#src/contract/wire-vocabulary.ts";
 import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
 const EVENT_PREFIX = "event:";
@@ -50,6 +50,10 @@ const PAYLOAD_PREVIEW = 200;
 /** The `/responses` frame types that carry a refusal; the table below lists them as `read` frames. */
 export const RESPONSES_REFUSAL_DELTA = "response.refusal.delta";
 export const RESPONSES_REFUSAL_DONE = "response.refusal.done";
+
+/** The `/responses` frames that open and close one output item. */
+export const RESPONSES_OUTPUT_ITEM_ADDED = "response.output_item.added";
+export const RESPONSES_OUTPUT_ITEM_DONE = "response.output_item.done";
 
 // Every frame type the `/responses` route may receive. A frame outside this list rides on and the tap witnesses it.
 const RESPONSES_FRAME_KINDS = [
@@ -72,8 +76,8 @@ const RESPONSES_FRAME_KINDS = [
   "response.image_generation_call.partial_image",
   "response.in_progress",
   "response.incomplete",
-  "response.output_item.added",
-  "response.output_item.done",
+  RESPONSES_OUTPUT_ITEM_ADDED,
+  RESPONSES_OUTPUT_ITEM_DONE,
   "response.output_text.annotation.added",
   "response.output_text.delta",
   "response.reasoning_summary_part.added",
@@ -92,8 +96,7 @@ const RESPONSES_FRAME_KINDS = [
   "response.debug",
 ] as const;
 type ResponsesFrameKind = (typeof RESPONSES_FRAME_KINDS)[number];
-const READ_PREFIX = "read: ";
-type FrameHandling = "mapped" | "forwarded" | `${typeof READ_PREFIX}${string}` | DroppedVerdict | RefusedVerdict;
+type FrameHandling = "mapped" | "forwarded" | ReadVerdict | DroppedVerdict | RefusedVerdict;
 
 /** The row's reasoning spelling decides WHICH table is walked (`contracts/src/inference/features.ts`
  *  `RESPONSES_REASONING_STREAMS`): `rewrite` is a `text` row whose raw frames this file folds onto the summary
@@ -118,8 +121,8 @@ const RESPONSES_FRAME_HANDLING = {
   "response.image_generation_call.partial_image": "forwarded",
   "response.in_progress": "forwarded",
   "response.incomplete": "forwarded",
-  "response.output_item.added": "forwarded",
-  "response.output_item.done": "forwarded",
+  [RESPONSES_OUTPUT_ITEM_ADDED]: "forwarded",
+  [RESPONSES_OUTPUT_ITEM_DONE]: "forwarded",
   "response.output_text.annotation.added": "forwarded",
   "response.output_text.delta": "forwarded",
   "response.reasoning_summary_part.added": "forwarded",

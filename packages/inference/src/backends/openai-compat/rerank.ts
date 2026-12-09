@@ -24,6 +24,8 @@ import { embeddingCostOf } from "#backends/wire";
 import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ModelCall, RerankDeps } from "./contract.ts";
@@ -40,9 +42,8 @@ const rerankResponseSchema = z.looseObject({
 });
 type RerankResponse = z.infer<typeof rerankResponseSchema>;
 
-type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
 interface ScoreParam {
-  readonly content: ContentPart[];
+  readonly content: ChatContentPart[];
 }
 
 function scorable(doc: RerankDocument, multimodal: boolean): boolean {
@@ -50,12 +51,12 @@ function scorable(doc: RerankDocument, multimodal: boolean): boolean {
 }
 
 async function toScoreParam(text: string | undefined, image: RerankDocument["image"], normalize: NormalizeImageBytes): Promise<ScoreParam> {
-  const content: ContentPart[] = [];
+  const content: ChatContentPart[] = [];
   if (image !== undefined) {
-    content.push({ type: "image_url", image_url: { url: await toImageUrl(image, normalize) } });
+    content.push({ type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: await toImageUrl(image, normalize) } });
   }
   if (text !== undefined && text.trim().length > 0) {
-    content.push({ type: "text", text });
+    content.push({ type: CHAT_PART_TYPE.text, text });
   }
   return { content };
 }

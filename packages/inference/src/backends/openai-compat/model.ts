@@ -39,7 +39,8 @@ import type { Resolved } from "#contract";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
+import { userOwnedBodyKeys } from "#src/plan/turns.ts";
+import { applyRowExtras, shapeOutboundBody } from "./body.ts";
 import type { ModelCall, ShapeArgs } from "./contract.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";
@@ -122,6 +123,11 @@ export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Tr
   return { chatOptions, fingerprint, deltaHandling, metadataFields };
 }
 
+// The body hook of a chat route: the call's own extra body laid over the SDK's, then the row's body shaping.
+function shapedChatBody(call: ModelCall, args: ShapeArgs): (body: Record<string, unknown>) => Record<string, unknown> {
+  return (body) => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+}
+
 // The chat base for this call: the resolved route's base URL, its own path already joined by the resolve.
 function chatBaseOf(call: ModelCall): string {
   return openAiPath(call.connection.baseUrl, "");
@@ -153,7 +159,7 @@ function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpen
 function compatibleProvider(call: ModelCall, headers: Record<string, string>, includeUsage: boolean): ReturnType<typeof createOpenAICompatible> {
   const { connection } = call;
   const args = shapeArgs(call);
-  const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+  const withExtra = shapedChatBody(call, args);
   // The package's embedding model runs no `transformRequestBody`, so an embed's call fields and the user's body ride
   // the fetch seam; the chat and image models run the hook below.
   const embedBody =
@@ -196,9 +202,9 @@ function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICo
   const { connection, deps } = call;
   const baseUrl = call.connection.baseUrl;
   const args = shapeArgs(call);
-  const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+  const withExtra = shapedChatBody(call, args);
   const samplerKeys = samplerBodyKeys(connection.features);
-  const userOwned = ownedBodyKeysOf(args);
+  const userOwned = userOwnedBodyKeys(args);
   const toNative = (body: Record<string, unknown>): Record<string, unknown> => {
     const native = toOllamaChat(body, {
       numCtx: nativeWindow(call),
@@ -215,7 +221,7 @@ function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICo
   };
   return createOpenAICompatible({
     name: connection.providerId,
-    baseURL: openAiPath(baseUrl, ""),
+    baseURL: chatBaseOf(call),
     headers: authHeaders(connection.credential.secret, connection.transport?.headers),
     fetch: wrapFetch({
       ...fetchArgs(call, toNative),
@@ -278,7 +284,7 @@ export function routerHeadersOf(call: ModelCall, responseReplaySupported: boolea
 // process's `OPENAI_API_KEY`, and the caller's own headers win the `Authorization` key.
 function openAiChatModel(call: ModelCall): LanguageModelV4 {
   const args = shapeArgs(call);
-  const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+  const shapeBody = shapedChatBody(call, args);
   return createOpenAI({
     baseURL: chatBaseOf(call),
     apiKey: call.connection.credential.secret ?? "",
@@ -312,7 +318,7 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffort
   };
   const rowHeaders = authHeaders(call.connection.credential.secret, call.connection.transport?.headers);
   return createOpenAI({
-    baseURL: openAiPath(call.connection.baseUrl, ""),
+    baseURL: chatBaseOf(call),
     apiKey: call.connection.credential.secret ?? "",
     // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching); its
     // plan's header set replaces the row's own replay headers, so a lifetime the plan dropped is not sent as typed.
