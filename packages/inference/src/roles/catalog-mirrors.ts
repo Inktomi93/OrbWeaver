@@ -18,6 +18,7 @@ import {
   endpointCatalogKey,
   endpointCatalogPrefix,
   endpointDetectKey,
+  OPENROUTER_CATALOG_KEY,
 } from "../contract/catalog-keys.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps } from "../contract/runtime.ts";
@@ -25,8 +26,6 @@ import { detectedServerSchema, endpointModelsSchema } from "../contract/runtime.
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behaveAs, catalogUrl, connectionRow, detectionUrl, endpointMirrorTenant, hydrateDetect, modelInfoApiOf, serverDetectUrl } from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
-
-const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
 
 /** The runtime's mirrors, the fact-reader hooks the resolver calls, and the verbs that forget a mirror. */
 export interface CatalogMirrors {

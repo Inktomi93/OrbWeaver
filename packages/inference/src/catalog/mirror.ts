@@ -23,6 +23,25 @@ import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";
  *  turns, then share one wait on a dead server instead of each dialing it again; past it the next warm asks again. */
 export const FAILED_WARM_HOLD_MS = 10_000;
 
+/** The span events the mirror adds, one name each. */
+export const CACHE_EVENT = {
+  hit: "cache.hit",
+  miss: "cache.miss",
+  warm: "cache.warm",
+  warmHeldFailure: "cache.warm.held-failure",
+  warmCoalesced: "cache.warm.coalesced",
+} as const;
+
+/** How a warm ended, the `outcome` of a {@link CACHE_EVENT.warm} event. */
+export const CACHE_WARM_OUTCOME = {
+  superseded: "superseded",
+  unchanged: "unchanged",
+  fetch: "fetch",
+  snapshot: "snapshot",
+  partial: "partial",
+  failed: "failed",
+} as const;
+
 const snapshotSchema = z.object({ fetchedAt: z.number(), value: z.unknown() }).strip();
 
 export function createMirror<T, Missing = unknown>(args: {
@@ -99,7 +118,7 @@ export function createMirror<T, Missing = unknown>(args: {
     }
     // Every later step re-reads the epoch, so a replace that rotates after this read is caught by its invalidate.
     if (current !== undefined && !(await current())) {
-      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "superseded" });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.superseded });
       return { ok: true, value };
     }
     const at = deps.now();
@@ -110,7 +129,7 @@ export function createMirror<T, Missing = unknown>(args: {
     const bytes = JSON.stringify(value);
     await seed(value, at, bytes);
     if (stored?.bytes === bytes) {
-      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "unchanged" });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.unchanged });
       return { ok: true, value };
     }
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: at, value }));
@@ -120,7 +139,7 @@ export function createMirror<T, Missing = unknown>(args: {
       await deps.snapshotStore.deletePrefix(key);
       return { ok: true, value };
     }
-    deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "fetch" });
+    deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.fetch });
     return { ok: true, value };
   };
 
@@ -137,19 +156,19 @@ export function createMirror<T, Missing = unknown>(args: {
       skipSnapshotOnce = false;
       const snapshot = readSnapshotFirst && (await readSnapshot(startedAt)) ? get() : null;
       if (snapshot !== null) {
-        deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "snapshot" });
+        deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.snapshot });
         return { ok: true, value: snapshot };
       }
       const fetched = await fetch();
       if ("complete" in fetched) {
         return await publish(fetched.complete, startedAt, current);
       }
-      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "partial" });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.partial });
       const reason = scrubbedReason(fetched.reason, secrets);
       deps.warn({ cache: key, reason }, "inference: catalog warm answered part of its lists — served to the read that asked, never held or stored");
       return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt);
     } catch (err) {
-      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "failed" });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.failed });
       deps.warn({ cache: key, err }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
       return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt);
     }
@@ -193,16 +212,16 @@ export function createMirror<T, Missing = unknown>(args: {
     warm: async (fetch, secrets, current): Promise<MirrorWarm<T, Missing>> => {
       const hit = get();
       if (hit !== null) {
-        deps.addSpanEvent?.("cache.hit", { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.hit, { cache: key });
         return { ok: true, value: hit };
       }
       if (failed !== null && deps.now() - failed.at < FAILED_WARM_HOLD_MS) {
-        deps.addSpanEvent?.("cache.warm.held-failure", { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.warmHeldFailure, { cache: key });
         return failed.warm;
       }
-      deps.addSpanEvent?.("cache.miss", { cache: key });
+      deps.addSpanEvent?.(CACHE_EVENT.miss, { cache: key });
       if (inFlight !== null) {
-        deps.addSpanEvent?.("cache.warm.coalesced", { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.warmCoalesced, { cache: key });
         return await inFlight;
       }
       const run: Promise<MirrorWarm<T, Missing>> = warmOnce(fetch, secrets, current).finally(() => {

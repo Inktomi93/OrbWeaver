@@ -6,7 +6,7 @@ import { MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
-import { createMirror } from "#inference/catalog/mirror.ts";
+import { CACHE_EVENT, CACHE_WARM_OUTCOME, createMirror } from "#inference/catalog/mirror.ts";
 
 const KEY = "catalog:races";
 const START = 1_000_000;
@@ -145,10 +145,10 @@ test("a burst of warms shares one live fetch, and the next warm is a hit that di
     { ok: true, value: LIVE_ROWS },
   ]);
   expect(live.dials()).toBe(1);
-  expect(events.filter((event) => event === "cache.warm.coalesced")).toHaveLength(1);
+  expect(events.filter((event) => event === CACHE_EVENT.warmCoalesced)).toHaveLength(1);
   const third = await mirror.warm(live.fetch, NO_PROVIDER_SECRETS);
   expect(third).toEqual({ ok: true, value: LIVE_ROWS });
-  expect([live.dials(), events.at(-1)]).toEqual([1, "cache.hit"]);
+  expect([live.dials(), events.at(-1)]).toEqual([1, CACHE_EVENT.hit]);
 });
 
 test("an invalidate during a live fetch hands the fetched rows to the read that asked and holds and stores nothing", async () => {
@@ -185,7 +185,7 @@ test("a fetch whose credential was replaced is handed back, never held or stored
   const { mirror, store, events } = harness();
   const denied = await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(false));
   expect(denied).toEqual({ ok: true, value: LIVE_ROWS });
-  expect([mirror.get(), store.size, events.at(-1)]).toEqual([null, 0, "cache.warm:superseded"]);
+  expect([mirror.get(), store.size, events.at(-1)]).toEqual([null, 0, `${CACHE_EVENT.warm}:${CACHE_WARM_OUTCOME.superseded}`]);
   // The control: the same fetch under a credential that is still current is held and stored.
   await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(true));
   expect([mirror.get(), store.size]).toEqual([LIVE_ROWS, 1]);
@@ -201,7 +201,7 @@ test("a failed fetch is answered from memory for ten seconds and asked again aft
   const first = await mirror.warm(failing, NO_PROVIDER_SECRETS);
   expect(first).toMatchObject({ ok: false, reason: expect.stringContaining(SERVER_DOWN) });
   expect(await mirror.warm(failing, NO_PROVIDER_SECRETS)).toEqual(first);
-  expect([dials, events.at(-1)]).toEqual([1, "cache.warm.held-failure"]);
+  expect([dials, events.at(-1)]).toEqual([1, CACHE_EVENT.warmHeldFailure]);
   advance(FAILED_HOLD_MS + 1);
   await mirror.warm(failing, NO_PROVIDER_SECRETS);
   expect(dials).toBe(2);

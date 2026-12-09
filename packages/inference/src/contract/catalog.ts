@@ -14,14 +14,8 @@ export interface DetectArgs {
   readonly signal: AbortSignal;
 }
 
-export interface EndpointFetchArgs {
-  readonly scheduleTimeout: ScheduleOp;
-  readonly fetch: typeof fetch;
-  readonly baseUrl: string;
-  readonly secret: string | null;
-  readonly headers?: Readonly<Record<string, string>> | undefined;
+export interface EndpointFetchArgs extends DetectArgs {
   readonly secrets: ProviderScrubSet;
-  readonly signal: AbortSignal;
   /** The row's folded `features.modelInfoApi`. */
   readonly modelInfoApi?: ModelInfoApi | undefined;
   /** Where a failed native read is reported; it never fails the list. */
