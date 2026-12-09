@@ -5048,7 +5048,7 @@
         "createdAt": 1750000002000,
         "updatedAt": 1750000002000,
         "config": {
-          "schemaVersion": 8,
+          "schemaVersion": 9,
           "sections": [
             { "type": "marker", "id": "main", "name": "Main", "marker": "main_prompt", "role": "system", "enabled": true },
             { "type": "marker", "id": "wi-before", "name": "World info (before)", "marker": "world_info_before", "role": "system", "enabled": true },
@@ -5241,7 +5241,6 @@
         ],
         "model": "corpus-text-v1",
         "knobs": { "maxOutputTokens": { "value": 2048, "provenance": "floor" } },
-        "qualityMapping": null,
         "carriage": {
           "axes": {
             "turns": { "status": "carried", "tag": "demanded", "trait": "closed" },
@@ -5252,7 +5251,6 @@
             "cache": { "status": "carried", "tag": "demanded", "trait": "none" }
           },
           "controls": {
-            "quality": { "status": "carried", "offer": { "kind": "plain" } },
             "reasoning": { "status": "refused", "code": "model-unstated" },
             "effort": { "status": "refused", "code": "model-unstated" },
             "thinkingBudgetTokens": { "status": "refused", "code": "model-unstated" },

@@ -428,6 +428,13 @@
       "when": 1796793460470,
       "tag": "0060_openrouter-credits-reply",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796844628545,
+      "tag": "0061_preset-quality-folded",
+      "breakpoints": true
     }
   ]
 }
