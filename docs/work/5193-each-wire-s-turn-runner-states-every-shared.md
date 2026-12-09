@@ -17,7 +17,7 @@ Owner asked whether inference still has crunchy parts (deja:64c78e53-479e-4fb9-8
 
 ## Why
 
-A step one wire skips is invisible today, and a server notice read as model words or a missed rate-limit canary on one wire only shows up as a bug report.
+A step one wire skips is invisible today, and a server notice read as model words or a missed rate-limit canary on one wire only shows up as a bug report. `pnpm exec jscpd packages/inference/src` shows the runners copying each other where a shared helper exists: `runAnthropicChatTurn` inlines its own failure `classify` (`packages/inference/src/backends/anthropic-messages/chat.ts`) where the OpenAI-compatible runners use `turnFailureClassifier`, and the tail of each runner (span events, cache counts, `live.settle`) is pasted between the Anthropic, chat-completions, Responses and Google runners. Fold each copy into its shared helper in the same change.
 
 ## Done when
 
