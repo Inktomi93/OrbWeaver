@@ -55,8 +55,8 @@ interface Rooted {
   readonly root: ServerTestHarness;
   /** Park the next served-claims read until `release`; `reached` settles once it arrives. */
   readonly hold: () => { readonly reached: Promise<void>; readonly release: () => void };
-  /** Refuse the next served-claims read with `error`. */
-  readonly failNext: (error: Error) => void;
+  /** Refuse the next served-claims read with `error`, or the one after `afterReads` reads that are let through. */
+  readonly failNext: (error: Error, afterReads?: number) => void;
   /** Refuse the write that releases a claim link, once the next served-claims read has been refused, with `error`. */
   readonly failNextRelease: (error: Error) => void;
 }
@@ -77,6 +77,7 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
   const execute = driver.execute.bind(driver);
   let held: { readonly reached: () => void; readonly released: Promise<void> } | undefined;
   let refusal: Error | undefined;
+  let skippedReads = 0;
   let armedRelease: Error | undefined;
   let releaseRefusal: Error | undefined;
   vi.spyOn(driver, "execute").mockImplementation((statement) => {
@@ -85,6 +86,10 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
       const error = releaseRefusal;
       releaseRefusal = undefined;
       return Promise.reject(error);
+    }
+    if (read && refusal !== undefined && skippedReads > 0) {
+      skippedReads -= 1;
+      return execute(statement);
     }
     if (read && refusal !== undefined) {
       const error = refusal;
@@ -110,8 +115,9 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
       held = { reached: reached.resolve, released: released.promise };
       return { reached: reached.promise, release: released.resolve };
     },
-    failNext: (error): void => {
+    failNext: (error, afterReads = 0): void => {
       refusal = error;
+      skippedReads = afterReads;
     },
     failNextRelease: (error): void => {
       armedRelease = error;
@@ -203,4 +209,31 @@ test("an activation whose publish and rollback both fail throws one error holdin
   }
   expect(thrown.error).toMatchObject({ cause: rollbackError });
   expect(thrown.suppressed).toMatchObject({ cause: publishError });
+});
+
+test("an enable whose publish and rollback both fail records both failures in the plugin's last error", {
+  tags: ["slow"],
+}, async () => {
+  await using stack = new AsyncDisposableStack();
+  const { root, failNext, failNextRelease } = await rooted(stack);
+  const caller = await root.principalFor(root.ownerId);
+  const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, "orb.host(1);", root.clock.now()), grant: [] });
+
+  await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: manifest.capabilities, acknowledgedNetHosts: [] });
+
+  // The enable publishes once before it activates, so the activation's own publish is the read after that one.
+  failNext(new Error("controlled activation publish refusal"), 1);
+  failNextRelease(new Error("controlled claim release refusal"));
+  // The failed queries are the two failures: the served-claims read that refused the publish, and the write that refused the release.
+  const failed = await root.services.plugin.setEnabled({ caller, pluginId: installed.id, enabled: true }).then(
+    () => undefined,
+    (error: unknown) => (Error.isError(error) ? error.message : String(error)),
+  );
+  expect(failed).toContain(`select "plugin_provider_claims"`);
+  expect(failed).toContain(`update "plugin_provider_claims"`);
+
+  const [view] = (await root.services.plugin.list({ caller })).filter((plugin) => plugin.id === installed.id);
+  expect(view?.status).toBe("errored");
+  expect(view?.lastError).toContain(`select "plugin_provider_claims"`);
+  expect(view?.lastError).toContain(`update "plugin_provider_claims"`);
 });

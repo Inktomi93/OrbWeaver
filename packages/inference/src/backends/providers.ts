@@ -9,7 +9,7 @@
 
 import type { ProviderDef } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, isPluginProviderId, pluginNameOfProviderId, providerDefSchema } from "@orb/contracts/inference";
-import { toError } from "@orb/kit/error-message";
+import { errorMessage, toError } from "@orb/kit/error-message";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { ProviderError } from "../contract/errors.ts";
@@ -138,8 +138,14 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
         // queued. Publish the post-rollback store snapshot after those captures so none can resurrect it.
         await refresh();
       } catch (rollbackError) {
+        // The fields a SuppressedError carries are non-enumerable, so a log line or a stored `lastError` that reads the
+        // message and the own properties sees neither failure unless the message names both.
         // biome-ignore lint/style/useErrorCause: SuppressedError carries both errors in its `error` and `suppressed` fields, which the rule does not read.
-        throw new SuppressedError(rollbackError, publishError, `provider activation failed and plugin ${origin.plugin}'s claim rollback failed`);
+        throw new SuppressedError(
+          rollbackError,
+          publishError,
+          `provider activation failed (${errorMessage(publishError)}) and plugin ${origin.plugin}'s claim rollback failed (${errorMessage(rollbackError)})`,
+        );
       }
       throw publishError;
     }

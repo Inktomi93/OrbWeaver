@@ -12,6 +12,7 @@
 // the safe range throws `RangeError`, and a blob reads as a `Buffer` view.
 
 import { DatabaseSync } from "node:sqlite";
+import { errorMessage } from "@orb/kit/error-message";
 import type { DbArg, DbClient, DbResultSet, DbStatement, SqlValue } from "./contract.ts";
 import { DbClientClosedError, DbDriverError, toDriverError } from "./errors.ts";
 import { registerVectorFunctions } from "./vector-functions.ts";
@@ -197,8 +198,13 @@ class NodeSqliteClient implements DbClient {
     try {
       this.#exec("ROLLBACK");
     } catch (rollbackError) {
+      // The fields a SuppressedError carries are non-enumerable, so the message names both failures for the log.
       // biome-ignore lint/style/useErrorCause: SuppressedError carries both errors in its `error` and `suppressed` fields, which the rule does not read.
-      throw new SuppressedError(rollbackError, failure, "@orb/db: ROLLBACK failed after a failed transaction");
+      throw new SuppressedError(
+        rollbackError,
+        failure,
+        `@orb/db: ROLLBACK failed (${errorMessage(rollbackError)}) after a failed transaction (${errorMessage(failure)})`,
+      );
     }
   }
 }
