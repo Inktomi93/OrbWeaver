@@ -8,7 +8,7 @@ import { expect, test } from "@orb/testkit/node";
 const dropped = (knob: string): unknown => ({ code: WARNING_CODE.samplingKnobDropped, message: "operator context", knob });
 
 test("a drop names a sampler or a reporting model control, never a silent control or an app setting", () => {
-  for (const knob of ["temperature", "banEos", "quality", "thinkingBudgetTokens", "carryReasoning", "replyMedia", "parallelToolCalls", "samplerOrder"]) {
+  for (const knob of ["temperature", "banEos", "thinkingBudgetTokens", "carryReasoning", "replyMedia", "parallelToolCalls", "samplerOrder"]) {
     expect(resolvedWarningSchema.safeParse(dropped(knob)).success, knob).toBe(true);
   }
   for (const knob of ["effort", "verbosity", "thinkingDisplay", "reasoningSeed", "maxOutputTokens", "compaction", "roleHandling"]) {

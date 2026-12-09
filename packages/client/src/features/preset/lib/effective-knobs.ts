@@ -4,8 +4,7 @@
 // The values here are the funnel's own (`preset.resolveEffective`, D5) — the exact `resolveChat(params,
 // capability)` a turn runs, labelled server-side by rung. This file re-derives NOTHING: it maps a
 // provenance label onto its display gloss and picks which number the ghost thumb sits at. A client
-// re-derivation of quality→knob defaults is the drift `capability-panel-model.ts` already bans (a
-// `QUALITY_SAMPLING` import in `features/preset` is the review flag, §12).
+// re-derivation of a knob's default is the drift `capability-panel-model.ts` already bans.
 //
 // The row shapes below are the MINIMAL structural mirror of the tRPC read (the `PresetForkRow` idiom —
 // tRPC-inferred at the call site, never a re-declared contract): the effective wire view lives in
@@ -23,7 +22,7 @@ import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts
 
 export type EffectiveProfileRow = Pick<
   inferOutput<Trpc["preset"]["resolveEffective"]>,
-  "cache" | "cacheWarnings" | "carriage" | "model" | "knobs" | "outputCoversThinking" | "qualityMapping" | "route"
+  "cache" | "cacheWarnings" | "carriage" | "model" | "knobs" | "outputCoversThinking" | "route"
 >;
 
 /** The client-supplied rung for Max context on a route whose window the request sends: unset, the resolved window
@@ -64,8 +63,7 @@ type LabelledKnob = Exclude<EffectiveKnob, keyof typeof SAMPLING_KNOB_CATALOG | 
 
 /** The DISPLAY name for one resolved knob the deck does not name. The read is keyed by SCHEMA names
  *  (`maxOutputTokens`), and a readout that prints those is showing the eye a wire identifier instead of a datum label.
- *  A total record, so a new effective knob fails `tsc` until it has a name. ONE home: the readout rows and the
- *  quality-mapping gloss both read it, so the surfaces cannot drift on what a knob is called. */
+ *  A total record, so a new effective knob fails `tsc` until it has a name. */
 const KNOB_LABELS: Readonly<Record<LabelledKnob, string>> = {
   effort: PRESET_EFFORT_LABEL,
   thinkingBudgetTokens: "Thinking budget",
@@ -150,43 +148,37 @@ export function clampGloss(effective: EffectiveKnobRow | undefined, bounds: { re
 /** The ghost for an UNSET knob: the funnel's own value + the rung that produced it, in the deck's terse
  *  vocabulary. `null` when the funnel emits nothing for this knob on this model — the honest empty (there
  *  is no default to show, so the row simply carries no ghost rather than inventing one). */
-export function knobGhost(effective: EffectiveKnobRow | undefined, quality: string | undefined): KnobGhost | null {
+export function knobGhost(effective: EffectiveKnobRow | undefined): KnobGhost | null {
   if (effective === undefined || typeof effective.value !== "number") {
     return null;
   }
-  return { value: effective.value, gloss: ghostGloss(effective.provenance, quality), modelDecides: !REQUEST_SENT_PROVENANCES.has(effective.provenance) };
+  return { value: effective.value, gloss: GHOST_GLOSSES[effective.provenance], modelDecides: !REQUEST_SENT_PROVENANCES.has(effective.provenance) };
 }
 
 /** The rungs whose value the request itself sends, so the model does not pick it: the sent window, and the floor a
  *  blank Max output materializes into the turn. */
 const REQUEST_SENT_PROVENANCES: ReadonlySet<GhostProvenance> = new Set<GhostProvenance>([SENT_WINDOW_PROVENANCE, "floor"]);
 
-/** The deck's provenance line per rung, given the dial's level. `explicit`/`clamped` on an UNSET row means the profile
+/** The deck's provenance line per rung. `explicit`/`clamped` on an UNSET row means the profile
  *  is one debounce behind the edit that cleared it (the §4.4 settle-live lag): ghost the value it still resolves to,
  *  but claim no rung for it. */
-const GHOST_GLOSSES: Readonly<Record<GhostProvenance, (quality: string | undefined) => string | null>> = {
-  explicit: () => null,
-  clamped: () => null,
-  quality: (quality) => (quality === undefined ? "← quality" : `← quality (${quality})`),
-  modelDefault: () => "model default",
-  floor: () => "default",
-  [SENT_WINDOW_PROVENANCE]: () => "default",
+const GHOST_GLOSSES: Readonly<Record<GhostProvenance, string | null>> = {
+  explicit: null,
+  clamped: null,
+  modelDefault: "model default",
+  floor: "default",
+  [SENT_WINDOW_PROVENANCE]: "default",
   // Not sent: the server runs its own advertised value for an unset knob.
-  serverDefault: () => SERVER_DEFAULT_GLOSS,
-  [FULL_WINDOW_PROVENANCE]: () => "full window",
+  serverDefault: SERVER_DEFAULT_GLOSS,
+  [FULL_WINDOW_PROVENANCE]: "full window",
 };
 
-function ghostGloss(provenance: GhostProvenance, quality: string | undefined): string | null {
-  return GHOST_GLOSSES[provenance](quality);
-}
-
-/** The CONTEXT readout's terse provenance suffix per rung (§7 — the `2048 default` / `high ← quality` column). `null`
+/** The CONTEXT readout's terse provenance suffix per rung (§7 — the `2048 default` column). `null`
  *  for an EXPLICIT value: "you set it" is what the absence of a suffix already says, and a badge on every row you
  *  touched is noise. Shares this file's rung vocabulary with the deck's ghost gloss so the two surfaces cannot drift on
  *  what a rung is called. */
 const PROVENANCE_SUFFIXES: Readonly<Record<GhostProvenance, string | null>> = {
   explicit: null,
-  quality: "← quality",
   modelDefault: "model default",
   floor: "default",
   [SENT_WINDOW_PROVENANCE]: "default",
@@ -205,70 +197,4 @@ export function provenanceSuffix(provenance: GhostProvenance): string | null {
  *  connection editor's route picker uses. */
 export function previewRouteLabel(route: DeclaredRouteKey): string {
   return `on ${declaredRouteLabel(route)}`;
-}
-
-/** The dial's OFF arm, as the deck AND the readout state it (owner ruling O-18). "No quality" is a REAL,
- *  named arm of the dropdown — it is stored as the ABSENCE of `params.quality`, which is the funnel's own
- *  off arm (nothing is fed; see `qualitySelectValue`'s header for why absence and not a fourth enum) — so
- *  the surface that reads the dial must SAY so rather than rendering the mapping row away. A hidden row is
- *  how "off" and "the read hasn't landed" became indistinguishable. */
-const QUALITY_OFF_GLOSS = "quality off: knobs are what you set";
-
-/** The QUALITY cluster's MAPPING DATUM (§4 cluster 1, the mock's `deep → effort high · temp 1.0`) — the
- *  server's projection of the dial's own table, formatted. Never a client re-mapping of quality→axes (the
- *  drift `capability-panel-model.ts` bans), and never derived from the funnel's OUTPUT either: the previous
- *  spelling filtered for knobs the funnel attributed to the dial, so a dial whose knobs were all overridden
- *  rendered "every knob the dial feeds is overridden" — an override STATUS where the mock asks for the
- *  mapping (side-eye F-15). What the dial does is a fact about the dial; the override note rides beside it.
- *
- *  `null` with no dial set, or before the read lands — nothing to state, and in particular NOT a claim
- *  about the connection. It used to say "<dial> — connect a chat model to see what it maps onto" whenever
- *  the profile was absent, which (like `CapabilityGate`'s deleted empty state, same F-02 class) was a
- *  PENDING-only flash: `preset.resolveEffective` resolves against whatever chat model the caller has and
- *  THROWS when routing is broken, so an absent profile is a read that has not landed or one that failed —
- *  never the settled fact "you have no chat model". The failure is already stated ONCE, by the gate that
- *  owns it; a second, wronger spelling of it under the dial is exactly the drift this header forbade. */
-export function qualityMappingGloss(profile: EffectiveProfileRow | undefined, quality: string | undefined): string | null {
-  if (quality === undefined) {
-    return QUALITY_OFF_GLOSS;
-  }
-  const mapping = profile?.qualityMapping;
-  if (mapping === undefined || mapping === null) {
-    return null;
-  }
-  const parts = mapping.entries.map((entry) => `${knobWord(entry.knob)} ${String(entry.value)}`);
-  return `${mapping.quality} → ${parts.join(" · ")}`;
-}
-
-/** Which of the dial's knobs a stored explicit value currently OVERRIDES — the status half the mapping
- *  gloss deliberately no longer carries. `null` when the dial is unset or nothing overrides it.
- *
- *  FILE-LOCAL: `qualityDeckGloss` below is now its only caller (the deck stopped rendering the two halves
- *  as two lines and reads the joined one instead). It stays a separate derivation — that separation is the
- *  F-15 ruling — but it is no longer part of this module's surface. */
-function qualityOverrideGloss(profile: EffectiveProfileRow | undefined): string | null {
-  const mapping = profile?.qualityMapping;
-  if (mapping === undefined || mapping === null) {
-    return null;
-  }
-  const overridden = mapping.entries.filter((entry) => profile?.knobs[entry.knob]?.provenance === "explicit").map((entry) => knobWord(entry.knob));
-  if (overridden.length === 0) {
-    return "explicit knobs below override this";
-  }
-  return `${overridden.join(" · ")} set explicitly below: the dial no longer feeds ${overridden.length === 1 ? "it" : "them"}`;
-}
-
-/** The DECK's quality line — ONE line, the mock's own ("deep → effort high · temp 1.0 — explicit knobs
- *  below override this"), incl. the temperature the mapping defines. The two halves stay SEPARATE
- *  derivations above (the mapping is a fact about the dial, the override note is status — side-eye F-15's
- *  distinction, which is about what each half SAYS, not about how many lines it takes); only the rendering
- *  joins them, because two stacked micro-lines under one control is the "crunchy" the owner named
- *  (crunch-list 5). The readout keeps the halves apart — it has a whole labelled group for the mapping. */
-export function qualityDeckGloss(profile: EffectiveProfileRow | undefined, quality: string | undefined): string | null {
-  const mapping = qualityMappingGloss(profile, quality);
-  const override = qualityOverrideGloss(profile);
-  if (mapping === null) {
-    return override;
-  }
-  return override === null ? mapping : `${mapping}: ${override}`;
 }

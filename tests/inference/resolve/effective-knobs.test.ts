@@ -1,5 +1,5 @@
 // What the preset deck shows beside each knob: the value the turn resolves to and the rung that produced it. A stated knob
-// reads `explicit`, or `clamped` when the model moved it; the quality dial supplies `quality`; the model's own default is
+// reads `explicit`, or `clamped` when the model moved it; the model's own default is
 // `modelDefault`; an unset output cap shows the engine's `floor`; an unset sampler shows the server's own default; and a
 // knob nothing is known about has no reading at all.
 // @subject packages/inference/src/resolve/effective-knobs.ts
@@ -24,18 +24,12 @@ test("a stated sampler reads explicit, and clamped when the model's range moved 
   expect(readings({ temperature: 5 }, { sampling: SAMPLING }).temperature).toEqual({ value: 2, provenance: "clamped" });
 });
 
-test("the quality dial supplies temperature and effort, an explicit knob beats it, and a model that moves or lacks the dial's value shows that", () => {
-  const dialed = readings({ quality: "fast" }, { sampling: SAMPLING, reasoning: EFFORTS });
-  expect(dialed.temperature).toEqual({ value: 0.5, provenance: "quality" });
-  expect(dialed.effort).toEqual({ value: "minimal", provenance: "quality" });
-  const stated = readings({ quality: "fast", temperature: 1.2, effort: "high" }, { sampling: SAMPLING, reasoning: EFFORTS });
-  expect(stated.temperature).toEqual({ value: 1.2, provenance: "explicit" });
-  expect(stated.effort).toEqual({ value: "high", provenance: "explicit" });
-  // `deep` asks for temperature 1.0 and effort `high`; this model allows temperature only to 0.8 and has no `high` effort.
-  const moved = readings({ quality: "deep" }, { sampling: { temperature: { min: 0, max: 0.8 } }, reasoning: { ...EFFORTS, effortLevels: ["low", "medium"] } });
-  expect(moved.temperature).toEqual({ value: 0.8, provenance: "clamped" });
-  // A level past the model's top runs at that top, and the deck shows it as moved.
-  expect(moved.effort).toEqual({ value: "medium", provenance: "clamped" });
+test("a stated effort reads explicit, and clamped when the model's listed levels do not include it", () => {
+  expect(readings({ effort: "high" }, { reasoning: EFFORTS }).effort).toEqual({ value: "high", provenance: "explicit" });
+  expect(readings({ effort: "high" }, { reasoning: { ...EFFORTS, effortLevels: ["low", "medium"] } }).effort).toEqual({
+    value: "medium",
+    provenance: "clamped",
+  });
 });
 
 test("an effort the model supplies itself reads modelDefault, and a chosen off reads none beside a model that cannot reason as no effort at all", () => {

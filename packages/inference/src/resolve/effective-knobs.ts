@@ -3,15 +3,14 @@
 // turn sends) and a build step's trace record, which shows an operator what a step that already ran was
 // told. A second copy of this comparison would drift from the funnel the moment either side moved.
 //
-// It resolves NO policy of its own: the value of every knob is `resolveChat`'s, and `QUALITY_SAMPLING` /
-// `QUALITY_EFFORT` are read for the LABEL only (which rung produced the value the funnel already returned), never
-// to compute one. `floor` and `serverDefault` are the values the route RUNS for a knob the funnel emitted
+// It resolves NO policy of its own: the value of every knob is `resolveChat`'s, and the rung is read for the LABEL only (which
+// rung produced the value the funnel already returned), never to compute one. `floor` and `serverDefault` are the values the route RUNS for a knob the funnel emitted
 // nothing for, which is why they are readings at all rather than absences.
 
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EffectiveKnob, EffectiveKnobReading, EffectiveProvenance, UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS, QUALITY_EFFORT, QUALITY_SAMPLING } from "@orb/contracts/preset";
+import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS } from "@orb/contracts/preset";
 import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { ResolvedChatKnobs, ResolvedSampling } from "../contract/resolve.ts";
@@ -24,9 +23,6 @@ const REPLY_MEDIA_IMAGE = "text+image" satisfies UserIntent["replyMedia"];
 interface KnobProbe {
   /** The value the PRESET stored for this knob (undefined ⇒ inherit). */
   readonly explicit?: number | string | undefined;
-  /** What the quality dial would supply for this knob when nothing is explicit (undefined ⇒ the dial has no
-   *  opinion on it — today only `temperature` and `effort` are dialed). */
-  readonly quality?: number | string | undefined;
   /** What the FUNNEL returned. The only source of a rendered value. */
   readonly resolved?: number | string | undefined;
   /** The engine floor a knob falls back to when the funnel emits nothing for it — a real constant the wire
@@ -40,7 +36,7 @@ interface KnobProbe {
 // model runs at its own default and there is no value to report, as for any unset knob.
 //
 // A model that cannot reason at all (`reasoning.mode === "none"`) has no effort knob to report: a `none` there would
-// read as the dial's `high` clamped to it, on a model where nothing is clamped. The absence is the honest answer, as
+// read as a stated `high` clamped to it, on a model where nothing is clamped. The absence is the honest answer, as
 // for an unlisted sampling knob.
 function resolvedEffortOf(reasoning: ResolvedChatKnobs["reasoning"], capability: GenerationCapability): string | undefined {
   if (capability.reasoning.mode === "none") {
@@ -57,9 +53,6 @@ function resolvedEffortOf(reasoning: ResolvedChatKnobs["reasoning"], capability:
 function provenanceOf(probe: KnobProbe, resolved: number | string): EffectiveProvenance {
   if (probe.explicit !== undefined) {
     return probe.explicit === resolved ? "explicit" : "clamped";
-  }
-  if (probe.quality !== undefined) {
-    return probe.quality === resolved ? "quality" : "clamped";
   }
   return "modelDefault";
 }
@@ -87,12 +80,12 @@ function readingOf(knob: EffectiveKnob, probe: KnobProbe, capability: Generation
   return serverDefault === undefined ? undefined : { value: serverDefault, provenance: "serverDefault" };
 }
 
-// A sampler with no dial and no reasoning input: the preset's own field and the funnel's value under one key, so a row
+// A sampler with no reasoning input: the preset's own field and the funnel's value under one key, so a row
 // cannot read one knob's preset field beside another's resolved value.
-type PlainSampler = Exclude<Extract<EffectiveKnob, keyof ResolvedSampling>, "temperature">;
+type PlainSampler = Extract<EffectiveKnob, keyof ResolvedSampling>;
 
 function isPlainSampler(knob: EffectiveKnob): knob is PlainSampler {
-  return knob !== "temperature" && (knob === "seed" || SAMPLING_RANGE_KNOBS.some((sampler) => sampler === knob));
+  return knob === "seed" || SAMPLING_RANGE_KNOBS.some((sampler) => sampler === knob);
 }
 
 // What one knob's probe reads. The plain samplers are one rule over their keys; every other knob names its rungs by
@@ -102,20 +95,10 @@ function probeOf(knob: EffectiveKnob, params: UserIntent, capability: Generation
   if (isPlainSampler(knob)) {
     return { explicit: params[knob], resolved: sampling[knob] };
   }
-  // Safe to index: `params` come through `parsePromptConfig`, which drops the whole params blob when any field (quality
-  // included) fails its enum, so a stored garbage dial never reaches this table.
-  const { quality } = params;
   switch (knob) {
-    case "temperature":
-      return {
-        explicit: params.temperature,
-        quality: quality !== undefined ? QUALITY_SAMPLING[quality].temperature : undefined,
-        resolved: sampling.temperature,
-      };
     case "effort":
       return {
         explicit: params.effort,
-        quality: quality !== undefined ? QUALITY_EFFORT[quality] : undefined,
         resolved: resolvedEffortOf(reasoning, capability),
       };
     case "thinkingBudgetTokens":

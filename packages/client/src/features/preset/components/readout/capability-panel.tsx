@@ -15,7 +15,7 @@ import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { useDeferredValue } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
@@ -28,15 +28,12 @@ import { setPresetReadoutTarget, usePresetReadoutTarget } from "#state";
 import { CapabilityCard, EffectiveProfile, EffectiveProfileFailure, EffectiveProfilePending } from "./readout-parts.tsx";
 
 type ConnectionRow = inferOutput<Trpc["connection"]["list"]>[number];
-type EffectiveRead = inferOutput<Trpc["preset"]["resolveEffective"]>;
 
 export interface CapabilityPanelProps {
   readonly presetId: PresetId;
-  /** Rendered under the card with the same effective read (the open preset's quality mapping). */
-  readonly footer?: ((effective: EffectiveRead) => ReactNode) | undefined;
 }
 
-export function CapabilityPanel({ presetId, footer }: CapabilityPanelProps): ReactElement {
+export function CapabilityPanel({ presetId }: CapabilityPanelProps): ReactElement {
   const trpc = useTRPC();
   const picked = usePresetReadoutTarget() ?? CHAT_ROLE_TARGET;
   // The Select's items and the in-view line are values with a default: an unread list offers the roles alone.
@@ -83,22 +80,14 @@ export function CapabilityPanel({ presetId, footer }: CapabilityPanelProps): Rea
         fallback={<EffectiveProfilePending />}
         renderError={(error, retry): ReactElement => <EffectiveProfileFailure error={error} onRetry={retry} />}
       >
-        <DescribedProfile footer={footer} presetId={presetId} target={described} />
+        <DescribedProfile presetId={presetId} target={described} />
       </QueryBoundary>
     </>
   );
 }
 
 /** The profile and the capability card for one target: the resolve, the funnel against it, and the preset's own window. */
-function DescribedProfile({
-  presetId,
-  target,
-  footer,
-}: {
-  readonly presetId: PresetId;
-  readonly target: CapabilityTarget;
-  readonly footer: CapabilityPanelProps["footer"];
-}): ReactElement {
+function DescribedProfile({ presetId, target }: { readonly presetId: PresetId; readonly target: CapabilityTarget }): ReactElement {
   const trpc = useTRPC();
   const { data: capability } = useSuspenseQuery(trpc.connection.resolveChatCapability.queryOptions({ target }));
   const { data: effective } = useSuspenseQuery(trpc.preset.resolveEffective.queryOptions({ id: presetId, target }));
@@ -116,7 +105,6 @@ function DescribedProfile({
         skipped={mirostatSkipped(effective, generation?.sampling.mirostatSkips)}
       />
       <CapabilityCard axes={effective.carriage.axes} model={effective.model} read={read} warnings={effective.carriage.warnings} />
-      {footer?.(effective)}
     </>
   );
 }

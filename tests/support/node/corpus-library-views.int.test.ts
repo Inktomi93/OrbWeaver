@@ -180,7 +180,6 @@ test("native library projections retain canonical usage, ordering, intake and re
   expect(result.preset.detail.output.configUnreadable).toBeNull();
   expect(result.preset.restored.output).toEqual(result.preset.inactive.output);
   expect(result.preset.restored).not.toBe(result.preset.inactive);
-  expect(result.preset.effective.output.qualityMapping).toBeNull();
   expect(result.preset.effective.output.knobs).not.toHaveProperty("effort");
   expect(result.preset.effective.output.cacheWarnings.length).toBeGreaterThan(0);
   const foreignCaller = await root.internalCallerFor(actors.secondUserId);

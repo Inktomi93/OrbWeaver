@@ -29,7 +29,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { CARRY_REASONING_DEFAULT, QUALITY_EFFORT } from "@orb/contracts/preset";
+import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
 import type { ChatPosture, OutputRoute } from "../contract/chat-posture.ts";
 import { postureFactsOf } from "../contract/chat-posture.ts";
 import type {
@@ -74,16 +74,13 @@ export function clampRange(value: number, range: Range): number {
   return Math.min(Math.max(value, range.min), range.max);
 }
 
-// Effort-default precedence: explicit user > quality-derived > the house default for a model that supports
+// Effort-default precedence: explicit user > the house default for a model that supports
 // adaptive thinking > the catalog-advertised default for any other model (OpenAI/Gemini reasoning on OpenRouter)
 // > none. The house default keys on the adaptive capability alone, never on a model family, so it is the same on
 // every route; the advertised default never fills an off-by-default model.
 export function effectiveEffort(params: UserIntent, capability: GenerationCapability): UserIntent["effort"] {
   if (params.effort !== undefined) {
     return params.effort;
-  }
-  if (params.quality !== undefined) {
-    return QUALITY_EFFORT[params.quality];
   }
   const r = capability.reasoning;
   if (r.mode === "adaptive") {
@@ -102,10 +99,10 @@ function lowestEffort(levels: readonly EffortLevel[] | undefined, spelled?: read
   return pool.reduce((lowest, level) => (EFFORT_LEVELS.indexOf(level) < EFFORT_LEVELS.indexOf(lowest) ? level : lowest));
 }
 
-// An effort the turn states: the user's own, or the one the quality dial feeds. A default the model or the house supplies
+// An effort the turn states: the user's own. A default the model or the house supplies
 // is not the user's, so a model or a route that cannot take it drops nothing the turn asked for, and says nothing.
 function statesEffort(params: UserIntent): boolean {
-  return params.effort !== undefined || params.quality !== undefined;
+  return params.effort !== undefined;
 }
 
 /** The warning for an effort the model's listed levels do not include. */
@@ -278,7 +275,7 @@ function reasoningEnabledFor(
 // chooses.
 function templateThinkingFor(params: UserIntent, capability: GenerationCapability, terminalToolsAttached: boolean, posture: ChatPosture): boolean | undefined {
   const intent = postureIntent(params, capability, posture, []);
-  const presetChose = intent.effort !== undefined || intent.quality !== undefined || intent.thinkingBudgetTokens !== undefined;
+  const presetChose = intent.effort !== undefined || intent.thinkingBudgetTokens !== undefined;
   if (presetChose) {
     const { enabled, effort } = reasoningEnabledFor(intent, capability, []);
     if (enabled) {
@@ -335,7 +332,7 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
   return wanted;
 }
 
-/** The reasoning a turn asks for once its posture has spoken. An explicit effort or quality
+/** The reasoning a turn asks for once its posture has spoken. An explicit effort
  *  stands as given. A budget with no effort is a choice to reason at that budget (a chat turn on an adaptive model
  *  keeps the house default effort instead, with the budget dropped loudly). Otherwise a side-generation call runs
  *  reasoning OFF (a summary is not worth thinking tokens), through the same mandatory clamp a chat turn takes: a
@@ -344,7 +341,7 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
 export function postureIntent(params: UserIntent, capability: GenerationCapability, posture: ChatPosture, warnings: ResolvedWarning[]): UserIntent {
   const r = capability.reasoning;
   const explicitOff = params.effort === EFFORT_OFF;
-  const choseLevel = (params.effort !== undefined && !explicitOff) || params.quality !== undefined;
+  const choseLevel = params.effort !== undefined && !explicitOff;
   // A side-generation `none` alone is the task posture's floor; beside a budget it is the role preset's own off.
   if (choseLevel || (explicitOff && (posture === "chat" || params.thinkingBudgetTokens !== undefined))) {
     return params;

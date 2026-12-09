@@ -21,7 +21,6 @@ import type {
 } from "@orb/contracts/inference";
 import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { QUALITY_SAMPLING } from "@orb/contracts/preset";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
 import { postureOfRequest } from "../contract/chat-posture.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
@@ -93,13 +92,6 @@ function dropWithheld(label: SamplerKnob, value: unknown, warnings: ResolvedWarn
   if (value !== undefined) {
     warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: this model takes ${label} only with reasoning off` });
   }
-}
-
-function effectiveSampling(explicit: number | undefined, quality: UserIntent["quality"], knob: keyof (typeof QUALITY_SAMPLING)["fast"]): number | undefined {
-  if (explicit !== undefined) {
-    return explicit;
-  }
-  return quality !== undefined ? QUALITY_SAMPLING[quality][knob] : undefined;
 }
 
 // The output cap the wire sends. A turn whose budget sits beside the cap and that reasons gets room for it: the
@@ -192,17 +184,15 @@ function thinksThisTurn(capability: GenerationCapability, reasoning: ResolvedRea
 
 function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ResolvedWarning[]): ResolvedSampling {
   const s = capability.sampling;
-  // `userIntentSchema` parses `quality` as the closed level enum, so a stored preset with another level never reaches here.
-  const { quality } = params;
   const withheld = new Set(thinksThisTurn(capability, reasoning) ? (capability.reasoning.offOnlySamplers ?? []) : []);
   const flag = <T>(label: Exclude<SamplerKnob, SamplingRangeKnob>, value: T | undefined): T | undefined =>
     s[label] === true && withheld.has(label) ? dropWithheld(label, value, warnings) : resolveFlag(label, value, s[label], warnings);
   const numeric = (knob: SamplingRangeKnob, value: number | undefined): number | undefined =>
     s[knob] !== undefined && withheld.has(knob) ? dropWithheld(knob, value, warnings) : resolveNumeric(knob, value, s[knob], warnings);
-  // Every numeric knob takes the same gate-and-clamp; only temperature has a quality rung beneath it.
+  // Every numeric knob takes the same gate-and-clamp.
   const ranged: { [K in SamplingRangeKnob]?: number } = {};
   for (const knob of SAMPLING_RANGE_KNOBS) {
-    const value = numeric(knob, knob === "temperature" ? effectiveSampling(params.temperature, quality, "temperature") : params[knob]);
+    const value = numeric(knob, params[knob]);
     if (value !== undefined) {
       ranged[knob] = value;
     }

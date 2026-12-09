@@ -89,7 +89,6 @@ type NonSamplerKnob = Exclude<CapabilityKnob, SamplerKnob>;
 /** What each control other than a sampler offers on a model that states it; `undefined` where the fact it is drawn from
  *  is missing, which the carriage reads as unstated. Total, so a new control fails `tsc` until it says what it offers. */
 const NON_SAMPLER_OFFERS: { readonly [K in NonSamplerKnob]: (capability: GenerationCapability) => ControlOffer | undefined } = {
-  quality: () => PLAIN,
   reasoning: () => PLAIN,
   effort: (capability) => {
     const levels = listOf(capability.reasoning.effortLevels);
@@ -125,7 +124,6 @@ const NON_SAMPLER_OFFERS: { readonly [K in NonSamplerKnob]: (capability: Generat
  *  until the carriage names it. */
 export function byCapabilityKnob<V>(of: (knob: CapabilityKnob) => V): Readonly<Record<CapabilityKnob, V>> {
   return {
-    quality: of("quality"),
     reasoning: of("reasoning"),
     effort: of("effort"),
     thinkingBudgetTokens: of("thinkingBudgetTokens"),

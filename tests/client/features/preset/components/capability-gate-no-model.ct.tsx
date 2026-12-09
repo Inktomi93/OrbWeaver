@@ -16,7 +16,6 @@ import {
   PRESET_NO_CHAT_MODEL_DETAIL,
   PRESET_NO_CHAT_MODEL_TITLE,
   PRESET_OPEN_CONNECTIONS_NAME,
-  PRESET_QUALITY_LABEL,
   PRESET_VERBATIM_TAIL_LABEL,
 } from "#client/features/preset/lib/preset-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
@@ -63,9 +62,9 @@ test("with no model set for chat, the deck says so plainly with one door to Conn
   await expect(gate).toHaveCount(1);
   await expect(gate.getByRole("button", { name: DIALOG_VERBS.retry, exact: true })).toHaveCount(0);
   await expect(gate).toHaveText(`${PRESET_NO_CHAT_MODEL_TITLE}${PRESET_NO_CHAT_MODEL_DETAIL}${PRESET_OPEN_CONNECTIONS_NAME}`);
-  // The model-free clusters render; the quality dial needs a model to say it applies (D68), so it does not.
+  // The model-free clusters render; the sampling knobs need a model to say they apply (D68), so they do not.
   await expect(page.getByLabel(PRESET_VERBATIM_TAIL_LABEL, { exact: true })).toBeVisible();
-  await expect(page.getByText(PRESET_QUALITY_LABEL, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toHaveCount(0);
 
   await gate.getByRole("button", { name: PRESET_OPEN_CONNECTIONS_NAME, exact: true }).click();
   await expect(page.getByRole("status", { name: GUESSED_LIMITS_PROBE.group })).toHaveText(CONNECTIONS_LIST_ADDRESS.group);
@@ -87,6 +86,5 @@ test("a model bound for chat draws no no-model state, and the sampling knobs ren
   await openParams(page, mount, caller, preset.id);
 
   await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
-  await expect(page.getByText(PRESET_QUALITY_LABEL, { exact: true }).first()).toBeVisible();
   await expect(noModelStates(page)).toHaveCount(0);
 });

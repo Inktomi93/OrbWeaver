@@ -1,13 +1,13 @@
 // @subject packages/client/src/features/preset/components/params-deck.tsx
 // The Params deck's model-fed clusters read the preset's carriage (`preset.resolveEffective`) through the shared boundary: a held read shows the gate's skeleton,
 // a routing refusal the gate's failure band with a Retry, and Retry shows the sampling knobs. The model-free Context cluster
-// never waits on it; the Quality dial needs the descriptor to say it applies (D68), so it waits with the knobs.
+// never waits on it; the sampling knobs need the descriptor to say they apply (D68), so they wait with it.
 
 import { presetSummarySchema } from "@orb/contracts/preset";
 import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { PRESET_EDITOR_VIEW_LABELS, PRESET_QUALITY_LABEL, PRESET_VERBATIM_TAIL_LABEL } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS, PRESET_VERBATIM_TAIL_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { PresetListLifetimeStory } from "./_list-lifetime-stories.tsx";
 
@@ -55,7 +55,7 @@ test("a held carriage read shows the gate's skeleton, a routing refusal its band
   await hold.requested;
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   await expect(page.getByLabel(PRESET_VERBATIM_TAIL_LABEL, { exact: true })).toBeVisible();
-  await expect(page.getByText(PRESET_QUALITY_LABEL, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toHaveCount(0);
   hold.fail();
   // The band is the shared notice: the server's words sit in its text, and its Retry in its actions under them.
   const band = page.locator('[data-slot="notice"]').filter({ hasText: REFUSAL });
@@ -66,5 +66,4 @@ test("a held carriage read shows the gate's skeleton, a routing refusal its band
   await retry.click();
   await expect(page.getByText(REFUSAL, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
-  await expect(page.getByText(PRESET_QUALITY_LABEL, { exact: true }).first()).toBeVisible();
 });

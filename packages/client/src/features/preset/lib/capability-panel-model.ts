@@ -4,15 +4,11 @@
 // re-decides nothing from a capability range, a wire or a provider. A refused control is not rendered (D68): no
 // disabled slider and no marked row. A cluster with nothing left disappears, with no empty-state line in its place. The
 // stored value stays and never affects a generation.
-//
-// The `quality` dial (fast/balanced/deep) is a distinct user field the server-side resolver maps onto the descriptor
-// axes; this client model owns only the dial's display copy.
 
 import type { EffortLevel, Range, ReasoningDisplayMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
 import { WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
-import type { CapabilityKnob, ControlsCarriage, Quality, SamplerServerOffer } from "@orb/contracts/preset";
-import { carriedOffer, QUALITY_LEVELS } from "@orb/contracts/preset";
-import type { SelectItems } from "@orb/ui/select/items";
+import type { CapabilityKnob, ControlsCarriage, SamplerServerOffer } from "@orb/contracts/preset";
+import { carriedOffer } from "@orb/contracts/preset";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
 import { SAMPLING_KNOB_CATALOG, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 import { WHOLE_CONTEXT_LABEL } from "./sent-as-names.ts";
@@ -87,61 +83,6 @@ export function displayModesFor(controls: ControlsCarriage): readonly ReasoningD
 export function verbosityLevelsFor(controls: ControlsCarriage): readonly Verbosity[] | undefined {
   return carriedOffer(controls.verbosity, "verbosity")?.levels;
 }
-
-// ── The quality dial (the primary ergonomic control) ─────────────────────────
-
-/** Keyed by the canonical union so a new quality level is a `tsc` error until it has a label. The deck's
- *  one-line gloss (`qualityDeckGloss`) already says what a level does, so there is no description here. */
-const QUALITY_META: Record<Quality, { readonly label: string }> = {
-  fast: { label: "Fast" },
-  balanced: { label: "Balanced" },
-  deep: { label: "Deep" },
-};
-
-/** One quality-dial option (the dial's segmented picker). */
-interface QualityOption {
-  readonly value: Quality;
-  readonly label: string;
-}
-
-// The quality-dial options in canonical order (fast → balanced → deep). The raw descriptor knobs
-//  above live under the panel's "advanced" reveal.
-
-const QUALITY_OPTIONS: readonly QualityOption[] = QUALITY_LEVELS.map((value) => ({
-  value,
-  label: QUALITY_META[value].label,
-}));
-
-/** The select's OFF arm (owner ruling O-18: the segmented strip dies, quality becomes a dropdown with a
- *  "don't use quality" option). A UI-ONLY sentinel: OFF is STORED AS THE ABSENCE of `params.quality`, which
- *  is already the funnel's own off arm — `packages/inference/src/plan/request.ts` feeds neither `QUALITY_EFFORT` nor
- *  `QUALITY_SAMPLING` when the field is undefined, and `DEFAULT_PROMPT_CONFIG.params` ships `{}`. A FOURTH
- *  `QUALITY_LEVELS` member would be the opposite of that: it would force an `"off"` row into both dial
- *  Records — a mapping that materializes defaults for "no mapping" — which is exactly what the G8 tri-state
- *  retirement ruled against (a stored third state for what an existing mechanism already expresses). So the
- *  dropdown NAMES the absence; it does not mint a value for it. */
-const QUALITY_OFF = "off";
-
-/** The dial as SELECT items — the OFF arm first, then the levels in canonical order. `SelectItems` (not
- *  `QualityOption[]`): the OFF arm is not a `Quality`, and a select renders labels, not descriptions. */
-export const QUALITY_SELECT_ITEMS: SelectItems = [
-  { value: QUALITY_OFF, label: "Don't use quality" },
-  ...QUALITY_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
-];
-
-/** The select's value for a stored dial — the OFF sentinel when nothing is stored, never an empty string
- *  (an empty Select renders its placeholder, and "no quality" is a real, named arm here, not an unset one). */
-export function qualitySelectValue(quality: Quality | undefined): string {
-  return quality ?? QUALITY_OFF;
-}
-
-/** The stored dial for a select value — OFF (and any unknown string) writes the ABSENCE. */
-export function qualityFromSelect(value: string | null): Quality | undefined {
-  return QUALITY_LEVELS.find((level) => level === value);
-}
-
-// The quality→axes mapping lives server-side, not here — this client model owns only the dial's
-// display copy; it must not re-map quality → effort (a second derivation would drift from the funnel).
 
 // ── The large-integer arm's keyboard paging (redesign §4.1) ──────────────────────────────────────────
 

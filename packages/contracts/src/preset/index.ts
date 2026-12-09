@@ -359,29 +359,6 @@ const INJECT_ORDER_MAX = 1_000_000;
 // UserIntent — the preset-facing, cross-runner, model-agnostic generation snapshot (PromptConfig.params)
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 
-export const QUALITY_LEVELS = ["fast", "balanced", "deep"] as const;
-export type Quality = (typeof QUALITY_LEVELS)[number];
-
-// The `quality → reasoning-effort` mapping: the funnel feeds this as the DEFAULT effort (an explicit
-// `effort` knob overrides it), then clamps against the model's real `effortLevels`.
-export const QUALITY_EFFORT: Record<Quality, EffortLevel> = {
-  fast: "minimal",
-  balanced: "medium",
-  deep: "high",
-};
-
-// The `quality → sampling` defaults: the ergonomic dial's SAMPLING half (the effort half is above). The
-// funnel feeds each field as the DEFAULT for that knob (an explicit user knob wins) THEN capability-gates
-// + clamps it against the model's real sampling range — a model whose descriptor omits the knob never
-// receives it (D68). Conservative "creativity slider" numbers (fast=focused → deep=expansive); OWNER-TUNED
-// by taste. Only `temperature` is dialed today (the one knob with a universal meaning across every wire);
-// add `topP`/`topK` here to extend the preset — the funnel picks up any field present.
-export const QUALITY_SAMPLING: Record<Quality, { readonly temperature?: number }> = {
-  fast: { temperature: 0.5 },
-  balanced: { temperature: 0.7 },
-  deep: { temperature: 1 },
-};
-
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // Side-generation postures — each background task's own sampling (D304).
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -668,8 +645,6 @@ const generationKnobSchemas = {
 // interchangeable; `.strict()` is tagged legacy-compat in the installed d.ts, so new strict boundaries should
 // use `z.strictObject`.
 export const userIntentSchema = z.strictObject({
-  quality: z.enum(QUALITY_LEVELS).optional(),
-
   effort: intentEffortLevelSchema.optional(),
   thinkingBudgetTokens: generationKnobSchemas.thinkingBudgetTokens,
   thinkingDisplay: z.enum(REASONING_DISPLAY_MODES).optional(),
@@ -2700,7 +2675,7 @@ const [_valueIsKitValue]: [z.infer<typeof userMacroInputValueSchema> extends Use
 /** Current blob shape. Bump + add a lift below when the shape changes. A bump also owes a forward db migration:
  *  `presets.schema_version` defaults to this value (`@orb/db` schema/preset), so the migration chain must record
  *  the new DEFAULT. */
-export const PROMPT_CONFIG_SCHEMA_VERSION = 8;
+export const PROMPT_CONFIG_SCHEMA_VERSION = 9;
 const SCHEMA_VERSION_V1 = 1; // walk floor — a versionless/garbage blob probes as v1
 const SCHEMA_VERSION_V2 = 2;
 const SCHEMA_VERSION_V3 = 3;
@@ -2709,6 +2684,7 @@ const SCHEMA_VERSION_V5 = 5;
 const SCHEMA_VERSION_V6 = 6;
 const SCHEMA_VERSION_V7 = 7;
 const SCHEMA_VERSION_V8 = 8;
+const SCHEMA_VERSION_V9 = 9;
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 /** The per-preset format-string overrides. Every key is optional and blank-means-default. NO carrier refine
@@ -3046,7 +3022,36 @@ const CONFIG_LIFTS: Record<number, (config: Record<string, unknown>) => Record<s
   // (D251). STAMP-ONLY, the v6→v7 precedent: the bump exists so the boot seeder reseeds the ownerless
   // rows; a stored OWNED preset keeps its author's order byte-identical but for the version stamp.
   7: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V8 }),
+  // v8 → v9: the quality dial is retired. A stored `params.quality` folds into the effort and temperature it supplied,
+  // only where the preset states none, so the preset resolves as it did. A LIFT and not a silent drop for the same
+  // reason as v5 → v6: `userIntentSchema` is strict, so a leftover key would drop every other knob on the preset.
+  8: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V9, params: liftFoldQuality(c["params"]) }),
 };
+
+// What each retired quality level supplied, frozen as it was when the dial left (effort, then temperature).
+const RETIRED_QUALITY_KNOBS = {
+  fast: { effort: "minimal", temperature: 0.5 },
+  balanced: { effort: "medium", temperature: 0.7 },
+  deep: { effort: "high", temperature: 1 },
+} as const satisfies Record<string, { readonly effort: EffortLevel; readonly temperature: number }>;
+
+function isRetiredQuality(value: unknown): value is keyof typeof RETIRED_QUALITY_KNOBS {
+  return typeof value === "string" && Object.hasOwn(RETIRED_QUALITY_KNOBS, value);
+}
+
+/** v8→v9: fold the retired `quality` into explicit `effort` / `temperature`, each only where the preset states none.
+ *  Non-object params / a blob that never carried it pass through UNTOUCHED (by reference). */
+function liftFoldQuality(params: unknown): unknown {
+  if (!(isPlainObject(params) && "quality" in params)) {
+    return params;
+  }
+  const { quality, ...rest } = params;
+  if (!isRetiredQuality(quality)) {
+    return rest;
+  }
+  const fold = RETIRED_QUALITY_KNOBS[quality];
+  return { ...rest, effort: rest["effort"] ?? fold.effort, temperature: rest["temperature"] ?? fold.temperature };
+}
 
 /** v5→v6: drop the retired `maxBudgetUsd` knob. Non-object params / a blob that never carried it pass
  *  through UNTOUCHED (by reference where nothing changes — the same shape every lift above uses). */
@@ -4379,11 +4384,11 @@ export interface PresetUsageView {
 // editor's answer to "what will the next turn send?". Never a client mirror of the funnel.
 
 // WHY a knob has the value it has — the funnel's four rungs, plus the engine floor that stands when the
-//  funnel itself yields nothing. `clamped` wins over its own source: a value the user (or the quality dial)
+//  funnel itself yields nothing. `clamped` wins over its own source: a value the user
 //  asked for that the capability moved is a clamp, and the deck says so. `serverDefault` is the value a server
 //  advertised for a knob the preset leaves unset (`GenerationCapability.samplingDefaults`): never sent, the
 //  server runs it.
-export const EFFECTIVE_PROVENANCES = ["explicit", "quality", "modelDefault", "clamped", "floor", "serverDefault"] as const;
+export const EFFECTIVE_PROVENANCES = ["explicit", "modelDefault", "clamped", "floor", "serverDefault"] as const;
 export type EffectiveProvenance = (typeof EFFECTIVE_PROVENANCES)[number];
 
 /** The SCALAR generation knobs the funnel resolves — the KnobRow surface, in deck order. Deliberately NOT
@@ -4408,24 +4413,6 @@ export interface EffectiveKnobReading {
   readonly provenance: EffectiveProvenance;
 }
 
-/** ONE knob the quality dial feeds, as the dial declares it — NOT as the funnel resolved it. The Params
- *  surface's "quality mapping" datum ("deep → effort high · temp 1.0") answers "what does this dial DO",
- *  which is a fact about the dial and stays true whether or not an explicit knob currently overrides it.
- *  Projected server-side because `QUALITY_SAMPLING`/`QUALITY_EFFORT` are funnel vocabulary the client is
- *  banned from importing (redesign §12): a client derivation can only see knobs the funnel
- *  happened to attribute to the dial, so an overridden dial renders "everything is overridden" instead of
- *  its mapping. */
-export interface QualityMappingEntry {
-  readonly knob: EffectiveKnob;
-  readonly value: number | string;
-}
-
-/** The dial's declared mapping, or `null` when no dial is set (there is nothing to state). */
-export interface QualityMapping {
-  readonly quality: string;
-  readonly entries: readonly QualityMappingEntry[];
-}
-
 export interface EffectivePreset {
   readonly cache: CachePolicy;
   readonly cacheWarnings: readonly ResolvedWarning[];
@@ -4435,8 +4422,6 @@ export interface EffectivePreset {
   /** Only the knobs that actually resolve; an absent knob means the funnel produces NOTHING for it on this
    *  model (nothing to ghost — the honest empty, never a fabricated default). */
   readonly knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>>;
-  /** What the QUALITY dial feeds, per the dial's own table — `null` with no dial set. */
-  readonly qualityMapping: QualityMapping | null;
   /** Each axis and every model control on the connection, as the turn's own planners answer them. */
   readonly carriage: PresetCarriage;
   /** The route the readout previews: the one the route selector would send the preset's next turn on. */
@@ -4468,17 +4453,11 @@ export const effectiveKnobReadingSchema = z.strictObject({
   value: effectiveKnobValueSchema,
   provenance: z.enum(EFFECTIVE_PROVENANCES),
 }) satisfies z.ZodType<EffectiveKnobReading>;
-const qualityMappingEntrySchema = z.strictObject({ knob: z.enum(EFFECTIVE_KNOBS), value: effectiveKnobValueSchema }) satisfies z.ZodType<QualityMappingEntry>;
-const qualityMappingSchema = z.strictObject({
-  quality: z.string(),
-  entries: z.array(qualityMappingEntrySchema).readonly(),
-}) satisfies z.ZodType<QualityMapping>;
 export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject({
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
   model: brandedId("ModelId"),
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
-  qualityMapping: qualityMappingSchema.nullable(),
   carriage: presetCarriageSchema,
   route: routeKeySchema,
   outputCoversThinking: z.boolean(),

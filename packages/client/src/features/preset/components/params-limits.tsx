@@ -473,7 +473,7 @@ function maxOutputNote(
   effective: EffectiveKnobRow | undefined,
 ): LimitNote | undefined {
   if (stored === undefined) {
-    // The note speaks only for the app's default. A quality dial or a model default sets a blank row's value too, and
+    // The note speaks only for the app's default. A model default sets a blank row's value too, and
     // the row's own ghost line names that rung truly, so the note stays out of its way.
     if (effective !== undefined && !BLANK_DEFAULT_RUNGS.has(effective.provenance)) {
       return;

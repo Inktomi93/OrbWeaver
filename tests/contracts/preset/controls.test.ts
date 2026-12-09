@@ -19,7 +19,6 @@ const STORED: UserIntent = {
   samplerOrder: ["temperature", "topP"],
   carryReasoning: "conversation",
   thinkingDisplay: "summarized",
-  quality: "deep",
   replyMedia: "text+image",
   advanced: { parallelToolCalls: false, squashSystemMessages: true },
 };
@@ -57,7 +56,6 @@ test("a generation keeps app settings and drops every model control the capabili
     maxContextTokens: 8192,
     maxOutputTokens: 512,
     effort: "high",
-    quality: "deep",
     advanced: { squashSystemMessages: true },
   });
 });

@@ -24,6 +24,6 @@ test("a preset that states a thinking budget keeps the posture's effort out, and
 test("a preset's reasoning tag pair rides through, and a field the role does not take is dropped from both sides", () => {
   expect(resolveSideGenSampling({ temperature: 0.2 }, { reasoningTags: TAGS })).toStrictEqual({ temperature: 0.2, reasoningTags: TAGS });
   // A chat turn's own intent is not a role's: a whole intent handed in loses its chat-only fields.
-  const folded = resolveSideGenSampling({ temperature: 0.2, quality: "deep" }, { topP: 0.5, quality: "fast" });
+  const folded = resolveSideGenSampling({ temperature: 0.2, banEos: true }, { topP: 0.5, carryReasoning: "conversation" });
   expect(folded).toStrictEqual({ temperature: 0.2, topP: 0.5 });
 });

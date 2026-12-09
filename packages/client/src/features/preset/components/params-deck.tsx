@@ -1,5 +1,5 @@
 // The PARAMS DECK — the redesign's centerpiece and the Params view's whole
-// body. ONE scrolling instrument column of kicker-separated clusters (QUALITY · SAMPLING · REASONING ·
+// body. ONE scrolling instrument column of kicker-separated clusters (SAMPLING · REASONING ·
 // OUTPUT · CONTEXT · ADVANCED), replacing the four leaf tabs the Generation group used to hold.
 //
 // ONE TYPE SCALE, ONE CONTROL GRAMMAR (crunch-list 4/9/21, owner rulings 2026-08-02). The deck speaks four
@@ -17,7 +17,7 @@
 // to a connection that carries it brings it back. On an `auto` connection a control shows when any offered route
 // carries it, because the selector sends the turn to that route.
 //
-// NO MODEL KNOWN: every model-fed control (quality, sampling, reasoning, output, advanced) needs the carriage to say
+// NO MODEL KNOWN: every model-fed control (sampling, reasoning, output, advanced) needs the carriage to say
 // it applies, so with no Chat connection none renders; the boundary's no-model notice with its Connections door
 // stands in their place. Context is Orbweaver's own and renders without one.
 //
@@ -26,7 +26,7 @@
 // own output is finally visible in the editor (F9).
 //
 // The effective profile is the SERVER'S (`preset.resolveEffective`, D5): this file re-derives no policy —
-// no quality→axes mapping lives on the client (the drift `capability-panel-model.ts` bans).
+// no knob default is derived on the client.
 //
 // The deck is an instrument ISLAND inside the form-tier editor (§2 — the density law's sanctioned reverse
 // nesting). OUTPUT/CONTEXT/ADVANCED live in params-limits.tsx.
@@ -35,7 +35,7 @@
 // `FieldLayout orientation="horizontal"`'s DEFAULT `block` arm — a flex `justify-between` against the pane
 // with a `w-(--width-control-col)` dock — so the distance from a name to its control was whatever the
 // window happened to be: `design-audit` filed five `row-void`s on this tab at 46-57% of a 544px row
-// (Quality · Seed · Reasoning · Effort · Verbatim tail), and the gap GREW with the pane (452px at 720,
+// (Seed · Reasoning · Effort · Verbatim tail), and the gap GREW with the pane (452px at 720,
 // 476px at 1520, with the control's x moving with it). They are `SettingRowGroup` + `SettingTrackRow` now
 // (#932's ratified answer): the label track is `--width-control-col`, so every control on the deck starts
 // at ONE x that does not move — measured identical at 560/720/1120/1520 and stacked below the group's own
@@ -44,15 +44,14 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
-import type { ControlsCarriage, Quality } from "@orb/contracts/preset";
+import type { ControlsCarriage } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { Field } from "@orb/ui/field";
-import { Section, Stack } from "@orb/ui/layout";
+import { Section } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
-import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { Fragment } from "react";
 import { EditorPage, QueryBoundary, SettingRowGroup, SettingTrackRow } from "#components";
@@ -65,16 +64,13 @@ import {
   effortLevelsFor,
   knobSpecialOf,
   pageStep,
-  QUALITY_SELECT_ITEMS,
-  qualityFromSelect,
-  qualitySelectValue,
   samplerStagesFor,
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
-import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
+import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
-import { PRESET_EFFORT_LABEL, PRESET_QUALITY_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
+import { PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
 import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
@@ -137,7 +133,7 @@ export function ParamsDeck({ form, read, chatConnectionId, effective, presetId }
   );
 }
 
-/** QUALITY, SAMPLING and REASONING, which need the preset's carriage on the Chat connection. The read suspends under
+/** SAMPLING and REASONING, which need the preset's carriage on the Chat connection. The read suspends under
  *  the deck's boundary, so a pending or failed resolve is the gate's state, never an empty deck. */
 function ModelFedClusters({
   form,
@@ -156,58 +152,11 @@ function ModelFedClusters({
   const { controls } = effective.carriage;
   return (
     <>
-      {carries(controls, "quality") ? <QualityCluster effective={effective} form={form} /> : null}
       <SamplingCluster chatConnectionId={chatConnectionId} controls={controls} effective={effective} form={form} generation={generation} />
       <ReasoningCluster controls={controls} effective={effective} form={form} />
       <ServerParamsCluster form={form} params={effective.carriage.serverParams ?? []} />
       <ServerFactActions chatConnectionId={chatConnectionId} generation={generation} />
     </>
-  );
-}
-
-/** QUALITY (§4 cluster 1) — the dial as ONE dropdown row plus the SERVER-RESOLVED mapping gloss.
- *
- *  THE STRIP IS DEAD (owner ruling O-18). The segmented `ToggleGroup` was three 15px cells that nothing
- *  else on the deck spoke — two of its own type tuples in the Params typography census — and it had no
- *  honest OFF affordance: "no dial" was reachable only by clicking the selected cell again. It is now the
- *  same `Field` + `Select` grammar as Effort / Reasoning display / Verbosity (which is also what "the strip
- *  is on the wrong side" resolves to: the control docks in the row's control column like every other one),
- *  with "Don't use quality" as a first-class option. That arm STORES AS THE ABSENCE of `params.quality` —
- *  see `qualitySelectValue`'s header; it is a named arm, not a fourth enum member. */
-function QualityCluster({ form, effective }: { readonly form: AppForm; readonly effective: EffectiveProfileRow | undefined }): ReactElement {
-  return (
-    <Section kicker={PRESET_QUALITY_LABEL}>
-      <form.AppField name="params.quality">
-        {(field): ReactElement => {
-          const current = field.state.value;
-          // ONE LINE (crunch-list 5): the MAPPING datum ("deep → effort high · temperature 1", the
-          // server's own projection of the dial table) joined with the OVERRIDE status, exactly as the
-          // mock draws it. Both halves stay separate derivations in `effective-knobs.ts`.
-          const gloss = qualityDeckGloss(effective, current);
-          return (
-            <Stack gap="tight">
-              <SettingRowGroup>
-                <SettingTrackRow>
-                  <Field
-                    hint="The primary dial. It fills any knob you leave inherited below; anything you set explicitly wins over it."
-                    label={PRESET_QUALITY_LABEL}
-                    name={field.name}
-                  >
-                    <Select
-                      aria-label={PRESET_QUALITY_LABEL}
-                      items={QUALITY_SELECT_ITEMS}
-                      onValueChange={(next): void => field.handleChange(qualityFromSelect(next))}
-                      value={qualitySelectValue(current)}
-                    />
-                  </Field>
-                </SettingTrackRow>
-              </SettingRowGroup>
-              {gloss === null ? null : <Text voice="gloss">{gloss}</Text>}
-            </Stack>
-          );
-        }}
-      </form.AppField>
-    </Section>
   );
 }
 
@@ -238,49 +187,44 @@ function SamplingCluster({
   return (
     <Section kicker="Sampling">
       {knobs.length === 0 ? null : (
-        <form.Subscribe selector={(state): Quality | undefined => state.values.params.quality}>
-          {(quality): ReactElement => (
-            // ONE grid per cluster: the name track sizes to the widest name IN THIS CLUSTER, which is what
-            // gives the column its single x (`KnobGrid`'s own note carries why the track keeps the token as a
-            // floor rather than sizing purely to content).
-            <KnobGrid>
-              {knobs.map((knob) => {
-                // The rail spans where the server's useful values sit; a typed value keeps to its hard range.
-                const rail = knob.server?.suggested ?? knob.range;
-                return (
-                  <Fragment key={knob.field}>
-                    <KnobRow
-                      bounds={knob.range}
-                      effective={effective.knobs[knob.key]}
-                      form={form}
-                      hint={knob.description}
-                      label={knob.label}
-                      max={rail.max}
-                      min={rail.min}
-                      name={knob.field}
-                      note={skipped.has(knob.key) ? MIROSTAT_SKIPPED_GLOSS : undefined}
-                      quality={quality}
-                      special={knobSpecialOf(knob)}
-                      step={knob.step}
-                      {...(knob.step === INTEGER_STEP ? { largeStep: pageStep(rail.min, rail.max) } : {})}
-                    />
-                    {knob.server === undefined || chatConnectionId === undefined || generation === undefined ? null : (
-                      <KnobSentAs
-                        connectionId={chatConnectionId}
-                        form={form}
-                        generation={generation}
-                        knob={knob.key}
-                        label={knob.label}
-                        name={knob.field}
-                        server={knob.server}
-                      />
-                    )}
-                  </Fragment>
-                );
-              })}
-            </KnobGrid>
-          )}
-        </form.Subscribe>
+        // ONE grid per cluster: the name track sizes to the widest name IN THIS CLUSTER, which is what
+        // gives the column its single x (`KnobGrid`'s own note carries why the track keeps the token as a
+        // floor rather than sizing purely to content).
+        <KnobGrid>
+          {knobs.map((knob) => {
+            // The rail spans where the server's useful values sit; a typed value keeps to its hard range.
+            const rail = knob.server?.suggested ?? knob.range;
+            return (
+              <Fragment key={knob.field}>
+                <KnobRow
+                  bounds={knob.range}
+                  effective={effective.knobs[knob.key]}
+                  form={form}
+                  hint={knob.description}
+                  label={knob.label}
+                  max={rail.max}
+                  min={rail.min}
+                  name={knob.field}
+                  note={skipped.has(knob.key) ? MIROSTAT_SKIPPED_GLOSS : undefined}
+                  special={knobSpecialOf(knob)}
+                  step={knob.step}
+                  {...(knob.step === INTEGER_STEP ? { largeStep: pageStep(rail.min, rail.max) } : {})}
+                />
+                {knob.server === undefined || chatConnectionId === undefined || generation === undefined ? null : (
+                  <KnobSentAs
+                    connectionId={chatConnectionId}
+                    form={form}
+                    generation={generation}
+                    knob={knob.key}
+                    label={knob.label}
+                    name={knob.field}
+                    server={knob.server}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
+        </KnobGrid>
       )}
       {seed ? (
         <SettingRowGroup>

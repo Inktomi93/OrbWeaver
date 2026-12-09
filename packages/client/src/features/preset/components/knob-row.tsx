@@ -10,7 +10,7 @@
 // THE GHOST (F2 dead): an UNSET knob does not hide its number behind "Using the model default." prose. The
 // slider sits at the RESOLVED EFFECTIVE value (`preset.resolveEffective` — the real funnel, §4.3) in the
 // ghost tone, the twin carries that value as its PLACEHOLDER, and the gloss names the rung (`model
-// default` · `← quality (deep)`). The placeholder is deliberate and load-bearing: blank-means-default is
+// default`). The placeholder is deliberate and load-bearing: blank-means-default is
 // the STORAGE semantic (§4.1 — the ghost is DISPLAY, never written back), so the field must be genuinely
 // EMPTY while showing the effective truth. §1's "blank-means-default with effective placeholders in
 // Output" is the landed idiom this generalizes.
@@ -101,8 +101,6 @@ export interface KnobRowProps {
   readonly largeStep?: number;
   /** This knob's reading from `preset.resolveEffective`; `undefined` while the read is unavailable. */
   readonly effective?: EffectiveKnobRow | undefined;
-  /** The preset's quality dial — names the rung in a `← quality (deep)` gloss. */
-  readonly quality?: string | undefined;
   /** What the server does with this knob on this turn when it is not what the value suggests (a Mirostat branch that
    *  skips it). It outranks the provenance line: the value is moot until it changes. */
   readonly note?: string | undefined;
@@ -128,7 +126,7 @@ export function KnobGrid({ children }: { readonly children: ReactNode }): ReactE
 }
 
 export function KnobRow(props: KnobRowProps): ReactElement {
-  const { form, name, label, hint, min, max, bounds, special, step, largeStep, effective, quality, note, noteTone, storesPastRail, lands } = props;
+  const { form, name, label, hint, min, max, bounds, special, step, largeStep, effective, note, noteTone, storesPastRail, lands } = props;
   const numberBox = useRef<HTMLInputElement>(null);
   useKnobLanding(lands, numberBox);
   // ONE id per row for the provenance line. Both modalities point at it (§4.1's gloss belongs to the
@@ -143,7 +141,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
         // carries a value. Everything else — fill vs bare rail, full-weight vs muted, whether the reset
         // exists, whether a provenance line renders — hangs off this and nothing else.
         const explicit = value !== undefined;
-        const ghost = explicit ? null : knobGhost(effective, quality);
+        const ghost = explicit ? null : knobGhost(effective);
         // The clamp gloss stays VISIBLE on an explicit row (decision-load-bearing, §4.1); the ghost's
         // provenance line is the inherited row's.
         const gloss = note ?? (explicit ? clampGloss(effective, { min, max }) : ghost?.gloss);

@@ -15,5 +15,5 @@ expectTypeOf<Extract<AdjustedKnob, "effort" | "verbosity" | "thinkingDisplay" | 
 expectTypeOf<"reasoning" | "effort" | "temperature" | "parallelToolCalls">().toExtend<CapabilityKnob>();
 expectTypeOf<Extract<CapabilityKnob, "maxOutputTokens" | "compaction" | "roleHandling" | "responseCache">>().toEqualTypeOf<never>();
 
-expectTypeOf<Extract<keyof RolePresetParams, "banEos" | "carryReasoning" | "quality" | "advanced" | "compaction">>().toEqualTypeOf<never>();
+expectTypeOf<Extract<keyof RolePresetParams, "banEos" | "carryReasoning" | "advanced" | "compaction">>().toEqualTypeOf<never>();
 expectTypeOf<"temperature" | "maxContextTokens" | "effort" | "responseCache">().toExtend<keyof RolePresetParams>();

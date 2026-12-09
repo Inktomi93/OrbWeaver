@@ -201,9 +201,6 @@ export const PRESET_BUILT_IN_SUBTITLE = "Built-in default";
 /** A text section with no name of its own, and the add menu's option that mints one. */
 export const PRESET_LITERAL_TEXT_LABEL = "Literal text";
 
-/** The Params view's quality block: its kicker and its select. */
-export const PRESET_QUALITY_LABEL = "Quality";
-
 /** The reasoning effort level, the Params view's select and the readout's row. */
 export const PRESET_EFFORT_LABEL = "Effort";
 

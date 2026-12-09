@@ -1,4 +1,4 @@
-// The chat knob funnel's folds with a stated outcome each: the quality dial's effort and temperature rungs, the preset's
+// The chat knob funnel's folds with a stated outcome each: the stated effort and temperature, the preset's
 // sampler order completed against what the server orders, and a reasoning budget fitted beside the reply cap, on a chat
 // turn and on a side generation. Every case calls `resolveChat` over a stated capability and reads the knobs the wire
 // would carry and the warnings that name what the capability refused.
@@ -28,31 +28,26 @@ const DIAL_MODEL: Partial<GenerationCapability> = {
 };
 
 test.for([
-  { quality: "fast", effort: "minimal", temperature: 0.5 },
-  { quality: "balanced", effort: "medium", temperature: 0.7 },
-  { quality: "deep", effort: "high", temperature: 1 },
-] as const)("the $quality quality rung runs effort $effort at temperature $temperature", ({ quality, effort, temperature }) => {
-  const knobs = resolved(DIAL_MODEL, { quality });
+  { effort: "minimal", temperature: 0.5 },
+  { effort: "medium", temperature: 0.7 },
+  { effort: "high", temperature: 1 },
+] as const)("a stated effort $effort and temperature $temperature reach the wire as stated", ({ effort, temperature }) => {
+  const knobs = resolved(DIAL_MODEL, { effort, temperature });
   expect([knobs.reasoning.effort, knobs.sampling.temperature]).toEqual([effort, temperature]);
   expect(knobs.warnings).toEqual([]);
 });
 
-test("an effort or temperature the user states beats the quality rung beneath it", () => {
-  const knobs = resolved(DIAL_MODEL, { quality: "deep", effort: "low", temperature: 0.2 });
-  expect([knobs.reasoning.effort, knobs.sampling.temperature]).toEqual(["low", 0.2]);
-});
-
-test("a quality rung the model cannot take is named: the effort it does not list and the temperature it never exposes", () => {
-  const unlisted = resolved({ ...DIAL_MODEL, reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } }, { quality: "fast" });
+test("an effort the model cannot take is named, and a temperature it never exposes is dropped with a name", () => {
+  const unlisted = resolved({ ...DIAL_MODEL, reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } }, { effort: "minimal" });
   expect(unlisted.reasoning.effort).toBe("low");
   expect(warned(unlisted.warnings, WARNING_CODE.effortClamped)).toEqual([
     expect.objectContaining({ message: expect.stringContaining('effort "minimal" sent as "low"') }),
   ]);
-  const noTemperature = resolved({ ...DIAL_MODEL, sampling: {} }, { quality: "fast" });
+  const noTemperature = resolved({ ...DIAL_MODEL, sampling: {} }, { temperature: 0.5 });
   expect(noTemperature.sampling.temperature).toBeUndefined();
   expect(warned(noTemperature.warnings, WARNING_CODE.samplingKnobDropped)).toEqual([expect.objectContaining({ knob: "temperature" })]);
-  // Control: the same model with the knob takes the rung.
-  expect(resolved(DIAL_MODEL, { quality: "fast" }).sampling.temperature).toBe(0.5);
+  // Control: the same model with the knob takes it.
+  expect(resolved(DIAL_MODEL, { temperature: 0.5 }).sampling.temperature).toBe(0.5);
 });
 
 // The stages a server orders: the movable ones, then adaptive-P, which picks the token and so always runs last.

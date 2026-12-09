@@ -41,7 +41,6 @@ import type { SocketRegistry } from "./stream/socket-registry.ts";
  * The constructed domain services, wired with their db + cross-feature deps at the entry composition root
  * and handed to each request. A router reaches a domain only through its front-door service here — never
  * \@orb/db/infra/* directly. One key per domain front door.
- * @internal
  */
 export interface Services {
   readonly admin: AdminService;
@@ -77,7 +76,6 @@ export interface Services {
 
 /** The inputs the rate-limit gate decides on. Which bucket is the injected implementation's concern;
  *  transport hands it the request facts and awaits its verdict.
- * @internal
  */
 export interface RateLimitDecision {
   readonly path: string;
@@ -87,7 +85,6 @@ export interface RateLimitDecision {
 
 /** The rate-limit gate — the injected middleware seam. `enforce` rejects with `DomainRateLimitError` when
  *  over cap (mapped to TOO_MANY_REQUESTS + Retry-After downstream).
- * @internal
  */
 export interface RateLimitGate {
   readonly enforce: (decision: RateLimitDecision) => Promise<void>;
@@ -149,13 +146,18 @@ export interface Context {
 
 /** The composed graph's context factory: a request supplies these four facts; every other field is a handle of
  *  the graph, so each door that admits a caller reads the same handles.
- * @internal
  */
-export type ContextForRequest = (request: Pick<Context, "auth" | "sessionId" | "csrfHeaderPresent" | "clientIp">) => Context;
+export type ContextForRequest = (request: RequestFacts) => Context;
+
+interface RequestFacts {
+  readonly auth: Principal | null;
+  readonly sessionId: SessionId | null;
+  readonly csrfHeaderPresent: boolean;
+  readonly clientIp: string | null;
+}
 
 /** Pure packaging — the typed seam entry/app.ts calls per request after the auth seam has resolved the
  *  Principal. No db, no header parsing, no identity resolution.
- * @internal
  */
 export function createContext(parts: {
   readonly liveBuses: LiveBuses;

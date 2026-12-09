@@ -559,19 +559,16 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
   };
 }
 
-/** WHY a knob didn't reach the model. Three honest answers, not one: the eleven sampling knobs are
- *  capability-gated, the thinking budget is a reasoning-MODE mismatch (there IS somewhere else to set it),
- *  and an unknown quality level is a stored value this app no longer recognises — not the model's doing at
- *  all. Flattening them to one line would put a false reason on two of the thirteen.
+/** WHY a knob didn't reach the model. Two honest answers, not one: the sampling knobs are capability-gated, and
+ *  the thinking budget is a reasoning-MODE mismatch (there IS somewhere else to set it). Flattening them to one
+ *  line would put a false reason on one of them.
  *
  *  Every member is listed rather than grouped under a `default`, so a new `ADJUSTED_KNOBS` member has to be
- *  classified into one of the three answers instead of silently inheriting the capability one. */
+ *  classified into one of the answers instead of silently inheriting the capability one. */
 function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPhraseCause | undefined): string {
   switch (knob) {
     case "thinkingBudgetTokens":
       return "This model reasons by effort level and has no thinking-budget setting. Set the effort dial instead.";
-    case "quality":
-      return "That quality level isn't one this app knows, so your own settings were used instead.";
     case "replyMedia":
       return "This model writes text only, so it couldn't add pictures to its reply.";
     case "carryReasoning":

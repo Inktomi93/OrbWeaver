@@ -99,14 +99,6 @@ const reasoningSwitchable: CapabilityQuestion = (capability) => capability.reaso
 
 /** The preset control registry. The derived lists below read it; nothing restates a member. */
 export const PRESET_CONTROLS = controlTable({
-  // The dial feeds effort and temperature (`QUALITY_EFFORT`, `QUALITY_SAMPLING`), so it acts where either does.
-  quality: {
-    kind: "intent",
-    carriedBy: "reasoning",
-    scope: "chat",
-    reportsDrop: true,
-    states: (capability) => capability.reasoning.mode !== "none" || capability.sampling.temperature !== undefined,
-  },
   // An adaptive model takes a level too; a budget model derives its budget from the budget control instead.
   effort: {
     kind: "intent",

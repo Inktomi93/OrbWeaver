@@ -1,4 +1,3 @@
-import { QUALITY_LEVELS } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry, resolvedLength } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -10,7 +9,7 @@ import {
   PRESET_ACTIVATE_NAME,
   PRESET_EDITOR_NAME,
   PRESET_EDITOR_VIEW_LABELS,
-  PRESET_QUALITY_LABEL,
+  PRESET_EFFORT_LABEL,
   PRESET_RENAME_NAME,
   PRESET_RESET_ARRANGEMENT_NAME,
   PRESET_RESET_ARRANGEMENT_TITLE,
@@ -139,8 +138,8 @@ test.describe("coarse narrow save failure", () => {
     });
     await mount<typeof PresetActionGroupsStory>(STORY, { width: 390, appearance, subject: "editor", presetId: preset.id });
     const editor = page.getByRole("region", { name: PRESET_EDITOR_NAME, exact: true });
-    const quality = editor.getByRole("combobox", { name: PRESET_QUALITY_LABEL, exact: true });
-    await quality.focus();
+    const effort = editor.getByRole("combobox", { name: PRESET_EFFORT_LABEL, exact: true });
+    await effort.focus();
     await page.keyboard.press("Space");
     await page.keyboard.press("Home");
     await page.keyboard.press("ArrowDown");
@@ -171,7 +170,7 @@ test.describe("coarse narrow save failure", () => {
     await retry.focus();
     await page.keyboard.press("Enter");
     await expect(status).toHaveText(AUTOSAVE_SAVED_TEXT);
-    await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.quality).toBe(QUALITY_LEVELS[0]);
+    await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.effort).not.toBeUndefined();
     expect(calls.count("preset.update")).toBe(2);
   });
 });

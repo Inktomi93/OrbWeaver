@@ -17,14 +17,13 @@ test("preset output parsers retain normalized configuration and unreadable discl
   expect(presetSummarySchema.safeParse({ ...makePresetSummary(), ownerId: "private-owner" }).success).toBe(false);
 });
 
-test("effective output keeps partial knobs and nullable mapping while refusing undeclared nested readings", () => {
+test("effective output keeps partial knobs while refusing undeclared nested readings", () => {
   const reading = { value: 0.7, provenance: "explicit" };
   const effective = {
     cache: makeCachePolicy(),
     cacheWarnings: [],
     model: testModelId("chat-model"),
     knobs: { temperature: reading },
-    qualityMapping: { quality: "deep", entries: [{ knob: "temperature", value: 0.8 }] },
     carriage: {
       axes: Object.fromEntries(COMPOSE_AXES.map((axis) => [axis, { status: "blocked" }])),
       controls: byCapabilityKnob(() => ({ status: "refused", code: "model-unstated" })),
@@ -42,15 +41,10 @@ test("effective output keeps partial knobs and nullable mapping while refusing u
   expect(effectivePresetSchema.safeParse({ ...effective, carriage: { ...effective.carriage, controls: partialControls } }).success).toBe(false);
   const unknownCode = { ...effective.carriage.controls, temperature: { status: "refused", code: "private-reason" } };
   expect(effectivePresetSchema.safeParse({ ...effective, carriage: { ...effective.carriage, controls: unknownCode } }).success).toBe(false);
-  expect(effectivePresetSchema.parse({ ...effective, knobs: {}, qualityMapping: null }).knobs).toEqual({});
+  expect(effectivePresetSchema.parse({ ...effective, knobs: {} }).knobs).toEqual({});
   expect(effectivePresetSchema.safeParse({ ...effective, knobs: { temperature: { ...reading, privateKnob: true } } }).success).toBe(false);
   expect(effectivePresetSchema.safeParse({ ...effective, knobs: { privateKnob: reading } }).success).toBe(false);
-  expect(
-    effectivePresetSchema.safeParse({
-      ...effective,
-      qualityMapping: { ...effective.qualityMapping, entries: [{ knob: "temperature", value: 0.8, privateDial: true }] },
-    }).success,
-  ).toBe(false);
+  expect(effectivePresetSchema.safeParse({ ...effective, qualityMapping: null }).success).toBe(false);
   const usage = { isUserDefault: false, gmRooms: [] };
   expect(presetUsageViewSchema.parse(usage)).toEqual(usage);
   expect(presetUsageViewSchema.safeParse({ ...usage, privateRooms: ["hidden"] }).success).toBe(false);

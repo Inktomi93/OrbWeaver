@@ -40,7 +40,6 @@ import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery, useTRPC } from "#data";
 import { useReadoutBinding } from "#src/features/preset/hooks/use-readout-binding.ts";
-import { qualityMappingGloss } from "#src/features/preset/lib/effective-knobs.ts";
 import { PRESET_ACTIVE_STATUS, PRESET_READOUT_ACTIVE_LABEL, PRESET_READOUT_READ_LABEL } from "#src/features/preset/lib/preset-names.ts";
 import type { PresetEditorView } from "#src/features/preset/lib/preset-nav.ts";
 import { PRESET_EDITOR_VIEWS } from "#src/features/preset/lib/preset-nav.ts";
@@ -173,12 +172,7 @@ function OpenPresetReadout({ presetId }: { readonly presetId: PresetId }): React
           has a null owner, so the attachment read refuses it by design and its regex stages are known-off
           rather than unread. */}
       {view === "transforms" ? <TransformsReadout attachable={!preset.isSystemDefault} config={config} presetId={presetId} /> : null}
-      {view === "params" ? (
-        <CapabilityPanel
-          footer={(effective): ReactElement | null => <QualityMapping effective={effective} quality={config.params.quality} />}
-          presetId={presetId}
-        />
-      ) : null}
+      {view === "params" ? <CapabilityPanel presetId={presetId} /> : null}
       {/* THE BACKWARD BINDINGS (#279) sit under whichever panel is projected, once — "what depends on this
           preset" is a property of the preset, not of the active hand, so it is not in `BINDING_VIEWS`'
           per-view table. Read-only + navigation-only like the rest of this panel.
@@ -188,32 +182,5 @@ function OpenPresetReadout({ presetId }: { readonly presetId: PresetId }): React
           and it is the tail, because the readouts lead. */}
       <UsageReadout presetId={presetId} />
     </Stack>
-  );
-}
-
-/** THE MAPPING DATUM — what the dial FEEDS ("deep → effort high · temp 1.0"), the server's own projection
- *  of the dial table (never a client re-mapping of quality→axes, which is the drift
- *  `capability-panel-model.ts` bans). It used to repeat the deck's override-STATUS sentence, so the panel
- *  named for the mapping was the one place the mapping never appeared (side-eye F-15).
- *
- *  THE OFF ARM (owner ruling O-18): the dropdown's "Don't use quality" is a real, named arm, so this group
- *  states it ("quality off — knobs are what you set") instead of vanishing. A missing group cannot be told
- *  apart from a read that has not landed — and "no dial" is precisely the fact a reader of the mapping panel
- *  came for. The dial's own hint sits on the Quality field in the editor, so it is not repeated here. */
-function QualityMapping({
-  effective,
-  quality,
-}: {
-  readonly effective: Parameters<typeof qualityMappingGloss>[0];
-  readonly quality: string | undefined;
-}): ReactElement | null {
-  const gloss = qualityMappingGloss(effective, quality);
-  if (gloss === null) {
-    return null;
-  }
-  return (
-    <Section kicker="Quality mapping">
-      <Text voice="datum">{gloss}</Text>
-    </Section>
   );
 }
