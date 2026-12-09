@@ -101,7 +101,9 @@ test("a wrong-width physical embedding response cannot replace vectors and retai
   expect(valid.vectors.some((row) => row.characterId === character.id)).toBe(true);
   const vectorIds = valid.vectors.map((row) => row.id);
   script.embedding = [1, 0];
-  await expect(seedEmbeddedCorpusRows(root, { ownerId: root.ownerId, force: true, signal: new AbortController().signal })).rejects.toThrow(/width/iu);
+  await expect(seedEmbeddedCorpusRows(root, { ownerId: root.ownerId, force: true, signal: new AbortController().signal })).rejects.toThrow(
+    /returned a 2-wide vector/u,
+  );
   expect(
     await root.db
       .select()

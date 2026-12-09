@@ -76,5 +76,9 @@ test("a re-pointed image encoder that answers the width probe with no vector is 
     .map((line) => logRecordSchema.parse(JSON.parse(line)))
     .filter((record) => record.level === "warn" && record.event !== PROVIDER_RESOLVE_EVENT);
   expect(probeRecords).toHaveLength(1);
-  expect(probeRecords[0]).toMatchObject({ lens: "width probe", model: CORPUS_ALTERNATE_EMBED_MODEL });
+  // The inference backend refuses the empty list by name before the probe sees a vector, so the one warn is the re-point's own.
+  expect(probeRecords[0]).toMatchObject({
+    msg: expect.stringContaining("width probe got no answer"),
+    err: { message: expect.stringContaining(`${CORPUS_ALTERNATE_EMBED_MODEL}): embedding count does not match the inputs`) },
+  });
 });
