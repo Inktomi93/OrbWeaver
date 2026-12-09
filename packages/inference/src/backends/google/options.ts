@@ -28,7 +28,7 @@ export const GOOGLE_THINKING_KEY = { budget: "thinkingBudget", level: "thinkingL
 
 type GoogleModalities = NonNullable<GoogleLanguageModelOptions["responseModalities"]>;
 /** The reply modalities a turn asks for: prose only, or prose beside pictures. */
-export const GOOGLE_TEXT_MODALITIES: Readonly<GoogleModalities> = ["TEXT"];
+const GOOGLE_TEXT_MODALITIES: Readonly<GoogleModalities> = ["TEXT"];
 export const GOOGLE_TEXT_AND_IMAGE_MODALITIES: Readonly<GoogleModalities> = ["TEXT", "IMAGE"];
 
 /** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other

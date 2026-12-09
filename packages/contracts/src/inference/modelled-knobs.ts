@@ -15,7 +15,7 @@ import { PARALLEL_TOOL_CALLS_FIELD } from "./server-fact.ts";
 
 /** The chat body keys the planner writes from the preset, the turn or the route: the output cap, tools and their
  *  choice, the structured format, reasoning, logprobs, word bias and the sampler order. */
-export const PLANNED_BODY_KEYS = [
+const PLANNED_BODY_KEYS = [
   ...OUTPUT_CAP_FIELDS,
   ...REASONING_BUDGET_FIELDS,
   "tools",

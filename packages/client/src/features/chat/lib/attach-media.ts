@@ -43,7 +43,7 @@ const CARRIED_ONLY = {
 export type AttachOffer = readonly CarriedOnlyAttachmentType[];
 
 /** Pictures and video only: the offer before the room's read answers, and when it fails. */
-export const MEDIA_ONLY_OFFER: AttachOffer = [];
+const MEDIA_ONLY_OFFER: AttachOffer = [];
 
 /** The offer the room's read makes. */
 export function attachOfferOf(input: RoomInput | null | undefined): AttachOffer {

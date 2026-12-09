@@ -362,7 +362,7 @@ export const declaredParamsWriteSchema = declaredParamsSchema.superRefine((param
 });
 
 /** What a preset stores for a declared parameter: the value its control holds. */
-export const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string()]);
+const declaredParamValueSchema = z.union([z.number(), z.boolean(), z.string()]);
 export type DeclaredParamValue = z.infer<typeof declaredParamValueSchema>;
 
 /** A preset's stored values, by body key. Keys no declared parameter of the Chat connection names are never sent. The read
@@ -462,7 +462,7 @@ export function serverTypeRowOf(id: LookupText<ProviderId>): ProviderDef | undef
 
 /** How a connection came to read a server's row: the user picked the server type (`declared.serverType`), or detection
  *  named the server behind the URL. A pick outranks detection. */
-export const BEHAVED_AS_SOURCES = ["picked", "detected"] as const;
+const BEHAVED_AS_SOURCES = ["picked", "detected"] as const;
 
 /** The built-in row a connection's resolve reads its server facts from instead of its registered row, and who chose it. */
 export const behavedAsSchema = z.strictObject({ source: z.enum(BEHAVED_AS_SOURCES), providerId: providerIdSchema });

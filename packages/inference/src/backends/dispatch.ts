@@ -14,7 +14,7 @@ import { unwiredWireMessage } from "./dispatch-copy.ts";
 
 /** Look up a wired backend, or fail closed: a task resolving to an unwired wire is an operator error (a missing
  *  composition-root wire, a runtime that did not resolve), never a silent default. */
-export function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: Task | WireMethods[Wire]): Backend<W> {
+function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: Task | WireMethods[Wire]): Backend<W> {
   const backend = registry[wire];
   if (backend === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: unwiredWireMessage(wire, task) });

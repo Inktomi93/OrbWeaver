@@ -98,7 +98,7 @@ export type TurnReceipt = z.infer<typeof turnReceiptSchema>;
 export type ReplyReceipt = z.infer<typeof replyReceiptSchema>;
 export type ImportReceipt = z.infer<typeof importReceiptSchema>;
 
-export const sdkReceiptSchema = z.discriminatedUnion("kind", [
+const sdkReceiptSchema = z.discriminatedUnion("kind", [
   turnReceiptSchema.extend({ kind: z.literal("turn") }),
   replyReceiptSchema.extend({ kind: z.literal("reply") }),
   importReceiptSchema.extend({ kind: z.literal("import") }),

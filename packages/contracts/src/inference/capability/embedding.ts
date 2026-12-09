@@ -85,7 +85,7 @@ export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
 /** The embedding tasks that own a vector space (`EmbeddingTask` in `packages/contracts/src/embeddings/accounting.ts`, which
  *  this module cannot import without a cycle): a server caller passes its `EmbeddingTask`, so a member added there fails
  *  `tsc` at the call until it is added here. */
-export type EmbedSpaceTask = "embed" | "imageEmbed";
+type EmbedSpaceTask = "embed" | "imageEmbed";
 
 /** The server route an image embed is sent on (`imageEmbedApi` in {@link EndpointFeatures}). */
 type ImageEmbedRoute = NonNullable<EndpointFeatures["imageEmbedApi"]>;

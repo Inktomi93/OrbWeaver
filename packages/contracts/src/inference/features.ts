@@ -374,7 +374,7 @@ export type CreditsReply = (typeof CREDITS_REPLIES)[number];
  *  refuses a role order it was not written for; `literouter-memory-notice` = LiteRouter's chat-memory setup notice,
  *  which it sends as a 200 reply instead of an error; `literouter-reasoning-cap` = LiteRouter's 502 when the model spent
  *  the whole output cap reasoning. */
-export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles", "literouter-memory-notice", "literouter-reasoning-cap"] as const;
+const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles", "literouter-memory-notice", "literouter-reasoning-cap"] as const;
 export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
 
 /** The rerank body a server takes: `score-params` = vLLM's (a side with an image is a `{ content: [...] }` score param,
@@ -448,7 +448,7 @@ export const DOCUMENT_PARSE_PURPOSES = ["text_recognition", "rich_layout_recogni
 
 /** A server's document upload: the multipart `POST` a document is parsed by, the purpose it is sent with, and the price
  *  the server charges per parsed page at upload. The reply is a file object whose `id` a chat part references. */
-export const documentUploadSchema = z.strictObject({
+const documentUploadSchema = z.strictObject({
   /** A plain path from the base URL's ORIGIN; the upload carries the key, so the same origin rule as `keyCheckPath`. */
   path: declaredPathSchema,
   purpose: z.enum(DOCUMENT_PARSE_PURPOSES),
@@ -875,7 +875,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
 
 /** The fallback for a route with no chat api (an embedding or rerank route): it composes no turn, so it carries
  *  nothing a turn would read. */
-export const NON_CHAT_ROUTE_DEFAULTS: RouteFeatureDefaults = {
+const NON_CHAT_ROUTE_DEFAULTS: RouteFeatureDefaults = {
   ...OPENAI_SHAPED_DEFAULTS,
   prefill: "none",
   samplerCarriage: "none",

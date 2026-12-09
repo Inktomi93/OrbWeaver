@@ -55,7 +55,7 @@ export interface NativeThinkPlan {
 }
 
 /** The `openrouter-block` channel: OpenRouter's nested `reasoning` block. */
-export interface OpenRouterBlockSpelling {
+interface OpenRouterBlockSpelling {
   readonly channel: "openrouter-block";
   /** The block the first attempt sends; `undefined` sends none, so the model runs at its own default. */
   readonly block: OpenRouterReasoningBlock | undefined;

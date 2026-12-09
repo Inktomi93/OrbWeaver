@@ -27,7 +27,7 @@ export interface EndpointFetchArgs extends DetectArgs {
 }
 
 /** The generic OpenAI-shape list as read: each decoded row's own JSON beside the model it lists, in one order. */
-export interface GenericListing {
+interface GenericListing {
   readonly raw: readonly unknown[];
   readonly rows: readonly EndpointModel[];
 }

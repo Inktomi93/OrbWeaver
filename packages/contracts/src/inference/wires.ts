@@ -74,12 +74,12 @@ export function inspectsOnRoute(wire: Wire, api: ChatApi | null): boolean {
 
 /** Where a chat protocol keeps the conversation: the request carries the whole transcript as a history array, or the
  *  runtime holds a session and the request carries the next prompt beside a seed. */
-export const TRANSCRIPT_HOMES = ["request", "session"] as const;
-export type TranscriptHome = (typeof TRANSCRIPT_HOMES)[number];
+const TRANSCRIPT_HOMES = ["request", "session"] as const;
+type TranscriptHome = (typeof TRANSCRIPT_HOMES)[number];
 
 /** Each chat protocol's {@link TranscriptHome}. The request arm a protocol takes, and every route decision that reads a
  *  history or a tools array, derive from this row, so a protocol added to `CHAT_APIS` fails `tsc` here first. */
-export const CHAT_API_TRANSCRIPT = {
+const CHAT_API_TRANSCRIPT = {
   "chat-completions": "request",
   responses: "request",
   "anthropic-messages": "request",
@@ -102,8 +102,8 @@ export const SESSION_CHAT_APIS: readonly SessionChatApi[] = CHAT_APIS.filter((ap
 
 /** Where a wire's backend runs a request: over HTTP to a server, in a child process the app spawns, or inside the app's
  *  own process. */
-export const WIRE_RUNTIMES = ["http", "subprocess", "in-process"] as const;
-export type WireRuntime = (typeof WIRE_RUNTIMES)[number];
+const WIRE_RUNTIMES = ["http", "subprocess", "in-process"] as const;
+type WireRuntime = (typeof WIRE_RUNTIMES)[number];
 
 export interface WireDef {
   /** The chat protocols this wire can speak. A provider row lists a SUBSET. */

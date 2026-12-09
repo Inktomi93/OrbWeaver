@@ -79,5 +79,5 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
 
 export type { AgentSdkBackend } from "./contract.ts";
 export { claudeRuntimeScopeOf } from "./env.ts";
-export { createAgentToolServer } from "./tool-server.ts";
+
 export { toAgentSdkChatRequest } from "./turn-input.ts";

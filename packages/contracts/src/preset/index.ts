@@ -776,7 +776,7 @@ export type UserIntent = z.infer<typeof userIntentSchema>;
 
 /** What the preset readout previews on the caller's own connection for a role or a connection id, from `params` as the
  *  preset stores them. */
-export interface PresetPreview {
+interface PresetPreview {
   /** The route a send would take for the preset, as the route selector chooses it, with its cache context and output
    *  facts. */
   readonly route: ResolvedCacheConnectionView;

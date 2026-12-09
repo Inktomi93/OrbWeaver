@@ -28,7 +28,7 @@ import {
 
 /** The block the editor sends for a pick: the stored block less the routes and type it stated, then the type named. `null`
  *  when nothing is left to state. */
-export function declaredWithServerType(stored: DeclaredCapability | null, type: ProviderId | ""): DeclaredCapability | null {
+function declaredWithServerType(stored: DeclaredCapability | null, type: ProviderId | ""): DeclaredCapability | null {
   const { ownRoutes: _replaced, serverType: _previous, ...kept } = stored ?? {};
   const next: DeclaredCapability = type === "" ? kept : { ...kept, serverType: type };
   return Object.keys(next).length === 0 ? null : next;

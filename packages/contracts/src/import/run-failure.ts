@@ -2,7 +2,7 @@
 // reads the server's own failure text, and the server logs that text beside the owner.
 
 /** Every code an import run's failed row can carry. */
-export const IMPORT_RUN_FAILURES = ["import_storage_failed", "import_backup_newer", "import_backup_unreadable"] as const;
+const IMPORT_RUN_FAILURES = ["import_storage_failed", "import_backup_newer", "import_backup_unreadable"] as const;
 export type ImportRunFailure = (typeof IMPORT_RUN_FAILURES)[number];
 
 /** The library database refused or could not run a statement the import needed. */

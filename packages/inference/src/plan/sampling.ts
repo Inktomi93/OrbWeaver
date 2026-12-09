@@ -41,7 +41,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplerValueSpelling, SamplingPlan } from "../contract/sampling.ts";
 
 const TOP_K: SamplerKnob = "topK";
-export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";
+const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";
 
 function ridesBody(knob: SamplerKnob): boolean {
   return BODY_SAMPLER_KNOBS.some((body) => body === knob);

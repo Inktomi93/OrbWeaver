@@ -3,7 +3,7 @@
 // served one, so only these rows show what the catalog reader really meets.
 
 /** One recorded row per model id this suite family reads. */
-export const RECORDED_GOOGLE_MODEL_ROWS = {
+const RECORDED_GOOGLE_MODEL_ROWS = {
   "gemini-2.5-pro": {
     name: "models/gemini-2.5-pro",
     version: "2.5",

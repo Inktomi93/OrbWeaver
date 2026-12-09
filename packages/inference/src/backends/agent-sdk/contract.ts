@@ -194,7 +194,7 @@ export type SeededSessionDecision =
   | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
 
 /** Every key source the init frame names (the sub-vs-key canary), and the one an unnamed source reads as. */
-export const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([
+const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([
   "ANTHROPIC_API_KEY",
   "apiKeyHelper",
   "/login managed key",

@@ -281,7 +281,7 @@ const UNKNOWN_SIDECAR_WIRE = "unknown";
  *
  *  The `unknown` arm holds a sidecar whose wire the record cannot name, kept whole as `raw`; only the migration that
  *  re-keyed the stored arms by wire writes it, and a reader shows no wire facts for it. */
-export const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
+const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
   z
     .object({
       wire: z.literal("openai-compat"),
@@ -414,7 +414,7 @@ export const toolCallIdSchema = z.string().pipe(z.custom<ToolCallId>());
 export const mintToolCallId = (handle: string): ToolCallId => toolCallIdSchema.parse(handle);
 
 /** The vendor's per-part metadata bag, keyed by the SDK's provider key, kept as the stream gave it. */
-export type ProviderItemMetadata = Readonly<Record<string, Readonly<Record<string, JsonValue>>>>;
+type ProviderItemMetadata = Readonly<Record<string, Readonly<Record<string, JsonValue>>>>;
 
 /** One half of a tool the PROVIDER ran inside its own turn (a server tool: web search, code execution), stored
  *  with the variant so a later turn sends it back verbatim. Never ours to run: the stream fold keeps these apart

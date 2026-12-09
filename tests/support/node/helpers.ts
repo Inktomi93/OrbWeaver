@@ -50,7 +50,6 @@ export {
   makeResolved,
   makeResolvedView,
   resolvedFor,
-  sessionConnection,
   TEST_BASE_URL,
   TEST_OWNER_ID,
   TEST_PROVIDER_ID,

@@ -117,7 +117,7 @@ const JSON_SCHEMA_KEYWORDS = [...BOUND_KEYWORDS, ...META_KEYWORDS, ...ANNOTATION
 
 /** A JSON Schema keyword a wire mode strips or refuses. A mode's keyword sets are typed with it, so a misspelt member
  *  fails `tsc` and the refusal it was meant to state never goes silent. */
-export type JsonSchemaKeyword = (typeof JSON_SCHEMA_KEYWORDS)[number];
+type JsonSchemaKeyword = (typeof JSON_SCHEMA_KEYWORDS)[number];
 
 const JSON_SCHEMA_KEYWORD_SET: ReadonlySet<string> = new Set<JsonSchemaKeyword>(JSON_SCHEMA_KEYWORDS);
 

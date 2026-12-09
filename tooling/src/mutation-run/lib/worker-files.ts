@@ -7,13 +7,13 @@
 // the mutant, so its files are refused by name.
 
 /** Each file a worker thread loads that inherits the host's environment, with why no main-thread run covers it. */
-export const WORKER_THREAD_FILES = {
+const WORKER_THREAD_FILES = {
   "packages/inference/src/backends/local-light/model-worker.ts": "the local-light worker entry",
   "packages/inference/src/backends/local-light/model-cache.ts": "the model cache the local-light worker entry imports; no main-thread module does",
 } as const satisfies Readonly<Record<string, string>>;
 
 /** Each worker file whose host starts it with a fixed environment, so the active mutant cannot reach it. */
-export const WORKER_REFUSED_FILES = {
+const WORKER_REFUSED_FILES = {
   "packages/server/src/primitives/regex/compile-worker.ts": "the regex compile probe starts its worker with an empty environment",
   "packages/server/src/infra/acme/order-worker.ts": "the ACME order runner starts its worker with the server's child environment, not the test process's",
   "packages/server/src/infra/plugin-host/worker-runtime.ts": "the plugin broker starts its guest worker with a fixed environment, by design",

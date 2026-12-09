@@ -22,7 +22,7 @@ export const serverFactFixSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("tools-off") }),
 ]);
 export type ServerFactFix = z.infer<typeof serverFactFixSchema>;
-export type ServerFactKind = ServerFactFix["kind"];
+type ServerFactKind = ServerFactFix["kind"];
 
 const SERVER_FACT_KINDS: readonly ServerFactKind[] = serverFactFixSchema.options.map((option) => option.shape.kind.value);
 

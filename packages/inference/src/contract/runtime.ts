@@ -363,7 +363,7 @@ export interface DocumentUploadStore {
 }
 
 /** The security events the runtime records: a connection id that is not the funder's own. */
-export type InferenceSecurityEvent = "connection_owner_mismatch";
+type InferenceSecurityEvent = "connection_owner_mismatch";
 
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;

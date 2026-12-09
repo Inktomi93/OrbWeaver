@@ -40,8 +40,8 @@ import { isSamplerControl } from "./controls.ts";
 /** Why no offered route carries a control: the model on every route states no such control, a route's plan drops it
  *  (a sampler its carriage spells nowhere), the axis that carries it is refused, or the axis is blocked behind another
  *  axis's refusal. The code is the addressed route's. */
-export const CONTROL_REFUSAL_CODES = ["model-unstated", "route-drops", "axis-refused", "axis-blocked"] as const;
-export type ControlRefusalCode = (typeof CONTROL_REFUSAL_CODES)[number];
+const CONTROL_REFUSAL_CODES = ["model-unstated", "route-drops", "axis-refused", "axis-blocked"] as const;
+type ControlRefusalCode = (typeof CONTROL_REFUSAL_CODES)[number];
 
 /** How the server of the route that carries a range sampler takes it: the body key it rides under, the route an edit of
  *  that key or of the range is declared on, the span its useful values sit in, and whether it has a spelling for "the

@@ -545,7 +545,7 @@ export function embedDimsOf(capability: Capability): number | undefined {
 /** Every clause a requirement verdict can name as unmet, in `axis:member` spelling: a modality the model does not take
  *  or make, a tool surface, a structured carrier, a model of the wrong kind, the rerank path a plain-POST wire needs, or a
  *  route the server's list does not serve the model on. */
-export const REQUIREMENT_CLAUSES = [
+const REQUIREMENT_CLAUSES = [
   "input:text",
   "input:image",
   "input:video",

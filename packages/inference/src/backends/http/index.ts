@@ -68,7 +68,7 @@ export {
 } from "./response-cache.ts";
 export { runWithPreCommitRetry } from "./retry.ts";
 export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
-export { redactHeaders, redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
+export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
 export { waitForTimeout } from "./timers.ts";
 export { emitTurnSpanEvents } from "./turn-span.ts";

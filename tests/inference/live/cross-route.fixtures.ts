@@ -54,7 +54,7 @@ import { eventResponse } from "../conformance/transport.fixtures.ts";
 import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
 /** Every turn a route runs, in the order the item lists them. */
-export const CROSS_ROUTE_TURNS = [
+const CROSS_ROUTE_TURNS = [
   "plain",
   "tools-auto",
   "tools-forced",
@@ -80,7 +80,7 @@ const MODEL_FACT_TURNS: ReadonlySet<CrossRouteTurn> = new Set<CrossRouteTurn>([
   "system-row-mid-chat",
 ]);
 
-export const MAX_OUTPUT_TOKENS = 32;
+const MAX_OUTPUT_TOKENS = 32;
 /** A forced call or a structured answer the cap cuts is a `max_output` refusal, so the turns that end in one get room
  *  for a short call. */
 const CALL_OUTPUT_TOKENS = 64;
@@ -675,7 +675,7 @@ async function createConnection(root: ServerTestHarness, route: LiveRoute, key: 
 }
 
 /** The generation facts the resolve folded for the addressed route. */
-export function generationOf(connection: Resolved<"chat">): GenerationCapability {
+function generationOf(connection: Resolved<"chat">): GenerationCapability {
   if (connection.capability.kind !== "generation") {
     throw new Error(`the route resolved a ${connection.capability.kind} model`);
   }
@@ -797,7 +797,7 @@ export async function driveCase(
 }
 
 /** A request body read in one vocabulary, whatever wire wrote it. `undefined` is a field the body does not carry. */
-export interface WireView {
+interface WireView {
   readonly model: unknown;
   readonly cap: number | undefined;
   readonly tools: readonly string[];
@@ -996,7 +996,7 @@ function agentSdkView(body: Record<string, unknown>, result: ChatResult | undefi
 }
 
 /** The body in the shared vocabulary, read by the api the route speaks. */
-export function viewOf(api: ChatApi, body: Record<string, unknown>, result?: ChatResult): WireView {
+function viewOf(api: ChatApi, body: Record<string, unknown>, result?: ChatResult): WireView {
   switch (api) {
     case "chat-completions":
       return chatView(body);

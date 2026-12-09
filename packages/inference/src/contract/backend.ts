@@ -45,7 +45,7 @@ interface MethodShapes<W extends Wire> {
   readonly listModels: { readonly req: ListModelsRequest<W>; readonly res: ModelListing };
 }
 
-export type BackendMethod = keyof MethodShapes<Wire>;
+type BackendMethod = keyof MethodShapes<Wire>;
 
 // The backend method that runs each task; total over `Task`, so a new task fails `tsc` here until it names one.
 const TASK_METHOD = {

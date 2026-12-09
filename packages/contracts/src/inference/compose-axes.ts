@@ -14,25 +14,25 @@ export type ComposeAxis = (typeof COMPOSE_AXES)[number];
 /** How a turn's trailing assistant row rides: no trailing row, one of the two stamped continuations, a wire that
  *  continues the row natively, the row sent as a plain message the model may or may not continue, or the continuation
  *  as asked on a route that cannot carry it (the `continue-uncarried` row gives that up). */
-export const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row", "continue-uncarried"] as const;
+const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row", "continue-uncarried"] as const;
 export type TurnTrait = (typeof TURN_TRAITS)[number];
 
 /** What the wire is told about thinking: nothing, an explicit off, on, or on with a manual token budget. */
-export const REASONING_TRAITS = ["unsent", "off", "on", "manual-budget"] as const;
+const REASONING_TRAITS = ["unsent", "off", "on", "manual-budget"] as const;
 export type ReasoningTrait = (typeof REASONING_TRAITS)[number];
 
 /** Which carrier the materialized structured plan uses for its payload; `none` for a turn with no payload. */
-export const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
+const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
 export type StructuredTrait = (typeof STRUCTURED_TRAITS)[number];
 
 /** The caller's tools: none, offered under a non-forcing choice, terminal declarations the turn states its result
  *  through, or offered under a forced choice. A route that cannot carry the tools withdraws an offered set and refuses
  *  the other two, because the turn cannot do without them. */
-export const TOOL_TRAITS = ["absent", "offered", "required", "forced"] as const;
+const TOOL_TRAITS = ["absent", "offered", "required", "forced"] as const;
 export type ToolTrait = (typeof TOOL_TRAITS)[number];
 
 /** Whether the resolved sampling states any knob. */
-export const SAMPLING_TRAITS = ["stock", "stated"] as const;
+const SAMPLING_TRAITS = ["stock", "stated"] as const;
 export type SamplingTrait = (typeof SAMPLING_TRAITS)[number];
 
 /** The resolved prompt-cache action. */
@@ -49,7 +49,7 @@ export interface AxisTraits {
 }
 
 /** Each axis's trait vocabulary, so a new axis fails `tsc` until it names one. */
-export const AXIS_TRAITS = {
+const AXIS_TRAITS = {
   turns: TURN_TRAITS,
   reasoning: REASONING_TRAITS,
   structured: STRUCTURED_TRAITS,
@@ -59,12 +59,12 @@ export const AXIS_TRAITS = {
 } as const satisfies { readonly [A in ComposeAxis]: readonly AxisTraits[A][] };
 
 /** Whether a candidate is what the ask demanded or a fallback a conflict row may justify. */
-export const CANDIDATE_TAGS = ["demanded", "fallback"] as const;
+const CANDIDATE_TAGS = ["demanded", "fallback"] as const;
 export type CandidateTag = (typeof CANDIDATE_TAGS)[number];
 
 /** Why an axis does not carry a preset's ask on a route: a conflict row the ask collided on, a planner that refused the
  *  axis outright, or a route with no chat api at all. */
-export const AXIS_REFUSAL_CODES = [...CONFLICT_ROW_IDS, "planner-refused", "no-chat-api"] as const;
+const AXIS_REFUSAL_CODES = [...CONFLICT_ROW_IDS, "planner-refused", "no-chat-api"] as const;
 export type AxisRefusalCode = (typeof AXIS_REFUSAL_CODES)[number];
 
 /** One axis of a preset on a route, as the client reads it: `carried` with the candidate it took and the trait the wire

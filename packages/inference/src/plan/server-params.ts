@@ -12,7 +12,7 @@ import type { ChatRequest } from "../contract/chat.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 
 /** The body fields `params` send under `values`, by body key. */
-export function serverParamBodyOf(params: readonly DeclaredParam[], values: Readonly<Record<string, DeclaredParamValue>> | undefined): JsonObject {
+function serverParamBodyOf(params: readonly DeclaredParam[], values: Readonly<Record<string, DeclaredParamValue>> | undefined): JsonObject {
   return Object.fromEntries(params.map((param) => [param.key, declaredParamValueOf(param, values?.[param.key])]));
 }
 
@@ -22,7 +22,7 @@ function withBody<R extends OfferedRoute>(route: R, body: JsonObject): R {
 
 /** `connection` carrying the declared parameters' fields in the extras of its addressed route and of every route it
  *  offers, so the route the selector picks sends them. The same object when it declares none. */
-export function withServerParams<T extends Task>(connection: Resolved<T>, values: Readonly<Record<string, DeclaredParamValue>> | undefined): Resolved<T> {
+function withServerParams<T extends Task>(connection: Resolved<T>, values: Readonly<Record<string, DeclaredParamValue>> | undefined): Resolved<T> {
   const { serverParams, routes, unpinnedRoutes } = connection;
   if (serverParams === undefined || serverParams.length === 0) {
     return connection;

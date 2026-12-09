@@ -177,7 +177,7 @@ export function catalogSourceOf(provider: ProviderDef): CatalogSource {
 }
 
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
-export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
+function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
   const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
   const [only, ...rest] = readers;
   return rest.length > 0 ? undefined : only;

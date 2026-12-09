@@ -224,7 +224,7 @@ export function serverStatementsOf(declared: DeclaredCapability | null, provider
 }
 
 /** The extra body fields the connection sends on one route; `null` when it states none. */
-export function routeExtrasOf(declared: DeclaredCapability | null, route: DeclaredRouteKey): Readonly<JsonObject> | null {
+function routeExtrasOf(declared: DeclaredCapability | null, route: DeclaredRouteKey): Readonly<JsonObject> | null {
   return declaredRouteOf(declared, route)?.extras ?? null;
 }
 
@@ -238,11 +238,7 @@ export function withRouteExtras(declared: DeclaredCapability | null, route: Decl
 export type RouteTransportDoc = ConnectionTransportDoc & RouteBodyTransport;
 
 /** The shaping the editor shows for one route; `null` when neither level states any. */
-export function routeTransportOf(
-  transport: ConnectionTransportDoc | null,
-  declared: DeclaredCapability | null,
-  route: DeclaredRouteKey,
-): RouteTransportDoc | null {
+function routeTransportOf(transport: ConnectionTransportDoc | null, declared: DeclaredCapability | null, route: DeclaredRouteKey): RouteTransportDoc | null {
   const body = declaredRouteOf(declared, route)?.transport;
   return body === undefined ? transport : { ...transport, ...body };
 }

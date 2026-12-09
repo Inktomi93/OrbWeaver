@@ -75,7 +75,7 @@ export const ATTEMPT_OUTCOMES = ["stated", "estimated", "absent", "catalog-miss"
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 
 /** What a fact came to once every attempt was folded: a value (or a listed member), or none. */
-export const FACT_OUTCOMES = ["stated", "absent"] as const;
+const FACT_OUTCOMES = ["stated", "absent"] as const;
 export type FactOutcome = (typeof FACT_OUTCOMES)[number];
 
 /** A DATED, CITED provenance line: when, and where the reader can look. The tier is the folder the row lives in. */
@@ -85,7 +85,7 @@ export const capabilityEvidenceSchema = z
     cite: z.string().min(1),
   })
   .strip();
-export type CapabilityEvidence = z.output<typeof capabilityEvidenceSchema>;
+type CapabilityEvidence = z.output<typeof capabilityEvidenceSchema>;
 
 /** Where a statement can be checked: the evidence row's citation, and the date it states it was checked. A snapshot
  *  the sibling-route tier reads carries no date of its own. */
@@ -115,7 +115,7 @@ type LeafTableAt<Name extends CapabilityBlockName, Prefix extends readonly strin
 export type LeafTable<Name extends CapabilityBlockName, Value> = LeafTableAt<Name, readonly [], CapabilityBlocks[Name], Value>;
 
 /** Two walked leaves are the same fact: the same keys, and the same member under a closed set. */
-export function sameLeaf(
+function sameLeaf(
   left: { readonly keys: readonly string[]; readonly member?: string | undefined },
   right: { readonly keys: readonly string[]; readonly member?: string | undefined },
 ): boolean {

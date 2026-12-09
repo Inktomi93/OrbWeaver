@@ -41,7 +41,7 @@ export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput>
 /** Which stored route a route patch edits, by the identity the row stored it under when the editor read it: its wire,
  *  dialect, path and api set. A row reordered or changed between the read and the save never has the wrong route
  *  patched, because a match the row no longer holds is refused. */
-export const adminRouteMatchSchema = z.strictObject({
+const adminRouteMatchSchema = z.strictObject({
   wire: z.enum(WIRES),
   dialect: z.enum(DIALECTS).nullable(),
   path: declaredPathSchema.nullable(),

@@ -98,7 +98,7 @@ export interface AddConnectionFormValues {
 
 /** One protocol of the own-server section: whether the server answers it, and the path it answers on (`""` for the
  *  base URL as typed). */
-export interface ProtocolTick {
+interface ProtocolTick {
   readonly answers: boolean;
   readonly path: string;
 }

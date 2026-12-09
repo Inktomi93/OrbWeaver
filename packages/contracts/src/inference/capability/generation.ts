@@ -254,7 +254,7 @@ export const SAMPLER_SPECIAL_MEANINGS = ["wholeContext"] as const;
 export type SamplerSpecialMeaning = (typeof SAMPLER_SPECIAL_MEANINGS)[number];
 
 /** How a list sampler rides the wire: a JSON list, or one string that holds the list's JSON. */
-export const SAMPLER_WIRE_FORMATS = ["list", "json-string"] as const;
+const SAMPLER_WIRE_FORMATS = ["list", "json-string"] as const;
 export type SamplerWireFormat = (typeof SAMPLER_WIRE_FORMATS)[number];
 
 /** What a preset's value of one knob means, in the request vocabulary of {@link DEFAULT_SAMPLER_KEYS} (llama.cpp's). A
@@ -374,7 +374,7 @@ const samplerSpellingsShape = {
 } satisfies Record<SamplerKnob, z.ZodOptional<typeof samplerSpellingSchema>>;
 
 /** One {@link SamplerSpelling} per knob a server spells its own way. */
-export const samplerSpellingsSchema = z.object(samplerSpellingsShape).strip();
+const samplerSpellingsSchema = z.object(samplerSpellingsShape).strip();
 export type SamplerSpellings = z.infer<typeof samplerSpellingsSchema>;
 
 /** The samplers the Vercel V4 call options model: the openai-compat wire hands these to the SDK. */

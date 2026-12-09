@@ -44,7 +44,7 @@ export interface EmbedOptions {
  *  capability to read until its provider row names one. */
 export type CapabilityAnswer = ({ readonly state: "read" } & CapabilityRead) | { readonly state: "no-server-url" };
 
-export interface CapabilityRead extends SynthesizedCapability {
+interface CapabilityRead extends SynthesizedCapability {
   /** Every leaf of `capability` with the attempts that decided it. */
   readonly facts: CapabilityFacts;
   readonly cacheContext: CachePolicyContext;

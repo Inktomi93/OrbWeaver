@@ -55,7 +55,7 @@ export interface DocumentUploadDeps {
 // request fails.
 type ReusedUpload = DocumentUploadKey & { readonly fileId: string; readonly path: DocumentUpload["path"]; readonly baseUrl: string };
 
-export interface AttachedDocuments {
+interface AttachedDocuments {
   readonly request: ChatRequest;
   readonly reused: readonly ReusedUpload[];
 }

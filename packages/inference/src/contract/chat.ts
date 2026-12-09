@@ -518,11 +518,11 @@ export type ChatWire = WiresServing<ChatTurnTask>;
 export type SessionWire = { [W in ChatWire]: WireApi<W> extends SessionChatApi ? W : never }[ChatWire];
 
 /** The chat wires whose request carries the whole transcript. */
-export type TranscriptWire = Exclude<ChatWire, SessionWire>;
+type TranscriptWire = Exclude<ChatWire, SessionWire>;
 
 /** A chat turn's connection on a route of wire `W`: a chat turn, or a buddy loop step on the buddy role. The executor
  *  funds the turn as the connection's own task, so a buddy step on a row without background consent runs nothing. */
-export type ChatConnectionOn<W extends ChatWire> = ResolvedOn<W, ChatTurnTask>;
+type ChatConnectionOn<W extends ChatWire> = ResolvedOn<W, ChatTurnTask>;
 
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
@@ -635,7 +635,7 @@ type ChatArms = { readonly [W in ChatWire]: W extends SessionWire ? SessionArm :
 export type ChatRequestOn<W extends ChatWire> = ChatRequestCommon & { readonly connection: ChatConnectionOn<W> } & ChatArms[W];
 
 /** The request arm whose runtime holds the session and takes a prompt. */
-export type SessionChatRequest = ChatRequestOn<SessionWire>;
+type SessionChatRequest = ChatRequestOn<SessionWire>;
 
 /** The request arm whose route carries the whole transcript: a history array and a tools array. */
 export type TranscriptChatRequest = ChatRequestOn<TranscriptWire>;

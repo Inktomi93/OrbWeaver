@@ -20,7 +20,7 @@ type ConnectionView = inferOutput<Trpc["connection"]["get"]>;
 
 /** Why the editor cannot open in full: the provider is absent from the caller's registry, or its row names no server URL,
  *  which the connection cannot carry itself, so an administrator sets it on the provider. */
-export type ConnectionUnavailableCause = { readonly kind: "provider-missing" } | { readonly kind: "no-server-url"; readonly providerLabel: string };
+type ConnectionUnavailableCause = { readonly kind: "provider-missing" } | { readonly kind: "no-server-url"; readonly providerLabel: string };
 
 interface ConnectionEditorUnavailableProps {
   readonly connection: Pick<ConnectionView, "id" | "label" | "providerId">;
