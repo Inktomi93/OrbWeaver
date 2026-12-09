@@ -6,7 +6,7 @@ import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
-import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorFromHttp, providerLogger, resolvedScrubSet, turnAbortSignal } from "#backends/http";
+import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, turnAbortSignal } from "#backends/http";
 import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
 import type { EmbedRequest, ImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
@@ -170,7 +170,7 @@ async function embedInputs(
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
     return { vectors, model: connection.model };
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
+    throw providerErrorOf(err, label, connection);
   }
 }
 

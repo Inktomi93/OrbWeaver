@@ -12,8 +12,6 @@ export type WireChatTurns = { readonly [W in ChatWire]?: (req: ChatRequestOn<W>)
 export interface SideGenDeps {
   /** The wire's own chat turn. */
   readonly chatTurns: WireChatTurns;
-  /** How many items run at once. */
-  readonly concurrency: number;
   readonly normalize: NormalizeImageBytes;
   readonly log: InferenceLog;
   readonly now: Clock;

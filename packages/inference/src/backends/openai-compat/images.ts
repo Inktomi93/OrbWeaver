@@ -12,8 +12,8 @@ import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { z } from "zod";
-import { fetchJson, openAiPath, providerErrorFromHttp, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
-import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
+import { fetchJson, openAiPath, providerErrorOf, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
+import { generatedImageOf, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { ProviderError } from "#contract";
@@ -30,9 +30,8 @@ const ROUTER_IMAGES_PATH = "/images";
 
 // The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit.
 function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): ImageGenerationUsage {
-  const cost = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
   return {
-    ...generationUsageOf(undefined, undefined, cost),
+    ...generationUsageOf(undefined, undefined, replyPriceOf(measured, responseCache)),
     ...accounting.tokens,
     ...(responseCache === undefined ? {} : { responseCache }),
   };
@@ -254,6 +253,6 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"op
   try {
     return await sendPlan(plan, req, deps, call);
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
+    throw providerErrorOf(err, label, connection);
   }
 }

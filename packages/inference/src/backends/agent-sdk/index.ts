@@ -61,10 +61,8 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   const logged = createWitnessLog();
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);
   const chatTurn = (req: AgentSdkChatRequest): Promise<ChatResult> => runChatTurn(req, resolved, { sessions, logged }, logFor(req.connection));
-  const sideGen = (req: SummarizeRequest<typeof AGENT_SDK_WIRE> | StructuredRequest<typeof AGENT_SDK_WIRE>): Promise<SummarizeResult> => {
-    const concurrency = req.connection.features.concurrency.summarize;
-    return deps.runSideGen(req, { chatTurns: { [AGENT_SDK_WIRE]: chatTurn }, concurrency, normalize: normalizeImageBytes, log: deps.log, now: deps.now });
-  };
+  const sideGen = (req: SummarizeRequest<typeof AGENT_SDK_WIRE> | StructuredRequest<typeof AGENT_SDK_WIRE>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { chatTurns: { [AGENT_SDK_WIRE]: chatTurn }, normalize: normalizeImageBytes, log: deps.log, now: deps.now });
   const backend: Backend<typeof AGENT_SDK_WIRE> = {
     runChatTurn: chatTurn,
     summarize: sideGen,

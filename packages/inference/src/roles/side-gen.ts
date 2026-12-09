@@ -192,7 +192,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(Math.max(deps.concurrency, 1), req.inputs.length) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(Math.max(req.connection.features.concurrency.summarize, 1), req.inputs.length) }, () => worker()));
   if (state.failure instanceof ProviderError) {
     throw state.failure.withPartialItems(req.inputs.map((_, index) => items[index]));
   }

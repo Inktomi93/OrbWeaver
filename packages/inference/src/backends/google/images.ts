@@ -4,7 +4,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
-import { providerErrorFromHttp, resolvedScrubSet } from "#backends/http";
+import { providerErrorOf } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
@@ -75,6 +75,6 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
     });
     return { images: reply.images, model: connection.model, usage: imageUsageOf(result), warnings: [...warnings, ...reply.warnings] };
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
+    throw providerErrorOf(err, label, connection);
   }
 }

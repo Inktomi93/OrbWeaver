@@ -20,6 +20,7 @@ import {
   openAiPath,
   redactHeaders,
   redactSecretsFromText,
+  requestUrlOf,
   resolvedScrubSet,
   sanitizeApiError,
   turnAbortSignal,
@@ -151,13 +152,6 @@ interface Observed {
   reply?: Response;
 }
 
-function urlOf(input: Parameters<typeof fetch>[0]): string {
-  if (typeof input === "string") {
-    return input;
-  }
-  return input instanceof URL ? input.toString() : input.url;
-}
-
 // The factory always sends a JSON string it serialised itself, so the parse cannot fail here.
 function sentBody(body: RequestInit["body"]): unknown {
   return typeof body === "string" ? JSON.parse(body) : "";
@@ -167,7 +161,7 @@ function sentBody(body: RequestInit["body"]): unknown {
 // and body, and keeps a copy of the reply before any translation reads it.
 function observingFetch(inner: typeof fetch, observed: Observed): typeof fetch {
   return async (input, init): Promise<Response> => {
-    observed.request = { url: urlOf(input), headers: Object.fromEntries(new Headers(init?.headers)), body: sentBody(init?.body) };
+    observed.request = { url: requestUrlOf(input), headers: Object.fromEntries(new Headers(init?.headers)), body: sentBody(init?.body) };
     const res = await inner(input, init);
     observed.reply = res.clone();
     return res;

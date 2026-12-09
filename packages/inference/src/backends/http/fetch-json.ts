@@ -51,6 +51,14 @@ async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<
   return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), body: parseJsonText(raw) };
 }
 
+/** The URL a `fetch` input names, which a relative redirect resolves against. */
+export function requestUrlOf(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === "string") {
+    return input;
+  }
+  return input instanceof URL ? input.href : input.url;
+}
+
 /** HOST-PIN: a 3xx, or the opaque redirect `redirect: "manual"` yields, is never followed. */
 export function isRedirect(res: Response): boolean {
   return res.type === "opaqueredirect" || (res.status >= HTTP_STATUS_CLASS.redirection && res.status < HTTP_STATUS_CLASS.clientError);

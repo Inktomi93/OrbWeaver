@@ -12,13 +12,13 @@ import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import type { ProviderErrorKind, ProviderScrubSet } from "#contract";
+import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
 import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
-import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
+import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 
 // Transport-name patterns on the hot error-classification path.
@@ -577,4 +577,10 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
     ...(resetsAt !== undefined ? { resetsAt } : {}),
     cause,
   });
+}
+
+/** A failure a media or embedding runner lets out: a {@link ProviderError} it already raised goes through, anything else is
+ *  classified with the scrub set of the connection the call carried. */
+export function providerErrorOf(error: unknown, label: string, connection: Resolved): ProviderError {
+  return error instanceof ProviderError ? error : providerErrorFromHttp(error, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
 }

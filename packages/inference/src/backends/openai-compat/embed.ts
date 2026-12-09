@@ -28,13 +28,13 @@ import {
   deadlineSignal,
   EMBED_CLAMPED_EVENT,
   logTaskWarnings,
-  providerErrorFromHttp,
+  providerErrorOf,
   providerLogger,
   resolvedScrubSet,
   responseCacheOf,
   speaksResponseReplay,
 } from "#backends/http";
-import { reportedCostOf } from "#backends/language-model";
+import { replyPriceOf, reportedCostOf } from "#backends/language-model";
 import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY } from "#backends/wire";
 import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
@@ -141,7 +141,6 @@ interface BatchRun {
   readonly req: EmbedRequest;
   readonly model: EmbeddingModelV4;
   readonly label: string;
-  readonly secrets: ReturnType<typeof resolvedScrubSet>;
   readonly dimensions: number | undefined;
   readonly fit: VectorFit;
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
@@ -154,8 +153,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
     promptTokens: parsed.success ? (parsed.data.usage?.prompt_tokens ?? null) : null,
     totalTokens: parsed.success ? (parsed.data.usage?.total_tokens ?? null) : null,
   };
-  const measured = reportedCostOf(parsed.success ? parsed.data.usage : undefined);
-  const price = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
+  const price = replyPriceOf(reportedCostOf(parsed.success ? parsed.data.usage : undefined), responseCache);
   return {
     inputCount,
     inputModalities: ["text"],
@@ -168,7 +166,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
 
 // ONE POST: the deadline sized by the batch's tokens, the count asserted, every vector fitted into its slot.
 async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<void> {
-  const { req, model, label, secrets } = run;
+  const { req, model, label } = run;
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
   const post = deadlineSignal(req.signal, postDeadlineMs(tokens, embedRequestTimeoutMs(features), features.embedBatch?.floorTokensPerSec), run.scheduleTimeout);
@@ -182,7 +180,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
       key: req.connection.providerId,
       signal: post.signal,
     }).catch((err: unknown) => {
-      throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets, wire: req.connection.wire });
+      throw providerErrorOf(err, label, req.connection);
     });
     const observation = batchObservationOf(req, result, batch.length, run.now());
     ledgerSlot?.record(observation);
@@ -242,7 +240,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
     req,
     model,
     label,
-    secrets: resolvedScrubSet(connection),
     dimensions: req.dimensions,
     fit: { dims: req.dimensions ?? capability.dims, mrl: capability.mrl },
     vectors,

@@ -14,6 +14,7 @@ import type {
   ProviderId,
   ReasoningItemOrigin,
   ResolvedWarning,
+  ResponseCache,
 } from "@orb/contracts/inference";
 import {
   cacheMinTokensOf,
@@ -109,6 +110,12 @@ export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
     completions: details?.upstream_inference_completions_cost ?? details?.upstream_inference_output_cost,
     byok: raw.data.is_byok === true,
   });
+}
+
+/** The price a media or embedding reply records: the server's own reported cost where it sent one, otherwise nothing spent
+ *  when the response cache answered, otherwise none. */
+export function replyPriceOf(measured: MeasuredCost | null, responseCache: ResponseCache | undefined): MeasuredCost | null {
+  return measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
 }
 
 /** Image output has modality-specific prices: configured flat chat rates cannot establish its cost. */

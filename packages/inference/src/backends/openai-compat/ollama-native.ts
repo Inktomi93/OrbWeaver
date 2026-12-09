@@ -9,7 +9,17 @@ import { joinRoleText, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inferenc
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import { bodyByteReader, CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, SSE_DONE_LINE, serverRootOf } from "#backends/http";
+import {
+  bodyByteReader,
+  CONTENT_TYPE,
+  ERROR_BODY_LIMIT,
+  EVENT_STREAM,
+  encodeSseData,
+  JSON_CONTENT_TYPE,
+  requestUrlOf,
+  SSE_DONE_LINE,
+  serverRootOf,
+} from "#backends/http";
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
@@ -487,17 +497,10 @@ export async function fromOllamaChat(res: Response, label: string): Promise<Resp
   return new Response(sseFromNdjson(res.body, label), { status: res.status, statusText: res.statusText, headers: headersWith(res, EVENT_STREAM) });
 }
 
-function urlOf(input: Parameters<typeof fetch>[0]): string {
-  if (typeof input === "string") {
-    return input;
-  }
-  return input instanceof URL ? input.toString() : input.url;
-}
-
 /** The fetch under `wrapFetch` for a native row: the SDK's `…/v1/chat/completions` becomes `/api/chat` on the
  *  server root. The reply comes back as Ollama sent it; `wrapFetch` taps it, then translates it with
  *  {@link fromOllamaChat}. Any other path passes through. */
 export function ollamaNativeFetch(inner: typeof fetch, args: { readonly baseUrl: string }): typeof fetch {
   return async (input, init): Promise<Response> =>
-    await inner(urlOf(input).endsWith(CHAT_COMPLETIONS_SUFFIX) ? `${serverRootOf(args.baseUrl)}${NATIVE_CHAT_PATH}` : input, init);
+    await inner(requestUrlOf(input).endsWith(CHAT_COMPLETIONS_SUFFIX) ? `${serverRootOf(args.baseUrl)}${NATIVE_CHAT_PATH}` : input, init);
 }

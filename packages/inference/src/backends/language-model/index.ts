@@ -5,5 +5,5 @@ export type { WirePlan, WrapFetchArgs } from "./contract.ts";
 export { captureOf, wrapFetch } from "./fetch.ts";
 export { plannedOptions, standardSampling } from "./options.ts";
 export { buildWirePlan, replayedPlan, withImagePartOptions, withMessageOptions, withoutEncryptedReasoning, withPartBreakpoints } from "./prompt.ts";
-export { cutCallWarnings, emitTurnReceipts, generationUsageOf, reportedCostOf, sdkWarnings, toChatResult } from "./result.ts";
+export { cutCallWarnings, emitTurnReceipts, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings, toChatResult } from "./result.ts";
 export { drainStream, filteredFinish, generatedImageOf } from "./stream.ts";

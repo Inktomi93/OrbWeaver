@@ -41,6 +41,7 @@ import {
   readCappedStream,
   redactSecretsFromText,
   redirectRefusal,
+  requestUrlOf,
   SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
   scrubbedBodyText,
@@ -394,14 +395,6 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
     },
   );
   return new Response(downstream, { status: res.status, statusText: res.statusText, headers: res.headers });
-}
-
-// The URL a `fetch` input names, which a relative redirect resolves against.
-function requestUrlOf(input: Parameters<typeof fetch>[0]): string {
-  if (typeof input === "string") {
-    return input;
-  }
-  return input instanceof URL ? input.href : input.url;
 }
 
 // The error body capped and scrubbed, then re-framed so the SDK's failed-response handler reads a bounded body. The

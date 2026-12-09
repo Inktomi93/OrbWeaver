@@ -32,13 +32,7 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const normalize = imageNormalizerFor(deps.imageToPng);
   const runChatTurn = (req: GoogleChatRequest): Promise<ChatResult> => runGoogleChat(req, deps, logged);
   const sideGen = (req: SummarizeRequest<typeof GOOGLE_WIRE> | StructuredRequest<typeof GOOGLE_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, {
-      chatTurns: { [GOOGLE_WIRE]: runChatTurn },
-      concurrency: req.connection.features.concurrency.summarize,
-      normalize,
-      log: deps.log,
-      now: deps.now,
-    });
+    deps.runSideGen(req, { chatTurns: { [GOOGLE_WIRE]: runChatTurn }, normalize, log: deps.log, now: deps.now });
   return {
     runChatTurn,
     summarize: sideGen,
