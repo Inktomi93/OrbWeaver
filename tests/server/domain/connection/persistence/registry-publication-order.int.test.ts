@@ -23,6 +23,9 @@ const PLUGIN_PROVIDER = pluginProviderId(PLUGIN, "acme");
 // The statement that reads the claims an enabled install serves: the second of the store read's two selects.
 const SERVED_READ = 'from "plugin_provider_claims" inner join "plugins"';
 
+// The write that releases a claim link: the rollback of a failed activation publish.
+const RELEASE_WRITE = 'update "plugin_provider_claims"';
+
 const sqlOf = (statement: string | { readonly sql: string }): string => (typeof statement === "string" ? statement : statement.sql);
 
 const provider = (id: string, label: string): ProviderDef =>
@@ -54,6 +57,8 @@ interface Rooted {
   readonly hold: () => { readonly reached: Promise<void>; readonly release: () => void };
   /** Refuse the next served-claims read with `error`. */
   readonly failNext: (error: Error) => void;
+  /** Refuse the write that releases a claim link, once the next served-claims read has been refused, with `error`. */
+  readonly failNextRelease: (error: Error) => void;
 }
 
 async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
@@ -72,11 +77,21 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
   const execute = driver.execute.bind(driver);
   let held: { readonly reached: () => void; readonly released: Promise<void> } | undefined;
   let refusal: Error | undefined;
+  let armedRelease: Error | undefined;
+  let releaseRefusal: Error | undefined;
   vi.spyOn(driver, "execute").mockImplementation((statement) => {
     const read = sqlOf(statement).includes(SERVED_READ);
+    if (releaseRefusal !== undefined && sqlOf(statement).startsWith(RELEASE_WRITE)) {
+      const error = releaseRefusal;
+      releaseRefusal = undefined;
+      return Promise.reject(error);
+    }
     if (read && refusal !== undefined) {
       const error = refusal;
       refusal = undefined;
+      // The release is the rollback of the publish this read refuses, so it is armed only once that read has failed.
+      releaseRefusal = armedRelease;
+      armedRelease = undefined;
       return Promise.reject(error);
     }
     if (read && held !== undefined) {
@@ -97,6 +112,9 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
     },
     failNext: (error): void => {
       refusal = error;
+    },
+    failNextRelease: (error): void => {
+      armedRelease = error;
     },
   };
 }
@@ -159,4 +177,30 @@ test("an activation whose publish fails releases its claim link, so the install'
   expect(await linkedPlugins()).toEqual([null, null]);
   expect(registry.get(PLUGIN_PROVIDER, root.ownerId)).toBeUndefined();
   expect(registry.get(second, root.ownerId)).toBeUndefined();
+});
+
+test("an activation whose publish and rollback both fail throws one error holding both failures", {
+  tags: ["slow"],
+}, async () => {
+  await using stack = new AsyncDisposableStack();
+  const { root, failNext, failNextRelease } = await rooted(stack);
+  const registry = root.app.runtime.providers.registry;
+  const caller = await root.principalFor(root.ownerId);
+  const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, "orb.host(1);", root.clock.now()), grant: [] });
+  await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: manifest.capabilities, acknowledgedNetHosts: [], enable: true });
+
+  const publishError = new Error("controlled activation publish refusal");
+  const rollbackError = new Error("controlled claim release refusal");
+  failNext(publishError);
+  failNextRelease(rollbackError);
+  const thrown = await registry.registerPlugin([provider(PLUGIN_PROVIDER, "Acme")], { plugin: installed.id, pluginName: PLUGIN }).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+  if (!(thrown instanceof SuppressedError)) {
+    throw new Error("the double failure was not thrown as one SuppressedError", { cause: thrown });
+  }
+  expect(thrown.error).toMatchObject({ cause: rollbackError });
+  expect(thrown.suppressed).toMatchObject({ cause: publishError });
 });
