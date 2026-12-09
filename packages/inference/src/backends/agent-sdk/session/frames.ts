@@ -9,7 +9,7 @@ import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock, AgentSeedTurn } from "#contract";
-import { agentSdkSessionIdSchema, toolResultText } from "#contract";
+import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
 import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must
@@ -211,10 +211,31 @@ interface TranscriptRun {
   readonly text: string;
 }
 
-// The seed's frames are the role-floor step's rows, so each stays its own run. Only the stored side can hold one reply
-// across several frames: the SDK splits an assistant reply when it appends it live.
+// One projection for both sides of every comparator: consecutive same-role frames are one run. The SDK splits one
+// assistant reply across frames when it appends it live, and a same-role pair the role-floor step keeps apart is two
+// frames that the next turn's seed states as two rows, so neither side's frame boundaries are identity.
+function foldRuns(rows: readonly TranscriptRun[]): TranscriptRun[] {
+  const folded: { readonly role: TranscriptRun["role"]; readonly parts: string[] }[] = [];
+  for (const row of rows) {
+    const last = folded.at(-1);
+    if (last?.role === row.role) {
+      last.parts.push(row.text);
+    } else {
+      folded.push({ role: row.role, parts: [row.text] });
+    }
+  }
+  // Trimmed: the runner trims the reply before canon, but the session's mirrored frame keeps raw trailing whitespace.
+  return folded.map(({ role, parts }) => ({
+    role,
+    text: parts
+      .filter((part) => part.length > 0)
+      .join(role === "user" ? AGENT_PROMPT_TAIL_JOINER : "")
+      .trim(),
+  }));
+}
+
 function seedRuns(seed: readonly AgentSeedTurn[]): TranscriptRun[] {
-  return seed.map((turn) => ({ role: turn.role, text: seedTurnText(turn).trim() }));
+  return foldRuns(seed.map((turn) => ({ role: turn.role, text: seedTurnText(turn) })));
 }
 
 function entryRow(entry: SessionStoreEntry): TranscriptRun | null {
@@ -229,20 +250,7 @@ function entryRow(entry: SessionStoreEntry): TranscriptRun | null {
 }
 
 function sessionRuns(entries: readonly SessionStoreEntry[]): TranscriptRun[] {
-  const runs: TranscriptRun[] = [];
-  for (const entry of entries) {
-    const row = entryRow(entry);
-    if (row === null) {
-      continue;
-    }
-    const last = runs.at(-1);
-    if (row.role === "assistant" && last?.role === "assistant") {
-      runs[runs.length - 1] = { role: "assistant", text: `${last.text}${row.text}` };
-    } else {
-      runs.push(row);
-    }
-  }
-  return runs.map((run) => ({ role: run.role, text: run.text.trim() }));
+  return foldRuns(entries.flatMap((entry) => entryRow(entry) ?? []));
 }
 
 function sameRun(a: TranscriptRun | undefined, b: TranscriptRun | undefined): boolean {

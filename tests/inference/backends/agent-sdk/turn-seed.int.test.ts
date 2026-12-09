@@ -18,7 +18,7 @@ import {
   GREETING_USER_COPY,
 } from "#inference/backends/agent-sdk/seed-copy.ts";
 import { AGENT_CONTINUATION_PROMPT_STUB } from "#inference/contract/chat.ts";
-import { runTurn } from "./turn.fixtures.ts";
+import { resumeSessionsOfRepeats, runTurn } from "./turn.fixtures.ts";
 
 const seedFrameSchema = z.object({ message: z.object({ role: z.enum(["user", "assistant"]), content: z.array(z.looseObject({ type: z.string() })) }) });
 
@@ -273,6 +273,21 @@ test("a same-role pair the role-floor step keeps apart stays two frames, and a s
     { role: "user", content: [text("a")] },
     { role: "assistant", content: [text("b")] },
   ]);
+});
+
+test("a regenerate of a seeded history whose two assistant rows carry thinking resumes the one seeded session every time", { tags: "slow" }, async () => {
+  const thought = { type: "reasoning", text: "hidden thought" } as const;
+  const history: ChatHistoryMessage[] = [
+    userRow("hi"),
+    assistantRow(thought, { type: "text", text: "Aria waves." }),
+    assistantRow(thought, { type: "text", text: "Bran nods." }),
+    userRow("go"),
+  ];
+  // More sends than the salts a diverged lineage walks, so a seed that never matches its own frames runs a send with no session.
+  const sessions = await resumeSessionsOfRepeats({ request: { history } }, 6);
+  expect(sessions).toHaveLength(6);
+  expect(sessions[0]).toBeDefined();
+  expect(new Set(sessions).size).toBe(1);
 });
 
 test("a run of same-role rows inside the seed is one frame of the step's joined text, so the seed alternates", { tags: "slow" }, async () => {

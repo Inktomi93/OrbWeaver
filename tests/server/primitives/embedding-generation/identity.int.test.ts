@@ -465,6 +465,19 @@ test.each(RESOLVED_ENCODERS)(
   },
 );
 
+// OpenRouter's row states a credit read (`creditsPath` and `creditsReply`) that is no space fact. The narrowing build's
+// frozen feature table never held `creditsReply`, so a library that build minted for this row is still its encoder's. The
+// fingerprint is the value that build minted for this declaration, stated.
+const OPENROUTER_NARROWING_BUILD = "bda553a9c13743252fdbd3e4dc0e604904a1a0516caaf9a26e5568e003a68b29";
+
+test("a library the narrowing build minted for the built-in openrouter row is served", async () => {
+  const { resolved, space } = await productionGeneration("openrouter", "openai/text-embedding-3-small", {
+    embedding: { ...TEXT_ONLY, dims: 1536, input: ["text"] },
+  });
+  const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: OPENROUTER_NARROWING_BUILD } as const;
+  expect(storedGenerationServes(stored, { connection: resolved, via: "embed", space })).toBe("legacy");
+});
+
 // A Gemini library whose owner declared the embedder's price under the scheme that hashed every resolved feature. The
 // fingerprint is a stated value for this same declaration. The price was the user's own, so the built-in rows' later price
 // changes nothing about it.

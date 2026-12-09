@@ -26,7 +26,7 @@ export function fitToDim(vec: readonly number[], fit: VectorFit, prefix: string)
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${prefix}: the model returned a ${vec.length}-wide vector, but the connection states ${fit.dims}${fit.mrl ? "" : " and the model cannot be shortened"}; set the vector width under Advanced to what the model makes`,
+      message: `${prefix}: the model returned a ${vec.length}-wide vector, but the connection states ${fit.dims}${fit.mrl ? "" : " and the model cannot be shortened"}`,
       width: { stated: fit.dims, measured: vec.length },
     });
   }

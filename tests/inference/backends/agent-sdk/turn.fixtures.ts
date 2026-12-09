@@ -149,3 +149,26 @@ export async function attemptedTurn(spec: TurnSpec = {}): Promise<Omit<TurnRun, 
   );
   return { outcome, edge, capture };
 }
+
+/** The `--resume` session each spawn of the same request, sent `times` in a row to one chat on one connection, was given;
+ *  undefined for a spawn that ran with none. A regenerate sends the same request again. */
+export async function resumeSessionsOfRepeats(spec: TurnSpec, times: number): Promise<(string | undefined)[]> {
+  await using edge = edgeOf(spec);
+  await using root = await conformanceRoot({ sdkSpawn: edge.spawn });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const connection = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: spec.model ?? MODEL, api: "agent-sdk" });
+  for (let send = 0; send < times; send += 1) {
+    await root.app.runtime.executor.runChatTurn(
+      toChatRequest({
+        history: DEFAULT_HISTORY,
+        params: {},
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        ...spec.request,
+        connection,
+        chatId,
+        signal: new AbortController().signal,
+      }),
+    );
+  }
+  return edge.args.map((args) => flagValue(args, "--resume"));
+}

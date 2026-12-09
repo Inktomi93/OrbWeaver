@@ -90,8 +90,9 @@ function escapedJson(value: string): string {
 
 test("a credential a JSON body spells as escapes and that straddles the cut is redacted before the cut, whichever reader takes the body", async () => {
   const half = SECRET.length / 2;
-  const padding = "x".repeat(ERROR_BODY_LIMIT - half);
-  const body = `{"error":{"message":"${padding}${escapedJson(SECRET)}${"y".repeat(64)}"}}`;
+  const opening = '{"error":{"message":"';
+  const padding = "x".repeat(ERROR_BODY_LIMIT - half - opening.length);
+  const body = `${opening}${padding}${escapedJson(SECRET)}${"y".repeat(64)}"}}`;
   const text = await (await failedWith(500, body)).text();
   expect(text).not.toContain(SECRET.slice(0, 8));
   expect(text).not.toContain(SECRET.slice(-8));

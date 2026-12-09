@@ -49,7 +49,6 @@ export const NARROWING_BUILD_FEATURES: Readonly<Record<string, Readonly<Record<s
     rerankRequest: "text-query-image-documents",
     responseReplay: "openrouter-headers",
     creditsPath: "/api/v1/credits",
-    creditsReply: "openrouter",
     upstreamEcho: "openrouter-debug",
     strictJson: "never",
     structuredMode: "strict-compatible",
