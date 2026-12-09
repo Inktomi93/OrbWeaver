@@ -79,3 +79,16 @@ test("a budget model that takes an effort beside its budget offers those levels,
   });
   expect(statesKnob(budgetOnly, "effort")).toBe(false);
 });
+
+// Sonnet 4.5's shape: extended thinking only, and no effort rides beside the budget. A stored effort still sizes the budget.
+const BUDGET_ONLY: GenerationCapability = makeGenerationCapability({
+  reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 63_000 } },
+});
+
+test("a stored effort stays on a budget model that takes none beside its budget, where it sizes the budget", () => {
+  expect(statesKnob(BUDGET_ONLY, "effort")).toBe(false);
+  expect(statedOnRoutes({ effort: "high", temperature: 1 }, [BUDGET_ONLY])).toMatchObject({ effort: "high" });
+  // Control: a model that reasons in no way the effort could size still drops it.
+  const none = makeGenerationCapability({ reasoning: { mode: "none", enabled: false } });
+  expect(statedOnRoutes({ effort: "high" }, [none])).not.toHaveProperty("effort");
+});
