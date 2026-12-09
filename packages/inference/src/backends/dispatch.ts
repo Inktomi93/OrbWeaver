@@ -4,7 +4,7 @@
 // caller's abort signal: a cancellation whose reason merely contains "timeout" would otherwise classify as a retryable
 // server fault and be re-run.
 
-import type { Wire } from "@orb/contracts/inference";
+import type { Task, Wire } from "@orb/contracts/inference";
 import { flattenAbortSignal } from "#backends/http";
 import type { Backend, BackendFn, BackendRegistry, MethodOfEvery, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -14,7 +14,7 @@ import { unwiredWireMessage } from "./dispatch-copy.ts";
 
 /** Look up a wired backend, or fail closed: a task resolving to an unwired wire is an operator error (a missing
  *  composition-root wire, a runtime that did not resolve), never a silent default. */
-export function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: string): Backend<W> {
+export function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: Task | WireMethods[Wire]): Backend<W> {
   const backend = registry[wire];
   if (backend === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: unwiredWireMessage(wire, task) });
@@ -43,7 +43,7 @@ function connectionAttrs(connection: Resolved): SpanAttrs {
 export function runTask<W extends Wire, M extends WireMethods[W]>(args: {
   readonly span: SpanFn;
   readonly registry: BackendRegistry;
-  readonly task: string;
+  readonly task: Task;
   readonly method: M & MethodOfEvery<W>;
   readonly signal: AbortSignal;
   readonly req: MethodRequest<W, M> & { readonly connection: Resolved & { readonly wire: W } };

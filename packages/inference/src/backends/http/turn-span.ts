@@ -39,9 +39,9 @@ export function emitTurnSpanEvents(args: {
     model: args.model,
     // The NORMALIZED member is what anything may branch on; the raw word rides beside it as opaque
     // provenance so an `other` can be debugged without a second read.
-    finishReason: turn.finishReason ?? "unknown",
-    stopReason: turn.stopReason ?? "",
-    toolCalls: turn.toolCalls?.length ?? 0,
+    ...(turn.finishReason === null ? {} : { finishReason: turn.finishReason }),
+    ...(turn.stopReason === null ? {} : { stopReason: turn.stopReason }),
+    ...(turn.toolCalls === undefined ? {} : { toolCalls: turn.toolCalls.length }),
     // The vendor's own model-mix identity for this generation — absent, never `""`, when the wire reported none,
     // so a missing attribute means "no fingerprint" and not "the field arrived empty".
     ...(systemFingerprint === null ? {} : { systemFingerprint }),

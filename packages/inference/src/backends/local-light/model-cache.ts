@@ -22,7 +22,7 @@ import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
-import { CACHE_DIR_NOT_CREATABLE_MESSAGE } from "./local-light-copy.ts";
+import { CACHE_DIR_NOT_CREATABLE_MESSAGE, LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
@@ -103,7 +103,7 @@ export function normalizeVector(v: Float32Array): Float32Array<ArrayBuffer> {
 }
 
 function abortedError(): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: "local-light request aborted" });
+  return new ProviderError({ kind: "aborted", retryable: false, message: LOCAL_LIGHT_ABORTED_MESSAGE });
 }
 
 // In-process ONNX work can't be interrupted mid-run, so a request checks at task boundaries and stops WAITING on

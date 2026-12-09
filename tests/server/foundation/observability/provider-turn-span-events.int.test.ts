@@ -87,6 +87,14 @@ test("a tool-calling turn counts its calls on the finish event and states the ca
   expect(text.find((event) => event.name === "provider.first_delta")?.attributes?.["ttftMs"]).toBeGreaterThanOrEqual(0);
 });
 
+test("a turn that called no tool states no tool-call count on its finish event, rather than a zero", async ({ ids }) => {
+  const events = await turnSpanEvents(`turn-span-no-tools:${ids.uuid()}`);
+  const attributes = events.find((event) => event.name === "provider.finish")?.attributes;
+  // Positive control: the finish reached the span with its stop word; only the count is stated by absence.
+  expect(attributes).toMatchObject({ finishReason: "stop" });
+  expect(attributes).not.toHaveProperty("toolCalls");
+});
+
 test("the finish event names the fingerprint the wire reported, so a trace tells a changed backend from a stable one", async ({ ids }) => {
   // A request id of its own: the ring seals ONE trace per id, so a repeat of the case above would read that trace.
   const events = await fingerprintSpanEvents(`fingerprint-span:${ids.uuid()}`);

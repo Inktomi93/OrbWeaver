@@ -4,7 +4,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 export const RESOLUTION_ABORTED_MESSAGE = "connection resolution aborted";
 
 /** Stop waiting without cancelling shared work; the race retains its rejection handler after abort. */
-export async function abortableWait<T>(work: Promise<T>, signal: AbortSignal, message = "local-light request aborted"): Promise<T> {
+export async function abortableWait<T>(work: Promise<T>, signal: AbortSignal, message: string): Promise<T> {
   const aborted = Promise.withResolvers<never>();
   const onAbort = (): void => {
     aborted.reject(new ProviderError({ kind: "aborted", retryable: false, message }));

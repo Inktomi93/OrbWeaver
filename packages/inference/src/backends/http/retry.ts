@@ -71,11 +71,14 @@ function abortableSleep(ms: number, signal: AbortSignal, scheduleTimeout: Schedu
 
 // Why the loop stopped, in the order the guard tests it: `committed` wins, because a delta that already streamed
 // forecloses a retry however retryable the error or however many attempts remain.
-function abandonReason(committed: boolean, retryable: boolean): string {
+const ABANDON_REASON = { committed: "committed", exhausted: "exhausted", nonRetryable: "non-retryable" } as const;
+type AbandonReason = (typeof ABANDON_REASON)[keyof typeof ABANDON_REASON];
+
+function abandonReason(committed: boolean, retryable: boolean): AbandonReason {
   if (committed) {
-    return "committed";
+    return ABANDON_REASON.committed;
   }
-  return retryable ? "exhausted" : "non-retryable";
+  return retryable ? ABANDON_REASON.exhausted : ABANDON_REASON.nonRetryable;
 }
 
 /**

@@ -76,7 +76,7 @@ export function responseReplaySupportedFor(connection: Pick<Resolved, "features"
 
 /** Project only secret-free cache inputs from a resolved connection. */
 export function cachePolicyContextOf(
-  connection: Pick<Resolved, "promptCache" | "transport" | "wire" | "dialect" | "features" | "extras">,
+  connection: Pick<Resolved, "promptCache" | "transport" | "features" | "extras">,
   responseReplaySupported: boolean,
 ): CachePolicyContext {
   return {

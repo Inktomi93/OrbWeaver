@@ -11,3 +11,6 @@ export const CACHE_DIR_NOT_CREATABLE_MESSAGE =
 
 /** Raised, retryable, when a worker already holds its full queue of calls. */
 export const INFERENCE_QUEUE_FULL_MESSAGE = "local-light: the inference queue is full";
+
+/** The aborted words of a request the caller cancelled while the model ran: the work cannot be stopped, only the wait. */
+export const LOCAL_LIGHT_ABORTED_MESSAGE = "local-light request aborted";

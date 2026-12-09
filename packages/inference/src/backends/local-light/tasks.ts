@@ -15,6 +15,7 @@ import { abortableWait } from "#backends/http";
 import type { EmbedRequest, ImageEmbedRequest, RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
+import { LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
 import { normalizeVector, throwIfAborted } from "./model-cache.ts";
 
 interface KeptInput {
@@ -109,6 +110,7 @@ export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (mo
               textEncoding(req.connection.capability),
             ),
             req.signal,
+            LOCAL_LIGHT_ABORTED_MESSAGE,
           )
         : [];
     await observeLocal(req.embeddingAccounting, kept.length, false);
@@ -159,6 +161,7 @@ export function createLocalLightRerank(cache: LocalLightModelCache): (req: Reran
         { maxInputTokens, onnx },
       ),
       req.signal,
+      LOCAL_LIGHT_ABORTED_MESSAGE,
     );
     throwIfAborted(req.signal);
     // A score batch that does not match its documents is refused: a document left unscored would rank last as if judged.
@@ -274,6 +277,7 @@ export function createLocalLightImageEmbed(
     const vectors = await abortableWait(
       embedByKind(cache, modelId, req.input, { finalize, accounting: req.embeddingAccounting, capability: req.connection.capability }),
       req.signal,
+      LOCAL_LIGHT_ABORTED_MESSAGE,
     );
     throwIfAborted(req.signal);
     return { vectors, model: spaceTag(modelId) };
