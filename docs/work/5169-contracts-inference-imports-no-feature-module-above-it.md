@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: contracts
+blocked: on 5183
 plan: package-and-domain-layering
 ---
 

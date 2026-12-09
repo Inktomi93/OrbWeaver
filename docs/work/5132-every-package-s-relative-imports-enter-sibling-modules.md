@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-08
+updated: 2026-12-09
 priority: P3
 challenge: A
 scores: 3,1,2,1,2
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Every package's relative imports enter sibling modules only through their doors

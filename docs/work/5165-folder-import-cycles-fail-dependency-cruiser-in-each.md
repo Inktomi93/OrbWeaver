@@ -6,6 +6,7 @@ priority: P3
 challenge: D
 scores: 1,0,0,1,0
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Folder import cycles fail dependency-cruiser in each area that reaches zero

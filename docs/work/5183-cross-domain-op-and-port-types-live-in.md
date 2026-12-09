@@ -6,7 +6,7 @@ priority: P2
 challenge: B
 scores: 2,1,1,1,2
 area: contracts
-blocked: on 5182
+blocked: on 5189
 plan: package-and-domain-layering
 ---
 

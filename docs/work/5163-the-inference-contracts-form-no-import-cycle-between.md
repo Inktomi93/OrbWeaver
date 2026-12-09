@@ -6,6 +6,8 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: contracts
+blocked: on 5183
+plan: package-and-domain-layering
 ---
 
 # The inference contracts form no import cycle between capability, features and the provider schema

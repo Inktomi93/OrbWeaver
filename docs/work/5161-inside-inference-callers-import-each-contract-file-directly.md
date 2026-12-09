@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 2,0,1,1,1
 area: inference
-plan: model-facts
+plan: package-and-domain-layering
 ---
 
 # Inside inference, callers import each contract file directly, and only the package root reads the contract barrel
