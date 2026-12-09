@@ -152,18 +152,17 @@ function ratingWords(rating: z.infer<typeof safetyRatingSchema>): string {
   return rating.blocked === true ? `${category}:${probability} (blocked)` : `${category}:${probability}`;
 }
 
-// The vendor's words for the refusal, or `null` when it gave none. The inspection list is built from the reader
-// table, so the sentence cannot drift from what this file actually reads.
-function explanationOf(facts: GoogleVendorFacts): string | null {
-  const words = [
+// The refusal's words: the vendor's own, then the table's reason the finish blocks. A reason outside the table has no
+// verdict and adds none. The inspection list is built from the reader table, so the sentence cannot drift from what
+// this file actually reads.
+function explanationOf(facts: GoogleVendorFacts, verdict: FinishVerdict | undefined): string {
+  const vendorWords = [
     ...(facts.finishMessage === undefined ? [] : [facts.finishMessage]),
     ...(facts.safetyRatings.length === 0 ? [] : [`safety: ${facts.safetyRatings.map(ratingWords).join(", ")}`]),
   ];
-  if (words.length > 0) {
-    return words.join("; ");
-  }
   const inspected = fieldsReadBy(VENDOR_METADATA_WITNESS.google, METADATA_READER.googleRefusal);
-  return `the provider gave no block words (${inspected.join(", ")} inspected)`;
+  const stated = vendorWords.length > 0 ? vendorWords : [`the provider gave no block words (${inspected.join(", ")} inspected)`];
+  return [...stated, ...(verdict === undefined ? [] : [verdict.why])].join("; ");
 }
 
 /** The refusal event for a drained turn, or `null` when the turn was not blocked. The vendor's finish reason is the
@@ -178,7 +177,7 @@ export function googleRefusalOf(drain: StreamDrain, model: string, at: number): 
     at,
     model,
     category: facts.blockReason ?? drain.finish.raw ?? drain.finish.unified,
-    explanation: explanationOf(facts),
+    explanation: explanationOf(facts, verdictOf(drain.finish.raw)),
     retried: false,
     fallbackModel: null,
   };

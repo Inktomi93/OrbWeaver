@@ -65,7 +65,7 @@ test("a prompt block reaches the turn record with the vendor's block reason and 
   const refusal = refusalOf(turn, "prompt block");
   expect(refusal.category).toBe("SAFETY");
   expect(refusal.model).toBe("gemini-3.8-flash");
-  expect(refusal.explanation).toBe("safety: HARM_CATEGORY_DANGEROUS_CONTENT:HIGH (blocked)");
+  expect(refusal.explanation).toBe("safety: HARM_CATEGORY_DANGEROUS_CONTENT:HIGH (blocked); the candidate or prompt was flagged for safety");
 });
 
 test("a candidate block names the vendor's own sentence and the candidate's safety rating", async () => {
@@ -77,7 +77,9 @@ test("a candidate block names the vendor's own sentence and the candidate's safe
   expect(turn.reply, "the premise: a blocked turn carries no reply").toBe("");
   const refusal = refusalOf(turn, "candidate block");
   expect(refusal.category).toBe("SAFETY");
-  expect(refusal.explanation).toBe("The response was blocked.; safety: HARM_CATEGORY_HARASSMENT:MEDIUM (blocked)");
+  expect(refusal.explanation).toBe(
+    "The response was blocked.; safety: HARM_CATEGORY_HARASSMENT:MEDIUM (blocked); the candidate or prompt was flagged for safety",
+  );
 });
 
 // Positive control: the same harness on an unblocked tape produces no refusal, so the cases above read the
@@ -98,7 +100,7 @@ test("an image block the SDK files under `other` still reaches the turn record a
   expect(turn.finishReason).toBe("filter");
   const refusal = refusalOf(turn, "image block");
   expect(refusal.category).toBe("IMAGE_PROHIBITED_CONTENT");
-  expect(refusal.explanation).toBe("Image blocked.");
+  expect(refusal.explanation).toBe("Image blocked.; the generated image held prohibited content");
 });
 
 // Whether each finish reason Google documents refuses the turn. A reason the backend's table does not know keeps what
@@ -132,10 +134,27 @@ const REFUSES = {
 } as const;
 const NO_BLOCK_WORDS = "the provider gave no block words (promptFeedback, safetyRatings, finishReason, finishMessage inspected)";
 
+// What the table says of each blocking reason, which a refusal with no vendor words states in their place.
+const WHY: Readonly<Record<string, string>> = {
+  ["SAFETY"]: "the candidate or prompt was flagged for safety",
+  ["RECITATION"]: "the candidate was flagged for recitation",
+  ["LANGUAGE"]: "the candidate was flagged for using an unsupported language",
+  ["BLOCKLIST"]: "the content holds a forbidden term",
+  ["PROHIBITED_CONTENT"]: "the content was prohibited",
+  ["SPII"]: "the content may hold sensitive personal information",
+  ["IMAGE_SAFETY"]: "the generated image broke a safety rule",
+  ["IMAGE_PROHIBITED_CONTENT"]: "the generated image held prohibited content",
+  ["IMAGE_RECITATION"]: "the generated image was flagged for recitation",
+  ["ESCALATION"]: "an escalation rule filtered the request",
+  ["PUP_LIMITED_DISABLED"]: "the account is limited or disabled under the vendor's prohibited-use policy",
+};
+
 test.for(Object.entries(REFUSES))("a candidate finishing %s with no words refuses the turn: %s", async ([reason, refuses]) => {
   const { turn } = await googleChatTurn([{ candidates: [{ finishReason: reason }] }]);
   const refusals = turn?.events.filter((event): event is RefusalEvent => event.kind === "refusal") ?? [];
-  expect(refusals.map(({ category, explanation }) => ({ category, explanation }))).toEqual(refuses ? [{ category: reason, explanation: NO_BLOCK_WORDS }] : []);
+  expect(refusals.map(({ category, explanation }) => ({ category, explanation }))).toEqual(
+    refuses ? [{ category: reason, explanation: `${NO_BLOCK_WORDS}; ${WHY[reason]}` }] : [],
+  );
 });
 
 // Positive control for the case above: a finish reason the table calls "not a block" stays an unrefused turn, so the
