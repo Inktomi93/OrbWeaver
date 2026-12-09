@@ -14,7 +14,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Build rules from `DOMAIN_TIERS`: a domain imports another domain's `contracts/<domain>/ops.ts` only when it sits above it (use) or implements a port that file declares; vocabulary imports stay free. Add a census over `packages/server/src/entry/compose` that lists every op passed between domains with its tier pair.
+Build rules from `DOMAIN_TIERS`: a domain imports another domain's file in the server ports tier only when it sits above that domain (use) or implements a port that file declares; nothing else in another domain is reachable. Add a census over `packages/server/src/entry/compose` that lists every op passed between domains with its tier pair.
 
 ## Why
 

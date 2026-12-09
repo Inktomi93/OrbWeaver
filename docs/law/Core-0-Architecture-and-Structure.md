@@ -213,7 +213,7 @@ cross-feature op in its `contract`; the runtime op is wired at the composition r
 - Use: a domain calls ops that a lower domain provides.
 - Implement: a domain fills a port that a lower domain declares, as regex fills chat's `ResolveRegexSources`.
 
-An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type lives in the lower domain's `packages/contracts/src/<domain>/ops.ts`. The tier table and its checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
+An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type passed between server domains lives in a server ports tier, one file per lower domain, never in `@orb/contracts`, which keeps only the wire. The tier table and its checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
 
 **Feature-root files are locked** to `index.ts` / `service.ts` / `context.ts` / `guard.ts` /
 `workload-contributions.ts` (the ratified cross-domain 10th slot, D117) — plus a

@@ -10,19 +10,19 @@ blocked: on 5182
 plan: package-and-domain-layering
 ---
 
-# Cross-domain op and port types live in the lower domain's contracts ops file
+# Cross-domain op and port types live in a server ports tier, and contracts keeps only the wire
 
 ## What
 
-Move every injected op and port type between server domains into `packages/contracts/src/<lower-domain>/ops.ts` by codemod (for example `ResolveRegexSources` stays in chat as a port chat declares; rpg-only shapes such as `RpgTurnTranscriptMessage` and `RpgCardCorpus` leave `contracts/chat`), and amend D367 to the new home.
+Owner's goals for the split: keep the cake "untangled", make sure "everything easily registers as being used or not used", let "the compiler ... do a lot of the work", and keep tests on the production app through testkit and the composition root (deja:61275a0a-0c69-4e70-a7df-96caa953232b). Ruled against those goals: add a new server tier, a folder named ports directly under the server package's src, with one file per lower domain, holding only the op and port types passed between server domains, ordered by `DOMAIN_TIERS`. Domains import it; it imports types only from `@orb/contracts`, `@orb/kit` and `primitives/`. Move every server-to-server op and port type out of `@orb/contracts` into it by codemod (the D367 homes `packages/contracts/src/automation/index.ts`, `packages/contracts/src/chat/seat-ops.ts`, `packages/contracts/src/chat/owner-ops.ts`, the server-only modules the contracts audit names such as `admin`, `events` and `tool-use`, and the rest the op census finds), including chat-declared ports such as `ResolveRegexSources` and rpg-only shapes such as `RpgTurnTranscriptMessage` and `RpgCardCorpus`. Amend D367 to the new home, add the tier to Core-0 §3, and drop the shapes scan's D367 credit rule in `tooling/src/unwired/graph/shapes.ts`.
 
 ## Why
 
-Today op types sit with the provider in one case and the consumer in another, so no checker can read the domain graph from contracts imports.
+In contracts, server-internal ports sit beside the wire, so the unwired scan cannot tell a wire shape from an internal one, a port change re-checks the client, and the domain graph has to be read through file names.
 
 ## Done when
 
-Every cross-domain op type sits in its lower domain's `ops.ts`, D367 states that home, and the suites that read the moved types pass.
+No server-to-server op or port type remains in `@orb/contracts`, the server ports tier holds them in tier order, D367 and Core-0 §3 state the home, the shapes scan has no D367 exception, and the suites that read the moved types pass.
 
 ## Evidence
 
