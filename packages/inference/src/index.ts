@@ -34,7 +34,6 @@ export { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http
 export { cacheDepthCovering, rowIndexAtCacheDepth } from "#backends/wire";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
-export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
 export type { LocalLightPrefetchTarget } from "./contract/backend-lifetimes.ts";

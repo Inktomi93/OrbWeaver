@@ -70,13 +70,29 @@ export function googleTokenDetailsOf(raw: unknown): TokenDetails | null {
   return Object.keys(details).length > 0 ? details : null;
 }
 
-// An embed reply spells its per-modality list `promptTokenDetails`, where a generate reply spells it `promptTokensDetails`.
-const embedUsageSchema = z.object({ usageMetadata: z.object({ promptTokenDetails: z.array(modalityCount).optional().catch(undefined) }).strip() }).strip();
+// The embedContent / batchEmbedContents raw reply, not the Interactions usage shape: the installed SDK leaves usage
+// undefined but retains this actual API response in `response.body`. It spells its per-modality list
+// `promptTokenDetails`, where a generate reply spells it `promptTokensDetails`. Each field reads on its own.
+const embedUsageSchema = z
+  .object({
+    usageMetadata: z
+      .object({
+        promptTokenCount: z.number().int().nonnegative().optional().catch(undefined),
+        promptTokenDetails: z.array(modalityCount).optional().catch(undefined),
+      })
+      .strip()
+      .optional(),
+  })
+  .strip();
 
-/** The input modalities an embed reply reports, or `null` when it reports none (`gemini-embedding-001` reports no usage). */
-export function googleEmbedTokenDetailsOf(body: unknown): TokenDetails | null {
-  const details = embedUsageSchema.safeParse(body).data?.usageMetadata.promptTokenDetails;
-  return details === undefined ? null : { input: modalityCountsOf(details) };
+/** What an embed reply reports of its input: the token count and the input modalities, each `null` when the reply reports
+ *  none (`gemini-embedding-001` reports no usage at all). */
+export function googleEmbedUsageOf(body: unknown): { readonly promptTokens: number | null; readonly tokenDetails: TokenDetails | null } {
+  const usage = embedUsageSchema.safeParse(body).data?.usageMetadata;
+  return {
+    promptTokens: usage?.promptTokenCount ?? null,
+    tokenDetails: usage?.promptTokenDetails === undefined ? null : { input: modalityCountsOf(usage.promptTokenDetails) },
+  };
 }
 
 function modalityCountsOf(counts: readonly z.infer<typeof modalityCount>[]): NonNullable<TokenDetails["input"]> {

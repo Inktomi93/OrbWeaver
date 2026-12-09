@@ -14,7 +14,6 @@ import {
   withStateToolExamples,
 } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { supportsToolInputExamples } from "@orb/inference";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { PromptInputs, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
@@ -173,7 +172,7 @@ export function toolRoundUserPrompt(userPrompt: string, prose: ProseOverrides): 
 
 /** Price and send the same tool examples on qualified connections. Folded turns and resync use the plain tool list. */
 export function cheapRoundTools(conn: Resolved<"chat">, tools: RpgStateRoundTool[]): RpgStateRoundTool[] {
-  return supportsToolInputExamples(conn) ? withStateToolExamples(tools) : tools;
+  return conn.features.toolInputExamples ? withStateToolExamples(tools) : tools;
 }
 
 /** The SEMANTIC self-ref the human player's actor always answers to — a STABLE token independent of the

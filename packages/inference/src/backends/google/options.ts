@@ -15,6 +15,7 @@ export const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
 /** The SDK option names this wire reads from the connection's `extras` or back off the options it built. */
 export const GOOGLE_OPTION_KEY = {
   cachedContent: "cachedContent",
+  imageConfig: "imageConfig",
   serviceTier: "serviceTier",
   thinkingConfig: "thinkingConfig",
 } as const satisfies Record<string, keyof GoogleLanguageModelOptions>;
@@ -38,7 +39,7 @@ export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
   "threshold",
   "audioTimestamp",
   "mediaResolution",
-  "imageConfig",
+  GOOGLE_OPTION_KEY.imageConfig,
 ] satisfies readonly (keyof GoogleLanguageModelOptions)[];
 const CACHED_CONTENT_REFERENCE = /^cachedContents\/[^/\s]+$/u;
 

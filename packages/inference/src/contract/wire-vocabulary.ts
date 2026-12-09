@@ -8,6 +8,7 @@ import { z } from "zod";
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
+export type ProviderOptionsKey = (typeof PROVIDER_OPTIONS_KEY)[keyof typeof PROVIDER_OPTIONS_KEY];
 
 /** The provenance keys a part carries inside its provider's namespace, in each converter's own spelling. */
 export const PART_PROVENANCE_KEY = {

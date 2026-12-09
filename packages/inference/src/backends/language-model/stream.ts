@@ -59,8 +59,6 @@ function isStreamEndedError(error: Error): boolean {
 }
 
 const IMAGE_PREFIX = "image/";
-const SIGNATURE_KEY = "signature";
-const REDACTED_DATA_KEY = "redactedData";
 // The router's span keys under `providerMetadata.openrouter`, filed from the response's `url_citation` annotation by
 // `packages/inference/src/backends/openai-compat/router-frames.ts`. A zero-width span and an empty string both read as
 // "the wire supplied none".
@@ -214,8 +212,8 @@ function jsonArrayAt(bag: JSONObject | undefined, key: string): readonly JsonVal
 function applyReasoningMeta(block: ReasoningAcc, metadata: SharedV4ProviderMetadata | undefined): void {
   block.thoughtSignature = stringAt(metadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature) ?? block.thoughtSignature;
   const anthropic = metadata?.[PROVIDER_OPTIONS_KEY.anthropic];
-  block.signature = stringAt(anthropic, SIGNATURE_KEY) ?? block.signature;
-  block.redactedData = stringAt(anthropic, REDACTED_DATA_KEY) ?? block.redactedData;
+  block.signature = stringAt(anthropic, PART_PROVENANCE_KEY.signature) ?? block.signature;
+  block.redactedData = stringAt(anthropic, PART_PROVENANCE_KEY.redactedData) ?? block.redactedData;
   block.reasoningDetails = jsonArrayAt(metadata?.[PROVIDER_OPTIONS_KEY.openrouter], PART_PROVENANCE_KEY.reasoningDetails) ?? block.reasoningDetails;
   const openai = metadata?.[PROVIDER_OPTIONS_KEY.openai];
   block.itemId = responsesItemIdSchema.safeParse(stringAt(openai, PART_PROVENANCE_KEY.itemId)).data ?? block.itemId;
@@ -242,22 +240,20 @@ function reasoningBlock(acc: Accumulator, id: string): ReasoningAcc {
 
 // The three reasoning parts, all of which may carry provenance (`reasoning-start` for Anthropic's redacted payload,
 // `reasoning-delta` for its signature, `reasoning-end` for OpenRouter's `reasoning_details`).
-function applyReasoningPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
-  if (part.type === "reasoning-start" || part.type === "reasoning-end") {
-    applyReasoningMeta(reasoningBlock(acc, part.id), part.providerMetadata);
-    callbacks.onReasoningMetadata?.(part.providerMetadata);
-    return;
-  }
-  if (part.type !== "reasoning-delta") {
-    return;
-  }
+function applyReasoningPart(
+  acc: Accumulator,
+  part: Extract<LanguageModelV4StreamPart, { readonly type: "reasoning-start" | "reasoning-delta" | "reasoning-end" }>,
+  callbacks: DrainCallbacks,
+): void {
   const block = reasoningBlock(acc, part.id);
-  block.text += part.delta;
   applyReasoningMeta(block, part.providerMetadata);
   callbacks.onReasoningMetadata?.(part.providerMetadata);
-  acc.reasoning += part.delta;
-  if (part.delta !== "") {
-    callbacks.onReasoning?.(part.delta);
+  if (part.type === "reasoning-delta") {
+    block.text += part.delta;
+    acc.reasoning += part.delta;
+    if (part.delta !== "") {
+      callbacks.onReasoning?.(part.delta);
+    }
   }
 }
 

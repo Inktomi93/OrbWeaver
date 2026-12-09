@@ -22,6 +22,7 @@ import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, respon
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
+import type { ProviderOptionsKey } from "#src/contract/wire-vocabulary.ts";
 import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { BuildPromptArgs, WirePlan } from "./contract.ts";
 
@@ -185,7 +186,7 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
 /** Stamp a per-message `providerOptions[key]` field onto the plan's prompt at the given wire indices — the
  *  cache placer's writer (both hosted wires read `cacheControl` off the MESSAGE's options). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
-export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, patches: ReadonlyMap<number, JSONObject>): LanguageModelV4Prompt {
+export function withMessageOptions(prompt: LanguageModelV4Prompt, key: ProviderOptionsKey, patches: ReadonlyMap<number, JSONObject>): LanguageModelV4Prompt {
   if (patches.size === 0) {
     return prompt;
   }
@@ -201,7 +202,7 @@ export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, p
 
 /** Stamp a part-level `providerOptions[key]` patch onto every image `file` part of the user rows, where a converter
  *  reads a per-image option (`@ai-sdk/openai`'s Responses converter reads `imageDetail` there). Returns a NEW prompt. */
-export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: string, patch: JSONObject): LanguageModelV4Prompt {
+export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: ProviderOptionsKey, patch: JSONObject): LanguageModelV4Prompt {
   return prompt.map((message) =>
     message.role !== "user"
       ? message
@@ -289,7 +290,7 @@ export function withoutEncryptedReasoning(prompt: LanguageModelV4Prompt): { read
   return { prompt: stripped, items: items.size };
 }
 
-function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptions | undefined }>(target: T, key: string, patch: JSONObject): T {
+function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptions | undefined }>(target: T, key: ProviderOptionsKey, patch: JSONObject): T {
   return { ...target, providerOptions: { ...target.providerOptions, [key]: { ...target.providerOptions?.[key], ...patch } } };
 }
 
@@ -308,7 +309,12 @@ function breakpointRow(prompt: LanguageModelV4Prompt, index: number): number {
  *  for each marked wire index: on a system message itself, on the last part of a user message, and on the result
  *  parts of a tool message (the converter's `promptCacheBreakpoint`). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
-export function withPartBreakpoints(prompt: LanguageModelV4Prompt, key: string, marked: ReadonlySet<number>, patch: JSONObject): LanguageModelV4Prompt {
+export function withPartBreakpoints(
+  prompt: LanguageModelV4Prompt,
+  key: ProviderOptionsKey,
+  marked: ReadonlySet<number>,
+  patch: JSONObject,
+): LanguageModelV4Prompt {
   const rows = new Set([...marked].map((index) => breakpointRow(prompt, index)));
   return prompt.map((message, index): LanguageModelV4Message => {
     if (!rows.has(index)) {

@@ -5,7 +5,6 @@ import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
-import { z } from "zod";
 import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, turnAbortSignal } from "#backends/http";
 import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
 import type { EmbedRequest, ImageEmbedRequest } from "#contract";
@@ -14,16 +13,9 @@ import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
-import { googleEmbedTokenDetailsOf } from "./usage.ts";
+import { googleEmbedUsageOf } from "./usage.ts";
 
 const INPUT_RESERVE_TOKENS = 64;
-// GenerateContent embedContent/batchEmbedContents raw response, not the Interactions usage shape.
-// The installed SDK leaves usage undefined but retains this actual API response in response.body.
-const embeddingResponseUsageSchema = z
-  .object({
-    usageMetadata: z.object({ promptTokenCount: z.number().int().nonnegative().optional() }).strip().optional(),
-  })
-  .strip();
 const IMAGE_URL_MIMES: ReadonlyMap<string, string> = new Map([
   ["png", "image/png"],
   ["jpg", "image/jpeg"],
@@ -103,8 +95,7 @@ function storeBatch(batch: readonly KeptInput[], embeddings: readonly number[][]
 }
 
 async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[], result: EmbeddingModelV4Result, at: number): Promise<void> {
-  const parsed = embeddingResponseUsageSchema.safeParse(result.response?.body);
-  const count = parsed.success ? (parsed.data.usageMetadata?.promptTokenCount ?? null) : null;
+  const { promptTokens: count, tokenDetails } = googleEmbedUsageOf(result.response?.body);
   const textOnly = batch.every((input) => input.parts === undefined);
   // `gemini-embedding-001` answers with no usage at all, so its charge is priced from the text it was sent. The count
   // stays unreported: the estimate prices the call and is never recorded as the vendor's count.
@@ -114,7 +105,7 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
     inputModalities: textOnly ? ["text"] : ["image", ...(batch.some((input) => input.text.length > 0) ? ["text" as const] : [])],
     servedModel: null,
     usage: { promptTokens: count, totalTokens: null },
-    tokenDetails: googleEmbedTokenDetailsOf(result.response?.body),
+    tokenDetails,
     cost: embeddingCostOf({ promptTokens: pricedTokens, requestUnits: 1, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
   });
 }

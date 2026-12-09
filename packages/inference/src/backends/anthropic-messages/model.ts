@@ -14,7 +14,6 @@ import { isPlainObject } from "@orb/kit/guards";
 import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmptyKeyHeader } from "#backends/http";
 import { captureOf, wrapFetch } from "#backends/language-model";
 import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
-import type { Resolved } from "#contract";
 import type { AnthropicCall } from "./contract.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
@@ -34,12 +33,6 @@ function withPlannedSchema(body: Record<string, unknown>, schema: Record<string,
     return body;
   }
   return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, [FORMAT_KEY]: { ...format, schema } } };
-}
-
-/** Whether the route's tool schema takes input examples: the route states it (`features.toolInputExamples`), so a
- *  relay on the same wire that states nothing gets the plain tool list. */
-export function supportsToolInputExamples(connection: Pick<Resolved, "features">): boolean {
-  return connection.features.toolInputExamples;
 }
 
 export function anthropicBaseUrl(baseUrl: string): string {

@@ -14,7 +14,7 @@ import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
-import { GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
+import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -44,7 +44,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
   const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
   const extras = googleExtras(connection);
-  const imageConfig = imageConfigOf(plan, extras["imageConfig"]);
+  const imageConfig = imageConfigOf(plan, extras[GOOGLE_OPTION_KEY.imageConfig]);
   const normalize = imageNormalizerFor(deps.imageToPng);
   try {
     const files = await Promise.all(plan.sources.map(async (image) => mediaPart({ kind: "image", url: await toImageUrl(image, normalize) })));
@@ -57,7 +57,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
           [PROVIDER_OPTIONS_KEY.google]: {
             ...extras,
             ...({ responseModalities: [...GOOGLE_TEXT_AND_IMAGE_MODALITIES] } satisfies GoogleLanguageModelOptions),
-            ...(imageConfig === undefined ? {} : ({ imageConfig } satisfies Partial<GoogleLanguageModelOptions>)),
+            ...(imageConfig === undefined ? {} : ({ [GOOGLE_OPTION_KEY.imageConfig]: imageConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           },
         },
         abortSignal: req.signal,
