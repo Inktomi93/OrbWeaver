@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: "rewrite-string-text"
+version: "0.1.0"
+description: "Rewrite exact text inside string and template literals by an ordered map read from the target directory; identifiers and comments are untouched."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.yaml

@@ -73,7 +73,7 @@ export const deepseekRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.deepseek (no reasoning by family; OR advertises the reasoner variants)",
+      cite: "the DeepSeek family (no reasoning by family; OR advertises the reasoner variants)",
     },
   },
   // MODEL: the direct API's own ids, the baseline when the list read is absent. The `deepseek` model-info reader

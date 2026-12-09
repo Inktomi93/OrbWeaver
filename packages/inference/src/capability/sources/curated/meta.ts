@@ -17,7 +17,7 @@ export const metaRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.meta (no reasoning)",
+      cite: "the Meta family (no reasoning)",
     },
   },
   // Tools from Llama 3.1 on; Llama 3 itself has no tool format. The ids are Meta's, Hugging Face's, LM Studio's

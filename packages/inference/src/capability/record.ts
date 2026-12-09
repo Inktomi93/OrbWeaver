@@ -237,6 +237,18 @@ function citeField(attempt: { readonly cite?: AttemptCite }): { readonly cite?: 
   return attempt.cite === undefined ? {} : { cite: attempt.cite };
 }
 
+// An attempt as the record and the builder both read it: a value only where the outcome states one, the cite when the
+// patch had one, and whatever else the reader adds (`won` on a frozen attempt, nothing on a raw one).
+type Projected<Extra extends object> =
+  | ({ readonly source: FactSource; readonly step: number; readonly outcome: ValueOutcome; readonly value: unknown; readonly cite?: AttemptCite } & Extra)
+  | ({ readonly source: FactSource; readonly step: number; readonly outcome: Exclude<AttemptOutcome, ValueOutcome>; readonly cite?: AttemptCite } & Extra);
+
+function projectAttempt<Extra extends object>(attempt: RawAttempt, extra: Extra): Projected<Extra> {
+  return attempt.outcome === "stated" || attempt.outcome === "estimated"
+    ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, ...citeField(attempt), ...extra }
+    : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, ...citeField(attempt), ...extra };
+}
+
 function winnerOf<Raw extends { readonly outcome: AttemptOutcome }>(attempts: readonly Raw[]): Raw | undefined {
   return attempts.findLast((attempt) => attempt.outcome !== "catalog-miss");
 }
@@ -295,12 +307,7 @@ class RecordBuilder {
 
 function frozenFact(attempts: readonly RawAttempt[]): Fact<unknown> {
   const winner = winnerOf(attempts);
-  const frozen = attempts.map((attempt): AnyAttempt => {
-    const won = attempt === winner;
-    return attempt.outcome === "stated" || attempt.outcome === "estimated"
-      ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, won, ...citeField(attempt) }
-      : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, won, ...citeField(attempt) };
-  });
+  const frozen = attempts.map((attempt): AnyAttempt => projectAttempt(attempt, { won: attempt === winner }));
   return winner !== undefined && hasValue(winner) ? { outcome: "stated", value: winner.value, attempts: frozen } : { outcome: "absent", attempts: frozen };
 }
 
@@ -421,13 +428,13 @@ function readInto(builder: RecordBuilder, spec: NodeSpec, node: TreeNode | undef
   switch (spec.node) {
     case "fact":
       if ("attempts" in node) {
-        builder.attemptsOf({ spec }).push(...node.attempts.map(rawOf));
+        builder.attemptsOf({ spec }).push(...node.attempts.map((attempt) => projectAttempt(attempt, {})));
       }
       return;
     case "members":
       if ("members" in node) {
         for (const member of spec.options) {
-          builder.attemptsOf({ spec, member }).push(...(node.members[member]?.attempts ?? []).map(rawOf));
+          builder.attemptsOf({ spec, member }).push(...(node.members[member]?.attempts ?? []).map((attempt) => projectAttempt(attempt, {})));
         }
       }
       return;
@@ -439,12 +446,6 @@ function readInto(builder: RecordBuilder, spec: NodeSpec, node: TreeNode | undef
       }
       return;
   }
-}
-
-function rawOf(attempt: AnyAttempt): RawAttempt {
-  return attempt.outcome === "stated" || attempt.outcome === "estimated"
-    ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, ...citeField(attempt) }
-    : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, ...citeField(attempt) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -681,12 +682,7 @@ export function attemptsAt<Name extends CapabilityBlockName>(
   return leavesUnder(spec)
     .flatMap((leaf) => builder.attemptsOf(leaf).map((attempt) => ({ attempt, won: attempt === builder.winner(leaf) })))
     .toSorted((left, right) => left.attempt.step - right.attempt.step)
-    .map(
-      ({ attempt, won }): AnyAttempt =>
-        attempt.outcome === "stated" || attempt.outcome === "estimated"
-          ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, won, ...citeField(attempt) }
-          : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, won, ...citeField(attempt) },
-    );
+    .map(({ attempt, won }): AnyAttempt => projectAttempt(attempt, { won }));
 }
 
 /** One fact of a record by its key tuple; a closed set's fact also names its member. */

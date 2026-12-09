@@ -17,7 +17,7 @@ export const xaiRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.xai (no reasoning by family; OR advertises the reasoning variants)",
+      cite: "the xAI family (no reasoning by family; OR advertises the reasoning variants)",
     },
   },
   // Each reasoning row lists the model data's `reasoningEffortOptions.supportedEfforts`. An id whose data lists no

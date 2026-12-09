@@ -36,7 +36,7 @@ export const qwenRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "the local Qwen3 checkpoints serve hermes parallel tools + guided decoding (resolve-model-capability.ts vllm arm); reasoning is DECLARED per row, never assumed (F15)",
+      cite: "the local Qwen3 checkpoints serve hermes parallel tools + guided decoding; reasoning is DECLARED per row, never assumed",
     },
   },
   {
@@ -48,7 +48,7 @@ export const qwenRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "a VL checkpoint accepts image + video parts (#317); non-VL Qwen stays text-only unless the connection declares otherwise",
+      cite: "a VL checkpoint accepts image + video parts; non-VL Qwen stays text-only unless the connection declares otherwise",
     },
   },
 ] as const satisfies readonly ShippedRowInput[];

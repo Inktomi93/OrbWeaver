@@ -66,7 +66,7 @@ export const localLightRows = [
     },
     evidence: {
       dated: "2026-10-03",
-      cite: "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)",
+      cite: "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in the reranker-swap probe results, measured on x64 only (the arm64 file is untested)",
     },
   },
   {
@@ -85,7 +85,7 @@ export const localLightRows = [
     },
     evidence: {
       dated: "2026-10-03",
-      cite: "the light long-window option for a small box; quality and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64",
+      cite: "the light long-window option for a small box; quality and cost in the reranker-swap probe results, measured on x64",
     },
   },
   {

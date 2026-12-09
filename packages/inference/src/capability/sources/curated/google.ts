@@ -119,7 +119,7 @@ export const googleRows = [
     },
     evidence: {
       dated: "2026-12-06",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (aistudio.google.com/api-reference/generate-content/generate-content, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
+      cite: "the Google family states budget reasoning; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (aistudio.google.com/api-reference/generate-content/generate-content, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
     },
   },
   {
@@ -146,7 +146,7 @@ export const googleRows = [
     generation: { turns: { midConversationSystem: false, historySystemRows: false } },
     evidence: {
       dated: "2026-10-03",
-      cite: "@ai-sdk/google@4.0.133 convertToGoogleMessages (re-read 2026-12-06): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). scripts/probes/hosted-families/RESULTS.md (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
+      cite: "@ai-sdk/google@4.0.133 convertToGoogleMessages (re-read 2026-12-06): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). the hosted-families probe sweep (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
     },
   },
   // Native contents hold no system role, so every system row folds; adjacent same-role rows and a history that opens on
@@ -156,7 +156,7 @@ export const googleRows = [
     generation: { turns: { roleHandlingFloor: "semi-strict" } },
     evidence: {
       dated: "2026-12-07",
-      cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-model-first-*: contents [model, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen; scripts/probes/hosted-families/RESULTS.md: user,user and model,model 200 on every route, native contents refuse role system",
+      cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-model-first-*: contents [model, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen; the hosted-families probe sweep: user,user and model,model 200 on every route, native contents refuse role system",
     },
   },
   // The OpenAI-compatible layer lifts a later system row into the instruction, and the model obeys it. It serves
@@ -166,7 +166,7 @@ export const googleRows = [
     generation: { turns: { midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none" } },
     evidence: {
       dated: "2026-12-07",
-      cite: "docs/law/model-matrix-google-gemini.md, Turns and roles (probe): a system row inside the history on gemini-4-hydrogen through the OpenAI-compatible layer made the reply follow it; scripts/probes/hosted-families/RESULTS.md: the layer accepts a later system message and lifts it into the instruction; Probe log gm-compat-model-first-*: messages [assistant, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen",
+      cite: "docs/law/model-matrix-google-gemini.md, Turns and roles (probe): a system row inside the history on gemini-4-hydrogen through the OpenAI-compatible layer made the reply follow it; the hosted-families probe sweep: the layer accepts a later system message and lifts it into the instruction; Probe log gm-compat-model-first-*: messages [assistant, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen",
     },
   }),
   {
@@ -228,7 +228,7 @@ export const googleRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "§6.7 'go look at nano banana' — a chat model whose output modalities include image and that edits prior pictures across turns",
+      cite: "a chat model whose output modalities include image and that edits prior pictures across turns",
     },
   },
   // Google's model list names a speech model and a music model with the same `generateContent` method as a chat model,
@@ -643,7 +643,7 @@ export const googleRows = [
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
       dated: "2026-12-06",
-      cite: "scripts/probes/hosted-families/RESULTS.md, Gemini OpenAI-compat samplers: top_k, min_p, repetition_penalty and top_a each 400 'Unknown name' on every model (gemini-2.5-* and 3.1-pro-preview included). docs/law/model-matrix-google-gemini.md (probes C9, C10, C23): frequency_penalty and seed answer 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; lane probe 2026-12-06: seed 400 'Unknown name \"seed\"' on gemini-3.1-flash-lite",
+      cite: "the hosted-families probe sweep, Gemini OpenAI-compat samplers: top_k, min_p, repetition_penalty and top_a each 400 'Unknown name' on every model (gemini-2.5-* and 3.1-pro-preview included). docs/law/model-matrix-google-gemini.md (probes C9, C10, C23): frequency_penalty and seed answer 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; lane probe 2026-12-06: seed 400 'Unknown name \"seed\"' on gemini-3.1-flash-lite",
     },
   }),
   ...onCompat({
@@ -651,7 +651,7 @@ export const googleRows = [
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
       dated: "2026-12-06",
-      cite: "docs/law/model-matrix-google-gemini.md (probes C9, C10): both penalties answer 400 on every Gemini 3 model through the OpenAI-compatible layer; scripts/probes/hosted-families/RESULTS.md: top_k 400 'Unknown name' on every Gemini 3 id",
+      cite: "docs/law/model-matrix-google-gemini.md (probes C9, C10): both penalties answer 400 on every Gemini 3 model through the OpenAI-compatible layer; the hosted-families probe sweep: top_k 400 'Unknown name' on every Gemini 3 id",
     },
   }),
   {
@@ -799,7 +799,7 @@ export const googleRows = [
     generation: { turns: { assistantPrefill: true } },
     evidence: {
       dated: "2026-12-06",
-      cite: "scripts/probes/hosted-families/RESULTS.md, case c5 (assistant tail 'A B C D E'): CONTINUES on gemini-3-flash-preview and 3.1-flash-lite through native generateContent, the OpenAI-compatible layer and OpenRouter; docs/law/google-gemini-api-surface.md probe: both still continue the model turn with 200 on native generateContent",
+      cite: "the hosted-families probe sweep, case c5 (assistant tail 'A B C D E'): CONTINUES on gemini-3-flash-preview and 3.1-flash-lite through native generateContent, the OpenAI-compatible layer and OpenRouter; docs/law/google-gemini-api-surface.md probe: both still continue the model turn with 200 on native generateContent",
     },
   },
   {
@@ -807,7 +807,7 @@ export const googleRows = [
     generation: { turns: { assistantPrefill: false } },
     evidence: {
       dated: "2026-12-06",
-      cite: "scripts/probes/hosted-families/RESULTS.md, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
+      cite: "the hosted-families probe sweep, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
     },
   },
   {
@@ -866,7 +866,7 @@ export const googleRows = [
     generation: { turns: { assistantPrefill: true } },
     evidence: {
       dated: "2026-10-03",
-      cite: "scripts/probes/hosted-families/RESULTS.md, OpenRouter google case c5: CONTINUES on gemini-2.5-flash, 2.5-flash-lite, 2.5-pro and 3.1-pro-preview. Earlier, OpenRouter Gemini 3.1 Pro took the final assistant prefix 'The answer is' and returned only ' ORBIT.' (2026-09-30)",
+      cite: "the hosted-families probe sweep, OpenRouter google case c5: CONTINUES on gemini-2.5-flash, 2.5-flash-lite, 2.5-pro and 3.1-pro-preview. Earlier, OpenRouter Gemini 3.1 Pro took the final assistant prefix 'The answer is' and returned only ' ORBIT.' (2026-09-30)",
     },
   },
   {

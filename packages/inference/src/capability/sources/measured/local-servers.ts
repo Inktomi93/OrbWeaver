@@ -10,7 +10,7 @@ import type { ShippedRowInput } from "../rows.ts";
 // KoboldCpp has no row: its default tool mode forces tool-only JSON (measured 0/20 co-emission) and the API
 // does not say which mode a server runs, so only `--jinja_tools` co-emits and nothing can tell them apart.
 const QWEN38_27B = "(^|/)qwen3\\.8[-:]27b";
-const PROBE = "scripts/probes/prose-with-tools/results/2026-10-03/RESULTS.md";
+const PROBE = "the 2026-10-03 prose-with-tools probe sweep";
 
 export const measuredLocalServerRows = [
   {

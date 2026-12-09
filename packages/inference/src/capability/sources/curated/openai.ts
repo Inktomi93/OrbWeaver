@@ -310,7 +310,7 @@ export const openaiRows = [
     },
     evidence: {
       dated: "2026-09-25",
-      cite: "resolve-model-capability.ts openai-family tools and structured output; OR's advertised row supersedes when present. structuredLimitsFrom: developers.openai.com/api/docs/guides/structured-outputs 'Objects have limitations on nesting depth and size' (5000 object properties, 10 nesting levels, 1000 enum values, 120000 total name characters)",
+      cite: "the openai family's tools and structured output; OR's advertised row supersedes when present. structuredLimitsFrom: developers.openai.com/api/docs/guides/structured-outputs 'Objects have limitations on nesting depth and size' (5000 object properties, 10 nesting levels, 1000 enum values, 120000 total name characters)",
     },
   },
   // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
@@ -385,12 +385,10 @@ export const openaiRows = [
         logitBias: true,
       },
       maxStopSequences: 4,
-      // The chat-completions `tools` array is `maxItems: 128` in the API reference.
-      maxToolDefinitions: 128,
     },
     evidence: {
       dated: "2026-10-04",
-      cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (fetched 2026-10-04): temperature 0 to 2, top_p, frequency_penalty and presence_penalty -2.0 to 2.0, seed, stop, logit_bias; `stop` `maxItems: 4` on the same page (read 2026-12-03). scripts/probes/hosted-families/RESULTS.md, OpenAI direct samplers (2026-10-03): top_k, min_p, repetition_penalty and top_a each 400 'Unknown parameter' on gpt-4.1, gpt-4.1-mini, gpt-4.1-nano, gpt-4o, gpt-4o-mini",
+      cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (fetched 2026-10-04): temperature 0 to 2, top_p, frequency_penalty and presence_penalty -2.0 to 2.0, seed, stop, logit_bias; `stop` `maxItems: 4` on the same page (read 2026-12-03). the hosted-families probe sweep, OpenAI direct samplers (2026-10-03): top_k, min_p, repetition_penalty and top_a each 400 'Unknown parameter' on gpt-4.1, gpt-4.1-mini, gpt-4.1-nano, gpt-4o, gpt-4o-mini",
     },
   },
   // The routes and ids the hosted family sweep reached; a local or Custom server serving an aliased id keeps the floor
@@ -402,7 +400,7 @@ export const openaiRows = [
     generation: { turns: SWEPT_TURNS },
     evidence: {
       dated: "2026-10-03",
-      cite: `scripts/probes/hosted-families/RESULTS.md, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini. gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and chat-latest measured 2026-12-06 on direct Chat (${MATRIX} probes chat-turns-*): mid-history system obeyed, user,user and assistant,assistant answered in context, a history opening on the assistant answered in character`,
+      cite: `the hosted-families probe sweep, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini. gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and chat-latest measured 2026-12-06 on direct Chat (${MATRIX} probes chat-turns-*): mid-history system obeyed, user,user and assistant,assistant answered in context, a history opening on the assistant answered in character`,
     },
   },
   {
@@ -410,7 +408,7 @@ export const openaiRows = [
     generation: { turns: SWEPT_TURNS },
     evidence: {
       dated: "2026-10-03",
-      cite: "scripts/probes/hosted-families/RESULTS.md, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini",
+      cite: "the hosted-families probe sweep, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini",
     },
   },
   // Each reasoning row lists the efforts its model page documents. `none` is the off switch (`enabled`), never a level;
@@ -607,7 +605,7 @@ export const openaiRows = [
     },
     evidence: {
       dated: "2026-09-25",
-      cite: "openai.com/index/introducing-gpt-5-for-developers: 'GPT‑5 supports a new verbosity parameter (values: low, medium, high)'; Verbosity ✅ for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning. Curated and never derived from OpenRouter's inverted supported_parameters (H1: OR forwards text.verbosity for openai/gpt-5.4 while not listing it, rec-probe.mjs or-echo-gpt5 gen-1789884254-ZJVqE4m5N0aChJ7FY0x7)",
+      cite: "openai.com/index/introducing-gpt-5-for-developers: 'GPT‑5 supports a new verbosity parameter (values: low, medium, high)'; Verbosity ✅ for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning. Curated and never derived from OpenRouter's inverted supported_parameters (H1: OR forwards text.verbosity for openai/gpt-5.4 while not listing it, probe or-echo-gpt5 gen-1789884254-ZJVqE4m5N0aChJ7FY0x7)",
     },
   },
   {
@@ -649,7 +647,7 @@ export const openaiRows = [
     },
     evidence: {
       dated: "2026-09-25",
-      cite: "rec-probe.mjs openai-h2 — req_4609158162fd4953b00a62cf6f23d82f (temperature 0.7 → 400 unsupported_value); req_f68c8dc2e4a24908a2e5be64132edbc0 (max_tokens → 400 unsupported_parameter, the H2 outputCapField row); req_8eff1a4cbff5461b820f47331f2c26b2 (max_completion_tokens + reasoning_effort low → 200). GPT-6: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'; developers.openai.com/api/docs/guides/reasoning 'reasoning items … include an encrypted_content property … that you can pass to future calls'. Families: developers.openai.com/api/docs/models/{o1-pro,o3-pro,gpt-5-pro,gpt-5.5-pro,gpt-5.1-codex,gpt-5.1-codex-max,gpt-5.2-codex} each list 'Reasoning token support'; the -pro ids of GPT-5.6 and GPT-6 are 'the same underlying model … served with reasoning.mode set to pro' (openrouter.ai/api/v1/models, per developers.openai.com/api/docs/guides/reasoning 'GPT-5.6 and GPT-6 models support standard and pro reasoning modes'); gpt-5-image and gpt-5.4-image-2 are GPT-5 and GPT-5.4 with image generation (openrouter.ai/api/v1/models). developers.openai.com/api/docs/models/{gpt-5-chat-latest,gpt-5.2-chat-latest,gpt-chat-latest} list no reasoning-token support",
+      cite: "probe openai-h2 — req_4609158162fd4953b00a62cf6f23d82f (temperature 0.7 → 400 unsupported_value); req_f68c8dc2e4a24908a2e5be64132edbc0 (max_tokens → 400 unsupported_parameter, the H2 outputCapField row); req_8eff1a4cbff5461b820f47331f2c26b2 (max_completion_tokens + reasoning_effort low → 200). GPT-6: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'; developers.openai.com/api/docs/guides/reasoning 'reasoning items … include an encrypted_content property … that you can pass to future calls'. Families: developers.openai.com/api/docs/models/{o1-pro,o3-pro,gpt-5-pro,gpt-5.5-pro,gpt-5.1-codex,gpt-5.1-codex-max,gpt-5.2-codex} each list 'Reasoning token support'; the -pro ids of GPT-5.6 and GPT-6 are 'the same underlying model … served with reasoning.mode set to pro' (openrouter.ai/api/v1/models, per developers.openai.com/api/docs/guides/reasoning 'GPT-5.6 and GPT-6 models support standard and pro reasoning modes'); gpt-5-image and gpt-5.4-image-2 are GPT-5 and GPT-5.4 with image generation (openrouter.ai/api/v1/models). developers.openai.com/api/docs/models/{gpt-5-chat-latest,gpt-5.2-chat-latest,gpt-chat-latest} list no reasoning-token support",
     },
   },
   {
@@ -934,7 +932,7 @@ export const openaiRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "the images API arm (§6.7 arm 1): generations + edits with reference images",
+      cite: "the images API arm: generations + edits with reference images",
     },
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(

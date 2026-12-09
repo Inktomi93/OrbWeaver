@@ -17,7 +17,7 @@ export const mistralRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.mistral (no reasoning)",
+      cite: "the Mistral family (no reasoning)",
     },
   },
   // Tools: the families Mistral's function-calling page lists, by the vendor's own ids and its Hugging Face and router

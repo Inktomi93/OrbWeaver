@@ -34,7 +34,7 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       dated: "2026-09-20",
-      cite: "rec-probe.mjs or-echo-opus5 — gen-1789884252-n94Ebcm1uMVMG1XhxsbB: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking adaptive/summarized, max_tokens, stop_sequences only); no 400, no warning",
+      cite: "probe or-echo-opus5 — gen-1789884252-n94Ebcm1uMVMG1XhxsbB: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking adaptive/summarized, max_tokens, stop_sequences only); no 400, no warning",
     },
   },
   {
@@ -49,7 +49,7 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       dated: "2026-09-20",
-      cite: "rec-probe.mjs or-echo-opus48 — gen-1789884543-OomBi0lVg4zDXFmCZ3Pk: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking disabled, max_tokens, stop_sequences only); no 400, no warning",
+      cite: "probe or-echo-opus48 — gen-1789884543-OomBi0lVg4zDXFmCZ3Pk: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking disabled, max_tokens, stop_sequences only); no 400, no warning",
     },
   },
   // The catalog's reasoning object carries no thinking TYPE, so the advertised tier spells every reasoning model
@@ -70,7 +70,7 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       dated: "2026-12-06",
-      cite: 'wire-fixes-or-echo.mjs, reasoning.effort "high" + debug.echo_upstream_body, upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" on every id: opus-5 gen-1790141847-svcaPqDtmlhF34sxweVp, opus-5.5 gen-1790141848-AAT0DrIn490dia4WrPeZ, fable-5 gen-1790141850-miDQ7EvBTSfb094Vfizh, fable-5.1 gen-1790141854-B8vCTCWKmFmNVeTy79fm, sonnet-5 gen-1790141857-ck66LEE8k2VXqYoS3f6i, opus-4.8 gen-1790141839-NIM1Oo4iEXg70CSFDnfh, opus-4.7 gen-1790141840-K2jBVGtiQQxYNsqWgpf7; haiku-5.5 gen-1796596309-354wD6G9GvZKoXGbeYSf (2026-12-06). Mythos 5, 5.1 and 5.2 answered 404 on 2026-12-06 (every endpoint BYOK-only or tier-gated for the probe key), so they stay at the advertised spelling; opus-4.6 and sonnet-4.6 effort max and xhigh both went upstream as thinking {type:"adaptive"} (gen-1796753917-m4mj4GRczJMAClq27qgp, gen-1796753914-rPwloCwEPC2z5rOFD7Bg, reports/inference-reasoning-audit/2026-12-08-verified.md, C1)',
+      cite: 'probe wire-fixes-or-echo, reasoning.effort "high" + debug.echo_upstream_body, upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" on every id: opus-5 gen-1790141847-svcaPqDtmlhF34sxweVp, opus-5.5 gen-1790141848-AAT0DrIn490dia4WrPeZ, fable-5 gen-1790141850-miDQ7EvBTSfb094Vfizh, fable-5.1 gen-1790141854-B8vCTCWKmFmNVeTy79fm, sonnet-5 gen-1790141857-ck66LEE8k2VXqYoS3f6i, opus-4.8 gen-1790141839-NIM1Oo4iEXg70CSFDnfh, opus-4.7 gen-1790141840-K2jBVGtiQQxYNsqWgpf7; haiku-5.5 gen-1796596309-354wD6G9GvZKoXGbeYSf (2026-12-06). Mythos 5, 5.1 and 5.2 answered 404 on 2026-12-06 (every endpoint BYOK-only or tier-gated for the probe key), so they stay at the advertised spelling; opus-4.6 and sonnet-4.6 effort max and xhigh both went upstream as thinking {type:"adaptive"} (gen-1796753917-m4mj4GRczJMAClq27qgp, gen-1796753914-rPwloCwEPC2z5rOFD7Bg, reports/inference-reasoning-audit/2026-12-08-verified.md, C1)',
     },
   },
   // OpenRouter's chat body has no spelling for Sonnet 5.5's `between_tools`, and it refuses every off it does have,
@@ -89,7 +89,7 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       dated: "2026-10-03",
-      cite: 'OR-14 (scripts/probes/openrouter/or14-sonnet-5-5-thinking-off.ts, RESULTS.md), Anthropic pinned: reasoning {effort:"none"} and {enabled:false} both -> 400 "Reasoning is mandatory for this endpoint and cannot be disabled"; control reasoning.effort "high" -> 200 with upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" (gen-1790992425-FFU2VVqASPD1EKOpi6RQ); tool_choice "required" -> upstream 400 "tool_choice: type tool and any are not supported for this model" (req_011CfeUBBXSm15nSnRHEqM1Y); the catalog agrees (GET /api/v1/models 2026-10-03: reasoning.mandatory true). OpenRouter\'s Messages endpoint (/api/v1/messages) does take thinking between_tools (gen-1790993688-wJirlq1BbjQ0C7PB0zwh), but this route is chat completions',
+      cite: 'OR-14 (the OpenRouter probe sweep), Anthropic pinned: reasoning {effort:"none"} and {enabled:false} both -> 400 "Reasoning is mandatory for this endpoint and cannot be disabled"; control reasoning.effort "high" -> 200 with upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" (gen-1790992425-FFU2VVqASPD1EKOpi6RQ); tool_choice "required" -> upstream 400 "tool_choice: type tool and any are not supported for this model" (req_011CfeUBBXSm15nSnRHEqM1Y); the catalog agrees (GET /api/v1/models 2026-10-03: reasoning.mandatory true). OpenRouter\'s Messages endpoint (/api/v1/messages) does take thinking between_tools (gen-1790993688-wJirlq1BbjQ0C7PB0zwh), but this route is chat completions',
     },
   },
   // The list states `required: false` and `function: false` for Haiku 5.5 on every upstream, but the Anthropic upstream
@@ -191,7 +191,7 @@ export const measuredOpenRouterRows = [
     },
     evidence: {
       dated: "2026-10-05",
-      cite: "scripts/probes/gemini-capabilities/RESULTS.md: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
+      cite: "the Gemini capabilities probe sweep: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
     },
   },
   // The list names no `parallel_tool_calls` for Grok, but the xAI upstream called both tools in one turn, and with the
