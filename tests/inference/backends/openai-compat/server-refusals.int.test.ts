@@ -78,6 +78,27 @@ test.for(CASES)(
   },
 );
 
+// The refusal's words state the server's fact; the control that fixes it is the client's to name, so no UI label rides here.
+test("a llama.cpp refusal of tools without --jinja states the tools-off fact and names no control of the client", async () => {
+  const refusal = (): Response => Response.json({ error: { message: JINJA_WORDS, type: "invalid_request_error" } }, { status: HTTP_STATUS.badRequest });
+  const { error } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "llama-cpp", refusal, tools: [TOOL] });
+  if (error === null) {
+    throw new Error("the refused turn settled with a reply");
+  }
+  expect(error.serverFact).toEqual({ kind: "tools-off" });
+  expect(error.message).toContain("--jinja");
+  expect(error.message).not.toMatch(/Advanced|Override|preset/iu);
+});
+
+test("a template's role refusal names no control of the client, only the roles it refused", async () => {
+  const refusal = (): Response => Response.json({ error: { message: TEMPLATE_WORDS, type: "invalid_request_error" } }, { status: HTTP_STATUS.badRequest });
+  const { error } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "llama-cpp", refusal });
+  if (error === null) {
+    throw new Error("the refused turn settled with a reply");
+  }
+  expect(error.message).not.toMatch(/Adjacent|Message handling|preset|Prompt tab/iu);
+});
+
 // LiteRouter's 502 when the model spent the whole output cap reasoning, as the live cross-route run recorded it.
 const REASONING_CAP_WORDS =
   "[LiteRouter] All providers failed. Attempts: 5x. Provider response: The output token limit was exhausted by model reasoning before an answer was produced.";

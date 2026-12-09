@@ -806,6 +806,8 @@ const TEST_CONSTANT_HOMES = {
     "CHAT_ADD_INJECTION_NAME and its siblings: the This-chat tab's injection, override, prose and group form names",
   "packages/client/src/features/chat/lib/memory-view-copy.ts":
     "memoryStrikeName and its siblings: the Memory tab's control names, who-remembers lines and status subjects",
+  "packages/client/src/features/chat/lib/server-fact-words.ts":
+    "serverFactWords: the fact line and fix name the reply-failure line prints for each server fact a refused turn states",
   "packages/client/src/features/chat/lib/members-names.ts":
     "CHAT_INVITE_PEOPLE_NAME and its siblings: the Members panel, row menu, card viewer and join dialog names",
   "packages/client/src/features/chat/lib/command-palette-names.ts": "COMMAND_MODAL_TITLE and COMMAND_PALETTE_NAME: the command modal's title and input",

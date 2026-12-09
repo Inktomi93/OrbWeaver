@@ -37,10 +37,21 @@ test("each server's credit read and key check go to the path its row states, and
     task: "chat",
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
     model: "local-model",
-    declaredFeatures: { creditsPath: "/billing/credits" },
+    declaredFeatures: { creditsPath: "/billing/credits", creditsReply: "openrouter" },
   });
   expect(await diagnostics.accountCredits({ connection: billed, signal })).toEqual({ total: 25, used: 4 });
   expect(server.urls).toEqual([`${new URL(RUNTIME_ENDPOINT).origin}/billing/credits`]);
+
+  // A path whose reply shape is not stated is no credit read either: the body would be read as another server's.
+  server.urls.length = 0;
+  const unshaped = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "local-model",
+    declaredFeatures: { creditsPath: "/billing/credits" },
+  });
+  await expect(diagnostics.accountCredits({ connection: unshaped, signal })).rejects.toMatchObject({ kind: "invalid" });
+  expect(server.urls).toEqual([]);
 
   // A server that states no credit read is refused before any dial, and its key check reads its models list.
   server.urls.length = 0;

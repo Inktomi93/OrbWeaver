@@ -4,7 +4,7 @@
 
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { DeclaredPath } from "@orb/contracts/inference";
+import type { CreditsReply, DeclaredPath } from "@orb/contracts/inference";
 import { WIRE_INSPECT_API } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
@@ -42,14 +42,23 @@ const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = WIRE_INSPECT_API["openai-compat"];
 const PING_POSTURE = "side-gen" satisfies ChatPosture;
 
-const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
+const openRouterCreditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
-function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
-  const path = connection.features.creditsPath;
-  if (path === undefined) {
+// One reader per stated reply shape, so a closed table decides how a body is read and a new shape fails `tsc` here.
+const CREDITS_READERS = {
+  openrouter: (body): AccountCredits => {
+    const parsed = openRouterCreditsSchema.parse(body);
+    return { total: parsed.data.total_credits, used: parsed.data.total_usage };
+  },
+} as const satisfies Record<CreditsReply, (body: unknown) => AccountCredits>;
+
+// A path alone is no credit read: the server's reply body is the shape its row states.
+function requireCreditsRead(connection: Resolved, label: string): { readonly path: DeclaredPath; readonly reply: CreditsReply } {
+  const { creditsPath: path, creditsReply: reply } = connection.features;
+  if (path === undefined || reply === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no credit read` });
   }
-  return path;
+  return { path, reply };
 }
 
 interface ReadArgs {
@@ -95,12 +104,11 @@ export function probeOpenAiCompat(req: DiagnosticRequest<"openai-compat">, deps:
   );
 }
 
-/** The account's credit read, where the server states one (`features.creditsPath`). */
+/** The account's credit read, where the server states one (`features.creditsPath` and the body it answers with, `creditsReply`). */
 export async function accountCredits(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<AccountCredits> {
   const label = "account credits";
-  const path = requireCreditsPath(req.connection, label);
-  const parsed = creditsSchema.parse(await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
-  return { total: parsed.data.total_credits, used: parsed.data.total_usage };
+  const { path, reply } = requireCreditsRead(req.connection, label);
+  return CREDITS_READERS[reply](await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
 }
 
 // Read at most `BODY_PREVIEW_LIMIT + overhang` UTF-16 code units and cancel the rest — the over-read lets

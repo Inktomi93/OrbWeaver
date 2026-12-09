@@ -66,8 +66,14 @@ test("the balance is offered on each row that states a credit read, and on no ot
   if (router === undefined || custom === undefined) {
     throw new Error("the OpenRouter and custom rows are built in");
   }
-  const billed = providerDefSchema.parse({ ...custom, id: "billed-proxy", features: { ...custom.features, creditsPath: "/billing/credits" } });
-  expect([router, custom, billed].map((provider) => servesAccountCredits(provider, undefined))).toEqual([true, false, true]);
+  const billed = providerDefSchema.parse({
+    ...custom,
+    id: "billed-proxy",
+    features: { ...custom.features, creditsPath: "/billing/credits", creditsReply: "openrouter" },
+  });
+  // A path whose reply shape the row does not state is not offered: another server's body cannot be read as OpenRouter's.
+  const unshaped = providerDefSchema.parse({ ...custom, id: "unshaped-proxy", features: { ...custom.features, creditsPath: "/billing/credits" } });
+  expect([router, custom, billed, unshaped].map((provider) => servesAccountCredits(provider, undefined))).toEqual([true, false, true, false]);
 });
 
 test("a connection's own diagnostics statement decides the account checks over its row's, as the server's dispatch does", () => {

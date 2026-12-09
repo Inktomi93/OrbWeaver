@@ -11,12 +11,16 @@ export const PARALLEL_CONTROL_REFUSED_LINE = "This server refused the one-call-a
 
 export const ROLES_REFUSED_LINE = "This server's chat template refused the message roles.";
 
+export const TOOLS_REFUSED_LINE = "This server refused tool calls.";
+
 /** The fix for a refused sampler. */
 export function stopSendingSamplerName(knobLabel: string): string {
   return `Stop sending ${knobLabel} to this connection`;
 }
 
 export const STOP_PARALLEL_CONTROL_NAME = "Stop sending the one-call-at-a-time switch to this connection";
+
+export const STOP_SENDING_TOOLS_NAME = "Stop sending tools to this connection";
 
 /** The fix for refused roles, by the level it states, so the user sees what changes before the click. A level below
  *  `merge` is never a fix: a fix only tightens. */

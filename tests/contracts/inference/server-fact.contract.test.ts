@@ -26,6 +26,14 @@ test.for([
   expect(serverFactOf((key) => values.get(key) ?? null)).toBeNull();
 });
 
+test("a tools-off fix states the connection takes no tools over whatever it stated, and writes nothing once it does", () => {
+  const generation: GenerationCapability = makeGenerationCapability({ tools: { parallel: true } });
+  const stated: DeclaredCapability = { kind: "generation", generation: { tools: { parallel: false } } };
+  expect(withServerFix(stated, generation, { kind: "tools-off" })).toEqual({ kind: "generation", generation: { tools: null } });
+  const noTools: DeclaredCapability = { kind: "generation", generation: { tools: null } };
+  expect(withServerFix(noTools, generation, { kind: "tools-off" })).toBeNull();
+});
+
 test("a parallel-calls fix on a server stated to take no tools writes nothing, and one with stated tools keeps them", () => {
   const generation: GenerationCapability = makeGenerationCapability({ tools: { parallel: true } });
   const noTools: DeclaredCapability = { kind: "generation", generation: { tools: null } };

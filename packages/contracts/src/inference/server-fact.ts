@@ -13,11 +13,13 @@ import { isStricterRoleHandling } from "./capability/reads.ts";
 /** What the server refused:
  *  - `sampler` — a sampler field the turn sent; the fix stops sending it to this connection.
  *  - `parallel-control` — the `parallel_tool_calls` field; the fix states the server does not take it.
- *  - `roles` — the message roles of the turn; the fix states `floor`, the next level stricter than the one the turn ran. */
+ *  - `roles` — the message roles of the turn; the fix states `floor`, the next level stricter than the one the turn ran.
+ *  - `tools-off` — the server takes no tool calls; the fix states the connection takes no tools. */
 export const serverFactFixSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("sampler"), knob: z.enum(SAMPLER_KNOBS) }),
   z.strictObject({ kind: z.literal("parallel-control") }),
   z.strictObject({ kind: z.literal("roles"), floor: userRoleHandlingSchema }),
+  z.strictObject({ kind: z.literal("tools-off") }),
 ]);
 export type ServerFactFix = z.infer<typeof serverFactFixSchema>;
 export type ServerFactKind = ServerFactFix["kind"];
@@ -39,6 +41,8 @@ export function serverFactDetail(fix: ServerFactFix): DomainOperationDetail {
       return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind };
     case "roles":
       return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind, [SERVER_FACT_DETAIL_KEYS.floor]: fix.floor };
+    case "tools-off":
+      return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind };
     default:
       return fix satisfies never;
   }
@@ -61,6 +65,8 @@ export function serverFactOf(detailString: (key: string) => string | null): Serv
       const floor = USER_ROLE_HANDLING.find((candidate) => candidate === detailString(SERVER_FACT_DETAIL_KEYS.floor));
       return floor === undefined ? null : { kind, floor };
     }
+    case "tools-off":
+      return { kind };
     default:
       return kind satisfies never;
   }
@@ -82,10 +88,17 @@ export function refusedFieldFact(field: string, sentKeys: Readonly<Record<Sample
   return knob === undefined ? null : { kind: "sampler", knob };
 }
 
+function withParallelControlOff(base: DeclaredCapability, generation: GenerationCapability): DeclaredCapability | null {
+  const stated = base.generation ?? {};
+  // `null` states the server takes no tools: nothing sends the field there.
+  const tools = stated.tools === null ? undefined : (stated.tools ?? generation.tools);
+  return tools === undefined || tools.parallelControl === false ? null : { ...base, generation: { ...stated, tools: { ...tools, parallelControl: false } } };
+}
+
 /** `declared` with `fix` applied over the connection's folded `generation`, writing only the field the fix names: the
  *  sampler set (a stated set replaces whole, so it is the folded set less the knob), the tools statement with its
- *  parallel control off (`tools` is whole too, so it is the statement the connection makes, else the folded one), or the
- *  turns' role floor. `null` when the connection already states what the fix would, so nothing is written. */
+ *  parallel control off (`tools` is whole too, so it is the statement the connection makes, else the folded one), the
+ *  turns' role floor, or the tools statement `null`. `null` when the connection already states what the fix would, so nothing is written. */
 export function withServerFix(declared: DeclaredCapability | null, generation: GenerationCapability, fix: ServerFactFix): DeclaredCapability | null {
   const base = declared ?? {};
   const stated = base.generation ?? {};
@@ -94,19 +107,17 @@ export function withServerFix(declared: DeclaredCapability | null, generation: G
       const { [fix.knob]: dropped, ...sampling } = generation.sampling;
       return dropped === undefined || dropped === false ? null : { ...base, generation: { ...stated, sampling } };
     }
-    case "parallel-control": {
-      // `null` states the server takes no tools: nothing sends the field there.
-      const tools = stated.tools === null ? undefined : (stated.tools ?? generation.tools);
-      return tools === undefined || tools.parallelControl === false
-        ? null
-        : { ...base, generation: { ...stated, tools: { ...tools, parallelControl: false } } };
-    }
+    case "parallel-control":
+      return withParallelControlOff(base, generation);
     case "roles": {
       const floor = stated.turns?.roleHandlingFloor;
       return floor !== undefined && !isStricterRoleHandling(fix.floor, floor)
         ? null
         : { ...base, generation: { ...stated, turns: { ...stated.turns, roleHandlingFloor: fix.floor } } };
     }
+    case "tools-off":
+      // `null` is the statement that the server takes no tools.
+      return stated.tools === null ? null : { ...base, generation: { ...stated, tools: null } };
     default:
       return fix satisfies never;
   }

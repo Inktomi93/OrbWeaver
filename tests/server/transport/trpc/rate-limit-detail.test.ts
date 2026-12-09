@@ -91,6 +91,7 @@ test("a refused image request rides the rules it broke as data, each once, and a
 test.for([
   { kind: "sampler", knob: "topK" },
   { kind: "parallel-control" },
+  { kind: "tools-off" },
   { kind: "roles", floor: "semi-strict" },
 ] as const satisfies readonly ServerFactFix[])("a refused server fact rides as data and reads back as the same fix: %o", (fact) => {
   const wire = wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "the server refused it", serverFact: fact }));

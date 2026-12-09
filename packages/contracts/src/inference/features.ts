@@ -364,6 +364,11 @@ export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, EchoSpelling>> = {
  *  headers and their status headers on the reply. */
 export const RESPONSE_REPLAYS = ["openrouter-headers"] as const;
 
+/** The body a server's credit read answers with: `openrouter` = `{ data: { total_credits, total_usage } }`. A path with no
+ *  stated reply is no credit read, because another server's body cannot be read as this one's. */
+export const CREDITS_REPLIES = ["openrouter"] as const;
+export type CreditsReply = (typeof CREDITS_REPLIES)[number];
+
 /** A server's error spellings the backend reads as a named refusal instead of the server's prose: `llama-cpp-jinja` =
  *  llama.cpp refusing `tools[]` on a server started without `--jinja`; `chat-template-roles` = a chat template that
  *  refuses a role order it was not written for; `literouter-memory-notice` = LiteRouter's chat-memory setup notice,
@@ -518,6 +523,8 @@ export const serverFeaturesSchema = z
     /** The account-credit read, a plain path from the base URL's ORIGIN (OpenRouter `/api/v1/credits`); absent ⇒ the
      *  server states no credit read. */
     creditsPath: declaredPathSchema.optional(),
+    /** The body shape the credit read answers with ({@link CREDITS_REPLIES}); absent ⇒ the path is not read. */
+    creditsReply: z.enum(CREDITS_REPLIES).optional(),
     /** The error spellings this server answers with ({@link ERROR_SPELLINGS}); absent ⇒ none is read. */
     errorSpellings: z.array(z.enum(ERROR_SPELLINGS)).readonly().optional(),
     /** How this server echoes its upstream body on request ({@link ECHO_SPELLINGS}); absent ⇒ it echoes none. */

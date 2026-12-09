@@ -17,10 +17,14 @@ export function statedDiagnostics(
   return connection.declared?.server?.diagnostics ?? detected?.features?.diagnostics;
 }
 
-/** The balance is the row's stated credit read (`features.creditsPath`), which only the OpenAI-shaped diagnostics read;
+/** The balance is the row's stated credit read (`features.creditsPath` and `creditsReply`), which only the OpenAI-shaped diagnostics read;
  *  a row that states none refuses it there. */
 export function servesAccountCredits(provider: ProviderDef, stated: ServerDiagnostics | undefined): boolean {
-  return diagnosticsOf(provider, stated) === "openai" && serverFeaturesOf(provider).creditsPath !== undefined;
+  return (
+    diagnosticsOf(provider, stated) === "openai" &&
+    serverFeaturesOf(provider).creditsPath !== undefined &&
+    serverFeaturesOf(provider).creditsReply !== undefined
+  );
 }
 
 /** The sign-in a row's check confirms, or null for a row with none: the check is a one-word turn only the agent-sdk

@@ -37,7 +37,7 @@ import {
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { CHAT_TEMPLATE_ROLES_FIX } from "#inference/backends/openai-compat/server-refusals.ts";
+import { CHAT_TEMPLATE_ROLES_REFUSAL } from "#inference/backends/openai-compat/server-refusals.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
@@ -666,7 +666,7 @@ test("(9) a chat template's role refusal on summarize reads as the chat turn's f
   });
   const failure = await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM] }).catch((err: unknown) => err);
   expect(failure).toMatchObject({ kind: "invalid", retryable: false });
-  expect(failure instanceof Error ? failure.message : failure).toContain(CHAT_TEMPLATE_ROLES_FIX);
+  expect(failure instanceof Error ? failure.message : failure).toContain(CHAT_TEMPLATE_ROLES_REFUSAL);
   expect(recorded).toHaveLength(1);
 });
 
@@ -974,6 +974,27 @@ test("0525: an item refused as mandatory-reasoning replays alone; an item that a
   });
   expect(result.items.map((item) => item.text)).toEqual(["done", "done"]);
   expect(recorded.filter((request) => userTextOf(request.body).includes("First item."))).toHaveLength(1);
+});
+
+test("a refusal that only quotes the mandatory-reasoning phrase is not the notice, so nothing replays", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(
+    recorded,
+    () => ({ status: 400, error: "Invalid request: the field says Reasoning is mandatory for this endpoint, then stops" }),
+    1,
+  );
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const failure = await root.app.runtime.executor
+    .summarize({
+      signal: new AbortController().signal,
+      connection: await openRouterConnection(root, "summarize", "anthropic/claude-sonnet-5"),
+      inputs: [{ systemPrompt: "Summarize.", userPrompt: "First item." }],
+      effort: "none",
+      maxTokens: 128,
+    })
+    .catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Error);
+  expect(recorded).toHaveLength(1);
 });
 
 test("a failed batch carries the items it finished, by input index, so a caller re-sends only the rest", async () => {

@@ -36,9 +36,8 @@ const REPLY_NOTICE_LIMIT = 1000;
 // can lead a model to copy its heading.
 const LITEROUTER_MEMORY_NOTICE_PREFIX = "**Chat memory setup required for this model**\n\n[LiteRouter] Please log in to your LiteRouter dashboard";
 
-/** The fix a chat template's role refusal is re-voiced as, naming the preset control that decides where a system row may sit. */
-export const CHAT_TEMPLATE_ROLES_FIX =
-  "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level";
+/** What a chat template's role refusal says. The fix is the `roles` fact beside it, which the client words from its own labels. */
+export const CHAT_TEMPLATE_ROLES_REFUSAL = "the model's chat template refused this conversation's message roles";
 
 interface ErrorWordsRefusal {
   readonly on: "error";
@@ -51,7 +50,7 @@ interface ErrorWordsRefusal {
   // Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools.
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
   // The connection fact the refusal names, which a stricter statement on the connection fixes.
-  readonly fact?: "roles";
+  readonly fact?: "roles" | "tools-off";
 }
 
 interface ReplyNoticeRefusal {
@@ -71,18 +70,18 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "error",
     kind: "invalid",
     words: /requires --jinja flag/iu,
-    message:
-      "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja, or under Advanced press Override on tool calls and choose no",
+    message: "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja",
     applies: ({ carriesTools }) => carriesTools,
+    fact: "tools-off",
   },
   // The words the common templates raise with (Qwen's "System message must be at the beginning.", Llama and Mistral's
   // "roles must alternate"). llama.cpp, vLLM and Ollama render the template server-side and hand the exception back.
-  // The fix names the preset control that decides where a system row may sit (Prompt tab, Message handling).
+  // The fix is the `roles` fact: the client names the control that decides where a system row may sit.
   "chat-template-roles": {
     on: "error",
     kind: "invalid",
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
-    message: CHAT_TEMPLATE_ROLES_FIX,
+    message: CHAT_TEMPLATE_ROLES_REFUSAL,
     applies: () => true,
     fact: "roles",
   },
@@ -99,7 +98,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "error",
     kind: "max_output",
     words: /output token limit was exhausted by model reasoning/iu,
-    message: "the model spent the whole output cap reasoning and wrote no answer; raise the preset's Max output or lower its Effort",
+    message: "the model spent the whole output cap reasoning and wrote no answer",
     applies: () => true,
   },
 };
@@ -119,10 +118,21 @@ interface SpelledRefusalArgs {
   readonly roleLevel: () => RoleHandling;
 }
 
-// The fix a spelled refusal's fact takes: the next level stricter than the one the turn ran, while one exists.
+// The fact a spelled refusal states: the next role level stricter than the one the turn ran, while one exists, or the
+// server's lack of tools.
 function spelledFact(refusal: ErrorWordsRefusal, roleLevel: () => RoleHandling): ServerFactFix | undefined {
-  const floor = refusal.fact === undefined ? undefined : stricterRoleHandling(roleLevel());
-  return floor === undefined ? undefined : { kind: "roles", floor };
+  switch (refusal.fact) {
+    case undefined:
+      return undefined;
+    case "tools-off":
+      return { kind: "tools-off" };
+    case "roles": {
+      const floor = stricterRoleHandling(roleLevel());
+      return floor === undefined ? undefined : { kind: "roles", floor };
+    }
+    default:
+      return refusal.fact satisfies never;
+  }
 }
 
 // The first refusal the server's stated spellings recognize in this error, as the fix it needs and of the row's kind:

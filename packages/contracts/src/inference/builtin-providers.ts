@@ -87,6 +87,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       responseReplay: "openrouter-headers",
       // https://openrouter.ai/docs/api-reference/get-credits. Any key reads it, so it is the key check too.
       creditsPath: CREDITS_PATH,
+      creditsReply: "openrouter",
       keyCheckPath: CREDITS_PATH,
       // https://openrouter.ai/docs/api-reference/errors: 403 is a guardrail, budget, moderation or permission block, and
       // 401 is the bad key.
