@@ -13,7 +13,7 @@
 // The user's own body and the row's include/exclude pair ride the POST, as on every route with a body (D311).
 
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
-import type { RerankRequestShape } from "@orb/contracts/inference";
+import type { RerankRequestShape, Task } from "@orb/contracts/inference";
 import type { RerankHit, RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument, RerankQuery } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens } from "@orb/kit/tokens";
@@ -31,7 +31,7 @@ import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
 // The `ModelCall.api` a rerank send names on its capture entry.
-const RERANK_API = "rerank";
+const RERANK_API = "rerank" satisfies Task;
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),

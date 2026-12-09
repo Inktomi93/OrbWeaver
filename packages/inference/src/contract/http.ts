@@ -1,5 +1,5 @@
-import type { ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
-import type { ModelId } from "@orb/kit/ids";
+import type { ChatApi, ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
@@ -88,10 +88,14 @@ export interface IdleAbort {
  *  frame still logs a coherent line. */
 export type ProviderTurnUsage = Partial<TokenUsage> & { readonly costUsd?: number };
 
+/** What a logged or captured call names itself by: the chat api a chat call speaks, or the task a task call serves
+ *  (`embed`, `imageEmbed`, `rerank`, `generateImage`). Both vocabularies exist already, so no third list of labels. */
+export type CallApi = ChatApi | Task;
+
 // The (model × wire-shape) cell the funnel resolved, plus every dropped/ignored knob. Report-only.
 interface ProviderCapabilityLog {
-  readonly turnId: string;
-  readonly api: string | null;
+  readonly turnId: InferenceTurnId;
+  readonly api: CallApi | null;
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
   readonly servedModel?: string;
@@ -106,7 +110,7 @@ export interface ProviderLogger {
   readonly capability: (entry: ProviderCapabilityLog) => void;
   readonly summarizeItem: (entry: ProviderSummarizeItemLog) => void;
   /** The rate-limit headers a turn's response carried: a warning from `allowed_warning` up, else a debug line. */
-  readonly rateLimit: (turnId: string, snapshot: RateLimitSnapshot) => void;
+  readonly rateLimit: (turnId: InferenceTurnId, snapshot: RateLimitSnapshot) => void;
 }
 
 /** What a backend remembers of the unmodelled things it has already logged, so one route and key logs once however many
@@ -169,7 +173,7 @@ interface ProviderCapabilityDrop {
 
 // The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep.
 interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWriteTokens"> {
-  readonly turnId: string;
+  readonly turnId: InferenceTurnId;
   readonly breakpointsPlaced: number;
   readonly breakpointOffsets: readonly number[];
   readonly hitRatio: number | null;
@@ -178,7 +182,7 @@ interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWr
 
 // Which sampling knobs survived the funnel: requested vs applied vs dropped-with-reason.
 interface ProviderSamplingLog {
-  readonly turnId: string;
+  readonly turnId: InferenceTurnId;
   readonly requested: Record<string, unknown>;
   readonly applied: Record<string, unknown>;
   readonly dropped: readonly ProviderSamplingDrop[];

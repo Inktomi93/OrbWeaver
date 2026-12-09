@@ -164,7 +164,6 @@ export function toSdkGeneration(
   envOverrides: ClaudeRuntimeOverrides;
   options: SdkGenerationOptions;
   warnings: readonly ResolvedWarning[];
-  turnId: string;
   knobs: ResolvedChatKnobs;
 } {
   const resolved = resolveChat(
@@ -191,7 +190,6 @@ export function toSdkGeneration(
     envOverrides: buildEnvOverrides(ask.params, resolved, spelling, compactionWindow),
     options: buildGenerationOptions(spelling),
     warnings: [...resolved.warnings, ...dropped, ...reasoning.warnings, ...turn.warnings, ...clamps],
-    turnId: resolved.turnId,
     knobs: resolved,
   };
 }

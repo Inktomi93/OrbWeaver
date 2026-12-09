@@ -71,8 +71,6 @@ export type ResolvedSampling = { readonly [K in SamplingRangeKnob]?: number | un
 };
 
 export interface ResolvedChatKnobs {
-  /** Additive to the request-scoped requestId — disambiguates several provider turns inside one request. */
-  readonly turnId: string;
   readonly reasoning: ResolvedReasoning;
   /** How much of the model's own prior thinking rides back on this turn, after the capability gate and the
    *  reasoning-enabled coherence rule. The wire does not spell it (`backends/language-model/prompt.ts` emits whatever

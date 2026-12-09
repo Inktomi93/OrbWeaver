@@ -3,6 +3,7 @@
 // @subject packages/inference/src/backends/google/model.ts
 import type { ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
@@ -31,7 +32,10 @@ test("a Gemini tool call with no vendor id takes the next id from the runtime's 
     },
   });
   const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3.8-flash", capability: generationCapability() });
-  const expected = createSeededIds(root.ids.snapshot()).next("");
+  const replay = createSeededIds(root.ids.snapshot());
+  // The turn's own id is the first draw from the source; the call's id is the next.
+  replay.typeId(ID_PREFIX.inferenceTurn);
+  const expected = replay.next("");
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),

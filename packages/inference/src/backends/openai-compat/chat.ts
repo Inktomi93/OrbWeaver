@@ -10,6 +10,7 @@ import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers } from "@a
 import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY, WARNING_CODE } from "@orb/contracts/inference";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import {
   cachePolicyContextOf,
@@ -267,6 +268,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const cachePlan = explicitCachePlan(policy.plan);
   const automaticCache = automaticCachePlan(policy.plan);
   const { knobs, structured } = composed;
+  const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
@@ -336,7 +338,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
           api: req.connection.api,
           chatId: req.chatId,
           buddyStep: req.buddyStep,
-          turnId: knobs.turnId,
+          turnId,
           plan,
           chatBody,
           onNativeBody,
@@ -450,7 +452,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const extra = [...refusals, ...(canary === null ? [] : [canary])];
   const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
-    log.rateLimit(knobs.turnId, attempt.rateLimit);
+    log.rateLimit(turnId, attempt.rateLimit);
   }
   // The receipt's gate is the placement, not the dialect: `placeCache` runs for every dialect whose resolved plan says
   // markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter rides the SDK's `cache_control`
@@ -458,6 +460,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
+    turnId,
     knobs,
     generation,
     api: req.connection.api,
@@ -479,7 +482,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   // The turn's timeline, same three events as the direct wire (the trace must read the same on both).
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,
-    turnId: knobs.turnId,
+    turnId,
     model: connection.model,
     startedAt,
     firstDeltaAt,

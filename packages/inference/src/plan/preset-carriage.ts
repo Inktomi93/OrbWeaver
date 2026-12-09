@@ -26,7 +26,7 @@ interface RouteAxes {
 // How the route's server takes a range sampler: the key it rides under first, where its slider's useful span sits, and
 // whether it spells "the whole context" where the knob means one.
 function samplerServerOf(knob: SamplerKnob, { route, generation }: Pick<RouteAxes, "route" | "generation">): SamplerServerOffer {
-  const [sentAs = knob] = samplerKeysOf(route.features, knob);
+  const [sentAs] = samplerKeysOf(route.features, knob);
   const spelling = generation.samplerSpellings?.[knob];
   const wholeContext = SAMPLER_MEANINGS[knob].special?.wholeContext !== undefined && spelling?.special?.wholeContext !== undefined;
   return {

@@ -20,11 +20,13 @@ import { classifyHttpStatus, redactSecretsFromText, sanitizeApiError } from "#ba
 import type { WitnessBook, WitnessKind } from "#backends/wire";
 import { agentSdkVariantMetadata } from "#backends/wire";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, ChatEvent, ChatResult, ProviderScrubSet, RateLimitSnapshot, ToolCallInput } from "#contract";
-import { agentSdkSessionIdSchema, ProviderError } from "#contract";
+import { agentSdkSessionIdSchema, ProviderError, STREAM_TRUNCATED_REASON } from "#contract";
+import type { AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
+import { UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import { normalizeStructuredValue } from "#src/plan/reply.ts";
-import type { AgentSdkApiKeySource, AgentSdkLog, AgentSdkTerminalReason, TurnStreamContext } from "./contract.ts";
-import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema, UNRECOGNIZED_SDK_VALUE } from "./contract.ts";
+import type { AgentSdkApiKeySource, AgentSdkLog, TurnStreamContext } from "./contract.ts";
+import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema } from "./contract.ts";
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
 import { futileRetryMessage, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
@@ -32,7 +34,6 @@ import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledSystem
 
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 
-const TRUNCATED_TERMINAL_REASON = "stream_truncated";
 const OUTPUT_CAP_ERROR: SDKAssistantMessageError = "max_output_tokens";
 // The Messages API's own stop word for a capped reply; the shared finish fold maps it to `length`.
 const OUTPUT_CAP_STOP_REASON = "max_tokens";
@@ -81,7 +82,7 @@ export async function consumeTurnStream(
         retryable: true,
         message: "agent-sdk: the message stream ended without a result frame (truncated turn)",
         model: ctx.model,
-        terminalReason: TRUNCATED_TERMINAL_REASON,
+        terminalReason: STREAM_TRUNCATED_REASON,
         ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),
       }),
     );

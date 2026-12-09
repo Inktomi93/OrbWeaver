@@ -149,8 +149,9 @@ function samplerKeyOf(features: Pick<SamplerFeatures, "samplerKeys">, knob: Samp
   return features.samplerKeys?.[knob] ?? DEFAULT_SAMPLER_KEYS[knob];
 }
 
-/** Every key the row spells `knob` under at the body's top level: its own key, then its aliases. */
-export function samplerKeysOf(features: Pick<SamplerFeatures, "samplerKeys" | "samplerAliases">, knob: SamplerKnob): readonly string[] {
+/** Every key the row spells `knob` under at the body's top level: its own key, then its aliases. The row's own key is
+ *  always there, so the list is never empty. */
+export function samplerKeysOf(features: Pick<SamplerFeatures, "samplerKeys" | "samplerAliases">, knob: SamplerKnob): readonly [string, ...string[]] {
   return [samplerKeyOf(features, knob), ...(features.samplerAliases?.[knob] ?? [])];
 }
 

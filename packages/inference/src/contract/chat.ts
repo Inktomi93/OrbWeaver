@@ -64,6 +64,7 @@ import type { MessageRole } from "@orb/kit/message-role";
 import type { ZodRawShape } from "zod";
 import type { AgentToolServer } from "./agent.ts";
 import type { ChatPosture } from "./chat-posture.ts";
+import type { ProviderTerminalReason } from "./errors.ts";
 import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
@@ -790,7 +791,7 @@ export interface ChatResult {
   readonly reasoningRedacted: boolean;
   /** The raw upstream stop word — declared-opaque provenance for `finishReason`. */
   readonly stopReason: string | null;
-  readonly terminalReason: string | null;
+  readonly terminalReason: ProviderTerminalReason | null;
   readonly finishReason: NormalizedFinishReason | null;
   readonly ttftMs: number | null;
   readonly durationApiMs: number | null;

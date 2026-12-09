@@ -17,7 +17,7 @@ const FULL = {
   resetsAt: 1_750_000_000_000,
   apiErrorStatus: 429,
   model: modelIdSchema.parse("carrier-model"),
-  terminalReason: "rate_limit_exceeded",
+  terminalReason: "rapid_refill_breaker",
   detail: "tokens_per_minute",
   sessionId: brandedId("AgentSdkSessionId").parse("sdk-session-1"),
   requestId: "req_carrier_1",

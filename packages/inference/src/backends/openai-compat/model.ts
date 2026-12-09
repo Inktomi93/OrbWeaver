@@ -17,7 +17,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/provider";
 
-import type { CachePolicy, Dialect, NativeChatApi, ProviderId } from "@orb/contracts/inference";
+import type { CachePolicy, Dialect, NativeChatApi, ProviderId, Task } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
@@ -71,7 +71,7 @@ function shapeArgs(call: ModelCall): ShapeArgs {
 }
 
 /** The {@link ModelCall.api} an embeddings call names. */
-export const EMBED_API = "embed";
+export const EMBED_API = "embed" satisfies Task;
 
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
   const { connection, deps } = call;

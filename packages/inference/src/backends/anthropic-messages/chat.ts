@@ -18,6 +18,8 @@ import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
+import type { InferenceTurnId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import {
   cachePolicyContextOf,
@@ -149,7 +151,7 @@ const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKI
 // model, so a missed edit costs that block and never the turn). The carried history is built append-only,
 // so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
 // (`thinkingDropped`). Paths only, never content.
-function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: string, model: string): void {
+function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: InferenceTurnId, model: string): void {
   const paths = prefixBindingDropsOf(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]) ?? [];
   if (paths.length > 0) {
     log.emit("error", PROVIDER_THINKING_DROPPED_EVENT, { turnId, model, dropped: paths.length, paths });
@@ -358,6 +360,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const { plan, rowWarnings } = planned;
   const composed = planned.composed;
   const { knobs, structured } = composed;
+  const turnId = deps.transport.ids.typeId(ID_PREFIX.inferenceTurn);
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
@@ -399,7 +402,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     api: req.connection.api,
     chatId: req.chatId,
     buddyStep: req.buddyStep,
-    turnId: knobs.turnId,
+    turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
     samplerBody: { ...spelled.body, ...upstreamRoutingBody(connection, req.chatId), ...contextCompressionBody(connection, knobs) },
@@ -510,12 +513,13 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   await observeChatResult(req, folded);
   const turn: ChatResult = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
   if (response.rateLimit !== null) {
-    log.rateLimit(knobs.turnId, response.rateLimit);
+    log.rateLimit(turnId, response.rateLimit);
   }
   // One number, both surfaces: the log record and the span events must report the same placement fact.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
+    turnId,
     knobs,
     generation,
     api: req.connection.api,
@@ -529,12 +533,12 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
       breakpointOffsets: cache.written.historyDepths,
     },
   });
-  raiseThinkingDrops(log, drain, knobs.turnId, connection.model);
+  raiseThinkingDrops(log, drain, turnId, connection.model);
   // The turn's own timeline. The records above are the LOG surface; these three are the TRACE surface,
   // and they answer the questions a span's duration alone cannot (first-delta split, stop reason, cache hit).
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,
-    turnId: knobs.turnId,
+    turnId,
     model: connection.model,
     startedAt,
     firstDeltaAt,

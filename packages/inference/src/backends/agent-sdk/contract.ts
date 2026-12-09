@@ -1,14 +1,15 @@
-import type { ApiKeySource, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
+import type { ApiKeySource } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { everyMember } from "@orb/kit/guards";
-import type { ChatId, ModelId } from "@orb/kit/ids";
+import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
 import { z } from "zod";
 import type { AgentSdkSessionTotals } from "#src/contract/agent.ts";
-import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "#src/contract/agent-sdk-native.ts";
+import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
+import { AGENT_SDK_TERMINAL_REASONS, UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
 import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
@@ -53,6 +54,7 @@ export interface AgentSdkBackendDeps {
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly now: Clock;
+  readonly ids: InferenceDeps["ids"];
   readonly log: InferenceDeps["log"];
   readonly env: InferenceDeps["env"];
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
@@ -101,7 +103,7 @@ export interface AgentSdkLog {
   readonly refusal: (entry: { readonly category: string | null; readonly retried: boolean }) => void;
   readonly leak: (entry: { readonly model: ModelId; readonly toolNames: readonly string[] }) => void;
   readonly terminalTools: (entry: {
-    readonly turnId: string;
+    readonly turnId: InferenceTurnId;
     readonly mounted: boolean;
     readonly toolNames: readonly string[];
     readonly unliftable?: { readonly tool: string; readonly construct: string; readonly path: string };
@@ -126,6 +128,7 @@ export interface DisciplineOptions {
 /** Deps the agent-sdk family closes over (`createAgentSdkBackend`); injected for hermetic tests. */
 export interface AgentSdkDeps {
   readonly now: Clock;
+  readonly ids: InferenceDeps["ids"];
   readonly log: InferenceLog;
   readonly execution: AgentSdkExecution;
   /** The shared outbound-image seam: a summarize item's images ride the SDK streaming-input prompt. */
@@ -144,7 +147,7 @@ export interface TurnStreamContext {
   readonly settleExecution?: AgentSdkQueryLease[typeof Symbol.asyncDispose];
   readonly signal: AbortSignal;
   readonly onObservedResult?: ((result: ChatResult) => Promise<void>) | undefined;
-  readonly turnId?: string | undefined;
+  readonly turnId?: InferenceTurnId | undefined;
   readonly model: ModelId;
   /** The spend totals the resumed transcript saved, which this turn's result carries forward; null when a saved
    *  entry was unreadable, which leaves the turn's cost unrecorded. */
@@ -196,34 +199,6 @@ export type SeededSessionDecision =
   | { readonly sessionId: AgentSdkSessionId; readonly disposition: "resumed" | "forked" | "reseeded" | "seeded" | "readopted" | "rewound" }
   | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
 
-/** The member a value the bundled runtime reports and this release of the SDK does not name reads as. */
-export const UNRECOGNIZED_SDK_VALUE = "unrecognized";
-
-/** Every terminal reason the SDK names, and the one an unnamed reason reads as. */
-export const AGENT_SDK_TERMINAL_REASONS = everyMember<TerminalReason | typeof UNRECOGNIZED_SDK_VALUE>()([
-  "blocking_limit",
-  "rapid_refill_breaker",
-  "prompt_too_long",
-  "image_error",
-  "model_error",
-  "api_error",
-  "malformed_tool_use_exhausted",
-  "aborted_streaming",
-  "aborted_tools",
-  "stop_hook_prevented",
-  "hook_stopped",
-  "tool_deferred",
-  "max_turns",
-  "background_requested",
-  "completed",
-  "budget_exhausted",
-  "structured_output_retry_exhausted",
-  "tool_deferred_unavailable",
-  "turn_setup_failed",
-  UNRECOGNIZED_SDK_VALUE,
-]);
-export type AgentSdkTerminalReason = (typeof AGENT_SDK_TERMINAL_REASONS)[number];
-
 /** Every key source the init frame names (the sub-vs-key canary), and the one an unnamed source reads as. */
 export const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([
   "ANTHROPIC_API_KEY",
@@ -245,7 +220,7 @@ export const agentSdkApiKeySourceSchema = z.enum(AGENT_SDK_API_KEY_SOURCES).catc
 
 // One-line-per-turn anchor (`provider.turn`, info) — success or failure.
 interface ProviderTurnLog {
-  readonly turnId?: string;
+  readonly turnId?: InferenceTurnId;
   readonly chatId?: ChatId;
   readonly sessionId?: AgentSdkSessionId;
   readonly apiKeySource?: AgentSdkApiKeySource;

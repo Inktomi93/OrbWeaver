@@ -9,6 +9,7 @@
 // retry still rides free until then, and the list stays bounded by what is live.
 
 import type { CaptureTarget } from "@orb/contracts/debug";
+import type { InferenceTurnId } from "@orb/kit/ids";
 import type { WireCaptureControl, WireCaptureSend } from "#contract";
 import { routeMatches } from "#identity";
 
@@ -16,7 +17,7 @@ interface Armed {
   readonly target: CaptureTarget;
   remaining: number;
   /** The turns already counted, so a retry of one is free. Bounded by the budget it was armed with. */
-  readonly counted: Set<string>;
+  readonly counted: Set<InferenceTurnId>;
 }
 
 const isLive = (entry: Armed): boolean => entry.remaining > 0;
@@ -43,7 +44,7 @@ export function createWireCaptureScope(): WireCaptureControl {
 }
 
 // Whether this armed capture takes the turn: one it already counted rides free, a new one spends from the budget.
-function spendTurn(entry: Armed, turnId: string | undefined): boolean {
+function spendTurn(entry: Armed, turnId: InferenceTurnId | undefined): boolean {
   if (turnId !== undefined && entry.counted.has(turnId)) {
     return true;
   }

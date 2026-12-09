@@ -91,6 +91,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   const chatDeps = {
     now: deps.now,
     random: deps.random,
+    ids: deps.ids,
     scheduleTimeout: deps.scheduleTimeout,
     log: deps.log,
     addSpanEvent: deps.addSpanEvent,

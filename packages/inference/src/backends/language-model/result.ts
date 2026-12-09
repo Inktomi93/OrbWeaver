@@ -26,14 +26,14 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import type { ModelId } from "@orb/kit/ids";
+import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
-import type { ProviderLogger } from "#src/contract/http.ts";
+import type { CallApi, ProviderLogger } from "#src/contract/http.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import type { ResultContext } from "./contract.ts";
 import { cutCallLabel } from "./stream.ts";
@@ -240,9 +240,10 @@ interface TurnReceiptCache {
 
 export interface TurnReceiptArgs {
   readonly log: ProviderLogger;
+  readonly turnId: InferenceTurnId;
   readonly knobs: ResolvedChatKnobs;
   readonly generation: GenerationCapability;
-  readonly api: string | null;
+  readonly api: CallApi | null;
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
   readonly requestedParams: Record<string, unknown>;
@@ -264,7 +265,7 @@ export interface TurnReceiptArgs {
  *  included, whose second-gate drops are what the sampling line exists to report. They emit post-turn; a turn that throws
  *  before its result emits nothing. The per-wire intents are arguments. */
 export function emitTurnReceipts(args: TurnReceiptArgs): void {
-  const { log, knobs, generation, usage, warnings } = args;
+  const { log, turnId, knobs, generation, usage, warnings } = args;
   if (args.cache !== undefined) {
     const { cacheReadTokens, cacheWriteTokens } = usage;
     const total = cacheReadTokens !== null && cacheWriteTokens !== null ? cacheReadTokens + cacheWriteTokens : null;
@@ -273,7 +274,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
       hitRatio = total > 0 ? cacheReadTokens / total : 0;
     }
     log.cache({
-      turnId: knobs.turnId,
+      turnId,
       cacheReadTokens,
       cacheWriteTokens,
       breakpointsPlaced: args.cache.breakpointsPlaced,
@@ -283,7 +284,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     });
   }
   log.capability({
-    turnId: knobs.turnId,
+    turnId,
     api: args.api,
     providerId: args.providerId,
     requestedModel: args.requestedModel,
@@ -292,7 +293,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });
   log.sampling({
-    turnId: knobs.turnId,
+    turnId,
     requested: { ...args.requestedParams },
     applied: { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
     dropped: warnings

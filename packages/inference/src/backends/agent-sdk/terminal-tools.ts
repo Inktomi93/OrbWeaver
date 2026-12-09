@@ -8,6 +8,7 @@
 import type { HookInput, HookJSONOutput, McpSdkServerConfigWithInstance, Options } from "@anthropic-ai/claude-agent-sdk";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { toolCallIdSchema } from "@orb/contracts/chat";
+import type { InferenceTurnId } from "@orb/kit/ids";
 import { JsonSchemaLiftError, liftJsonSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
 import type { ChatTool, ToolCallInput } from "#contract";
@@ -69,7 +70,7 @@ function terminalStopHook(input: HookInput): Promise<HookJSONOutput> {
 
 /** The SDK options the terminal channel contributes: its own MCP mount + the stop hook. `null` ⇒ do not mount
  *  (nothing requested, or a schema would not lift). Deliberately NOT added to `allowedTools`. */
-export function terminalToolOptions(tools: readonly ChatTool[], turnId: string, log: AgentSdkLog): Pick<Options, "mcpServers" | "hooks"> | null {
+export function terminalToolOptions(tools: readonly ChatTool[], turnId: InferenceTurnId, log: AgentSdkLog): Pick<Options, "mcpServers" | "hooks"> | null {
   if (tools.length === 0) {
     return null;
   }

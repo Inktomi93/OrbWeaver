@@ -44,7 +44,7 @@ export const READER_FACTS: Readonly<Record<CatalogReader, ReaderFacts>> = {
 };
 
 /** The router catalog's row for `model`, or `undefined` where this reader has no router catalog or it lists no such row. */
-export function routerRowOf(facts: ReaderFacts, ctx: Pick<ResolverContext, "openRouterCatalog">, model: string): ModelCatalogEntry | undefined {
+export function routerRowOf(facts: ReaderFacts, ctx: Pick<ResolverContext, "openRouterCatalog">, model: ModelId): ModelCatalogEntry | undefined {
   return facts
     .router?.(ctx)
     .get()

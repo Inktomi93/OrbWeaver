@@ -1,5 +1,5 @@
-import type { BuddyStepRef, CachePolicy, ModelListing, ProviderId, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
-import type { ChatId, IdSource } from "@orb/kit/ids";
+import type { BuddyStepRef, CachePolicy, ChatApi, ModelListing, ProviderId, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
+import type { ChatId, IdSource, InferenceTurnId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { WrapFetchArgs } from "#backends/language-model";
@@ -61,12 +61,12 @@ export interface AnthropicCall {
   readonly connection: ResolvedOn<"anthropic-messages">;
   readonly deps: AnthropicTransportDeps;
   readonly label: string;
-  readonly api: string;
+  readonly api: ChatApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
-  readonly turnId?: string | undefined;
+  readonly turnId?: InferenceTurnId | undefined;
   /** The planned `output_config.format` schema. The SDK re-sanitizes that schema on its own (it drops `minItems` and
    *  `pattern`, which Anthropic takes, and turns `oneOf` into `anyOf`), so the planned one is put back after it. */
   readonly plannedSchema?: Record<string, unknown> | undefined;

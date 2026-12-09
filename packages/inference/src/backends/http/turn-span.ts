@@ -9,6 +9,7 @@
 // Attributes are scalars only (`AddSpanEvent`'s own type) and never content: a span attribute is an operator surface with
 // a different retention and audience than the wire-capture ring, so prompt bytes stay off it.
 
+import type { InferenceTurnId } from "@orb/kit/ids";
 import type { AddSpanEvent, ChatResult } from "#contract";
 import type { TurnCacheSpan } from "#src/contract/http.ts";
 import { PROVIDER_CACHE_EVENT, PROVIDER_FINISH_EVENT, PROVIDER_FIRST_DELTA_EVENT } from "./provider-log.ts";
@@ -18,7 +19,7 @@ import { PROVIDER_CACHE_EVENT, PROVIDER_FINISH_EVENT, PROVIDER_FIRST_DELTA_EVENT
  *  delta at all (an empty completion, or a failure before the first token). */
 export function emitTurnSpanEvents(args: {
   readonly addSpanEvent?: AddSpanEvent | undefined;
-  readonly turnId: string;
+  readonly turnId: InferenceTurnId;
   readonly model: string;
   readonly startedAt: number;
   readonly firstDeltaAt: number | undefined;

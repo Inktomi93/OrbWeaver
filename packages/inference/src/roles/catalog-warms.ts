@@ -192,7 +192,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   // One late probe per listed row: a burst of turns on a newly bound model shares one. Keyed by the row object, so a
   // refreshed list (new rows) never joins, or is overwritten by, a probe that started on the list it replaced.
   const modelProbes = new WeakMap<EndpointModel, Promise<void>>();
-  const probeUnprobedModel = (mirror: Mirror<EndpointModel[]>, args: EndpointFetchArgs, model: string): Promise<void> => {
+  const probeUnprobedModel = (mirror: Mirror<EndpointModel[]>, args: EndpointFetchArgs, model: ModelId): Promise<void> => {
     const listed = mirror.get();
     const row = listed === null ? undefined : findModel(listed, model);
     if (row === undefined || row.probed === true) {

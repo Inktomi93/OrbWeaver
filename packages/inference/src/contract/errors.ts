@@ -8,7 +8,15 @@
 import type { ImageRefusalCause, ServerFactFix, UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
 import type { SummarizeResultItem } from "@orb/contracts/providers";
 import type { ModelId } from "@orb/kit/ids";
+import type { AgentSdkTerminalReason } from "./agent-sdk-native.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
+
+/** The terminal reason an agent-sdk turn that ended with no result frame carries: the app's own word, since the runtime
+ *  reported none. */
+export const STREAM_TRUNCATED_REASON = "stream_truncated";
+
+/** Why an agent-sdk turn ended: a reason the runtime reports, or the app's own for a stream that ended without one. */
+export type ProviderTerminalReason = AgentSdkTerminalReason | typeof STREAM_TRUNCATED_REASON;
 
 declare const providerScrubSet: unique symbol;
 
@@ -73,8 +81,8 @@ export interface ProviderErrorInit {
   readonly resetsAt?: number | undefined;
   readonly apiErrorStatus?: number | undefined;
   readonly model?: ModelId | undefined;
-  /** The RAW backend terminal/subtype string this failure was classified from — string-only provenance. */
-  readonly terminalReason?: string | undefined;
+  /** The terminal reason this failure was classified from. */
+  readonly terminalReason?: ProviderTerminalReason | undefined;
   /** The specific SDK code the classification narrowed from (`oauth_org_not_allowed` under `auth_failed`). */
   readonly detail?: string | undefined;
   /** The backend-internal session this failure occurred on (the agent-sdk resume-cache id) — provenance only. */
@@ -113,7 +121,7 @@ export class ProviderError extends Error {
   readonly resetsAt: number | undefined;
   readonly apiErrorStatus: number | undefined;
   readonly model: ModelId | undefined;
-  readonly terminalReason: string | undefined;
+  readonly terminalReason: ProviderTerminalReason | undefined;
   readonly detail: string | undefined;
   readonly sessionId: AgentSdkSessionId | undefined;
   readonly requestId: string | undefined;

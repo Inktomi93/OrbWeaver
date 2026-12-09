@@ -17,6 +17,7 @@ import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4Provide
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY, PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { ImplicitPromptCacheFields } from "#backends/http";
 import {
   badRequestCodeOf,
@@ -201,6 +202,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   const composed = planned.composed;
   const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId, "responses");
   const { knobs, structured } = composed;
+  const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
@@ -283,7 +285,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
-    turnId: knobs.turnId,
+    turnId,
   };
 
   // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.
@@ -411,10 +413,11 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   const extra = [...refusals, ...(canary === null ? [] : [canary])];
   const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
-    log.rateLimit(knobs.turnId, attempt.rateLimit);
+    log.rateLimit(turnId, attempt.rateLimit);
   }
   emitTurnReceipts({
     log,
+    turnId,
     knobs,
     generation,
     api: req.connection.api,
@@ -428,7 +431,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   });
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,
-    turnId: knobs.turnId,
+    turnId,
     model: connection.model,
     startedAt,
     firstDeltaAt,

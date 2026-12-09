@@ -38,7 +38,7 @@ const WORKER_REFUSAL_FIELDS = {
   resetsAt: 1_750_000_000_000,
   apiErrorStatus: 429,
   model: modelIdSchema.parse("scripted/worker-model"),
-  terminalReason: "scripted_terminal",
+  terminalReason: "rapid_refill_breaker",
   detail: "scripted_detail",
   sessionId: brandedId("AgentSdkSessionId").parse("a95fcd1f-a1ca-42db-ac6c-de6b1f01091d"),
   requestId: "req_worker_1",

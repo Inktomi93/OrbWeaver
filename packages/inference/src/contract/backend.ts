@@ -15,7 +15,7 @@ import type {
   SummarizeResult,
   VerifyAuthResult,
 } from "@orb/contracts/providers";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { InferenceTurnId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatRequestOn, ChatResult, ChatWire } from "./chat.ts";
 import type { DiagnosticRequest, ListModelsRequest } from "./diagnostics.ts";
 import type {
@@ -113,7 +113,7 @@ export interface WireCaptureSend {
   readonly connectionId: UserConnectionId;
   /** The turn a retry or a replay shares with its first send. Absent on a call with no turn of its own (a probe, an
    *  embedding), which counts as one turn by itself. */
-  readonly turnId: string | undefined;
+  readonly turnId: InferenceTurnId | undefined;
 }
 
 /** Which sends the capture sink sees. A runtime given no scope captures every send its sink is given, the server-wide

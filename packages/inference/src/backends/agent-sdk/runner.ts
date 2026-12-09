@@ -7,7 +7,8 @@ import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatId, ModelId } from "@orb/kit/ids";
+import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
 import { captureOf, emitTurnReceipts } from "#backends/language-model";
 import { CHAT_REQUEST_WITNESS, foldUnnamedFields, ownServerRefusals, requestFieldWarnings, toAnthImageBlock, witnessBook } from "#backends/wire";
@@ -78,7 +79,7 @@ function roundGateHook(gate: () => Promise<string | null>): HookCallback {
 }
 
 // Mount the domain's in-process MCP tool server (the STATEFUL tool channel), and its round gate when it has one.
-function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdkLog): MountedOptions {
+function chatToolOptions(req: AgentSdkChatRequest, turnId: InferenceTurnId, log: AgentSdkLog): MountedOptions {
   if (req.toolServer === undefined) {
     return {};
   }
@@ -150,6 +151,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     throw new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk chat: the connection's model is a ${connection.capability.kind} model` });
   }
   const generation = connection.capability.generation;
+  const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const gen = toSdkGeneration(connection, generation, {
     params: req.params,
     posture: req.posture,
@@ -170,9 +172,9 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
 
   using abort = turnAbortOf(req, deps.scheduleIdleTimeout);
   const chatId = req.chatId;
-  const terminal = terminalToolOptions(req.terminalTools ?? [], gen.turnId, log);
+  const terminal = terminalToolOptions(req.terminalTools ?? [], turnId, log);
   const structured = sdkOutputFormatOf(connection, req.responseFormat, `agent-sdk chat (${connection.model})`);
-  captureAgentSdkWire(req, deps, { systemPrompt, dynamicHook, resume, gen, terminalMounted: terminal !== null });
+  captureAgentSdkWire(req, deps, { systemPrompt, dynamicHook, resume, gen, turnId, terminalMounted: terminal !== null });
   await using lease = deps.execution.open(
     connection,
     {
@@ -180,7 +182,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       options: {
         ...disciplineOptions(deps.childEnv(connection, gen.envOverrides)),
         ...gen.options,
-        ...mergeMountedOptions(dynamicHook, chatToolOptions(req, gen.turnId, log), terminal ?? {}),
+        ...mergeMountedOptions(dynamicHook, chatToolOptions(req, turnId, log), terminal ?? {}),
         ...structured.options,
         includePartialMessages: req.onDelta !== undefined,
         model: connection.model,
@@ -200,7 +202,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   const result = await consumeTurnStream(
     abort.bound(stream),
     {
-      turnId: gen.turnId,
+      turnId,
       onObservedResult: (observed) => observeChatResult(req, observed),
       model: connection.model,
       savedTotals,
@@ -233,6 +235,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   // the witnessed frames), so the emit waits only for `result.usage`; a turn that throws before its result emits nothing.
   emitTurnReceipts({
     log: log.base,
+    turnId,
     knobs: gen.knobs,
     generation,
     api: req.connection.api,
@@ -313,10 +316,11 @@ function captureAgentSdkWire(
     dynamicHook: Pick<Options, "hooks">;
     resume: string | undefined;
     gen: ReturnType<typeof toSdkGeneration>;
+    turnId: InferenceTurnId;
     terminalMounted: boolean;
   },
 ): void {
-  captureOf(deps, { connection: req.connection, chatId: req.chatId, buddyStep: req.buddyStep, api: req.connection.api, turnId: ctx.gen.turnId })?.sink({
+  captureOf(deps, { connection: req.connection, chatId: req.chatId, buddyStep: req.buddyStep, api: req.connection.api, turnId: ctx.turnId })?.sink({
     chatId: req.chatId,
     buddyStep: req.buddyStep,
     api: req.connection.api,

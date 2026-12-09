@@ -27,7 +27,7 @@
 
 import type { BuddyStepRef, EchoSpelling } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import {
@@ -46,6 +46,7 @@ import {
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
+import type { CallApi } from "#src/contract/http.ts";
 import type { WrapFetchArgs } from "./contract.ts";
 
 // The echo read's bound: one SSE line, the same number the stream reader refuses past. The reply tap's display cap
@@ -381,8 +382,8 @@ interface CaptureCall {
   readonly connection: Resolved;
   readonly chatId?: ChatId | undefined;
   readonly buddyStep?: BuddyStepRef | undefined;
-  readonly api: string;
-  readonly turnId?: string | undefined;
+  readonly api: CallApi;
+  readonly turnId?: InferenceTurnId | undefined;
 }
 
 /** The capture arm of one call's `wrapFetch`, or none when the runtime has no sink or its scope does not admit this

@@ -7,7 +7,6 @@
 // turn's value and its provenance have one home each. A side-generation item is a chat turn with the `side-gen`
 // posture, so it takes this same resolution, mandatory clamp included.
 
-import { randomUUID } from "node:crypto";
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import type {
   GenerationCapability,
@@ -43,11 +42,6 @@ const REPLY_MEDIA_DROPPED_WARNING = "reply pictures ignored: this model produces
 const LOGPROBS_UNOFFERED_WARNING = "logprobs ignored: this route returns no token logprobs";
 const CONTEXT_COMPRESSION_DROPPED_WARNING = "provider chat shortening ignored: this route sends no context-compression plugin";
 const LOGPROBS_REASONING_WARNING = "logprobs ignored: this model returns token logprobs only with reasoning off";
-
-// A log correlation id only, so a fresh random one per call needs no state shared across roots.
-function mintTurnId(): string {
-  return `turn_${randomUUID()}`;
-}
 
 // Whether `value` is one of the knob's off or special values, which hold a meaning rather than a point on the range,
 // so the clamp leaves them for the sampling plan to spell.
@@ -356,7 +350,6 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const carryReasoning = resolveCarryReasoning(intent, capability, warnings);
   const logprobs = resolveLogprobs(intent.logprobs, capability, reasoning, warnings);
   return {
-    turnId: mintTurnId(),
     reasoning,
     carryReasoning,
     sampling,

@@ -26,6 +26,7 @@ import type { WireCaptureSink } from "#src/contract/backend.ts";
 import type { ChatHistoryMessage, OutboundMedia } from "#src/contract/chat.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import type { RateLimitSnapshot } from "#src/contract/events.ts";
+import type { CallApi } from "#src/contract/http.ts";
 import type { ResponseMap } from "#src/contract/resolved.ts";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
@@ -52,7 +53,7 @@ export interface WrapFetchArgs {
         readonly chatId: ChatId | undefined;
         /** The buddy build step this send belongs to, stamped on the capture entry; `undefined` on a chat turn. */
         readonly buddyStep: BuddyStepRef | undefined;
-        readonly api: string;
+        readonly api: CallApi;
         readonly wire: Wire;
         readonly providerId: ProviderId;
         readonly model: ModelId;

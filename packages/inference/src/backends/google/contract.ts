@@ -1,7 +1,8 @@
 import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import type { Backend, WireCaptureScope } from "#src/contract/backend.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
+import type { CallApi } from "#src/contract/http.ts";
 import type { ResolvedOn } from "#src/contract/resolved.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
@@ -30,12 +31,12 @@ export interface GoogleCall {
   readonly connection: ResolvedOn<"google-generative-ai">;
   readonly deps: GoogleBackendDeps;
   readonly label: string;
-  readonly api: string;
+  readonly api: CallApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
-  readonly turnId?: string | undefined;
+  readonly turnId?: InferenceTurnId | undefined;
   /** The logprob depth the funnel granted this turn (`ResolvedChatKnobs.logprobs`); absent on every call that asks none. */
   readonly logprobs?: number | undefined;
   /** The call's warnings sink: the user's own body (D311) reports here each key the app owns that it dropped. */

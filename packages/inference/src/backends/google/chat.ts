@@ -4,6 +4,7 @@
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { ID_PREFIX } from "@orb/kit/ids";
 import {
   cachePolicyContextOf,
   createLiveEvents,
@@ -114,6 +115,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const { plan } = planned;
   const composed = planned.composed;
   const { knobs, structured } = composed;
+  const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
@@ -157,7 +159,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
           api: req.connection.api,
           chatId: req.chatId,
           buddyStep: req.buddyStep,
-          turnId: knobs.turnId,
+          turnId,
           logprobs: knobs.logprobs,
           warnings,
         }).chat(googleModelId(connection.model));
@@ -251,6 +253,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const turn: ChatResult = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
   emitTurnReceipts({
     log,
+    turnId,
     knobs,
     generation,
     api: req.connection.api,
@@ -262,7 +265,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   });
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,
-    turnId: knobs.turnId,
+    turnId,
     model: connection.model,
     startedAt,
     firstDeltaAt,

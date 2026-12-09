@@ -87,6 +87,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
   const createAgent = (): AgentSdkBackend =>
     createAgentSdkBackend({
       now: deps.now,
+      ids: deps.ids,
       log: deps.log,
       env: deps.env,
       userRuntimeDir: deps.userRuntimeDir,

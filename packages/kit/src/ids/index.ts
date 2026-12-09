@@ -72,6 +72,9 @@ export const ID_PREFIX = {
   // tool-exec frame ↔ the turn-end hooks so a turn-scoped consumer (rpg's staging accumulator) correlates
   // mid-turn tool writes to its commit/abort flush under lock-free concurrency.
   chatTurn: "chat_turn",
+  // EPHEMERAL — one provider generation's identity, minted at the backend that composes it (never persisted, no table).
+  // A wire capture's per-turn budget counts sends by it, so a test seeds it through the injected id source.
+  inferenceTurn: "inference_turn",
   characterEmbedding: "character_embedding",
   embeddingCall: "embedding_call",
   embeddingInvocation: "embedding_invocation",
@@ -265,6 +268,9 @@ export type PendingTurnId = TypeIdOf<"pending_turn">;
  *  `ChatToolExecFrame` and handed to the turn-end hooks so a turn-scoped consumer correlates a turn's tool
  *  writes to its commit/abort flush. Distinct from the provider-layer per-generation turnId. */
 export type ChatTurnId = TypeIdOf<"chat_turn">;
+/** One provider generation's ephemeral identity: it disambiguates the several provider turns inside one request and
+ *  keys a wire capture's per-turn budget. */
+export type InferenceTurnId = TypeIdOf<"inference_turn">;
 
 // --- Corpus / vectors --------------------------------------------------------
 export type CharacterEmbeddingId = TypeIdOf<"character_embedding">;

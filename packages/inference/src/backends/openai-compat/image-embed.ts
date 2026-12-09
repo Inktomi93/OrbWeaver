@@ -11,7 +11,7 @@
 // connection's stated `dims`. The user's own body and the row's include/exclude pair ride every POST (D311).
 
 import type { EmbeddingBatchSlot } from "@orb/contracts/embeddings";
-import type { EmbeddingCapability, EmbeddingImageItem } from "@orb/contracts/inference";
+import type { EmbeddingCapability, EmbeddingImageItem, Task } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
@@ -28,7 +28,7 @@ import { taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
 // The `ModelCall.api` an image embed send names on its capture entry.
-const IMAGE_EMBED_API = "imageEmbed";
+const IMAGE_EMBED_API = "imageEmbed" satisfies Task;
 
 type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
 interface WireMessage {

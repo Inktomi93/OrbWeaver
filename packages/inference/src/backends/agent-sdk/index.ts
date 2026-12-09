@@ -48,6 +48,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   });
   const resolved: AgentSdkDeps = {
     now: deps.now,
+    ids: deps.ids,
     log: deps.log,
     execution,
     normalizeImageBytes,

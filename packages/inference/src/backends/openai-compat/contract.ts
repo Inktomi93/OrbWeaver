@@ -11,7 +11,7 @@ import type {
   WordTokens,
 } from "@orb/contracts/inference";
 import type { ReasoningTagPair, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
-import type { ChatId, ModelId } from "@orb/kit/ids";
+import type { ChatId, IdSource, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -19,7 +19,7 @@ import type { WirePlan, WrapFetchArgs } from "#backends/language-model";
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { PlannedChatBody } from "#src/contract/compose.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
-import type { WitnessLog } from "#src/contract/http.ts";
+import type { CallApi, WitnessLog } from "#src/contract/http.ts";
 import type { ConnectionTransport, ResolvedOn } from "#src/contract/resolved.ts";
 import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
@@ -46,6 +46,7 @@ export interface OpenAiCompatChatDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly now: Clock;
   readonly random: RandomSource;
+  readonly ids: IdSource;
   readonly log: InferenceLog;
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly transport: TransportDeps;
@@ -92,6 +93,7 @@ export interface OpenAiCompatBackendDeps {
   readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
+  readonly ids: IdSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];
   readonly addSpanEvent?: AddSpanEvent | undefined;
@@ -135,12 +137,12 @@ export interface ModelCall {
   readonly connection: ResolvedOn<"openai-compat">;
   readonly deps: TransportDeps;
   readonly label: string;
-  readonly api: string;
+  readonly api: CallApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
-  readonly turnId?: string | undefined;
+  readonly turnId?: InferenceTurnId | undefined;
   readonly plan: WirePlan | null;
   /** {@link ShapeArgs.chatBody}; a call that is no chat turn passes `NO_CHAT_BODY`. */
   readonly chatBody: PlannedChatBody;

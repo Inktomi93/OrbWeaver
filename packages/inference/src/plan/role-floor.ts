@@ -61,7 +61,9 @@ export interface FlooredRows {
   readonly warnings: readonly ResolvedWarning[];
 }
 
-const JOINABLE_PARTS: ReadonlySet<string> = new Set(["text", "file"]);
+type HistoryPartType = Exclude<ChatHistoryMessage, { readonly role: "system" }>["content"][number]["type"];
+
+const JOINABLE_PARTS: ReadonlySet<HistoryPartType> = new Set<HistoryPartType>(["text", "file"]);
 
 function isLive(row: ChatHistoryMessage): boolean {
   if (row.role === "system") {
