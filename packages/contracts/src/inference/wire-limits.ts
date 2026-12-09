@@ -2,7 +2,7 @@
 // schema after `scrubWireSchema`, summed across the request, because the ceilings are per request and the reshape
 // moves weight between them (`strict-compatible` turns every optional into a nullable union).
 
-import { isPlainObject } from "@orb/kit/guards";
+import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { StructuredVehicle, WireSchemaLimits, WireSchemaMode } from "./wire-subset.ts";
 import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, OBJECT_TYPE, requiredNamesOf, scrubWireSchema, WIRE_SUBSETS } from "./wire-subset.ts";
 
@@ -142,6 +142,24 @@ interface SchemaWeight {
   longEnumChars: number;
 }
 
+type WeightMerge = (total: number, next: number) => number;
+
+const add: WeightMerge = (total, next) => total + next;
+
+// How one schema's weight folds into a request's total, per field: the counts add, and the deepest schema's depth and
+// longest enum stand for the request. A field added to `SchemaWeight` fails `tsc` in both tables below until each names it.
+const MERGE_WEIGHT = {
+  optionalProps: add,
+  unionProps: add,
+  objectProps: add,
+  depth: Math.max,
+  enumValues: add,
+  nameChars: add,
+  longEnumChars: Math.max,
+} as const satisfies Readonly<Record<keyof SchemaWeight, WeightMerge>>;
+
+const WEIGHT_FIELDS = everyMember<keyof SchemaWeight>()(["optionalProps", "unionProps", "objectProps", "depth", "enumValues", "nameChars", "longEnumChars"]);
+
 function emptyWeight(): SchemaWeight {
   return { optionalProps: 0, unionProps: 0, objectProps: 0, depth: 0, enumValues: 0, nameChars: 0, longEnumChars: 0 };
 }
@@ -242,13 +260,9 @@ export function countWireSchemas(
   const total = emptyWeight();
   for (const schema of scrubbed) {
     const weight = weighSchema(schema);
-    total.optionalProps += weight.optionalProps;
-    total.unionProps += weight.unionProps;
-    total.objectProps += weight.objectProps;
-    total.enumValues += weight.enumValues;
-    total.nameChars += weight.nameChars;
-    total.depth = Math.max(total.depth, weight.depth);
-    total.longEnumChars = Math.max(total.longEnumChars, weight.longEnumChars);
+    for (const field of WEIGHT_FIELDS) {
+      total[field] = MERGE_WEIGHT[field](total[field], weight[field]);
+    }
   }
   const violations: WireSchemaViolation[] = [];
   for (const kind of WIRE_SCHEMA_CEILINGS) {

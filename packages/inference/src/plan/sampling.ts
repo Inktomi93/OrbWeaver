@@ -214,6 +214,9 @@ function unspelledReason(meaning: UnspelledMeaning): string {
   return meaning === OFF_MEANING ? "this server has no spelling for off, so its own default runs" : `this server has no spelling for ${meaning}`;
 }
 
+// The resolved samplers as a writable copy: each field keeps its own type, so a knob written a value of another type fails `tsc`.
+type MutableSampling = { -readonly [K in keyof ResolvedSampling]: ResolvedSampling[K] };
+
 // The turn's samplers in the server's own spelling (`SAMPLER_MEANINGS` into `samplerSpellings`): an off the
 // server already runs is left out; an off or special value takes the server's spelling; a value on the scale takes its
 // unit; and an off or special meaning the server states no spelling for is named in a drop warning. An off warns only
@@ -228,7 +231,7 @@ function spellValues(
   if (values === undefined) {
     return sampling;
   }
-  const spelled: Record<string, unknown> = { ...sampling };
+  const spelled: MutableSampling = { ...sampling };
   for (const knob of SAMPLING_RANGE_KNOBS) {
     const value = sampling[knob];
     if (value === undefined) {
@@ -418,11 +421,13 @@ function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: Resolved
  *  warning in `warnings` for each sampler or stage that rides nowhere. A sampler the plan names unsent never reaches the
  *  options or the body. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
-  const unsent = plan.unsent ?? [];
-  const entries = Object.entries(spellValues(values.sampling, plan.values, (knob) => knobRides(plan, knob), warnings));
-  const sampling: ResolvedSampling = Object.fromEntries(entries.filter(([name]) => !unsent.some((knob) => knob === name)));
-  const withheld = entries.filter(([name, value]) => value !== undefined && unsent.some((knob) => knob === name));
-  warnings.push(...withheld.map(([name]) => droppedWarning(name, UNSENT)));
+  const sampling: MutableSampling = { ...spellValues(values.sampling, plan.values, (knob) => knobRides(plan, knob), warnings) };
+  for (const knob of plan.unsent ?? []) {
+    if (sampling[knob] !== undefined) {
+      warnings.push(droppedWarning(knob, UNSENT));
+    }
+    sampling[knob] = undefined;
+  }
   const options = OPTION_VALUES[plan.options](sampling);
   if (plan.dropped !== undefined) {
     warnings.push(...droppedWarnings(plan, plan.dropped, sampling));

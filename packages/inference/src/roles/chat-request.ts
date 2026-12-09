@@ -32,15 +32,21 @@ function arrayWireTools(tools: ChatTurnTools | undefined): readonly ChatTool[] |
   return [...wireToolsOf(tools.offer?.definitions ?? []), ...(tools.terminal ?? [])];
 }
 
+// The input fields the request does not take by name: the connection is narrowed to the wire, the tools become the
+// declaration array, and the route offer is the route selector's alone, stamped after this projection.
+type CopiedField = Exclude<keyof ChatTurnInput, "connection" | "tools" | "routeOffer">;
+
 // The HISTORY-ARRAY wires (chat-completions / anthropic-messages): the transcript travels as real rows, the
 // tools as declarations the caller's own loop answers (`execute` is never called — the calls come back on
 // `ChatResult.toolCalls` with `finishReason: "tool"`), and the array-only knobs ride as-is.
 function toArrayWireChatRequest(input: ChatTurnInput, connection: TranscriptChatRequest["connection"]): TranscriptChatRequest {
   const tools = arrayWireTools(input.tools);
-  return {
-    connection,
+  // One entry per input field the request carries, so a field added to the input (or renamed on either side) fails
+  // `tsc` here until it is copied or named in `CopiedField`'s exclusions. Spreading the input would let a field inference does not
+  // model reach the request silently.
+  const copied: { readonly [K in CopiedField]: TranscriptChatRequest[K] } = {
     params: input.params,
-    ...(input.posture !== undefined ? { posture: input.posture } : {}),
+    posture: input.posture,
     responseCache: input.responseCache,
     onObservedResult: input.onObservedResult,
     onRouteChosen: input.onRouteChosen,
@@ -49,21 +55,25 @@ function toArrayWireChatRequest(input: ChatTurnInput, connection: TranscriptChat
     history: input.history,
     // The cache breakpoint DEPTH (role switches from the end — `backends/wire/cache-control.ts` owns the axis).
     cacheBreakpointDepth: input.cacheBreakpointDepth,
-    ...(tools !== null ? { tools } : {}),
-    ...((input.tools?.terminal?.length ?? 0) > 0 ? { terminalToolsAttached: true } : {}),
-    ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
+    responseFormat: input.responseFormat,
     // Only the openai-compat transport reads the inline-reasoning tags, and only when the row declares no native
     // reasoning delta field.
-    ...(input.reasoningTags !== undefined ? { reasoningTags: input.reasoningTags } : {}),
+    reasoningTags: input.reasoningTags,
     // The authored chain of thought the model continues FROM (the `prefix-flag` continue row's seed); a route
     // with no continuation drops it with `prefill_reasoning_dropped` rather than vanishing silently.
-    ...(input.prefillReasoning !== undefined ? { prefillReasoning: input.prefillReasoning } : {}),
-    ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
-    ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
+    prefillReasoning: input.prefillReasoning,
+    speakerNames: input.speakerNames,
+    onEvent: input.onEvent,
     chatId: input.chatId,
     buddyStep: input.buddyStep,
     onDelta: input.onDelta,
     signal: input.signal,
+  };
+  return {
+    ...copied,
+    connection,
+    ...(tools !== null ? { tools } : {}),
+    ...((input.tools?.terminal?.length ?? 0) > 0 ? { terminalToolsAttached: true } : {}),
   };
 }
 
