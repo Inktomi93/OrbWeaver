@@ -20,7 +20,7 @@ The files import each other across folders in both directions (no file-level cyc
 
 ## Done when
 
-The module graph of `packages/contracts/src/inference` holds no strongly connected set, and a `no-circular` rule scoped to it passes.
+The `packages/contracts/src/inference` folder graph holds no folder cycle, and a folder-scope circular rule (5165) scoped to it passes.
 
 ## Evidence
 

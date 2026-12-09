@@ -20,7 +20,7 @@ The files import each other across folders in both directions (no file-level cyc
 
 ## Done when
 
-The module graph of `packages/client/src/data` holds no strongly connected set, and a dependency-cruiser `no-circular` rule scoped to it passes.
+The `packages/client/src/data` folder graph holds no folder cycle, and a folder-scope circular rule (5165) scoped to it passes.
 
 ## Evidence
 
