@@ -72,7 +72,8 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const userPrompt = buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose);
     const history = [{ role: "user" as const, content: [{ type: "text" as const, text: toolRoundUserPrompt(userPrompt, prose) }] }];
     const wireTools = buildToolRoundWireTools(refs, config, prose);
-    const shapes = structuredShapes(conn, refs, wireTools);
+    const params = await stateRoundIntent(deps, chatId);
+    const shapes = structuredShapes(conn, refs, wireTools, params);
     const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
     if (primary !== null) {
       const structured = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
@@ -87,7 +88,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       systemPrompt: toolRoundSystem(inputs),
       history,
       tools: cheapRoundTools(conn, wireTools),
-      params: await stateRoundIntent(deps, chatId),
+      params,
       signal,
     };
     let calls: readonly RpgToolCall[];

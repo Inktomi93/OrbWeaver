@@ -314,15 +314,21 @@ async function runTurn(h: DeepseekRoom, params: Parameters<DeepseekRoom["root"][
   ).entries;
 }
 
-test("the cheap round on the DeepSeek row sends its tools un-forced with thinking riding the advertised default, and a silent round leaves the state untouched", async () => {
+test("the cheap round on the DeepSeek row sends its tools un-forced with thinking riding the advertised default, and a silent round falls back to the structured retry and leaves the state untouched", async () => {
   await using h = await deepseekRoom(
-    [(): Response => coreProse("Corvin's blade catches Mira's arm."), deepseekReply("The guards exchange glances, unsure what changed.")],
+    [
+      (): Response => coreProse("Corvin's blade catches Mira's arm."),
+      deepseekReply("The guards exchange glances, unsure what changed."),
+      structuredChanges([{ tool: RPG_NO_CHANGES_TOOL, args: {} }]),
+    ],
     "tools",
     false,
   );
   const params = turnParams(h);
   const turn = await runTurn(h, params);
-  expect(turn).toHaveLength(2);
+  // The round rides thinking, so the probe the retry gate reads says the choice is withdrawn: the model answered without a call,
+  // and the round asks again as a structured payload.
+  expect(turn).toHaveLength(3);
   const bodies = await bodiesOf(turn);
   const narrative = bodies[0];
   const round = bodies[1];

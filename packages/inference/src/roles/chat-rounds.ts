@@ -5,17 +5,16 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { StructuredVehicle } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
 import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
-import { holdsTranscript } from "../contract/chat.ts";
+import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection } from "../contract/resolved.ts";
-import { planStructuredFor } from "../plan/structured.ts";
 import { structuredTargetOf } from "../plan/target.ts";
-import { planTools } from "../plan/tools.ts";
-import { selectChatRequest } from "../route/index.ts";
+import { composedTurnOf, selectChatRequest } from "../route/index.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
 // A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
@@ -44,7 +43,7 @@ export function carriesOfferedTools(connection: Pick<Resolved, "features" | "cap
 
 // The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
 // choice are the round's own, and the history is one empty user row.
-function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): ChatRequest | null {
+function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[], params: UserIntent): ChatRequest | null {
   const forced = forcedRoundConnection(connection);
   return forced === null
     ? null
@@ -52,35 +51,27 @@ function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool
         systemPrompt: "",
         history: [{ role: "user", content: [{ type: "text", text: "" }] }],
         tools,
-        params: {},
+        params,
         signal: new AbortController().signal,
       });
 }
 
-/** Does a forced round with these tools go out forced on this connection? `false` where the tools planner sends
- *  `required` as `auto` (the model may then answer without a call), or the route or the structured plan refuses the
- *  tools outright. It judges the route the selector sends the round on, which an `auto` row may move off the first
+/** Does a forced round with these tools and the round's own `params` go out forced on this connection? `false` where
+ *  the composed turn sends `required` as `auto` (the tools planner's own fallback, or a row such as thinking on a route
+ *  that cannot force a call while it thinks), so the model may answer without a call, or where the route refuses the
+ *  turn outright. It judges the route the selector sends the round on, which an `auto` row may move off the first
  *  route, so a caller's fallback and the wire agree. */
-export function forcesToolRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): boolean {
-  const probe = probeForcedRound(connection, tools);
+export function forcesToolRound(connection: Resolved<"chat">, tools: readonly ChatTool[], params: UserIntent): boolean {
+  const probe = probeForcedRound(connection, tools, params);
   if (probe === null) {
     return false;
   }
   const selected = selectChatRequest(probe);
-  if (!selected.ok) {
+  if (!(selected.ok && carriesHistory(selected.request))) {
     return false;
   }
-  const route = selected.request.connection;
-  const proposal = planTools(route, { tools, toolChoice: FORCED_TOOL_CHOICE });
-  if (!proposal.ok) {
-    return false;
-  }
-  const [demanded] = proposal.candidates;
-  return (
-    structuredTargetOf(route).toolsSupported &&
-    demanded.trait === "forced" &&
-    planStructuredFor(route, { tools: demanded.option.tools, toolChoice: demanded.option.choice }).ok
-  );
+  const composed = composedTurnOf(selected.request);
+  return composed.ok && composed.chosen.tools.trait === "forced";
 }
 
 /** Does this connection carry any structured payload at all (a native format, or one tool), once the caller withholds

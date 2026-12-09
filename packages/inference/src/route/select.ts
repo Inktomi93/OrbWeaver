@@ -127,6 +127,12 @@ function plannedOn<A extends TranscriptChatApi>(req: ChatRequestOnApi<A>): Compo
   return PLANNERS[api](req);
 }
 
+/** The turn a transcript request composes to on the connection it is addressed to, by the planner that connection's
+ *  runner sends with: what the wire would carry, with every conflict row applied. */
+export function composedTurnOf(req: TranscriptChatRequest): ComposedTurn<ChatApi> | ComposeRefusal {
+  return plannedOn(req);
+}
+
 // The turn composed on `route` by the planner that route's runner sends with.
 function composedOn(req: TranscriptChatRequest, route: HistoryRoute): Composed {
   return plannedOn({ ...req, connection: onRoute(req.connection, route) });

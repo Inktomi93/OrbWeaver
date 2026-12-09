@@ -1,6 +1,7 @@
 // The host resync model call (§1.3): resolves the room connection AS THE HOST and re-derives the tracked state from
 // the story window.
 
+import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
@@ -97,7 +98,8 @@ async function resyncViaToolRound(
   const { chatId, conn, inputs, userPrompt } = args;
   const { refs, config, prose } = inputs;
   const tools = buildToolRoundWireTools(refs, config, prose);
-  const shapes = structuredShapes(conn, refs, tools);
+  const params = await stateRoundIntent(deps, chatId);
+  const shapes = structuredShapes(conn, refs, tools, params);
   const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   const lead = { lead: toolRoundSystem(inputs), prose };
   if (primary !== null) {
@@ -115,7 +117,7 @@ async function resyncViaToolRound(
         systemPrompt: toolRoundSystem(inputs),
         history: [{ role: "user", content: [{ type: "text", text: userPrompt }] }],
         tools,
-        params: await stateRoundIntent(deps, chatId),
+        params,
         signal: args.signal,
       }),
     );
@@ -192,13 +194,19 @@ async function resyncViaStructuredRound(
   return { ok: true, delta };
 }
 
-function resyncNeededTokens(conn: Resolved<"chat">, inputs: PromptInputs, userPrompt: string, toolRound: boolean): number {
-  const primary = stateRoundNeededTokens(stateRoundRequestText(conn, inputs, userPrompt, toolRound ? "resync-tools" : "extraction"));
+function resyncNeededTokens(
+  conn: Resolved<"chat">,
+  inputs: PromptInputs,
+  userPrompt: string,
+  mode: { readonly toolRound: boolean; readonly params: UserIntent },
+): number {
+  const { toolRound, params } = mode;
+  const primary = stateRoundNeededTokens(stateRoundRequestText(conn, inputs, userPrompt, { vehicle: toolRound ? "resync-tools" : "extraction", params }));
   if (!toolRound) {
     return primary;
   }
   const tools = buildToolRoundWireTools(inputs.refs, inputs.config, inputs.prose);
-  const shapes = structuredShapes(conn, inputs.refs, tools);
+  const shapes = structuredShapes(conn, inputs.refs, tools, params);
   if (primaryStateRound(inputs.config.stateCaptureVehicle, conn, shapes.plans) !== null) {
     return primary;
   }
@@ -223,7 +231,8 @@ async function fitResyncPrompt(
 ): Promise<{ readonly ok: true; readonly userPrompt: string } | { readonly ok: false; readonly reason: string }> {
   const { conn, inputs, toolRound } = args;
   const windowTokens = generationOf(conn).context.window;
-  const price = (candidate: string): number => resyncNeededTokens(conn, inputs, candidate, toolRound);
+  const params = await stateRoundIntent(deps, args.chatId);
+  const price = (candidate: string): number => resyncNeededTokens(conn, inputs, candidate, { toolRound, params });
   const fixedTokens = price(buildExtractionUserPrompt([], args.baseState, inputs.config, inputs.prose));
   if (fixedTokens >= windowTokens) {
     return {

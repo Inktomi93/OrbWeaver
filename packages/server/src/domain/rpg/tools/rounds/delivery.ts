@@ -3,6 +3,7 @@
 // request on it, so it spends nothing of a host's account, a disabled host's included.
 
 import { coEmitsProseWithTools } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
 import { carriesForcedToolRound, generationOf } from "@orb/inference";
@@ -14,7 +15,7 @@ import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
 import { deriveTrackersReadOnly, hasStructuredWriter, primaryStateRound, structuredVehicleUnavailable } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, extractionSystem, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
-import { resolveFunderChat, roomWindowed } from "./round-connection.ts";
+import { resolveFunderChat, roomWindowed, stateRoundIntent } from "./round-connection.ts";
 import { structuredRound, structuredShapes } from "./structured.ts";
 
 /** Build the honest-arms `resolveStateDelivery` op (§4.6 — the READ-side CP pill + the D112 fold guard): resolve
@@ -61,13 +62,18 @@ type StateRoundVehicle = (typeof STATE_ROUND_VEHICLES)[number];
  * vehicle. Only the dedicated in-turn round (`cheap-tools`) sends the tool cue and the tool examples; the host
  * resync (`resync-tools`) sends neither. The same builders produce the priced and sent payloads.
  */
-export function stateRoundRequestText(conn: Resolved<"chat">, inputs: PromptInputs, userPrompt: string, vehicle: StateRoundVehicle): readonly string[] {
+export function stateRoundRequestText(
+  conn: Resolved<"chat">,
+  inputs: PromptInputs,
+  userPrompt: string,
+  { vehicle, params }: { readonly vehicle: StateRoundVehicle; readonly params: UserIntent },
+): readonly string[] {
   const { refs, config, prose } = inputs;
   if (vehicle === "extraction") {
     return [extractionSystem(inputs), userPrompt, JSON.stringify(constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs))];
   }
   const wireTools = buildToolRoundWireTools(refs, config, prose);
-  const shapes = structuredShapes(conn, refs, wireTools);
+  const shapes = structuredShapes(conn, refs, wireTools, params);
   const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   if (primary !== null) {
     const round = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
@@ -98,7 +104,10 @@ export function buildResolveStateRoundFit(input: RpgRoundsAssemblyDeps): RpgCont
     const userPrompt = buildExtractionUserPrompt([], baseState, config, prose);
     const sent = await roomWindowed(deps, chatId, conn);
     const windowTokens = generationOf(sent).context.window;
-    return stateRoundNeededTokens(stateRoundRequestText(sent, inputs, userPrompt, carriesForcedToolRound(sent) ? "cheap-tools" : "extraction")) > windowTokens
+    const params = await stateRoundIntent(deps, chatId);
+    return stateRoundNeededTokens(
+      stateRoundRequestText(sent, inputs, userPrompt, { vehicle: carriesForcedToolRound(sent) ? "cheap-tools" : "extraction", params }),
+    ) > windowTokens
       ? { connectionId: conn.connectionId, windowTokens }
       : null;
   };

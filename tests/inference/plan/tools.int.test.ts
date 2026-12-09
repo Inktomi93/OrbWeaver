@@ -14,7 +14,7 @@ import type { ToolsAsk } from "#inference/plan/tools.ts";
 import { noToolToForceReason, planParallelControl, planTools } from "#inference/plan/tools.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
-import { askOf, BUDGET_REASONING, FORCED, LOOKUP_TOOL, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
+import { askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 type Provider = Parameters<typeof planRoute>[1]["providerId"];
@@ -303,10 +303,23 @@ test("a forced round asks the tools planner: a toolless route and a model that r
       model: "plan-model",
       capability: generationCapability(capability),
     });
-  expect(forcesToolRound(await chat({ tools: undefined }), TOOLS)).toBe(false);
-  expect(forcesToolRound(await chat({ tools: { parallel: true, requiredChoice: false } }), TOOLS)).toBe(false);
+  expect(forcesToolRound(await chat({ tools: undefined }), TOOLS, {})).toBe(false);
+  expect(forcesToolRound(await chat({ tools: { parallel: true, requiredChoice: false } }), TOOLS, {})).toBe(false);
   // No tool to force is no forced round.
-  expect(forcesToolRound(await chat({}), [])).toBe(false);
+  expect(forcesToolRound(await chat({}), [], {})).toBe(false);
   // Control: a model that takes a forced choice goes out forced.
-  expect(forcesToolRound(await chat({}), TOOLS)).toBe(true);
+  expect(forcesToolRound(await chat({}), TOOLS, {})).toBe(true);
+});
+
+test("a forced round judges the turn composed with the round's own params: thinking on withdraws the forced choice", async () => {
+  await using root = await createRuntimeRoot();
+  // DeepSeek's chat route holds a required choice only while the model does not think (`thinking-forced-choice`).
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: providerIdSchema.parse("deepseek"),
+    model: "deepseek-flash",
+    capability: generationCapability({ reasoning: EFFORT_REASONING }),
+  });
+  expect(forcesToolRound(connection, TOOLS, { effort: "high" })).toBe(false);
+  expect(forcesToolRound(connection, TOOLS, { effort: "none" })).toBe(true);
 });

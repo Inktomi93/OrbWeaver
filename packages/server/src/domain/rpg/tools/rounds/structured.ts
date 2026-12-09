@@ -2,6 +2,7 @@
 // audit both tool vehicles run, and the fold of a round's tool calls into a state delta.
 
 import type { RpgTurnTranscriptMessage } from "@orb/contracts/chat";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type {
@@ -228,13 +229,14 @@ const STRUCTURED_FRAMES: Readonly<Record<RpgStructuredRoundShape, ProseSlotId>> 
   patch: "rpg.extract.patchRoundFrame",
 };
 
-/** The round's two structured schemas and the planner's answers for this connection, the schemas built at most
- *  once and only when a caller asks: a tool row that never needs a structured round never projects either. The
+/** The round's two structured schemas and the planner's answers for this connection under the round's own `params`
+ *  ({@link stateRoundIntent}), the schemas built at most once and only when a caller asks: a tool row that never needs a structured round never projects either. The
  *  shape is the first candidate the plan fits, in `RPG_STRUCTURED_ROUND_SHAPES` order. */
 export function structuredShapes(
   conn: Resolved<"chat">,
   refs: ExtractionRefs,
   tools: readonly RpgStateRoundTool[],
+  params: UserIntent,
 ): { readonly schemas: () => Readonly<Record<RpgStructuredRoundShape, WireReady>>; readonly plans: StateRoundPlans } {
   let schemas: Readonly<Record<RpgStructuredRoundShape, WireReady>> | undefined;
   const built = (): Readonly<Record<RpgStructuredRoundShape, WireReady>> => {
@@ -249,7 +251,7 @@ export function structuredShapes(
     });
     return plan.ok && plan.shape !== undefined ? (RPG_STRUCTURED_ROUND_SHAPES[plan.shape] ?? null) : null;
   };
-  return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools), structuredShape } };
+  return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools, params), structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

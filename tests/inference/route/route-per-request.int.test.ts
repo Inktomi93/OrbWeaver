@@ -337,17 +337,17 @@ test("an auto row whose every route cannot carry the tools sends on its first ro
   const withdrawn = await send(toolless, { tools: [LOOKUP] }, "chat-completions");
   expect(withdrawn.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
-  expect(forcesToolRound(withdrawn.connection, [LOOKUP])).toBe(false);
+  expect(forcesToolRound(withdrawn.connection, [LOOKUP], {})).toBe(false);
 });
 
 test("a forced round is judged on the route the selector sends it on, not the row's first route", async () => {
   // The row's first route cannot carry tools, so its turn moves to Responses, which does: the round goes out forced.
   const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
   expect(sent.connection.api).toBe("chat-completions");
-  expect(forcesToolRound(sent.connection, [LOOKUP])).toBe(true);
+  expect(forcesToolRound(sent.connection, [LOOKUP], {})).toBe(true);
   // Control: a pin is never moved, so the same row pinned to the route that cannot carry tools cannot force a round.
   const pinned = await send({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, {}, "chat-completions");
-  expect(forcesToolRound(pinned.connection, [LOOKUP])).toBe(false);
+  expect(forcesToolRound(pinned.connection, [LOOKUP], {})).toBe(false);
 });
 
 test("a pinned turn no route of its row carries says auto would not carry it either", async () => {
