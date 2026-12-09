@@ -2,7 +2,7 @@
 import type { VectorScope } from "@orb/contracts/embeddings";
 import { VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
-import type { EmbedSpaceChangePreview, EmbedTargetRefusal, UserConnection } from "@orb/contracts/inference";
+import type { EmbedSpaceChangePreview, EmbedTargetRefusal, MovedSpaceFact, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
@@ -113,29 +113,47 @@ async function proposedTargets(ctx: ConnectionContext, principal: Principal, cha
   return targets;
 }
 
+/** The text and image targets can move on one change, each naming the same fact: it is told once. */
+function mergedMove(moves: readonly SpaceMove[]): SpaceMove {
+  const seen = new Set<string>();
+  const moved: MovedSpaceFact[] = [];
+  for (const fact of moves.flatMap((move) => move.moved)) {
+    const key = stableStringify(fact);
+    if (!seen.has(key)) {
+      seen.add(key);
+      moved.push(fact);
+    }
+  }
+  return { recorded: moves.every((move) => move.recorded), moved };
+}
+
 async function checkTargets(
   ctx: ConnectionContext,
   principal: Principal,
   targets: readonly Target[],
   signal: AbortSignal,
-): Promise<{ scopes: VectorScope[]; refusal: EmbedTargetRefusal | null }> {
+): Promise<{ scopes: VectorScope[]; refusal: EmbedTargetRefusal | null; spaceMove: SpaceMove }> {
   const scopes: VectorScope[] = [];
+  const moves: SpaceMove[] = [];
   for (const target of targets) {
     const proof = await ctx.previewTargetMove({ ownerId: principal.userId, task: target.task, via: target.via, connection: target.row, signal });
     if (proof.kind === "refused") {
-      return { scopes, refusal: proof.refusal };
+      return { scopes, refusal: proof.refusal, spaceMove: mergedMove(moves) };
+    }
+    if (proof.kind === "move") {
+      moves.push(proof.spaceMove);
     }
     if (proof.kind === "move" || (proof.kind === "unresolved" && target.row.id !== target.inPlace)) {
       scopes.push(...VECTOR_SCOPES_BY_TASK[target.task]);
     }
   }
-  return { scopes, refusal: null };
+  return { scopes, refusal: null, spaceMove: mergedMove(moves) };
 }
 
 export function createPreviewEmbedSpaceChange(ctx: ConnectionContext): ConnectionService["previewEmbedSpaceChange"] {
   return async ({ principal, change, signal }): Promise<EmbedSpaceChangePreview> => {
     const targets = await proposedTargets(ctx, principal, change, signal);
-    const { scopes, refusal } = await checkTargets(ctx, principal, targets, signal);
+    const { scopes, refusal, spaceMove } = await checkTargets(ctx, principal, targets, signal);
     const counts = await ctx.countOwnedVectors(principal.userId);
     const stored = {
       cards: scopes.includes("cards") ? counts.cards : 0,
@@ -150,6 +168,7 @@ export function createPreviewEmbedSpaceChange(ctx: ConnectionContext): Connectio
       reindex: refusal === null && scopes.length > 0,
       stored,
       embedCalls: stored.cards + stored.memory + stored.documents + stored.images,
+      spaceMove,
       utilityModelSet: (utility?.connectionId ?? null) !== null,
     };
   };

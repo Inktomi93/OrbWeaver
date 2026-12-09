@@ -1,8 +1,8 @@
 // Immutable encoder generations and the authoritative per-owner migration target.
 
 import type { EmbeddingTask, GenerationReceipt, VectorScope } from "@orb/contracts/embeddings";
-import type { UserConnection } from "@orb/contracts/inference";
-import { embedDimsOf, embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import type { EmbedSpaceFacts, SpaceMove, UserConnection } from "@orb/contracts/inference";
+import { embedDimsOf, embedDtypeOf, embedSpaceFactsSchema, embedSpaceOf, spaceMoveOf } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { embedGenerations, embedGenerationTargets } from "@orb/db";
 import type { VectorWidthMismatch } from "@orb/inference";
@@ -11,7 +11,7 @@ import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq } from "drizzle-orm";
 import type { StoredGeneration } from "#primitives/embedding-generation";
-import { connectionFingerprint, generationIdOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
+import { connectionFingerprint, generationIdOf, spaceFactsRecordOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { EmbeddingConnectionSnapshot, EmbeddingsContext, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
 import { embedFailure } from "../substrate/embed-failure.ts";
@@ -121,6 +121,8 @@ interface StoredTarget {
   readonly generationId: EmbedGenerationId;
   readonly epoch: number;
   readonly generation: StoredGeneration;
+  /** The facts the generation recorded at mint; `null` for one minted before they were kept. */
+  readonly spaceFacts: EmbedSpaceFacts | null;
 }
 
 async function readTarget(ctx: Pick<TargetResolveCtx, "db">, ownerId: UserId, task: EmbeddingTask): Promise<StoredTarget | undefined> {
@@ -132,13 +134,16 @@ async function readTarget(ctx: Pick<TargetResolveCtx, "db">, ownerId: UserId, ta
       via: embedGenerations.via,
       space: embedGenerations.space,
       fingerprint: embedGenerations.fingerprint,
+      spaceFacts: embedGenerations.spaceFacts,
     })
     .from(embedGenerationTargets)
     .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
     .where(and(eq(embedGenerationTargets.ownerId, ownerId), eq(embedGenerationTargets.task, task)))
     .limit(1);
   const row = rows[0];
-  return row === undefined ? undefined : { generationId: row.generationId, epoch: row.epoch, generation: row };
+  return row === undefined
+    ? undefined
+    : { generationId: row.generationId, epoch: row.epoch, generation: row, spaceFacts: embedSpaceFactsSchema.nullable().parse(row.spaceFacts) };
 }
 
 /** Rewrite a generation stored before the identity narrowed to the narrowed fingerprint of the same configuration,
@@ -182,6 +187,8 @@ interface PendingTargetMove {
   readonly moves: boolean;
   readonly connection: EmbeddingConnectionSnapshot;
   readonly dims: number;
+  /** What the move changes about the encoder, against the facts the stored generation recorded. */
+  readonly spaceMove: SpaceMove;
 }
 
 /**
@@ -206,7 +213,13 @@ export async function pendingTargetMove(
   const candidate = candidateOf(ownerId, task, via, connection);
   const prior = await readTarget(ctx, ownerId, task);
   const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: false });
-  return { id, moves: movesTarget(prior, id), connection, dims: candidate.dims };
+  return {
+    id,
+    moves: movesTarget(prior, id),
+    connection,
+    dims: candidate.dims,
+    spaceMove: spaceMoveOf(prior?.spaceFacts ?? null, spaceFactsRecordOf(connection, via)),
+  };
 }
 
 interface ResolveAttempt {
@@ -239,7 +252,17 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
   const fingerprint = vectorSpaceFingerprint(connection, via);
   await ctx.db
     .insert(embedGenerations)
-    .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space })
+    .values({
+      id,
+      ownerId,
+      task,
+      via,
+      connectionId: connection.connectionId,
+      connectionRef: connection.connectionId,
+      fingerprint,
+      space,
+      spaceFacts: spaceFactsRecordOf(connection, via),
+    })
     .onConflictDoNothing();
   if (prior === undefined) {
     await ctx.db.insert(embedGenerationTargets).values({ ownerId, task, generationId: id, epoch: 1 }).onConflictDoNothing();

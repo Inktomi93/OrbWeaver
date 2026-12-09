@@ -1,5 +1,6 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
 import { connectionSummary, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import type { UserConnection } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -12,6 +13,7 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
+import type { Locator, PlaywrightTestArgs } from "@playwright/test";
 import { VECTOR_WIDTH_FACT_NAME } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
@@ -96,4 +98,104 @@ test("a width the new embedder cannot make is refused before a destructive confi
     expect(declared).toEqual(stored.declared);
   }
   expect(await caller.connection.get({ connectionId: boundId })).toEqual(stored);
+});
+
+const WORKLOAD_DEADLINE_MS = 60_000;
+
+type CorpusRoot = Awaited<ReturnType<typeof createCorpusHarness>>;
+
+/** Pick another embedder on the corpus and read the confirm that asks before it rebuilds the index. */
+async function confirmAfterPicking(
+  { mount, page }: Pick<PlaywrightTestArgs, "mount" | "page">,
+  choose: (root: CorpusRoot) => Promise<string>,
+  check: (confirm: Locator) => Promise<void>,
+): Promise<void> {
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    structuredReplies: new Map(),
+    chatText: (): never => {
+      throw new Error("The embedding preview must not request a chat completion");
+    },
+    images: [],
+  });
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.execute, startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const picked = await choose(root);
+  await routeTrpc(page, {
+    ...createShellAmbientReads(root.corpus.wire, root.ownerId),
+    ...serveCorpusProcedures(caller, [
+      "sessions.me",
+      "search.spaceStatus",
+      "workloads.list",
+      "connection.list",
+      "connection.listBindings",
+      "connection.providersAvailable",
+      "preset.list",
+      "connection.embedSpaceChangePreview",
+      "connection.setBinding",
+    ]),
+  });
+  await mount<typeof ModelRolesStory>("tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory", {});
+  const role = ROLE_ROWS_ORDERED.find((row) => row.task === "embed");
+  if (role === undefined) {
+    throw new Error("The role picker has no text embedding role");
+  }
+  await page.getByRole("group", { name: role.heading, exact: true }).getByRole("combobox").click();
+  await page.getByRole("option", { name: picked, exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: REINDEX_CONFIRM_COPY.title });
+  await expect(confirm).toBeVisible();
+  await check(confirm);
+}
+
+/** A same-width embedder serving the corpus's other model. */
+async function createOtherModel(root: CorpusRoot): Promise<UserConnection> {
+  const caller = await root.internalCallerFor(root.ownerId);
+  return await caller.connection.create({
+    label: "Same width, other model",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_ALTERNATE_EMBED_MODEL,
+    allowBackground: true,
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, mrl: false }, server: { detectServer: false } },
+  });
+}
+
+// The corpus's own generation was minted before generations kept their facts, so it is a real one that recorded none.
+test("an earlier generation that recorded no facts says so and names nothing", async ({ mount, page }) => {
+  await confirmAfterPicking(
+    { mount, page },
+    async (root) => connectionSummary(await createOtherModel(root)),
+    async (confirm) => {
+      await expect(confirm).toContainText(REINDEX_CONFIRM_COPY.notRecorded);
+      await expect(confirm).not.toContainText("changed from");
+    },
+  );
+});
+
+// Moving the library once through the real verbs mints a generation that records its facts; moving back names the model.
+test("a generation minted now records its facts, so moving off it names the model fact, what it was and why it matters", async ({ mount, page }) => {
+  await confirmAfterPicking(
+    { mount, page },
+    async (root) => {
+      const caller = await root.internalCallerFor(root.ownerId);
+      const original = (await caller.connection.listBindings()).find((binding) => binding.task === "embed")?.binding?.connectionId;
+      if (original === null || original === undefined) {
+        throw new Error("The corpus has no bound text encoder");
+      }
+      const originalSummary = connectionSummary(await caller.connection.get({ connectionId: original }));
+      const other = await createOtherModel(root);
+      await caller.connection.setBinding({ task: "embed", connectionId: other.id });
+      await root.app.embeddings.syncTargetGenerations(root.ownerId);
+      // The move purged the old index; the rebuild it queued refills it, so the next change has something to rebuild.
+      const admitted = await caller.workloads.start({ input: { kind: "index", params: { source: "text", force: true } }, mode: "singular" });
+      await root.runAdmittedWorkload?.(admitted.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+      return originalSummary;
+    },
+    async (confirm) => {
+      await expect(confirm).toContainText(`model changed from ${CORPUS_ALTERNATE_EMBED_MODEL} to ${CORPUS_EMBED_MODEL}`);
+      await expect(confirm).not.toContainText(REINDEX_CONFIRM_COPY.notRecorded);
+    },
+  );
 });

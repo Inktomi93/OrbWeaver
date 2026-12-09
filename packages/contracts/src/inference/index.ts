@@ -15,6 +15,7 @@ export * from "./connection-draft.ts";
 export * from "./connection-ref.ts";
 export * from "./connection-view.ts";
 export * from "./embed-space-change-preview.ts";
+export * from "./embed-space-facts.ts";
 export * from "./evidence.ts";
 export * from "./features.ts";
 export * from "./finish-reasons.ts";

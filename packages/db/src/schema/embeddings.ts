@@ -53,7 +53,7 @@ import {
   IMAGE_SKIP_REASONS,
   VECTOR_SCOPES,
 } from "@orb/contracts/embeddings";
-import type { CostDetails, Modality, ProviderId, TokenDetails, Wire } from "@orb/contracts/inference";
+import type { CostDetails, EmbedSpaceFacts, Modality, ProviderId, TokenDetails, Wire } from "@orb/contracts/inference";
 import type {
   AssetId,
   CharacterEmbeddingId,
@@ -163,6 +163,9 @@ export const embedGenerations = sqliteTable(
     connectionRef: nulFreeText("connection_ref").$type<UserConnectionId>().notNull(),
     fingerprint: nulFreeText("fingerprint").notNull(),
     space: nulFreeText("space").notNull(),
+    // The non-secret facts that defined the space at mint, so a later move can name what changed. Null on a generation
+    // minted before they were kept: nothing recorded them, so nothing compares.
+    spaceFacts: text("space_facts", { mode: "json" }).$type<EmbedSpaceFacts>(),
   },
   (t) => [
     index("embed_generations_owner_task_idx").on(t.ownerId, t.task),

@@ -129,6 +129,11 @@ const EMBED_LEAF_DEFINES_SPACE = {
   },
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 
+/** Why an embedding leaf is part of the vector space, or `undefined` for a leaf that is not. */
+export function embedLeafReason(leaf: string): string | undefined {
+  return Object.entries(EMBED_LEAF_DEFINES_SPACE).find(([name]) => name === leaf)?.[1].reason;
+}
+
 const LEAF_SPACE_ROLES: ReadonlyMap<string, LeafSpaceRole> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
 
 function leafDefinesSpace(role: LeafSpaceRole | undefined, scope: EmbedSpaceScope): boolean {

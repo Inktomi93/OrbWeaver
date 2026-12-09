@@ -3,7 +3,7 @@
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
 import type { EmbeddingTask, PreviewTargetMoveOp } from "@orb/contracts/embeddings";
-import type { EmbedTargetRefusal, UserConnection } from "@orb/contracts/inference";
+import type { EmbedTargetRefusal, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { isGuessed, leafAt } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
@@ -21,7 +21,7 @@ interface SyncTarget {
 }
 
 type Proof =
-  | { readonly kind: "move"; readonly generationId: EmbedGenerationId }
+  | { readonly kind: "move"; readonly generationId: EmbedGenerationId; readonly spaceMove: SpaceMove }
   | { readonly kind: "skip" | "unresolved" }
   | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal };
 
@@ -47,7 +47,7 @@ async function prove(
     truncatable = capability.kind === "embedding" && capability.embedding.mrl;
     assumed = facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]));
     await probeWidth(ctx, move.connection, target.via, move.dims);
-    return { kind: "move", generationId: move.id };
+    return { kind: "move", generationId: move.id, spaceMove: move.spaceMove };
   } catch (error) {
     const width = widthMismatchOf(error);
     if (width !== null) {

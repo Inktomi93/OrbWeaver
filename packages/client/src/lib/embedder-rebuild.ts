@@ -24,6 +24,8 @@ export const REINDEX_CONFIRM_COPY = {
   },
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
   noUtility: "Chat memory can't rebuild until a Utility model is set.",
+  notRecorded: "The earlier encoder's settings weren't recorded, so what changed can't be named.",
+  unset: "not set",
 } as const;
 
 /** What one stored vector of each scope is, in the user's words. */
@@ -54,6 +56,15 @@ function pauseSentences(stored: EmbedSpaceChangePreview["stored"]): readonly str
   return sentences;
 }
 
+/** The sentences that say which encoder facts move the library, or that the earlier ones were never recorded. */
+function moveSentences(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
+  if (!move.recorded) {
+    return [REINDEX_CONFIRM_COPY.notRecorded];
+  }
+  const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
+  return move.moved.map((fact) => `${fact.name} changed from ${spelled(fact.before)} to ${spelled(fact.after)}: ${fact.reason}.`);
+}
+
 /** The confirm's consequence. `null` = the preview could not be read, so the counts are unknown and the
  *  description says only what the change does. */
 export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null): string {
@@ -66,6 +77,7 @@ export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | nul
   const memory = preview.stored.memory > 0 ? [preview.utilityModelSet ? REINDEX_CONFIRM_COPY.resummarize : REINDEX_CONFIRM_COPY.noUtility] : [];
   return [
     `This change deletes your search index (${parts.join(", ")}) and rebuilds it.`,
+    ...moveSentences(preview.spaceMove),
     ...pauseSentences(preview.stored),
     ...memory,
     `Rebuilding ${groupThousands(preview.embedCalls)} items runs in the background: follow it under Settings → Jobs.`,

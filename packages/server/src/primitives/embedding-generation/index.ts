@@ -16,8 +16,8 @@
 //   stored fingerprint to the narrowed one, so a later feature change cannot strand it.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import type { Capability, EmbedSpaceScope, EndpointFeatures } from "@orb/contracts/inference";
-import { embedDimsOf, embedSpaceFactsOf } from "@orb/contracts/inference";
+import type { Capability, EmbedSpaceFacts, EmbedSpaceScope, EndpointFeatures } from "@orb/contracts/inference";
+import { EMBED_LEAF_FACT_PREFIX, embedDimsOf, embedSpaceFactsOf } from "@orb/contracts/inference";
 import type { EmbedGenerationId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
@@ -107,6 +107,33 @@ function vectorSpaceFingerprintOver(connection: EmbeddingConnectionIdentity, fea
       transport: connection.transport,
     }),
   );
+}
+
+const endpointOrigin = (baseUrl: unknown): string | undefined => {
+  if (typeof baseUrl !== "string") {
+    return undefined;
+  }
+  return URL.canParse(baseUrl) ? new URL(baseUrl).origin : undefined;
+};
+
+/** The non-secret facts of the vector space a connection defines for `via`, as text: its model, provider, protocol and the
+ *  origin of its server (never a path, userinfo, header or key), and every embedding leaf the space reads. Kept on the
+ *  generation at mint so a later move can name what changed. */
+export function spaceFactsRecordOf(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): EmbedSpaceFacts {
+  const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
+  const identity: Readonly<Record<string, unknown>> = {
+    model: connection.model,
+    provider: connection.providerId,
+    api: connection.api,
+    wire: connection.wire,
+    endpoint: endpointOrigin(connection.baseUrl),
+  };
+  const leaves = connection.capability.kind === "embedding" ? embedSpaceFactsOf(connection.capability.embedding, scopeOf(connection, via)) : {};
+  const entries: [string, string][] = [
+    ...Object.entries(identity).flatMap(([name, value]): [string, string][] => (value === undefined || value === null ? [] : [[name, text(value)]])),
+    ...Object.entries(leaves).map(([leaf, value]): [string, string] => [`${EMBED_LEAF_FACT_PREFIX}${leaf}`, text(value)]),
+  ];
+  return Object.fromEntries(entries);
 }
 
 /** The connection's identity for generations of `via`, connection row included. */

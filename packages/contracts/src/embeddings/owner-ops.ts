@@ -2,6 +2,7 @@
 
 import type { AssetId, CharacterId, ChatId, ConsentingHostId, DocumentId, EmbedGenerationId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { EmbedTargetRefusal, UserConnection } from "../inference/connection.ts";
+import type { SpaceMove } from "../inference/embed-space-facts.ts";
 import type { WorkloadRunScope } from "../workloads/execution.ts";
 import type { EmbeddingTask } from "./accounting.ts";
 import type { CountDocumentChunksParams, OwnerChunkCountsParams, PruneDocumentChunksParams } from "./document-vectors.ts";
@@ -131,7 +132,11 @@ export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedTargetRe
  *  proposed encoder, so it takes the caller's `Signal`. */
 export type PreviewTargetMoveOp<Signal> = (
   args: PreviewTargetMoveArgs & { readonly signal: Signal },
-) => Promise<{ readonly kind: "move" | "skip" | "unresolved" } | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal }>;
+) => Promise<
+  | { readonly kind: "move"; readonly spaceMove: SpaceMove }
+  | { readonly kind: "skip" | "unresolved" }
+  | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal }
+>;
 
 // `signal` is the caller's cancel: the resolve can wake a sleeping encoder, so it waits under the caller's signal.
 interface ResolveEmbeddingCall<Signal> {

@@ -1,0 +1,63 @@
+// @subject packages/server/src/domain/embeddings/persistence/generation.ts
+// A generation records the non-secret facts that defined its space when it is minted, and the embedder-change preview
+// compares them with the proposed encoder's: it names a fact that moves, and says so when the earlier generation recorded
+// none (one minted before facts were kept) instead of inventing a comparison.
+
+import { embedGenerations } from "@orb/db";
+import { expect, test } from "@orb/testkit/node";
+import {
+  CORPUS_ALTERNATE_EMBED_MODEL,
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+  seedCorpusConnections,
+} from "@orb/testkit/node/composed";
+import { eq } from "drizzle-orm";
+
+async function previewOfModelChange(
+  forgetFacts: boolean,
+): Promise<
+  Awaited<ReturnType<Awaited<ReturnType<typeof createServerHarness>>["services"]["connection"]["previewEmbedSpaceChange"]>> & { readonly facts: unknown }
+> {
+  const physical = createCorpusProviderExecution({
+    modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: new Map(),
+    images: [],
+    completion: () => {
+      throw new Error("an embedder change preview must not request a model reply");
+    },
+  });
+  await using root = await createServerHarness({ providerFetch: physical.execute, startJobs: false, logLevel: "error" });
+  const principal = await root.principalFor(root.ownerId);
+  const seeded = await seedCorpusConnections(root, principal);
+  const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  if (forgetFacts) {
+    await root.db.update(embedGenerations).set({ spaceFacts: null }).where(eq(embedGenerations.id, generation.id));
+  }
+  const [stored] = await root.db.select({ facts: embedGenerations.spaceFacts }).from(embedGenerations).where(eq(embedGenerations.id, generation.id));
+  const facts = stored?.facts;
+  const preview = await root.services.connection.previewEmbedSpaceChange({
+    principal,
+    change: { kind: "update", connectionId: seeded.embed.id, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL } },
+    signal: new AbortController().signal,
+  });
+  return { ...preview, facts };
+}
+
+test("a model change names the model fact that moves the library, and the recorded facts hold no path or key", async () => {
+  const preview = await previewOfModelChange(false);
+  expect(preview.spaceMove.recorded).toBe(true);
+  expect(preview.spaceMove.moved).toContainEqual(expect.objectContaining({ name: "model", before: CORPUS_EMBED_MODEL, after: CORPUS_ALTERNATE_EMBED_MODEL }));
+  // The endpoint is its origin only: the stored text never carries the URL's path.
+  expect(JSON.stringify(preview.facts)).not.toContain("/v1");
+});
+
+test("a generation minted before facts were kept compares nothing and says it recorded none", async () => {
+  const preview = await previewOfModelChange(true);
+  expect(preview.reindex).toBe(true);
+  expect(preview.spaceMove).toEqual({ recorded: false, moved: [] });
+});
