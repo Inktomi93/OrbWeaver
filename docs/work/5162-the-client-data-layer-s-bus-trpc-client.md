@@ -1,0 +1,27 @@
+---
+kind: work
+status: open
+updated: 2026-12-09
+priority: P3
+challenge: C
+scores: 1,1,1,1,1
+area: client
+---
+
+# The client data layer's bus, tRPC client and invalidation files form no import cycle
+
+## What
+
+A dependency-cruiser module graph of `packages/client/src` shows one strongly connected set: `data/bus`, `data/trpc.ts`, `data/invalidation.ts`, `data/invalidation-automation.ts`, `data/invalidation-carrier.ts`, `data/invalidation-reads.ts`, `data/invalidation-user.ts` and `data/use-invalidation.ts`, with `data/bus` and `data/trpc.ts` importing each other. Find the type or value each back edge carries and move it to the lower file so the set becomes a chain.
+
+## Why
+
+A cycle makes the files load-order dependent and impossible to understand or test one at a time.
+
+## Done when
+
+The module graph of `packages/client/src/data` holds no strongly connected set, and a dependency-cruiser `no-circular` rule scoped to it passes.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
