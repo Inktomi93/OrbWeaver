@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Draft `DOMAIN_TIERS` from the injected-op census (base: sessions, settings, credentials, identity-level domains; core: chat and what it stands on; features: rpg, regex, persona, world-info, databank, automation, buddy and the other chat satellites; aggregators: import, export, stats, share, discovery, search) with the evidence per placement, and get the owner's markup. Each two-way pair from the census is placed so one side uses and the other implements.
+Draft `DOMAIN_TIERS` and get the owner's markup. Evidence to place each domain, measured on main: for every file under `packages/server/src/domain/<d>/`, collect the names imported from `@orb/contracts/<m>` whose name ends in `Op`, `Ops`, `Port`, `Reader` or `Writer`, with `m` not equal to `d` (a name heuristic, not the full census 5184 builds). That shows chat as the hub (it consumes ops from most domains and most domains consume chat's) and these two-way pairs: chat with rpg, regex, persona, databank, automation, character and embeddings; assets with plugin and with character. Place each pair so one side uses and the other implements a port the lower side declares (for example regex uses chat's `RequireParticipantOp`, and chat declares `ResolveRegexSources`, which regex fills). Do not count plain contracts imports as dependencies: contracts modules carry shared vocabulary, and counting them shows every domain depending on every other.
 
 ## Why
 

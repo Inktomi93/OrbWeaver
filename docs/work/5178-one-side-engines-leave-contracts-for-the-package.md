@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Move the one-side functions the contracts audit lists (client, inference less the law-ruled ones, server single-domain rows outside rpg) to their consumer package by codemod, starting with those no contracts file uses. Evidence: `reports/code-reviewer/2026-12-09-contracts-package-audit.md`, F1 and its per-function list. The multi-domain server rows wait for the shared-server-logic ruling.
+Move the one-side functions the contracts audit lists (client, inference less the law-ruled ones, server single-domain rows outside rpg) to their consumer package by codemod, starting with those no contracts file uses. Evidence: `reports/code-reviewer/2026-12-09-contracts-package-audit.md`, F1, and its per-function list `reports/code-reviewer/2026-12-09-contracts-package-audit-data/cr-c-areas.txt`, rebuilt by `cr-consumers.py` beside it. Both are local reports, not tracked: rerun the census if they are missing. The multi-domain server rows wait for the shared-server-logic ruling (5179).
 
 ## Why
 

@@ -38,6 +38,8 @@ Owner: "i try my best to prevent incestuous spaghetti or uber dependent on other
 
 ## Test plan
 
+- Order: 5182 (owner rules the tier table) comes first; 5183, 5184 and 5185 are blocked on it.
 - Each dependency-cruiser rule refuses a planted edge: a use edge upward, an implement edge downward, an op type outside the lower domain's `ops.ts`.
-- A census over `services.ts` lists every op passed between domains with its tier pair; it reads zero edges that the table does not allow.
+- A census over `packages/server/src/entry/compose` lists every op passed between domains with its tier pair; it reads zero edges that the table does not allow.
 - The domain graph built from `ops.ts` imports holds no cycle (folder-scope rule, 5165).
+- Measuring traps found while drafting this plan: file-level cycles are already refused (`no-circular` arrives through `extends: recommended-strict` in `.dependency-cruiser.ts`, so a text search for the rule name misses it), and the tangles are folder-level, which only a `scope: "folder"` rule sees; a dependency-cruiser JSON export collapsed to two directory levels hides deeper edges, so measure at every depth; confirm every zero with a planted control.
