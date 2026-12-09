@@ -715,7 +715,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
 // What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and
 // each stated sampler the route's sampling plan does not spell. The drop warnings are the test, not the stated fields,
 // because a planner drops only what this turn would use: a parallel-tools value on a turn with no tools is no loss.
-function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
+export function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
   const values = composed.knobs.sampling;
   const dropped = composed.warnings.flatMap((warning) => {
     const named = STATED_DROPS[warning.code];

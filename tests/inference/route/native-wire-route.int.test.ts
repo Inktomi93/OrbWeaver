@@ -119,7 +119,7 @@ test("OpenRouter: a turn every route carries whole goes on the model's native ap
   expect(routed(await resolvedOn(root, OPENROUTER, "google/gemini-4-hydrogen")).connection.api).toBe("chat-completions");
 });
 
-test("OpenRouter codex: an effort above the model's top level is clamped on every route, so no route carries it whole and row order wins", async () => {
+test("OpenRouter codex: an effort above the model's top level is clamped on every route, an identical give-up that goes to the native Responses route", async () => {
   await using root = await createRuntimeRoot();
   const codex = await resolvedOn(root, OPENROUTER, "openai/gpt-5.1-codex");
   expect(codex.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
@@ -139,8 +139,41 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
     return composed.ok ? composed.warnings.filter((warning) => warning.code === WARNING_CODE.effortClamped).map((warning) => warning.appliedEffort) : composed;
   });
   expect(clamps).toEqual([["high"], ["high"], ["high"]]);
-  // Equal gives-up leave only row order, which puts chat completions first: the clamp, not a Responses refusal, moves the turn.
-  expect(routed(codex, xhigh).connection.api).toBe("chat-completions");
+  // The routes give up the identical set, so it is a tie: the native Responses route carries the turn, not row order's chat completions.
+  expect(routed(codex, xhigh).connection.api).toBe("responses");
+});
+
+/** A server whose chat route spells no effort field, so it drops a stated effort, while its Responses route carries it. Both drop a display. */
+const CHAT_DROPS_EFFORT: ProviderDefInput = {
+  id: "effort-only-on-responses",
+  label: "Chat drops effort",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+  ],
+};
+
+test("a route that gives up less beats the native route, routes that give up different values keep row order, and an identical set goes native", async () => {
+  await using root = await createRuntimeRoot();
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: CHAT_DROPS_EFFORT });
+  const on = (nativeApi: GenerationCapability["nativeApi"]): Promise<Resolved<"chat">> =>
+    wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse(CHAT_DROPS_EFFORT.id),
+      model: "effort-model",
+      api: "auto",
+      capability: generationCapability({ nativeApi }),
+    });
+  // Chat completions is native but drops the effort that Responses carries whole: the route that gives up less wins.
+  expect(routed(await on("chat-completions"), { effort: "high" }).connection.api).toBe("responses");
+  // Control: both give up the display, and chat also the effort. The sets differ, so row order decides, not the native Responses.
+  expect(routed(await on("responses"), { effort: "high", thinkingDisplay: "summarized" }).connection.api).toBe("chat-completions");
+  // The identical set (the display alone) is a tie, so the native Responses route wins.
+  expect(routed(await on("responses"), { thinkingDisplay: "summarized" }).connection.api).toBe("responses");
 });
 
 test("LiteRouter: GPT ties go to Responses and Gemini ties to the native API, while a turn only chat carries whole stays there", async () => {
@@ -151,11 +184,11 @@ test("LiteRouter: GPT ties go to Responses and Gemini ties to the native API, wh
   const gemini = await resolvedOn(root, LITEROUTER, LITE_GEMINI);
   expect(gemini.routes?.map((route) => route.api)).toEqual(["chat-completions", "google-generative-ai"]);
   expect(routed(gemini).connection.api).toBe("google-generative-ai");
-  // Only chat completions takes effort max for these ids: the native route gives it up, so the tie no longer holds and
-  // the turn stays where it went before.
+  // These ids list no effort max, so every route clamps it to high: the routes give up the identical set, which is a tie
+  // the native api breaks.
   expect(statedOnConnection(EFFORT_MAX, gemini)).toEqual(EFFORT_MAX);
-  expect(routed(gemini, EFFORT_MAX).connection.api).toBe("chat-completions");
-  expect(routed(gpt, EFFORT_MAX).connection.api).toBe("chat-completions");
+  expect(routed(gemini, EFFORT_MAX).connection.api).toBe("google-generative-ai");
+  expect(routed(gpt, EFFORT_MAX).connection.api).toBe("responses");
 });
 
 test("Google: a tied turn and a seed only the native route carries both go native", async () => {

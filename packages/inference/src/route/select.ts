@@ -2,10 +2,11 @@
 // composed on them in that order, through the planner each route's own runner sends with, from the turn's whole intent.
 // A route whose plan carries all of it (`carriesWhole`: every axis at its demanded candidate and no stated value
 // dropped) carries the turn: the one on the api the model's vendor serves it on (`generation.nativeApi`, a curated fact)
-// when that route carries it whole, else the first in row order. Only when no route manages that does the first route
-// that composed carry it, with the warnings for what it gave up. That is compose's own ordering one level up: a fallback
-// or a drop is a demand given up, so a later route that gives up nothing beats it, and among routes that all give
-// something up, row order decides. A system row a route folds into user text is not given up: the fold keeps it in
+// when that route carries it whole, else the first in row order. Only when no route manages that does a route that
+// composed carry it, with the warnings for what it gave up. That is compose's own ordering one level up: a fallback
+// or a drop is a demand given up, so a later route that gives up nothing beats it. Among routes that all give something
+// up, an identical set of given-up values (`givenUpOf`) is a tie, which the native api breaks as it does for whole
+// routes, then row order; row order alone decides only when the routes give up different values. A system row a route folds into user text is not given up: the fold keeps it in
 // place as a framed note, so it weighs nothing here. The caller states the intent over every offered
 // route (`statedOnConnection`), never over one, so a value only a later route's model takes still reaches the selector.
 // The preset readout asks the same question of a preset's own turn (`presetRouteOf`), so it previews the route a send
@@ -32,7 +33,7 @@ import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { chatLabelOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
-import { carriesWhole, composeRefusalReason, presetTurnOn, uncomposableError } from "../plan/compose.ts";
+import { carriesWhole, composeRefusalReason, givenUpOf, presetTurnOn, uncomposableError } from "../plan/compose.ts";
 
 /** One offered route's refusal of the turn. */
 export interface RouteRefusal {
@@ -51,12 +52,31 @@ function onNativeApi(route: RankedRoute): boolean {
   return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
 }
 
+interface GaveUp<R extends RankedRoute> {
+  readonly route: R;
+  readonly composed: ComposedTurn<ChatApi>;
+}
+
+// Among routes that all give something up: when they give up the identical set, none is better, so the route on the
+// model's native api wins; otherwise, and when none is native, the first in row order.
+function bestGaveUp<R extends RankedRoute>(candidates: readonly GaveUp<R>[]): RouteChoice<R> | undefined {
+  const [first] = candidates;
+  if (first === undefined) {
+    return undefined;
+  }
+  const setOf = (candidate: GaveUp<R>): string => givenUpOf(candidate.composed).toSorted().join("\n");
+  const tied = candidates.every((candidate) => setOf(candidate) === setOf(first));
+  const chosen = (tied ? candidates.find((candidate) => onNativeApi(candidate.route)) : undefined) ?? first;
+  return { ok: true, route: chosen.route, composed: chosen.composed };
+}
+
 /** The first route, in the order given, whose plan gives nothing up, a route on its model's native api ahead of the
- *  rest; else the first whose plan composed; else every route's refusal in that order. */
+ *  rest; else, when every route that composed gave up the identical set, the native one, else the first that composed; else
+ *  every route's refusal in that order. */
 export function chooseRoute<R extends RankedRoute>(routes: readonly R[], compose: (route: R) => ComposedTurn<ChatApi> | ComposeRefusal): RouteChoice<R> {
   const refusals: RouteRefusal[] = [];
   let whole: RouteChoice<R> | undefined;
-  let gaveUp: RouteChoice<R> | undefined;
+  const gaveUp: GaveUp<R>[] = [];
   for (const route of routes) {
     const native = onNativeApi(route);
     // Once a route carries the turn whole, only a native route can still win it, so no other route is composed.
@@ -72,10 +92,10 @@ export function chooseRoute<R extends RankedRoute>(routes: readonly R[], compose
       }
       whole = { ok: true, route, composed };
     } else {
-      gaveUp ??= { ok: true, route, composed };
+      gaveUp.push({ route, composed });
     }
   }
-  return whole ?? gaveUp ?? { ok: false, refusals };
+  return whole ?? bestGaveUp(gaveUp) ?? { ok: false, refusals };
 }
 
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */

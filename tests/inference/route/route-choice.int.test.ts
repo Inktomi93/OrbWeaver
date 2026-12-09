@@ -129,6 +129,24 @@ function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boo
   return composed.ok && (composed.fallbacks.length > 0 || composed.warnings.some((warning) => VALUE_DROPS.includes(warning.code)));
 }
 
+/** What a composed turn gave up, as a comparable key: the axes that fell back and each dropped stated value. */
+function givenUpKey(turn: ComposedTurn<ChatApi>): string {
+  const values = turn.warnings.flatMap((warning) =>
+    VALUE_DROPS.includes(warning.code) ? [warning.code === WARNING_CODE.samplingKnobDropped ? `${warning.code}:${warning.knob}` : warning.code] : [],
+  );
+  return [...new Set([...turn.fallbacks.map((fallback) => `axis:${fallback.axis}`), ...values])].toSorted().join(",");
+}
+
+/** Where no route carries the turn whole: when every route that composed gave up the identical set the first native one
+ *  of them wins, else the first that composed. */
+function gaveUpPick(routes: readonly Route[], composed: readonly (ComposedTurn<ChatApi> | ComposeRefusal)[]): number {
+  const composedAt = composed.flatMap((turn, at) => (turn.ok ? [{ at, key: givenUpKey(turn) }] : []));
+  const [first] = composedAt;
+  const tied = first !== undefined && composedAt.every(({ key }) => key === first.key);
+  const native = tied ? composedAt.find(({ at }) => routes[at] !== undefined && onNativeApi(routes[at])) : undefined;
+  return native?.at ?? first?.at ?? -1;
+}
+
 /** Does the route speak the api its model states as native? */
 function onNativeApi(route: Route): boolean {
   return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
@@ -165,7 +183,7 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
       ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
         ? ["took a fallback where a route keeps every axis"]
         : []),
-      ...(givesSomethingUp(choice.composed) && composed.slice(0, index).some((turn) => turn.ok) ? ["skipped an earlier route that composes"] : []),
+      ...(givesSomethingUp(choice.composed) && index !== gaveUpPick(routes, composed) ? ["did not take the route the give-up ranking picks"] : []),
     ],
   };
 }
