@@ -79,7 +79,7 @@ async function send(
     readonly responseFormat?: ResponseFormat;
     readonly prefillReasoning?: string;
     readonly cacheBreakpointDepth?: number;
-    readonly speakerNames?: readonly string[];
+    readonly slopAllowNames?: readonly string[];
     /** The per-turn half of the system prompt; the static half is {@link SYSTEM_TEXT}. */
     readonly dynamicSystem?: string;
     /** Collects every text the turn asked the server to tokenize. */
@@ -107,7 +107,7 @@ async function send(
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
     ...(options.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: options.cacheBreakpointDepth }),
-    ...(options.speakerNames === undefined ? {} : { speakerNames: options.speakerNames }),
+    ...(options.slopAllowNames === undefined ? {} : { slopAllowNames: options.slopAllowNames }),
   });
   const [first] = recorded;
   if (first === undefined) {
@@ -1239,7 +1239,7 @@ test("an antislop connection sends every banned phrase whole at the top level, w
   const names = ["Mary Jane Watson", "Mary", "Jane", "Watson", "Nate"];
   const sent = await send(
     { providerId: VLLM, declaredFeatures: { antislop: true } },
-    { params: { bannedStrings: ["her spine", "waving"], slopList: "flashnext", slopStrength: 2 }, speakerNames: names, tokenized },
+    { params: { bannedStrings: ["her spine", "waving"], slopList: "flashnext", slopStrength: 2 }, slopAllowNames: names, tokenized },
   );
   expect(sent.body["banned_strings"]).toEqual(["her spine", "waving"]);
   expect(sent.body["slop_list"]).toBe("flashnext");
@@ -1252,7 +1252,7 @@ test("an antislop connection sends every banned phrase whole at the top level, w
 });
 
 test("a connection that is no antislop proxy sends none of the preset's slop fields, and the turn names both knobs as not applied", async () => {
-  const stock = await send({ providerId: VLLM }, { params: { slopList: "flashnext", slopStrength: 2 }, speakerNames: ["Nate"] });
+  const stock = await send({ providerId: VLLM }, { params: { slopList: "flashnext", slopStrength: 2 }, slopAllowNames: ["Nate"] });
   for (const key of SLOP_FIELDS) {
     expect(stock.body).not.toHaveProperty(key);
   }
@@ -1262,7 +1262,7 @@ test("a connection that is no antislop proxy sends none of the preset's slop fie
 test("an antislop connection whose preset sets no slop list sends the phrases alone, and no slop field without a list", async () => {
   const sent = await send(
     { providerId: VLLM, declaredFeatures: { antislop: true } },
-    { params: { bannedStrings: ["her spine"], slopStrength: 2 }, speakerNames: ["Nate"] },
+    { params: { bannedStrings: ["her spine"], slopStrength: 2 }, slopAllowNames: ["Nate"] },
   );
   expect(sent.body["banned_strings"]).toEqual(["her spine"]);
   for (const key of SLOP_FIELDS) {
@@ -1273,12 +1273,12 @@ test("an antislop connection whose preset sets no slop list sends the phrases al
 test("a metered row never sends the own-server fields, whatever its connection declares, and the turn says so", async () => {
   const declaredFeatures = { ...ENVELOPE, antislop: true } satisfies EndpointFeatures;
   const params = { bannedStrings: ["waving"], slopList: "rp" } satisfies UserIntent;
-  const control = await send({ providerId: VLLM, declaredFeatures }, { params, speakerNames: ["Nate"] });
+  const control = await send({ providerId: VLLM, declaredFeatures }, { params, slopAllowNames: ["Nate"] });
   expect(control.body["slop_list"]).toBe("rp");
 
   const metered = await send(
     { providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID), capability: generationCapability(), declaredFeatures },
-    { params, speakerNames: ["Nate"] },
+    { params, slopAllowNames: ["Nate"] },
   );
   for (const key of ["vllm_xargs", "banned_strings", "slop_list", "slop_allow"]) {
     expect(metered.body).not.toHaveProperty(key);

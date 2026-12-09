@@ -49,7 +49,7 @@ export function sideGenChatRequest(args: {
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   readonly reasoningTags?: ReasoningTagPair | undefined;
   readonly chatId?: ChatId | undefined;
-  readonly speakerNames?: readonly string[] | undefined;
+  readonly slopAllowNames?: readonly string[] | undefined;
   readonly signal: AbortSignal;
 }): ChatRequest {
   const { connection, item } = args;
@@ -75,7 +75,7 @@ export function sideGenChatRequest(args: {
     ...common,
     connection,
     history: [row],
-    ...(args.speakerNames !== undefined ? { speakerNames: args.speakerNames } : {}),
+    ...(args.slopAllowNames !== undefined ? { slopAllowNames: args.slopAllowNames } : {}),
     ...(args.withheld !== undefined ? { withheld: args.withheld } : {}),
     ...(args.responseFormat === undefined ? { reasoningTags: splittableTagPair(args.reasoningTags) ?? PROSE_REASONING_TAGS } : {}),
   };
@@ -144,7 +144,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         params,
         responseFormat,
         reasoningTags,
-        speakerNames: req.speakerNames,
+        slopAllowNames: req.slopAllowNames,
         signal: req.signal,
       });
       const routed = routedChatRequest(asked, (route) => route.wire === connection.wire);

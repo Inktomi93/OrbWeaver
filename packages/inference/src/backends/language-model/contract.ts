@@ -68,7 +68,7 @@ export interface WrapFetchArgs {
 /** The prompt plus everything the SDK converters cannot carry, indexed by WIRE-ARRAY position. */
 export interface WirePlan {
   readonly prompt: LanguageModelV4Prompt;
-  /** Wire index → the participant label the view-builder stamped on that row. */
+  /** Wire index → the row's wire `name` field, as a history row states it (`ChatHistoryMessage.name`, set by chat assembly's `applyNamesBehavior`). */
   readonly names: ReadonlyMap<number, string>;
   /** Wire index → the media parts of an ASSISTANT row (dropped by both converters — re-attached by the hook). */
   readonly assistantMedia: ReadonlyMap<number, readonly OutboundMedia[]>;

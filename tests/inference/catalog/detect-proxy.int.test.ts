@@ -382,7 +382,7 @@ test("a connection's declared sampler envelope and antislop survive detection be
     params: { minP: 0.05, topA: 0.2, bannedStrings: ["her spine"], slopList: "flashnext", slopStrength: 2 },
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history,
-    speakerNames: ["Nate"],
+    slopAllowNames: ["Nate"],
   });
   const [sent] = recorded;
   expect(sent?.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["top_a"]: 0.2 });

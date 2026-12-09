@@ -93,7 +93,7 @@ function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: Mo
     ...(req.responseFormat !== undefined ? { responseFormat: req.responseFormat } : {}),
     ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
     ...(req.prefillReasoning !== undefined ? { prefillReasoning: req.prefillReasoning } : {}),
-    ...(req.speakerNames !== undefined ? { speakerNames: req.speakerNames } : {}),
+    ...(req.slopAllowNames !== undefined ? { slopAllowNames: req.slopAllowNames } : {}),
     onDelta,
     ...(req.onRunnerEvent === undefined ? {} : { onEvent: runnerEventsOf(req.onRunnerEvent) }),
     signal: req.signal,

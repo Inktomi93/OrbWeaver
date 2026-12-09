@@ -259,8 +259,8 @@ function wireValue(knob: SamplerKnob, value: unknown, values: SamplerValueSpelli
 export interface SamplingValues {
   readonly sampling: ResolvedSampling;
   readonly thinking: boolean;
-  /** Absent on a turn with no speakers: no names to allow, so no slop list rides at all. */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** Absent on a turn that states no names to allow, so no slop list rides at all. */
+  readonly slopAllowNames?: readonly string[] | undefined;
 }
 
 export interface SpelledSampling {
@@ -343,15 +343,15 @@ function spellEnvelope({ sampling, features, knobs, values, spelling: valueSpell
   return { body: Object.keys(envelope).length > 0 ? { [spelling.key]: envelope } : {}, carried };
 }
 
-// An antislop proxy's top-level fields (`ANTISLOP_FIELDS`): the whole phrase list, and the slop list with the
-// speaker names in its allow list, so the list never pushes down a name the turn uses. A turn without speaker names
-// (a caption, a batch that mixes speakers) sends no slop list: a stock name list would include the speakers' own.
+// An antislop proxy's top-level fields (`ANTISLOP_FIELDS`): the whole phrase list, and the slop list with the turn's
+// names in its allow list, so the list never pushes down a name the turn uses. A turn that states no names sends no slop
+// list: a stock list would push down the very names that turn's text uses.
 function spellAntislop({ sampling, features, knobs, values }: Spell): Record<string, unknown> {
   if (features.antislop !== true) {
     return {};
   }
   const phrases = knobs.has("bannedStrings") ? sampling.bannedStrings : undefined;
-  const names = values.speakerNames;
+  const names = values.slopAllowNames;
   const slop =
     sampling.slopList === undefined || names === undefined
       ? {}

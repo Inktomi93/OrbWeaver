@@ -106,7 +106,7 @@ export function createRoleClientsFor(args: {
           connection: conn,
           inputs,
           onObservedResult: opts.onObservedResult,
-          speakerNames: opts.speakerNames,
+          slopAllowNames: opts.slopAllowNames,
           signal: opts.signal,
           ...samplerFields(opts),
         });
@@ -118,7 +118,7 @@ export function createRoleClientsFor(args: {
           inputs,
           responseFormat: opts.responseFormat,
           onObservedResult: opts.onObservedResult,
-          speakerNames: opts.speakerNames,
+          slopAllowNames: opts.slopAllowNames,
           signal: opts.signal,
           ...samplerFields(opts),
         });

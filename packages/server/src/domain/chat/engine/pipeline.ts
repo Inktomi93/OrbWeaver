@@ -1014,7 +1014,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     // The preset's authored chain of thought rides WHOLESALE: the transports own every drop with their own
     // notice (`prefill_reasoning_dropped`), so a preset that states a seed never loses it silently.
     ...seedRideOf(effectiveIntent),
-    speakerNames: turnSpeakerNames(ctx),
+    slopAllowNames: turnSpeakerNames(ctx),
     signal: args.signal,
   };
 

@@ -291,19 +291,19 @@ test("the phrase ban rides where the row says: its own key, false bias keys, or 
   // The antislop proxy takes the phrases and the slop list in its own fields, the room's names in the allow list.
   const proxy = await vllmRow(root, { antislop: true, bannedStringsSpelling: "logit-bias-ban" });
   const slop = { bannedStrings: phrases, slopList: "fantasy", slopStrength: 0.8 } as const;
-  expect(spell(proxy, { sampling: slop, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: slop, slopAllowNames: ["Mira"] }).body).toStrictEqual({
     ["banned_strings"]: phrases,
     ["slop_list"]: "fantasy",
     ["slop_strength"]: 0.8,
     ["slop_allow"]: ["Mira"],
   });
   // The room's names alone, with no slop list stated, send no allow list.
-  expect(spell(proxy, { sampling: { bannedStrings: phrases }, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: { bannedStrings: phrases }, slopAllowNames: ["Mira"] }).body).toStrictEqual({
     ["banned_strings"]: phrases,
   });
   // A turn that runs for no room sends no slop list, and a list with no strength sends none.
   expect(spell(proxy, { sampling: slop }).body).toStrictEqual({ ["banned_strings"]: phrases });
-  expect(spell(proxy, { sampling: { slopList: "fantasy" }, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: { slopList: "fantasy" }, slopAllowNames: ["Mira"] }).body).toStrictEqual({
     ["slop_list"]: "fantasy",
     ["slop_allow"]: ["Mira"],
   });

@@ -113,7 +113,7 @@ const TURN_OF: Readonly<Record<ChatRequestField, TurnKind>> = {
   responseFormat: "main",
   cacheBreakpointDepth: "main",
   prefillReasoning: "continuation",
-  speakerNames: "main",
+  slopAllowNames: "main",
   prompt: "main",
   promptImages: "main",
   tailSystem: "main",
@@ -196,7 +196,7 @@ const PROBES: Readonly<Record<ChatRequestField, Probe>> = {
   cacheBreakpointDepth: ({ bodies }) =>
     someObject(bodies, (object) => typeof object["text"] === "string" && object["text"].startsWith(HISTORY_PREFIX) && CACHE_KEYS.some((key) => key in object)),
   prefillReasoning: has(PREFILL_MARK),
-  speakerNames: has(NAME_MARK),
+  slopAllowNames: has(NAME_MARK),
   prompt: ({ capture }) => typeof capture["prompt"] === "string" && capture["prompt"].includes(PROMPT_MARK),
   promptImages: ({ capture }) => typeof capture["promptImages"] === "number" && capture["promptImages"] > 0,
   tailSystem: ({ capture }) => typeof capture["hookContext"] === "string" && capture["hookContext"].includes(TAIL_MARK),
@@ -332,7 +332,7 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
             terminal: [TERMINAL],
           },
           responseFormat: FORMAT,
-          speakerNames: [NAME_MARK],
+          slopAllowNames: [NAME_MARK],
         },
         api,
       );
@@ -390,9 +390,9 @@ for (const wire of WIRES) {
       expect(verdicts).toEqual(verdicts.map(({ field, dropped }) => ({ field, dropped, seen: !dropped, named: dropped })));
       // The names ride only beside the slop list, so a route with no slop list says so once, through the list's own drop.
       const main = warningsOf(turns.main?.turn.turn.events ?? []);
-      const namesDropped = "speakerNames" in witness && droppedReason(witness, "speakerNames") !== undefined;
+      const namesDropped = "slopAllowNames" in witness && droppedReason(witness, "slopAllowNames") !== undefined;
       expect({
-        names: main.filter((warning) => warning.field === "speakerNames").length,
+        names: main.filter((warning) => warning.field === "slopAllowNames").length,
         slopList: main.filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped && warning.knob === "slopList").length,
       }).toEqual({ names: 0, slopList: namesDropped ? 1 : 0 });
     });

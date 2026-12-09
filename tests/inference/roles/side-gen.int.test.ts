@@ -1047,7 +1047,7 @@ test("an antislop summarize sends its slop list only with the room's names to al
   });
   const names = ["Mary Jane Watson", "Mary", "Jane", "Watson"];
   const preset = { slopList: "rp", slopStrength: 2 } as const;
-  await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], speakerNames: names, ...preset });
+  await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], slopAllowNames: names, ...preset });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], ...preset });
   const [room, roomless] = recorded.map((request) => request.body);
   expect(room?.["slop_list"]).toBe("rp");

@@ -227,7 +227,7 @@ async function askArbiter(
         ...params.sampling,
         responseFormat,
         // The answer is names: a server's slop list must not push the roster's own down.
-        speakerNames: allowedNameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]),
+        slopAllowNames: allowedNameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]),
         signal: params.signal,
       });
       return result.items[0]?.text ?? "";

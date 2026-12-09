@@ -85,7 +85,8 @@ export interface WireMeta {
 
 // What a history row states besides the SDK message: facts the assembly knows and no SDK converter models.
 interface HistoryRowFacts {
-  /** The per-participant label the view-builder stamped. The converters drop it; `body.ts` writes it back. */
+  /** The row's wire `name` field, which chat assembly's names pass sets where the names behaviour is the wire field
+   *  (`applyNamesBehavior`, `packages/server/src/domain/chat/assembly/names.ts`). The converters drop it; `body.ts` writes it back. */
   readonly name?: string | undefined;
   readonly wireMeta?: WireMeta | undefined;
   /** Part of a WITHIN-TURN tool exchange: a `tool` result the backend is about to append, or the assistant row
@@ -589,9 +590,9 @@ interface HistoryArm {
    *  with `prefill_reasoning_dropped` on a turn that stamps no continue row; routes without a continuation
    *  never carry it. Measured on the `prefix-flag` row: `docs/law/deepseek-api-surface.md`. */
   readonly prefillReasoning?: string | undefined;
-  /** The names of the room's characters and its user, which a server's word list must leave alone
-   *  (`features.slopList` rides them as the proxy's allow list). Absent ⇒ none known. */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** The names a server's word list must leave alone (`features.slopList` rides them as the proxy's allow list).
+   *  Absent ⇒ none stated, so no slop list rides. */
+  readonly slopAllowNames?: readonly string[] | undefined;
 }
 
 // The session wire's arm: a single prompt string (history is implicit in the resumed session) + the seed.
@@ -620,7 +621,7 @@ interface SessionArm {
   /** These ride ONLY so the runner names their drop (`packages/inference/src/backends/wire/chat-request-witness.ts`): the runtime places
    *  its own cache markers and carries no slop list for the names to be exempted from. */
   readonly cacheBreakpointDepth?: number | undefined;
-  readonly speakerNames?: readonly string[] | undefined;
+  readonly slopAllowNames?: readonly string[] | undefined;
   /** What the role-floor step changed in the history this arm seeds from; the runner reports it beside its other
    *  warnings. Absent ⇒ the history passed untouched. */
   readonly roleFloor?: readonly ResolvedWarning[] | undefined;
@@ -688,8 +689,8 @@ export type ChatTurnInput = ChatRequestCommon & {
   /** The authored chain of thought (see the {@link HistoryArm} field of the same name). The
    *  array-wire arms stamp it on the continue row; every other backend drops it with its own notice. */
   readonly prefillReasoning?: string | undefined;
-  /** The room's character and user names (see the {@link HistoryArm} field of the same name). */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** The names a slop list leaves alone (see the {@link HistoryArm} field of the same name). */
+  readonly slopAllowNames?: readonly string[] | undefined;
 };
 
 /**

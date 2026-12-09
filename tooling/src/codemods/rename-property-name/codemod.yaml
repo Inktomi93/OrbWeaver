@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: "rename-property-name"
+version: "0.1.0"
+description: "Rename one distinctive name wherever code spells it: a property key, a shorthand, a destructured binding, a member access, a bare identifier or a string literal that is exactly the name."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.yaml

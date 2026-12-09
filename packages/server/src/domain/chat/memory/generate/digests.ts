@@ -68,7 +68,7 @@ export interface SummarizeFunder {
   readonly signal: AbortSignal;
   /** The one room's names a server's slop list must leave alone. Absent on a batch that mixes rooms, which then sends
    *  no slop list. */
-  readonly speakerNames?: readonly string[] | undefined;
+  readonly slopAllowNames?: readonly string[] | undefined;
 }
 
 /** The names a digest of this transcript tells, with their words: every character and persona its rows name, and the
@@ -101,7 +101,7 @@ async function summarizerOpts(ctx: ChatContext, { funderUserId, signal }: Summar
  */
 async function summarizeBatchIsolated(
   ctx: ChatContext,
-  { funderUserId, signal, speakerNames }: SummarizeFunder,
+  { funderUserId, signal, slopAllowNames }: SummarizeFunder,
   inputs: readonly SummarizeInput[],
   onItemError: (index: number, err: unknown) => void,
 ): Promise<(string | null)[]> {
@@ -110,7 +110,7 @@ async function summarizeBatchIsolated(
   }
   const call = {
     funderUserId,
-    opts: { ...(await summarizerOpts(ctx, { funderUserId, signal })), signal, ...(speakerNames === undefined ? {} : { speakerNames }) },
+    opts: { ...(await summarizerOpts(ctx, { funderUserId, signal })), signal, ...(slopAllowNames === undefined ? {} : { slopAllowNames }) },
   };
   // the handler re-runs each unfinished item alone through
   // `summarizeAlone`, and an item that fails alone reaches `onItemError`, which all three callers log with
@@ -133,7 +133,7 @@ async function summarizeBatchIsolated(
 /** One item's isolated summarize after its batch failed; `null` when it fails alone too. */
 async function summarizeAlone(
   ctx: ChatContext,
-  call: { readonly funderUserId: UserId; readonly opts: RolePresetParams & { readonly signal: AbortSignal; readonly speakerNames?: readonly string[] } },
+  call: { readonly funderUserId: UserId; readonly opts: RolePresetParams & { readonly signal: AbortSignal; readonly slopAllowNames?: readonly string[] } },
   input: SummarizeInput,
   onError: (err: unknown) => void,
 ): Promise<string | null> {
@@ -200,7 +200,7 @@ interface DigestPlan {
   readonly skippedTokenGuard: number;
   readonly signal: AbortSignal;
   /** The room's names its digests tell; the live path sends them, the corpus backfill's mixed batch does not. */
-  readonly speakerNames: readonly string[];
+  readonly slopAllowNames: readonly string[];
 }
 
 export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): Promise<DigestPlan | null> {
@@ -249,7 +249,7 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
     skipped: collected.skipped,
     skippedTokenGuard: collected.skippedTokenGuard,
     signal: args.signal,
-    speakerNames: transcriptSpeakerNames(macroNames),
+    slopAllowNames: transcriptSpeakerNames(macroNames),
   };
 }
 
@@ -265,7 +265,7 @@ async function commitDigestPlan(ctx: ChatContext, plan: DigestPlan, texts: reado
     signal: plan.signal,
     funderUserId: plan.funderUserId,
     embedSpace: plan.embedSpace,
-    speakerNames: plan.speakerNames,
+    slopAllowNames: plan.slopAllowNames,
   });
   const total: Tier0Counts = {
     written: stored.written + consolidated.written,
@@ -296,7 +296,7 @@ export async function generateDigests(ctx: ChatContext, args: GenerateDigestsArg
   }
   const texts = await summarizeDigestBatch(
     ctx,
-    { funderUserId: plan.funderUserId, signal: plan.signal, speakerNames: plan.speakerNames },
+    { funderUserId: plan.funderUserId, signal: plan.signal, slopAllowNames: plan.slopAllowNames },
     plan.pending.map((p) => p.input),
   );
   return commitDigestPlan(ctx, plan, texts);
@@ -531,16 +531,16 @@ async function consolidateTiers(
     readonly signal: AbortSignal;
     readonly funderUserId: UserId;
     readonly embedSpace: MemoryEmbedSpace;
-    readonly speakerNames: readonly string[];
+    readonly slopAllowNames: readonly string[];
   },
 ): Promise<PassCounts> {
-  const { cfg, existing, signal, funderUserId, embedSpace, speakerNames } = args;
+  const { cfg, existing, signal, funderUserId, embedSpace, slopAllowNames } = args;
   let written = 0;
   let skipped = 0;
   let skippedEmpty = 0;
   for (let tier = 0; tier < cfg.maxTier; tier += 1) {
     signal.throwIfAborted();
-    const pass = await consolidateOneTier(ctx, scope, cfg, { tier, existing, signal, funderUserId, embedSpace, speakerNames });
+    const pass = await consolidateOneTier(ctx, scope, cfg, { tier, existing, signal, funderUserId, embedSpace, slopAllowNames });
     if (pass === null) {
       break; // fewer than fanOut children at this tier → the consolidation ceiling
     }
@@ -564,7 +564,7 @@ async function consolidateOneTier(
     readonly signal: AbortSignal;
     readonly funderUserId: UserId;
     readonly embedSpace: MemoryEmbedSpace;
-    readonly speakerNames: readonly string[];
+    readonly slopAllowNames: readonly string[];
   },
 ): Promise<PassCounts | null> {
   const plan = await collectConsolidationTier(ctx, scope, cfg, args);
@@ -575,7 +575,7 @@ async function consolidateOneTier(
   // so it uses `summarizeConsolidationBatch` (flat index). Same summaries, same opts — only the error tag differs.
   const texts = await summarizeBatchIsolated(
     ctx,
-    { funderUserId: args.funderUserId, signal: args.signal, speakerNames: args.speakerNames },
+    { funderUserId: args.funderUserId, signal: args.signal, slopAllowNames: args.slopAllowNames },
     plan.pending.map((p) => p.input),
     (i, err) =>
       getLog(ctx.logger).error(

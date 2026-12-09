@@ -92,18 +92,17 @@ export type TaskSampling = Readonly<Omit<RolePresetParams, "maxOutputTokens">> &
 export interface SummarizeRequest<W extends WiresServing<"summarize"> = WiresServing<"summarize">> extends TaskRequestCommon<"summarize", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
-  /** The room's character and user names, with their words, that a server's slop list must leave alone. Absent on a
-   *  call that runs for no single room, which then sends no slop list. */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** The names, with their words, that a server's slop list must leave alone. Absent ⇒ the call states none, so it
+   *  sends no slop list. */
+  readonly slopAllowNames?: readonly string[] | undefined;
 }
 
 /** The one-shot schema-constrained primitive: the batch shape of summarize, with a required `responseFormat`. */
 export interface StructuredRequest<W extends WiresServing<"structured"> = WiresServing<"structured">> extends TaskRequestCommon<"structured", W>, TaskSampling {
   readonly inputs: readonly SummarizeRequestItem[];
   readonly onObservedResult?: GenerationObservationCallback | undefined;
-  /** The room's character and user names, with their words, that a server's slop list must leave alone. Absent on a
-   *  call that runs for no single room, which then sends no slop list. */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** {@link SummarizeRequest.slopAllowNames}. */
+  readonly slopAllowNames?: readonly string[] | undefined;
   readonly responseFormat: ResponseFormat;
 }
 
@@ -137,8 +136,8 @@ export interface ImageGenerateResult {
  *  caller's `AbortSignal`. */
 export interface SummarizeCallOptions extends RolePresetParams {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
-  /** {@link SummarizeRequest.speakerNames}. */
-  readonly speakerNames?: readonly string[] | undefined;
+  /** {@link SummarizeRequest.slopAllowNames}. */
+  readonly slopAllowNames?: readonly string[] | undefined;
   readonly signal: AbortSignal;
 }
 

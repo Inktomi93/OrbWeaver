@@ -306,7 +306,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const turnKnobs: TurnKnobs = {
     automaticCache,
     knobs,
-    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
+    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, slopAllowNames: req.slopAllowNames }, warnings),
     reasoning: composed.reasoning.spelling,
     plan: structured,
     parallelOff: composed.tools.parallelOff,

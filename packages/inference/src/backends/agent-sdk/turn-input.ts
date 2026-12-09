@@ -334,7 +334,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
     ...(input.responseCache !== undefined ? { responseCache: input.responseCache } : {}),
     ...(input.attachmentQuality !== undefined ? { attachmentQuality: input.attachmentQuality } : {}),
     ...(input.cacheBreakpointDepth !== undefined ? { cacheBreakpointDepth: input.cacheBreakpointDepth } : {}),
-    ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
+    ...(input.slopAllowNames !== undefined ? { slopAllowNames: input.slopAllowNames } : {}),
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
     ...(floor.warnings.length > 0 ? { roleFloor: floor.warnings } : {}),
     ...(offer !== undefined

@@ -46,7 +46,7 @@ export const CHAT_REQUEST_FIELDS = [
   "responseFormat",
   "cacheBreakpointDepth",
   "prefillReasoning",
-  "speakerNames",
+  "slopAllowNames",
   "prompt",
   "promptImages",
   "tailSystem",
@@ -85,7 +85,7 @@ export const CHAT_REQUEST_WITNESS = {
       responseFormat: "carried",
       cacheBreakpointDepth: "carried",
       prefillReasoning: "carried",
-      speakerNames: "carried",
+      slopAllowNames: "carried",
     },
     // `detail` rides each `input_image` part through the SDK's part option `openai.imageDetail`; a history breakpoint
     // rides the marked row's last block as `prompt_cache_breakpoint` through the part option `openai.promptCacheBreakpoint`;
@@ -103,7 +103,7 @@ export const CHAT_REQUEST_WITNESS = {
       cacheBreakpointDepth: "carried",
       prefillReasoning:
         "dropped: a Responses input models no continuation of a trailing assistant item (https://developers.openai.com/api/reference/resources/responses)",
-      speakerNames:
+      slopAllowNames:
         "dropped: the Responses body carries `temperature` and `top_p` and no slop list for the names to be exempted from (`@ai-sdk/openai@4.0.130` responses `prepareRequest`)",
     },
   },
@@ -121,7 +121,7 @@ export const CHAT_REQUEST_WITNESS = {
       cacheBreakpointDepth: "carried",
       prefillReasoning:
         "dropped: a thinking block replays only with the signature the API returned, which verifies Claude wrote it (https://platform.claude.com/docs/en/api/messages, ThinkingBlockParam.signature)",
-      speakerNames: "dropped: the Messages body has no word list for the names to be exempted from (https://platform.claude.com/docs/en/api/messages)",
+      slopAllowNames: "dropped: the Messages body has no word list for the names to be exempted from (https://platform.claude.com/docs/en/api/messages)",
     },
   },
   "google-generative-ai": {
@@ -140,7 +140,7 @@ export const CHAT_REQUEST_WITNESS = {
         "dropped: Gemini caches a matching prefix implicitly and takes no breakpoint; an explicit cache is a `cachedContents` resource the row names, not a position in the request (https://ai.google.dev/gemini-api/docs/caching)",
       prefillReasoning:
         "dropped: a request states no continuation of a trailing model turn, and a thought part is the model's own (https://ai.google.dev/api/generate-content, Part.thought)",
-      speakerNames: "dropped: `GenerationConfig` has no word list for the names to be exempted from (https://ai.google.dev/api/generate-content)",
+      slopAllowNames: "dropped: `GenerationConfig` has no word list for the names to be exempted from (https://ai.google.dev/api/generate-content)",
     },
   },
   "agent-sdk": {
@@ -155,7 +155,7 @@ export const CHAT_REQUEST_WITNESS = {
         "dropped: the runtime places its own prompt-cache markers, and its query options name no history breakpoint (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `Options`)",
       prefillReasoning:
         "dropped: the runtime owns the prompt, and its query input has no continuation row (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `query`)",
-      speakerNames:
+      slopAllowNames:
         "dropped: the runtime's query options carry no sampler field, so no slop list rides for the names to be exempted from (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `Options`)",
       responseFormat: "carried",
       prompt: "carried",
@@ -281,19 +281,19 @@ const OWN_DROP_CODES = {
   responses: {
     prefillReasoning: WARNING_CODE.prefillReasoningDropped,
     responseCache: WARNING_CODE.cacheControlAdjusted,
-    speakerNames: WARNING_CODE.samplingKnobDropped,
+    slopAllowNames: WARNING_CODE.samplingKnobDropped,
   },
   "anthropic-messages": {
     prefillReasoning: WARNING_CODE.prefillReasoningDropped,
     responseCache: WARNING_CODE.cacheControlAdjusted,
-    speakerNames: WARNING_CODE.samplingKnobDropped,
+    slopAllowNames: WARNING_CODE.samplingKnobDropped,
   },
   "google-generative-ai": {
     prefillReasoning: WARNING_CODE.prefillReasoningDropped,
     responseCache: WARNING_CODE.cacheControlAdjusted,
-    speakerNames: WARNING_CODE.samplingKnobDropped,
+    slopAllowNames: WARNING_CODE.samplingKnobDropped,
   },
-  "agent-sdk": { prefillReasoning: WARNING_CODE.prefillReasoningDropped, speakerNames: WARNING_CODE.samplingKnobDropped },
+  "agent-sdk": { prefillReasoning: WARNING_CODE.prefillReasoningDropped, slopAllowNames: WARNING_CODE.samplingKnobDropped },
 } as const satisfies Record<ChatApi, OwnDropCodes>;
 
 /** The code the route's runner reports a dropped field under, when it is not `request_field_dropped`. */
@@ -324,7 +324,7 @@ const STATES: Readonly<Record<ChatRequestField, (req: ChatRequest) => boolean>> 
   responseFormat: present("responseFormat"),
   cacheBreakpointDepth: present("cacheBreakpointDepth"),
   prefillReasoning: present("prefillReasoning"),
-  speakerNames: (req) => req.params.slopList !== undefined && present("speakerNames")(req),
+  slopAllowNames: (req) => req.params.slopList !== undefined && present("slopAllowNames")(req),
   prompt: present("prompt"),
   promptImages: present("promptImages"),
   tailSystem: present("tailSystem"),

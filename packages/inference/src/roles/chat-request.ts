@@ -62,7 +62,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, connection: TranscriptChat
     // The authored chain of thought the model continues FROM (the `prefix-flag` continue row's seed); a route
     // with no continuation drops it with `prefill_reasoning_dropped` rather than vanishing silently.
     prefillReasoning: input.prefillReasoning,
-    speakerNames: input.speakerNames,
+    slopAllowNames: input.slopAllowNames,
     onEvent: input.onEvent,
     chatId: input.chatId,
     buddyStep: input.buddyStep,
