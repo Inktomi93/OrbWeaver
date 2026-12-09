@@ -9,11 +9,11 @@ import {
   PRESET_ACTIVATE_NAME,
   PRESET_EDITOR_NAME,
   PRESET_EDITOR_VIEW_LABELS,
-  PRESET_EFFORT_LABEL,
   PRESET_RENAME_NAME,
   PRESET_RESET_ARRANGEMENT_NAME,
   PRESET_RESET_ARRANGEMENT_TITLE,
   PRESET_SECTIONS_NAME,
+  PRESET_VERBATIM_TAIL_LABEL,
 } from "#client/features/preset/lib/preset-names.ts";
 import { AUTOSAVE_SAVE_FAILED_TEXT, AUTOSAVE_SAVED_TEXT, AUTOSAVE_SAVING_TEXT } from "#client/forms/editor/autosave-status-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
@@ -138,12 +138,8 @@ test.describe("coarse narrow save failure", () => {
     });
     await mount<typeof PresetActionGroupsStory>(STORY, { width: 390, appearance, subject: "editor", presetId: preset.id });
     const editor = page.getByRole("region", { name: PRESET_EDITOR_NAME, exact: true });
-    const effort = editor.getByRole("combobox", { name: PRESET_EFFORT_LABEL, exact: true });
-    await effort.focus();
-    await page.keyboard.press("Space");
-    await page.keyboard.press("Home");
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
+    const tail = editor.getByLabel(PRESET_VERBATIM_TAIL_LABEL, { exact: true });
+    await tail.fill("7");
     await firstSave.requested;
     const status = editor.locator('[data-slot="autosave-status"]');
     try {
@@ -170,7 +166,7 @@ test.describe("coarse narrow save failure", () => {
     await retry.focus();
     await page.keyboard.press("Enter");
     await expect(status).toHaveText(AUTOSAVE_SAVED_TEXT);
-    await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.effort).not.toBeUndefined();
+    await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.compaction?.verbatimTail).toBe(7);
     expect(calls.count("preset.update")).toBe(2);
   });
 });
