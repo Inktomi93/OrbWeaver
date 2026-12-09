@@ -26,6 +26,7 @@ export type {
   ChatTurnTools,
   ChatWire,
   ChosenRoute,
+  FinishedChatResult,
   ForcedToolRoundInput,
   GenerationObservationCallback,
   GoogleChatRequest,

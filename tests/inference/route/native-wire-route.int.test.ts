@@ -25,6 +25,7 @@ import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { TranscriptChatRequest } from "#inference/contract/chat.ts";
 import type { ComposedTurn } from "#inference/contract/compose.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
+import { givenUpSignature } from "#inference/plan/compose.ts";
 import { chooseRoute, composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -196,6 +197,37 @@ test("OpenRouter codex: routes that clamp a stated effort to different levels gi
       sending((api) => (api === "chat-completions" ? "xhigh" : "high")),
     ),
   ).toMatchObject({ ok: true, route: { api: "chat-completions" } });
+});
+
+test("a give-up signature names each dropped value and the level each clamp sent, and nothing for a warning that gives nothing up", async () => {
+  await using root = await createRuntimeRoot();
+  const codex = await resolvedOn(root, OPENROUTER, "openai/gpt-5.1-codex");
+  const [route] = codex.routes ?? [];
+  if (route === undefined) {
+    throw new Error("the fixture model offers no route");
+  }
+  const composed = composedTurnOf({
+    connection: transcriptConnection(onRoute(codex, route)),
+    signal: new AbortController().signal,
+    params: statedOnConnection({ effort: "xhigh" }, codex),
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  if (!composed.ok) {
+    throw new Error("the fixture turn refused");
+  }
+  const withWarnings = (warnings: ComposedTurn<ChatApi>["warnings"]): ComposedTurn<ChatApi> => ({ ...composed, fallbacks: [], warnings });
+  const clamp = (appliedEffort: "high" | "xhigh"): ComposedTurn<ChatApi>["warnings"][number] => ({
+    code: WARNING_CODE.effortClamped,
+    message: "clamped",
+    appliedEffort,
+  });
+  const dropped = { code: WARNING_CODE.effortDropped, message: "dropped" } as const;
+  const reshaped = { code: WARNING_CODE.historyReshapedForRoleFloor, message: "reshaped" } as const;
+  expect(givenUpSignature(withWarnings([clamp("high")]))).toBe("effort sent high\nthe effort level");
+  expect(givenUpSignature(withWarnings([clamp("xhigh")]))).not.toBe(givenUpSignature(withWarnings([clamp("high")])));
+  // A warning that gives nothing up adds nothing; two give-ups are told apart by a separator.
+  expect(givenUpSignature(withWarnings([reshaped, clamp("high"), dropped]))).toBe("effort\neffort sent high\nthe effort level");
 });
 
 /** A server whose chat route spells no effort field, so it drops a stated effort, while its Responses route carries it. Both drop a display. */

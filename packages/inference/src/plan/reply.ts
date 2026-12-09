@@ -213,7 +213,7 @@ function droppedNulls(args: string, reshapedPaths: readonly string[]): string {
   return dropped === parsed ? args : JSON.stringify(dropped);
 }
 
-function withToolNullsDropped(result: ChatResult, tools: readonly PlannedTool[]): ChatResult {
+function withToolNullsDropped<R extends ChatResult>(result: R, tools: readonly PlannedTool[]): R {
   const reshaped = new Map(tools.filter((tool) => tool.reshapedPaths.length > 0).map((tool) => [tool.name, tool.reshapedPaths]));
   if (result.toolCalls === undefined || reshaped.size === 0) {
     return result;
@@ -231,7 +231,7 @@ function withToolNullsDropped(result: ChatResult, tools: readonly PlannedTool[])
  *  that carried a planned structured payload is folded so `reply` is the payload: the normalized text
  *  under `response-format`, or the one structured call's arguments under a tool vehicle (that call leaves
  *  `toolCalls`). A tool vehicle the model did not call leaves an empty reply: prose is never the payload. */
-export function structuredChatResult(planned: ChatResult, plan: StructuredPlan): ChatResult {
+export function structuredChatResult<R extends ChatResult>(planned: R, plan: StructuredPlan): R {
   const result = withToolNullsDropped(planned, plan.tools ?? []);
   const format = plan.responseFormat;
   if (format === undefined) {

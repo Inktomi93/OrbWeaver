@@ -31,7 +31,7 @@ import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
-import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
+import type { ChatEvent, ChatResult, FinishedChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { CallApi, ProviderLogger } from "#src/contract/http.ts";
@@ -337,7 +337,7 @@ function replyOutputsOf(drain: StreamDrain, ctx: ResultContext): Pick<ChatResult
   };
 }
 
-export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult {
+export function toChatResult(drain: StreamDrain, ctx: ResultContext): FinishedChatResult {
   const origin = routeOriginOf(ctx.route);
   const reasoningOrigin = reasoningItemOriginOf(ctx.route, ctx.connectionId);
   const core = {

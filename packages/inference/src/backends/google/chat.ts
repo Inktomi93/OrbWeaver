@@ -251,7 +251,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     logprobs: attempt.logprobs.tokens(),
   });
   await observeChatResult(req, folded);
-  const turn: ChatResult = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
+  const turn = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
   emitTurnReceipts({
     log,
     turnId,

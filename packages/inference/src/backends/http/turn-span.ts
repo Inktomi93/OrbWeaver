@@ -10,7 +10,7 @@
 // a different retention and audience than the wire-capture ring, so prompt bytes stay off it.
 
 import type { InferenceTurnId } from "@orb/kit/ids";
-import type { AddSpanEvent, ChatResult } from "#contract";
+import type { AddSpanEvent, FinishedChatResult } from "#contract";
 import type { TurnCacheSpan } from "#src/contract/http.ts";
 import { PROVIDER_CACHE_EVENT, PROVIDER_FINISH_EVENT, PROVIDER_FIRST_DELTA_EVENT } from "./provider-log.ts";
 
@@ -23,7 +23,7 @@ export function emitTurnSpanEvents(args: {
   readonly model: string;
   readonly startedAt: number;
   readonly firstDeltaAt: number | undefined;
-  readonly turn: ChatResult;
+  readonly turn: FinishedChatResult;
   readonly cache: TurnCacheSpan;
 }): void {
   const { addSpanEvent, turn } = args;
@@ -39,7 +39,7 @@ export function emitTurnSpanEvents(args: {
     model: args.model,
     // The NORMALIZED member is what anything may branch on; the raw word rides beside it as opaque
     // provenance so an `other` can be debugged without a second read.
-    ...(turn.finishReason === null ? {} : { finishReason: turn.finishReason }),
+    finishReason: turn.finishReason,
     ...(turn.stopReason === null ? {} : { stopReason: turn.stopReason }),
     ...(turn.toolCalls === undefined ? {} : { toolCalls: turn.toolCalls.length }),
     // The vendor's own model-mix identity for this generation — absent, never `""`, when the wire reported none,

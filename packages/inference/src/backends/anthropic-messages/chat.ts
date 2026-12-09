@@ -510,7 +510,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // `refusal` member, and the rate-limit canary from `allowed_warning` up.
   const extraEvents: ChatEvent[] = [refusal, rateLimitCanaryEvent(response.rateLimit, finishedAt)].filter((event): event is ChatEvent => event !== null);
   await observeChatResult(req, folded);
-  const turn: ChatResult = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
+  const turn = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
   if (response.rateLimit !== null) {
     log.rateLimit(turnId, response.rateLimit);
   }

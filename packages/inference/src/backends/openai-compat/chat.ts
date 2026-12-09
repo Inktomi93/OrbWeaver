@@ -449,7 +449,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
   await observeChatResult(req, folded);
   const extra = [...refusals, ...(canary === null ? [] : [canary])];
-  const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
+  const turn = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
     log.rateLimit(turnId, attempt.rateLimit);
   }
