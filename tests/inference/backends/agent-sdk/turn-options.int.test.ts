@@ -111,11 +111,15 @@ test("the SDK's dynamic-boundary sentinel is stripped from both halves, so user 
   expect(planted.capture?.["systemPrompt"]).toBe("AB\n\nCD");
 });
 
+const TAIL_SYSTEM_MODEL = "claude-opus-4-8";
+
 const hookReport = z.array(z.object({ event: z.string(), response: z.record(z.string(), z.unknown()).optional() }));
 
 test("a system row below the history rides a prompt-submit hook beside the prompt and stays out of the system prompt", { tags: "slow" }, async () => {
   const history: ChatHistoryMessage[] = [userRow("The prompt."), { role: "system", content: "  Tail note.  " }];
+  // Opus 4.8 on this runtime states the tail cell, so the role-floor step keeps the row a system row where it sits.
   const run = await runTurn({
+    model: TAIL_SYSTEM_MODEL,
     request: { history, systemPrompt: { static: "STATIC", dynamic: "" } },
     scenario: { hookCalls: [{ event: "UserPromptSubmit", input: { ["hook_event_name"]: "UserPromptSubmit", prompt: "The prompt." } }] },
   });
@@ -130,7 +134,7 @@ test("a system row below the history rides a prompt-submit hook beside the promp
 });
 
 test("a blank tail system row mounts no hook, since there is nothing to tell the model", { tags: "slow" }, async () => {
-  const run = await runTurn({ request: { history: [userRow("The prompt."), { role: "system", content: "   " }] } });
+  const run = await runTurn({ model: TAIL_SYSTEM_MODEL, request: { history: [userRow("The prompt."), { role: "system", content: "   " }] } });
   expect(run.capture?.["hookContext"]).toBeNull();
 });
 

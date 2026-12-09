@@ -30,6 +30,7 @@ const CHAT_REQUEST_PLUMBING = {
   withheld: "the structured vehicles the caller's gate ruled out, which the compose withholds from every candidate",
   withheldAttachments: "the attachment kinds the executor took out for the chosen route, which `requestFieldWarnings` reports by kind",
   documentsNeedKey: "a PDF the executor left out because an upload needs a saved key, which `requestFieldWarnings` reports under its own code",
+  roleFloor: "the role-floor step's warning on the history an Agent SDK turn seeds from, which the runner reports beside its own",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 

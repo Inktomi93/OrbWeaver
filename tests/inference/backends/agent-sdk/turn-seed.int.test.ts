@@ -5,7 +5,7 @@
 // vendor 400, so each case states the frames a history becomes, the prompt it asks with, and the pairing rule that keeps
 // the wire from seeing half a tool exchange.
 import { mintToolCallId } from "@orb/contracts/chat";
-import { joinRoleText } from "@orb/contracts/inference";
+import { joinRoleText, WARNING_CODE } from "@orb/contracts/inference";
 import type { AssistantContentPart, ChatHistoryMessage, UserContentPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -108,7 +108,8 @@ test("a call whose answer is not in the tool rows right after it, and an answer 
   expect(separated.frames).toEqual([
     { role: "user", content: [text("first")] },
     { role: "assistant", content: [text(`calling${callMarker}`)] },
-    { role: "user", content: [text("interrupt"), text(`${AGENT_ROW_LABEL_COPY.tool}: ${resultMarker}`)] },
+    { role: "user", content: [text("interrupt")] },
+    { role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.tool}: ${resultMarker}`)] },
   ]);
   const orphan = await seedOf([
     userRow("first"),
@@ -196,7 +197,7 @@ test("a media type no kind covers leaves the generic file marker", { tags: "slow
   expect(seeded.frames[0]).toEqual({ role: "user", content: [text(`zip ${DROPPED_FILE_COPY}`)] });
 });
 
-test("an approval part in a tool row leaves its marker under the tool label, and a system row below the last system run is announced as one", {
+test("an approval part in a tool row leaves its marker under the tool label, and a system row the model takes nowhere it sits folds into user text", {
   tags: "slow",
 }, async () => {
   const approval = await seedOf([
@@ -206,7 +207,7 @@ test("an approval part in a tool row leaves its marker under the tool label, and
     userRow("next"),
   ]);
   expect(approval.frames.at(-1)).toEqual({ role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.tool}: ${DROPPED_PART_COPY["tool-approval-response"]}`)] });
-  // Only the last run of system rows is the tail injection; an earlier one stays in the transcript as a user frame that says whose voice it is.
+  // This model takes no system row inside the history, so the role-floor step folds each into the user text it leads, as SHAPE does.
   const earlier = await seedOf([
     { role: "system", content: "Earlier rule" },
     userRow("a"),
@@ -215,10 +216,10 @@ test("an approval part in a tool row leaves its marker under the tool label, and
     userRow("c"),
   ]);
   expect(earlier.frames).toEqual([
-    { role: "user", content: [text(`${AGENT_ROW_LABEL_COPY.system}: Earlier rule`), text("a")] },
+    { role: "user", content: [text(joinRoleText(["Earlier rule", "a"]))] },
     { role: "assistant", content: [text("b")] },
   ]);
-  expect(earlier.prompt).toBe("c");
+  expect(earlier.prompt).toBe(joinRoleText(["Latest note", "c"]));
 });
 
 test("a history that opens on the assistant is seeded user-first, and a row that renders to nothing is no frame", { tags: "slow" }, async () => {
@@ -247,7 +248,34 @@ test("a history with no trailing user row seeds whole and asks the continuation 
   expect(tail.frames).toHaveLength(2);
 });
 
-test("a run of same-role rows inside the seed is one frame that keeps a block per row, so the seed alternates", { tags: "slow" }, async () => {
+test("a same-role pair the role-floor step keeps apart stays two frames, and a system row it folds before the last user row seeds as user text", {
+  tags: "slow",
+}, async () => {
+  const apart = await seedOf([
+    userRow("a"),
+    { role: "user", content: [{ type: "text", text: "b" }], providerOptions: { fixture: { keep: "apart" } } },
+    assistantRow({ type: "text", text: "c" }),
+    userRow("next"),
+  ]);
+  expect(apart.frames).toEqual([
+    { role: "user", content: [text("a")] },
+    { role: "user", content: [text("b")] },
+    { role: "assistant", content: [text("c")] },
+  ]);
+  // The model takes no system row in the middle of the history, so the step folds it into the user text that follows.
+  const history: ChatHistoryMessage[] = [userRow("a"), assistantRow({ type: "text", text: "b" }), { role: "system", content: "Latest note" }, userRow("c")];
+  const folded = await seedOf(history);
+  expect(folded.prompt).toBe(joinRoleText(["Latest note", "c"]));
+  // The fold is named, as it is on every wire that takes its history through the step.
+  const run = await runTurn({ request: { history } });
+  expect(run.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.historyReshapedForRoleFloor }));
+  expect(folded.frames).toEqual([
+    { role: "user", content: [text("a")] },
+    { role: "assistant", content: [text("b")] },
+  ]);
+});
+
+test("a run of same-role rows inside the seed is one frame of the step's joined text, so the seed alternates", { tags: "slow" }, async () => {
   const seeded = await seedOf([
     userRow("We knock."),
     userRow("Mira: We wait."),
@@ -256,8 +284,8 @@ test("a run of same-role rows inside the seed is one frame that keeps a block pe
     userRow("Go on."),
   ]);
   expect(seeded.frames).toEqual([
-    { role: "user", content: [text("We knock."), text("Mira: We wait.")] },
-    { role: "assistant", content: [text("Aria: The door opens."), text("Bran: Bran nods.")] },
+    { role: "user", content: [text(joinRoleText(["We knock.", "Mira: We wait."]))] },
+    { role: "assistant", content: [text(joinRoleText(["Aria: The door opens.", "Bran: Bran nods."]))] },
   ]);
   expect(seeded.prompt).toBe("Go on.");
 });

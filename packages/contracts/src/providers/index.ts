@@ -149,16 +149,17 @@ export const AGENT_SDK_KEY_SOURCES = {
 
 /** Whether a reported `apiKeySource` is the one a row with this `auth` should report. The wire carries an open string, so a
  *  source the SDK adds reads as unexpected. */
-export function isExpectedKeySource(auth: AgentSdkAuth, source: string): boolean {
+export function isExpectedKeySource(auth: AgentSdkAuth, source: string | undefined): boolean {
   const expected: readonly string[] = AGENT_SDK_KEY_SOURCES[auth];
-  return expected.includes(source);
+  return source !== undefined && expected.includes(source);
 }
 
 export const verifyAuthResultSchema = z.strictObject({
   ok: z.boolean(),
   /** Which credential the spawned runtime used: the healthy answer is a member of {@link AGENT_SDK_KEY_SOURCES} for the
-   *  row's `auth`; any other name means a credential the connection does not carry reached the spawn. */
-  apiKeySource: z.string(),
+   *  row's `auth`; any other name means a credential the connection does not carry reached the spawn. ABSENT when the
+   *  runtime sent no init frame, which reads as an unexpected source. */
+  apiKeySource: z.string().optional(),
   /** The trimmed probe reply (expected `"ok"`). */
   reply: z.string(),
   /** Metered-equivalent cost; on a flat-rate Max sub this is allowance, not dollars. */

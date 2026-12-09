@@ -8,9 +8,8 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
-import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock } from "#contract";
-import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
-import type { SeedTurn } from "../contract.ts";
+import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock, AgentSeedTurn } from "#contract";
+import { agentSdkSessionIdSchema, toolResultText } from "#contract";
 import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must
@@ -22,7 +21,9 @@ const SEED_CWD = "/";
 // The SDK needs only a present, monotonically ordered ISO timestamp per frame — not real wall-clock time.
 const SEED_TS_BASE_MS = 1_704_067_200_000; // 2024-01-01T00:00:00.000Z
 const SEED_TS_STEP_MS = 1000;
-const SEED_FALLBACK_MODEL = "claude";
+// A seeded assistant frame is session-only and no history row carries a model, so every one claims this stand-in; the
+// comparators read role and text only.
+const SEED_MODEL = "claude";
 
 const HEX_8 = 8;
 const HEX_12 = 12;
@@ -37,13 +38,8 @@ function deterministicId(seed: string): string {
   return `${h.slice(0, HEX_8)}-${h.slice(HEX_8, HEX_12)}-4${h.slice(HEX_13, HEX_16)}-8${h.slice(HEX_17, HEX_20)}-${h.slice(HEX_20, HEX_32)}`;
 }
 
-export function toSeedTurns(canon: readonly { role: MessageRole; content: readonly AgentSeedBlock[]; model?: string | null }[]): SeedTurn[] {
-  const kept: SeedTurn[] = [];
-  for (const m of canon) {
-    if (m.role === "user" || m.role === "assistant") {
-      kept.push({ role: m.role, content: m.content, model: m.model ?? null });
-    }
-  }
+export function toSeedTurns(canon: readonly AgentSeedTurn[]): AgentSeedTurn[] {
+  const kept: AgentSeedTurn[] = [...canon];
   if (kept.length === 0) {
     return [];
   }
@@ -60,7 +56,7 @@ type SdkSeedBlock =
 type SdkSeedBlockKey = SdkSeedBlock extends infer Block ? (Block extends unknown ? keyof Block : never) : never;
 
 interface FrameArgs {
-  readonly turn: SeedTurn;
+  readonly turn: AgentSeedTurn;
   readonly index: number;
   readonly sessionId: AgentSdkSessionId;
   readonly parentUuid: string | null;
@@ -134,7 +130,7 @@ function buildFrame(args: FrameArgs): SessionStoreEntry {
     ...common,
     message: {
       role: "assistant",
-      model: turn.model ?? SEED_FALLBACK_MODEL,
+      model: SEED_MODEL,
       id: `msg_seed_${index}`,
       type: "message",
       content,
@@ -144,7 +140,7 @@ function buildFrame(args: FrameArgs): SessionStoreEntry {
 }
 
 // sessionId must be a valid uuidv4 — the SDK rejects arbitrary resume ids.
-export function buildSeedFrames(canon: readonly SeedTurn[], sessionId: AgentSdkSessionId): SessionStoreEntry[] {
+export function buildSeedFrames(canon: readonly AgentSeedTurn[], sessionId: AgentSdkSessionId): SessionStoreEntry[] {
   const common = {
     isSidechain: false,
     cwd: SEED_CWD,
@@ -206,7 +202,7 @@ function frameText(entry: SessionStoreEntry): string {
 
 // The SEED side of the same projection — routed through `toSdkBlocks` so both sides of every comparator
 // read the identical bytes, including the empty-result and unparseable-argument degrades.
-function seedTurnText(turn: SeedTurn): string {
+function seedTurnText(turn: AgentSeedTurn): string {
   return toSdkBlocks(turn.content).map(blockText).join("");
 }
 
@@ -215,29 +211,13 @@ interface TranscriptRun {
   readonly text: string;
 }
 
-// Consecutive same-role rows fold into one run — robust to the SDK splitting one assistant reply across
-// several stored frames, and to a multi-row prompt tail stored as one joined user frame.
-function mergeRuns(rows: readonly { role: Exclude<MessageRole, "system">; text: string }[]): TranscriptRun[] {
-  const runs: { role: Exclude<MessageRole, "system">; parts: string[] }[] = [];
-  for (const row of rows) {
-    const last = runs.at(-1);
-    if (last !== undefined && last.role === row.role) {
-      last.parts.push(row.text);
-    } else {
-      runs.push({ role: row.role, parts: [row.text] });
-    }
-  }
-  return runs.map((r) => ({
-    role: r.role,
-    // Trimmed: the runner trims the reply before canon, but the session's mirrored frame keeps raw trailing whitespace.
-    text: r.parts
-      .filter((p) => p.length > 0)
-      .join(r.role === "user" ? AGENT_PROMPT_TAIL_JOINER : "")
-      .trim(),
-  }));
+// The seed's frames are the role-floor step's rows, so each stays its own run. Only the stored side can hold one reply
+// across several frames: the SDK splits an assistant reply when it appends it live.
+function seedRuns(seed: readonly AgentSeedTurn[]): TranscriptRun[] {
+  return seed.map((turn) => ({ role: turn.role, text: seedTurnText(turn).trim() }));
 }
 
-function entryRow(entry: SessionStoreEntry): { role: Exclude<MessageRole, "system">; text: string } | null {
+function entryRow(entry: SessionStoreEntry): TranscriptRun | null {
   const kind = entry.type;
   if (kind !== "user" && kind !== "assistant") {
     return null;
@@ -249,69 +229,64 @@ function entryRow(entry: SessionStoreEntry): { role: Exclude<MessageRole, "syste
 }
 
 function sessionRuns(entries: readonly SessionStoreEntry[]): TranscriptRun[] {
-  const rows: { role: Exclude<MessageRole, "system">; text: string }[] = [];
+  const runs: TranscriptRun[] = [];
   for (const entry of entries) {
     const row = entryRow(entry);
-    if (row !== null) {
-      rows.push(row);
+    if (row === null) {
+      continue;
+    }
+    const last = runs.at(-1);
+    if (row.role === "assistant" && last?.role === "assistant") {
+      runs[runs.length - 1] = { role: "assistant", text: `${last.text}${row.text}` };
+    } else {
+      runs.push(row);
     }
   }
-  return mergeRuns(rows);
+  return runs.map((run) => ({ role: run.role, text: run.text.trim() }));
+}
+
+function sameRun(a: TranscriptRun | undefined, b: TranscriptRun | undefined): boolean {
+  return a !== undefined && b !== undefined && a.role === b.role && a.text === b.text;
+}
+
+// How many leading runs the stored transcript shares with the seed, beside both lengths.
+function sharedLeadingRuns(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[]): { shared: number; stored: number; seeded: number } {
+  const stored = sessionRuns(entries);
+  const seeded = seedRuns(seed);
+  let shared = 0;
+  while (shared < Math.min(stored.length, seeded.length) && sameRun(stored[shared], seeded[shared])) {
+    shared += 1;
+  }
+  return { shared, stored: stored.length, seeded: seeded.length };
 }
 
 // The resume gate: exact match required — a session holding MORE than the seed (e.g. a swipe's rejected reply) must NOT be resumed.
-export function sessionMatchesSeed(entries: readonly SessionStoreEntry[], seed: readonly SeedTurn[]): boolean {
-  const stored = sessionRuns(entries);
-  const seedR = mergeRuns(seed.map((t) => ({ role: t.role, text: seedTurnText(t) })));
-  if (stored.length !== seedR.length) {
-    return false;
-  }
-  return stored.every((run, i) => {
-    const other = seedR[i];
-    return other !== undefined && run.role === other.role && run.text === other.text;
-  });
+export function sessionMatchesSeed(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[]): boolean {
+  const { shared, stored, seeded } = sharedLeadingRuns(entries, seed);
+  return stored === seeded && shared === seeded;
 }
 
 // Is the seed a leading prefix of the stored transcript (exact match, or the seed plus turns the SDK
 // appended live)? The re-adoption gate: after a turn runs the subprocess appends its own frames, so a
 // swipe-back finds the lineage grown past the pre-turn seed — an exact-only compare would false-diverge and re-fork.
-export function sessionContainsSeedPrefix(entries: readonly SessionStoreEntry[], seed: readonly SeedTurn[]): boolean {
-  const stored = sessionRuns(entries);
-  const seedR = mergeRuns(seed.map((t) => ({ role: t.role, text: seedTurnText(t) })));
-  if (seedR.length === 0 || stored.length < seedR.length) {
-    return false;
-  }
-  return seedR.every((run, i) => {
-    const other = stored[i];
-    return other !== undefined && run.role === other.role && run.text === other.text;
-  });
+export function sessionContainsSeedPrefix(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[]): boolean {
+  const { shared, seeded } = sharedLeadingRuns(entries, seed);
+  return seeded > 0 && shared === seeded;
 }
 
 // A branch shares a non-trivial common prefix then diverges (swipe/edit), vs. an unrelated/window-slid
-// transcript sharing nothing. "Non-trivial" = at least one fully-equal leading role-run in common.
-export function isBranchDivergence(entries: readonly SessionStoreEntry[], seed: readonly SeedTurn[]): boolean {
-  const stored = sessionRuns(entries);
-  const seedR = mergeRuns(seed.map((t) => ({ role: t.role, text: seedTurnText(t) })));
-  const limit = Math.min(stored.length, seedR.length);
-  let shared = 0;
-  for (let i = 0; i < limit; i++) {
-    const a = stored[i];
-    const b = seedR[i];
-    if (a === undefined || b === undefined || a.role !== b.role || a.text !== b.text) {
-      break;
-    }
-    shared += 1;
-  }
-  return shared >= 1;
+// transcript sharing nothing. "Non-trivial" = at least one fully-equal leading run in common.
+export function isBranchDivergence(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[]): boolean {
+  return sharedLeadingRuns(entries, seed).shared >= 1;
 }
 
-export function seedSessionId(chatId: ChatId, connectionId: UserConnectionId, seed: readonly SeedTurn[], salt = 0): AgentSdkSessionId {
+export function seedSessionId(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[], salt = 0): AgentSdkSessionId {
   return agentSdkSessionIdSchema.parse(deterministicId(`${chatId}\u0000${connectionId}\u0000${salt}\u0000${seedBody(seed)}`));
 }
 
 // The content-addressing body the lineage id folds: role + the SAME projection the
 // comparators use, so an id and a match verdict can never disagree about what a seed IS.
-function seedBody(seed: readonly SeedTurn[]): string {
+function seedBody(seed: readonly AgentSeedTurn[]): string {
   return seed.map((t) => `${t.role}\u0001${seedTurnText(t)}`).join("\u0002");
 }
 

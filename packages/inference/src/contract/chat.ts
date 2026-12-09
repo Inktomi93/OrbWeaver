@@ -478,8 +478,8 @@ export const AGENT_PROMPT_TAIL_JOINER = ROLE_MERGE_SEPARATOR;
 
 /** THE CONTINUATION STUB — the one `prompt` an agent-sdk turn sends when the transcript has no trailing USER
  *  row. Host-authored, session-only, never persisted; it carries NO role label so content cannot imitate a
- *  turn boundary. */
-export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
+ *  turn boundary, and it names no scene: buddy and side-generation turns send it too. */
+export const AGENT_CONTINUATION_PROMPT_STUB = "[continue]";
 
 // The resolved attribution of one completed call, without credential or transport secrets.
 type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
@@ -613,6 +613,9 @@ interface SessionArm {
    *  its own cache markers and carries no slop list for the names to be exempted from. */
   readonly cacheBreakpointDepth?: number | undefined;
   readonly speakerNames?: readonly string[] | undefined;
+  /** What the role-floor step changed in the history this arm seeds from; the runner reports it beside its other
+   *  warnings. Absent ⇒ the history passed untouched. */
+  readonly roleFloor?: readonly ResolvedWarning[] | undefined;
 }
 
 // The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home.

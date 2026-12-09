@@ -4,10 +4,10 @@
 
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
-import type { AgentSdkSessionId, AgentSdkSessionTotals, SessionEntryWriter } from "#contract";
+import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedTurn, SessionEntryWriter } from "#contract";
 import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
-import type { SeededSessionDecision, SeedTurn } from "../contract.ts";
+import type { SeededSessionDecision } from "../contract.ts";
 import {
   buildSeedFrames,
   isBranchDivergence,
@@ -27,6 +27,10 @@ const KEY_SEP = "\0";
 const MAX_SESSION_LINEAGES = 256;
 // Salt ceiling for ensureSeededSession's diverged-id walk; past this the turn runs fresh rather than looping.
 export const MAX_SEED_SALT = 4;
+
+function chatConnectionKey(chatId: ChatId, connectionId: UserConnectionId): string {
+  return `${chatId}${KEY_SEP}${connectionId}`;
+}
 
 // sessionId + subpath — projectKey is deliberately ignored (see file header).
 function composite(key: SessionKey): string {
@@ -167,11 +171,11 @@ export class SessionCache {
   }
 
   resolveResumeId(chatId: ChatId, connectionId: UserConnectionId): AgentSdkSessionId | undefined {
-    return this.byChatConnection.get(`${chatId}${KEY_SEP}${connectionId}`);
+    return this.byChatConnection.get(chatConnectionKey(chatId, connectionId));
   }
 
   record(chatId: ChatId, connectionId: UserConnectionId, sessionId: AgentSdkSessionId): void {
-    this.byChatConnection.set(`${chatId}${KEY_SEP}${connectionId}`, sessionId);
+    this.byChatConnection.set(chatConnectionKey(chatId, connectionId), sessionId);
   }
 
   /**
@@ -179,8 +183,8 @@ export class SessionCache {
    * `forkSession`: it mints a random id, but swipe-back discovery is content-addressed (recomputes a
    * branch's id with `seedSessionId` from canon alone) — a random fork id would be unfindable on return.
    */
-  async ensureSeededSession(chatId: ChatId, connectionId: UserConnectionId, seed: readonly SeedTurn[]): Promise<SeededSessionDecision> {
-    const cacheKey = `${chatId}${KEY_SEP}${connectionId}`;
+  async ensureSeededSession(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[]): Promise<SeededSessionDecision> {
+    const cacheKey = chatConnectionKey(chatId, connectionId);
     const turns = toSeedTurns(seed);
     if (turns.length === 0) {
       this.byChatConnection.delete(cacheKey);
@@ -223,9 +227,9 @@ export class SessionCache {
   private async readoptDeterministicCandidate(
     chatId: ChatId,
     connectionId: UserConnectionId,
-    turns: readonly SeedTurn[],
+    turns: readonly AgentSeedTurn[],
   ): Promise<SeededSessionDecision | null> {
-    const cacheKey = `${chatId}${KEY_SEP}${connectionId}`;
+    const cacheKey = chatConnectionKey(chatId, connectionId);
     for (let salt = 0; salt < MAX_SEED_SALT; salt++) {
       const sessionId = seedSessionId(chatId, connectionId, turns, salt);
       const rows = await this.loadSession(sessionId);
@@ -249,10 +253,10 @@ export class SessionCache {
   private async seedFresh(
     chatId: ChatId,
     connectionId: UserConnectionId,
-    turns: readonly SeedTurn[],
+    turns: readonly AgentSeedTurn[],
     seededAs: "seeded" | "forked" = "seeded",
   ): Promise<SeededSessionDecision> {
-    const cacheKey = `${chatId}${KEY_SEP}${connectionId}`;
+    const cacheKey = chatConnectionKey(chatId, connectionId);
     for (let salt = 0; salt < MAX_SEED_SALT; salt++) {
       const sessionId = seedSessionId(chatId, connectionId, turns, salt);
       const rows = await this.loadSession(sessionId);

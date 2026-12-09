@@ -109,7 +109,7 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
 }
 
 async function reduceVerifyStream(stream: Query): Promise<Pick<VerifyAuthResult, "apiKeySource" | "reply" | "ok" | "costUsd">> {
-  let apiKeySource = "unknown";
+  let apiKeySource: string | undefined;
   let reply = "";
   let ok = false;
   let costUsd = 0;
@@ -138,9 +138,6 @@ async function probeAccountInfo(
   deps: AgentSdkDeps,
   safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"],
 ): Promise<VerifyAuthAccount | undefined> {
-  if (typeof query.accountInfo !== "function") {
-    return;
-  }
   let cancel: (() => void) | undefined;
   const timeout = new Promise<undefined>((resolve) => {
     cancel = deps.scheduleTimeout(() => resolve(undefined), ACCOUNT_INFO_PROBE_TIMEOUT_MS);
@@ -202,9 +199,11 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   // The canary the client's verdict reads: a probe that reached another backend, or used a credential other than the one
   // its row's `auth` names, did not run on this connection's sign-in.
   const throughOwnCredential =
-    expectedSources.some((source) => source === apiKeySource) && (account?.apiProvider === undefined || account.apiProvider === FIRST_PARTY);
+    apiKeySource !== undefined &&
+    expectedSources.some((source) => source === apiKeySource) &&
+    (account?.apiProvider === undefined || account.apiProvider === FIRST_PARTY);
   if (!throughOwnCredential) {
     deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run on the connection's own credential");
   }
-  return { ok, apiKeySource, reply: reply.trim(), costUsd, ...(account !== undefined ? { account } : {}) };
+  return { ok, reply: reply.trim(), costUsd, ...(apiKeySource !== undefined ? { apiKeySource } : {}), ...(account !== undefined ? { account } : {}) };
 }

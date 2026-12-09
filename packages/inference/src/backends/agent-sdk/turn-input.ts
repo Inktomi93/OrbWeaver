@@ -21,11 +21,17 @@ import type {
   HistoryMediaKind,
 } from "#contract";
 import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf } from "#contract";
+import type { SameRoleCarriage } from "#src/plan/role-floor.ts";
+import { roleFloorTurnOf } from "#src/plan/role-floor.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import type { AgentToolSpec } from "./contract.ts";
 import { AGENT_ROW_LABEL_COPY, DROPPED_FILE_COPY, DROPPED_MEDIA_COPY, DROPPED_PART_COPY } from "./seed-copy.ts";
 import { createAgentToolServer } from "./tool-server.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
+
+// How this backend's seed carries a same-role run: each row renders to one text block, so the step joins a run's text
+// into one row. A row with a file part keeps its own frame.
+const AGENT_SDK_CARRIAGE: SameRoleCarriage = { user: "text", assistant: "text" };
 
 // One part of a non-system history row — DERIVED from the request contract's row, never re-spelled: this module
 // maps the parts it is handed onto seed frames, and this alias is the type of what is already in its hand. A system
@@ -71,43 +77,32 @@ function agentRowText(m: ChatHistoryMessage, parts?: readonly HistoryPart[]): st
   return m.name !== undefined && m.name.length > 0 ? `${m.name}: ${text}` : text;
 }
 
-// Lift the depth-0 mid-conversation system rows (kept only when `turns.midConversationSystem`) off the history. On this
-// backend the system-authority channel at the tail is the `UserPromptSubmit` hook, not a transcript row: the projection
-// carries the extracted text as `tailSystem`, and the volatile injection never enters the recorded transcript, so the
-// session-versus-seed comparator still matches next turn (resume, not reseed).
+// Lift the system rows of the prompt's own region off the history. On this backend the system-authority channel at the
+// tail is the `UserPromptSubmit` hook, not a transcript row: the projection carries the extracted text as `tailSystem`,
+// and the volatile injection never enters the recorded transcript, so the session-versus-seed comparator still matches
+// next turn (resume, not reseed).
 //
-// The system band is not always tail-final: a trailing user nudge can follow it (`[…, system, user-nudge]`). A pure
-// trailing-run scan would miss the band and let system-authority text fall into the prompt tail as user content. So this
-// scans for the contiguous system run and lifts it even when non-system rows trail it; those rows stay in `rows`.
-//
-// A system run inside the history is not reachable here only while no agent-sdk capability cell declares
-// `turns.historySystemRows` (only a live probe may flip one). This walk-back would lift a mid-array run out of position,
-// so a cell declaring it on this wire must change this function first.
+// The history is the role-floor step's output, so a system row still here is one the model takes where it sits; one it
+// takes nowhere there has already folded into user text, by the rule SHAPE and the step share. Of the survivors, the ones
+// after the last assistant or tool row sit in the prompt's region and ride the hook, and an earlier one stays where it
+// is, announced in its frame.
 function extractTrailingSystemRows(history: readonly ChatHistoryMessage[]): {
   readonly rows: readonly ChatHistoryMessage[];
   readonly systemText: string | null;
 } {
-  // Walk back past a trailing NON-system tail (the appended nudge — at most a short user run) to find the end
-  // of the system band, then past the system run to its start. `[…, system, user-nudge]` → sysStart..sysEnd
-  // brackets the system rows; everything else (canon head + the nudge tail) stays in `rows`.
-  let sysEnd = history.length;
-  while (sysEnd > 0 && history[sysEnd - 1]?.role !== "system") {
-    sysEnd -= 1; // skip the trailing nudge (non-system) rows
+  let regionStart = history.length;
+  while (regionStart > 0 && (history[regionStart - 1]?.role === "user" || history[regionStart - 1]?.role === "system")) {
+    regionStart -= 1;
   }
-  let sysStart = sysEnd;
-  while (sysStart > 0 && history[sysStart - 1]?.role === "system") {
-    sysStart -= 1; // the contiguous system run
+  const lifted = history.slice(regionStart).filter((row) => row.role === "system");
+  if (lifted.length === 0) {
+    return { rows: history, systemText: null };
   }
-  if (sysStart === sysEnd) {
-    return { rows: history, systemText: null }; // no system rows to lift
-  }
-  const text = history
-    .slice(sysStart, sysEnd)
+  const text = lifted
     .map((m) => agentRowText(m))
     .filter((t) => t.length > 0)
     .join(AGENT_PROMPT_TAIL_JOINER);
-  // Drop the system band; keep the canon head AND the nudge tail (the nudge is a real user turn).
-  const rows = [...history.slice(0, sysStart), ...history.slice(sysEnd)];
+  const rows = [...history.slice(0, regionStart), ...history.slice(regionStart).filter((row) => row.role !== "system")];
   return { rows, systemText: text.length > 0 ? text : null };
 }
 
@@ -241,18 +236,9 @@ function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): Agen
 // 400. A row that renders to nothing contributes no frame.
 function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
   const paired = pairedToolCallIds(rows);
+  // The rows are the role-floor step's output, so each same-role run it joins is already one row, and two rows it kept
+  // apart stay two frames: the Anthropic API combines consecutive same-role turns itself.
   const seed: AgentSeedTurn[] = [];
-  // A same-role run is one frame with a block per row: the seed alternates, though the wire does not require it (the
-  // Anthropic API combines consecutive same-role turns). This backend takes no history through the role-floor step,
-  // which makes the run one message on every other wire.
-  const push = (frame: AgentSeedTurn): void => {
-    const last = seed.at(-1);
-    if (last?.role === frame.role) {
-      seed[seed.length - 1] = { role: frame.role, content: [...last.content, ...frame.content] };
-      return;
-    }
-    seed.push(frame);
-  };
   let i = 0;
   while (i < rows.length) {
     const row = rows[i];
@@ -263,14 +249,14 @@ function seedTurnsFor(rows: readonly ChatHistoryMessage[]): AgentSeedTurn[] {
     if (row.role === "tool") {
       const run = foldToolRun(rows, i, paired);
       if (run.content.length > 0) {
-        push({ role: AGENT_SEED_FRAMES.tool.frame, content: run.content });
+        seed.push({ role: AGENT_SEED_FRAMES.tool.frame, content: run.content });
       }
       i = run.next;
       continue;
     }
     const content = seedBlocksFor(row, paired);
     if (content.length > 0) {
-      push({ role: AGENT_SEED_FRAMES[row.role].frame, content });
+      seed.push({ role: AGENT_SEED_FRAMES[row.role].frame, content });
     }
     i += 1;
   }
@@ -331,7 +317,8 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
  * `reasoningTags` stays behind, because the engine's post-hoc pass splits this wire's reply.
  */
 export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdkChatRequest["connection"]): AgentSdkChatRequest {
-  const extract = extractTrailingSystemRows(input.history);
+  const floor = roleFloorTurnOf({ connection, params: input.params, history: input.history }, AGENT_SDK_CARRIAGE);
+  const extract = extractTrailingSystemRows(floor.history);
   const split = splitAgentHistory(extract.rows);
   const offer = input.tools?.offer;
   const terminal = input.tools?.terminal;
@@ -349,6 +336,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
     ...(input.cacheBreakpointDepth !== undefined ? { cacheBreakpointDepth: input.cacheBreakpointDepth } : {}),
     ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
+    ...(floor.warnings.length > 0 ? { roleFloor: floor.warnings } : {}),
     ...(offer !== undefined
       ? {
           toolServer: mountToolOffer(offer),

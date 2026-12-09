@@ -29,5 +29,6 @@ export const DROPPED_MEDIA_COPY = {
 /** The body of a tool result that returned nothing: the wire rejects an empty one, and a fabricated result would lie. */
 export const EMPTY_TOOL_RESULT_COPY = "[no output]";
 
-/** A session starts user-first, so a history that opens on the assistant gets this line before it. */
-export const GREETING_USER_COPY = "*The scene begins.*";
+/** A session starts user-first, so a history that opens on the assistant gets this line before it. Host words in the
+ *  bracket style of the other stand-ins here, naming no scene, since buddy and side-generation turns seed through it too. */
+export const GREETING_USER_COPY = "[conversation start]";

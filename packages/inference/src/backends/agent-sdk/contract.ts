@@ -12,7 +12,7 @@ import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, AgentSdkTermi
 import { AGENT_SDK_TERMINAL_REASONS, UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
-import type { AgentSeedTurn, ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
+import type { ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
 import type { ProviderError, ProviderScrubSet } from "#src/contract/errors.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
 import type { AgentSdkSessionId } from "#src/contract/identity.ts";
@@ -174,12 +174,6 @@ export interface TurnStreamContext {
   /** Every credential literal this spawn ran under. A failure's runtime text is scrubbed against it before it
    *  becomes a `ProviderError` message, which `invalid` shows to the user. */
   readonly secrets: ProviderScrubSet;
-}
-
-/** The contract's seed turn plus the assistant model this frame should claim — EXTENDED, never re-spelled, so
- *  the two cannot drift into different content vocabularies. */
-export interface SeedTurn extends AgentSeedTurn {
-  readonly model?: string | null;
 }
 
 /**

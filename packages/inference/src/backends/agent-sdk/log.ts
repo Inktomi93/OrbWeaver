@@ -1,7 +1,7 @@
 // agent-sdk `provider.*` event lines over the shared `providerLogger` sink. Doctrine: logs are METADATA only —
 // never prompt/RP/system-prompt content. Bound ONCE per backend (`createAgentSdkLog`) — no global logger.
 
-import type { ProviderId } from "@orb/contracts/inference";
+import type { ProviderId, Wire } from "@orb/contracts/inference";
 import {
   PROVIDER_COMPACTION_EVENT,
   PROVIDER_DRIFT_EVENT,
@@ -18,7 +18,7 @@ import {
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import type { AgentSdkLog } from "./contract.ts";
 
-const WIRE = "agent-sdk";
+const WIRE = "agent-sdk" satisfies Wire;
 
 export function createAgentSdkLog(log: InferenceLog, providerId: ProviderId): AgentSdkLog {
   const base = providerLogger(log, WIRE, providerId);

@@ -10,3 +10,6 @@ export function turnFailedLabel(detail: string): string {
 export function futileRetryMessage(kind: string): string {
   return `agent-sdk: backend returned a non-retryable error (${kind}); aborting futile retry`;
 }
+
+/** The message of a turn the caller cancelled. */
+export const TURN_CANCELLED_MESSAGE = "agent-sdk: the turn was cancelled";

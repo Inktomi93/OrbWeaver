@@ -42,6 +42,13 @@ test.each(AGENT_SDK_AUTHS)("a %s row reads healthy only under its own key source
   expect(stray.detail).toContain(`"${other}"`);
 });
 
+test.each(AGENT_SDK_AUTHS)("a %s row whose runtime reported no key source does not read healthy, and says none was reported", (auth) => {
+  const { apiKeySource: _unreported, ...silent } = HEALTHY;
+  const verdict = signInVerdict(auth, silent);
+  expect(verdict.ok).toBe(false);
+  expect(verdict.detail).toContain("reported no credential source");
+});
+
 test("a reply from a non-first-party backend names the backend and does not read signed in", () => {
   const verdict = signInVerdict("oauthToken", { ...HEALTHY, account: { ...HEALTHY.account, apiProvider: "bedrock" } });
   expect(verdict.ok).toBe(false);

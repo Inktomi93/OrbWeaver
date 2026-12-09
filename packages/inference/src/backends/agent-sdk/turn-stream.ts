@@ -28,7 +28,7 @@ import { normalizeStructuredValue } from "#src/plan/reply.ts";
 import type { AgentSdkApiKeySource, AgentSdkLog, TurnStreamContext } from "./contract.ts";
 import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema } from "./contract.ts";
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
-import { futileRetryMessage, turnFailedLabel } from "./turn-failure-copy.ts";
+import { futileRetryMessage, TURN_CANCELLED_MESSAGE, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
 import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledSystemSubtype } from "./wire-read.ts";
 
@@ -72,7 +72,7 @@ export async function consumeTurnStream(
     return finishTurnWithError(acc, streamFailure);
   }
   if (!acc.sawTerminalFrame && ctx.signal.aborted) {
-    return finishTurnWithError(acc, new ProviderError({ kind: "aborted", retryable: false, message: "agent-sdk: the turn was cancelled", model: ctx.model }));
+    return finishTurnWithError(acc, new ProviderError({ kind: "aborted", retryable: false, message: TURN_CANCELLED_MESSAGE, model: ctx.model }));
   }
   if (!acc.sawTerminalFrame) {
     return finishTurnWithError(

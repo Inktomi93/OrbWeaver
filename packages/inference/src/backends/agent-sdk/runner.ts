@@ -24,6 +24,7 @@ import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { terminalToolOptions } from "./terminal-tools.ts";
 import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, tailSystemOptions, toSdkGeneration } from "./translate.ts";
+import { TURN_CANCELLED_MESSAGE } from "./turn-failure-copy.ts";
 import { consumeTurnStream } from "./turn-stream.ts";
 
 // The SDK query options for a turn's structured request: the planned schema as `outputFormat`, refused before
@@ -144,6 +145,10 @@ export interface AgentSdkTurnState {
   readonly logged: WitnessLog;
 }
 
+function roleFloorWarnings(req: AgentSdkChatRequest): readonly ResolvedWarning[] {
+  return req.roleFloor ?? [];
+}
+
 export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, state: AgentSdkTurnState, log: AgentSdkLog): Promise<ChatResult> {
   const { connection } = req;
   const { sessions, logged } = state;
@@ -165,6 +170,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     ...ownServerRefusals(connection),
     ...parallelToolWarnings(req),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
+    ...roleFloorWarnings(req),
   ];
   const { systemPrompt, dynamicHook } = systemChannels(req);
   const { resume, disposition, savedTotals } = await resolveResume(req, sessions);
@@ -278,7 +284,7 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
         reject(
           isIdleTrip(idle.signal.reason)
             ? new ProviderError({ kind: "server", retryable: true, message: "agent-sdk: no frame within the idle ceiling; the turn was aborted", model })
-            : new ProviderError({ kind: "aborted", retryable: false, message: "agent-sdk: the turn was cancelled", model }),
+            : new ProviderError({ kind: "aborted", retryable: false, message: TURN_CANCELLED_MESSAGE, model }),
         ),
       { once: true },
     );

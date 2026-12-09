@@ -31,8 +31,10 @@ import {
   turnsLevelFor,
   WARNING_CODE,
 } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
-import type { ChatHistoryMessage, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatHistoryMessage } from "../contract/chat.ts";
+import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 
 /** The history a turn sends on its route, and the warning that names what the step changed. */
@@ -200,8 +202,16 @@ function reshapedWarning(folded: number, inlined: number): ResolvedWarning {
   };
 }
 
+/** What the step reads of a turn: the history, the route's turn facts and the preset's message handling. A transcript
+ *  request is one, and so is the history an Agent SDK turn seeds from. */
+export interface RoleFloorInput {
+  readonly connection: Pick<Resolved, "capability" | "facts" | "connectionId">;
+  readonly params: UserIntent;
+  readonly history: readonly ChatHistoryMessage[];
+}
+
 /** The rows `req` sends after the fold and the name step, beside one warning when a row's content changed. */
-export function flooredRowsOf(req: TranscriptChatRequest): FlooredRows {
+export function flooredRowsOf(req: RoleFloorInput): FlooredRows {
   const read = generationReadOf(req.connection);
   const knob = req.params.advanced?.roleHandling;
   const level = roleLevelFor(read, knob);
@@ -214,7 +224,7 @@ export function flooredRowsOf(req: TranscriptChatRequest): FlooredRows {
 
 /** The history `req` sends on a wire with `carriage`, legal for the route's resolved turn facts and the preset's message
  *  handling, beside one warning when a row's content changed. */
-export function roleFloorTurnOf(req: TranscriptChatRequest, carriage: SameRoleCarriage): RoleFloorTurn {
+export function roleFloorTurnOf(req: RoleFloorInput, carriage: SameRoleCarriage): RoleFloorTurn {
   const { level, rows, warnings } = flooredRowsOf(req);
   const floored = level === "none" ? rows : groupSameRole(rows, carriage);
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the FlooredHistory brand mints only at this step (UNSAFE_CAST_HOMES)
@@ -223,6 +233,6 @@ export function roleFloorTurnOf(req: TranscriptChatRequest, carriage: SameRoleCa
 
 /** Whether this turn makes each same-role run one turn: every level but `none`. A wire that groups consecutive rows
  *  itself reads this to decide whether to group. */
-export function mergesSameRole(req: TranscriptChatRequest): boolean {
+export function mergesSameRole(req: Pick<RoleFloorInput, "connection" | "params">): boolean {
   return roleLevelFor(generationReadOf(req.connection), req.params.advanced?.roleHandling) !== "none";
 }

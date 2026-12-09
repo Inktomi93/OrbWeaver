@@ -86,7 +86,11 @@ export function signInVerdict(auth: AgentSdkAuth, result: VerifyAuthResult): Sig
     strays.push(`It reached the "${account.apiProvider}" backend instead of Anthropic's own API.`);
   }
   if (!isExpectedKeySource(auth, result.apiKeySource)) {
-    strays.push(`The runtime used the credential source "${result.apiKeySource}" instead of ${words.expected}.`);
+    strays.push(
+      result.apiKeySource === undefined
+        ? `The runtime reported no credential source instead of ${words.expected}.`
+        : `The runtime used the credential source "${result.apiKeySource}" instead of ${words.expected}.`,
+    );
   }
   if (strays.length > 0) {
     return { ok: false, title: words.stray, detail: [...strays, ...(identity === null ? [] : [identity])].join(" ") };
