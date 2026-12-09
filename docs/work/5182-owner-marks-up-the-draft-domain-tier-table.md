@@ -17,11 +17,11 @@ Draft `DOMAIN_TIERS` and get the owner's markup. Evidence to place each domain, 
 
 ## Why
 
-Tier placement decides every later rule, and the owner rules it before anything enforces it.
+Tier placement decides every later rule, and the owner rules it before anything enforces it. Owner's caution while drafting: chat is not the only generator; buddy and refinery run generations that are "not the same as chat but similar" (deja:61275a0a-0c69-4e70-a7df-96caa953232b). Measured: buddy, refinery, imagery, discovery, embeddings and rpg call `@orb/inference` directly, with workloads for background jobs, and buddy and refinery read nothing from chat. The shared generation layer is `@orb/inference` plus workloads plus the one `roleClientsFor` binder, never a server domain.
 
 ## Done when
 
-The owner has ruled the table, and it is recorded in `docs/plans/package-and-domain-layering/design.md`.
+The owner has ruled the table, recorded in `docs/plans/package-and-domain-layering/design.md`. Draft for markup: base (sessions, settings, credentials, workloads, notifications, tag, assets); entities (character, persona, preset, connection, regex, embeddings, search, tool-use); rooms (chat's membership, invites, message store and `requireParticipant`); features, each generating through inference (buddy, refinery, discovery, imagery, rpg, world-info, databank, automation, roster-preset, plugin); room turns (chat's assembly, memory and compaction); aggregators (import, export, stats, share, admin). Recommended path: enforce the table with chat whole first, then split rooms from room turns as its own item. A feature that rebuilds retries, funder choice or scheduling that inference or workloads provides is a review finding.
 
 ## Evidence
 
