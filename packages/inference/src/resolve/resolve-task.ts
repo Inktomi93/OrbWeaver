@@ -426,12 +426,14 @@ export interface ExplanationResolveOutcome extends ResolveOutcome {
 export async function resolveTaskExplanation(ctx: ResolverContext, args: ResolveArgs): Promise<ExplanationResolveOutcome> {
   requireActiveSignal(args.signal);
   const { outcome, route } = await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  const counting = planTokenCount(outcome.resolved);
   return {
     ...outcome,
     explanation: {
       model: outcome.resolved.model,
       capability: outcome.resolved.capability,
-      countMechanism: planTokenCount(outcome.resolved).mechanism,
+      countMechanism: counting.mechanism,
+      unmeasured: counting.mechanism === "quad-chars" ? counting.unmeasured : [],
       route,
       facts: outcome.resolved.facts,
     },

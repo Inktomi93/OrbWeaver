@@ -134,6 +134,7 @@ function structuredExplanation(source: FactSource, shapes: readonly StructuredSh
     model: modelIdSchema.parse("anthropic/claude-test"),
     capability,
     countMechanism: "quad-chars",
+    unmeasured: [],
     route: ROUTE,
     facts: makeCapabilityFacts(capability, { source }),
   };
@@ -203,6 +204,7 @@ test("an assumed limit reads as assumed from its fact and names the source that 
     model: modelIdSchema.parse("own-model"),
     capability: guessed,
     countMechanism: "quad-chars",
+    unmeasured: [],
     route: ROUTE,
     facts: makeCapabilityFacts(guessed, { estimated: [{ keys: ["context", "window"] }] }),
   };

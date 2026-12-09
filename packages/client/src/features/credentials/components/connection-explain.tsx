@@ -17,7 +17,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
 import type { ExplainedLeaf } from "../lib/connection-explain-model.ts";
-import { countMechanismLine, explainLeaves, explainRows, explainsTurn } from "../lib/connection-explain-model.ts";
+import { countMechanismLine, explainLeaves, explainRows, explainsTurn, resolvedForLines } from "../lib/connection-explain-model.ts";
 import {
   CONNECTION_EXPLAIN_GLOSS,
   CONNECTION_EXPLAIN_LABEL,
@@ -90,6 +90,7 @@ function ExplainFacts({
   return (
     <Stack aria-busy={busy} gap="tight">
       <Grid cols="factTrack" gap="row">
+        {explainsTurn(task) ? resolvedForLines(data).map((line) => <ExplainRowView fact={line.id} key={line.id} name={line.name} value={line.value} />) : null}
         {rows.map((row) => (
           <ExplainRowView key={row.id} fact={row.id} name={row.name} note={row.note} source={row.source} value={row.value} />
         ))}

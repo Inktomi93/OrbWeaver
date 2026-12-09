@@ -15,9 +15,10 @@ import type {
   Task,
 } from "@orb/contracts/inference";
 import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef, turnsOf, winnerOf } from "@orb/contracts/inference";
-import { factRowId, samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
+import { declaredRouteLabel, factRowId, samplerKnobWords, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "#lib";
 import { capabilityFactName } from "./connection-capability-fact-model.ts";
 import { NOT_STATED } from "./connection-fact-model.ts";
+import { declaredKeyOfRoute } from "./connection-route-scope.ts";
 import {
   CONNECTION_EXPLAIN_LOST,
   CONNECTION_EXPLAIN_MEMBER,
@@ -65,7 +66,21 @@ const ROW_FACT: Readonly<Record<ExplainRowId, (generation: GenerationCapability)
  *  the route's own fact, not a fact of the task's capability, so it has no source to name. */
 export function countMechanismLine(explanation: CapabilityExplanation): { readonly name: string; readonly value: string; readonly note: string } {
   const { label, note } = TOKEN_COUNT_WORDS[explanation.countMechanism];
-  return { name: FACT_NAMES.tokenCounts, value: label, note };
+  const why = explanation.unmeasured.map((cause) => UNMEASURED_CAUSE_WORDS[cause]);
+  return { name: FACT_NAMES.tokenCounts, value: label, note: why.length === 0 ? note : `${note} Why: ${why.join(", and ")}.` };
+}
+
+/** The `data-fact` of the model line and of the route line, which name no leaf of the capability. */
+const RESOLVED_MODEL_FACT = "resolvedModel";
+const RESOLVED_ROUTE_FACT = "resolvedRoute";
+
+/** The model and the route the facts below were resolved for: the same facts mean different things on another route, so
+ *  the block names which one it explains. */
+export function resolvedForLines(explanation: CapabilityExplanation): readonly { readonly id: string; readonly name: string; readonly value: string }[] {
+  return [
+    { id: RESOLVED_MODEL_FACT, name: FACT_NAMES.resolvedModel, value: explanation.model },
+    { id: RESOLVED_ROUTE_FACT, name: FACT_NAMES.resolvedRoute, value: declaredRouteLabel(declaredKeyOfRoute(explanation.route)) },
+  ];
 }
 
 /** The block's rows, or none for a task that runs no generation turn. */

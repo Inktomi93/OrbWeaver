@@ -1,6 +1,7 @@
 // The words the chat's context readouts, the connection page and a dropped-setting notice share, so one thing is
 // named one way wherever it is stated. Pure and barrel-free: a spec reads them without the component graph.
 
+import type { UnmeasuredCause } from "@orb/contracts/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** The preset knob that sets how much context a chat runs. Every sentence that names it reads this. */
@@ -31,6 +32,13 @@ export const TOKEN_COUNT_WORDS: Readonly<Record<TokenCountMechanism, TokenCountW
     gloss: "These counts are estimates, about four characters to a token. This connection has no tokenizer to measure them with.",
     note: "This connection has no tokenizer to ask, so history counts are estimates of about four characters to a token.",
   },
+};
+
+/** Why a connection cannot measure its tokens, in the words the explain row appends to the estimate's note. Total over the
+ *  causes, so a new one fails `tsc` until it has words. */
+export const UNMEASURED_CAUSE_WORDS: Readonly<Record<UnmeasuredCause, string>> = {
+  "no-tokenize-endpoint": "its server states no tokenize endpoint",
+  "no-server-url": "it has no server URL to ask",
 };
 
 /** The tag beside a context figure the provider's runtime counted itself, where every other figure is the fit's own count. */

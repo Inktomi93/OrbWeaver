@@ -2,11 +2,12 @@
 // server to ask; every other route takes the labelled estimate, with each cause it cannot measure. This is the one
 // derivation of the mechanism: the explain view, the tokenize target and the passage counter all read it.
 
+import type { UnmeasuredCause } from "@orb/contracts/inference";
+import { UNMEASURED_CAUSES } from "@orb/contracts/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { Resolved } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
-import type { MeasureTokens, PlannedPassageCounter, TokenCountPlan, UnmeasuredCause } from "#src/contract/token-count.ts";
-import { UNMEASURED_CAUSES } from "#src/contract/token-count.ts";
+import type { MeasureTokens, PlannedPassageCounter, TokenCountPlan } from "#src/contract/token-count.ts";
 
 type CountedRoute = Pick<Resolved, "baseUrl" | "modelServerUrl" | "model"> & { readonly features: Pick<Resolved["features"], "tokenizeApi"> };
 

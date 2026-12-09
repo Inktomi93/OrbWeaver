@@ -10,6 +10,8 @@ import { z } from "zod";
 import { modelIdSchema } from "../model-schema.ts";
 import type { RouteKey } from "../route-key.ts";
 import { routeKeySchema } from "../route-key.ts";
+import type { UnmeasuredCause } from "../tokenize.ts";
+import { UNMEASURED_CAUSES } from "../tokenize.ts";
 import type { Capability } from "./capability.ts";
 import { capabilitySchema } from "./capability.ts";
 import type { CapabilityFacts } from "./facts.ts";
@@ -25,6 +27,8 @@ export interface CapabilityExplanation {
    *  the number is the advisory floor. Named here because the fit's numbers are otherwise indistinguishable — a
    *  guessed length and a measured one read the same in every surface that shows a total. */
   readonly countMechanism: TokenCountMechanism;
+  /** Why the count is an estimate: every fact the route lacks that a tokenizer needs. Empty when the count is measured. */
+  readonly unmeasured: readonly UnmeasuredCause[];
   readonly route: RouteKey;
   readonly facts: CapabilityFacts;
 }
@@ -33,6 +37,7 @@ export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.s
   model: modelIdSchema,
   capability: capabilitySchema,
   countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
+  unmeasured: z.array(z.enum(UNMEASURED_CAUSES)),
   route: routeKeySchema,
   facts: capabilityFactsSchema,
 });

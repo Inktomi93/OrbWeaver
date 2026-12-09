@@ -278,6 +278,8 @@ export const FACT_NAMES = {
   thinkingDial: "thinking dial",
   turns: "message handling",
   tokenCounts: "token counts",
+  resolvedModel: "model",
+  resolvedRoute: "route",
 } as const;
 
 /** How each structured carrier a route accepts reads, for the editor row and the explain block alike. Every label is a noun phrase. */

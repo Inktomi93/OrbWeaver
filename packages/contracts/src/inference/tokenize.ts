@@ -24,6 +24,10 @@ export type TokenizeResult = z.infer<typeof tokenizeResultSchema>;
 /** A logit-bias key that names a token id rather than a word. */
 export const TOKEN_ID_KEY = /^\d+$/u;
 
+/** Why a route cannot measure its tokens, each a fact the route states or lacks. */
+export const UNMEASURED_CAUSES = ["no-tokenize-endpoint", "no-server-url"] as const;
+export type UnmeasuredCause = (typeof UNMEASURED_CAUSES)[number];
+
 /** One route's passage counter: the mechanism its counts take, so a guess never reads as a measurement, and a count of
  *  one passage. `Signal` is a type parameter because this package cannot name `AbortSignal`. */
 export interface PassageCounter<Signal> {

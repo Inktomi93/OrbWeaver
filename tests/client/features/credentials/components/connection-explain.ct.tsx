@@ -5,7 +5,7 @@
 // read different source words there. The window has no summary line: its home is the Advanced tier's row. The block's
 // lines sit on that tier's value edge.
 
-import { connectionSummary, factRowId, tokens } from "@orb/client/lib";
+import { connectionSummary, factRowId, tokens, UNMEASURED_CAUSE_WORDS } from "@orb/client/lib";
 import { builtinProvider, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -134,7 +134,9 @@ test("the block names the task and each fact's source, and a declared window rea
   await expect(declaredBlock.getByText(CONNECTION_EXPLAIN_LABEL, { exact: true })).toBeVisible();
   // The reply cap is the Advanced row's alone, with its guess note there.
   await expect(declaredBlock.locator('[data-fact="maxOutput"]')).toHaveCount(0);
-  await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 1);
+  await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 3);
+  await expect(declaredBlock.locator('[data-fact="resolvedModel"]')).toContainText(LOCAL_MODEL);
+  await expect(declaredBlock.locator('[data-fact="resolvedRoute"]')).not.toBeEmpty();
   // Tools, structured output and thinking are the Advanced fact rows' to show, so the block does not repeat them.
   await expect(declaredBlock.locator('[data-fact="tools"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-fact="structured"]')).toHaveCount(0);
@@ -150,6 +152,8 @@ test("the block names the task and each fact's source, and a declared window rea
   await mount<typeof ConnectionsListStory>(STORY, {});
   await openConnection(page, hostedSummary);
   const hostedBlock = page.locator('[data-slot="connection-explain"]');
+  // A hosted router states no tokenize endpoint, so its estimate says why it is one.
+  await expect(hostedBlock.locator('[data-fact="countMechanism"]')).toContainText(UNMEASURED_CAUSE_WORDS["no-tokenize-endpoint"]);
   await openLeaves(hostedBlock);
   await expect(windowLeaf(hostedBlock)).toContainText(String(HOSTED_WINDOW));
   await expect(windowWinner(hostedBlock)).toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
