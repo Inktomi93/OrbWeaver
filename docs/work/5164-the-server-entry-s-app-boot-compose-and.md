@@ -16,7 +16,7 @@ A dependency-cruiser module graph of `packages/server/src` shows one strongly co
 
 ## Why
 
-A cycle in the composition root makes start-up order implicit and hides which module owns each built service.
+The files import each other across folders in both directions (no file-level cycle; the folders tangle), so the composition root's build order is implicit and no folder clearly owns each built service.
 
 ## Done when
 

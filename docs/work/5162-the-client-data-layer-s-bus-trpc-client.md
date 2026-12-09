@@ -16,7 +16,7 @@ A dependency-cruiser module graph of `packages/client/src` shows one strongly co
 
 ## Why
 
-A cycle makes the files load-order dependent and impossible to understand or test one at a time.
+The files import each other across folders in both directions (no file-level cycle; the folders tangle), so no folder owns its half of the bus and invalidation contract and each change touches both.
 
 ## Done when
 

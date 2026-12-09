@@ -16,7 +16,7 @@ A dependency-cruiser module graph of `packages/contracts/src` shows one strongly
 
 ## Why
 
-The contract layer is the most-depended-on code in the repo, and a cycle there means no file in the set can be read or changed alone.
+The files import each other across folders in both directions (no file-level cycle; the folders tangle), so the most-depended-on contract code has no clear order between the capability block and the feature vocabulary.
 
 ## Done when
 
