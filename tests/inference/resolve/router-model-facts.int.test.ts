@@ -96,6 +96,8 @@ const QWEN_CACHED = ["qwen/qwen4-max", "qwen/qwen3.7-plus", "qwen/qwen3.8-flash"
 const QWEN_SNAPSHOT = "qwen/qwen3.5-plus-02-15";
 const GEMINI_ON_OPENROUTER = ["google/gemini-2.5-flash", "google/gemini-3.1-pro-preview", "google/gemini-3.8-flash"] as const;
 
+const OPENAI_CHAT_ON_OPENROUTER = ["openai/gpt-4o", "openai/gpt-4.1-mini"] as const;
+
 const ROUTER_MODELS = [
   MUSE_SPARK,
   MISTRAL_LARGE_4,
@@ -107,6 +109,7 @@ const ROUTER_MODELS = [
   ...["z-ai/glm-5.4", "tencent/hy4", "deepseek/deepseek-v4-pro", ...GEMINI_ON_OPENROUTER].map((id) => routerModel(id, HYBRID)),
   routerModel("minimax/minimax-m3", MANDATORY_HIGH),
   ...[...QWEN_CACHED, QWEN_SNAPSHOT, "qwen/qwen3.8-27b"].map((id) => routerModel(id, HYBRID)),
+  ...OPENAI_CHAT_ON_OPENROUTER.map((id) => routerModel(id, HYBRID)),
 ];
 
 interface Turn {
@@ -298,6 +301,28 @@ const TOOL_CAPS = [
 test.for(TOOL_CAPS)("$model on $route carries its author's tool cap", async ({ provider, model, lists, cap }) => {
   const { generation } = await turnOn(provider, model, lists);
   expect(generation.maxToolDefinitions).toBe(cap);
+});
+
+// OpenAI refuses past 128 tool definitions whoever fronts it, so a router's openai/ chat id carries the ceiling on every
+// route the connection offers, and is refused locally rather than upstream.
+test.for(OPENAI_CHAT_ON_OPENROUTER)("%s on OpenRouter carries OpenAI's 128-tool ceiling on every route", async (model) => {
+  await using root = await createRuntimeRoot({ providerFetch: (input, init) => routerLists(new Request(input, init)) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
+  const row = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
+  const chat = resolvedFor(resolved, "chat");
+  const caps = (chat.routes ?? [chat]).map((route) =>
+    route.capability.kind === "generation" ? route.capability.generation.maxToolDefinitions : "not generation",
+  );
+  expect(caps.length).toBeGreaterThan(0);
+  expect(caps).toEqual(caps.map(() => 128));
 });
 
 test("GLM on NanoGPT carries Z.ai's 128-tool cap", async () => {

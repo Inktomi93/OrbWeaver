@@ -322,6 +322,16 @@ export const openaiRows = [
       cite: `developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: \`tools\` \`maxItems: 128\`; ${MATRIX} probes chat-tools-129-gpt-5.4-nano and chat-tools-129-gpt-6-luna answer 400 'array_above_max_length … maximum length 128'`,
     },
   },
+  // OpenRouter forwards the non-reasoning GPT ids to OpenAI, whose ceiling is the same. A Custom endpoint proxying them
+  // states its own.
+  {
+    match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
+    generation: { maxToolDefinitions: 128 },
+    evidence: {
+      dated: "2026-12-09",
+      cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: `tools` `maxItems: 128`; OpenRouter forwards the openai/ ids to that endpoint",
+    },
+  },
   // The direct list names these families beside the chat models. None serves a turn this app sends on the chat routes,
   // so no list carries them. `gpt-audio*` stays listed: it serves a Chat turn that carries audio.
   {
