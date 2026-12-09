@@ -138,9 +138,8 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
         // queued. Publish the post-rollback store snapshot after those captures so none can resurrect it.
         await refresh();
       } catch (rollbackError) {
-        const failure = new Error(`provider activation failed and plugin ${origin.plugin}'s claim rollback failed`, { cause: publishError });
-        Object.defineProperty(failure, "rollbackError", { value: rollbackError });
-        throw failure;
+        // biome-ignore lint/style/useErrorCause: SuppressedError carries both errors in its `error` and `suppressed` fields, which the rule does not read.
+        throw new SuppressedError(rollbackError, publishError, `provider activation failed and plugin ${origin.plugin}'s claim rollback failed`);
       }
       throw publishError;
     }

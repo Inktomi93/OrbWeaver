@@ -6,7 +6,7 @@
 // that feature a sleeping server is down.
 
 import { revokedKeyCause } from "@orb/contracts/credentials";
-import type { SendAvailability, UnavailableCause } from "@orb/contracts/inference";
+import type { SendAvailability, UnavailableCause, Wire } from "@orb/contracts/inference";
 import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
@@ -19,7 +19,6 @@ import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.t
 import { isResolveRefusal, NoConnectionError, resolveTask } from "./resolve-task.ts";
 import { NoServerUrlError } from "./route-address.ts";
 
-const UNAVAILABLE_RUNTIME: SendAvailability = { available: false, cause: "runtime-missing" };
 const AVAILABLE: SendAvailability = { available: true };
 
 // Whether a local-light model's latest load failed — the backend's own record, read without a probe.
@@ -62,14 +61,16 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
   }
 }
 
+/** Why a wire with no backend cannot serve. A subprocess wire is unbuilt exactly when its runtime is missing, so that
+ *  cause is the actionable one, never the generic `unavailable`. The send verdict and the provider list both read it. */
+export function unbuiltCause(wire: Wire): Extract<UnavailableCause, "unavailable" | "runtime-missing"> {
+  return WIRE_DEFS[wire].runtime === "subprocess" ? "runtime-missing" : "unavailable";
+}
+
 function staticVerdict(ctx: ResolverContext, registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
-  // A subprocess wire is unbuilt exactly when its runtime is missing, so that cause is the actionable one, never the
-  // generic `unavailable`.
-  if (WIRE_DEFS[resolved.wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined) {
-    return UNAVAILABLE_RUNTIME;
-  }
-  if (registry[resolved.wire] === undefined) {
-    return { available: false, cause: "unavailable" };
+  const { wire } = resolved;
+  if (registry[wire] === undefined || (WIRE_DEFS[wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined)) {
+    return { available: false, cause: unbuiltCause(wire) };
   }
   if (!resolved.requirement.ok) {
     return { available: false, cause: "requirement-unmet" };

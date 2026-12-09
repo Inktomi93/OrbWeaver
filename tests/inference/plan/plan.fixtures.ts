@@ -84,6 +84,7 @@ export const FORCED: NonNullable<ComposeAsk["toolChoice"]> = { type: "required" 
 export function askOf(route: PlanRoute, ask: Partial<Omit<ComposeAsk, "cache">> & { readonly params?: UserIntent }): ComposeAsk {
   return {
     params: {},
+    posture: "chat",
     endsOnAssistant: false,
     replayItems: { encryptedReasoning: [], providerExecuted: [] },
     ...ask,

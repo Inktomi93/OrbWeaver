@@ -13,7 +13,7 @@ import { isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from
 import { captureOf, emitTurnReceipts } from "#backends/language-model";
 import { CHAT_REQUEST_WITNESS, foldUnnamedFields, ownServerRefusals, requestFieldWarnings, toAnthImageBlock, witnessBook } from "#backends/wire";
 import type { AgentSdkChatRequest, AgentSdkSessionId, AgentSdkSessionTotals, AnthImageBlock, ChatEvent, ChatResult, Resolved } from "#contract";
-import { generationReadOf, ProviderError, postureFactsOf } from "#contract";
+import { generationReadOf, ProviderError, postureFactsOf, postureOfRequest } from "#contract";
 import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
@@ -154,7 +154,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const gen = toSdkGeneration(connection, generation, {
     params: req.params,
-    posture: req.posture,
+    posture: postureOfRequest(req.posture),
     terminalToolsAttached: (req.terminalTools ?? []).length > 0,
     // The request carries one user prompt, never a trailing assistant row.
     endsOnAssistant: false,

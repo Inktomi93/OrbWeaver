@@ -147,7 +147,7 @@ function buildEnvOverrides(
 /** What one agent-sdk turn asks of the planners. */
 export interface AgentSdkTurnAsk {
   readonly params: UserIntent;
-  readonly posture?: ChatPosture | undefined;
+  readonly posture: ChatPosture;
   readonly terminalToolsAttached: boolean;
   /** The delivered history ends on an assistant row that is not a tool exchange. */
   readonly endsOnAssistant: boolean;
@@ -173,7 +173,7 @@ export function toSdkGeneration(
   );
   const reasoning = demandedReasoningOf("agent-sdk", connection, capability, {
     params: ask.params,
-    posture: ask.posture ?? "chat",
+    posture: ask.posture,
     terminalToolsAttached: ask.terminalToolsAttached,
     knobs: resolved,
   });

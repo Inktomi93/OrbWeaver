@@ -12,12 +12,12 @@
 
 import type { ChatApi, ModelCatalogEntry, ModelKind, PriceWeekday, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import {
-  builtinProvider,
   coherentApis,
   OPENROUTER_PROVIDER_ID,
   PRICE_WEEKDAYS,
   parseModalities,
   providerTasks,
+  requireBuiltinProvider,
   serverFeaturesOf,
   TOKENS_PER_MTOK,
 } from "@orb/contracts/inference";
@@ -194,11 +194,7 @@ function servedPaths(provider: ProviderDef, baseUrl: string): ReadonlySet<string
 
 // The catalog warm serves the built-in row alone: the registry answers its id from the built-ins before any runtime row.
 function openRouterRow(): ProviderDef {
-  const provider = builtinProvider(OPENROUTER_PROVIDER_ID);
-  if (provider === undefined) {
-    throw new Error("the built-in providers carry no OpenRouter row");
-  }
-  return provider;
+  return requireBuiltinProvider(OPENROUTER_PROVIDER_ID);
 }
 
 // Whether a route of the row can dial the model. A row that states no `endpoints` is kept: it says nothing against it.

@@ -2,11 +2,11 @@
 
 import type { Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import {
-  builtinProvider,
   DEFAULT_SAMPLER_KEYS,
   EFFORT_LEVELS,
   NANOGPT_PROVIDER_ID,
   primaryRoute,
+  requireBuiltinProvider,
   SAMPLER_KNOBS,
   samplingCapabilitySchema,
 } from "@orb/contracts/inference";
@@ -190,11 +190,10 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
 }
 
 const NANOGPT_DECLARED = "declared";
-const NANOGPT_PROVIDER = builtinProvider(NANOGPT_PROVIDER_ID);
 // Each sampler knob under the name NanoGPT's list and request spell it: the row's own spellings over the shared ones.
 const NANOGPT_SAMPLER_NAMES: Readonly<Record<SamplerKnob, string>> = {
   ...DEFAULT_SAMPLER_KEYS,
-  ...(NANOGPT_PROVIDER === undefined ? {} : primaryRoute(NANOGPT_PROVIDER).features?.samplerKeys),
+  ...primaryRoute(requireBuiltinProvider(NANOGPT_PROVIDER_ID)).features?.samplerKeys,
 };
 
 // The span a sampler runs at: the list's stated bound where it states one, else the curated span.

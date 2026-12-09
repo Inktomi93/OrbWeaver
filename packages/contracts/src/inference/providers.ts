@@ -46,6 +46,16 @@ export function builtinProvider(id: LookupText<ProviderId>): ProviderDef | undef
   return BUILTIN_BY_ID.get(id);
 }
 
+/** The shipped row of a built-in id. The table parses at module load with every row in it, so a missing row is a build
+ *  fault: it throws, where a reader that must run on the row has nothing to fall back to. */
+export function requireBuiltinProvider(id: BuiltinProviderId): ProviderDef {
+  const row = builtinProvider(id);
+  if (row === undefined) {
+    throw new Error(`the built-in providers carry no "${id}" row`);
+  }
+  return row;
+}
+
 /** A row's origin, read off its id: the admin door refuses a shipped id and a plugin row's id is namespaced, so an id the
  *  shipped table does not hold is an authored row's. */
 export function providerOriginOf(id: LookupText<ProviderId>): ProviderOrigin {

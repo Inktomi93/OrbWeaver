@@ -42,6 +42,7 @@ import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
 import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
+import { postureOfRequest, postureOfTask } from "../contract/chat-posture.ts";
 import type {
   AxisReport,
   Candidates,
@@ -360,7 +361,7 @@ function chooseCombination(search: Search): Choice {
 /** What one turn asks of the route. */
 export interface ComposeAsk {
   readonly params: UserIntent;
-  readonly posture?: ChatPosture | undefined;
+  readonly posture: ChatPosture;
   readonly terminalToolsAttached?: boolean | undefined;
   readonly formats?: readonly ResponseFormat[] | undefined;
   /** The vehicles the caller withholds from every candidate (`withheld` on {@link TranscriptChatRequest}). */
@@ -390,7 +391,7 @@ export function composeAskOf(req: TranscriptChatRequest, plan: { readonly endsOn
   return {
     routeOffer: req.routeOffer,
     params: req.params,
-    posture: req.posture,
+    posture: postureOfRequest(req.posture),
     terminalToolsAttached: req.terminalToolsAttached,
     formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
     withheld: req.withheld,
@@ -469,7 +470,7 @@ function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (con
     reasoning: ({ api, connection, generation, ask, knobs }): Proposal<ReasoningOption<Api>, ReasoningTrait> =>
       planReasoning(api, connection, generation, {
         params: ask.params,
-        posture: ask.posture ?? "chat",
+        posture: ask.posture,
         terminalToolsAttached: ask.terminalToolsAttached === true,
         knobs,
       }),
@@ -745,10 +746,13 @@ function sizesOf<A extends ChatApi>(lists: Lists<A>): Search["sizes"] {
   };
 }
 
-// A candidate the search chose by index. The index came from `sizesOf` the same lists, so it is always in range; the
-// demanded candidate is the type-level fallback for an index past the end.
+// A candidate the search chose by index. The index came from `sizesOf` the same lists, so an index outside them is a
+// search fault, which is refused: running the demanded candidate instead would send a turn the search never judged.
 function at<C extends readonly [unknown, ...unknown[]]>(list: C, index: number): C[number] {
-  return list[index] ?? list[0];
+  if (!Number.isInteger(index) || index < 0 || index >= list.length) {
+    throw new RangeError(`compose: candidate ${index} is outside a list of ${list.length}`);
+  }
+  return list[index];
 }
 
 /** The warning a fallback raises: the row's code, and a message naming the axis, what it ran instead of what was
@@ -922,7 +926,13 @@ function presetCacheOf(connection: Resolved, params: UserIntent, cacheContext: C
 }
 
 function composePresetTurn<A extends ChatApi>(api: A, connection: Resolved, params: UserIntent, cache: ResolvedCachePolicy): ComposedTurn<A> | ComposeRefusal {
-  return composeTurn(api, connection, generationReadOf(connection).generation, { params, endsOnAssistant: false, replayItems: NO_REPLAY_ITEMS, cache });
+  return composeTurn(api, connection, generationReadOf(connection).generation, {
+    params,
+    posture: postureOfTask("chat"),
+    endsOnAssistant: false,
+    replayItems: NO_REPLAY_ITEMS,
+    cache,
+  });
 }
 
 /** What a preset does on this route, axis by axis ({@link presetTurnOn}), beside the sampling plan and the turn's

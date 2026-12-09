@@ -276,12 +276,7 @@ function reasoningEnabledFor(
 // one completion and a template that thinks answers with the calls alone, unless the model's reasoning is mandatory,
 // which is never told off; otherwise `undefined`, and the server's own default stands. A side-generation posture always
 // chooses.
-function templateThinkingFor(
-  params: UserIntent,
-  capability: GenerationCapability,
-  terminalToolsAttached: boolean,
-  posture: ChatPosture = "chat",
-): boolean | undefined {
+function templateThinkingFor(params: UserIntent, capability: GenerationCapability, terminalToolsAttached: boolean, posture: ChatPosture): boolean | undefined {
   const intent = postureIntent(params, capability, posture, []);
   const presetChose = intent.effort !== undefined || intent.quality !== undefined || intent.thinkingBudgetTokens !== undefined;
   if (presetChose) {

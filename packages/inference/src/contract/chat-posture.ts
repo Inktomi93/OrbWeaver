@@ -22,9 +22,15 @@ const POSTURE_FACTS = {
   "side-gen": { growsOutputCap: true, idleBounded: true },
 } as const satisfies Record<ChatPosture, PostureFacts>;
 
+/** The posture a request runs under: the one it states, else a delivered chat turn. The entry that reads a request calls
+ *  this once, and everything below it takes a stated posture. */
+export function postureOfRequest(posture: ChatPosture | undefined): ChatPosture {
+  return posture ?? "chat";
+}
+
 /** The facts of the posture a request states; a request that states none is a delivered chat turn. */
 export function postureFactsOf(posture: ChatPosture | undefined): PostureFacts {
-  return POSTURE_FACTS[posture ?? "chat"];
+  return POSTURE_FACTS[postureOfRequest(posture)];
 }
 
 // The posture each task's chat turn runs under; the side-generation tasks are the items of `roles/side-gen.ts`.
@@ -52,7 +58,7 @@ export interface OutputRoute {
 
 /** What a turn's resolution depends on beyond the intent and the model. */
 export interface ResolveChatOptions {
-  /** {@link ChatPosture}; absent is a delivered chat turn. */
+  /** {@link ChatPosture}; absent reads as {@link postureOfRequest}'s default, a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
   /** The route the turn rides, whose features say how a reasoning budget and the output cap combine. Required: a caller
    *  that left it out would size the cap as if neither held, which is a wrong cap on a route where one does. */

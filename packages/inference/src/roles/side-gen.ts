@@ -97,6 +97,11 @@ function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params:
   return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}) }, reasoningTags };
 }
 
+// The batch's task is its connection's own, which the request type fixes to the task it carries.
+function isStructured(req: SummarizeRequest | StructuredRequest): req is StructuredRequest {
+  return req.connection.task === "structured";
+}
+
 function warningKey(warning: ResolvedWarning): string {
   return [warning.code, warning.knob ?? "", warning.key ?? "", warning.message].join("\0");
 }
@@ -118,8 +123,8 @@ function sideGenFailureOf(error: unknown, label: string, index: number): Provide
  * `provider.resolve-warning` line per batch, and each item one `provider.<task>-item` line.
  */
 export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps: SideGenDeps): Promise<SummarizeResult> {
-  const responseFormat = "responseFormat" in req ? req.responseFormat : undefined;
-  const task = responseFormat === undefined ? "summarize" : "structured";
+  const { task } = req.connection;
+  const responseFormat = isStructured(req) ? req.responseFormat : undefined;
   const connection = withPresetWindow({ ...req.connection, task: "chat" }, req.maxContextTokens);
   const { params, reasoningTags } = paramsOf(req);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);

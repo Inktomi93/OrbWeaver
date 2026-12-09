@@ -13,7 +13,8 @@ import { SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EffectiveKnob, EffectiveKnobReading, EffectiveProvenance, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS, QUALITY_EFFORT, QUALITY_SAMPLING } from "@orb/contracts/preset";
 import { EFFORT_OFF } from "../contract/compose.ts";
-import type { ResolvedChatKnobs } from "../contract/resolve.ts";
+import { assertNever } from "../contract/errors.ts";
+import type { ResolvedChatKnobs, ResolvedSampling } from "../contract/resolve.ts";
 
 // The `replyMedia` value that asks the model for pictures beside its prose.
 const REPLY_MEDIA_IMAGE = "text+image" satisfies UserIntent["replyMedia"];
@@ -86,61 +87,59 @@ function readingOf(knob: EffectiveKnob, probe: KnobProbe, capability: Generation
   return serverDefault === undefined ? undefined : { value: serverDefault, provenance: "serverDefault" };
 }
 
-// The per-knob probe table. EXHAUSTIVE over `EFFECTIVE_KNOBS` (a `Record`, not a switch — house dispatch
-// discipline): a new knob in the tuple fails `tsc` here until it names its three rungs.
-function probeKnobs(params: UserIntent, capability: GenerationCapability, resolved: ResolvedChatKnobs): Record<EffectiveKnob, KnobProbe> {
+// A sampler with no dial and no reasoning input: the preset's own field and the funnel's value under one key, so a row
+// cannot read one knob's preset field beside another's resolved value.
+type PlainSampler = Exclude<Extract<EffectiveKnob, keyof ResolvedSampling>, "temperature">;
+
+function isPlainSampler(knob: EffectiveKnob): knob is PlainSampler {
+  return knob !== "temperature" && (knob === "seed" || SAMPLING_RANGE_KNOBS.some((sampler) => sampler === knob));
+}
+
+// What one knob's probe reads. The plain samplers are one rule over their keys; every other knob names its rungs by
+// hand, and `assertNever` fails `tsc` here when a knob joins `EFFECTIVE_KNOBS` that neither arm covers.
+function probeOf(knob: EffectiveKnob, params: UserIntent, capability: GenerationCapability, resolved: ResolvedChatKnobs): KnobProbe {
   const { sampling, reasoning } = resolved;
-  const quality = params.quality;
+  if (isPlainSampler(knob)) {
+    return { explicit: params[knob], resolved: sampling[knob] };
+  }
   // Safe to index: `params` come through `parsePromptConfig`, which drops the whole params blob when any field (quality
   // included) fails its enum, so a stored garbage dial never reaches this table.
-  const qualityTemperature = quality !== undefined ? QUALITY_SAMPLING[quality].temperature : undefined;
-  const qualityEffort = quality !== undefined ? QUALITY_EFFORT[quality] : undefined;
-  const effortResolved = resolvedEffortOf(reasoning, capability);
-  return {
-    temperature: { explicit: params.temperature, quality: qualityTemperature, resolved: sampling.temperature },
-    topP: { explicit: params.topP, resolved: sampling.topP },
-    topK: { explicit: params.topK, resolved: sampling.topK },
-    minP: { explicit: params.minP, resolved: sampling.minP },
-    topA: { explicit: params.topA, resolved: sampling.topA },
-    frequencyPenalty: { explicit: params.frequencyPenalty, resolved: sampling.frequencyPenalty },
-    presencePenalty: { explicit: params.presencePenalty, resolved: sampling.presencePenalty },
-    repetitionPenalty: { explicit: params.repetitionPenalty, resolved: sampling.repetitionPenalty },
-    repetitionPenaltyRange: { explicit: params.repetitionPenaltyRange, resolved: sampling.repetitionPenaltyRange },
-    typicalP: { explicit: params.typicalP, resolved: sampling.typicalP },
-    topNSigma: { explicit: params.topNSigma, resolved: sampling.topNSigma },
-    xtcProbability: { explicit: params.xtcProbability, resolved: sampling.xtcProbability },
-    xtcThreshold: { explicit: params.xtcThreshold, resolved: sampling.xtcThreshold },
-    dryMultiplier: { explicit: params.dryMultiplier, resolved: sampling.dryMultiplier },
-    dryBase: { explicit: params.dryBase, resolved: sampling.dryBase },
-    dryAllowedLength: { explicit: params.dryAllowedLength, resolved: sampling.dryAllowedLength },
-    dryPenaltyLastN: { explicit: params.dryPenaltyLastN, resolved: sampling.dryPenaltyLastN },
-    mirostatMode: { explicit: params.mirostatMode, resolved: sampling.mirostatMode },
-    mirostatTau: { explicit: params.mirostatTau, resolved: sampling.mirostatTau },
-    mirostatEta: { explicit: params.mirostatEta, resolved: sampling.mirostatEta },
-    dynatempRange: { explicit: params.dynatempRange, resolved: sampling.dynatempRange },
-    dynatempExponent: { explicit: params.dynatempExponent, resolved: sampling.dynatempExponent },
-    smoothingFactor: { explicit: params.smoothingFactor, resolved: sampling.smoothingFactor },
-    smoothingCurve: { explicit: params.smoothingCurve, resolved: sampling.smoothingCurve },
-    adaptiveTarget: { explicit: params.adaptiveTarget, resolved: sampling.adaptiveTarget },
-    adaptiveDecay: { explicit: params.adaptiveDecay, resolved: sampling.adaptiveDecay },
-    minKeep: { explicit: params.minKeep, resolved: sampling.minKeep },
-    seed: { explicit: params.seed, resolved: sampling.seed },
-    effort: { explicit: params.effort, quality: qualityEffort, resolved: effortResolved },
-    thinkingBudgetTokens: {
-      explicit: params.thinkingBudgetTokens,
-      resolved: reasoning.enabled && reasoning.mode === "budget" ? reasoning.budgetTokens : undefined,
-    },
-    thinkingDisplay: { explicit: params.thinkingDisplay, resolved: reasoning.display },
+  const { quality } = params;
+  switch (knob) {
+    case "temperature":
+      return {
+        explicit: params.temperature,
+        quality: quality !== undefined ? QUALITY_SAMPLING[quality].temperature : undefined,
+        resolved: sampling.temperature,
+      };
+    case "effort":
+      return {
+        explicit: params.effort,
+        quality: quality !== undefined ? QUALITY_EFFORT[quality] : undefined,
+        resolved: resolvedEffortOf(reasoning, capability),
+      };
+    case "thinkingBudgetTokens":
+      return {
+        explicit: params.thinkingBudgetTokens,
+        resolved: reasoning.enabled && reasoning.mode === "budget" ? reasoning.budgetTokens : undefined,
+      };
+    case "thinkingDisplay":
+      return { explicit: params.thinkingDisplay, resolved: reasoning.display };
     // The funnel clamps an explicit output cap and otherwise emits nothing; the fallback the budget reserve and every
     // runner's `max_tokens` read is `DEFAULT_MAX_OUTPUT_TOKENS`. That is the "floor" rung the unset row shows.
-    maxOutputTokens: { explicit: params.maxOutputTokens, resolved: resolved.maxOutputTokens, floor: DEFAULT_MAX_OUTPUT_TOKENS },
-    verbosity: { explicit: params.verbosity, resolved: resolved.verbosity },
+    case "maxOutputTokens":
+      return { explicit: params.maxOutputTokens, resolved: resolved.maxOutputTokens, floor: DEFAULT_MAX_OUTPUT_TOKENS };
+    case "verbosity":
+      return { explicit: params.verbosity, resolved: resolved.verbosity };
     // Only the image ask is a knob: `text` is what every reply already is, so a stored `text` resolves to nothing.
-    replyMedia: {
-      explicit: params.replyMedia === REPLY_MEDIA_IMAGE ? REPLY_MEDIA_IMAGE : undefined,
-      resolved: resolved.replyImages ? REPLY_MEDIA_IMAGE : undefined,
-    },
-  };
+    case "replyMedia":
+      return {
+        explicit: params.replyMedia === REPLY_MEDIA_IMAGE ? REPLY_MEDIA_IMAGE : undefined,
+        resolved: resolved.replyImages ? REPLY_MEDIA_IMAGE : undefined,
+      };
+    default:
+      return assertNever(knob, "effective knob probe");
+  }
 }
 
 /** Every scalar knob `EFFECTIVE_KNOBS` names, as the turn resolved it, with the rung that produced the value. A
@@ -150,12 +149,11 @@ export function effectiveKnobReadings(
   capability: GenerationCapability,
   resolved: ResolvedChatKnobs,
 ): Partial<Record<EffectiveKnob, EffectiveKnobReading>> {
-  const probes = probeKnobs(params, capability, resolved);
   const knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>> = {};
   // A stored knob the capability does not honour resolves to nothing and has no reading: it stays stored, unsent
   // and unshown (D68).
   for (const knob of EFFECTIVE_KNOBS) {
-    const reading = readingOf(knob, probes[knob], capability);
+    const reading = readingOf(knob, probeOf(knob, params, capability, resolved), capability);
     if (reading !== undefined) {
       knobs[knob] = reading;
     }

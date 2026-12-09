@@ -23,6 +23,7 @@ import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEA
 import type { UserIntent } from "@orb/contracts/preset";
 import { QUALITY_SAMPLING } from "@orb/contracts/preset";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
+import { postureOfRequest } from "../contract/chat-posture.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
 import type { OutputSizing } from "./reasoning.ts";
 import {
@@ -331,7 +332,7 @@ function resolveLogprobs(
 export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions): ResolvedChatKnobs {
   const capability = read.generation;
   const warnings: ResolvedWarning[] = [];
-  const posture = options.posture ?? "chat";
+  const posture = postureOfRequest(options.posture);
   const intent = postureIntent(params, capability, posture, warnings);
   // Resolve the output cap FIRST: the budget-mode reasoning clamp fits the reasoning budget against it.
   // A guessed cap is no limit the model stated, so it never shortens the preset's own number.

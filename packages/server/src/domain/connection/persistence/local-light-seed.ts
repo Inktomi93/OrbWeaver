@@ -4,7 +4,7 @@
 // model by its provider id or name.
 
 import type { LocalLightSeedSlot, ProviderId, RoutableTask, Task } from "@orb/contracts/inference";
-import { builtinProvider, LOCAL_LIGHT_SEED_ROWS, modelIdSchema, taskDef } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_SEED_ROWS, modelIdSchema, requireBuiltinProvider, taskDef } from "@orb/contracts/inference";
 import { connectionBindings, userConnections } from "@orb/db";
 import { batchMany, batchStmt } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -16,15 +16,7 @@ import type { LocalLightSeedDeps } from "../contract/params.ts";
 import type { LocalLightSeedResult } from "../contract/results.ts";
 import { fetchOwnedConnection } from "./connections.ts";
 
-function localLightProviderId(): ProviderId {
-  const provider = builtinProvider("local-light");
-  if (provider === undefined) {
-    throw new Error("the local-light connection seed requires its built-in provider registry row");
-  }
-  return provider.id;
-}
-
-const LOCAL_LIGHT_PROVIDER_ID = localLightProviderId();
+const LOCAL_LIGHT_PROVIDER_ID: ProviderId = requireBuiltinProvider("local-light").id;
 const SEED_SLOTS: readonly LocalLightSeedSlot[] = LOCAL_LIGHT_SEED_ROWS.map((row) => row.task);
 const SEED_BINDINGS = [
   ...LOCAL_LIGHT_SEED_ROWS.map((seed) => ({ task: seed.task, slot: seed.task })),

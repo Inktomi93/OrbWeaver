@@ -12,7 +12,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
 import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf } from "#backends/openai-compat";
@@ -33,6 +33,7 @@ import {
   ownServerFeaturesOffered,
   resolveTaskExplanation,
   resolveTaskWithBaseline,
+  unbuiltCause,
 } from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
@@ -218,7 +219,6 @@ export function providersAvailable(registry: ProviderRegistry, built: BuiltBacke
       if (skipped === undefined) {
         return { provider, available: true };
       }
-      // A wire whose runtime is a subprocess is unbuilt exactly when its executable is absent, the actionable cause.
-      return { provider, available: false, cause: WIRE_DEFS[wire].runtime === "subprocess" ? "runtime-missing" : "unavailable" };
+      return { provider, available: false, cause: unbuiltCause(wire) };
     });
 }

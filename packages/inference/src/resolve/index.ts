@@ -1,7 +1,7 @@
 // The front door of `resolve/`: what the package shell and the role clients read to turn a stored connection into the
 // one resolved route a task runs on. Everything else in the area is its own business.
 
-export { checkAvailability, loadVerdict } from "./availability.ts";
+export { checkAvailability, loadVerdict, unbuiltCause } from "./availability.ts";
 export {
   behaveAs,
   behavedRow,
