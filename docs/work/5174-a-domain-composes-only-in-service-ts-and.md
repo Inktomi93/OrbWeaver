@@ -6,6 +6,7 @@ priority: P3
 challenge: B
 scores: 1,2,1,1,1
 area: server
+plan: package-and-domain-layering
 ---
 
 # A domain composes only in service.ts, and its contract states types without reading its implementation

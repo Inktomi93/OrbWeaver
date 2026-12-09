@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # Contracts inference imports no feature module above it

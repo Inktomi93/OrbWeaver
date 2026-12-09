@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 2,2,1,1,2
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # Contracts modules form an ordered cake: identity, inference, preset, chat, feature modules, aggregators

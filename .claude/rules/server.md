@@ -6,6 +6,8 @@ paths:
 
 # Server domains and infra
 
+Before you add a file, an op between domains or a context builder, read `docs/law/Core-0-Architecture-and-Structure.md` §4: `service.ts` is the only composition root, `contract/` never types from its own implementation, and domains depend one way through ops, ports and events.
+
 ## Lists, auth, events
 
 - A paged or virtualized list pushes every view (search, sort, filter, favorites) to a

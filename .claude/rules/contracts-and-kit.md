@@ -6,6 +6,8 @@ paths:
 
 # Contracts and kit
 
+Before you add a function or a module, read the package jobs and the contracts module order in `docs/law/Core-0-Architecture-and-Structure.md` §2. A function only one package runs belongs in that package, not in `contracts`.
+
 `kit` holds pure isomorphic primitives and engines: no `node:*`, no I/O, no domain code. `contracts`
 holds cross-boundary wire shapes and depends only on `kit`. Both packages are isomorphic: no
 `TextEncoder`, no `Buffer`. Compute a UTF-8 byte length by hand instead.

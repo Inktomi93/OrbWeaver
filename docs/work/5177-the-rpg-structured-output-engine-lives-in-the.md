@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 2,1,1,1,1
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # The rpg structured-output engine lives in the rpg domain

@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 2,2,1,1,2
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # Core-0 states what logic the contracts package may hold, and a check keeps the rest out

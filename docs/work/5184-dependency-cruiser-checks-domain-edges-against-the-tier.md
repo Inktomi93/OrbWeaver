@@ -1,0 +1,28 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-09
+priority: P2
+challenge: B
+scores: 2,1,1,1,1
+area: tooling
+plan: package-and-domain-layering
+---
+
+# Dependency-cruiser checks domain edges against the tier table
+
+## What
+
+Build rules from `DOMAIN_TIERS`: a domain imports another domain's `contracts/<domain>/ops.ts` only when it sits above it (use) or implements a port that file declares; vocabulary imports stay free. Add a census over `packages/server/src/entry/compose` that lists every op passed between domains with its tier pair.
+
+## Why
+
+The tier table means nothing until an edge outside it fails the build.
+
+## Done when
+
+`pnpm depcruise` passes on main and refuses a planted upward use edge, and the census reports zero edges the table does not allow.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.

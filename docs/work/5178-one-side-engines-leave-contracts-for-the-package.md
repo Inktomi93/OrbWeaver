@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 3,1,1,1,2
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # One-side engines leave contracts for the package that runs them

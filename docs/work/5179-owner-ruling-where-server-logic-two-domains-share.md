@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 2,2,1,1,2
 area: server
+plan: package-and-domain-layering
 ---
 
 # Owner ruling: where server logic two domains share lives

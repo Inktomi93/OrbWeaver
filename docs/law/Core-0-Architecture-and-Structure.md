@@ -73,6 +73,24 @@ packages/
   client/            @orb/client            UI                                             → deps: kit, contracts, ui, server(devDep — type-only)
 ```
 
+**What each package is for.** Place code by the job below, not by convenience. A package that holds code outside its job couples every consumer to that code.
+
+| Package | Job | Never holds |
+| - | - | - |
+| `kit` | Pure, isomorphic primitives and engines that two or more packages run identically (the macro and regex engines, ids, tokens). | Domain words, I/O, `node:*`. |
+| `contracts` | The wire: shapes, zod schemas and their wire meaning that two packages read. | An engine, resolver, renderer or model prompt text that one package runs. |
+| `db` | Drizzle schema, migrations and the `node:sqlite` handle. | Business rules. |
+| `inference` | Model wires, providers, capability facts, routes and model calls. | Product data, persistence, user-facing copy. |
+| `server` | Business logic in domains, tiers as directories (§3). | Browser code. |
+| `ui` | Sealed, domain-agnostic primitives (D54). | Contracts or domain types. |
+| `client` | The product UI, composed from `ui`. | Raw primitive libraries, server runtime code. |
+| `default-content`, `showcase-plugins` | Shipped content and example plugins. | Product logic. |
+| `plugin-sdk`, `plugin-toolchain`, `workbench` | Plugin author types, the author-time build, and the buddy's sandboxed build runtime. | Product logic. |
+
+The line for `contracts` is drawn by consumer, not by form: a function stays only when two or more packages must compute it identically. The census that holds the line is not yet built (`docs/work/5176-core-0-states-what-logic-the-contracts-package.md`).
+
+**Inside `contracts`, modules form an ordered cake** (owner ruling): `identity`, then `inference`, then `preset`, then `chat`, then the feature modules, then the aggregators. Every import points down. Not yet built: `docs/work/5170-contracts-modules-form-an-ordered-cake-identity-inference.md`.
+
 `workspace:*` makes cross-package refs explicit; a package importing an undeclared package fails to
 resolve. (Package scope name **DECIDED: `@orb/*`** — scoped, native via pnpm, no alias tooling.
 The shadcn `@/` path-alias is NOT carried over.)
@@ -185,6 +203,17 @@ domain/<feature>/
 **Cross-feature dependency:** never a sideways import. A verb declares the *type* of an injected
 cross-feature op in its `contract`; the runtime op is wired at the composition root (`service.ts` /
 `context.ts`).
+
+**`service.ts` is the only composition root.** Only `service.ts` calls the domain's `context.ts` builders and its `createXService`. An op wired outside the service, such as a tool definition, is exported from `service.ts` and built from its one context. Verbs, tools and loaders receive the context or an injected service. Not yet built: `docs/work/5174-a-domain-composes-only-in-service-ts-and.md`.
+
+**`contract/` states its own types.** It imports types from lower layers and from other domains' doors, never from its own domain's implementation. Write an explicit interface, never `ReturnType<typeof …>` of an implementation.
+
+**Domains depend one way.** Each server domain sits in a tier: base, core, features or aggregators. Two edges between domains are lawful:
+
+- Use: a domain calls ops that a lower domain provides.
+- Implement: a domain fills a port that a lower domain declares, as regex fills chat's `ResolveRegexSources`.
+
+An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type lives in the lower domain's `packages/contracts/src/<domain>/ops.ts`. The tier table and its checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
 
 **Feature-root files are locked** to `index.ts` / `service.ts` / `context.ts` / `guard.ts` /
 `workload-contributions.ts` (the ratified cross-domain 10th slot, D117) — plus a
