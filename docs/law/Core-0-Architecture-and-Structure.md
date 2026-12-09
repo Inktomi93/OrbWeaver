@@ -87,7 +87,7 @@ packages/
 | `default-content`, `showcase-plugins` | Shipped content and example plugins. | Product logic. |
 | `plugin-sdk`, `plugin-toolchain`, `workbench` | Plugin author types, the author-time build, and the buddy's sandboxed build runtime. | Product logic. |
 
-The line for `contracts` is drawn by consumer, not by form: a function stays only when two or more packages must compute it identically. The census that holds the line is not yet built (`docs/work/5176-core-0-states-what-logic-the-contracts-package.md`).
+The line for `contracts` is drawn by consumer, not by form: a function stays only when two or more packages must compute it identically. The census that holds the line is not yet built (`docs/work/5176-a-census-holds-the-contracts-line-a-function.md`).
 
 **Inside `contracts`, modules form an ordered cake** (owner ruling): `identity`, then `inference`, then `preset`, then `chat`, then the feature modules, then the aggregators. Every import points down. Not yet built: `docs/work/5170-contracts-modules-form-an-ordered-cake-identity-inference.md`.
 
