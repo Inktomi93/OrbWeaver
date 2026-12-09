@@ -1,5 +1,5 @@
 import { addAbortListener } from "node:events";
-import { ProviderError } from "#src/contract/errors.ts";
+import { ProviderError } from "./errors.ts";
 
 export const RESOLUTION_ABORTED_MESSAGE = "connection resolution aborted";
 

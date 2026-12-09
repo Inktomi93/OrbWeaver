@@ -9,7 +9,7 @@ import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
 import { GOOGLE_WIRE } from "./options.ts";
 
-export { googleBaseUrl, googleModelId } from "./model.ts";
+export { googleBaseUrl } from "./model.ts";
 
 // Where a listed row this reader cannot decode is reported, named by the connection's provider.
 function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {

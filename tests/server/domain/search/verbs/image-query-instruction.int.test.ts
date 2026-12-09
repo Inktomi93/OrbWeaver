@@ -22,7 +22,7 @@ import {
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import { RESOLUTION_ABORTED_MESSAGE } from "#inference/backends/http/abort-wait.ts";
+import { RESOLUTION_ABORTED_MESSAGE } from "#inference/contract/abort-wait.ts";
 import { SCOPE_INSTRUCTIONS } from "#server/domain/search/substrate/instructions.ts";
 
 const QUERY = "a silver-haired archivist";

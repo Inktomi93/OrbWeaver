@@ -4,7 +4,7 @@
 
 import type { CatalogReader, ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import { googleModelId } from "#backends/google";
+import { googleModelId } from "#src/contract/google-model.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 

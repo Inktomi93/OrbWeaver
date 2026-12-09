@@ -9,10 +9,11 @@ import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, 
 import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
 import type { EmbedRequest, ImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
+import { googleModelId } from "#src/contract/google-model.ts";
 import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
-import { googleModelId, googleProviderFor } from "./model.ts";
+import { googleProviderFor } from "./model.ts";
 import { googleEmbedUsageOf } from "./usage.ts";
 
 const INPUT_RESERVE_TOKENS = 64;

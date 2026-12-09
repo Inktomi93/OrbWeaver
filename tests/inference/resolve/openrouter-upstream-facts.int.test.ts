@@ -8,8 +8,8 @@ import { leafAt, OPENROUTER_PROVIDER_ID, requireGenerationRead, winnerOf } from 
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
-import { RESOLUTION_ABORTED_MESSAGE } from "#inference/backends/http/abort-wait.ts";
 import { SERVER_READ_TIMEOUT_MS } from "#inference/backends/http/fetch-json.ts";
+import { RESOLUTION_ABORTED_MESSAGE } from "#inference/contract/abort-wait.ts";
 import { upstreamListEmptyLine, upstreamListUnansweredLine } from "#inference/roles/catalog-warms.ts";
 import type { RecordedModel, UpstreamFault } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { DEEPSEEK_V3_2, MYTHOS_5, routerHost, SONNET_5_5 } from "../catalog/openrouter-upstreams.fixtures.ts";

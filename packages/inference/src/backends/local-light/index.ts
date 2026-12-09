@@ -8,9 +8,9 @@ import { join, resolve } from "node:path";
 import { embedSpaceOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import type { LocalLightBackend, LocalLightBackendDeps } from "./contract.ts";
-import { resolveEmbedDtype } from "./model-cache.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
 import { createLocalLightReadiness } from "./readiness.ts";
 import { createScheduledCache } from "./scheduled-cache.ts";
@@ -98,4 +98,3 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   };
 }
 export type { LocalLightBackend } from "./contract.ts";
-export { resolveEmbedDtype } from "./model-cache.ts";

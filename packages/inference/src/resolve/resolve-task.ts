@@ -40,9 +40,9 @@ import {
   taskDef,
   WIRE_DEFS,
 } from "@orb/contracts/inference";
-import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
-import { resolveEmbedDtype } from "#backends/local-light";
 import { explainOf, restate, valuesOf } from "#capability";
+import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#src/contract/abort-wait.ts";
+import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import type { ModelTasksRead } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";

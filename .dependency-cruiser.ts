@@ -557,7 +557,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/verbs/loop.ts":
     "buildEndWhy and buildDetail: the event a build's end raises and the sentence it tells the familiar's model, which the reaction suite asserts",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
-  "packages/inference/src/backends/http/abort-wait.ts":
+  "packages/inference/src/contract/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
   "packages/server/src/domain/credentials/contract/errors.ts": "CREDENTIALS_OP_CODES: the refusal codes credentials suites assert",
   "packages/server/src/domain/settings/contract/errors.ts": "SETTINGS_OP_CODES: the refusal codes settings suites assert",

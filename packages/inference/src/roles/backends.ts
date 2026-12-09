@@ -16,7 +16,7 @@ import type { Backend, BackendRegistry, WireCaptureScope } from "../contract/bac
 import type { AgentSdkLifetime } from "../contract/backend-lifetimes.ts";
 import type { BackendDef } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
-import { runSideGen } from "./index.ts";
+import { runSideGen } from "./side-gen.ts";
 
 const ALWAYS = (): null => null;
 

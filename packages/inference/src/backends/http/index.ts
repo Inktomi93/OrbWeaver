@@ -2,7 +2,6 @@
 // every backend and reader shares. Only what another module imports is forwarded.
 
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "./abort-wait.ts";
 export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {

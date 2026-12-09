@@ -44,6 +44,7 @@ import {
 import type { ChatResult, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
+import { googleModelId } from "#src/contract/google-model.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -52,7 +53,7 @@ import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
-import { googleModelId, googleProviderFor } from "./model.ts";
+import { googleProviderFor } from "./model.ts";
 import { GOOGLE_OPTION_KEY, GOOGLE_THINKING_KEY, GOOGLE_WIRE, googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleServiceTierOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";

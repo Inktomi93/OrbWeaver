@@ -17,6 +17,7 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { l2Normalize } from "@orb/kit/vector-math";
+import { isDataType, resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
@@ -62,38 +63,12 @@ const CPU_DEVICE: DeviceType = "cpu";
 // How a reranker whose capability names no `onnx` serving runs: the transformers.js export convention at fp32 (an offline
 // box may hold only `onnx/model.onnx`).
 const DEFAULT_RERANK_ONNX: RerankOnnx = { head: "sequence-classification", dtype: "fp32" };
-// The encoder's own dtype axis: the encoder is quantized to bound its memory.
-const DEFAULT_EMBED_DTYPE: DataType = "q8";
 // The boot's device list names every device the lib's own union does, so one the lib adds fails `tsc` here until it is listed.
 everyMember<DeviceType>()(LOCAL_LIGHT_DEVICES);
-// Total over the lib's own union, so a dtype the lib adds fails `tsc` here until it is listed.
-const DATA_TYPES = {
-  auto: true,
-  fp32: true,
-  fp16: true,
-  q8: true,
-  int8: true,
-  uint8: true,
-  q4: true,
-  bnb4: true,
-  q4f16: true,
-  q2: true,
-  q2f16: true,
-  q1: true,
-  q1f16: true,
-} satisfies Record<DataType, true>;
-
-function isDataType(value: string | undefined): value is DataType {
-  return value !== undefined && Object.hasOwn(DATA_TYPES, value);
-}
 
 // Unset, the CPU: the device the lib runs on everywhere. A name outside the vocabulary never gets here (the boot refuses it).
 function resolveDevice(configured: LocalLightDevice | undefined): DeviceType {
   return configured ?? CPU_DEVICE;
-}
-
-export function resolveEmbedDtype(configured: string | undefined): DataType {
-  return isDataType(configured) ? configured : DEFAULT_EMBED_DTYPE;
 }
 
 export function normalizeVector(v: Float32Array): Float32Array<ArrayBuffer> {

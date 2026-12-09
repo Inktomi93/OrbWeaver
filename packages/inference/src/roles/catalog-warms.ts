@@ -6,7 +6,7 @@ import type { AgentSdkModel, CatalogSource, ModelCatalogEntry, ModelKind, Provid
 import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
-import { abortableWait, NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
+import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
 import type { ProxyReadiness } from "#backends/openai-compat";
 import { proxySilentLine } from "#backends/openai-compat";
 import { scrubbedReason } from "#backends/wire";
@@ -26,6 +26,7 @@ import {
   whileLoaded,
 } from "#catalog";
 import { findModel } from "#identity";
+import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -79,7 +80,7 @@ type UpstreamReadiness = (
 ) => Promise<ProxyReadiness>;
 
 /** A signal no caller holds, for a read shared by every caller coalesced onto it: each caller races its own signal
- *  against the shared answer (`backends/http/abort-wait.ts`), and each dial keeps its own deadline. */
+ *  against the shared answer (`contract/abort-wait.ts`), and each dial keeps its own deadline. */
 export function sharedWarmSignal(): AbortSignal {
   return new AbortController().signal;
 }
