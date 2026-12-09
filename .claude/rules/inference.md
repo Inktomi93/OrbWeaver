@@ -10,7 +10,9 @@ Read `docs/law/inference-model-facts-detail.md`, "What is inference, and what is
 ## Build on the settled shapes
 
 <!-- owner-voice -->
+
 "I don't want to be constantly redoing and undoing and redoing stuff we've done."
+
 <!-- /owner-voice -->
 
 - Extend the shapes that the law lists as built. Never replace, bypass or reverse one.
