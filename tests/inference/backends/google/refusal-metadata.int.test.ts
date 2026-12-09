@@ -157,6 +157,14 @@ test.for(Object.entries(REFUSES))("a candidate finishing %s with no words refuse
   );
 });
 
+// The SDK files a prompt blocked as OTHER under `content-filter`, so the turn is refused although the table's OTHER verdict is no
+// block: the explanation states only what the vendor said, never the verdict's "nothing says the turn was refused".
+test("a prompt blocked as OTHER is a refusal whose explanation does not say nothing refused it", async () => {
+  const { turn } = await googleChatTurn([{ promptFeedback: { blockReason: "OTHER" } }]);
+  const refusals = turn?.events.filter((event): event is RefusalEvent => event.kind === "refusal") ?? [];
+  expect(refusals.map(({ category, explanation }) => ({ category, explanation }))).toEqual([{ category: "OTHER", explanation: NO_BLOCK_WORDS }]);
+});
+
 // Positive control for the case above: a finish reason the table calls "not a block" stays an unrefused turn, so the
 // refusal there comes from the block verdict and not from every unusual finish.
 test("a finish reason that is not a block carries no refusal event", async () => {
