@@ -9,14 +9,15 @@ import type {
   BindingActorKey,
   BuiltinProviderId,
   ConnectionBinding,
-  DeclaredPath,
   DocumentUpload,
   LocalLightCpuHost,
   LocalLightCpuPercent,
+  LocalLightDevice,
   LocalTextEncoding,
   ProviderDef,
   ProviderId,
   RerankOnnx,
+  ResolvedRouteFeatures,
   RoutableTask,
   Task,
   UserConnection,
@@ -86,7 +87,7 @@ export interface LocalLightWorkerOptions {
   readonly kernelModule?: string | undefined;
   readonly cpuPercent?: LocalLightCpuPercent | undefined;
   readonly cpuHost?: LocalLightCpuHost | undefined;
-  readonly device?: string | undefined;
+  readonly device?: LocalLightDevice | undefined;
   readonly embedDtype?: string | undefined;
   readonly cacheDir?: string | undefined;
   readonly allowRemoteModels?: boolean | undefined;
@@ -124,7 +125,7 @@ export type ReachabilityProbe = (args: {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
-  readonly sleepPath: DeclaredPath | undefined;
+  readonly sleep: ResolvedRouteFeatures["sleep"];
 }) => Promise<Reachability>;
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */

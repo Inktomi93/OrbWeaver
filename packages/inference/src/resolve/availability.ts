@@ -89,7 +89,7 @@ function endpointVerdict(probe: ReachabilityProbe | undefined, resolved: Resolve
     baseUrl: resolved.baseUrl,
     secret: resolved.credential.secret,
     headers: resolved.transport?.headers,
-    sleepPath: resolved.features.sleep?.isSleepingPath,
+    sleep: resolved.features.sleep,
   }).then((state) => {
     const asleepWithoutWake = state === "asleep" && resolved.features.sleep === undefined;
     return state === "down" || asleepWithoutWake ? { available: false, cause: "endpoint-unreachable" } : AVAILABLE;

@@ -11,10 +11,10 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
-import type { LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
-import { LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import type { LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
-import { isPlainObject } from "@orb/kit/guards";
+import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { l2Normalize } from "@orb/kit/vector-math";
 import { ProviderError } from "#src/contract/errors.ts";
@@ -64,21 +64,9 @@ const CPU_DEVICE: DeviceType = "cpu";
 const DEFAULT_RERANK_ONNX: RerankOnnx = { head: "sequence-classification", dtype: "fp32" };
 // The encoder's own dtype axis: the encoder is quantized to bound its memory.
 const DEFAULT_EMBED_DTYPE: DataType = "q8";
-// Total over the lib's own unions, so a device or dtype the lib adds fails `tsc` here until it is listed.
-const DEVICE_TYPES = {
-  auto: true,
-  gpu: true,
-  cpu: true,
-  wasm: true,
-  webgpu: true,
-  cuda: true,
-  coreml: true,
-  dml: true,
-  webnn: true,
-  "webnn-npu": true,
-  "webnn-gpu": true,
-  "webnn-cpu": true,
-} satisfies Record<DeviceType, true>;
+// The boot's device list names every device the lib's own union does, so one the lib adds fails `tsc` here until it is listed.
+everyMember<DeviceType>()(LOCAL_LIGHT_DEVICES);
+// Total over the lib's own union, so a dtype the lib adds fails `tsc` here until it is listed.
 const DATA_TYPES = {
   auto: true,
   fp32: true,
@@ -95,17 +83,13 @@ const DATA_TYPES = {
   q1f16: true,
 } satisfies Record<DataType, true>;
 
-function isDeviceType(value: string | undefined): value is DeviceType {
-  return value !== undefined && Object.hasOwn(DEVICE_TYPES, value);
-}
-
 function isDataType(value: string | undefined): value is DataType {
   return value !== undefined && Object.hasOwn(DATA_TYPES, value);
 }
 
-// Narrow a configured string onto the lib's own vocabulary.
-function resolveDevice(configured: string | undefined): DeviceType {
-  return isDeviceType(configured) ? configured : CPU_DEVICE;
+// Unset, the CPU: the device the lib runs on everywhere. A name outside the vocabulary never gets here (the boot refuses it).
+function resolveDevice(configured: LocalLightDevice | undefined): DeviceType {
+  return configured ?? CPU_DEVICE;
 }
 
 export function resolveEmbedDtype(configured: string | undefined): DataType {

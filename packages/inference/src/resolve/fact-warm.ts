@@ -5,6 +5,10 @@
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { FactsReach, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogReaderOf } from "@orb/contracts/inference";
+import { errorMessage } from "@orb/kit/error-message";
+import { DomainNoCredentialError } from "@orb/kit/errors";
+import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { ProviderError } from "../contract/errors.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behaveAs, detectionUrl, hydrateDetect } from "./behave-as.ts";
 import { catalogMirrorOf, noteFactReader } from "./fact-readers.ts";
@@ -136,9 +140,15 @@ export async function warmedOrCached(
   read: FactsRead<WarmReach>,
 ): Promise<ProviderDef> {
   // A failed warm leaves the kind read on the cached facts; `resolveTaskFold` runs the same warm uncaught and throws it.
+  // Only the faults a warm's own reach makes are contained: a provider's refusal, a revoked key and a transport failure.
+  // Anything else is a fault in this code, and is thrown.
   try {
     return (await warmFacts(ctx, provider, connection, read)).behaved;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof ProviderError || error instanceof DomainNoCredentialError || isFetchFailure(error))) {
+      throw error;
+    }
+    ctx.deps.log.warn({ providerId: provider.id, error: errorMessage(error) }, "inference: a facts warm failed; the kind read stays on the facts held");
     return behaveAs(ctx, provider, connection);
   }
 }

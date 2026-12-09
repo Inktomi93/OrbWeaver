@@ -53,8 +53,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
       baseUrl: connection.baseUrl,
       secret: connection.credential.secret,
       headers: connection.transport?.headers,
-      sleepPath: sleep.isSleepingPath,
-      wakePath: sleep.wakePath,
+      sleep,
     };
     if (!(await reachability.asleep(target, signal))) {
       return;

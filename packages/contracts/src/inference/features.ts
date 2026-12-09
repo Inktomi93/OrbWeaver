@@ -77,6 +77,9 @@ export const BANNED_STRINGS_SPELLINGS = ["list", "logit-bias-ban", "vllm-bad-wor
  *  (`chat_completion/protocol.py`); stock vLLM reads none of these keys, so only a connection whose server loads
  *  processors that read them declares it. */
 export const SAMPLER_ENVELOPES = ["vllm-xargs"] as const;
+
+/** The key a sleep check answers `true` under when the declared pair states none: vLLM's (`/is_sleeping`). */
+export const DEFAULT_SLEEPING_KEY = "is_sleeping";
 export type SamplerEnvelope = (typeof SAMPLER_ENVELOPES)[number];
 
 /** What one envelope carries. `knobs` ride inside it under {@link DEFAULT_SAMPLER_KEYS} (llama.cpp's names, which the
@@ -484,7 +487,16 @@ export const serverFeaturesSchema = z
     rerankRequest: z.enum(RERANK_REQUESTS).optional(),
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
-    sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),
+    sleep: z
+      .object({
+        isSleepingPath: declaredPathSchema,
+        wakePath: declaredPathSchema,
+        /** The key of the check's JSON reply that reads `true` while the server sleeps. Absent ⇒ {@link DEFAULT_SLEEPING_KEY},
+         *  the key vLLM answers under, which every pair declared before this field was written for. */
+        sleepingKey: z.string().min(1).optional(),
+      })
+      .strip()
+      .optional(),
     /** Fan-out caps, one per surface that takes a `concurrency` dep; absent ⇒ {@link WIRE_DEFAULT_FEATURES}. NO env key. */
     concurrency: z
       .object({

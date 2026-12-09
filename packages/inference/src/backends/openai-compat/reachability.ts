@@ -6,6 +6,7 @@
 // composer render) shares one probe.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
+import { DEFAULT_SLEEPING_KEY } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
@@ -40,9 +41,9 @@ function sleepUrl(baseUrl: string, path: DeclaredPath): string {
   return `${serverRootOf(baseUrl)}${path}`;
 }
 
-// vLLM answers `{ "is_sleeping": true }`; a literal `true` under `is_sleeping` or `sleeping` reads asleep.
-function readsAsleep(json: unknown): boolean {
-  return isPlainObject(json) && (json["is_sleeping"] === true || json["sleeping"] === true);
+// The reply states the sleep as a literal `true` under the key the row declares (vLLM's `is_sleeping` where it declares none).
+function readsAsleep(json: unknown, sleep: NonNullable<ProbeTarget["sleep"]>): boolean {
+  return isPlainObject(json) && json[sleep.sleepingKey ?? DEFAULT_SLEEPING_KEY] === true;
 }
 
 function wakeAborted(cause?: unknown): ProviderError {
@@ -75,12 +76,12 @@ async function readJson(
 
 // Whether the server says it sleeps. The sleep route is optional evidence: a server or proxy that does not serve it
 // is not asleep, and only the model list can call that server down.
-async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleepPath: DeclaredPath, signal: AbortSignal): Promise<boolean> {
+async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleep: NonNullable<ProbeTarget["sleep"]>, signal: AbortSignal): Promise<boolean> {
   // A sleep read the server does not answer is `false`: `probeOnce` then asks the model list, and `wakeBeforeSend` in
   // openai-compat/index.ts lets the task run, where it meets the same server and rejects with its own classified
   // ProviderError. A cancel is rethrown here as `wakeAborted`, and any fault that is not an unanswered read rejects.
   try {
-    return readsAsleep(await readJson(deps, target, { url: sleepUrl(target.baseUrl, sleepPath), label: "sleep probe" }, signal));
+    return readsAsleep(await readJson(deps, target, { url: sleepUrl(target.baseUrl, sleep.isSleepingPath), label: "sleep probe" }, signal), sleep);
   } catch (err) {
     if (signal.aborted) {
       throw wakeAborted(err);
@@ -94,7 +95,7 @@ async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleepP
 
 async function probeOnce(deps: ReachabilityDeps, target: ProbeTarget, signal: AbortSignal): Promise<Reachability> {
   try {
-    if (target.sleepPath !== undefined && (await readsSleeping(deps, target, target.sleepPath, signal))) {
+    if (target.sleep !== undefined && (await readsSleeping(deps, target, target.sleep, signal))) {
       return "asleep";
     }
     await readJson(deps, target, { url: openAiPath(target.baseUrl, MODELS_PATH), label: "reachability probe" }, signal);
@@ -184,7 +185,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
     cache.delete(baseUrl);
   };
 
-  const asleep = (target: SleepTarget, signal: AbortSignal): Promise<boolean> => readsSleeping(deps, target, target.sleepPath, signal);
+  const asleep = (target: SleepTarget, signal: AbortSignal): Promise<boolean> => readsSleeping(deps, target, target.sleep, signal);
 
   const wakeOnce = async (target: SleepTarget, signal: AbortSignal): Promise<boolean> => {
     invalidate(target.baseUrl);
@@ -194,7 +195,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
     // `wakeBeforeSend` (openai-compat/index.ts) throw a retryable `model_unavailable` ProviderError. A cancel of this
     // task's own signal throws `wakeAborted` at once.
     const refused = await deps
-      .fetch(sleepUrl(target.baseUrl, target.wakePath), {
+      .fetch(sleepUrl(target.baseUrl, target.sleep.wakePath), {
         method: "POST",
         headers: authHeaders(target.secret, target.headers),
         redirect: "manual",

@@ -17,7 +17,7 @@ import {
   OWNER_HANDLES_KEY,
   shareRelayKindSchema,
 } from "@orb/contracts/identity";
-import { localLightCpuPercentSchema } from "@orb/contracts/inference";
+import { localLightCpuPercentSchema, localLightDeviceSchema } from "@orb/contracts/inference";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import { LOG_LEVELS } from "@orb/contracts/settings";
@@ -341,8 +341,8 @@ const envObjectSchema = z
     LOCAL_LIGHT_CPU_COUNT: z.coerce.number().int().positive().optional(),
     LOCAL_LIGHT_CGROUP_ROOT: z.string().min(1).optional(),
     // The device the models load on, in the library's own vocabulary; a load that fails there retries once on the CPU, and
-    // a name outside that vocabulary runs on the CPU. Unset, the CPU.
-    LOCAL_LIGHT_DEVICE: z.string().min(1).optional(),
+    // a name outside that vocabulary refuses the boot. Unset, the CPU.
+    LOCAL_LIGHT_DEVICE: localLightDeviceSchema.optional(),
     // `on` warms the local-light weights in the background just after the listener binds. Owner ruling: OFF by
     // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
     // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,

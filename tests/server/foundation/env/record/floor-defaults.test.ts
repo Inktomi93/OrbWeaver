@@ -54,6 +54,14 @@ test("LOCAL_LIGHT_CPU_PERCENT takes a whole percentage and refuses every other s
   }
 });
 
+test("LOCAL_LIGHT_DEVICE takes a device the kernel names and refuses every other spelling at the parse", () => {
+  expect(createTestEnv().LOCAL_LIGHT_DEVICE).toBeUndefined();
+  expect(createTestEnv({ ["LOCAL_LIGHT_DEVICE"]: "cuda" }).LOCAL_LIGHT_DEVICE).toBe("cuda");
+  for (const value of ["CUDA", "gpu0", "nvidia", " cpu", ""]) {
+    expect(() => createTestEnv({ ["LOCAL_LIGHT_DEVICE"]: value }), JSON.stringify(value)).toThrow("LOCAL_LIGHT_DEVICE");
+  }
+});
+
 // z.stringbool unpinned is case-insensitive and accepts 1/0/yes/no/on/off; adopting it would widen every boolean knob.
 test("boolean knobs accept exactly lowercase true and false", () => {
   expect(createTestEnv({ ["CORPUS_AUTOINDEX"]: "false" }).CORPUS_AUTOINDEX).toBe(false);

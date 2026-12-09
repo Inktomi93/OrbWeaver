@@ -3,7 +3,7 @@
 // What an image embed writes and stores. The vLLM route is a chat-shaped body: a system row carrying the cookbook
 // instruction for the side (a text query takes the query instruction or the call's own, an image or a pair the document
 // one) and a user row of the input's parts. One input is one POST, an empty text input is never sent and keeps its slot as
-// null, and an answer that holds no vector leaves its slot null. A vector arrives as numbers or as base64 float32s: the
+// null, and an answer that holds no vector is refused like a count that does not match. A vector arrives as numbers or as base64 float32s: the
 // packed form decodes to the same vector, one whose bytes are not whole float32s is refused, a longer MRL vector is cut and
 // normalised, and any other width is refused with both widths. A model that takes an input type and states no words is
 // sent `query` for text and `document` for an image. The ledger prices a text-only call from the connection's rate and
@@ -108,10 +108,10 @@ test("the vLLM body is the chat-shaped one: a text query under the query instruc
   expect(JSON.stringify(bare.bodies[0])).not.toContain('"text":"   "');
 });
 
-test("several inputs are one POST each in order, an empty text input is never sent and keeps its slot as null, and an answer with no vector leaves its slot null", async () => {
+test("several inputs are one POST each in order, and an empty text input is never sent and keeps its slot as null", async () => {
   const sent = await imageEmbed({
     input: { kind: "text", input: ["a lake", "   ", "a hill", "a field"] },
-    server: { answers: [{ embedding: [3, 4] }, { embedding: [5, 12] }, {}] },
+    server: { answers: [{ embedding: [3, 4] }, { embedding: [5, 12] }, { embedding: [8, 15] }] },
   });
   expect(sent.bodies).toHaveLength(3);
   expect(sent.bodies.map((body) => JSON.stringify(body))).toEqual([
@@ -123,8 +123,13 @@ test("several inputs are one POST each in order, an empty text input is never se
     [0.6, 0.8],
     null,
     [0.385, 0.923],
-    null,
+    [0.471, 0.882],
   ]);
+});
+
+test("an answer that holds no vector is refused with the count it expected and the count it got, and stores nothing", async () => {
+  const { error } = await settledProviderError(() => imageEmbed({ input: { kind: "image", input: IMAGE }, server: { answers: [{}] } }));
+  expect(error).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("expected 1, got 0") });
 });
 
 test("a base64 vector decodes to the same vector the numbers give, and bytes that are not whole float32s are refused", async () => {

@@ -458,6 +458,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       sleep: {
         isSleepingPath: "/is_sleeping",
         wakePath: "/wake_up",
+        sleepingKey: "is_sleeping",
       },
       rerankPath: RERANK_PATH,
       imageEmbedApi: "vllm-messages",

@@ -126,6 +126,20 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
+// One input rides each POST, so one vector comes back: an empty `data` is a reply that embedded nothing, which would
+// otherwise read as an input the server filtered out.
+function soleItem(response: EmbeddingsResponse, label: string): EmbeddingsResponse["data"][number] {
+  const [item] = response.data;
+  if (item === undefined || response.data.length !== 1) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `${label}: embedding count does not match the inputs — expected 1, got ${response.data.length}`,
+    });
+  }
+  return item;
+}
+
 function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
   slot?.record({
@@ -203,10 +217,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
       } finally {
         ledgerSlot?.release();
       }
-      const item = response.data[0];
-      if (item !== undefined) {
-        vectors[i] = fitToDim(Array.from(decodeEmbeddingVector(item.embedding, label)), { dims: dim, mrl }, label);
-      }
+      vectors[i] = fitToDim(Array.from(decodeEmbeddingVector(soleItem(response, label).embedding, label)), { dims: dim, mrl }, label);
     }
   };
   const workerCount = Math.min(connection.features.concurrency.imageEmbed, bodies.length);
