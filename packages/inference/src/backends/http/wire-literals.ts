@@ -8,6 +8,10 @@ export const EVENT_STREAM = "text/event-stream";
 /** The most of a failed reply's body read back for its message: room for any vendor's refusal, never a whole page. */
 export const ERROR_BODY_LIMIT = 65_536;
 
+/** The most a probe that answers on any status reads of the body: room for a large embedding vector, and a bound on a
+ *  server that streams without end inside the probe's deadline. */
+export const PROBE_BODY_LIMIT = 1_048_576;
+
 /** The OpenAI-style SSE stream's closing `data:` payload. */
 export const SSE_DONE = "[DONE]";
 

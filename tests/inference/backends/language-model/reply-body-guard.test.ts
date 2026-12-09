@@ -5,8 +5,13 @@
 // the SDK's error reading takes it. A reply that does not declare JSON passes through untouched. A failed reply's body reaches
 // the SDK cut at the error-body limit, after the connection's credential is scrubbed from the whole of it, so a key that
 // straddles the cut leaves neither half behind.
+import type { WireCapture } from "@orb/contracts/debug";
+import { wireCaptureSchema } from "@orb/contracts/debug";
 import { ProviderError } from "@orb/inference";
+import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
+import { testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { ERROR_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
@@ -98,4 +103,56 @@ test("a credential a JSON body spells as escapes and that straddles the cut is r
   expect(text).not.toContain(SECRET.slice(-8));
   expect(text).not.toContain(escapedJson(SECRET.slice(0, 8)));
   expect(text).not.toContain(escapedJson(SECRET.slice(-8)));
+});
+
+// The over-read cuts the last reflected copy of the key, so no literal matches the fragment; scrubbing the earlier copies
+// then shortens the text, which would slide that fragment into the shown window.
+const FRAGMENT_UNITS = 12;
+
+test.each([
+  { spelling: "raw", spell: (value: string): string => value },
+  { spelling: "escaped", spell: escapedJson },
+])("a $spelling key the over-read cuts stays out of the handed-on body even when the scrub shortens the text ahead of it", async ({ spell }) => {
+  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
+  const spelled = spell(SECRET);
+  const fragment = spell(SECRET.slice(0, FRAGMENT_UNITS));
+  const echoes = `${spelled} `.repeat(Math.ceil(secretScrubReach(secrets) / (spelled.length - 1)) + 1);
+  const body = `${echoes}${"x".repeat(overreadLimit(secrets) - fragment.length - echoes.length)}${spelled}${"y".repeat(64)}`;
+  const text = await (await failedWith(500, body)).text();
+  // The control: the scrub did shorten the text below the cap, so the slice reached past the old over-read edge.
+  expect(text.length).toBeLessThan(ERROR_BODY_LIMIT);
+  expect(text).not.toContain(fragment);
+});
+
+// The capture's `responseBody` is the literal wire text with the credential masked: a duplicate key, a number past double
+// precision and an escaped bidi control all stay as the server sent them.
+test.each([
+  { status: 500, kind: "failed" },
+  { status: 200, kind: "successful" },
+])("a $kind whole-JSON reply is captured as the wire spelled it, with only the credential masked", async ({ status }) => {
+  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
+  const wire = `{\n  "error": {"message": "bad \\u202eevil <b> ${SECRET}", "code": "first", "code": "second", "id": 12345678901234567890, "ratio": 1.50}\n}`;
+  const entries: Parameters<NonNullable<Parameters<typeof wrapFetch>[0]["capture"]>["sink"]>[0][] = [];
+  const provider = wrapFetch({
+    fetch: () => Promise.resolve(new Response(wire, { status, headers: JSON_HEADERS })),
+    secrets,
+    label: "wire literal",
+    responseMap: undefined,
+    upstreamEcho: null,
+    reasoningKeys: undefined,
+    capture: {
+      sink: (row) => entries.push(row),
+      chatId: undefined,
+      buddyStep: undefined,
+      api: "chat-completions",
+      wire: "openai-compat",
+      providerId: testProviderId("wire-literal"),
+      model: testModelId("wire-literal"),
+      reply: true,
+    },
+  });
+  await (await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).catch(() => null))?.text();
+  await expect.poll(() => entries.length).toBe(1);
+  const entry: WireCapture = wireCaptureSchema.parse({ ...entries[0], at: 1 });
+  expect(entry.responseBody).toBe(wire.replaceAll(SECRET, secretSafeRedactionMarker(secrets)));
 });

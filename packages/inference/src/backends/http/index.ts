@@ -2,7 +2,7 @@
 // every backend and reader shares. Only what another module imports is forwarded.
 
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText } from "./capped-body.ts";
+export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,
@@ -18,7 +18,6 @@ export {
 export {
   authHeaders,
   BEARER_HEADER,
-  bodyByteReader,
   fetchJson,
   isRedirect,
   keyCheckUrl,

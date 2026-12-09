@@ -962,6 +962,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
   "packages/inference/src/backends/http/error-classify.ts":
     "providerErrorFromHttp, OPENAI_SPEND_CODES and ANTHROPIC_SPEND_CODES: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, and the billing codes the retry suite sends one refusal for, which no inference door forwards",
+  "packages/inference/src/backends/http/capped-body.ts":
+    "overreadLimit: the read bound of a body shown to a reader, which the straddle suite sizes a body to so a key lands across the cut, and which no inference door forwards",
+  "packages/inference/src/backends/agent-sdk/session/frames.ts":
+    "buildSeedFrames, sessionMatchesSeed, sessionContainsSeedPrefix and isBranchDivergence: the resume gate's run-by-run comparison its unit suite drives over hand-built stored sessions and seeds, which no inference door forwards",
   "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
   "packages/inference/src/backends/http/sse.ts":

@@ -418,8 +418,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
           secrets,
         });
   // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error on purpose (the classification is
-  // only the retry policy's input, and the openai-compat replay peels `responseBody`/`cause` off that raw object, which
-  // `providerErrorFromHttp` would scrub away). Left alone, every streaming-chat failure would escape the package raw: a
+  // only the retry policy's input). Left alone, every streaming-chat failure would escape the package raw: a
   // cancelled turn would surface a bare `DOMException: AbortError` where the agent-sdk and local-light wires surface
   // `ProviderError{kind:"aborted"}`. So the classify happens here, outside everything that needs the raw error.
   // `classify` returns an existing `ProviderError` untouched.

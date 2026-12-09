@@ -20,7 +20,7 @@ import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.t
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import type { OfferedRoute } from "#inference/contract/resolved.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
-import { composeTurn } from "#inference/plan/compose.ts";
+import { composeTurn, givenUpSignature } from "#inference/plan/compose.ts";
 import type { RouteChoice } from "#inference/route/select.ts";
 import { chooseRoute, routeRefusalError } from "#inference/route/select.ts";
 import { ANSWER_FORMAT, askOf, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
@@ -129,18 +129,10 @@ function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boo
   return composed.ok && (composed.fallbacks.length > 0 || composed.warnings.some((warning) => VALUE_DROPS.includes(warning.code)));
 }
 
-/** What a composed turn gave up, as a comparable key: the axes that fell back and each dropped stated value. */
-function givenUpKey(turn: ComposedTurn<ChatApi>): string {
-  const values = turn.warnings.flatMap((warning) =>
-    VALUE_DROPS.includes(warning.code) ? [warning.code === WARNING_CODE.samplingKnobDropped ? `${warning.code}:${warning.knob}` : warning.code] : [],
-  );
-  return [...new Set([...turn.fallbacks.map((fallback) => `axis:${fallback.axis}`), ...values])].toSorted().join(",");
-}
-
 /** Where no route carries the turn whole: when every route that composed gave up the identical set the first native one
  *  of them wins, else the first that composed. */
 function gaveUpPick(routes: readonly Route[], composed: readonly (ComposedTurn<ChatApi> | ComposeRefusal)[]): number {
-  const composedAt = composed.flatMap((turn, at) => (turn.ok ? [{ at, key: givenUpKey(turn) }] : []));
+  const composedAt = composed.flatMap((turn, at) => (turn.ok ? [{ at, key: givenUpSignature(turn) }] : []));
   const [first] = composedAt;
   const tied = first !== undefined && composedAt.every(({ key }) => key === first.key);
   const native = tied ? composedAt.find(({ at }) => routes[at] !== undefined && onNativeApi(routes[at])) : undefined;

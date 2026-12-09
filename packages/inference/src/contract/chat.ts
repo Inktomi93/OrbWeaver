@@ -622,7 +622,7 @@ interface SessionArm {
    *  its own cache markers and carries no slop list for the names to be exempted from. */
   readonly cacheBreakpointDepth?: number | undefined;
   readonly slopAllowNames?: readonly string[] | undefined;
-  /** What the role-floor step changed in the history this arm seeds from; the runner reports it beside its other
+  /** What the role-floor step changed in the history this request seeds from; the runner reports it beside its other
    *  warnings. Absent ⇒ the history passed untouched. */
   readonly roleFloor?: readonly ResolvedWarning[] | undefined;
 }

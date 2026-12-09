@@ -113,7 +113,7 @@ function compactionWindowOf(asked: number | undefined, window: number, warnings:
   }
   warnings.push({
     code: WARNING_CODE.contextWindowClamped,
-    message: `Max context ${String(asked)} exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+    message: `A context size of ${String(asked)} tokens exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
     askedWindow: asked,
     appliedWindow: window,
   });

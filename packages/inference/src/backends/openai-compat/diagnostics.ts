@@ -13,11 +13,11 @@ import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
 import {
   authHeaders,
-  bodyByteReader,
   fetchJson,
   keyCheckUrl,
   MODELS_PATH,
   openAiPath,
+  readCapped,
   redactHeaders,
   redactSecretsFromText,
   requestUrlOf,
@@ -110,32 +110,6 @@ export async function accountCredits(req: DiagnosticRequest<"openai-compat">, de
   const label = "account credits";
   const { path, reply } = requireCreditsRead(req.connection, label);
   return CREDITS_READERS[reply](await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
-}
-
-// Read at most `BODY_PREVIEW_LIMIT + overhang` UTF-16 code units and cancel the rest — the over-read lets
-// the by-value scrub see a credential the endpoint reflected ACROSS the cut, one unit throughout.
-async function readBodyPreview(res: Response, overhang: number): Promise<string> {
-  if (res.body === null) {
-    return "";
-  }
-  const budget = BODY_PREVIEW_LIMIT + overhang;
-  const reader = bodyByteReader(res.body);
-  const decoder = new TextDecoder();
-  let out = "";
-  try {
-    let ended = false;
-    while (!ended && out.length < budget) {
-      const chunk = await reader.read();
-      ended = chunk.done;
-      out += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true });
-    }
-    if (!ended) {
-      await reader.cancel();
-    }
-    return out.slice(0, budget);
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 function inspectionRequest(url: string, headers: Record<string, string>, body: unknown, secrets: ProviderScrubSet): EndpointInspection["request"] {
@@ -238,7 +212,7 @@ async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Prom
   }
   // A body that dies mid-read (fetch's `TypeError`, or the abort of the send's own deadline) degrades to an explicit
   // empty preview while status and headers remain inspectable. Any other fault rejects.
-  const text = await readBodyPreview(reply, secretScrubReach(secrets)).catch((error: unknown): string => {
+  const text = await readCapped(reply, BODY_PREVIEW_LIMIT + secretScrubReach(secrets), secrets).catch((error: unknown): string => {
     if (!isFetchFailure(error)) {
       throw error;
     }

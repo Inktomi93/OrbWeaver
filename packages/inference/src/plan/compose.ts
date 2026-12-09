@@ -715,7 +715,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
 // What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and
 // each stated sampler the route's sampling plan does not spell. The drop warnings are the test, not the stated fields,
 // because a planner drops only what this turn would use: a parallel-tools value on a turn with no tools is no loss.
-export function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
+function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
   const values = composed.knobs.sampling;
   const dropped = composed.warnings.flatMap((warning) => {
     const named = STATED_DROPS[warning.code];
@@ -726,6 +726,15 @@ export function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
   });
   const unspelled = SAMPLER_KNOBS.filter((knob) => values[knob] !== undefined && !knobRides(composed.sampling, knob));
   return [...new Set([...composed.fallbacks.map((fallback) => fallback.axis), ...dropped, ...unspelled])];
+}
+
+/** What a composed turn gives up, as one comparable text: {@link givenUpOf} and the level each effort clamp sent. Two
+ *  routes that clamp a stated effort to different levels give up different things, so a tie needs the same signature. */
+export function givenUpSignature(composed: ComposedTurn<ChatApi>): string {
+  const sentLevels = composed.warnings.flatMap((warning) =>
+    warning.code === WARNING_CODE.effortClamped ? [`effort sent ${String(warning.appliedEffort)}`] : [],
+  );
+  return [...givenUpOf(composed), ...sentLevels].toSorted().join("\n");
 }
 
 /** Does this composed turn carry everything the turn states ({@link givenUpOf} is empty)? The selector sends a turn to

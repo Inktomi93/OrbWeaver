@@ -13,6 +13,7 @@ import {
   BANNED_STRINGS_SPELLINGS,
   CATALOG_READERS,
   CREDITS_REPLIES,
+  DEFAULT_SLEEPING_KEY,
   DOCUMENT_PARSE_PURPOSES,
   EFFORT_SPELLINGS,
   endpointFeaturesSchema,
@@ -202,7 +203,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   sleep: [
     { keys: ["sleep", "isSleepingPath"], name: "sleep check path", edit: { kind: "text" } },
     { keys: ["sleep", "wakePath"], name: "wake path", edit: { kind: "text" } },
-    { keys: ["sleep", "sleepingKey"], name: "sleeping reply key", edit: { kind: "text" }, unset: "not set: is_sleeping" },
+    { keys: ["sleep", "sleepingKey"], name: "sleeping reply key", edit: { kind: "text" }, unset: `not set: ${DEFAULT_SLEEPING_KEY}` },
   ],
   // Pricing is one required base pair with separately declared optional rates: the cache and reasoning rates and the
   // per-request fee. The price list can state several prompt-length steps; the editor offers the first one, which every

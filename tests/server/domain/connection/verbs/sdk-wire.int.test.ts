@@ -155,6 +155,18 @@ test.each([
   );
 });
 
+test("native SDK verify with no init frame states no credential source and still warns it cannot vouch for the credential", { tags: "slow" }, async () => {
+  await using root = await rootFor("no-init");
+  const connection = await savedConnection(root);
+  const principal = await root.principalFor(root.ownerId);
+  using warning = vi.spyOn(root.logger, "warn");
+  const verified = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
+  // Positive control: the turn itself ran and answered; only the source is absent, not a placeholder.
+  expect(verified.ok).toBe(true);
+  expect(verified).not.toHaveProperty("apiKeySource");
+  expect(warning.mock.calls.some(([fields]) => typeof fields === "object" && fields !== null && "apiKeySource" in fields)).toBe(true);
+});
+
 test("native SDK metadata projects actual events and deltas without changing paid-result accounting", { tags: "slow" }, async () => {
   await using root = await rootFor("metadata");
   const connection = await savedConnection(root);

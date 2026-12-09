@@ -497,7 +497,7 @@ export const serverFeaturesSchema = z
         isSleepingPath: declaredPathSchema,
         wakePath: declaredPathSchema,
         /** The key of the check's JSON reply that reads `true` while the server sleeps. Absent ⇒ {@link DEFAULT_SLEEPING_KEY},
-         *  the key vLLM answers under, which every pair declared before this field was written for. */
+         *  the key vLLM answers under. */
         sleepingKey: z.string().min(1).optional(),
       })
       .strip()

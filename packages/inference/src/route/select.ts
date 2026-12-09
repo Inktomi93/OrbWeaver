@@ -5,10 +5,11 @@
 // when that route carries it whole, else the first in row order. Only when no route manages that does a route that
 // composed carry it, with the warnings for what it gave up. That is compose's own ordering one level up: a fallback
 // or a drop is a demand given up, so a later route that gives up nothing beats it. Among routes that all give something
-// up, an identical set of given-up values (`givenUpOf`) is a tie, which the native api breaks as it does for whole
-// routes, then row order; row order alone decides only when the routes give up different values. A system row a route folds into user text is not given up: the fold keeps it in
-// place as a framed note, so it weighs nothing here. The caller states the intent over every offered
-// route (`statedOnConnection`), never over one, so a value only a later route's model takes still reaches the selector.
+// up, an identical set of given-up values and sent effort levels (`givenUpSignature`) is a tie, which the native api
+// breaks as it does for whole routes, then row order; row order alone decides only when the routes give up different
+// values. A system row a route folds into user text is not given up: the fold keeps it in place as a framed note, so it
+// weighs nothing here. The caller states the intent over every offered route (`statedOnConnection`), never over one,
+// so a value only a later route's model takes still reaches the selector.
 // The preset readout asks the same question of a preset's own turn (`presetRouteOf`), so it previews the route a send
 // would take.
 //
@@ -33,7 +34,7 @@ import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { chatLabelOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
-import { carriesWhole, composeRefusalReason, givenUpOf, presetTurnOn, uncomposableError } from "../plan/compose.ts";
+import { carriesWhole, composeRefusalReason, givenUpSignature, presetTurnOn, uncomposableError } from "../plan/compose.ts";
 
 /** One offered route's refusal of the turn. */
 export interface RouteRefusal {
@@ -64,7 +65,7 @@ function bestGaveUp<R extends RankedRoute>(candidates: readonly GaveUp<R>[]): Ro
   if (first === undefined) {
     return undefined;
   }
-  const setOf = (candidate: GaveUp<R>): string => givenUpOf(candidate.composed).toSorted().join("\n");
+  const setOf = (candidate: GaveUp<R>): string => givenUpSignature(candidate.composed);
   const tied = candidates.every((candidate) => setOf(candidate) === setOf(first));
   const chosen = (tied ? candidates.find((candidate) => onNativeApi(candidate.route)) : undefined) ?? first;
   return { ok: true, route: chosen.route, composed: chosen.composed };

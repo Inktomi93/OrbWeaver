@@ -4,7 +4,7 @@
 // text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
 // sliced to the display cap.
 
-import { secretScrubReach } from "@orb/kit/secret-redaction";
+import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { decodedJsonText } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
@@ -21,12 +21,17 @@ export interface CappedRead {
 
 /** Read one stream to `limit` UTF-16 code units, cancelling the source past it rather than draining it. `limit` is counted
  *  in code units because that is the unit `String.includes` matches in, so a byte-counted read against a code-unit slice
- *  would reopen the straddle hole for any body with multi-byte content ahead of the credential. */
-export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number): Promise<CappedRead> {
+ *  would reopen the straddle hole for any body with multi-byte content ahead of the credential.
+ *
+ *  A read the cap cut drops the tail that can begin a spelling of one of `secrets`: the cut leaves a credential half
+ *  present, and the scrub that follows shortens the text ahead of it, which would slide that fragment into the shown
+ *  window. A body that ended on its own keeps its tail, where a whole literal is scrubbed. */
+export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number, secrets: readonly string[] = []): Promise<CappedRead> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let out = "";
   let tearDown: { readonly error: unknown } | null = null;
+  let cut = false;
   try {
     for (;;) {
       const chunk = await reader.read();
@@ -36,6 +41,7 @@ export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: 
       }
       out += decoder.decode(chunk.value, { stream: true });
       if (out.length >= limit) {
+        cut = true;
         await reader.cancel();
         break;
       }
@@ -45,7 +51,8 @@ export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: 
   } finally {
     reader.releaseLock();
   }
-  return { text: out.slice(0, limit), tearDown };
+  const text = out.slice(0, limit);
+  return { text: cut ? text.slice(0, text.length - secretSpellingTail(text, secrets)) : text, tearDown };
 }
 
 /** The read bound of a body shown to a reader: the display cap plus the scrub's reach over the connection's credentials. */
@@ -54,15 +61,22 @@ export function overreadLimit(secrets: ProviderScrubSet): number {
 }
 
 /** A body read to `limit`; a read the abort or reset cut short throws, so the caller never takes it for a whole one. */
-export async function readCapped(res: Response, limit: number): Promise<string> {
+export async function readCapped(res: Response, limit: number, secrets: readonly string[] = []): Promise<string> {
   if (res.body === null) {
     return "";
   }
-  const read = await readCappedStream(res.body, limit);
+  const read = await readCappedStream(res.body, limit, secrets);
   if (read.tearDown !== null) {
     throw read.tearDown.error;
   }
   return read.text;
+}
+
+/** The over-read text of a body scrubbed whole and cut to the display cap, left as the wire spelled it. The wire capture
+ *  takes this one, because `responseBody` is the literal wire text: decoding would collapse a duplicate key, round a large
+ *  integer and turn an escaped control character into a raw one. */
+export function scrubbedWireText(raw: string, secrets: ProviderScrubSet): string {
+  return redactSecretsFromText(raw, secrets).slice(0, ERROR_BODY_LIMIT);
 }
 
 /** The over-read text of a body, decoded, scrubbed whole, then cut to the display cap. */

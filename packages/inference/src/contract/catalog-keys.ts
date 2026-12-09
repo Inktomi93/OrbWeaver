@@ -13,7 +13,7 @@ const TENANT_MARK = "@";
 const FAMILY_END = "#";
 
 /** The router catalog's one key. It is no family: no other key starts with it and no delete is by its prefix, so it takes
- *  no terminator, and a stored snapshot (and the 0051 move that rewrote its row) stays this key's. */
+ *  no terminator, and a stored snapshot stays this key's. */
 export const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
 
 export const ENDPOINT_CATALOG_PREFIX = "catalog:endpoint:";

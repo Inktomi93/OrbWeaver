@@ -16,6 +16,7 @@ import type { Backend, BackendRegistry, WireCaptureScope } from "../contract/bac
 import type { AgentSdkLifetime } from "../contract/backend-lifetimes.ts";
 import type { BackendDef } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
+import type { RunSideGen } from "../contract/side-gen.ts";
 import { runSideGen } from "./side-gen.ts";
 
 const ALWAYS = (): null => null;
@@ -54,8 +55,9 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       deps.log.info({ wire, missing }, "inference: wire not built — its need is absent on this install");
     }
   }
+  const sideGen: RunSideGen = (req, wire) => runSideGen(req, { ...wire, log: deps.log, now: deps.now });
   const shared = {
-    runSideGen,
+    runSideGen: sideGen,
     fetchGoogleModels,
     listGoogleModels,
     now: deps.now,
@@ -97,7 +99,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       captureWire: deps.captureWire,
       captureWireScope,
       imageToPng: deps.imageToPng,
-      runSideGen,
+      runSideGen: sideGen,
     });
   let cancelled = false;
   let agentSdk = skipped.has("agent-sdk") ? undefined : createAgent();

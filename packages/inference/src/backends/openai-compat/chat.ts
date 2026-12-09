@@ -392,9 +392,8 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
       retryOpts,
     );
 
-  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error because the replay in
-  // `drainWithReplay` peels `responseBody` and `cause` off that raw object, which `providerErrorFromHttp` would scrub
-  // away. Classifying here, after the replay and before the error leaves the package, keeps the one error class
+  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error, so the replay in `drainWithReplay`
+  // reads it before any classification. Classifying here, after the replay and before the error leaves the package, keeps the one error class
   // `packages/inference/src/contract/errors.ts` promises: a cancelled turn would otherwise surface a bare AbortError
   // where the other wires surface `ProviderError{kind:"aborted"}`. `classify` passes an existing `ProviderError` through.
   const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {

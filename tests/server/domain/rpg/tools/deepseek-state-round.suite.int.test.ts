@@ -134,7 +134,7 @@ interface DeepseekRoom extends AsyncDisposable {
  *  same api; the plan's order is the turn's order. */
 async function deepseekRoom(
   replies: readonly CoreWireReply[],
-  vehicle: "tools" | "structured",
+  vehicle: "auto" | "tools" | "structured",
   live: boolean,
   options: {
     readonly mode?: "cheap" | "folded";
@@ -581,6 +581,29 @@ test("the structured vehicle on the plain chat route rides the json_schema carri
   expect(schema).toContain(SCENE_TOOL);
   const view = await h.root.services.rpg.getTrackerView(params);
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
+});
+
+// `auto` is the shipped default vehicle. It takes the structured round first only where the tool round's choice would not
+// be forced, and the row's thinking withdraws that choice, so the round dials the json_schema carrier and no tool round.
+test("the auto vehicle on the DeepSeek row, where thinking withdraws the forced choice, takes the structured round first and lands state", async () => {
+  await using h = await deepseekRoom(
+    [
+      (): Response => coreProse("Corvin's blade catches Mira's arm."),
+      deepseekReply(JSON.stringify({ [RPG_STATE_CHANGES_FIELD]: [{ tool: SCENE_TOOL, args: { location: "The flooded undercroft" } }] })),
+    ],
+    "auto",
+    false,
+  );
+  const params = turnParams(h);
+  const turn = await runTurn(h, params);
+  expect(turn).toHaveLength(2);
+  const round = (await bodiesOf(turn))[1];
+  if (round === undefined) {
+    throw new Error("the state round never dialed the provider");
+  }
+  expect(round["tools"]).toBeUndefined();
+  expect(JSON.stringify(round["response_format"])).toContain(RPG_STATE_CHANGES_FIELD);
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
 });
 
 /** The vendor's answer to a forced tool: a `tool_use` of the very tool the request's `tool_choice` names. */

@@ -32,6 +32,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/server/src/infra/plugin-host/worker-runtime.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own broker",
     "message.value": "a command value is structured-cloned across the thread boundary from this worker's own broker, which carries no type",
+    posted: "a broker message is structured-cloned across the thread boundary from this worker's own broker, which carries no type",
   },
   "packages/ui/src/lib/class-merge.ts": {
     "Reflect.apply(target, thisArg, args)":

@@ -315,7 +315,8 @@ async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "comma
   return null;
 }
 
-port.on("message", (message: BrokerWorkerMessage) => {
+port.on("message", (posted: unknown) => {
+  const message = posted as BrokerWorkerMessage;
   if (message.kind === "bridge-result") {
     const request = settleBridgeCall(message.id);
     if (request === undefined) {

@@ -14,6 +14,7 @@ import { isConstraintViolation } from "@orb/db/query";
 import { expect, test } from "@orb/testkit/node";
 import { ownDb } from "@orb/testkit/node/composed";
 import { sql } from "drizzle-orm";
+import { vi } from "vitest";
 
 const PROBE = "CREATE TABLE probe(id INTEGER PRIMARY KEY, value INTEGER UNIQUE NOT NULL CHECK (value > 0))";
 
@@ -203,4 +204,32 @@ test("a batch takes the write lock before its first statement, so a read ahead o
   expect((await captured.client().batch(["SELECT count(*) FROM probe", "INSERT INTO probe(value) VALUES (1)"])).map((result) => result.rowsAffected)).toEqual([
     0, 1,
   ]);
+});
+
+test("a rollback that itself fails throws one error holding both failures, and its message names both", async () => {
+  const captured = capture();
+  using owned = ownDb(await createDb(":memory:", captured.wrap));
+  await owned.db.run(sql.raw(PROBE));
+  await owned.db.run(sql`INSERT INTO probe(value) VALUES (1)`);
+  const exec = DatabaseSync.prototype.exec;
+  const spy = vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (this: DatabaseSync, statement: string): void {
+    if (statement === "ROLLBACK") {
+      throw new Error("disk I/O error");
+    }
+    exec.call(this, statement);
+  });
+  let failure: unknown;
+  try {
+    failure = await failureOf(() => captured.client().batch(["INSERT INTO probe(value) VALUES (1)"]));
+  } finally {
+    spy.mockRestore();
+  }
+  expect(failure).toBeInstanceOf(SuppressedError);
+  expect(failure).toMatchObject({
+    message: expect.stringMatching(/ROLLBACK failed \(.*disk I\/O error.*\) after a failed transaction \(.*UNIQUE.*\)/),
+    error: { message: expect.stringContaining("disk I/O error") },
+    suppressed: { extendedCode: "SQLITE_CONSTRAINT_UNIQUE" },
+  });
+  // The failed rollback left the transaction open; closing the handle discards it.
+  await captured.client().execute("ROLLBACK");
 });

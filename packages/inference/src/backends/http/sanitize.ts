@@ -44,7 +44,7 @@ import type { ProviderScrubSet } from "#contract";
 import type { ScrubSource } from "#src/contract/http.ts";
 import { secretHeaderValues } from "./secret-scrub.ts";
 
-const DEFAULT_SANITIZE_MAX_LEN = 500;
+export const DEFAULT_SANITIZE_MAX_LEN = 500;
 
 /**
  * Strip control chars (C0, DEL and C1, preserving `\n`/`\t`), bidi format controls and HTML/XML tags from an

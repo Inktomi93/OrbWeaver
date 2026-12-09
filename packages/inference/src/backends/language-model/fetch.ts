@@ -45,6 +45,7 @@ import {
   SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
   scrubbedBodyText,
+  scrubbedWireText,
 } from "#backends/http";
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
@@ -308,7 +309,7 @@ function emitCapture(args: WrapFetchArgs, body: Record<string, unknown> | null, 
     // `debug.echo_upstream_body`) hands us our own key-in-body credential, and the provider's redaction is not ours.
     ...(came?.upstreamBody !== undefined ? { upstreamBody: scrubCapturedBody(came.upstreamBody, args.secrets) } : {}),
     ...(headers !== undefined ? { responseHeaders: capturedHeaders(headers, args.secrets) } : {}),
-    ...(came?.reply !== undefined ? { responseBody: scrubbedBodyText(came.reply, args.secrets) } : {}),
+    ...(came?.reply !== undefined ? { responseBody: scrubbedWireText(came.reply, args.secrets) } : {}),
   });
 }
 
@@ -382,7 +383,7 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
       ...(echoed === undefined ? {} : { upstreamBody: echoed }),
     });
   };
-  void readCappedStream(ours, echo === null ? overreadLimit(args.secrets) : ECHO_FRAME_LIMIT).then(
+  void readCappedStream(ours, echo === null ? overreadLimit(args.secrets) : ECHO_FRAME_LIMIT, args.secrets).then(
     (read) => {
       emit(read.text);
     },
@@ -400,8 +401,8 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
 // The error body capped and scrubbed, then re-framed so the SDK's failed-response handler reads a bounded body. The
 // capture rides the same text: on a failure the error body is the reply, and it is already in hand.
 async function failedResponse(args: WrapFetchArgs, res: Response, body: Record<string, unknown> | null): Promise<Response> {
-  const raw = await readCapped(res, overreadLimit(args.secrets));
-  // The entry takes the RAW over-read text: `emitCapture` runs the same scrub-then-slice pair, and handing it
+  const raw = await readCapped(res, overreadLimit(args.secrets), args.secrets);
+  // The entry takes the RAW over-read text: `emitCapture` scrubs then slices in the same order, and handing it
   // the already-sliced copy would re-introduce the truncate-first order the pair exists to avoid.
   emitCapture(args, body, res.headers, capturesReply(args) ? { reply: raw } : undefined);
   return await translated(args, new Response(scrubbedBodyText(raw, args.secrets), { status: res.status, statusText: res.statusText, headers: res.headers }));

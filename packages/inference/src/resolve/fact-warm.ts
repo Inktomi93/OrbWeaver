@@ -131,8 +131,8 @@ export async function heldFacts(ctx: ResolverContext, provider: ProviderDef, con
   return behaved;
 }
 
-/** A kind read gathers evidence, and what a provider says or a network does not leave the facts the mirrors already hold:
- *  a refusal, a revoked or absent key, a server that does not answer. The task that needs the key refuses with its own
+/** A kind read gathers evidence, and a provider's refusal, a revoked or absent key and a server that does not answer
+ *  leave the facts the mirrors already hold in place. The task that needs the key refuses with its own
  *  reason. A fault of this server (a stored key that will not decrypt, a bug) is thrown, so a write that reads the kind
  *  refuses with it instead of acting on facts it never refreshed. */
 export async function warmedOrCached(

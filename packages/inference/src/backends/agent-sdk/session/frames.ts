@@ -292,8 +292,9 @@ export function seedSessionId(chatId: ChatId, connectionId: UserConnectionId, se
   return agentSdkSessionIdSchema.parse(deterministicId(`${chatId}\u0000${connectionId}\u0000${salt}\u0000${seedBody(seed)}`));
 }
 
-// The content-addressing body the lineage id folds: role + the SAME projection the
-// comparators use, so an id and a match verdict can never disagree about what a seed IS.
+// The content-addressing body the lineage id folds: role + the projection of each row. The comparators fold same-role
+// rows into one run first, so the id is finer than the match verdict: two seeds that differ only in where a run splits
+// match one session and get two lineage ids.
 function seedBody(seed: readonly AgentSeedTurn[]): string {
   return seed.map((t) => `${t.role}\u0001${seedTurnText(t)}`).join("\u0002");
 }

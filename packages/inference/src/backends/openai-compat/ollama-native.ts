@@ -10,12 +10,12 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import {
-  bodyByteReader,
   CONTENT_TYPE,
   ERROR_BODY_LIMIT,
   EVENT_STREAM,
   encodeSseData,
   JSON_CONTENT_TYPE,
+  readCapped,
   requestUrlOf,
   SSE_DONE_LINE,
   serverRootOf,
@@ -444,27 +444,6 @@ function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): Readabl
   });
 }
 
-// An error body read to a bound, so a server that streams an endless error cannot hold the turn.
-async function cappedText(res: Response): Promise<string> {
-  if (res.body === null) {
-    return "";
-  }
-  const reader = bodyByteReader(res.body);
-  const decoder = new TextDecoder();
-  let out = "";
-  for (;;) {
-    const next = await reader.read();
-    if (next.done) {
-      return out + decoder.decode();
-    }
-    out += decoder.decode(next.value, { stream: true });
-    if (out.length >= ERROR_BODY_LIMIT) {
-      await reader.cancel();
-      return out.slice(0, ERROR_BODY_LIMIT);
-    }
-  }
-}
-
 function headersWith(res: Response, contentType: string): Headers {
   const headers = new Headers(res.headers);
   headers.set(CONTENT_TYPE, contentType);
@@ -474,7 +453,7 @@ function headersWith(res: Response, contentType: string): Headers {
 
 // An Ollama error body (`{"error":"…"}`) in the OpenAI error shape the SDK's error handler reads.
 async function failedResponse(res: Response): Promise<Response> {
-  const text = await cappedText(res);
+  const text = await readCapped(res, ERROR_BODY_LIMIT);
   // A non-JSON error body is still the server's message, handed on whole.
   const parsed = parseJsonText(text);
   const message = isPlainObject(parsed) && typeof parsed["error"] === "string" ? parsed["error"] : text;

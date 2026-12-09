@@ -50,7 +50,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<type
   };
   const runChatTurn = (req: AnthropicChatRequest): Promise<ChatResult> => runAnthropicChatTurn(req, chatDeps);
   const sideGen = (req: SummarizeRequest<typeof ANTHROPIC_WIRE> | StructuredRequest<typeof ANTHROPIC_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { chatTurns: { [ANTHROPIC_WIRE]: runChatTurn }, normalize, log: deps.log, now: deps.now });
+    deps.runSideGen(req, { chatTurns: { [ANTHROPIC_WIRE]: runChatTurn }, normalize });
   return {
     runChatTurn,
     summarize: sideGen,

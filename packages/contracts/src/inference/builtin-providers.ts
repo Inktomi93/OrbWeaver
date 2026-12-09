@@ -2,6 +2,7 @@
 // parsed once at module load in `providers.ts`. Most rows are `wire: openai-compat` plus a `features` block and need no
 // code: adding a provider is a row here, never a `Record` entry.
 
+import { DEFAULT_SLEEPING_KEY } from "./features.ts";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   LITEROUTER_PROVIDER_ID,
@@ -459,7 +460,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       sleep: {
         isSleepingPath: "/is_sleeping",
         wakePath: "/wake_up",
-        sleepingKey: "is_sleeping",
+        sleepingKey: DEFAULT_SLEEPING_KEY,
       },
       rerankPath: RERANK_PATH,
       imageEmbedApi: "vllm-messages",

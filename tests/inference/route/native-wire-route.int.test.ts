@@ -23,8 +23,9 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { TranscriptChatRequest } from "#inference/contract/chat.ts";
+import type { ComposedTurn } from "#inference/contract/compose.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
-import { composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
+import { chooseRoute, composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
@@ -143,6 +144,60 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
   expect(routed(codex, xhigh).connection.api).toBe("responses");
 });
 
+/** The levels a route's composed turn sends for a stated effort the model clamps. */
+function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved<"chat">["routes"]>[number], params: UserIntent): unknown[] {
+  const composed = composedTurnOf({
+    connection: transcriptConnection(onRoute(connection, route)),
+    signal: new AbortController().signal,
+    params: statedOnConnection(params, connection),
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  return composed.ok ? composed.warnings.filter((warning) => warning.code === WARNING_CODE.effortClamped).map((warning) => warning.appliedEffort) : [];
+}
+
+test("OpenRouter codex: routes that clamp a stated effort to different levels give up different things, so row order decides and not the native route", async () => {
+  await using root = await createRuntimeRoot();
+  const codex = await resolvedOn(root, OPENROUTER, "openai/gpt-5.1-codex");
+  const routes = codex.routes ?? [];
+  const request = (route: (typeof routes)[number]): TranscriptChatRequest => ({
+    connection: transcriptConnection(onRoute(codex, route)),
+    signal: new AbortController().signal,
+    params: statedOnConnection({ effort: "xhigh" }, codex),
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  // Every route clamps xhigh, so each composed turn carries the clamp warning; only the level it sent is set here.
+  const sending =
+    (levelOn: (api: ChatApi) => "high" | "xhigh") =>
+    (route: (typeof routes)[number]): ComposedTurn<ChatApi> => {
+      const composed = composedTurnOf(request(route));
+      if (!composed.ok) {
+        throw new Error(`${route.api} refused the turn`);
+      }
+      return {
+        ...composed,
+        warnings: composed.warnings.map((warning) =>
+          warning.code === WARNING_CODE.effortClamped ? { ...warning, appliedEffort: levelOn(route.api) } : warning,
+        ),
+      };
+    };
+  // Control: the same level on every route is the identical give-up, which the native Responses route wins.
+  expect(
+    chooseRoute(
+      routes,
+      sending(() => "high"),
+    ),
+  ).toMatchObject({ ok: true, route: { api: "responses" } });
+  // Chat sends xhigh where Responses sends high: chat gives up less of the stated level, so the native route does not take the tie.
+  expect(
+    chooseRoute(
+      routes,
+      sending((api) => (api === "chat-completions" ? "xhigh" : "high")),
+    ),
+  ).toMatchObject({ ok: true, route: { api: "chat-completions" } });
+});
+
 /** A server whose chat route spells no effort field, so it drops a stated effort, while its Responses route carries it. Both drop a display. */
 const CHAT_DROPS_EFFORT: ProviderDefInput = {
   id: "effort-only-on-responses",
@@ -189,6 +244,10 @@ test("LiteRouter: GPT ties go to Responses and Gemini ties to the native API, wh
   expect(statedOnConnection(EFFORT_MAX, gemini)).toEqual(EFFORT_MAX);
   expect(routed(gemini, EFFORT_MAX).connection.api).toBe("google-generative-ai");
   expect(routed(gpt, EFFORT_MAX).connection.api).toBe("responses");
+  // The tie is real: each route sends the same level, so neither gives up more of the stated effort.
+  for (const connection of [gpt, gemini]) {
+    expect(new Set((connection.routes ?? []).flatMap((route) => clampedLevels(connection, route, EFFORT_MAX)))).toEqual(new Set(["high"]));
+  }
 });
 
 test("Google: a tied turn and a seed only the native route carries both go native", async () => {

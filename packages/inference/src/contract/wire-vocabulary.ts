@@ -4,6 +4,7 @@
 
 import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
 import type { BeltOwnedBodyKey, PlannedBodyKey } from "@orb/contracts/inference";
+import { OUTPUT_CAP_FIELDS } from "@orb/contracts/inference";
 import { z } from "zod";
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
@@ -41,8 +42,9 @@ export const CHAT_BODY_KEY = {
   reasoningEffort: "reasoning_effort",
 } as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
-/** The two spellings of the output cap an openai-compatible chat body takes; the row's `outputCapField` picks between them. */
-export const OUTPUT_CAP_BODY_KEY = { maxTokens: "max_tokens", maxCompletionTokens: "max_completion_tokens" } as const;
+/** The two spellings of the output cap an openai-compatible chat body takes, read off the tuple the row's `outputCapField`
+ *  is typed by (the legacy spelling first); the row picks between them. */
+export const OUTPUT_CAP_BODY_KEY = { maxTokens: OUTPUT_CAP_FIELDS[0], maxCompletionTokens: OUTPUT_CAP_FIELDS[1] } as const;
 
 /** The content-part types of an openai-compatible chat body. A part of the type `imageUrl` also names its payload under
  *  the same key (`image_url: { url }`). */

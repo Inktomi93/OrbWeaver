@@ -30,23 +30,17 @@ import { classifyHttpAnswer, credentialDetail } from "./error-classify.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { sanitizeApiError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
-import { CONTENT_TYPE, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
+import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
  *  before it reads as not answering: the reachability probe's `down`, and the bound on a catalog warm's dials. */
 export const SERVER_READ_TIMEOUT_MS = 3000;
 
-/** `Response.body` types its chunks `any`; taking the stream as a `ReadableStream<Uint8Array>` parameter keeps
- *  the byte type on every `read()` of the reader. */
-export function bodyByteReader(body: ReadableStream<Uint8Array>): ReadableStreamDefaultReader<Uint8Array> {
-  return body.getReader();
-}
-
 // The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
 // escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
 // The order is the one this file's header and `./sanitize.ts` state.
 async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly body: unknown }> {
-  const raw = await readCapped(res, overreadLimit(secrets));
+  const raw = await readCapped(res, overreadLimit(secrets), secrets);
   // `body` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
   return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), body: parseJsonText(raw) };
 }
@@ -134,7 +128,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
     throw redirectRefusal(args, res, args.url);
   }
   if (args.answerAnyStatus === true) {
-    return { status: res.status, json: parseJsonText(await res.text()) ?? null };
+    return { status: res.status, json: parseJsonText(await readCapped(res, PROBE_BODY_LIMIT)) ?? null };
   }
   if (!res.ok) {
     const { text, body } = await safeErrorBody(res, args.secrets);
