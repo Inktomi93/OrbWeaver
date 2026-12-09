@@ -155,8 +155,9 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     worker.unref();
     const state: Live = { worker, pending: new Map(), ended: false, closing: false, exited: Promise.withResolvers<void>(), joining: false };
     workers.add(state);
-    worker.on("message", (message: LocalLightWorkerMessage) => {
-      onMessage(state, message);
+    worker.on("message", (posted: unknown) => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 1: a worker message is structured-cloned across the thread boundary from this host's own worker (UNSAFE_CAST_HOMES)
+      onMessage(state, posted as LocalLightWorkerMessage);
     });
     worker.on("error", (err: Error) => {
       lose(state, err.message);

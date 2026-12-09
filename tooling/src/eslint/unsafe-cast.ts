@@ -21,6 +21,10 @@ const MINT_RULING = "law 4 (a brand mints only at its trusted seam)";
 export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/backends/local-light/model-worker.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own spawner",
+    posted: "a host message is structured-cloned across the thread boundary from this worker's own spawner, which carries no type",
+  },
+  "packages/inference/src/backends/local-light/worker-cache.ts": {
+    posted: "a worker message is structured-cloned across the thread boundary from this host's own worker, which carries no type",
   },
   "packages/inference/src/backends/http/sanitize.ts": {
     literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,

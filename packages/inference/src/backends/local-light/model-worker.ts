@@ -88,7 +88,9 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
       idleTimer = setInterval(collect, IDLE_COLLECT_MS);
     }
   };
-  port.on("message", (message: LocalLightHostMessage) => {
+  port.on("message", (posted: unknown) => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 1: a host message is structured-cloned across the thread boundary from this worker's own spawner (UNSAFE_CAST_HOMES)
+    const message = posted as LocalLightHostMessage;
     clearInterval(idleTimer);
     // A message is only read between native calls, never inside one, so exiting here is always safe.
     if (message.type === "close") {

@@ -1,6 +1,7 @@
 // One native call runs at a time. Queries precede queued indexing batches; an active call finishes first.
 
 import type { LocalTextEncoding } from "@orb/contracts/inference";
+import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { ProviderError } from "#contract";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
@@ -60,7 +61,7 @@ async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, ba
       }
     }
   } catch (error) {
-    const failure = error instanceof Error ? error : new Error(String(error));
+    const failure = toError(error);
     for (const item of batch) {
       item.reject(failure);
     }
@@ -101,8 +102,8 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
             result.resolve(value);
             advance();
           },
-          (error: Error) => {
-            result.reject(error);
+          (error: unknown) => {
+            result.reject(toError(error));
             advance();
           },
         );
@@ -138,9 +139,9 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
         queueMicrotask(() => {
           groups.delete(key);
           for (const batch of textBatches(captured.items)) {
-            enqueue(() => settleTextBatch(cache, captured, batch), isQuery).catch((error: Error) => {
+            enqueue(() => settleTextBatch(cache, captured, batch), isQuery).catch((error: unknown) => {
               for (const item of batch) {
-                item.reject(error);
+                item.reject(toError(error));
               }
             });
           }
