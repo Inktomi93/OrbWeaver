@@ -45,7 +45,7 @@ function resolvedEffortOf(reasoning: ResolvedChatKnobs["reasoning"], capability:
   if (!reasoning.enabled) {
     return reasoning.offChosen === true ? EFFORT_OFF : undefined;
   }
-  return reasoning.mode === "budget" ? undefined : reasoning.effort;
+  return reasoning.effort;
 }
 
 // WHICH rung produced the funnel's value. A value that differs from what was asked for was moved by the

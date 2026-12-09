@@ -5,7 +5,7 @@
 // one field.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { rolePresetParamsOf, statedOnRoutes, statesKnob } from "@orb/contracts/preset";
+import { controlOfferOf, rolePresetParamsOf, statedOnRoutes, statesKnob } from "@orb/contracts/preset";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -58,4 +58,24 @@ test("a generation keeps app settings and drops every model control the capabili
     effort: "high",
     advanced: { squashSystemMessages: true },
   });
+});
+
+// Opus 4.5's shape: extended thinking only, with an effort that rides beside the budget and tops out below the shared row's.
+const BESIDE_BUDGET: GenerationCapability = makeGenerationCapability({
+  reasoning: {
+    mode: "budget",
+    enabled: true,
+    budgetRange: { min: 1024, max: 63_000 },
+    effortLevels: ["low", "medium", "high", "max"],
+    budgetEffortLevels: ["low", "medium", "high"],
+  },
+});
+
+test("a budget model that takes an effort beside its budget offers those levels, and one that takes none states no effort", () => {
+  expect(statesKnob(BESIDE_BUDGET, "effort")).toBe(true);
+  expect(controlOfferOf(BESIDE_BUDGET, "effort")).toEqual({ kind: "effort", levels: ["low", "medium", "high"] });
+  const budgetOnly = makeGenerationCapability({
+    reasoning: { ...BESIDE_BUDGET.reasoning, budgetEffortLevels: undefined },
+  });
+  expect(statesKnob(budgetOnly, "effort")).toBe(false);
 });

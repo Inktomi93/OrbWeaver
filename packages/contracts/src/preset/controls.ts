@@ -99,14 +99,16 @@ const reasoningSwitchable: CapabilityQuestion = (capability) => capability.reaso
 
 /** The preset control registry. The derived lists below read it; nothing restates a member. */
 export const PRESET_CONTROLS = controlTable({
-  // An adaptive model takes a level too; a budget model derives its budget from the budget control instead.
+  // An adaptive model takes a level too; a budget model derives its budget from the budget control, and takes a level
+  // only where its row names the levels that ride beside the budget.
   effort: {
     kind: "intent",
     carriedBy: "reasoning",
     scope: "role",
     reportsDrop: false,
-    states: (capability) =>
-      (capability.reasoning.mode === "effort" || capability.reasoning.mode === "adaptive") && (capability.reasoning.effortLevels?.length ?? 0) > 0,
+    states: ({ reasoning }) =>
+      ((reasoning.mode === "effort" || reasoning.mode === "adaptive") && (reasoning.effortLevels?.length ?? 0) > 0) ||
+      (reasoning.mode === "budget" && (reasoning.budgetEffortLevels?.length ?? 0) > 0),
     off: reasoningSwitchable,
   },
   thinkingBudgetTokens: {

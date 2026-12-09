@@ -116,3 +116,23 @@ test("DeepSeek on auto shows the reasoning seed, which only its /beta route carr
   await expect(page.getByRole("textbox", { name: TEMPERATURE, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: SEED, exact: true })).toHaveCount(0);
 });
+
+test("Opus 4.5 reasons on a budget, and its effort select lists the levels it sends beside that budget and no higher", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 31) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-budget-key" });
+  const opus = await caller.connection.create({
+    providerId: "anthropic",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "claude-opus-4-5",
+    label: "Opus 4.5",
+  });
+  const preset = await caller.preset.create({ name: "Budget", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+
+  await bindChat(caller, opus.id);
+  await openParams(page, mount, preset.id);
+  await page.getByRole("combobox", { name: EFFORT, exact: true }).click();
+  await expect(page.getByRole("option")).toHaveText(["Model default", "low", "medium", "high"]);
+});

@@ -91,7 +91,9 @@ type NonSamplerKnob = Exclude<CapabilityKnob, SamplerKnob>;
 const NON_SAMPLER_OFFERS: { readonly [K in NonSamplerKnob]: (capability: GenerationCapability) => ControlOffer | undefined } = {
   reasoning: () => PLAIN,
   effort: (capability) => {
-    const levels = listOf(capability.reasoning.effortLevels);
+    // A budget model's effort rides beside its budget and takes its own, shorter list.
+    const { reasoning } = capability;
+    const levels = listOf(reasoning.mode === "budget" ? reasoning.budgetEffortLevels : reasoning.effortLevels);
     return levels === undefined ? undefined : { kind: "effort", levels };
   },
   thinkingBudgetTokens: (capability) => {

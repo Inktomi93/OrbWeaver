@@ -45,6 +45,18 @@ test("a budget model shows its thinking budget and no effort", () => {
   expect(shown.effort).toBeUndefined();
 });
 
+test("a budget model that takes an effort beside its budget shows the effort it sends, clamped to its own levels", () => {
+  const reasoning: GenerationCapability["reasoning"] = {
+    mode: "budget",
+    enabled: true,
+    budgetRange: { min: 1024, max: 63_000 },
+    effortLevels: ["low", "medium", "high", "max"],
+    budgetEffortLevels: ["low", "medium", "high"],
+  };
+  expect(readings({ effort: "medium", thinkingBudgetTokens: 4000 }, { reasoning }).effort).toEqual({ value: "medium", provenance: "explicit" });
+  expect(readings({ effort: "max", thinkingBudgetTokens: 4000 }, { reasoning }).effort).toEqual({ value: "high", provenance: "clamped" });
+});
+
 test("an unset output cap shows the engine floor, and a stated one shows itself", () => {
   expect(readings({}).maxOutputTokens).toEqual({ value: DEFAULT_MAX_OUTPUT_TOKENS, provenance: "floor" });
   expect(readings({ maxOutputTokens: 700 }).maxOutputTokens).toEqual({ value: 700, provenance: "explicit" });
