@@ -42,7 +42,19 @@ REPO = Path(__file__).resolve().parent.parent
 # and extensions, minus symlinks and NUL-bearing files (copied verbatim instead). Prose,
 # data corpora and archives drop; media, fonts and wasm STAY — knip counts them as package
 # entry files, and dropping the avatars reddened it with 21 "entry file not found" hints.
-DROP_PREFIX = ("docs/", "reports/", "scripts/probes/")
+# The vendored devtools tree joins the drops on biome.json's own precedent (it excludes
+# exactly this path): minified blobs exceed the reviewer's whole context window in a
+# SINGLE file (478K tokens measured), and tokei's line view hides them — minification packs
+# the mass into few lines, so only the tokenizer sees the weight. vendor/ does NOT drop
+# despite the same exclusion: pnpm-workspace.yaml pins three catalog deps at file:vendor/,
+# so the loader outranks the linter there. Patches stay too — hand-written diffs, ~0.9% of
+# the corpus, and the context for what they patch.
+DROP_PREFIX = (
+    "docs/",
+    "reports/",
+    "scripts/probes/",
+    "tooling/src/snap/lib/devtools-frontend/",
+)
 DROP_EXT = {
     ".md",
     ".pdf",
