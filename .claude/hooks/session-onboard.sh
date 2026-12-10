@@ -11,6 +11,9 @@
 #   6. a warning when the orchestrator's MEMORY.md nears the harness's truncation cap.
 # Keep it fast (<10s) and well under 8KB. It writes nothing except the core.hooksPath repair.
 set -uo pipefail
+# A cloud session (CLAUDE_CODE_REMOTE) has no bridge, second account, scratch map or worktree lanes, so every
+# order below would send it after files that do not exist; `remote-setup.sh` orients it instead.
+[ "${CLAUDE_CODE_REMOTE:-}" = "true" ] && exit 0
 # The harness pipes a JSON envelope (session_id, source, cwd, transcript_path) on stdin; a terminal run has none.
 HOOK_IN=""; [ -t 0 ] || HOOK_IN=$(cat 2>/dev/null || true)
 # The fallback is DERIVED from this script's own location (<repo>/.claude/hooks/), never a hardcoded box path.
