@@ -1,0 +1,1 @@
+ALTER TABLE `embed_generations` ADD `space_facts` text;
