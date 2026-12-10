@@ -79,7 +79,14 @@ export type {
   DrillBack,
 } from "./collection-contracts.ts";
 export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
-export { AXIS_REFUSAL_WORDS, AXIS_TRAIT_WORDS, CANDIDATE_TAG_WORDS, COMPOSE_AXIS_LABELS, CONFLICT_ROW_WORDS } from "./compose-axis-words.ts";
+export {
+  AXIS_REFUSAL_WORDS,
+  AXIS_TRAIT_WORDS,
+  CANDIDATE_TAG_WORDS,
+  COMPOSE_AXIS_LABELS,
+  CONFLICT_ROW_WORDS,
+  unsentSamplersLine,
+} from "./compose-axis-words.ts";
 export type { ConfigQueryToken, ParsedConfigQuery } from "./config-search-tokens.ts";
 export {
   applyConfigToken,

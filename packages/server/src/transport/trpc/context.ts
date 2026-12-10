@@ -93,9 +93,10 @@ export interface RateLimitGate {
   readonly enforce: (decision: RateLimitDecision) => Promise<void>;
 }
 
-// Context stays fully typed on the server; declaration emit excludes its server-only closure. Every `@internal` tag in
-// this file is read by `stripInternal` in `packages/server/tsconfig.router.json`, which keeps the domain services and
+// Context stays fully typed on the server; declaration emit excludes its server-only closure. The internal-visibility tags
+// in this file are read by `stripInternal` in `packages/server/tsconfig.router.json`, which keeps the domain services and
 // their foundation types out of the client's program; knip calls these tags unused because it does not read that config.
+// This comment must not spell the tag itself: the emitter reads any leading comment, and would strip Context whole.
 export interface Context {
   /** @internal */
   readonly logger: Logger;

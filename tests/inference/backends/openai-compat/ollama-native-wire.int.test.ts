@@ -20,7 +20,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
-import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const MODEL = "qwen3.8:27b";
 const OLLAMA_URL = "http://127.0.0.1:11434/v1";
@@ -49,6 +49,8 @@ interface Turn {
   readonly responseFormat?: ResponseFormat;
   readonly keepAlive?: string;
   readonly numBatch?: number;
+  /** The bearer the connection holds; an Ollama row holds none unless a case gives it one. */
+  readonly key?: string;
 }
 
 /** One chat turn against a server whose `/api/chat` answers `scripted`; `sent` holds each native request it received. */
@@ -73,6 +75,7 @@ async function turn(scripted: Scripted, options: Turn = {}): Promise<{ readonly 
     providerId: "ollama",
     model: MODEL,
     baseUrl: OLLAMA_URL,
+    ...(options.key === undefined ? {} : { key: options.key }),
     capability: generationCapability(),
     declaredFeatures: {
       ...(options.keepAlive === undefined ? {} : { keepAlive: options.keepAlive }),
@@ -214,8 +217,9 @@ test("a refusal the server answers with its error line fails the turn in the ser
 });
 
 test("a key the server echoes in its error line never reaches the turn's error", async () => {
-  const echoed = "abcdefghijklmnopqrstuvwx0123456789";
-  const { error } = await settledProviderError(() => turn({ status: 401, body: JSON.stringify({ error: `bad credentials Bearer ${echoed}` }) }));
+  // The connection's own key, with no prefix a pattern could catch: only scrubbing the connection's secret removes it.
+  const echoed = RUNTIME_KEY;
+  const { error } = await settledProviderError(() => turn({ status: 401, body: JSON.stringify({ error: `bad credentials ${echoed}` }) }, { key: echoed }));
   expect(error).toBeInstanceOf(ProviderError);
   expect(present(error).message).toContain("bad credentials");
   expect(present(error).message).not.toContain(echoed);

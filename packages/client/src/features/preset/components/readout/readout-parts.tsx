@@ -27,6 +27,7 @@ import {
   CONNECTIONS_LIST_ADDRESS,
   DIALOG_VERBS,
   resolvedWarningText,
+  unsentSamplersLine,
 } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
 import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
@@ -294,7 +295,11 @@ export function CapabilityCard({
       </Stack>
       {/* What the connection cannot take is not named (D68); a connection that takes no sampler has no line. */}
       {honored.length === 0 ? null : <Text voice="gloss">{`honors ${honored.join(" · ")}`}</Text>}
-      {unsent.length === 0 ? null : <Text data-slot="capability-unsent-samplers" voice="gloss">{`this route sends no ${unsent.join(" · ")}`}</Text>}
+      {unsent.length === 0 ? null : (
+        <Text data-slot="capability-unsent-samplers" voice="gloss">
+          {unsentSamplersLine(unsent)}
+        </Text>
+      )}
       {axisRefusalLines(axes).map((line) => (
         <Text data-slot="capability-axis-refused" key={line} voice="gloss">
           {line}

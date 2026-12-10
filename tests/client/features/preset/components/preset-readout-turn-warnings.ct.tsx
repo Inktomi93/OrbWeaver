@@ -2,7 +2,7 @@
 // The Presets readout says what the preset's turn on the readout connection would warn about, such as an effort whose
 // thinking can fill the reply cap, and says nothing where the turn warns of nothing.
 
-import { AXIS_TRAIT_WORDS, CANDIDATE_TAG_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText } from "@orb/client/lib";
+import { AXIS_TRAIT_WORDS, CANDIDATE_TAG_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
 import { COMPOSE_AXES, CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
@@ -105,7 +105,7 @@ const DROPS_PENALTIES = { unsentSamplers: ["frequencyPenalty", "presencePenalty"
 test("a route that drops two samplers names only the one the preset sets", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   await openReadout({ page, mount }, root, { frequencyPenalty: 0.5 }, DROPS_PENALTIES);
-  await expect(page.locator(UNSENT_LINE)).toHaveText("this route sends no frequency penalty");
+  await expect(page.locator(UNSENT_LINE)).toHaveText(unsentSamplersLine(["frequency penalty"]));
 });
 
 test("a route that drops samplers the preset does not set shows no unsent line", async ({ mount, page }) => {

@@ -69,3 +69,10 @@ export const CANDIDATE_TAG_WORDS: Readonly<Record<CandidateTag, string | null>> 
   demanded: null,
   fallback: "a fallback, because the route can't carry what the preset asked",
 };
+
+/** The readout's line for the samplers a preset sets that this route drops: they are the preset's own values, named as such. */
+export function unsentSamplersLine(labels: readonly string[]): string {
+  const last = labels.at(-1);
+  const names = labels.length < 2 ? (last ?? "") : `${labels.slice(0, -1).join(", ")} and ${last}`;
+  return `Your ${names} ${labels.length === 1 ? "isn't" : "aren't"} sent on this route`;
+}

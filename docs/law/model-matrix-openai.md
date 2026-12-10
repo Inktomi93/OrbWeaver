@@ -104,6 +104,7 @@ Every current GPT id takes `auto`, `none`, `required` and a named function, `par
 | G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
 
 - Every direct chat model states `maxToolDefinitions: 128` (PROBE `chat-tools-129-gpt-5.4-nano`, `chat-tools-129-gpt-6-luna`: 400 `array_above_max_length`). MATCH.
+- Through an aggregator the ceiling differs. NanoGPT holds the 128-tool ceiling on every probed OpenAI id, so its rows state `maxToolDefinitions: 128` (live probe with the operator NanoGPT key). LiteRouter serves 129 tools on gpt-4o and the gpt-4o-mini variants and does not serve gpt-4.1, so its rows state no ceiling (live probe with the operator LiteRouter key).
 - The Chat refusal reads `Function tools with reasoning_effort are not supported for <id> in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.` with `param: reasoning_effort`.
 - On G4-G8 a Chat tool turn that thinks, an unset effort included, is refused by the `reasoning-forbids-tools` conflict, so an `auto` connection sends it on Responses with the effort kept (`tests/inference/route/openai-tool-effort-routes.int.test.ts`).
 - On G1-G3 the same SDK line throws `UnsupportedFunctionalityError` before the send, because the model has no `none`.
