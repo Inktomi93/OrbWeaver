@@ -12,6 +12,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusHarness,
   createCorpusProviderExecution,
+  plantFactlessEmbedGenerations,
 } from "@orb/testkit/node/composed";
 import type { Locator, PlaywrightTestArgs } from "@playwright/test";
 import { VECTOR_WIDTH_FACT_NAME } from "#client/features/credentials/lib/credentials-names.ts";
@@ -162,11 +163,14 @@ async function createOtherModel(root: CorpusRoot): Promise<UserConnection> {
   });
 }
 
-// The corpus's own generation was minted before generations kept their facts, so it is a real one that recorded none.
+// A database from before migration 0062 holds generations that recorded no facts; the corpus's own records them.
 test("an earlier generation that recorded no facts says so and names nothing", async ({ mount, page }) => {
   await confirmAfterPicking(
     { mount, page },
-    async (root) => connectionSummary(await createOtherModel(root)),
+    async (root) => {
+      await plantFactlessEmbedGenerations(root, root.ownerId);
+      return connectionSummary(await createOtherModel(root));
+    },
     async (confirm) => {
       await expect(confirm).toContainText(REINDEX_CONFIRM_COPY.notRecorded);
       await expect(confirm).not.toContainText("changed from");

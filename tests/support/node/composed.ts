@@ -99,6 +99,7 @@ export {
 } from "./factories/foreign-build.ts";
 export { plantLegacyZeroCanon } from "./factories/legacy-canon.ts";
 export { plantLegacyCheckpoint } from "./factories/legacy-checkpoint.ts";
+export { plantFactlessEmbedGenerations } from "./factories/legacy-embeddings.ts";
 export { plantMemberOperatorRun, plantMemberOperatorSchedule } from "./factories/legacy-operator-runs.ts";
 export {
   plantLeglessReplyCost,
