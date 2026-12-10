@@ -21,8 +21,20 @@ The UX review reached about half the surfaces; the rest need states the stage di
 
 ## Done when
 
-Each listed state has a CT or snap capture in the report tree and its findings are boarded.
+Each listed state has a CT or snap capture, or a stated reason it cannot be staged.
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Staged:
+
+- No-URL notice: tests/client/features/credentials/components/connection-editor-no-server-url.ct.tsx.
+- Sleep-key 'not set' leaf and per-request flat fee: tests/client/features/credentials/components/connection-editor-staged-facts.ct.tsx.
+- Earlier-reply media notice, the 5159 context-size warning (as the turn notice the send raises) and the service-tier note: tests/client/features/chat/components/staged-turn-notices.ct.tsx.
+- Token-scores / wire-trace entry for a non-host member: tests/client/features/chat/components/message-wire-trace-host-only.ct.tsx.
+
+Not stageable, with the reason:
+
+- 5159 warning in the preset readout: the Agent SDK backend raises it at send time; the readout preview never produces it.
+- 5106 llama.cpp tools refusal as a rendered line: it answers only a turn that offers tools, and the corpus room attaches none (turnCarriesTools in packages/server/src/domain/chat/engine/pipeline.ts). Words and fix are covered by tests/inference/backends/openai-compat/server-refusals.int.test.ts and tests/client/features/chat/lib/server-fact-words.test.ts.
+- Falling-back axis tag: no readout state the corpus reaches shows it; the fallback itself is proven in compose.int.test.ts.
+- Light theme: the account pins a dark theme and no stage hook selects another; the snap --theme gate is the door, and a light capture is the owner's run.

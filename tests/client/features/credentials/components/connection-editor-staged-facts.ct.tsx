@@ -1,0 +1,61 @@
+// @subject packages/client/src/features/credentials/components/connection-fact-rows.tsx
+// The editor's fact rows in two states the review's stage never held: a sleep check path declared with no sleeping reply key
+// (the key's row says what the unset key reads) and a route that states a flat per-request fee (the row names what the fee is
+// charged for).
+
+import { factRowId } from "@orb/client/lib";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Page } from "@playwright/test";
+import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
+import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
+
+const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
+const READS = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "connection.list",
+  "connection.listBindings",
+  "credentials.list",
+  "connection.providersAvailable",
+  "connection.catalogModels",
+  "connection.get",
+  "connection.capabilities",
+  "connection.resolveExplain",
+] as const;
+const LABEL = "Staged box";
+const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
+const SLEEP_KEY_ROW = factRowId(["features", "sleep", "sleepingKey"]);
+const FLAT_FEE_ROW = factRowId(["features", "pricing", "perRequestUsd"]);
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+async function openAdvanced(page: Page): Promise<void> {
+  await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
+  await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") }).click();
+}
+
+test("a sleep check path with no sleeping key says what the unset key reads, and the fee row names what a flat fee is charged for", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+    declared: {
+      kind: "generation",
+      server: { detectServer: false, sleep: { isSleepingPath: "/is_sleeping", wakePath: "/wake_up" } },
+      routes: [{ route: CHAT_ROUTE, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, perRequestUsd: 0.01 } } }],
+    },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+  await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toContainText("not set");
+  await expect(page.locator(`[data-fact="${FLAT_FEE_ROW}"]`)).toContainText("per request");
+});

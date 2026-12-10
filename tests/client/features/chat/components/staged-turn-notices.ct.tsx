@@ -1,0 +1,97 @@
+// @subject packages/client/src/features/chat/lib/turn-warning-surface.ts
+// Turn notices whose states the wrap-up review's stage did not hold, each raised over the room's scripted socket as the
+// server sends it and read as its own toast: an earlier reply's media left out of a turn, a context size clamped to the
+// model's window, and a turn served on a tier priced at the standard rate.
+
+import type { ChatWarning } from "@orb/contracts/chat";
+import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { StreamFrame } from "@orb/contracts/stream";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { seedShellState } from "@orb/testkit/browser/spec";
+import {
+  createShellAmbientReads,
+  noticeToast,
+  ROOM_PROCEDURES,
+  routeAuthConfig,
+  routeOrbSocket,
+  routeTrpc,
+  SECTION_PROCEDURES,
+  serveCorpusProcedures,
+  trpcError,
+} from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
+import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
+import { findHostedRoom } from "./hosted-room.fixtures.ts";
+
+const STORY = "tests/client/features/chat/components/_turn-drops-notice-stories/TurnDropsRoomStory";
+const FIRST_SEQ = 1_000_000;
+const RECONNECTS_UNTIL_CLOSED = 1000;
+const MODEL = "vendor/first";
+const PRIOR_REPLY_MEDIA: ChatWarning = { code: "prior_reply_media_dropped" };
+const CONTEXT_CLAMPED: ChatWarning = {
+  code: SETTINGS_ADJUSTED_CODE,
+  adjustment: WARNING_CODE.contextWindowClamped,
+  askedWindow: 5_000_000,
+  appliedWindow: 200_000,
+};
+const TIER_PRICED: ChatWarning = { code: WARNING_CODE.serviceTierPricedStandard };
+const NOTICES = [PRIOR_REPLY_MEDIA, CONTEXT_CLAMPED, TIER_PRICED] as const;
+
+test.use({ viewport: { width: 1280, height: 1000 }, isMobile: false, hasTouch: false });
+
+test("an earlier reply's media, a clamped context size and a standard-rate tier each raise their own notice", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  const phases = NOTICES.map((warning, index): readonly StreamFrame[] => {
+    const from = FIRST_SEQ + index * 10;
+    const turnId = root.idSource.typeId(ID_PREFIX.chatTurn);
+    return [
+      {
+        channel: "chat",
+        chatId,
+        seq: from,
+        event: {
+          type: "turnStarted",
+          chatId,
+          turnId,
+          intent: "send",
+          api: null,
+          provider: "anthropic",
+          model: `${MODEL}-${String(index)}`,
+          speakerCharacterId: null,
+          targetMessageId: null,
+        },
+      },
+      { channel: "chat", chatId, seq: from + 1, event: { type: "warning", chatId, ...warning } },
+      { channel: "chat", chatId, seq: from + 2, event: { type: "turnCompleted", chatId, turnId, intent: "send", messageId: null } },
+    ];
+  });
+  let phase = 0;
+  await seedShellState(page, { activeSection: "chats" });
+  await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
+  await routeTrpc(page, {
+    ...createShellAmbientReads(corpus, root.ownerId),
+    ...serveCorpusProcedures(host, [...SECTION_PROCEDURES, ...ROOM_PROCEDURES, "notifications.presence", "rpg.getGame", "rpg.listTurnToolCalls"]),
+    "stream.attach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
+    "stream.detach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
+  });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(phases[phase] ?? []),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+  for (const warning of NOTICES) {
+    const toast = noticeToast(page, warningNotice(warning));
+    await expect(toast).toBeVisible();
+    await toast.getByRole("button", { name: TOAST_CLOSE_NAME, exact: true }).click();
+    await expect(toast).toHaveCount(0);
+    phase += 1;
+  }
+});
