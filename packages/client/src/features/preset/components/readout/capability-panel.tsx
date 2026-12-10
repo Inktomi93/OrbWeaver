@@ -22,7 +22,7 @@ import type { Trpc } from "#data";
 import { useSuspenseQuery, useTRPC } from "#data";
 import { CHAT_ROLE_TARGET, effectiveTarget, SWITCHER_ROLES, targetFromValue, targetValue } from "#src/features/preset/lib/capability-target.ts";
 import { chatReadOf } from "#src/features/preset/lib/chat-capability.ts";
-import { mirostatSkipped } from "#src/features/preset/lib/effective-knobs.ts";
+import { mirostatSkipped, unsentKnobLabels } from "#src/features/preset/lib/effective-knobs.ts";
 import { PRESET_CAPABILITY_CONNECTION_NAME, presetRoleOptionName } from "#src/features/preset/lib/preset-names.ts";
 import { setPresetReadoutTarget, usePresetReadoutTarget } from "#state";
 import { CapabilityCard, EffectiveProfile, EffectiveProfileFailure, EffectiveProfilePending } from "./readout-parts.tsx";
@@ -104,7 +104,13 @@ function DescribedProfile({ presetId, target }: { readonly presetId: PresetId; r
         effective={effective}
         skipped={mirostatSkipped(effective, generation?.sampling.mirostatSkips)}
       />
-      <CapabilityCard axes={effective.carriage.axes} model={effective.model} read={read} warnings={effective.carriage.warnings} />
+      <CapabilityCard
+        axes={effective.carriage.axes}
+        model={effective.model}
+        read={read}
+        unsent={unsentKnobLabels((generation?.unsentSamplers ?? []).filter((knob) => preset.config.params[knob] !== undefined))}
+        warnings={effective.carriage.warnings}
+      />
     </>
   );
 }

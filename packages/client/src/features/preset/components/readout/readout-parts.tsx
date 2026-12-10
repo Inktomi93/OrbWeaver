@@ -29,14 +29,7 @@ import {
   resolvedWarningText,
 } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
-import {
-  honoredKnobLabels,
-  knobLabel,
-  MIROSTAT_SKIPPED_GLOSS,
-  previewRouteLabel,
-  provenanceSuffix,
-  unsentKnobLabels,
-} from "#src/features/preset/lib/effective-knobs.ts";
+import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
   PRESET_DERIVED_INPUT_SUFFIX,
@@ -260,9 +253,12 @@ export function CapabilityCard({
   read,
   model,
   axes,
+  unsent,
   warnings,
 }: {
   readonly read: GenerationRead | undefined;
+  /** The samplers this preset states that the route drops: D68 names no value the user did not set. */
+  readonly unsent: readonly string[];
   readonly model: string | undefined;
   /** The preset's axes on this connection, as the turn's planners answer them. */
   readonly axes: AxesCarriage;
@@ -274,7 +270,6 @@ export function CapabilityCard({
   }
   const capability = read.generation;
   const honored = honoredKnobLabels(capability.sampling);
-  const unsent = unsentKnobLabels(capability.unsentSamplers);
   const modelName = model === undefined ? undefined : modelDisplayName(model);
   return (
     <Section kicker="Capability">

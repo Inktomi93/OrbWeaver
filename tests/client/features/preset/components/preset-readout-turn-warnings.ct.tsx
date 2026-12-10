@@ -99,8 +99,19 @@ test("the readout names each carried axis's trait and a fallback's cause, and a 
   await expect(lines).toHaveText(expected);
 });
 
-test("a route that sends no frequency penalty says so beside the samplers it honors", async ({ mount, page }) => {
+const UNSENT_LINE = '[data-slot="capability-unsent-samplers"]';
+const DROPS_PENALTIES = { unsentSamplers: ["frequencyPenalty", "presencePenalty"] };
+
+test("a route that drops two samplers names only the one the preset sets", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
-  await openReadout({ page, mount }, root, {}, { unsentSamplers: ["frequencyPenalty", "presencePenalty"] });
-  await expect(page.locator('[data-slot="capability-unsent-samplers"]')).toHaveText("this route sends no frequency penalty · presence penalty");
+  await openReadout({ page, mount }, root, { frequencyPenalty: 0.5 }, DROPS_PENALTIES);
+  await expect(page.locator(UNSENT_LINE)).toHaveText("this route sends no frequency penalty");
+});
+
+test("a route that drops samplers the preset does not set shows no unsent line", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  await openReadout({ page, mount }, root, {}, DROPS_PENALTIES);
+  // Positive control: the capability card is drawn, so the missing line is the unsent one's own.
+  await expect(page.getByText(PRESET_READOUT_OUTPUT_CAP_LABEL, { exact: true })).toBeVisible();
+  await expect(page.locator(UNSENT_LINE)).toHaveCount(0);
 });
