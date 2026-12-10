@@ -441,7 +441,12 @@ const DIALOG_SCROLL_CLASS =
 
 export const dialogBodyVariants = tv({
   base: DIALOG_SCROLL_CLASS,
-  variants: { grow: { true: GROW.true, false: GROW.false } },
+  variants: {
+    grow: { true: GROW.true, false: GROW.false },
+    // The dialog's close button is pinned over its corner, out of the flow. The scroll body starts below the button's hit area,
+    // so scrolled content stops short of it instead of passing under it.
+    clearsClose: { true: "mbs-(--size-control-md) dialog-short:glass-short:mbs-0", false: "" },
+  },
 });
 
 // A vertical list of short lines under a marker. The text of every item starts one `indent` in, the nested level of what hangs under

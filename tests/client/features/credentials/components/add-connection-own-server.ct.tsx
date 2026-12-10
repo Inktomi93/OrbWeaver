@@ -410,3 +410,24 @@ function serverRowOrThrow(): NonNullable<ReturnType<typeof serverTypeRowOf>> {
   }
   return row;
 }
+
+test("on a phone the dialog's close button never lies over a field the body scrolled under it", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await using root = await boxRoot(vllmBox);
+  const dialog = await openCustomDraft(root, page, mount);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
+  // Scroll the field to the very top of the body, where the close button sits.
+  await serverType.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  const [closeBox, fieldBox] = await Promise.all([close.boundingBox(), serverType.boundingBox()]);
+  if (closeBox === null || fieldBox === null) {
+    throw new Error("the close button or the field is not on screen");
+  }
+  const apart =
+    closeBox.y + closeBox.height <= fieldBox.y ||
+    fieldBox.y + fieldBox.height <= closeBox.y ||
+    closeBox.x + closeBox.width <= fieldBox.x ||
+    fieldBox.x + fieldBox.width <= closeBox.x;
+  expect(apart).toBe(true);
+});
