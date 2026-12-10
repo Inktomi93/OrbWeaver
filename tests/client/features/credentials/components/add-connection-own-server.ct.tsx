@@ -321,7 +321,13 @@ test("a list that detects the server as vLLM pre-selects it, with its protocols,
   await dialog.getByRole("button", { name: OWN_SERVER_COPY.more, exact: true }).click();
   await expect(protocolSwitch(dialog, "responses")).toBeChecked();
   await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
-  await expect.poll(async () => (await savedDeclaration(root))?.serverType).toBe(VLLM_PROVIDER_ID);
+  // Detected, not picked: the connection states no type, and the editor reads it as detected.
+  await expect.poll(async () => (await (await root.internalCallerFor(root.ownerId)).connection.list()).some((row) => row.providerId === CUSTOM)).toBe(true);
+  expect((await savedDeclaration(root))?.serverType).toBeUndefined();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const saved = (await caller.connection.list()).find((row) => row.providerId === CUSTOM);
+  const read = saved === undefined ? undefined : await caller.connection.capabilities({ connectionId: saved.id, reach: "full" });
+  expect(read !== undefined && "behavedAs" in read ? read.behavedAs : undefined).toMatchObject({ source: "detected", providerId: VLLM_PROVIDER_ID });
 });
 
 test("a server type the user picked is not replaced by the one the list detects", async ({ mount, page }) => {
@@ -368,4 +374,39 @@ for (const [name, lateAnswer] of [
     await expect.poll(() => answered.upstream).toBeGreaterThan(0);
     await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
   });
+}
+
+test("behind a proxy whose model is not loaded the dialog says why the server was not recognised", async ({ mount, page }) => {
+  await using root = await boxRoot(twoLaneBox(Promise.resolve(), { upstream: 0 }));
+  const dialog = await openCustomDraft(root, page, mount);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await expect(dialog.locator('[data-slot="add-connection-model-not-loaded"]')).toHaveCount(0);
+  await dialog.getByRole("option", { name: new RegExp(STOPPED_MODEL, "u") }).click();
+  await expect(dialog.getByText(OWN_SERVER_COPY.modelNotLoaded, { exact: true })).toBeVisible();
+});
+
+test("a server that is not a proxy is asked about once, not again for each model picked", async ({ mount, page }) => {
+  const asked: string[] = [];
+  const counting: typeof fetch = (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname === "/props") {
+      asked.push(url.pathname);
+    }
+    return vllmBox(input, init);
+  };
+  await using root = await boxRoot(counting);
+  const dialog = await openCustomDraft(root, page, mount);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+  // Positive control: the listing did identify the server, so the probes ran once.
+  await expect(dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true })).toHaveText(providerDisplayLabel(serverRowOrThrow()));
+  expect(asked).toHaveLength(1);
+});
+
+function serverRowOrThrow(): NonNullable<ReturnType<typeof serverTypeRowOf>> {
+  const row = serverTypeRowOf(VLLM_PROVIDER_ID);
+  if (row === undefined) {
+    throw new Error("No vLLM server type");
+  }
+  return row;
 }

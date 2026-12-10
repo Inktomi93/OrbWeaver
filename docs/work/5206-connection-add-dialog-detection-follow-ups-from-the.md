@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-A server type the add dialog detected saves as detected, not as the user's pick, so the editor never says 'Picked' for a field the user left alone. Say why detection was skipped when the proxy's model is not loaded. Run detection once per server, not on every pick of a non-proxy server. Put the detected note and the value it describes at one label size. Move the doc comment `add-connection-provider-fields.tsx` inserted between `ProviderFields` and its own doc. Keep the phone close button off scrolled content.
+A server type the add dialog detected saves as detected, not as the user's pick, so the editor never says 'Picked' for a field the user left alone. Say why detection was skipped when the proxy's model is not loaded. Run detection once per server, not on every pick of a non-proxy server. Put the detected note and the value it describes at one label size. Move the doc comment add-connection-provider-fields.tsx inserted between ProviderFields and its own doc.
 
 ## Why
 
@@ -21,7 +21,7 @@ The wrap-up fix reviews (`reports/ux-reviewer/2026-12-10-wrapup-fixes.md`, `repo
 
 ## Done when
 
-Each finding is fixed, and an editor CT shows 'Detected' for a server type the add dialog pre-selected and the user did not change.
+Each finding is fixed, and a CT shows the editor reads the add dialog's pre-selected server type as detected when the user left it alone.
 
 ## Evidence
 

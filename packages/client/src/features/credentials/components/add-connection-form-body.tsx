@@ -30,6 +30,7 @@ import {
   listingKeyFor,
   listsInDialog,
   listsOnPick,
+  NO_DETECTION,
   needsBaseUrl,
   ownServerDeclaration,
   protocolTicksOf,
@@ -88,11 +89,13 @@ function connectionInput(args: {
   readonly credentialId: CredentialView["id"] | null;
   readonly modelCheck: ModelCheck;
   readonly purpose: AddConnectionFormBodyProps["purpose"];
+  /** The server type is the user's own pick; otherwise it is only what detection guessed, and the connection states none. */
+  readonly serverTypePicked: boolean;
 }): CreateConnectionInput {
   const { provider, values } = args;
   const label = values.label.trim();
   const headers = parseHeaders(values.headers);
-  const declared = ownServerDeclaration(provider, values);
+  const declared = ownServerDeclaration(provider, values, args.serverTypePicked);
   return {
     providerId: provider.id,
     credentialId: args.credentialId,
@@ -164,9 +167,9 @@ export function AddConnectionFormBody({
   const listOnPick = (provider: ProviderDef): void => {
     const forDraft = listingKeyFor(provider, { baseUrl: "", headers: "", key: "", credentialId: null });
     const answer = (source: ModelCatalogSource): void =>
-      setListing((current) => (current === null || current.forDraft === forDraft ? { forDraft, source, detectedServer: null } : current));
+      setListing((current) => (current === null || current.forDraft === forDraft ? { forDraft, source, ...NO_DETECTION } : current));
     const retry = (): void => listOnPick(provider);
-    setListing({ forDraft, source: { status: "loading" }, detectedServer: null });
+    setListing({ forDraft, source: { status: "loading" }, ...NO_DETECTION });
     void draftModels
       .mutateAsync({ providerId: provider.id })
       .then((result): void => answer(modelListSource(result, retry)))
@@ -274,7 +277,9 @@ export function AddConnectionFormBody({
     const credential = await credentialFor(provider, values);
     let created: ConnectionView;
     try {
-      created = await createConnection.mutateAsync(connectionInput({ provider, values, credentialId: credential?.id ?? null, modelCheck, purpose }));
+      created = await createConnection.mutateAsync(
+        connectionInput({ provider, values, credentialId: credential?.id ?? null, modelCheck, purpose, serverTypePicked: serverTypePicked.current }),
+      );
       checkSignIn(provider, created);
     } catch (err) {
       const reason = trpcErrorReason(err);
@@ -353,6 +358,7 @@ export function AddConnectionFormBody({
                   invalidation={invalidation}
                   held={held}
                   modelSource={modelSourceFor(provider, values)}
+                  detection={{ proxy: listing?.proxy === true, modelNotLoaded: listing?.modelNotLoaded === true }}
                   onServerTypePicked={(): void => {
                     serverTypePicked.current = true;
                   }}

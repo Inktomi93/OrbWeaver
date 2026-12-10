@@ -84,6 +84,26 @@ function savedCredentialOnly(provider: ProviderDef): ModelListing {
   return { listed: false, reason: savedCredentialOnlyReason(provider.label) };
 }
 
+/** What identification found at a draft's URL; see {@link detectedServerOf}. */
+interface Detection {
+  readonly server?: ProviderId;
+  readonly proxy?: true;
+  readonly modelNotLoaded?: true;
+}
+
+/** The listing fields a detection fills; each is present only when it holds. */
+function detectionFields({
+  server,
+  proxy,
+  modelNotLoaded,
+}: Detection): Pick<Extract<ModelListing, { listed: true }>, "detectedServer" | "proxy" | "modelNotLoaded"> {
+  return {
+    ...(server === undefined ? {} : { detectedServer: server }),
+    ...(proxy === undefined ? {} : { proxy }),
+    ...(modelNotLoaded === undefined ? {} : { modelNotLoaded }),
+  };
+}
+
 interface KeyVerdictTarget {
   readonly provider: ProviderDef;
   readonly baseUrl: string;
@@ -186,26 +206,28 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     };
 
   // Behind a proxy the server is the model's, asked only while the proxy reports that model loaded: its pass-through
-  // would start a stopped one. A model that is not loaded names no server yet.
-  const behindProxy = async (args: DetectArgs, model: string): Promise<ProviderId | undefined> => {
+  // would start a stopped one. A model that is not loaded names no server yet, and the answer says so.
+  const behindProxy = async (args: DetectArgs, model: string): Promise<Detection> => {
     try {
       const behind = await detectServer({ ...args, fetch: whileLoaded(args, model), baseUrl: proxyUpstreamBase(proxyUpstreamUrl(args.baseUrl, model)) });
-      return behind.server === null ? undefined : serverTypeRowOf(behind.server)?.id;
+      const server = behind.server === null ? undefined : serverTypeRowOf(behind.server)?.id;
+      return { proxy: true, ...(server === undefined ? {} : { server }) };
     } catch (err) {
       if (err instanceof ProxyModelNotLoaded) {
-        return undefined;
+        return { proxy: true, modelNotLoaded: true };
       }
       throw err;
     }
   };
 
-  // The built-in server row a draft's URL identifies as, or `undefined` when it is none of them or the probes got no
-  // answer: a list that already answered is never failed by the identification that follows it.
+  // What a draft's URL identifies as: the built-in server row, or none of them or no answer from the probes (a list that
+  // already answered is never failed by the identification that follows it). Behind a model proxy it says so, so a caller
+  // knows the server is a per-model fact and a pick is worth asking again.
   const detectedServerOf = async (
     draft: CatalogDraft,
     provider: ProviderDef,
     target: { readonly baseUrl: string; readonly secret: string | null; readonly secrets: ProviderScrubSet },
-  ): Promise<ProviderId | undefined> => {
+  ): Promise<Detection> => {
     try {
       const args = {
         scheduleTimeout: deps.scheduleTimeout,
@@ -216,13 +238,14 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         signal: draft.signal,
       };
       const { server, proxy } = await detectServer(args);
-      if (proxy !== undefined && draft.model !== undefined) {
-        return await behindProxy(args, draft.model);
+      if (proxy !== undefined) {
+        return draft.model === undefined ? { proxy: true } : await behindProxy(args, draft.model);
       }
-      return server === null ? undefined : serverTypeRowOf(server)?.id;
+      const row = server === null ? undefined : serverTypeRowOf(server)?.id;
+      return row === undefined ? {} : { server: row };
     } catch (err) {
       deps.warn({ providerId: provider.id }, `server detection failed: ${scrubbedReason(err, target.secrets)}`);
-      return undefined;
+      return {};
     }
   };
 
@@ -259,8 +282,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       if (!(listing.listed && draft.detectServer && rowDetectsServer(provider))) {
         return listing;
       }
-      const detectedServer = await detectedServerOf(draft, provider, { baseUrl, secret, secrets });
-      return detectedServer === undefined ? listing : { ...listing, detectedServer };
+      return { ...listing, ...detectionFields(await detectedServerOf(draft, provider, { baseUrl, secret, secrets })) };
     } catch (err) {
       return failedListing(err, secrets, serverFeaturesOf(provider).forbiddenIsNotCredentialVerdict === true);
     }

@@ -107,7 +107,9 @@ const missingKindsSchema = z.array(modelKindSchema);
  *  `keyUnchecked` says a list that answers without a key listed, but the row's key check got no verdict on the key.
  *  `missingKinds` says the list answered without the models of those kinds, which a list of its own carries.
  *  `detectedServer` names the built-in local server the draft's URL answers as; only a draft read for a row that detects
- *  fills it, and it is absent when the server answered and is none of the known ones. */
+ *  fills it, and it is absent when the server answered and is none of the known ones.
+ *  `proxy` says the URL is a model proxy, whose server is a per-model fact: a draft read with its model asks again.
+ *  `modelNotLoaded` says the proxy has not loaded the model asked about, so no server was named for it. */
 export const modelListingSchema = z.discriminatedUnion("listed", [
   z.strictObject({
     listed: z.literal(true),
@@ -115,6 +117,8 @@ export const modelListingSchema = z.discriminatedUnion("listed", [
     keyUnchecked: z.literal(true).optional(),
     missingKinds: missingKindsSchema.optional(),
     detectedServer: providerIdSchema.optional(),
+    proxy: z.literal(true).optional(),
+    modelNotLoaded: z.literal(true).optional(),
   }),
   z.strictObject({ listed: z.literal(false), reason: z.string(), keyRefused: z.literal(true).optional() }),
 ]);

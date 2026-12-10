@@ -500,6 +500,7 @@ export const KEY_REFUSED_SAVE_REASON = "the provider refused this key. Paste a n
 /** The own-server section's words. */
 export const OWN_SERVER_COPY = {
   serverType: "What is it?",
+  modelNotLoaded: "This server runs the model only once it is loaded. Load it to let us recognise the server.",
   serverTypeHint: "Picks the protocols, samplers and spellings this kind of server uses. You can change the protocols under More.",
   basics: "OpenAI-compatible API (the basics)",
   more: "More",

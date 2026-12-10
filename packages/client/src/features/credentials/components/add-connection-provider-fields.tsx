@@ -45,6 +45,7 @@ import {
   CONNECTION_LABEL_FIELD_NAME,
   keyRefusedNotice,
   keyUncheckedNotice,
+  OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
   SETUP_TOKEN_FIELD_NAME,
 } from "../lib/credentials-names.ts";
@@ -82,6 +83,8 @@ export interface ProviderFieldsProps {
   readonly onListing: (listing: DraftListing) => void;
   /** The user chose "What is it?": the dialog stops replacing it with a detected server. */
   readonly onServerTypePicked: () => void;
+  /** What the draft's last list said about the server behind the URL: a model proxy is asked again for each model picked, and says when the model is not loaded. */
+  readonly detection: { readonly proxy: boolean; readonly modelNotLoaded: boolean };
   /** The server refused the Server URL (the caught error, whose reason says why). */
   readonly onUrlRefusal: (err: unknown) => void;
   readonly onUrlEdited: () => void;
@@ -92,13 +95,26 @@ export interface ProviderFieldsProps {
   readonly backgroundNote: string | null;
 }
 
-/** The fields that depend on the PICKED provider's auth kind: URL and/or key, the model, the api control only
- *  when the row lists more than one, label and the background switch. */
+/** The model to ask the server about again: only behind a model proxy, and only one the list holds. */
+function proxiedPick(detection: { readonly proxy: boolean }, source: ModelCatalogSource, model: string): string | null {
+  return detection.proxy ? listedModelOf(source, model) : null;
+}
+
+function ModelNotLoadedNote({ shown }: { readonly shown: boolean }): ReactElement | null {
+  return shown ? (
+    <Text data-slot="add-connection-model-not-loaded" voice="gloss">
+      {OWN_SERVER_COPY.modelNotLoaded}
+    </Text>
+  ) : null;
+}
+
 /** The model the user picked from the draft's list, or `null` while none is: typed text the list does not hold is not a pick. */
 function listedModelOf(source: ModelCatalogSource, model: string): string | null {
   return source.status === "listed" && source.models.some((entry) => entry.id === model) ? model : null;
 }
 
+/** The fields that depend on the PICKED provider's auth kind: URL and/or key, the model, the api control only
+ *  when the row lists more than one, label and the background switch. */
 export function ProviderFields({
   form,
   credentials,
@@ -110,6 +126,7 @@ export function ProviderFields({
   modelSource,
   onListing,
   onServerTypePicked,
+  detection,
   onUrlRefusal,
   onUrlEdited,
   refusedAuthority,
@@ -213,7 +230,7 @@ export function ProviderFields({
               listsOnInput={held === null}
               onListing={onListing}
               onUrlRefusal={onUrlRefusal}
-              pickedModel={listedModelOf(modelSource, draft.model)}
+              pickedModel={proxiedPick(detection, modelSource, draft.model)}
               ownServer={listedOwnServer(provider, draft)}
               trpc={trpc}
             />
@@ -234,6 +251,7 @@ export function ProviderFields({
           />
         )}
       </form.AppField>
+      <ModelNotLoadedNote shown={detection.modelNotLoaded} />
       {needsBaseUrl(provider) ? (
         <OwnServerMore form={form}>
           <form.AppField name="headers">

@@ -18,7 +18,7 @@
 // THE ENDPOINT BUTTON STAYS FOCUSABLE WHILE PENDING (`loading`, which renders `aria-disabled`): a natively disabled
 // button drops focus to the document, and the picker then takes the caret when the list lands.
 
-import type { DeclaredCapability, ProviderDef, ProviderId } from "@orb/contracts/inference";
+import type { DeclaredCapability, ModelListing, ProviderDef, ProviderId } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
@@ -27,7 +27,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Invalidation, Trpc } from "#data";
 import { trpcErrorReason } from "#lib";
 import { useDraftCatalogModels } from "../hooks/use-connections-mutations.ts";
-import { draftKeyOf, URL_REFUSAL_CODES } from "../lib/add-connection-form-model.ts";
+import { draftKeyOf, NO_DETECTION, URL_REFUSAL_CODES } from "../lib/add-connection-form-model.ts";
 import { LIST_MODELS_NAME } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelListSource } from "../lib/model-picker-model.ts";
 import { parseHeaders } from "../lib/pasted-fields.ts";
@@ -39,6 +39,10 @@ export interface DraftListing {
   readonly source: ModelPickerProps["source"];
   /** The built-in local server the list's URL identified as; `null` while loading, on a failed list, and for a server that is none of them. */
   readonly detectedServer: ProviderId | null;
+  /** The URL is a model proxy, whose server is a per-model fact: only then does picking a model ask again. */
+  readonly proxy: boolean;
+  /** The proxy has not loaded the picked model, so no server was named for it. */
+  readonly modelNotLoaded: boolean;
 }
 
 export interface DraftModelsCheckProps {
@@ -65,6 +69,15 @@ export interface DraftModelsCheckProps {
   /** The protocols the endpoint answers and the server type picked, when the draft states them: the list is read through
    *  the reader the leading protocol names, as the saved connection's is. */
   readonly ownServer: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
+}
+
+/** The detection fields of a list answer: none for a failed list. */
+function detectionOf(
+  result: { readonly listed: boolean } & Partial<Pick<Extract<ModelListing, { listed: true }>, "detectedServer" | "proxy" | "modelNotLoaded">>,
+): Pick<DraftListing, "detectedServer" | "proxy" | "modelNotLoaded"> {
+  return result.listed
+    ? { detectedServer: result.detectedServer ?? null, proxy: result.proxy === true, modelNotLoaded: result.modelNotLoaded === true }
+    : NO_DETECTION;
 }
 
 /** What authenticates the dial: a pasted draft key, a saved credential id, or nothing. */
@@ -110,7 +123,7 @@ export function DraftModelsCheck({
       return;
     }
     const retry = (): void => runCheck(draft);
-    onListing({ forDraft: draft, source: { status: "loading" }, detectedServer: null });
+    onListing({ forDraft: draft, source: { status: "loading" }, ...NO_DETECTION });
     void list
       .mutateAsync({
         providerId,
@@ -119,11 +132,9 @@ export function DraftModelsCheck({
         ...(ownServer === undefined ? {} : { declared: ownServer }),
         ...auth,
       })
-      .then((result): void =>
-        onListing({ forDraft: draft, source: modelListSource(result, retry), detectedServer: result.listed ? (result.detectedServer ?? null) : null }),
-      )
+      .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry), ...detectionOf(result) }))
       .catch((err: unknown): void => {
-        onListing({ forDraft: draft, source: failedCatalogSource(err, retry), detectedServer: null });
+        onListing({ forDraft: draft, source: failedCatalogSource(err, retry), ...NO_DETECTION });
         const reason = trpcErrorReason(err);
         if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
           onUrlRefusal(err);
@@ -151,7 +162,7 @@ export function DraftModelsCheck({
         // own key moves when an answer sets its server type, so the answer is filed under the key the draft holds now.
         if (result.listed && latest.current.detectKey === asked) {
           const draft = latest.current.forDraft;
-          onListing({ forDraft: draft, source: modelListSource(result, () => runCheck(draft)), detectedServer: result.detectedServer ?? null });
+          onListing({ forDraft: draft, source: modelListSource(result, () => runCheck(draft)), ...detectionOf(result) });
         }
       })
       .catch((err: unknown): void => {

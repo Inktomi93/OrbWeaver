@@ -151,10 +151,12 @@ function ticksAsRoutes(base: ProviderDef, ticks: ProtocolTicks): ConnectionRoute
 }
 
 /** What the own-server section states for an endpoint draft: the picked server type and the protocols ticked. `undefined`
- *  when the draft keeps the provider row as it is, so the connection follows the row. */
+ *  when the draft keeps the provider row as it is, so the connection follows the row. A type that was only detected
+ *  (`serverTypePicked` false) is never stated, and a draft that left its protocols as that type has them states nothing. */
 export function ownServerDeclaration(
   provider: ProviderDef,
   values: Pick<AddConnectionFormValues, "serverType" | "protocols">,
+  serverTypePicked = true,
 ): Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined {
   if (!needsBaseUrl(provider)) {
     return undefined;
@@ -164,10 +166,11 @@ export function ownServerDeclaration(
     const row = protocolTicksOf(base)[api];
     return row.answers === values.protocols[api].answers && (!row.answers || row.path === values.protocols[api].path.trim());
   });
-  if (values.serverType === "" && unchanged) {
+  if ((values.serverType === "" || !serverTypePicked) && unchanged) {
     return undefined;
   }
-  return { ...(values.serverType === "" ? {} : { serverType: values.serverType }), ownRoutes: ticksAsRoutes(base, values.protocols) };
+  // A detected type is a guess: the editor detects it again and says so, so the connection does not state it as a pick.
+  return { ...(values.serverType === "" || !serverTypePicked ? {} : { serverType: values.serverType }), ownRoutes: ticksAsRoutes(base, values.protocols) };
 }
 
 /** What the own-server section states for the draft's model list: {@link ownServerDeclaration} once the ticks are
@@ -494,3 +497,6 @@ export function listingKeyFor(
     ownServer: serverType === undefined || protocols === undefined ? undefined : listedOwnServer(provider, { serverType, protocols }),
   });
 }
+
+/** A draft listing that identified nothing: no server, and no model proxy. */
+export const NO_DETECTION = { detectedServer: null, proxy: false, modelNotLoaded: false } as const;
