@@ -29,12 +29,11 @@ Staged:
 
 - No-URL notice: tests/client/features/credentials/components/connection-editor-no-server-url.ct.tsx.
 - Sleep-key 'not set' leaf and per-request flat fee: tests/client/features/credentials/components/connection-editor-staged-facts.ct.tsx.
-- Earlier-reply media notice, the 5159 context-size warning (as the turn notice the send raises) and the service-tier note: tests/client/features/chat/components/staged-turn-notices.ct.tsx.
-- Token-scores / wire-trace entry for a non-host member: tests/client/features/chat/components/message-wire-trace-host-only.ct.tsx.
+- Earlier-reply media notice, the 5159 context-size warning (as the turn notice the send raises) and the service-tier note, each in the dark and the Light seed theme with a contrast read: tests/client/features/chat/components/staged-turn-notices.ct.tsx.
+- Wire-trace entry for the host and for a member who joined the room through an invite: tests/client/features/chat/components/message-wire-trace-host-only.ct.tsx. Red: with the host check dropped from showWireTraceFor in message-actions-row\.tsx, the member case fails (expected 0 items, received 1); restored.
 
-Not stageable, with the reason:
+Not stageable, boarded:
 
-- 5159 warning in the preset readout: the Agent SDK backend raises it at send time; the readout preview never produces it.
-- 5106 llama.cpp tools refusal as a rendered line: it answers only a turn that offers tools, and the corpus room attaches none (turnCarriesTools in packages/server/src/domain/chat/engine/pipeline.ts). Words and fix are covered by tests/inference/backends/openai-compat/server-refusals.int.test.ts and tests/client/features/chat/lib/server-fact-words.test.ts.
-- Falling-back axis tag: no readout state the corpus reaches shows it; the fallback itself is proven in compose.int.test.ts.
-- Light theme: the account pins a dark theme and no stage hook selects another; the snap --theme gate is the door, and a light capture is the owner's run.
+- 5159 warning in the preset readout: the Agent SDK backend raises it at send time and the readout preview never does; it is staged as the turn notice instead.
+- Falling-back axis tag: the readout's preview asks with no tools, tail or formats, so no state raises a fallback (5211).
+- llama.cpp tools refusal as a rendered line: the corpus room offers no tools (5212).

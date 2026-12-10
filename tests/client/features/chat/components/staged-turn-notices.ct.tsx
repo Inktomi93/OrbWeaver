@@ -8,7 +8,8 @@ import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { seedShellState } from "@orb/testkit/browser/spec";
+import { AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";
+import { pixelContrast, seedShellState } from "@orb/testkit/browser/spec";
 import {
   createShellAmbientReads,
   noticeToast,
@@ -39,59 +40,77 @@ const CONTEXT_CLAMPED: ChatWarning = {
   appliedWindow: 200_000,
 };
 const TIER_PRICED: ChatWarning = { code: WARNING_CODE.serviceTierPricedStandard };
+const LIGHT_THEME_NAME = "Light";
 const NOTICES = [PRIOR_REPLY_MEDIA, CONTEXT_CLAMPED, TIER_PRICED] as const;
 
 test.use({ viewport: { width: 1280, height: 1000 }, isMobile: false, hasTouch: false });
 
-test("an earlier reply's media, a clamped context size and a standard-rate tier each raise their own notice", async ({ corpus, mount, page }) => {
-  await using root = await createCorpusHarness();
-  const host = await root.internalCallerFor(root.ownerId);
-  const chatId = await findHostedRoom(host);
-  const phases = NOTICES.map((warning, index): readonly StreamFrame[] => {
-    const from = FIRST_SEQ + index * 10;
-    const turnId = root.idSource.typeId(ID_PREFIX.chatTurn);
-    return [
-      {
-        channel: "chat",
-        chatId,
-        seq: from,
-        event: {
-          type: "turnStarted",
+for (const theme of ["dark", "light"] as const) {
+  test(`an earlier reply's media, a clamped context size and a standard-rate tier each raise their own notice, legible in the ${theme} theme`, async ({
+    corpus,
+    mount,
+    page,
+  }) => {
+    await using root = await createCorpusHarness();
+    const host = await root.internalCallerFor(root.ownerId);
+    const chatId = await findHostedRoom(host);
+    const phases = NOTICES.map((warning, index): readonly StreamFrame[] => {
+      const from = FIRST_SEQ + index * 10;
+      const turnId = root.idSource.typeId(ID_PREFIX.chatTurn);
+      return [
+        {
+          channel: "chat",
           chatId,
-          turnId,
-          intent: "send",
-          api: null,
-          provider: "anthropic",
-          model: `${MODEL}-${String(index)}`,
-          speakerCharacterId: null,
-          targetMessageId: null,
+          seq: from,
+          event: {
+            type: "turnStarted",
+            chatId,
+            turnId,
+            intent: "send",
+            api: null,
+            provider: "anthropic",
+            model: `${MODEL}-${String(index)}`,
+            speakerCharacterId: null,
+            targetMessageId: null,
+          },
         },
-      },
-      { channel: "chat", chatId, seq: from + 1, event: { type: "warning", chatId, ...warning } },
-      { channel: "chat", chatId, seq: from + 2, event: { type: "turnCompleted", chatId, turnId, intent: "send", messageId: null } },
-    ];
+        { channel: "chat", chatId, seq: from + 1, event: { type: "warning", chatId, ...warning } },
+        { channel: "chat", chatId, seq: from + 2, event: { type: "turnCompleted", chatId, turnId, intent: "send", messageId: null } },
+      ];
+    });
+    let phase = 0;
+    await seedShellState(page, { activeSection: "chats" });
+    await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
+    const light = (await host.settings.listThemes()).find((entry) => entry.isSeed && entry.name === LIGHT_THEME_NAME);
+    const [captured] = corpus.reads["settings.getUserSettings"];
+    if (light === undefined || captured === undefined) {
+      throw new Error("The corpus has no seeded Light theme or no settings capture");
+    }
+    const { settings } = { settings: captured.output };
+    await routeTrpc(page, {
+      ...createShellAmbientReads(corpus, root.ownerId),
+      ...serveCorpusProcedures(host, [...SECTION_PROCEDURES, ...ROOM_PROCEDURES, "notifications.presence", "rpg.getGame", "rpg.listTurnToolCalls"]),
+      // The account's own appearance, with the Light seed theme selected for the light case.
+      "settings.getUserSettings": () =>
+        theme === "light" ? { ...settings, config: { ...settings.config, theme: { ...settings.config.theme, selectedThemeId: light.id } } } : settings,
+      "stream.attach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
+      "stream.detach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
+    });
+    const socket = await routeOrbSocket(page, {
+      awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+      dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+      frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(phases[phase] ?? []),
+    });
+    await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+    await socket.served();
+    for (const warning of NOTICES) {
+      const toast = noticeToast(page, warningNotice(warning));
+      await expect(toast).toBeVisible();
+      const { ratio, describe } = await pixelContrast(page, toast);
+      expect(ratio, describe).toBeGreaterThanOrEqual(AA_NORMAL_RATIO);
+      await toast.getByRole("button", { name: TOAST_CLOSE_NAME, exact: true }).click();
+      await expect(toast).toHaveCount(0);
+      phase += 1;
+    }
   });
-  let phase = 0;
-  await seedShellState(page, { activeSection: "chats" });
-  await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
-  await routeTrpc(page, {
-    ...createShellAmbientReads(corpus, root.ownerId),
-    ...serveCorpusProcedures(host, [...SECTION_PROCEDURES, ...ROOM_PROCEDURES, "notifications.presence", "rpg.getGame", "rpg.listTurnToolCalls"]),
-    "stream.attach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
-    "stream.detach": ({ ref }) => (ref.channel === "user" || (ref.channel === "chat" && ref.chatId === chatId) ? null : trpcError({ code: "NOT_FOUND" })),
-  });
-  const socket = await routeOrbSocket(page, {
-    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
-    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
-    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(phases[phase] ?? []),
-  });
-  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
-  await socket.served();
-  for (const warning of NOTICES) {
-    const toast = noticeToast(page, warningNotice(warning));
-    await expect(toast).toBeVisible();
-    await toast.getByRole("button", { name: TOAST_CLOSE_NAME, exact: true }).click();
-    await expect(toast).toHaveCount(0);
-    phase += 1;
-  }
-});
+}
