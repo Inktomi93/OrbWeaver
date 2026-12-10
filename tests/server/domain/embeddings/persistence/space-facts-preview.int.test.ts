@@ -3,6 +3,7 @@
 // compares them with the proposed encoder's: it names a fact that moves, and says so when the earlier generation recorded
 // none (one minted before facts were kept) instead of inventing a comparison.
 
+import { embedLeafReason } from "@orb/contracts/inference";
 import { embedGenerations } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -18,6 +19,7 @@ import { eq, sql } from "drizzle-orm";
 
 async function previewOfModelChange(
   planted: { readonly facts: unknown } | null,
+  patch: Record<string, unknown> = { model: CORPUS_ALTERNATE_EMBED_MODEL },
 ): Promise<
   Awaited<ReturnType<Awaited<ReturnType<typeof createServerHarness>>["services"]["connection"]["previewEmbedSpaceChange"]>> & { readonly facts: unknown }
 > {
@@ -43,7 +45,7 @@ async function previewOfModelChange(
   const facts = stored?.facts;
   const preview = await root.services.connection.previewEmbedSpaceChange({
     principal,
-    change: { kind: "update", connectionId: seeded.embed.id, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL } },
+    change: { kind: "update", connectionId: seeded.embed.id, patch },
     signal: new AbortController().signal,
   });
   return { ...preview, facts };
@@ -66,4 +68,14 @@ test("a generation minted before facts were kept compares nothing and says it re
 test("a generation whose stored facts fail the schema reads as not recorded instead of throwing", async () => {
   const preview = await previewOfModelChange({ facts: { model: 42 } });
   expect(preview.spaceMove).toEqual({ recorded: false, moved: [] });
+});
+
+test("a change to a leaf of the encoder's capability, with the model untouched, names that leaf and why it moves a vector", async () => {
+  const preview = await previewOfModelChange(null, {
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, mrl: false, dtype: "q8" }, server: { detectServer: false } },
+  });
+  const moved = preview.spaceMove.moved.find((fact) => fact.name === "dtype");
+  expect(moved).toEqual({ name: "dtype", before: null, after: "q8", reason: embedLeafReason("dtype") });
+  // The model did not move, so the model fact is not named.
+  expect(preview.spaceMove.moved.map((fact) => fact.name)).not.toContain("model");
 });

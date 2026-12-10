@@ -1,7 +1,7 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
 import { connectionSummary, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { UserConnection } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, embedLeafReason } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -200,6 +200,36 @@ test("a generation minted now records its facts, so moving off it names the mode
     async (confirm) => {
       await expect(confirm).toContainText(`model changed from ${CORPUS_ALTERNATE_EMBED_MODEL} to ${CORPUS_EMBED_MODEL}`);
       await expect(confirm).not.toContainText(REINDEX_CONFIRM_COPY.notRecorded);
+    },
+  );
+});
+
+// The same model served at another precision: no model fact moves, and the confirm names the capability leaf that did.
+test("a generation minted now names a moved capability leaf, not the model, with the reason it moves a vector", async ({ mount, page }) => {
+  await confirmAfterPicking(
+    { mount, page },
+    async (root) => {
+      const caller = await root.internalCallerFor(root.ownerId);
+      await root.app.embeddings.syncTargetGenerations(root.ownerId);
+      const original = (await caller.connection.listBindings()).find((binding) => binding.task === "embed")?.binding?.connectionId;
+      if (original === null || original === undefined) {
+        throw new Error("The corpus has no bound text encoder");
+      }
+      const bound = await caller.connection.get({ connectionId: original });
+      const quantised = await caller.connection.create({
+        label: "Same model, q8",
+        providerId: CUSTOM_OPENAI_PROVIDER_ID,
+        credentialId: null,
+        baseUrl: CORPUS_PROVIDER_ENDPOINT,
+        model: bound.model,
+        allowBackground: true,
+        declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, mrl: false, dtype: "q8" }, server: { detectServer: false } },
+      });
+      return connectionSummary(quantised);
+    },
+    async (confirm) => {
+      await expect(confirm).toContainText(`dtype changed from not set to q8: ${embedLeafReason("dtype")}`);
+      await expect(confirm).not.toContainText("model changed from");
     },
   );
 });
