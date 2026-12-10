@@ -77,7 +77,7 @@ export function clampRange(value: number, range: Range): number {
 // Effort-default precedence: explicit user > the house default for a model that supports
 // adaptive thinking > the catalog-advertised default for any other model (OpenAI/Gemini reasoning on OpenRouter)
 // > none. The house default keys on the adaptive capability alone, never on a model family, so it is the same on
-// every route; the advertised default fills an off-by-default model only on an effort-mode one, where the switch is on.
+// every route; the advertised default fills an off-by-default model only where the switch is on: effort and budget modes.
 export function effectiveEffort(params: UserIntent, capability: GenerationCapability): UserIntent["effort"] {
   if (params.effort !== undefined) {
     return params.effort;
@@ -86,9 +86,10 @@ export function effectiveEffort(params: UserIntent, capability: GenerationCapabi
   if (r.mode === "adaptive") {
     return ADAPTIVE_DEFAULT_EFFORT;
   }
-  // An effort-mode model that is off by default has no own default to run at, so a switch left on sends its default
-  // effort (the house level where it advertises none): on is never a wire that sends nothing.
-  if (r.defaultEnabled === false && r.mode === "effort" && r.mandatory !== true && r.effortLevels?.length !== 0) {
+  // An effort- or budget-mode model that is off by default has no own default to run at, so a switch left on sends its
+  // default effort (the house level where it advertises none), which a budget model turns into a budget: on is never a
+  // wire that sends nothing or `disabled`.
+  if (r.defaultEnabled === false && (r.mode === "effort" || r.mode === "budget") && r.mandatory !== true && r.effortLevels?.length !== 0) {
     return r.defaultEffort ?? ADAPTIVE_DEFAULT_EFFORT;
   }
   return r.defaultEnabled === false ? undefined : r.defaultEffort;

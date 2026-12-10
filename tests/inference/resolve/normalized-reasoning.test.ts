@@ -38,6 +38,15 @@ test("Reasoning on with no effort sends an off-by-default effort model's default
   expect(resolveChat({ effort: "none" }, capability, { route: makeOutputRoute() }).reasoning).toMatchObject({ enabled: false, offChosen: true });
 });
 
+test("Reasoning on with no effort on an off-by-default budget model resolves to thinking sent, with a budget", () => {
+  const capability = makeGenerationRead(
+    makeGenerationCapability({ reasoning: { mode: "budget", enabled: true, defaultEnabled: false, budgetRange: { min: 1024, max: 63_000 } } }),
+  );
+  const { reasoning } = resolveChat({}, capability, { route: makeOutputRoute() });
+  expect(reasoning).toMatchObject({ mode: "budget", enabled: true });
+  expect(resolveChat({ effort: "none" }, capability, { route: makeOutputRoute() }).reasoning).toMatchObject({ enabled: false, offChosen: true });
+});
+
 test("unsupported reasoning carries no invented off spelling", () => {
   expect(resolveChat({ effort: "none" }, makeGenerationRead(makeGenerationCapability()), { route: makeOutputRoute() }).reasoning).toEqual({
     mode: "none",

@@ -140,6 +140,13 @@ test("Opus 4.6 and Sonnet 4.6 think adaptively, so a turn with no effort runs th
   expect(opus45.mode).toBe("budget");
 });
 
+test.for(["claude-opus-4-5", "claude-sonnet-4-5"])("%s with Reasoning on and no effort sends extended thinking, never thinking disabled", async (model) => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
+  expect(reasoning, model).toMatchObject({ mode: "budget" });
+  expect((await requestSentOn(model)).body["thinking"], model).toMatchObject({ type: "enabled" });
+});
+
 const UPDATES_BETA = "thinking-display-updates-2026-08-18";
 
 test.for(["claude-fable-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-1", "claude-mythos-5-2", "claude-opus-5-5"])(
