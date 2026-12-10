@@ -25,7 +25,7 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
-import type { EffortLevel, GenerationCapability, ResolveChatCapabilityParams, ResolvedCacheConnectionView, RouteKey } from "#inference";
+import type { GenerationCapability, ResolveChatCapabilityParams, ResolvedCacheConnectionView, RouteKey } from "#inference";
 import {
   capabilityTargetSchema,
   EFFORT_LEVELS,
@@ -3027,35 +3027,21 @@ const CONFIG_LIFTS: Record<number, (config: Record<string, unknown>) => Record<s
   // (D251). STAMP-ONLY, the v6→v7 precedent: the bump exists so the boot seeder reseeds the ownerless
   // rows; a stored OWNED preset keeps its author's order byte-identical but for the version stamp.
   7: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V8 }),
-  // v8 → v9: the quality dial is retired. A stored `params.quality` folds into the effort and temperature it supplied,
-  // only where the preset states none, so the preset resolves as it did. A LIFT and not a silent drop for the same
-  // reason as v5 → v6: `userIntentSchema` is strict, so a leftover key would drop every other knob on the preset.
-  8: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V9, params: liftFoldQuality(c["params"]) }),
+  // v8 → v9: the quality dial is retired and a preset's stored `params.quality` is dropped (owner ruling: the fold stays on
+  // a message variant's recorded params, not on presets). A fold would write `effort` and `temperature`, which a background
+  // role reads from its preset (D304), so a `deep` preset would run every summary at high effort. A LIFT and not a silent
+  // drop for the same reason as v5 → v6: `userIntentSchema` is strict, so a leftover key would drop every other knob.
+  8: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V9, params: liftDropQuality(c["params"]) }),
 };
 
-// What each retired quality level supplied, frozen as it was when the dial left (effort, then temperature).
-const RETIRED_QUALITY_KNOBS = {
-  fast: { effort: "minimal", temperature: 0.5 },
-  balanced: { effort: "medium", temperature: 0.7 },
-  deep: { effort: "high", temperature: 1 },
-} as const satisfies Record<string, { readonly effort: EffortLevel; readonly temperature: number }>;
-
-function isRetiredQuality(value: unknown): value is keyof typeof RETIRED_QUALITY_KNOBS {
-  return typeof value === "string" && Object.hasOwn(RETIRED_QUALITY_KNOBS, value);
-}
-
-/** v8→v9: fold the retired `quality` into explicit `effort` / `temperature`, each only where the preset states none.
- *  Non-object params / a blob that never carried it pass through UNTOUCHED (by reference). */
-function liftFoldQuality(params: unknown): unknown {
+/** v8→v9: drop the retired `quality`; an `effort` or `temperature` the preset states stays. Non-object params / a blob
+ *  that never carried it pass through UNTOUCHED (by reference). */
+function liftDropQuality(params: unknown): unknown {
   if (!(isPlainObject(params) && "quality" in params)) {
     return params;
   }
-  const { quality, ...rest } = params;
-  if (!isRetiredQuality(quality)) {
-    return rest;
-  }
-  const fold = RETIRED_QUALITY_KNOBS[quality];
-  return { ...rest, effort: rest["effort"] ?? fold.effort, temperature: rest["temperature"] ?? fold.temperature };
+  const { quality: _retired, ...rest } = params;
+  return rest;
 }
 
 /** v5→v6: drop the retired `maxBudgetUsd` knob. Non-object params / a blob that never carried it pass
