@@ -9,15 +9,14 @@ import {
   cachePolicyContextOf,
   createLiveEvents,
   emitTurnSpanEvents,
-  observeChatResult,
-  providerErrorFromHttp,
+  finishedTurn,
   providerLogger,
   rateLimitFromHeaders,
   requestIdsFromHeaders,
   resolvedScrubSet,
   runWithPreCommitRetry,
   turnAbortSignal,
-  withSchemaRejection,
+  typedTurnFailure,
 } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
 import {
@@ -41,8 +40,8 @@ import {
   requestFieldWarnings,
   witnessBook,
 } from "#backends/wire";
-import type { ChatResult, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
+import type { ChatResult, GoogleChatRequest, ProviderError, RateLimitSnapshot } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
@@ -50,7 +49,6 @@ import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
-import { structuredChatResult } from "#src/plan/reply.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleProviderFor } from "./model.ts";
@@ -132,14 +130,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const options = googleOptions(req, composed, generation, warnings);
   const secrets = resolvedScrubSet(connection);
   const classify = (err: unknown): ProviderError =>
-    err instanceof ProviderError
-      ? err
-      : withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
-          log,
-          model: connection.model,
-          mode: structured.mode,
-          secrets,
-        });
+    typedTurnFailure(err, { label, secrets, wire: connection.wire, now: deps.now, log, model: connection.model, mode: structured.mode });
   const live = createLiveEvents(req.onEvent, deps.now);
   const drain = await runWithPreCommitRetry(
     async (markCommitted) => {
@@ -226,6 +217,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     log,
     logged,
   });
+  const finishedAt = deps.now();
   const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
     wire: connection.wire,
@@ -236,7 +228,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,
     firstDeltaAt,
-    now: deps.now(),
+    now: finishedAt,
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     cacheWriteTtl: composed.cache.prefix.ttl,
@@ -250,8 +242,16 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     tokenDetails: googleTokenDetailsOf(drain.usage?.raw),
     logprobs: attempt.logprobs.tokens(),
   });
-  await observeChatResult(req, folded);
-  const turn = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
+  const turn = await finishedTurn({
+    req,
+    folded,
+    structured,
+    refusals: refusal === null ? [] : [refusal],
+    rateLimit: response.rateLimit,
+    finishedAt,
+    log,
+    turnId,
+  });
   emitTurnReceipts({
     log,
     turnId,

@@ -9,11 +9,10 @@ export {
   classifyHttpStatus,
   extractHttpErrorDiagnostic,
   judgesTheKey,
-  providerErrorFromHttp,
   providerErrorOf,
   refusalWords,
   refusedRequestFieldOf,
-  withSchemaRejection,
+  typedTurnFailure,
 } from "./error-classify.ts";
 export {
   authHeaders,
@@ -53,7 +52,7 @@ export {
   providerLogger,
   RERANK_CLAMPED_EVENT,
 } from "./provider-log.ts";
-export { rateLimitCanaryEvent, rateLimitFromHeaders } from "./rate-limit-headers.ts";
+export { rateLimitFromHeaders } from "./rate-limit-headers.ts";
 export { requestIdsFromHeaders } from "./request-ids.ts";
 export type { ChatPromptCacheFields, ImplicitPromptCacheFields } from "./response-cache.ts";
 export {
@@ -70,5 +69,6 @@ export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanit
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
 export { waitForTimeout } from "./timers.ts";
+export { finishedTurn } from "./turn-finish.ts";
 export { emitTurnSpanEvents } from "./turn-span.ts";
 export { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, MODELS_PATH, SSE_DONE, TRAILING_SLASH_RE } from "./wire-literals.ts";

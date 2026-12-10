@@ -24,10 +24,9 @@ import {
   breakpointKeepsLong,
   createLiveEvents,
   emitTurnSpanEvents,
+  finishedTurn,
   implicitPromptCacheFields,
-  observeChatResult,
   providerLogger,
-  rateLimitCanaryEvent,
   rateLimitFromHeaders,
   refusalWords,
   requestIdsFromHeaders,
@@ -75,7 +74,6 @@ import { nativeFormatOf } from "#src/contract/structured.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
-import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
 import { openAiCompatCachePolicy, TOOL_RESULT_ERROR_DROPPED } from "./chat.ts";
@@ -83,7 +81,7 @@ import type { ModelCall, OpenAiCompatChatDeps } from "./contract.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
-import { turnFailureClassifier } from "./server-refusals.ts";
+import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveWordBias } from "./tokens.ts";
 
@@ -381,6 +379,11 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     log,
     logged: deps.loggedWitnesses,
   });
+  // A server notice sent as a reply ends the turn as a refusal before anything reads it as the model's words.
+  const notice = spelledReplyRefusal({ connection, reply: drain.reply, usage: drain.usage, label, secrets });
+  if (notice !== null) {
+    throw notice;
+  }
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
   const folded = toChatResult(drain, {
@@ -408,13 +411,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     warnings,
     logprobs: attempt.logprobs?.tokens(),
   });
-  const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
-  await observeChatResult(req, folded);
-  const extra = [...refusals, ...(canary === null ? [] : [canary])];
-  const turn = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
-  if (attempt.rateLimit !== null) {
-    log.rateLimit(turnId, attempt.rateLimit);
-  }
+  const turn = await finishedTurn({ req, folded, structured, refusals, rateLimit: attempt.rateLimit, finishedAt, log, turnId });
   emitTurnReceipts({
     log,
     turnId,

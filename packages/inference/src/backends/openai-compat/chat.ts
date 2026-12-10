@@ -16,9 +16,8 @@ import {
   cachePolicyContextOf,
   createLiveEvents,
   emitTurnSpanEvents,
-  observeChatResult,
+  finishedTurn,
   providerLogger,
-  rateLimitCanaryEvent,
   rateLimitFromHeaders,
   refusalWords,
   requestIdsFromHeaders,
@@ -57,7 +56,6 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, plannedChatBody } from "#src/plan/compose.ts";
-import { structuredChatResult } from "#src/plan/reply.ts";
 import { mergesSameRole } from "#src/plan/role-floor.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
@@ -446,13 +444,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     warnings,
     logprobs: attempt.logprobs?.tokens(),
   });
-  const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
-  await observeChatResult(req, folded);
-  const extra = [...refusals, ...(canary === null ? [] : [canary])];
-  const turn = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
-  if (attempt.rateLimit !== null) {
-    log.rateLimit(turnId, attempt.rateLimit);
-  }
+  const turn = await finishedTurn({ req, folded, structured, refusals, rateLimit: attempt.rateLimit, finishedAt, log, turnId });
   // The receipt's gate is the placement, not the dialect: `placeCache` runs for every dialect whose resolved plan says
   // markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter rides the SDK's `cache_control`
   // path).

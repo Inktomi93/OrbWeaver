@@ -25,11 +25,9 @@ import {
   cachePolicyContextOf,
   createLiveEvents,
   emitTurnSpanEvents,
-  observeChatResult,
+  finishedTurn,
   PROVIDER_THINKING_DROPPED_EVENT,
-  providerErrorFromHttp,
   providerLogger,
-  rateLimitCanaryEvent,
   rateLimitFromHeaders,
   requestIdsFromHeaders,
   resolvedScrubSet,
@@ -37,7 +35,7 @@ import {
   responseReplaySupportedFor,
   runWithPreCommitRetry,
   turnAbortSignal,
-  withSchemaRejection,
+  typedTurnFailure,
 } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
 import {
@@ -73,8 +71,8 @@ import {
   witnessBook,
   witnessUnnamedFields,
 } from "#backends/wire";
-import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
-import { chatLabelOf, generationOf, generationReadOf, ProviderError } from "#contract";
+import type { AnthropicChatRequest, ChatHistoryMessage, ChatResult, ProviderError, RateLimitSnapshot } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
@@ -85,7 +83,6 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
-import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import type { AnthropicCall, AnthropicChatDeps } from "./contract.ts";
@@ -409,14 +406,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     warnings,
   };
   const classify = (err: unknown): ProviderError =>
-    err instanceof ProviderError
-      ? err
-      : withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
-          log,
-          model: connection.model,
-          mode: structured.mode,
-          secrets,
-        });
+    typedTurnFailure(err, { label, secrets, wire: connection.wire, now: deps.now, log, model: connection.model, mode: structured.mode });
   // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error on purpose (the classification is
   // only the retry policy's input). Left alone, every streaming-chat failure would escape the package raw: a
   // cancelled turn would surface a bare `DOMException: AbortError` where the agent-sdk and local-light wires surface
@@ -506,14 +496,17 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
           estimatedCost: iterated.cost,
         }),
   });
-  // The direct wire's two extra signals beside the warnings: a classifier block as the existing
-  // `refusal` member, and the rate-limit canary from `allowed_warning` up.
-  const extraEvents: ChatEvent[] = [refusal, rateLimitCanaryEvent(response.rateLimit, finishedAt)].filter((event): event is ChatEvent => event !== null);
-  await observeChatResult(req, folded);
-  const turn = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
-  if (response.rateLimit !== null) {
-    log.rateLimit(turnId, response.rateLimit);
-  }
+  // A classifier block rides as the existing `refusal` member; the rate-limit canary joins it in `finishedTurn`.
+  const turn = await finishedTurn({
+    req,
+    folded,
+    structured,
+    refusals: refusal === null ? [] : [refusal],
+    rateLimit: response.rateLimit,
+    finishedAt,
+    log,
+    turnId,
+  });
   // One number, both surfaces: the log record and the span events must report the same placement fact.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({

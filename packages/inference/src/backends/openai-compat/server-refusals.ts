@@ -15,11 +15,10 @@ import type { Clock } from "@orb/kit/time";
 import {
   extractHttpErrorDiagnostic,
   NO_PROVIDER_SECRETS,
-  providerErrorFromHttp,
   redactSecretsFromText,
   refusedRequestFieldOf,
   sanitizeApiError,
-  withSchemaRejection,
+  typedTurnFailure,
 } from "#backends/http";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
@@ -196,12 +195,7 @@ export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) =
     if (err instanceof ProviderError) {
       return err;
     }
-    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: ctx.now }), err, {
-      log: ctx.log,
-      model: connection.model,
-      mode: ctx.mode,
-      secrets,
-    });
+    const classified = typedTurnFailure(err, { label, secrets, wire: connection.wire, now: ctx.now, log: ctx.log, model: connection.model, mode: ctx.mode });
     return (
       spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools, roleLevel }) ??
       withRefusedField(classified, err, connection)

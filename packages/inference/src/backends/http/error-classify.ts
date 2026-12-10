@@ -492,7 +492,7 @@ function schemaRejected(failure: ProviderError, violation: WireSchemaViolation, 
  * `provider.schema_rejected`; a schema-shaped body no row matches logs `provider.schema_rejection_unmapped` with
  * its scrubbed, trimmed body. Every other failure passes through untouched.
  */
-export function withSchemaRejection(failure: ProviderError, error: unknown, ctx: SchemaRejectionContext): ProviderError {
+function withSchemaRejection(failure: ProviderError, error: unknown, ctx: SchemaRejectionContext): ProviderError {
   if (failure.kind !== "invalid" || failure.detail === SCHEMA_REJECTED_DETAIL) {
     return failure;
   }
@@ -576,6 +576,27 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
     ...credentialDetail(kind, upstreamBody(error), wire),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
     cause,
+  });
+}
+
+/** What a chat turn's failure is read against: who answered, and the schema the turn asked for. */
+export interface TurnFailureReading extends HttpAnswerContext, SchemaRejectionContext {
+  readonly label: string;
+}
+
+/** The reading of a chat turn's failure every hosted wire shares: a {@link ProviderError} already typed passes through,
+ *  else the HTTP failure is classified and a schema refusal in it is named. A wire adds its own server-stated readings
+ *  on top of this one (`turnFailureClassifier` for the OpenAI-compatible wire). */
+export function typedTurnFailure(error: unknown, reading: TurnFailureReading): ProviderError {
+  if (error instanceof ProviderError) {
+    return error;
+  }
+  const { label, secrets, wire, now } = reading;
+  return withSchemaRejection(providerErrorFromHttp(error, label, { secrets, wire, now }), error, {
+    log: reading.log,
+    model: reading.model,
+    mode: reading.mode,
+    secrets,
   });
 }
 
