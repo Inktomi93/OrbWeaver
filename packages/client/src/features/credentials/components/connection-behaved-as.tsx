@@ -11,7 +11,7 @@ export function ConnectionBehavedAs({ behavedAs, label }: { readonly behavedAs: 
     return null;
   }
   return (
-    <Text data-slot="connection-editor-detected" voice="gloss">
+    <Text data-slot="connection-editor-detected" voice="quiet">
       {BEHAVED_AS_LABELS[behavedAs.source]}: {label}
     </Text>
   );

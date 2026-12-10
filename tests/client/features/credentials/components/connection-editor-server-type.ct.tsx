@@ -98,6 +98,8 @@ function serverRow(id: string): NonNullable<ReturnType<typeof serverTypeRowOf>> 
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+const MIN_VALUE_FONT_PX = 13;
+
 test("detection pre-selects the picker, the user's pick wins, and nothing is written before Save", async ({ mount, page }) => {
   await using root = await boxRoot();
   const caller = await root.internalCallerFor(root.ownerId);
@@ -110,6 +112,11 @@ test("detection pre-selects the picker, the user's pick wins, and nothing is wri
   // Detection named vLLM, so the picker says so and the editor offers to state it.
   await expect(picker).toHaveText(providerDisplayLabel(vllm));
   await expect(editor.getByText(`${BEHAVED_AS_LABELS.detected}: ${providerDisplayLabel(vllm)}`, { exact: true })).toBeVisible();
+  // The guess and the provider value are not set smaller than the help text under them (the 10.5px micro step).
+  for (const slot of ["connection-editor-detected", "connection-editor-provider"]) {
+    const size = await editor.locator(`[data-slot="${slot}"]`).evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(size, slot).toBeGreaterThanOrEqual(MIN_VALUE_FONT_PX);
+  }
   await expect(editor.getByText(serverTypeStartsLine("responses"), { exact: true })).toBeVisible();
   await expect(editor.getByText(serverTypeStartsLine("anthropic-messages"), { exact: true })).toBeVisible();
 

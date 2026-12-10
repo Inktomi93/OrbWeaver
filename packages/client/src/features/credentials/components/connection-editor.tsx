@@ -444,7 +444,7 @@ function ReadConnectionEditorBody({
               description="Change it by adding another connection. A provider change would invalidate this row's key, URL and model at once."
               label={CONNECTION_PROVIDER_FIELD_NAME}
             >
-              <Text data-slot="connection-editor-provider" voice="datum">
+              <Text data-slot="connection-editor-provider" voice="label">
                 {providerLabel}
               </Text>
               <ConnectionBehavedAs behavedAs={behavedAs} label={quirkLabel} />
@@ -461,7 +461,7 @@ function ReadConnectionEditorBody({
             <ConnectionProtocolPin api={connection.api} busy={busy} declared={stored} onChange={(next): void => patch({ api: next })} provider={provider} />
             {connection.baseUrl === null ? (
               <Field description="Stored once and never shown again. Replace or revoke it under Saved keys." label={API_KEY_FIELD_NAME}>
-                <Text voice="datum">{credentialReadout(provider.auth, connection.credentialId)}</Text>
+                <Text voice="label">{credentialReadout(provider.auth, connection.credentialId)}</Text>
               </Field>
             ) : (
               <SavedTextField
