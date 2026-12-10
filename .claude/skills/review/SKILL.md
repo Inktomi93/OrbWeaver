@@ -17,6 +17,18 @@ Check the change against the ledger and the law it touches. A change that depart
 Never fix anything. Report only confirmed findings. Put suspicions in a separate list. Zero
 findings is a valid result. If later evidence overturns a finding, publish a retraction.
 
+## Finding discipline
+
+Every finding answers these six before it reaches the report; one that fails drops or demotes to
+suspicions. Worked refutations with receipts: `reports/code-reviewer/2026-12-10-inference-full-read-verdicts.md`.
+
+1. Documented intent is not a defect — if the site's comment, TSDoc, rule file or ADR states the choice, quote it; "the ruling is wrong" is a different item for the owner.
+2. Name the producer — cite the caller or input (path:line) producing the flagged state, or drop it.
+3. Probe the effect — scratch-test before reporting; "code CONFIRMED, effect UNPROVEN" is a verdict, not a failure.
+4. Check house rules first — an absent level list means every level; usage continues from saved totals. Grep the rules before calling handling inconsistent.
+5. Consistent duplicates are not bugs — two spellings pairing writer-to-reader make two caches. Name the reader that misses its writer, or stop.
+6. Hardening needs reachable pain — unbounded maps over user-owned rows and reapers for children that cannot wedge need a measured instance.
+
 ## Defect classes
 
 When you confirm a defect, enumerate its class from the source of truth before you report. Name the shared cause when there is one. One fix round must be able to cover every instance.

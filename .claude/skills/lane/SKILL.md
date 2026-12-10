@@ -153,6 +153,7 @@ List each command and its result in the report. The whole-tree check is the orch
 - Before another check, name the unresolved question and how its answer could change the result. Extra confidence alone is insufficient.
 - Repeat only checks affected by a relevant edit, failure or conflicting result. Read existing artifacts instead of rerunning for their output.
 - Report unrelated findings separately. If they block a required check, state the blocked verdict without expanding the assignment.
+- Before any finding reaches a report, answer the review skill's six finding-discipline checks; worked refutations live in `reports/code-reviewer/2026-12-10-inference-full-read-verdicts.md`.
 - Add hashes, manifests or verification machinery only when the task or an existing contract requires artifact identity or integrity.
 - Stop when the requested outcome and applicable checks are complete. Hand back the result or the precise remaining blocker.
 
