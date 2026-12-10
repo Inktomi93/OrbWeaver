@@ -93,6 +93,30 @@ const llamaSwapBox: typeof fetch = (input, init) => {
   return Promise.resolve(answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : Response.json(answer));
 };
 
+const STOPPED_MODEL = "box/stopped-model";
+
+/** llama-swap fronting two lanes: {@link MODEL} is a loaded vLLM whose server answers once `held` settles, and
+ *  {@link STOPPED_MODEL} is not loaded, so it names no server. */
+function twoLaneBox(held: Promise<void>, answered: { upstream: number }): typeof fetch {
+  return async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    const answers: Readonly<Record<string, unknown>> = {
+      "/v1/models": {
+        object: "list",
+        data: [MODEL, STOPPED_MODEL].map((id) => ({ id, object: "model", ["owned_by"]: "llama-swap" })),
+      },
+      "/running": { running: [{ model: MODEL, state: "ready" }] },
+      [`/upstream/${MODEL}/v1/models`]: { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "vllm", root: null, permission: [] }] },
+    };
+    if (url.pathname.startsWith("/upstream/")) {
+      await held;
+      answered.upstream += 1;
+    }
+    const answer = url.hostname === BOX_HOST ? answers[url.pathname] : undefined;
+    return answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : Response.json(answer);
+  };
+}
+
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 
 async function boxRoot(box: typeof fetch = boxServers): Promise<Root> {
@@ -324,3 +348,24 @@ test("a vLLM behind a model proxy is pre-selected once its model is picked", asy
   await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
   await expect(serverType).toHaveText(providerDisplayLabel(vllm));
 });
+
+for (const [name, lateAnswer] of [
+  ["its answer is late", true],
+  ["its answer is first", false],
+] as const) {
+  test(`the server type follows the model picked last when the first pick's detection ${name}`, async ({ mount, page }) => {
+    const answered = { upstream: 0 };
+    const gate = Promise.withResolvers<void>();
+    const held = lateAnswer ? gate.promise : Promise.resolve();
+    await using root = await boxRoot(twoLaneBox(held, answered));
+    const dialog = await openCustomDraft(root, page, mount);
+    const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
+    await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+    await dialog.getByRole("option", { name: new RegExp(STOPPED_MODEL, "u") }).click();
+    gate.resolve();
+    // Read the type only once the loaded lane's detection has landed: the stopped lane names no server.
+    await expect.poll(() => answered.upstream).toBeGreaterThan(0);
+    await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
+  });
+}

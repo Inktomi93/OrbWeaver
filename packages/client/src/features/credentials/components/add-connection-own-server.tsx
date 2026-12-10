@@ -76,7 +76,16 @@ export function ServerTypePicker({
 }
 
 /** The add dialog's "What is it?": a pick re-fills the protocol ticks from the picked server's row. */
-export function ServerTypeField({ form, provider }: { readonly form: AddConnectionForm; readonly provider: ProviderDef }): ReactElement {
+export function ServerTypeField({
+  form,
+  provider,
+  onPicked,
+}: {
+  readonly form: AddConnectionForm;
+  readonly provider: ProviderDef;
+  /** The user chose the type: a detected one is only a guess, and a pick is not replaced by one. */
+  readonly onPicked: () => void;
+}): ReactElement {
   return (
     <form.AppField
       name="serverType"
@@ -89,8 +98,8 @@ export function ServerTypeField({ form, provider }: { readonly form: AddConnecti
       {(field): ReactElement => (
         <ServerTypePicker
           description={OWN_SERVER_COPY.serverTypeHint}
-          // A touched field is the user's own pick, which a listing's detected server never replaces.
           onValueChange={(next): void => {
+            onPicked();
             field.handleChange(next);
             field.handleBlur();
           }}

@@ -80,6 +80,8 @@ export interface ProviderFieldsProps {
   readonly held: HeldKey | null;
   readonly modelSource: ModelCatalogSource;
   readonly onListing: (listing: DraftListing) => void;
+  /** The user chose "What is it?": the dialog stops replacing it with a detected server. */
+  readonly onServerTypePicked: () => void;
   /** The server refused the Server URL (the caught error, whose reason says why). */
   readonly onUrlRefusal: (err: unknown) => void;
   readonly onUrlEdited: () => void;
@@ -107,6 +109,7 @@ export function ProviderFields({
   held,
   modelSource,
   onListing,
+  onServerTypePicked,
   onUrlRefusal,
   onUrlEdited,
   refusedAuthority,
@@ -162,7 +165,7 @@ export function ProviderFields({
           }
         </form.Subscribe>
       ) : null}
-      {needsBaseUrl(provider) ? <ServerTypeField form={form} provider={provider} /> : null}
+      {needsBaseUrl(provider) ? <ServerTypeField form={form} onPicked={onServerTypePicked} provider={provider} /> : null}
       {needsBaseUrl(provider) && refusedAuthority !== null ? (
         <AdmitPrivateHost authority={refusedAuthority} invalidation={invalidation} onAdmitted={onAdmitted} trpc={trpc} />
       ) : null}

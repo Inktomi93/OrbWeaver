@@ -126,6 +126,8 @@ export function AddConnectionFormBody({
   const draftModels = useDraftCatalogModels({ ...deps, failureShownInline: "the add-connection form's catalog line" });
   const [listing, setListing] = useState<DraftListing | null>(null);
   const [held, setHeld] = useState<HeldKey | null>(null);
+  // Whether the user chose "What is it?" themselves; a detected type is only a guess and may be replaced by a later answer.
+  const serverTypePicked = useRef(false);
   // The failed submit's error itself (a caught value) and the draft it failed for, stated once inline by
   // `AddConnectionFailure` while the draft is unchanged.
   const [submitFailure, setSubmitFailure] = useState<{ readonly error: unknown; readonly values: AddConnectionFormValues } | null>(null);
@@ -324,6 +326,7 @@ export function AddConnectionFormBody({
                 form.resetField("model");
                 form.resetField("api");
                 form.resetField("serverType");
+                serverTypePicked.current = false;
                 form.setFieldValue("protocols", provider === undefined ? ADD_CONNECTION_DEFAULTS.protocols : protocolTicksOf(provider));
                 setListing(null);
                 if (provider !== undefined && listsOnPick(provider)) {
@@ -350,6 +353,9 @@ export function AddConnectionFormBody({
                   invalidation={invalidation}
                   held={held}
                   modelSource={modelSourceFor(provider, values)}
+                  onServerTypePicked={(): void => {
+                    serverTypePicked.current = true;
+                  }}
                   onListing={(answer): void => {
                     const current = form.state.values;
                     const currentProvider = providerOf(current.providerId);
@@ -358,12 +364,7 @@ export function AddConnectionFormBody({
                     }
                     // The server the list's URL answered as sets "What is it?" unless the user chose it; the answer is
                     // then about the draft as it now stands, which the new type's key names.
-                    const preselect = detectedServerPreselect(
-                      currentProvider,
-                      current,
-                      answer.detectedServer,
-                      form.getFieldMeta("serverType")?.isTouched === true,
-                    );
+                    const preselect = detectedServerPreselect(currentProvider, current, answer.detectedServer, serverTypePicked.current);
                     if (preselect === null) {
                       setListing(answer);
                       return;

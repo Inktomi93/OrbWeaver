@@ -23,7 +23,7 @@ import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Invalidation, Trpc } from "#data";
 import { trpcErrorReason } from "#lib";
 import { useDraftCatalogModels } from "../hooks/use-connections-mutations.ts";
@@ -101,6 +101,8 @@ export function DraftModelsCheck({
 
   const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
+  // What a detection answer is about: the address, headers, key and the model picked. Not the server type the draft holds.
+  const detectKey = `${draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined })}|${pickedModel ?? ""}`;
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
   const runCheck = (draft: string): void => {
@@ -134,7 +136,7 @@ export function DraftModelsCheck({
   /** The list again with the picked model named, read for the server it identifies: the listing already shown stands unless
    *  the answer names one. */
   const detectFor = (model: string): void => {
-    const draft = forDraft;
+    const asked = detectKey;
     void list
       .mutateAsync({
         providerId,
@@ -145,8 +147,11 @@ export function DraftModelsCheck({
         model,
       })
       .then((result): void => {
-        if (result.listed && result.detectedServer !== undefined) {
-          onListing({ forDraft: draft, source: modelListSource(result, () => runCheck(draft)), detectedServer: result.detectedServer });
+        // An answer about a model or an address that is no longer the draft's says nothing about it as it stands. The draft's
+        // own key moves when an answer sets its server type, so the answer is filed under the key the draft holds now.
+        if (result.listed && latest.current.detectKey === asked) {
+          const draft = latest.current.forDraft;
+          onListing({ forDraft: draft, source: modelListSource(result, () => runCheck(draft)), detectedServer: result.detectedServer ?? null });
         }
       })
       .catch((err: unknown): void => {
@@ -158,6 +163,10 @@ export function DraftModelsCheck({
       .finally(list.clearError);
   };
 
+  const latest = useRef({ forDraft, detectKey });
+  useLayoutEffect(() => {
+    latest.current = { forDraft, detectKey };
+  });
   const hosted = baseUrl === null;
   const detectNow = useEffectEvent(detectFor);
   useEffect(() => {
