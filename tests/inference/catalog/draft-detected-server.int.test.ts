@@ -53,3 +53,43 @@ test("a server none of the known ones answers as is listed with no detected serv
   // The positive control: the draft did ask the server to identify itself, and it answered as none of them.
   expect(requests).toContain("/props");
 });
+
+/** llama-swap fronting vLLM: the proxy's own list names no server, `/running` says whether the lane is loaded, and the
+ *  lane's pass-through answers as the vLLM behind it. */
+function llamaSwapOf(state: string, requests: string[]): typeof fetch {
+  return (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    requests.push(pathname);
+    const answers: Readonly<Record<string, unknown>> = {
+      "/v1/models": { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "llama-swap" }] },
+      "/running": { running: [{ model: MODEL, state }] },
+      [`/upstream/${MODEL}/v1/models`]: { object: "list", data: [VLLM_CARD] },
+    };
+    const answer = answers[pathname];
+    return Promise.resolve(answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : Response.json(answer));
+  };
+}
+
+test("behind a model proxy a draft names the model's server once the model is picked and loaded", async () => {
+  const requests: string[] = [];
+  await using root = await createServerHarness({ startJobs: false, providerFetch: llamaSwapOf("ready", requests) });
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  const unpicked = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL });
+  expect(unpicked).not.toHaveProperty("detectedServer");
+  const picked = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL, model: MODEL });
+  expect(picked).toMatchObject({ listed: true, detectedServer: VLLM_PROVIDER_ID });
+});
+
+test("behind a model proxy a draft dials nothing through for a model the proxy has not loaded", async () => {
+  const requests: string[] = [];
+  await using root = await createServerHarness({ startJobs: false, providerFetch: llamaSwapOf("stopped", requests) });
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  const picked = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL, model: MODEL });
+  expect(picked.listed).toBe(true);
+  expect(picked).not.toHaveProperty("detectedServer");
+  // The positive control: the readiness check ran, and nothing was sent down the pass-through.
+  expect(requests).toContain("/running");
+  expect(requests.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+});

@@ -283,6 +283,8 @@ export interface CatalogDraft {
   /** The caller wants the server at `baseUrl` named, where its row detects: a draft being authored asks, a saved row's
    *  picker does not, so a re-list never spends the identification probes. */
   readonly detectServer: boolean;
+  /** The model the draft would run, which names the server behind a model proxy: that server is a per-model fact. */
+  readonly model?: string | undefined;
   readonly signal: AbortSignal;
 }
 

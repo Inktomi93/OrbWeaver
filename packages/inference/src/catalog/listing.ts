@@ -26,11 +26,11 @@ import {
 } from "#backends/wire";
 import { curatedIdsFor, curatedKind, curatedRows } from "#capability";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
-import type { CatalogListingDeps } from "../contract/catalog.ts";
+import type { CatalogListingDeps, DetectArgs } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
-import { detectServer, rowDetectsServer } from "./detect.ts";
+import { detectServer, ProxyModelNotLoaded, proxyUpstreamBase, proxyUpstreamUrl, rowDetectsServer, whileLoaded } from "./detect.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listAnthropicModels, listGoogleModels } from "./readers/index.ts";
 
@@ -185,6 +185,20 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       });
     };
 
+  // Behind a proxy the server is the model's, asked only while the proxy reports that model loaded: its pass-through
+  // would start a stopped one. A model that is not loaded names no server yet.
+  const behindProxy = async (args: DetectArgs, model: string): Promise<ProviderId | undefined> => {
+    try {
+      const behind = await detectServer({ ...args, fetch: whileLoaded(args, model), baseUrl: proxyUpstreamBase(proxyUpstreamUrl(args.baseUrl, model)) });
+      return behind.server === null ? undefined : serverTypeRowOf(behind.server)?.id;
+    } catch (err) {
+      if (err instanceof ProxyModelNotLoaded) {
+        return undefined;
+      }
+      throw err;
+    }
+  };
+
   // The built-in server row a draft's URL identifies as, or `undefined` when it is none of them or the probes got no
   // answer: a list that already answered is never failed by the identification that follows it.
   const detectedServerOf = async (
@@ -193,14 +207,18 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     target: { readonly baseUrl: string; readonly secret: string | null; readonly secrets: ProviderScrubSet },
   ): Promise<ProviderId | undefined> => {
     try {
-      const { server } = await detectServer({
+      const args = {
         scheduleTimeout: deps.scheduleTimeout,
         fetch: deps.fetch,
         baseUrl: target.baseUrl,
         secret: target.secret,
         headers: draft.headers,
         signal: draft.signal,
-      });
+      };
+      const { server, proxy } = await detectServer(args);
+      if (proxy !== undefined && draft.model !== undefined) {
+        return await behindProxy(args, draft.model);
+      }
       return server === null ? undefined : serverTypeRowOf(server)?.id;
     } catch (err) {
       deps.warn({ providerId: provider.id }, `server detection failed: ${scrubbedReason(err, target.secrets)}`);

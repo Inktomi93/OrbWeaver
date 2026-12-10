@@ -57,6 +57,9 @@ export interface DraftModelsCheckProps {
   /** Whether a hosted draft lists by itself as its key changes: off once the dialog holds a minted key, whose listing it keeps. */
   readonly listsOnInput: boolean;
   readonly onListing: (listing: DraftListing) => void;
+  /** The model the user picked from this draft's list, `null` until one is: behind a model proxy the server is the model's, so
+   *  the pick re-asks which server the draft names. */
+  readonly pickedModel: string | null;
   /** A refusal of the URL itself (the caught error) — the dialog puts it on the Server URL field. */
   readonly onUrlRefusal: (err: unknown) => void;
   /** The protocols the endpoint answers and the server type picked, when the draft states them: the list is read through
@@ -89,6 +92,7 @@ export function DraftModelsCheck({
   onListing,
   onUrlRefusal,
   ownServer,
+  pickedModel,
 }: DraftModelsCheckProps): ReactElement | null {
   const list = useDraftCatalogModels({ trpc, invalidation, failureShownInline: "the connection form's address refusal line" });
   const auth = dialAuth(keyValue, heldCredentialId);
@@ -127,7 +131,40 @@ export function DraftModelsCheck({
       .finally(list.clearError);
   };
 
+  /** The list again with the picked model named, read for the server it identifies: the listing already shown stands unless
+   *  the answer names one. */
+  const detectFor = (model: string): void => {
+    const draft = forDraft;
+    void list
+      .mutateAsync({
+        providerId,
+        ...(baseUrl === null ? {} : { baseUrl: baseUrl.trim() }),
+        ...(Object.keys(named).length === 0 ? {} : { headers: named }),
+        ...(ownServer === undefined ? {} : { declared: ownServer }),
+        ...auth,
+        model,
+      })
+      .then((result): void => {
+        if (result.listed && result.detectedServer !== undefined) {
+          onListing({ forDraft: draft, source: modelListSource(result, () => runCheck(draft)), detectedServer: result.detectedServer });
+        }
+      })
+      .catch((err: unknown): void => {
+        const reason = trpcErrorReason(err);
+        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+          onUrlRefusal(err);
+        }
+      })
+      .finally(list.clearError);
+  };
+
   const hosted = baseUrl === null;
+  const detectNow = useEffectEvent(detectFor);
+  useEffect(() => {
+    if (!hosted && ready && pickedModel !== null) {
+      detectNow(pickedModel);
+    }
+  }, [hosted, ready, pickedModel]);
   const listNow = useEffectEvent(runCheck);
   useEffect(() => {
     if (!(hosted && listsOnInput && ready)) {

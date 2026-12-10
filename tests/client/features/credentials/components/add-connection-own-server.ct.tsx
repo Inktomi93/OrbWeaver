@@ -80,6 +80,19 @@ const vllmBox: typeof fetch = (input, init) => {
   );
 };
 
+/** llama-swap fronting a vLLM lane that is loaded: the proxy's own list names no server, and the server shows only through
+ *  the lane's pass-through. */
+const llamaSwapBox: typeof fetch = (input, init) => {
+  const url = new URL(new Request(input, init).url);
+  const answers: Readonly<Record<string, unknown>> = {
+    "/v1/models": { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "llama-swap" }] },
+    "/running": { running: [{ model: MODEL, state: "ready" }] },
+    [`/upstream/${MODEL}/v1/models`]: { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "vllm", root: null, permission: [] }] },
+  };
+  const answer = url.hostname === BOX_HOST ? answers[url.pathname] : undefined;
+  return Promise.resolve(answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : Response.json(answer));
+};
+
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 
 async function boxRoot(box: typeof fetch = boxServers): Promise<Root> {
@@ -297,4 +310,17 @@ test("a server type the user picked is not replaced by the one the list detects"
   // The list answered, and the model picker holds it: detection ran and the user's own pick stayed.
   await expect(dialog.getByRole("option", { name: new RegExp(MODEL, "u") })).toBeVisible();
   await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
+});
+
+test("a vLLM behind a model proxy is pre-selected once its model is picked", async ({ mount, page }) => {
+  await using root = await boxRoot(llamaSwapBox);
+  const vllm = serverTypeRowOf(VLLM_PROVIDER_ID);
+  if (vllm === undefined) {
+    throw new Error("No vLLM server type");
+  }
+  const dialog = await openCustomDraft(root, page, mount);
+  const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+  await expect(serverType).toHaveText(providerDisplayLabel(vllm));
 });

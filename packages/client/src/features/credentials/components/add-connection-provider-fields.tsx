@@ -92,6 +92,11 @@ export interface ProviderFieldsProps {
 
 /** The fields that depend on the PICKED provider's auth kind: URL and/or key, the model, the api control only
  *  when the row lists more than one, label and the background switch. */
+/** The model the user picked from the draft's list, or `null` while none is: typed text the list does not hold is not a pick. */
+function listedModelOf(source: ModelCatalogSource, model: string): string | null {
+  return source.status === "listed" && source.models.some((entry) => entry.id === model) ? model : null;
+}
+
 export function ProviderFields({
   form,
   credentials,
@@ -174,13 +179,14 @@ export function ProviderFields({
       />
       {listsUnderDraft(provider) ? (
         <form.Subscribe
-          selector={(state): Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId" | "serverType" | "protocols"> => ({
+          selector={(state): Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId" | "serverType" | "protocols" | "model"> => ({
             baseUrl: state.values.baseUrl,
             headers: state.values.headers,
             key: state.values.key,
             credentialId: state.values.credentialId,
             serverType: state.values.serverType,
             protocols: state.values.protocols,
+            model: state.values.model,
           })}
         >
           {(draft): ReactElement => (
@@ -204,6 +210,7 @@ export function ProviderFields({
               listsOnInput={held === null}
               onListing={onListing}
               onUrlRefusal={onUrlRefusal}
+              pickedModel={listedModelOf(modelSource, draft.model)}
               ownServer={listedOwnServer(provider, draft)}
               trpc={trpc}
             />

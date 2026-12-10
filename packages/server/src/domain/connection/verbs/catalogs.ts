@@ -60,6 +60,7 @@ function createDraftCatalogModels(ctx: ConnectionContext): ConnectionService["dr
       baseUrl,
       ...(params.headers !== undefined ? { headers: params.headers } : {}),
       detectServer: true,
+      ...(params.model !== undefined ? { model: params.model } : {}),
       signal: params.signal,
     });
   };

@@ -199,6 +199,8 @@ export const connectionRouter = t.router({
         headers: z.record(z.string(), z.string()).optional(),
         // The protocols the draft's server answers and what runs there: the list is read through the reader the leading one names.
         declared: strictTwin(declaredCapabilitySchema.pick({ ownRoutes: true, serverType: true })).optional(),
+        // The model the draft would run: behind a model proxy the server that answers is the model's.
+        model: z.string().min(1).optional(),
       }),
     )
     .output(strictTwin(modelListingSchema))
