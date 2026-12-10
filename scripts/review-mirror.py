@@ -38,8 +38,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-# Same inventory truth as the old generate.ts: tracked files only, minus these prefixes
-# and extensions, minus symlinks and NUL-bearing files (copied verbatim instead). Prose,
+# Same inventory shape as the old generate.ts, minus its tracked-only rule: the ls-files
+# call below adds untracked-not-ignored files, because a dirty tree's modified sources
+# import their new siblings (an uncommitted index.ts importing ./turn-finish.ts broke
+# tc6's install and typecheck) and the mirror must build against what is ON DISK.
+# Minus these prefixes and extensions, minus symlinks and NUL-bearing files (copied
+# verbatim instead). Prose,
 # data corpora and archives drop; media, fonts and wasm STAY — knip counts them as package
 # entry files, and dropping the avatars reddened it with 21 "entry file not found" hints.
 # The vendored devtools tree joins the drops on biome.json's own precedent (it excludes
@@ -49,11 +53,18 @@ REPO = Path(__file__).resolve().parent.parent
 # despite the same exclusion: pnpm-workspace.yaml pins three catalog deps at file:vendor/,
 # so the loader outranks the linter there. Patches stay too — hand-written diffs, ~0.9% of
 # the corpus, and the context for what they patch.
+# Drizzle's meta/ snapshot dirs drop too: generated per-step JSON diff bookkeeping
+# (22.4MB across both chains — ~6.3M tokens, 97% of packages/db) no reviewer reads.
+# The .sql chains STAY: 584KiB total, the only SQLite DDL in the corpus, and the chain
+# reads top-to-bottom as current-state history. Nothing imports them in typespace —
+# runMigrations takes the folder as a runtime string — so typecheck is unaffected.
 DROP_PREFIX = (
     "docs/",
     "reports/",
     "scripts/probes/",
     "tooling/src/snap/lib/devtools-frontend/",
+    "packages/db/src/migrations/meta/",
+    "packages/db/src/buddy/migrations/meta/",
 )
 DROP_EXT = {
     ".md",
@@ -290,21 +301,25 @@ def main():
     # Reviewers annotate the mirror in place; the dir arrives with their home already made.
     (target / "notes").mkdir(exist_ok=True)
 
-    tracked = [p for p in git("ls-files", "-z").split("\0") if p]
+    # Cached PLUS others --exclude-standard: worktree content wins here — modified tracked
+    # files copy their on-disk version, so the untracked siblings they import must arrive
+    # too, or the mirror typechecks against a tree that never existed. .gitignore already
+    # drew the ignore line (node_modules, dist, reports stay out).
+    inventory = [
+        p
+        for p in git(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard"
+        ).split("\0")
+        if p
+    ]
     head = git("rev-parse", "--short", "HEAD").strip()
-    dirty = len(
-        [
-            s
-            for s in git(
-                "status", "--porcelain=v1", "-z", "--untracked-files=no"
-            ).split("\0")
-            if s
-        ]
-    )
+    status = [s for s in git("status", "--porcelain=v1", "-z").split("\0") if s]
+    dirty = sum(1 for s in status if not s.startswith("??"))
+    untracked = sum(1 for s in status if s.startswith("??"))
 
     stripped = copied = dropped_files = mirrored_bytes = 0
     errors = []
-    for rel in tracked:
+    for rel in inventory:
         if _dropped(rel):
             dropped_files += 1
             continue
@@ -339,7 +354,7 @@ def main():
         except OSError as exc:
             errors.append(f"{rel}: {exc}")
 
-    expected_code = [p for p in tracked if CODE_EXT_RE.search(p) and not _dropped(p)]
+    expected_code = [p for p in inventory if CODE_EXT_RE.search(p) and not _dropped(p)]
     missing = [p for p in expected_code if not (target / p).exists()]
 
     # The repo's own formatter closes up the stripping holes. Two constraints learned the
@@ -370,7 +385,15 @@ def main():
     elif (REPO / "biome.json").is_file():
         errors.append(f"biome binary not found at {biome}; mirror left unformatted")
 
-    print(f"source:  {head}" + (f" (+{dirty} dirty tracked)" if dirty else " (clean)"))
+    provenance = []
+    if dirty:
+        provenance.append(f"+{dirty} dirty")
+    if untracked:
+        provenance.append(f"+{untracked} untracked")
+    print(
+        f"source:  {head}"
+        + (f" ({', '.join(provenance)})" if provenance else " (clean)")
+    )
     print(f"target:  {target}")
     print(
         f"files:   {stripped + copied} mirrored ({stripped} stripped, {copied} verbatim), "
