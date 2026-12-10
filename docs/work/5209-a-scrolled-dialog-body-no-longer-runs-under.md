@@ -25,4 +25,4 @@ A CT that scrolls a field to the top of a phone-width dialog shows no overlap wi
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling on where the close button lives: "Reserve the corner" (deja:64c78e53-479e-4fb9-8f2f-1ddb961ff34b). The button stays out of the flow; the scroll body gets a top-end inset the size of the button's hit area, so content stops short of it. A fixed header row was rejected because it broke `tests/client/components/form-dialog-close.ct.tsx` and the 300%-text landscape case in `preset-fork-choice.ct.tsx`.
