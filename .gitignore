@@ -131,3 +131,6 @@ scratch/
 # the base-ui mirror's one gate fact folds installed declarations directly
 # (`tooling/src/verify/contract/resource-vendor.ts`).
 /docs/vendor/
+
+# Bytecode from py_compile-running the operator scripts in place.
+scripts/__pycache__/
