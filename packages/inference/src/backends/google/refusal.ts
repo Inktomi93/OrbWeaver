@@ -153,8 +153,9 @@ function ratingWords(rating: z.infer<typeof safetyRatingSchema>): string {
 }
 
 // The refusal's words: the vendor's own, then the table's reason when the finish blocks. A reason outside the table has no
-// verdict and adds none, and a verdict that is no block adds none: the SDK can still file such a turn as a content filter. The inspection list is built from the reader table, so the sentence cannot drift from what
-// this file actually reads.
+// verdict and adds none, and a verdict that is no block adds none: the SDK can still file such a turn as a content
+// filter. The inspection list is built from the reader table, so the sentence cannot drift from what this file actually
+// reads.
 function explanationOf(facts: GoogleVendorFacts, verdict: FinishVerdict | undefined): string {
   const vendorWords = [
     ...(facts.finishMessage === undefined ? [] : [facts.finishMessage]),

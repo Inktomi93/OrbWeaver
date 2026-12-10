@@ -493,11 +493,11 @@ export const AGENT_CONTINUATION_PROMPT_STUB = "[continue]";
 // The resolved attribution of one completed call, without credential or transport secrets.
 type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
 
-/** Awaited after provider completion, before result decoding or refusal. */
 /** A result whose finish is a normalized member: every wire that folds a stream drain names one, and only the agent-sdk
  *  turn can lack it (no stop or terminal word reported). */
 export type FinishedChatResult = ChatResult & { readonly finishReason: NormalizedFinishReason };
 
+/** Awaited after provider completion, before result decoding or refusal. */
 export type GenerationObservationCallback = (result: ChatResult, source: GenerationObservationSource) => Promise<void>;
 
 /** The route a turn is sent on, with the facts the fold read through it (its price among them). */

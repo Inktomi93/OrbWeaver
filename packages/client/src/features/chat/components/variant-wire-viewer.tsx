@@ -52,15 +52,16 @@ import type { ReactElement } from "react";
 import type { WireView } from "#components";
 import { QueryBoundary, ViewerDialog, WireSlabSection, WireViewer } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { sentInjectionLabel, testId, trpcErrorCode } from "#lib";
+import { logprobLine, sentInjectionLabel, testId, trpcErrorCode } from "#lib";
 import {
   WIRE_AUTHORED_TEXT_HEADING,
   WIRE_DYNAMIC_PREFIX_HEADING,
   WIRE_NO_PROMPT_DESCRIPTION,
   WIRE_NO_PROMPT_TITLE,
   WIRE_STATIC_PREFIX_HEADING,
+  WIRE_VIEWER_TITLE,
+  wireTokenScoresHeading,
 } from "../lib/chat-surface-names.ts";
-import { logprobLine } from "../lib/logprob-lines.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
@@ -163,7 +164,7 @@ function LogprobsSection({ logprobs }: { readonly logprobs: VariantWireView["log
     return null;
   }
   return (
-    <Section heading={<Text voice="kicker">{`Token scores (${logprobs.length})`}</Text>}>
+    <Section heading={<Text voice="kicker">{wireTokenScoresHeading(logprobs.length)}</Text>}>
       <Stack gap="field">
         <Text voice="gloss">Each token of this reply as the model scored it: its chance, then the alternatives it weighed, best first.</Text>
         <LogViewer lines={logprobs.map(logprobLine)} maxHeight="scrollSm" what="token scores" />
@@ -224,7 +225,7 @@ function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
 
 export function VariantWireViewer({ chatId, variantId, open, onOpenChange }: VariantWireViewerProps): ReactElement {
   return (
-    <ViewerDialog title="What this reply sent" size="lg" popupProps={{ "data-testid": testId("variantWireViewer") }} open={open} onOpenChange={onOpenChange}>
+    <ViewerDialog title={WIRE_VIEWER_TITLE} size="lg" popupProps={{ "data-testid": testId("variantWireViewer") }} open={open} onOpenChange={onOpenChange}>
       {/* The read exists only while the dialog is open, so it is never eager per row. A NOT_FOUND is an answer (the typed gone
           arm), not a failure. */}
       {open ? (

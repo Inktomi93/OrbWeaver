@@ -5,7 +5,7 @@ export { APPEARANCE_ATTRIBUTE_PREFIX, APPEARANCE_CHANNEL_ROWS } from "@orb/kit/a
 // `cn` is @orb/ui's, re-exported here for client callers (docs/law/UI-Architecture-and-Layout.md, lib/ entry).
 export { cn } from "@orb/ui/lib";
 export { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "./account-field-names.ts";
-export { CHAT_CONTINUE_REPLY_NAME, partialDropOf, resolvedWarningText, sentClause, settingsAdjustedNotice } from "./adjustment-notice.ts";
+export { partialDropOf, resolvedWarningText, sentClause, settingsAdjustedNotice } from "./adjustment-notice.ts";
 export { AppFailureSurface } from "./app-failure-surface.tsx";
 export { APP_READY_ATTR } from "./app-ready-attribute.ts";
 export { APPEARANCE_OWNER_KEYS, appearanceDependenciesSet, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
@@ -49,6 +49,7 @@ export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
 export { CARD_COLLECTION_LABELS, CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS, MEMBER_CARD_SECTION_LABELS } from "./character-facet-labels.ts";
 export { characterRowQualifier } from "./character-row-qualifier.ts";
+export { CHAT_CONTINUE_REPLY_NAME } from "./chat-continue-names.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
@@ -299,6 +300,7 @@ export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
 export {} from "./log-clock.ts";
+export { logprobLine } from "./logprob-lines.ts";
 export {
   MACRO_DIAGNOSTIC_SLOT,
   MACRO_SEVERITY_WORDS,

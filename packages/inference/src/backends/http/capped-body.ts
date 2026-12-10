@@ -2,7 +2,9 @@
 // (`./sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
 // spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
 // text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
-// sliced to the display cap.
+// sliced to the display cap. A read the cap cut also drops the tail that can begin a credential spelling, so the cut never
+// leaves a half-present key for the scrub to miss. `scrubbedWireText` is the same pass without the decode, for the capture
+// that must keep the wire's own spelling.
 
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";

@@ -143,7 +143,7 @@ async function readTarget(ctx: Pick<TargetResolveCtx, "db">, ownerId: UserId, ta
   const row = rows[0];
   return row === undefined
     ? undefined
-    : { generationId: row.generationId, epoch: row.epoch, generation: row, spaceFacts: embedSpaceFactsSchema.nullable().parse(row.spaceFacts) };
+    : { generationId: row.generationId, epoch: row.epoch, generation: row, spaceFacts: embedSpaceFactsSchema.safeParse(row.spaceFacts).data ?? null };
 }
 
 /** Rewrite a generation stored before the identity narrowed to the narrowed fingerprint of the same configuration,

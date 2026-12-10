@@ -6,12 +6,10 @@ import type { AdjustedKnob, BannedPhraseCause, ChatSettingsAdjustedWarning } fro
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
+import { CHAT_CONTINUE_REPLY_NAME } from "./chat-continue-names.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "./context-names.ts";
 import type { NotifyNotice } from "./notify.ts";
 import { CHAT_API_LABELS } from "./provider-labels.ts";
-
-/** The composer's continue button, before the direction a typed line adds to it. */
-export const CHAT_CONTINUE_REPLY_NAME = "Continue the reply";
 
 /** The notice a pinned Protocol raises when it gave up a setting that another Protocol of the connection would have kept. */
 const PINNED_ROUTE_FELL_BACK_TITLE = "Another protocol could send this turn whole";

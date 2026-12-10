@@ -248,3 +248,12 @@ export function goneDraftDescription(args: { readonly hasText: boolean; readonly
 
 /** What failed to load, said by the chat list's character filter read. */
 export const CHAT_RECENT_CHARACTERS_READ_LABEL = "your recent characters";
+
+/** The title of the host's per-reply wire inspector. */
+export const WIRE_VIEWER_TITLE = "What this reply sent";
+
+/** The name of the section that lists a reply's stored token scores. */
+export const WIRE_TOKEN_SCORES_NAME = "Token scores";
+
+/** The heading over a reply's stored token scores, with how many tokens were scored. */
+export const wireTokenScoresHeading = (count: number): string => `${WIRE_TOKEN_SCORES_NAME} (${String(count)})`;

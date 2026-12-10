@@ -14,10 +14,10 @@ import {
   createServerHarness,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 async function previewOfModelChange(
-  forgetFacts: boolean,
+  planted: { readonly facts: unknown } | null,
 ): Promise<
   Awaited<ReturnType<Awaited<ReturnType<typeof createServerHarness>>["services"]["connection"]["previewEmbedSpaceChange"]>> & { readonly facts: unknown }
 > {
@@ -35,8 +35,9 @@ async function previewOfModelChange(
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
   const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
-  if (forgetFacts) {
-    await root.db.update(embedGenerations).set({ spaceFacts: null }).where(eq(embedGenerations.id, generation.id));
+  if (planted !== null) {
+    // Raw SQL: the column is typed to the schema, and a value that fails it is how a damaged or older row holds it.
+    await root.db.run(sql`UPDATE embed_generations SET space_facts = ${JSON.stringify(planted.facts)} WHERE id = ${generation.id}`);
   }
   const [stored] = await root.db.select({ facts: embedGenerations.spaceFacts }).from(embedGenerations).where(eq(embedGenerations.id, generation.id));
   const facts = stored?.facts;
@@ -49,7 +50,7 @@ async function previewOfModelChange(
 }
 
 test("a model change names the model fact that moves the library, and the recorded facts hold no path or key", async () => {
-  const preview = await previewOfModelChange(false);
+  const preview = await previewOfModelChange(null);
   expect(preview.spaceMove.recorded).toBe(true);
   expect(preview.spaceMove.moved).toContainEqual(expect.objectContaining({ name: "model", before: CORPUS_EMBED_MODEL, after: CORPUS_ALTERNATE_EMBED_MODEL }));
   // The endpoint is its origin only: the stored text never carries the URL's path.
@@ -57,7 +58,12 @@ test("a model change names the model fact that moves the library, and the record
 });
 
 test("a generation minted before facts were kept compares nothing and says it recorded none", async () => {
-  const preview = await previewOfModelChange(true);
+  const preview = await previewOfModelChange({ facts: null });
   expect(preview.reindex).toBe(true);
+  expect(preview.spaceMove).toEqual({ recorded: false, moved: [] });
+});
+
+test("a generation whose stored facts fail the schema reads as not recorded instead of throwing", async () => {
+  const preview = await previewOfModelChange({ facts: { model: 42 } });
   expect(preview.spaceMove).toEqual({ recorded: false, moved: [] });
 });

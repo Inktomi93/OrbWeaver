@@ -212,3 +212,11 @@ test("a refusal the server answers with its error line fails the turn in the ser
   // The server's sentence, not the JSON line it arrived in.
   expect(present(error).message).not.toContain('{"error"');
 });
+
+test("a key the server echoes in its error line never reaches the turn's error", async () => {
+  const echoed = "abcdefghijklmnopqrstuvwx0123456789";
+  const { error } = await settledProviderError(() => turn({ status: 401, body: JSON.stringify({ error: `bad credentials Bearer ${echoed}` }) }));
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(present(error).message).toContain("bad credentials");
+  expect(present(error).message).not.toContain(echoed);
+});

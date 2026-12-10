@@ -3,6 +3,7 @@
 // weighed. A reply that stored none shows no scores section. The turn runs on the composed server; only the stored scores are
 // stated, because the wire read already returns what a scoring route stored (`variant-logprobs.int.test.ts`).
 
+import { logprobLine } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { TokenLogprob } from "@orb/contracts/chat";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -16,6 +17,7 @@ import {
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
 import type { Locator, PlaywrightTestArgs } from "@playwright/test";
+import { WIRE_TOKEN_SCORES_NAME, WIRE_VIEWER_TITLE, wireTokenScoresHeading } from "#client/features/chat/lib/chat-surface-names.ts";
 import type { VariantWireViewerStory } from "./_chat-reads-boundary-stories.tsx";
 
 const STORIES = "tests/client/features/chat/components/_chat-reads-boundary-stories";
@@ -58,22 +60,23 @@ async function withViewer(
   });
   await mount<typeof VariantWireViewerStory>(`${STORIES}/VariantWireViewerStory`, { chatId: h.chatId, variantId: assistant.selectedVariantId });
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("What this reply sent");
+  await expect(dialog).toContainText(WIRE_VIEWER_TITLE);
   await check(dialog);
 }
 
 test("a reply's stored token scores show each token with its chance and the alternatives it weighed", async ({ mount, page }) => {
   await withViewer({ mount, page }, SCORED, async (dialog) => {
-    await expect(dialog).toContainText("Token scores (2)");
-    await expect(dialog).toContainText('"Hel"  90.0% (-0.11)  ·  also "Hi" 8.0%');
-    await expect(dialog).toContainText('"lo"  50.0% (-0.69)');
+    await expect(dialog).toContainText(wireTokenScoresHeading(SCORED.length));
+    for (const scored of SCORED) {
+      await expect(dialog).toContainText(logprobLine(scored));
+    }
   });
 });
 
 test("a reply that stored no scores shows no scores section", async ({ mount, page }) => {
   await withViewer({ mount, page }, null, async (dialog) => {
     // Positive control: the wire body has loaded (its intro is drawn), so the missing section is the scores' own.
-    await expect(dialog).toContainText("The prompt text this reply was generated from");
-    await expect(dialog).not.toContainText("Token scores");
+    await expect(dialog.locator('[data-slot="wire-intro"]')).toBeVisible();
+    await expect(dialog).not.toContainText(WIRE_TOKEN_SCORES_NAME);
   });
 });

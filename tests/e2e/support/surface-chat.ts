@@ -81,7 +81,7 @@ import {
   sharedPluginNames,
 } from "#client/features/plugin/lib/plugin-command-copy.ts";
 import { CHAT_PLUGINS_OPEN_LABEL, movePluginPanelLabel, PLUGIN_DIALOG_TITLE, pluginSurfaceName } from "#client/features/plugin/lib/plugin-panel-copy.ts";
-import { CHAT_CONTINUE_REPLY_NAME } from "#client/lib/adjustment-notice.ts";
+import { CHAT_CONTINUE_REPLY_NAME } from "#client/lib/chat-continue-names.ts";
 import { CHAT_TITLE_FIELD_NAME, RENAME_CHAT_NAME } from "#client/lib/chat-rename-names.ts";
 import { deriveChatTitle } from "#client/lib/chat-title.ts";
 import { COPIED_TO_CLIPBOARD_NOTICE } from "#client/lib/clipboard-names.ts";
