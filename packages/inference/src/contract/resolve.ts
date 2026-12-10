@@ -18,7 +18,7 @@ import type {
 
 import type { CarryReasoning, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
 
-/** The house default effort: a turn whose caller set neither an effort nor a quality runs a model
+/** The house default effort: a turn whose caller set no effort runs a model
  *  that supports adaptive thinking (`reasoning.mode: "adaptive"`) at this effort, on every route. It outranks any
  *  model- or catalog-stated default; an explicit caller value, `none` included, always wins. */
 export const ADAPTIVE_DEFAULT_EFFORT = "high" as const satisfies EffortLevel;

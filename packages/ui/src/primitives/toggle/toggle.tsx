@@ -11,8 +11,7 @@ interface ToggleBaseProps extends Omit<BaseToggleProps<string>, "className">, Om
   /**
    * The cell's ARIA state model. `toggle` (default) is Base UI's own `aria-pressed` two-state button.
    * `radio` is the ONE-OF-N arm — `role="radio"` + `aria-checked`, for a segmented strip where exactly one
-   * cell is chosen and "press again to release" is not what the control does (the preset deck's quality
-   * dial; side-eye ARIA rec 7). Pair it with `<ToggleGroup semantics="radio">`, which supplies the owning
+   * cell is chosen and "press again to release" is not what the control does (side-eye ARIA rec 7). Pair it with `<ToggleGroup semantics="radio">`, which supplies the owning
    * `role="radiogroup"`.
    *
    * `aria-pressed` is deliberately CLEARED on the radio arm: a role=radio carrying aria-pressed is one

@@ -1,6 +1,6 @@
 // verb: resolveEffective — the generation funnel PROJECTED for the editor (redesign §4.3 / D5, F9). The deck
 // must show what the NEXT TURN WILL ACTUALLY SEND, and the funnel resolves server-side; before this verb the
-// editor had no honest source for it .
+// editor had no honest source for it.
 //
 // ONE HOME, TWO CONSUMERS: the value of every knob below comes from `resolveChat(params, capability, { wire,
 // posture })` — literally the call every chat runner makes once per turn (`funnel/resolve-chat`) — and the

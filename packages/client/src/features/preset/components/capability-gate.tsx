@@ -4,7 +4,7 @@
 // A knob the model does not list is ABSENT, never a disabled slider — and with NO descriptor at all, those
 // clusters are absent together. ONE NOTE, NOT THREE (side-eye F-02): the gate used to render per-cluster, so a
 // descriptor-less deck printed the same line three times; the clusters share one cause, so they share one note.
-// The clusters that need no descriptor (Quality, Context, Advanced) render beside it either way.
+// The clusters that need no descriptor (Context, Advanced) render beside it either way.
 //
 // isError ≠ no-model (side-eye F-02, the P1): the capability read FAILING (the review's receipt: `400
 // incoherent routing (agent-sdk × local-light)`) rendered as "connect a chat model" to a user who had one
