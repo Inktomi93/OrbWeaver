@@ -133,7 +133,7 @@ function DialogFrame({
       {/* The popup clamps to the viewport, so a tall body scrolls inside this Stack while the sticky footer
           stays visible on a phone. */}
       <DialogBody grow={true} gap="block" clearsClose={closeButton}>
-        <DialogTitle focusTarget={arriveOnTitle} id={titleId} {...(arriveOnTitle ? { ref: titleRef, tabIndex: -1 } : {})}>
+        <DialogTitle besideClose={closeButton} focusTarget={arriveOnTitle} id={titleId} {...(arriveOnTitle ? { ref: titleRef, tabIndex: -1 } : {})}>
           <ModalTitle title={title} />
         </DialogTitle>
         {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}

@@ -69,6 +69,9 @@ export const dialogVariants = tv({
     // The title clears the close button pinned over its corner. Under the narrow step the close takes its own line,
     // because a word beside it would break letter by letter.
     clearsClose: { true: { title: "pe-(--size-control-md) wrap-break-word @max-cq-20:pe-0 @max-cq-20:pbs-(--size-control-md)" }, false: {} },
+    // The title of a dialog whose body already starts below the close button (`DialogBody` `clearsClose`). A short landscape dialog zeroes
+    // that margin, so its title sits beside the button and keeps the button's width clear.
+    besideClose: { true: { title: "dialog-short:glass-short:pe-(--size-control-md)" }, false: {} },
     // A heading that takes programmatic arrival focus and no key: a ring would read as a field to type in.
     focusTarget: { true: { title: "outline-none" }, false: {} },
     // A title that must hold one line beside the dialog's actions. Its words clip their overflow, which drops their minimum

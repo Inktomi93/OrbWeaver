@@ -26,12 +26,12 @@ export function FormDialogCreateStory(): ReactElement {
   );
 }
 
-/** The production dialog with its corner close, open from the start. */
-export function FormDialogCloseStory(): ReactElement {
+/** The production dialog with its corner close, open from the start, under the title the case names. */
+export function FormDialogCloseStory({ title = "Closable form" }: { readonly title?: string }): ReactElement {
   const [open, setOpen] = useState(true);
   return (
     <CtIsolation subject="FormDialog" isolates="isolates the corner close from authenticated mutations">
-      <DismissDialog closeButton={true} onOpenChange={setOpen} open={open} title="Closable form">
+      <DismissDialog closeButton={true} onOpenChange={setOpen} open={open} title={title}>
         <Stack gap="block">Body</Stack>
       </DismissDialog>
     </CtIsolation>

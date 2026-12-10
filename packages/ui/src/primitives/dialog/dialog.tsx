@@ -57,13 +57,13 @@ export function DialogPopup(props: DialogPopupProps): ReactElement {
 
 export interface DialogTitleProps
   extends Omit<BaseTitleProps, "className">,
-    Pick<VariantProps<typeof dialogVariants>, "clearsClose" | "focusTarget" | "truncate"> {
+    Pick<VariantProps<typeof dialogVariants>, "besideClose" | "clearsClose" | "focusTarget" | "truncate"> {
   className?: string;
 }
 
 export function DialogTitle(props: DialogTitleProps): ReactElement {
-  const { className, clearsClose, focusTarget, truncate, ...rest } = props;
-  return <BaseDialog.Title className={dialogVariants({ clearsClose, focusTarget, truncate }).title({ className })} {...rest} />;
+  const { className, besideClose, clearsClose, focusTarget, truncate, ...rest } = props;
+  return <BaseDialog.Title className={dialogVariants({ besideClose, clearsClose, focusTarget, truncate }).title({ className })} {...rest} />;
 }
 
 export interface DialogTitleTextProps extends Omit<ComponentProps<"span">, "className">, Pick<VariantProps<typeof dialogVariants>, "truncate"> {}
