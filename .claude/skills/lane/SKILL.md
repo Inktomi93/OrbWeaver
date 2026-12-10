@@ -82,11 +82,20 @@ When a finding collides with a recorded ruling, keep the old mechanism and satis
 - Run a new test against the unmodified source first. Confirm that it fails.
 - A test that passes before the fix proves nothing. Plant a positive control that it catches.
 - To check that a Node test catches a break in package source, run `pnpm test:mutation <file...>`, not a hand-written mutation script. It refuses `tooling/**` and never runs a CT; plant those breaks by hand. It runs the mirror tests; add suites with `--with <tests...>`, replace them with `--tests <tests...>`, and rerun only a survivor's lines with `file.ts:from-to`.
-- Write old-source proofs against the old API, and assert through what the user sees.
+- Write old-source proofs against the old API.
 - Fix the cause. Never special-case a test's inputs to make it pass.
 - If a test is wrong, tell the orchestrator instead of bending the code to fit it.
 - When you fix a defect, search for its class. Fix every instance, or list the ones you left.
 - Rerun a test that scans the tracked tree after you commit its own file, on a clean `git status`. An untracked test file is not in the set it scans.
+
+Six proofs bind every red. Each earned its place in the 2026-12-10 build reviews, which is where its example comes from:
+
+1. **Break production, not the test's own setup.** The red proof breaks package source, never a field, stub or override the test itself planted. Report the broken `path:line`, the test and the failing line. Deleting the test's own override proves only that the test leaned on it — 5203's wire-trace case.
+2. **Every case must be able to fail.** At least one case gives a different result with the feature switched off. finished-list.ct.tsx's 60-entry case passed with the feature disabled; a case that cannot fail is decoration.
+3. **Wait on what the user sees.** A CT waits for the outcome in the browser, never a server counter or a fetch count. The 5205 test stayed green with its gate removed because it counted instead of watching.
+4. **No faking state through a production read.** Never override a field on a query to fake a state the flow does not produce; if the corpus lacks the state, report a corpus gap as a draft item. Example: viewerIsHost.
+5. **"Not stageable" needs a search and a filed gap.** Name the existing CTs, stories and snap flags you searched. A real gap lands as a draft tooling item. Light theme had both a snap flag and an existing CT; the falling-back tag needed only a CT mounting the card with planner axes.
+6. **`Closes:` maps every done-line clause to a test.** List each clause beside the test that proves it; a clause with no test earns no `Closes:`. 5043 and 5206 both claimed it with clauses unproven.
 
 ## Regenerators and shared files
 

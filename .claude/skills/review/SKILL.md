@@ -17,6 +17,8 @@ Check the change against the ledger and the law it touches. A change that depart
 Never fix anything. Report only confirmed findings. Put suspicions in a separate list. Zero
 findings is a valid result. If later evidence overturns a finding, publish a retraction.
 
+The last pass is a probe pass: walk every CONFIRMED finding and run its scratch test; one without ships as "code confirmed, effect unproven". Passes that grade each other's findings without touching code preserve false positives — the 2026-12-10 inference sweep ran four such passes and killed 13 of 21 drafts only afterward.
+
 ## Finding discipline
 
 Every finding answers these six before it reaches the report; one that fails drops or demotes to
