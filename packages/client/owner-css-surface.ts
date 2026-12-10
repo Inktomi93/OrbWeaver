@@ -17,6 +17,7 @@ export const OWNER_CSS_SLOTS = [
   "add-connection-key-verdict",
   "add-connection-keyless-note",
   "add-connection-loopback-note",
+  "add-connection-model-not-loaded",
   "add-document-arm",
   "add-row",
   "admin-catalog-refresh-outcome",
