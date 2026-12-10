@@ -7,7 +7,7 @@
 import type { DeclaredKeys, FactRow, RouteDeclared } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
 import type { EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, estimatedCostOf, OWN_SERVER_FEATURES, TOKENS_PER_MTOK } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, declaredPathSchema, estimatedCostOf, OWN_SERVER_FEATURES, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { parseFactValue, quirkFactRows, withDeclaredOverride, withoutDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { declaredFromRouteView } from "#client/features/credentials/lib/connection-route-scope.ts";
@@ -171,3 +171,13 @@ test.for(["inputPerMTok", "outputPerMTok", ...OPTIONAL_PART_KEYS] as const)(
     expect(reset).toBeNull();
   },
 );
+
+test("the flat fee says it is charged per request or per search unit, and an unset sleeping key reads as plain words", () => {
+  const fee = rowAt(rowsOf({ pricing: { inputPerMTok: 1, outputPerMTok: 2, perRequestUsd: 0.002 } }, null), ["features", "pricing", "perRequestUsd"]);
+  expect(fee.value).toBe("$0.002 per request, or per search unit on a rerank model");
+  const sleeping = rowAt(
+    rowsOf({ sleep: { isSleepingPath: declaredPathSchema.parse("/is_sleeping"), wakePath: declaredPathSchema.parse("/wake_up") } }, null),
+    ["features", "sleep", "sleepingKey"],
+  );
+  expect(sleeping.value).toBe('not set: the reply\'s "is_sleeping" field is read');
+});

@@ -3,7 +3,14 @@
 
 import type { ChatApi } from "@orb/contracts/inference";
 import type { RpgExtraction, RpgSnapshotState, RpgStateCaptureVehicle, RpgStructuredRoundShape, RpgToolCall } from "@orb/contracts/rpg";
-import { healedJournalTypes, malformedToolCallDetails, RPG_STATE_ROUND_FAILED_SUMMARY, salvagedToolCallFields, strippedToolCallKeys } from "@orb/contracts/rpg";
+import {
+  healedJournalTypes,
+  malformedToolCallDetails,
+  RPG_AUDIT_ROUND_FAILED_SUMMARY,
+  RPG_STATE_ROUND_FAILED_SUMMARY,
+  salvagedToolCallFields,
+  strippedToolCallKeys,
+} from "@orb/contracts/rpg";
 import type { ChatResult } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
@@ -224,6 +231,12 @@ export function logCancelled(args: {
  *  unchanged". */
 export function roundFailure(err: unknown): string {
   return `${RPG_STATE_ROUND_FAILED_SUMMARY}: ${errorMessage(err)}`;
+}
+
+/** The failure sentence of the inventory check that ran after a round whose own writes landed: the check's cut is its own
+ *  summary, because {@link roundFailure}'s says the turn changed nothing. */
+export function auditFailure(err: unknown): string {
+  return `${RPG_AUDIT_ROUND_FAILED_SUMMARY}: ${errorMessage(err)}`;
 }
 
 /** The provider tail of a round the output cap cut before it made a call. */

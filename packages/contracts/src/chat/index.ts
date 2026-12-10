@@ -133,6 +133,7 @@ export {
   PROMPT_TRANSFORM_ABORT_REASON_MAX,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
   PROMPT_TRANSFORM_POINTS,
+  PROVIDER_ADJUSTMENT_KINDS,
   PROVIDER_FAILURE_REASON_PREFIX,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
   REGEX_NOT_APPLIED_NAMED_MAX,
@@ -545,6 +546,7 @@ export type {
   SetSeatKnobsOp,
   SetSeatKnobsParams,
 } from "./seat-ops.ts";
+export { settingsAdjustedOf } from "./settings-adjusted.ts";
 export type { StartChatInput } from "./start.ts";
 export { startChatSchema } from "./start.ts";
 export type { TeachingCollection, TeachingContext, TeachingContribution, TeachingIdentity, TeachingKnobs } from "./teaching.ts";

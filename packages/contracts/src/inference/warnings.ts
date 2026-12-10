@@ -126,6 +126,10 @@ export const WARNING_CODE = {
   videoWithheld: "video_withheld",
   audioWithheld: "audio_withheld",
   fileWithheld: "file_withheld",
+  // A prior REPLY's media (a picture or recording the model made) was not sent back, because the route takes no media inside an
+  // assistant turn. Unlike the four above the model can see that kind of input; it is only this reply's own output the wire
+  // cannot carry. The room shows it as the chat code `prior_reply_media_dropped`.
+  priorReplyMediaWithheld: "prior_reply_media_withheld",
   // A PDF in the history was left out because the connection's server reads a document only by upload, and a row with no
   // saved key has nothing to keep the upload's id under. The room shows it as the chat code `document_needs_key`.
   documentNeedsKey: "document_needs_key",

@@ -21,6 +21,7 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "video_dropped":
     case "audio_dropped":
     case "file_dropped":
+    case "prior_reply_media_dropped":
     case "document_needs_key":
     case "attachment_too_large":
     case "tools_unsupported":

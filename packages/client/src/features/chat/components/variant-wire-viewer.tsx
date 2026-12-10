@@ -60,6 +60,7 @@ import {
   WIRE_NO_PROMPT_TITLE,
   WIRE_STATIC_PREFIX_HEADING,
 } from "../lib/chat-surface-names.ts";
+import { logprobLine } from "../lib/logprob-lines.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
@@ -155,14 +156,31 @@ function MacroFreezesSection({ freezes }: { readonly freezes: VariantWireView["m
   );
 }
 
+/** The vendor's own scores for the reply's tokens, in order, where the preset asked a route that returns them. Absent when none
+ *  were stored: the route returns none, or the preset did not ask. */
+function LogprobsSection({ logprobs }: { readonly logprobs: VariantWireView["logprobs"] }): ReactElement | null {
+  if (logprobs === null || logprobs.length === 0) {
+    return null;
+  }
+  return (
+    <Section heading={<Text voice="kicker">{`Token scores (${logprobs.length})`}</Text>}>
+      <Stack gap="field">
+        <Text voice="gloss">Each token of this reply as the model scored it: its chance, then the alternatives it weighed, best first.</Text>
+        <LogViewer lines={logprobs.map(logprobLine)} maxHeight="scrollSm" what="token scores" />
+      </Stack>
+    </Section>
+  );
+}
+
 /** The three FREEZE-PROVENANCE arms, rendered whether or not a prompt was captured (the greeting-swipe case
  *  carries freezes with a null prompt — see this file's header). */
 function WireProvenance({ wire }: { readonly wire: VariantWireView }): ReactElement {
-  const { macroDraws, macroFreezes, rawContent } = wire;
+  const { macroDraws, macroFreezes, rawContent, logprobs } = wire;
   return (
     <>
       <MacroDrawsSection draws={macroDraws} />
       <MacroFreezesSection freezes={macroFreezes} />
+      <LogprobsSection logprobs={logprobs} />
       {rawContent === null ? null : (
         <WireSlabSection
           slab={{

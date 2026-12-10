@@ -2,6 +2,7 @@
 // edited and deleted like any finished reply. Across the Stop itself, the streamed text never leaves the screen, the
 // transcript never shrinks while the streaming bubble hands over to the kept row, and the bubble does not stay behind a
 // kept row that was deleted before this page saw it.
+import { CHAT_CONTINUE_REPLY_NAME } from "@orb/client/lib";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
@@ -30,7 +31,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Page } from "@playwright/test";
-import { CHAT_CONTINUE_REPLY_NAME, CHAT_MESSAGE_INPUT_NAME, CHAT_SEND_NAME, CHAT_STOP_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
+import { CHAT_MESSAGE_INPUT_NAME, CHAT_SEND_NAME, CHAT_STOP_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { MESSAGE_ACTIONS_MENU_NAME, MESSAGE_EDIT_NAME, VARIANT_GENERATE_NAME } from "#client/features/chat/lib/message-action-names.ts";
 import { MESSAGE_STOPPED_MARK } from "#client/features/chat/lib/transcript-copy.ts";
 import { ROW_DELETE_NAME } from "#client/lib/row-menu-names.ts";

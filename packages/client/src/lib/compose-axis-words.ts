@@ -2,7 +2,7 @@
 // refused the axis, or a route with no chat api. Total records over the contracts tuples, so a new axis, row or refusal
 // code fails `tsc` until it has words. The chat failure line and the preset readout both read them.
 
-import type { AxisRefusalCode, ComposeAxis, ConflictRowId } from "@orb/contracts/inference";
+import type { AxisRefusalCode, AxisTraits, CandidateTag, ComposeAxis, ConflictRowId } from "@orb/contracts/inference";
 
 /** What each conflict row asks of a turn that the route cannot give, as the clause after "can't send this turn:". */
 export const CONFLICT_ROW_WORDS: Readonly<Record<ConflictRowId, string>> = {
@@ -38,4 +38,34 @@ export const COMPOSE_AXIS_LABELS: Readonly<Record<ComposeAxis, string>> = {
   tools: "Tools",
   sampling: "Sampling",
   cache: "Prompt caching",
+};
+
+/** What each trait a carried axis took tells the wire, as the clause after the axis's name; `null` for the quiet trait that says
+ *  nothing happened (no tools, no markers, stock samplers). Total over each axis's traits, so a new one fails `tsc` until it has
+ *  words. */
+export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<AxisTraits[A], string | null>> } = {
+  turns: {
+    closed: null,
+    "continue-final-message": "your last message is continued with the server's continue flag",
+    "prefix-flag": "your last message is continued with the server's prefix flag",
+    "native-prefill": "your last message is continued natively",
+    "plain-trailing-row": "your last message is sent as a plain message the model may not continue",
+    "continue-uncarried": "your last message is continued as asked, though this route can't carry it",
+  },
+  reasoning: { unsent: null, off: "thinking is sent off", on: "thinking is sent on", "manual-budget": "thinking is sent on with your token budget" },
+  structured: {
+    none: null,
+    native: "the answer comes as the server's own structured output",
+    "forced-tool": "the answer comes as a required tool call",
+    "offered-tool": "the answer comes as an offered tool call",
+  },
+  tools: { absent: null, offered: "tools are offered", required: "the turn's tools are required", forced: "a tool call is required" },
+  sampling: { stock: null, stated: "your sampler settings are sent" },
+  cache: { none: null, markers: "cache markers are placed in the prompt", "automatic-request": "the whole request asks for caching" },
+};
+
+/** Why a carried axis took the candidate it did: a fallback is the route's answer when it could not carry what the preset asked. */
+export const CANDIDATE_TAG_WORDS: Readonly<Record<CandidateTag, string | null>> = {
+  demanded: null,
+  fallback: "a fallback, because the route can't carry what the preset asked",
 };

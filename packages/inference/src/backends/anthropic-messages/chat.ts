@@ -55,7 +55,6 @@ import {
 } from "#backends/language-model";
 import type { DrainCallbacks, StreamDrain, WitnessBook } from "#backends/wire";
 import {
-  ATTACHMENT_DROP_CODES,
   automaticCachePlan,
   CHAT_REQUEST_WITNESS,
   contextCompressionBody,
@@ -380,12 +379,13 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const secrets = resolvedScrubSet(connection);
   const cachePlan = explicitCachePlan(composed.cache);
   const automaticCache = automaticCachePlan(composed.cache);
-  // Each media kind a prior reply carried is left out under its own withheld code: the Messages wire takes no media
-  // block inside an assistant turn.
-  for (const kind of new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))) {
+  // The Messages wire takes no media block inside an assistant turn, so what a prior reply carried is left out. It is its own
+  // code, not the attachment one: the model can see this kind of input, it is the reply's output the wire cannot carry back.
+  const priorReplyKinds = [...new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))];
+  if (priorReplyKinds.length > 0) {
     warnings.push({
-      code: ATTACHMENT_DROP_CODES[kind],
-      message: `a prior reply's ${kind} was not re-sent: the Anthropic Messages wire does not permit media inside an assistant turn`,
+      code: WARNING_CODE.priorReplyMediaWithheld,
+      message: `a prior reply's ${priorReplyKinds.join(" and ")} was not re-sent: the Anthropic Messages wire does not permit media inside an assistant turn`,
     });
   }
   // The tool list is its own cacheable prefix. Decided BEFORE `placeCache` so the cache record can count the

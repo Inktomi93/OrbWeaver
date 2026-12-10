@@ -15,6 +15,7 @@ import { buildRunExtraction } from "./extraction.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
 import { stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
 import {
+  auditFailure,
   isCancelled,
   logCancelled,
   logStructuredFallback,
@@ -132,6 +133,6 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       trackerDefs: input.trackerDefs,
       vehicle: "cheap tool round",
     });
-    return audited.failure === null ? delta : { ...delta, failure: roundFailure(audited.failure) };
+    return audited.failure === null ? delta : { ...delta, failure: auditFailure(audited.failure) };
   };
 }

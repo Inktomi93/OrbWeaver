@@ -301,6 +301,7 @@ export type {
   RpgTurnToolCallsView,
 } from "./views.ts";
 export {
+  RPG_AUDIT_ROUND_FAILED_SUMMARY,
   RPG_STATE_ROUND_FAILED_SUMMARY,
   rpgCheckpointViewSchema,
   rpgConfigViewSchema,

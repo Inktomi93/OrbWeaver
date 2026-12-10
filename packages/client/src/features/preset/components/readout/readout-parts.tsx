@@ -19,9 +19,24 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine, Notice } from "#components";
 import { SkeletonRows } from "#data";
-import { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
+import {
+  AXIS_REFUSAL_WORDS,
+  AXIS_TRAIT_WORDS,
+  CANDIDATE_TAG_WORDS,
+  COMPOSE_AXIS_LABELS,
+  CONNECTIONS_LIST_ADDRESS,
+  DIALOG_VERBS,
+  resolvedWarningText,
+} from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
-import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
+import {
+  honoredKnobLabels,
+  knobLabel,
+  MIROSTAT_SKIPPED_GLOSS,
+  previewRouteLabel,
+  provenanceSuffix,
+  unsentKnobLabels,
+} from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
   PRESET_DERIVED_INPUT_SUFFIX,
@@ -213,6 +228,21 @@ function axisRefusalLines(axes: AxesCarriage): readonly string[] {
   });
 }
 
+/** One line per axis that carried with something to say: what the wire is told, and that it is a fallback when the route could not
+ *  carry the ask. An axis that carried its quiet trait as demanded has no line. */
+function axisCarriedLines(axes: AxesCarriage): readonly string[] {
+  return COMPOSE_AXES.flatMap((axis) => {
+    const carriage = axes[axis];
+    if (carriage.status !== "carried") {
+      return [];
+    }
+    // The record is typed per axis, so a trait read through the axis loop widens to the union of every axis's words.
+    const traits: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
+    const words = [traits[carriage.trait], CANDIDATE_TAG_WORDS[carriage.tag]].filter((word) => word !== null && word !== undefined);
+    return words.length === 0 ? [] : [`${COMPOSE_AXIS_LABELS[axis]}: ${words.join("; ")}`];
+  });
+}
+
 // A warning has no id of its own, and two of one code can state different details, so each is keyed by its code and how
 // many of that code came before it.
 function keyedByCode(warnings: readonly ResolvedWarning[]): readonly { readonly key: string; readonly warning: ResolvedWarning }[] {
@@ -244,6 +274,7 @@ export function CapabilityCard({
   }
   const capability = read.generation;
   const honored = honoredKnobLabels(capability.sampling);
+  const unsent = unsentKnobLabels(capability.unsentSamplers);
   const modelName = model === undefined ? undefined : modelDisplayName(model);
   return (
     <Section kicker="Capability">
@@ -268,14 +299,20 @@ export function CapabilityCard({
       </Stack>
       {/* What the connection cannot take is not named (D68); a connection that takes no sampler has no line. */}
       {honored.length === 0 ? null : <Text voice="gloss">{`honors ${honored.join(" · ")}`}</Text>}
+      {unsent.length === 0 ? null : <Text data-slot="capability-unsent-samplers" voice="gloss">{`this route sends no ${unsent.join(" · ")}`}</Text>}
       {axisRefusalLines(axes).map((line) => (
         <Text data-slot="capability-axis-refused" key={line} voice="gloss">
           {line}
         </Text>
       ))}
+      {axisCarriedLines(axes).map((line) => (
+        <Text data-slot="capability-axis-carried" key={line} voice="gloss">
+          {line}
+        </Text>
+      ))}
       {keyedByCode(warnings).map(({ key, warning }) => (
         <Text cap="prose" data-slot="capability-turn-warning" key={key} prose={true} voice="gloss">
-          {warning.message}
+          {resolvedWarningText(warning)}
         </Text>
       ))}
     </Section>

@@ -16,9 +16,6 @@ export const CHAT_CLEAR_SEARCH_NAME = "Clear the search";
 /** The title of a room whose opening policy seeded nothing, before its first turn. */
 export const CHAT_EMPTY_THREAD_TITLE = "No messages yet";
 
-/** The composer's continue button, before the direction a typed line adds to it. */
-export const CHAT_CONTINUE_REPLY_NAME = "Continue the reply";
-
 /** The greeting strip's swipe-forward button. */
 export const CHAT_NEXT_GREETING_NAME = "Next greeting";
 
@@ -251,11 +248,3 @@ export function goneDraftDescription(args: { readonly hasText: boolean; readonly
 
 /** What failed to load, said by the chat list's character filter read. */
 export const CHAT_RECENT_CHARACTERS_READ_LABEL = "your recent characters";
-
-/** The notice a pinned Protocol raises when it gave up a setting that another Protocol of the connection would have kept. */
-export const PINNED_ROUTE_FELL_BACK_TITLE = "Another protocol could send this turn whole";
-/** That notice's line; `auto` is the picker name of the Protocol Auto would send the turn with, or `null` when unnamed. */
-export function pinnedRouteFellBackDescription(auto: string | null): string {
-  const instead = auto ?? "another protocol";
-  return `This connection's Protocol gave up a setting for this reply. Auto would send it with ${instead} and keep every setting.`;
-}

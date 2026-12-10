@@ -79,7 +79,7 @@ function wireIssues(route: RawRoute): RowIssue[] {
 function dialectIssues(route: RawRoute): RowIssue[] {
   const takesDialect = WIRE_DEFS[route.wire].takesDialect;
   if (takesDialect && route.dialect === undefined) {
-    return [{ path: ["dialect"], message: `a ${route.wire} route names its transport package` }];
+    return [{ path: ["dialect"], message: `a route on the "${route.wire}" wire names its transport package` }];
   }
   if (!takesDialect && route.dialect !== undefined) {
     const owners = WIRES.filter((wire) => WIRE_DEFS[wire].takesDialect).join(", ");

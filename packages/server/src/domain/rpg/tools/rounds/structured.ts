@@ -41,6 +41,7 @@ import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";
 import {
+  auditFailure,
   isCancelled,
   logCancelled,
   logExtractionOutcome,
@@ -392,7 +393,7 @@ export async function runStructuredStateRound(
     unassembled: [...result.unassembled, ...audit.unassembled],
     vehicle: STRUCTURED_ROUND_VEHICLE,
   });
-  return audit.failure === null ? delta : { ...delta, failure: roundFailure(audit.failure) };
+  return audit.failure === null ? delta : { ...delta, failure: auditFailure(audit.failure) };
 }
 
 /** The selective inventory pass ({@link needsInventoryAudit}) in the round's own structured shape: the same narrowed

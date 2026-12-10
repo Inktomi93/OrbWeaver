@@ -5,6 +5,7 @@ export { APPEARANCE_ATTRIBUTE_PREFIX, APPEARANCE_CHANNEL_ROWS } from "@orb/kit/a
 // `cn` is @orb/ui's, re-exported here for client callers (docs/law/UI-Architecture-and-Layout.md, lib/ entry).
 export { cn } from "@orb/ui/lib";
 export { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "./account-field-names.ts";
+export { CHAT_CONTINUE_REPLY_NAME, partialDropOf, resolvedWarningText, sentClause, settingsAdjustedNotice } from "./adjustment-notice.ts";
 export { AppFailureSurface } from "./app-failure-surface.tsx";
 export { APP_READY_ATTR } from "./app-ready-attribute.ts";
 export { APPEARANCE_OWNER_KEYS, appearanceDependenciesSet, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
@@ -77,7 +78,7 @@ export type {
   DrillBack,
 } from "./collection-contracts.ts";
 export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
-export { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONFLICT_ROW_WORDS } from "./compose-axis-words.ts";
+export { AXIS_REFUSAL_WORDS, AXIS_TRAIT_WORDS, CANDIDATE_TAG_WORDS, COMPOSE_AXIS_LABELS, CONFLICT_ROW_WORDS } from "./compose-axis-words.ts";
 export type { ConfigQueryToken, ParsedConfigQuery } from "./config-search-tokens.ts";
 export {
   applyConfigToken,
@@ -124,7 +125,7 @@ export {
   utilityReadsImages,
 } from "./connection-roles.ts";
 export { CONSOLE_STYLES } from "./console-styles.ts";
-export { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
+export { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
 export {
   CONTEXT_SHEET_BACK_NAME,
   contentRegionName,

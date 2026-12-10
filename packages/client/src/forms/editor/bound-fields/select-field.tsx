@@ -26,7 +26,8 @@ const CLEAR_VALUE = "__unset";
 export function SelectField(props: SelectFieldProps): ReactElement {
   const { field, fieldProps } = useBoundField<string | undefined>(props);
   const items: SelectItems = props.clearLabel === undefined ? props.items : [{ value: CLEAR_VALUE, label: props.clearLabel }, ...props.items];
-  const value = props.clearLabel === undefined ? field.state.value : (field.state.value ?? CLEAR_VALUE);
+  // Never `undefined`: Base UI reads an undefined value as uncontrolled and logs when the first pick turns it controlled.
+  const value = field.state.value ?? (props.clearLabel === undefined ? null : CLEAR_VALUE);
   return (
     <Field {...fieldProps}>
       {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- association

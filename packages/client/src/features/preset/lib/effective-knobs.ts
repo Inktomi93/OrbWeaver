@@ -119,6 +119,11 @@ export function honoredKnobLabels(sampling: Readonly<Record<string, unknown>>): 
     .map((knob) => knobWord(knob));
 }
 
+/** The samplers the route's SDK drops for this model, in the same words as the `honors …` list they narrow. */
+export function unsentKnobLabels(unsent: readonly string[] | undefined): readonly string[] {
+  return (unsent ?? []).map((knob) => knobWord(knob));
+}
+
 /** What a KnobRow needs to paint its inherited state: the number to ghost at + the provenance gloss. */
 export interface KnobGhost {
   /** The effective value the ghost thumb sits at (and the twin shows as its placeholder). */

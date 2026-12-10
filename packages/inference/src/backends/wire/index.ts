@@ -10,7 +10,7 @@ export {
   placeExplicitCacheMarkers,
   rowIndexAtCacheDepth,
 } from "./cache-control.ts";
-export { ATTACHMENT_DROP_CODES, CHAT_REQUEST_WITNESS, requestFieldWarnings } from "./chat-request-witness.ts";
+export { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "./chat-request-witness.ts";
 export { contextCompressionBody } from "./context-compression.ts";
 export { embeddingCostOf } from "./embedding-cost.ts";
 export { decodeEmbeddingVector } from "./embedding-decode.ts";

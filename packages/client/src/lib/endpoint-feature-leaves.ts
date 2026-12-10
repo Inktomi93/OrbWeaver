@@ -93,6 +93,9 @@ export const PROVIDER_ITEM_REPLAY_LABELS: Readonly<Record<ProviderItemReplay, st
   none: "none sent back",
   verbatim: "sent back as the vendor returned them",
 };
+/** What a flat fee is charged for: each request, or on a rerank model each search unit, which is how a rerank vendor bills it. */
+const PER_REQUEST_FEE_UNIT = "per request, or per search unit on a rerank model";
+
 /** What an unset replay row means: the route's protocol decides what goes back. */
 export const REPLAY_UNSET = "not set: the protocol's default";
 
@@ -203,7 +206,12 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   sleep: [
     { keys: ["sleep", "isSleepingPath"], name: "sleep check path", edit: { kind: "text" } },
     { keys: ["sleep", "wakePath"], name: "wake path", edit: { kind: "text" } },
-    { keys: ["sleep", "sleepingKey"], name: "sleeping reply key", edit: { kind: "text" }, unset: `not set: ${DEFAULT_SLEEPING_KEY}` },
+    {
+      keys: ["sleep", "sleepingKey"],
+      name: "sleeping reply key",
+      edit: { kind: "text" },
+      unset: `not set: the reply's "${DEFAULT_SLEEPING_KEY}" field is read`,
+    },
   ],
   // Pricing is one required base pair with separately declared optional rates: the cache and reasoning rates and the
   // per-request fee. The price list can state several prompt-length steps; the editor offers the first one, which every
@@ -223,9 +231,9 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     { keys: ["pricing", "reasoningPerMTok"], name: "reasoning price", edit: numberEdit(RATES.reasoningPerMTok), format: perMillionTokens, unset: NOT_SET },
     {
       keys: ["pricing", "perRequestUsd"],
-      name: "fee per request",
+      name: "flat fee",
       edit: numberEdit(RATES.perRequestUsd),
-      format: (value): string => `$${String(value)} per request`,
+      format: (value): string => `$${String(value)} ${PER_REQUEST_FEE_UNIT}`,
       unset: NOT_SET,
     },
     {

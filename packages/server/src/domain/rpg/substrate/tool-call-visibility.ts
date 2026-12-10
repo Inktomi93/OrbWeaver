@@ -32,7 +32,7 @@
 // A HOST READS BOTH VERBATIM (identity, not a walk): the truth is the host's plane (parity-plus §3.6).
 
 import type { RpgRecordedToolCall, RpgToolCallDisclosure } from "@orb/contracts/rpg";
-import { parseToolCallArgs, projectIssueSentValue, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
+import { parseToolCallArgs, projectIssueSentValue, RPG_AUDIT_ROUND_FAILED_SUMMARY, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
 import { stripHiddenSpansInJsonText } from "@orb/kit/content";
 import { stripHiddenDeep } from "./hidden-spans.ts";
 
@@ -91,5 +91,8 @@ export function projectFailureForViewer(failure: string | null, readsHidden: boo
   if (failure === null) {
     return null;
   }
-  return readsHidden ? failure : RPG_STATE_ROUND_FAILED_SUMMARY;
+  if (readsHidden) {
+    return failure;
+  }
+  return failure.startsWith(RPG_AUDIT_ROUND_FAILED_SUMMARY) ? RPG_AUDIT_ROUND_FAILED_SUMMARY : RPG_STATE_ROUND_FAILED_SUMMARY;
 }

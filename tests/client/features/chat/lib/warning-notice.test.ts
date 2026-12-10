@@ -2,6 +2,7 @@
 // What a dropped-setting notice follows: the cause the server raised, the knob's own number, and the counts it was given.
 // Each case reads the notice for a warning and compares it with another notice or with the input, never with spelled copy.
 
+import { resolvedWarningText } from "@orb/client/lib";
 import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";
 import {
   ADJUSTED_KNOB_NAMES,
@@ -12,7 +13,7 @@ import {
   REGEX_SCRIPT_NOT_APPLIED_CODE,
   SETTINGS_ADJUSTED_CODE,
 } from "@orb/contracts/chat";
-import type { OwnServerFeature } from "@orb/contracts/inference";
+import type { OwnServerFeature, ResolvedWarning } from "@orb/contracts/inference";
 import { OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { expect, test } from "@orb/testkit/node";
@@ -214,4 +215,31 @@ test("no two fixed notices share a title", () => {
   ];
   expect(plain.length).toBeGreaterThan(0);
   expect(new Set(titles).size).toBe(titles.length);
+});
+
+test("a prior reply's dropped media says the reply's own media was not carried back, and the plain image notice still says the model cannot see images", () => {
+  const prior = warningNotice({ code: "prior_reply_media_dropped" });
+  expect(`${prior.title} ${prior.description}`).not.toContain("can't see");
+  expect(prior.description).toContain("earlier reply");
+  expect(warningNotice({ code: "image_dropped" }).description).toContain("This model can't see images");
+});
+
+test("a grouped turn counts a clamped setting as run at another value, not as one the reply ran without", () => {
+  const drop: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "topK" };
+  const clamp: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.effortClamped, appliedEffort: "low" };
+  expect(turnDropsNotice([clamp, { ...clamp, appliedEffort: "high" }]).title).toBe("This reply ran at another value for 2 things you asked for");
+  expect(turnDropsNotice([drop, clamp]).title).toBe("This reply ran without 1 thing you asked for and ran at another value for another");
+});
+
+test("the readout words a clamp as the toast does, and leaves a warning the room has no copy for as the resolver wrote it", () => {
+  const clamped: ResolvedWarning = {
+    code: WARNING_CODE.effortClamped,
+    message: 'effort "minimal" sent as "low": model lists low, medium, high',
+    appliedEffort: "low",
+  };
+  const text = resolvedWarningText(clamped);
+  expect(text).toContain("Reasoning effort sent as low");
+  expect(text).not.toContain("model lists");
+  const record: ResolvedWarning = { code: WARNING_CODE.backgroundTaskDegraded, message: "background work was skipped" };
+  expect(resolvedWarningText(record)).toBe("background work was skipped");
 });

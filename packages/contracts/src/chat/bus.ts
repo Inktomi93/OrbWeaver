@@ -51,6 +51,9 @@ const PLAIN_CHAT_WARNING_CODES = [
   "audio_dropped",
   // A document (pdf/text attachment) was stripped because the resolved model's `input` lacks `file`.
   "file_dropped",
+  // A prior reply's picture or recording was not sent back: the route takes no media inside an assistant turn. The model can see
+  // such input; it is the reply's own output the wire cannot carry, so this is not the `<kind>_dropped` sentence.
+  "prior_reply_media_dropped",
   // A document was left out because the model reads one only by upload, and the connection has no saved key to upload under.
   "document_needs_key",
   // An attachment was stripped because it alone costs more than the history the model's window can hold.

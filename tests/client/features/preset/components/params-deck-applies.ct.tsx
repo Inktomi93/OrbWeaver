@@ -272,3 +272,24 @@ test("the reasoning-display choices say what each shows, and a stored mode the m
   await expect(page.getByRole("option", { name: "Show a summary", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Don't show reasoning", exact: true })).toBeVisible();
 });
+
+test("picking a value in a select the preset has not set raises no controlled-state error", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const connections = await seedConnections(caller);
+  const preset = await caller.preset.create({ name: "Unset select", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await bindChat(caller, connections.lacks);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+  await openParams(page, mount, preset.id);
+  const summarizing = page.getByRole("combobox", { name: "Summarizing", exact: true });
+  await summarizing.click();
+  await page.getByRole("option").first().click();
+  await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params).toHaveProperty("compaction.mode");
+  expect(errors.filter((text) => text.includes("changing the uncontrolled value state"))).toEqual([]);
+});

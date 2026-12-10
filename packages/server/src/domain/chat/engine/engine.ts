@@ -40,6 +40,7 @@ import {
   HIDDEN_TAG_BROKEN_CODE,
   INLINE_REPLY_ORIGIN,
   OUTPUT_CAP_REACH,
+  settingsAdjustedOf,
   VARIANT_METADATA_OUTPUT_CAP_KEY,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_MS_KEY,
@@ -2846,6 +2847,8 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "audio_withheld":
     case "file_withheld":
       return { code: ROUTE_WITHHELD_CODE[code] };
+    case "prior_reply_media_withheld":
+      return { code: "prior_reply_media_dropped" };
     case "document_needs_key":
       return { code: "document_needs_key" };
     case "sampling_knob_dropped":
@@ -2872,21 +2875,8 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "row_reattach_skipped":
     case "history_reshaped_for_role_floor":
       // `adjustment: code` IS the MATCH: `PROVIDER_ADJUSTMENT_KINDS` is built from these `WARNING_CODE` members,
-      // so a code dropped from that tuple fails `tsc` right here. The three detail fields ride straight through —
-      // the resolver is the only layer that knows them, and re-deriving them in the domain would be inventing a
-      // fact. `undefined` is the honest absent (optional on both sides; JSON drops it on the durable log).
-      return {
-        adjustment: code,
-        appliedEffort: warning.appliedEffort,
-        appliedBudget: warning.appliedBudget,
-        appliedWindow: warning.appliedWindow,
-        askedWindow: warning.askedWindow,
-        code: "settings_adjusted",
-        knob: warning.knob,
-        droppedCount: warning.partial?.dropped,
-        sentCount: warning.partial?.sent,
-        cause: warning.cause,
-      };
+      // so a code dropped from that tuple fails `tsc` right here.
+      return settingsAdjustedOf(code, warning);
     // The SDK's own second gate (#A3), setting half: the provider refused a knob AFTER our funnel resolved
     // it. The ONE pair of arms where the two spellings deliberately differ — the infra code records WHO
     // dropped it (the SDK's gate, not our capability fold), while the user sentence is identical to the
@@ -2895,15 +2885,14 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
       return { adjustment: "sampling_knob_dropped", code: "settings_adjusted", knob: warning.knob };
     // The value rode at the server's range end: the room names the knob and the number that rode.
     case "sampling_knob_clamped":
-      // `code` is read off the warning before the switch, so the arm does not narrow `value` to the clamped number.
-      return { adjustment: code, code: "settings_adjusted", knob: warning.knob, appliedValue: typeof warning.value === "number" ? warning.value : undefined };
+      return settingsAdjustedOf(code, warning);
     // The compatibility half: the provider SUBSTITUTED a value rather than dropping one, which is a
     // different sentence ("it ran, but not as asked") and therefore its own chat kind.
     case "sdk_compatibility":
       return { adjustment: "provider_compatibility_mode", code: "settings_adjusted", knob: warning.knob };
     // The route `auto` would have sent the pinned turn on rides through as the enum the client names it by.
     case "pinned_route_fell_back":
-      return { adjustment: code, code: "settings_adjusted", autoApi: warning.autoApi };
+      return settingsAdjustedOf(code, warning);
     default:
       return assertNeverWarningCode(code);
   }
