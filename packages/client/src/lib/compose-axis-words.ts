@@ -52,7 +52,7 @@ export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<Ax
     "plain-trailing-row": "your last message is sent as a plain message the model may not continue",
     "continue-uncarried": "your last message is continued as asked, though this route can't carry it",
   },
-  reasoning: { unsent: null, off: "thinking is sent off", on: "thinking is sent on", "manual-budget": "thinking is sent on with your token budget" },
+  reasoning: { unsent: null, off: "thinking is sent off", on: "thinking is sent on", "manual-budget": "thinking is sent on with a token budget" },
   structured: {
     none: null,
     native: "the answer comes as the server's own structured output",

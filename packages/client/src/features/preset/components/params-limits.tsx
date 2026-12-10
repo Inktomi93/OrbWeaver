@@ -369,7 +369,8 @@ function LimitSourceLine({
   );
 }
 
-const LOGPROBS_HINT = "Saves a score for each word of the reply, with this many likely alternatives beside it (0 saves the score alone). Blank saves none.";
+const LOGPROBS_HINT =
+  "Saves token scores: a score for each token of the reply, with this many likely alternatives beside it (0 saves the score alone). Blank saves none.";
 
 /** OUTPUT's label/control rows: verbosity, reply pictures, the EOS ban and token logprobs, each where the model takes it. */
 function OutputRows({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {

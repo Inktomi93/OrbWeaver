@@ -32,7 +32,7 @@ test("a moved fact is named with what it was, what it becomes and why it matters
 
 test("a generation that recorded no facts says so and names nothing", () => {
   const text = reindexConfirmDescription({ ...PREVIEW, spaceMove: { recorded: false, moved: [] } });
-  expect(text).toContain("The earlier encoder's settings weren't recorded");
+  expect(text).toContain("The earlier embedding model's settings weren't recorded");
   expect(text).not.toContain("changed from");
 });
 

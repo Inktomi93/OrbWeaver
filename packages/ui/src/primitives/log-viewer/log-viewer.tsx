@@ -169,6 +169,10 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
   /** What the log holds. It names the copy control `Copy <what>` and the log region itself, so two logs on one
    *  surface name their own. Without it the control reads `Copy log` and the region `Log entries`. */
   readonly what?: string;
+  /** Where a log opens: at its newest line (a live log, the default), or at its first (a finished list read from the top). */
+  readonly start?: "head" | "tail";
+  /** Keep each entry on one line and scroll sideways to read a long one, rather than wrapping it. */
+  readonly nowrap?: boolean;
   /** How a line marked `prose` draws its text. Without it a prose line is plain text. */
   readonly prose?: LogProseRenderer;
   readonly className?: string;
@@ -180,14 +184,14 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
  * glyph+intent-token pair per line (never color alone). Virtualizes above `VIRTUALIZE_THRESHOLD`
  * lines via `message-list`, which then requires a bounded height on `className` (e.g. `h-(--height-scroll-md)`).
  */
-export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, prose, className }: LogViewerProps): ReactElement {
+export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, start = "tail", nowrap = false, prose, className }: LogViewerProps): ReactElement {
   const logName = what ?? UNNAMED_LOG_NAME;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Updated only from a real scroll event, never from the autoscroll effect — reflects "was the
   // reader at the bottom before this append". Starts true: an empty/short log begins pinned.
   const isNearBottomRef = useRef(true);
   const visible = maxLines === undefined ? lines : lines.slice(-maxLines);
-  const slots = logViewerVariants();
+  const slots = logViewerVariants({ nowrap });
   const shouldVirtualize = visible.length >= VIRTUALIZE_THRESHOLD;
   // Offset by how far a sliding `maxLines` window has moved, so a line's key stays stable across
   // its whole life instead of misattributing to a plain visible-index as the window slides.
@@ -231,6 +235,9 @@ export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, prose
       return;
     }
     previousSignatureRef.current = contentSignature;
+    if (start === "head") {
+      return;
+    }
     if (shouldVirtualize) {
       if (wasAtEndRef.current) {
         listHandleRef.current?.scrollToEnd();
@@ -243,6 +250,13 @@ export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, prose
     }
     el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotionNow() ? "auto" : "smooth" });
   });
+
+  // The virtualized list scrolls itself to its end on mount; a log that opens at its head is moved back before it paints.
+  useLayoutEffect(() => {
+    if (start === "head" && virtualScrollNodeRef.current !== null) {
+      virtualScrollNodeRef.current.scrollTop = 0;
+    }
+  }, [start]);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>): void => {
     const el = event.currentTarget;

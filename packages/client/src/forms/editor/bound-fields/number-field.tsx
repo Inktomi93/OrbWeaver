@@ -35,7 +35,8 @@ export function BoundNumberField(props: BoundNumberFieldProps): ReactElement {
         }}
         placeholder={props.placeholder}
         step={props.step}
-        value={field.state.value}
+        // A blank-means-default knob has no key at all, so its state is `undefined`; Base UI reads that as uncontrolled and warns when a number lands.
+        value={field.state.value ?? null}
       />
     </Field>
   );

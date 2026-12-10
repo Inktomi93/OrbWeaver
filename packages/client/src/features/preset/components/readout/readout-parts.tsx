@@ -306,7 +306,7 @@ export function CapabilityCard({
         </Text>
       ))}
       {keyedByCode(warnings).map(({ key, warning }) => (
-        <Text cap="prose" data-slot="capability-turn-warning" key={key} prose={true} voice="gloss">
+        <Text cap="prose" data-slot="capability-turn-warning" key={key} prose={true} tone="warning" voice="gloss">
           {resolvedWarningText(warning)}
         </Text>
       ))}

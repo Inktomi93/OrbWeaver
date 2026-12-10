@@ -167,7 +167,7 @@ function LogprobsSection({ logprobs }: { readonly logprobs: VariantWireView["log
     <Section heading={<Text voice="kicker">{wireTokenScoresHeading(logprobs.length)}</Text>}>
       <Stack gap="field">
         <Text voice="gloss">Each token of this reply as the model scored it: its chance, then the alternatives it weighed, best first.</Text>
-        <LogViewer lines={logprobs.map(logprobLine)} maxHeight="scrollSm" what="token scores" />
+        <LogViewer lines={logprobs.map(logprobLine)} maxHeight="scrollSm" nowrap={true} start="head" what="token scores" />
       </Stack>
     </Section>
   );

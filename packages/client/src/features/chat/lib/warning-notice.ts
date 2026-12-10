@@ -145,7 +145,7 @@ export function regexNotAppliedNotice(
 /** A turn's drops as ONE notice (`turn-warning-cadence.ts`): a single drop keeps its own notice, and several
  *  share a title that counts them while the description lists each drop's own title. A list setting that partly
  *  rode counts apart from the settings that did not, and its line keeps how many were sent: it is not a thing the
- *  reply ran without. */
+ *  reply dropped. */
 export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice {
   const [only] = warnings;
   if (warnings.length === 1 && only !== undefined) {
@@ -154,24 +154,25 @@ export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice 
   const partials = warnings.filter(isPartialDrop).length;
   const clamps = warnings.filter(isClamp).length;
   const whole = warnings.length - partials - clamps;
-  const without = whole === 0 ? [] : [`ran without ${countedThings(whole)} you asked for`];
-  const part = partials === 0 ? [] : [whole === 0 ? `used only part of ${countedThings(partials)} you asked for` : `used only part of ${anotherOf(partials)}`];
-  const changed =
-    clamps === 0
-      ? []
-      : [whole + partials === 0 ? `ran at another value for ${countedThings(clamps)} you asked for` : `ran at another value for ${anotherOf(clamps)}`];
+  // The first clause counts settings; each later one counts the others, so the title never repeats the noun.
+  const counted = (count: number, first: boolean): string => (first ? settingsCount(count) : othersCount(count));
+  const dropped = whole === 0 ? [] : [`dropped ${settingsCount(whole)}`];
+  const part = partials === 0 ? [] : [`used part of ${counted(partials, whole === 0)}`];
+  const changed = clamps === 0 ? [] : [`changed ${counted(clamps, whole + partials === 0)}`];
+  const clauses = [...dropped, ...part, ...changed];
+  const last = clauses.pop();
   return {
-    title: `This reply ${[...without, ...part, ...changed].join(" and ")}`,
+    title: `This reply ${clauses.length === 0 ? "" : `${clauses.join(", ")} and `}${last ?? ""}`,
     description: warnings.map(groupLine).join(" "),
   };
 }
 
-function countedThings(count: number): string {
-  return count === 1 ? "1 thing" : `${String(count)} things`;
+function settingsCount(count: number): string {
+  return count === 1 ? "1 setting" : `${String(count)} settings`;
 }
 
-function anotherOf(count: number): string {
-  return count === 1 ? "another" : `${String(count)} others`;
+function othersCount(count: number): string {
+  return count === 1 ? "1 other" : `${String(count)} others`;
 }
 
 /** One drop's line in a grouped description: its title, and for a partial drop how many were sent. */

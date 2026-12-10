@@ -346,6 +346,8 @@ export interface ChatSettingsAdjustedWarning {
   cause?: BannedPhraseCause | undefined;
   /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
   autoApi?: ChatApi | undefined;
+  /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
+  keptKnob?: AdjustedKnob | undefined;
 }
 
 // The turn kinds a lifecycle bus event reports. One home (no inline re-spell across the three members).
@@ -756,6 +758,8 @@ export type ChatBusEvent =
       cause?: BannedPhraseCause | undefined;
       /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
       autoApi?: ChatApi | undefined;
+      /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
+      keptKnob?: AdjustedKnob | undefined;
     }
   | { type: "warning"; chatId: ChatId; code: "image_feature_dropped"; aspectRatio?: ImageAspectRatio | undefined; seed?: number | undefined }
   // Enum literals only. Optional HERE alone: a durable row stored before the list rode has none, so the wire shape says

@@ -60,6 +60,12 @@ test("a route that returns logprobs offers the depth row, and a typed depth is w
   const caller = await root.internalCallerFor(root.ownerId);
   await chatConnection(caller, true);
   const preset = await caller.preset.create({ name: "Scored", kind: "generation" });
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
   await mount<typeof GuessedLimitsPresetStory>(STORY, { presetId: preset.id });
   await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();
@@ -70,6 +76,8 @@ test("a route that returns logprobs offers the depth row, and a typed depth is w
   await depth.blur();
   await expect(depth).toHaveValue(String(TYPED_DEPTH));
   await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.logprobs).toBe(TYPED_DEPTH);
+  // Filling a blank field moves it from no value to a number; Base UI warns when that reads as uncontrolled turning controlled.
+  expect(consoleErrors).toStrictEqual([]);
 });
 
 test("a route that returns no logprobs omits the row, though the preset stores a depth", async ({ mount, page }) => {

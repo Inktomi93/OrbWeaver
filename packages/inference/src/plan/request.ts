@@ -157,6 +157,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["ex
       warnings.push({
         code: "sampling_knob_conflict",
         knob: drop,
+        keptKnob: keep,
         message: `${drop} ignored: this model rejects ${keep} and ${drop} together — ${keep} kept`,
       });
     }

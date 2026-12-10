@@ -18,6 +18,7 @@ test("an exclusive pair keeps the first-listed knob, drops the other with a conf
   expect(resolved.warnings).toContainEqual({
     code: WARNING_CODE.samplingKnobConflict,
     knob: "topP",
+    keptKnob: "temperature",
     message: expect.stringContaining("temperature kept"),
   });
 });

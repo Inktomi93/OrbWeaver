@@ -36,12 +36,17 @@ export const logViewerVariants = tv({
       warn: { line: "text-warning" },
       error: { line: "text-destructive" },
     },
+    // One entry per line, past the box's edge by scrolling sideways, for entries that are read as columns of facts.
+    nowrap: {
+      true: { line: "wrap-normal whitespace-pre inline-max min-inline-full", scroll: "overflow-x-auto" },
+      false: {},
+    },
     spoken: {
       true: { line: "@max-cq-28/log-viewer:flex-col @max-cq-28/log-viewer:gap-0", text: "flex-1" },
       false: {},
     },
   },
-  defaultVariants: { spoken: false },
+  defaultVariants: { spoken: false, nowrap: false },
 });
 
 export const logViewerBoxVariants = tv({

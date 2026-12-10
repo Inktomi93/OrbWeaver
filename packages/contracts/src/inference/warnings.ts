@@ -185,17 +185,19 @@ export const resolvedWarningSchema = z.strictObject({
   cause: z.enum(BANNED_PHRASE_CAUSES).optional(),
   /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
   autoApi: chatApiSchema.optional(),
+  /** The setting a conflict kept, beside the `knob` it dropped ({@link WARNING_CODE.samplingKnobConflict}). */
+  keptKnob: z.enum(ADJUSTED_KNOBS).optional(),
   /** The own-server features a metered row dropped ({@link WARNING_CODE.ownServerFeaturesIgnored}). */
   features: z.array(z.enum(OWN_SERVER_FEATURES)).optional(),
 });
 type WarningWire = z.infer<typeof resolvedWarningSchema>;
 type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
 
-const KNOB_ONLY_CODES = [WARNING_CODE.samplingKnobConflict, WARNING_CODE.carryReasoningDowngraded, WARNING_CODE.sdkUnsupportedSetting] as const;
+const KNOB_ONLY_CODES = [WARNING_CODE.carryReasoningDowngraded, WARNING_CODE.sdkUnsupportedSetting] as const;
 const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
-  knob: [WARNING_CODE.samplingKnobDropped, WARNING_CODE.samplingKnobClamped, ...KNOB_ONLY_CODES],
+  knob: [WARNING_CODE.samplingKnobDropped, WARNING_CODE.samplingKnobClamped, WARNING_CODE.samplingKnobConflict, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped, WARNING_CODE.serviceTierPricedStandard],
   field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
@@ -208,6 +210,7 @@ const DETAIL_CODES = {
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
   autoApi: [WARNING_CODE.pinnedRouteFellBack],
+  keptKnob: [WARNING_CODE.samplingKnobConflict],
   features: [WARNING_CODE.ownServerFeaturesIgnored],
 } as const satisfies Record<WarningDetail, readonly WarningCode[]>;
 
@@ -219,6 +222,7 @@ type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
 type DetailedCode = (typeof DETAIL_CODES)[WarningDetail][number];
 type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
 type KnobClamped = typeof WARNING_CODE.samplingKnobClamped;
+type KnobConflict = typeof WARNING_CODE.samplingKnobConflict;
 type ImageFeatureDropped = typeof WARNING_CODE.imageFeatureDropped;
 type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
@@ -230,7 +234,7 @@ type ServiceTierPricedStandard = typeof WARNING_CODE.serviceTierPricedStandard;
 // clamped sampler (`knob` and `value`).
 // Every other code carries one, and gets one shape per detail field; `field` is carried only by two of those, so it has
 // no single-detail shape.
-type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "field" | "askedWindow" | "appliedWindow" | "features">;
+type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "field" | "askedWindow" | "appliedWindow" | "features" | "keptKnob">;
 // The dropped features are required: a turn that dropped none raised no warning.
 type OwnServerFeaturesIgnoredWarning = {
   readonly code: typeof WARNING_CODE.ownServerFeaturesIgnored;
@@ -248,13 +252,14 @@ type ImageFeatureDroppedWarning = {
 type DetailedWarning =
   | {
       [Field in SingleDetail]: WarningShape<
-        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | ImageFeatureDropped | RequestFieldDropped>,
+        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | KnobConflict | ImageFeatureDropped | RequestFieldDropped>,
         Field
       >;
     }[SingleDetail]
   | WarningShape<ContextWindowClamped, "askedWindow" | "appliedWindow">
   | WarningShape<KnobDropped, "knob" | "partial" | "cause">
   | WarningShape<KnobClamped, "knob" | "value">
+  | WarningShape<KnobConflict, "knob" | "keptKnob">
   | ImageFeatureDroppedWarning
   | OwnServerFeaturesIgnoredWarning
   | WarningShape<UnmodelledField, "key" | "route">
@@ -266,7 +271,7 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, leaf, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi } =
+const { message, knob, key, route, field, leaf, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi, keptKnob } =
   resolvedWarningSchema.shape;
 const features = z.array(z.enum(OWN_SERVER_FEATURES)).min(1).readonly();
 
@@ -288,6 +293,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(plainCodes), message }),
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobDropped), message, knob, partial, cause }),
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobClamped), message, knob: knob.unwrap(), value: z.number() }),
+  z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobConflict), message, knob, keptKnob }),
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
   z.strictObject({ code: z.enum(LEAF_CODES), message, leaf }),

@@ -83,6 +83,19 @@ function effortClampedNotice(appliedEffort: ChatSettingsAdjustedWarning["applied
   };
 }
 
+// The knob-less title must differ from `sampling_knob_dropped`'s (`tests/client/features/chat/lib/warning-notice.test.ts`
+// refuses a shared title, and "wasn't used" hides that the cause was a CONFLICT the user can resolve).
+function knobConflictNotice({ knob, keptKnob }: ChatSettingsAdjustedWarning): NotifyNotice {
+  const kept = keptKnob === undefined ? undefined : ADJUSTED_KNOB_NAMES[keptKnob].label;
+  return {
+    description:
+      kept === undefined
+        ? "This model rejects that setting together with another one you set, so the other one was kept."
+        : `This model rejects that setting together with ${kept}, so ${kept} was kept.`,
+    title: knob === undefined ? "Two generation settings conflicted" : `${ADJUSTED_KNOB_NAMES[knob].label} conflicted with ${kept ?? "another setting"}`,
+  };
+}
+
 /** The ten provider-degradation classes, each in the user's own words. The turn STILL RAN — every notice
  *  says what the provider did instead, because "we ignored your setting" without the substitute reads as a
  *  fault rather than a degrade.
@@ -99,15 +112,8 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
       };
     case "sampling_knob_dropped":
       return knobDroppedNotice(warning);
-    case "sampling_knob_conflict": {
-      const knob = warning.knob;
-      return {
-        description: "This model rejects that setting together with another one you set, so the other one was kept.",
-        // The knob-less title must differ from `sampling_knob_dropped`'s (`tests/client/features/chat/lib/warning-notice.test.ts`
-        // refuses a shared title, and "wasn't used" hides that the cause was a CONFLICT the user can resolve).
-        title: knob === undefined ? "Two generation settings conflicted" : `${ADJUSTED_KNOB_NAMES[knob].label} conflicted with another setting`,
-      };
-    }
+    case "sampling_knob_conflict":
+      return knobConflictNotice(warning);
     case "sampling_knob_clamped": {
       const label = warning.knob === undefined ? "A generation setting" : ADJUSTED_KNOB_NAMES[warning.knob].label;
       return {

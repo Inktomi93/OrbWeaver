@@ -24,7 +24,7 @@ export const REINDEX_CONFIRM_COPY = {
   },
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
   noUtility: "Chat memory can't rebuild until a Utility model is set.",
-  notRecorded: "The earlier encoder's settings weren't recorded, so what changed can't be named.",
+  notRecorded: "The earlier embedding model's settings weren't recorded, so what changed can't be named.",
   unset: "not set",
 } as const;
 

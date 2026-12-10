@@ -198,6 +198,17 @@ test("a dropped own-server option names only the options the turn dropped, by th
 });
 
 // A grouped notice lists titles alone, so two outcomes that share a title read as one the second time they are said.
+test("a conflict between two settings names both, and the one that was kept", () => {
+  const conflict: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobConflict, knob: "topP", keptKnob: "temperature" };
+  const notice = warningNotice(conflict);
+  expect(notice.title).toContain("Top-P");
+  expect(notice.title).toContain("Temperature");
+  expect(notice.description).toContain("Temperature was kept");
+  expect(resolvedWarningText({ code: WARNING_CODE.samplingKnobConflict, message: "x", knob: "topP", keptKnob: "temperature" })).toContain(
+    "Temperature was kept",
+  );
+});
+
 test("no two fixed notices share a title", () => {
   const plain = CHAT_WARNING_CODES.filter(
     (code): code is PlainChatWarningCode =>
@@ -224,11 +235,12 @@ test("a prior reply's dropped media says the reply's own media was not carried b
   expect(warningNotice({ code: "image_dropped" }).description).toContain("This model can't see images");
 });
 
-test("a grouped turn counts a clamped setting as run at another value, not as one the reply ran without", () => {
+test("a grouped turn counts a clamped setting as changed, not as one the reply dropped", () => {
   const drop: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "topK" };
   const clamp: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.effortClamped, appliedEffort: "low" };
-  expect(turnDropsNotice([clamp, { ...clamp, appliedEffort: "high" }]).title).toBe("This reply ran at another value for 2 things you asked for");
-  expect(turnDropsNotice([drop, clamp]).title).toBe("This reply ran without 1 thing you asked for and ran at another value for another");
+  expect(turnDropsNotice([clamp, { ...clamp, appliedEffort: "high" }]).title).toBe("This reply changed 2 settings");
+  expect(turnDropsNotice([drop, clamp, TOP_K]).title).toBe("This reply dropped 2 settings and changed 1 other");
+  expect(turnDropsNotice([drop, clamp]).title).toBe("This reply dropped 1 setting and changed 1 other");
 });
 
 test("the readout words a clamp as the toast does, and leaves a warning the room has no copy for as the resolver wrote it", () => {

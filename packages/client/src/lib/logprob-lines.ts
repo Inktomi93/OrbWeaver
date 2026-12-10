@@ -13,9 +13,17 @@ function chanceOf(logprob: number): string {
   return percent < FLOOR_PERCENT ? `<${String(FLOOR_PERCENT)}%` : `${percent.toFixed(SHOWN_DECIMALS)}%`;
 }
 
+/** A logprob to two decimals, without the sign of a value that rounds to zero. */
+function scoreOf(logprob: number): string {
+  const shown = logprob.toFixed(2);
+  return shown === "-0.00" ? "0.00" : shown;
+}
+
 export function logprobLine({ token, logprob, top }: TokenLogprob): string {
-  const own = `${JSON.stringify(token)}  ${chanceOf(logprob)} (${logprob.toFixed(2)})`;
-  return top.length === 0
+  const own = `${JSON.stringify(token)}  ${chanceOf(logprob)} (${scoreOf(logprob)})`;
+  // The vendor's list holds the chosen token among its top choices; it is already named above, so it is not an alternative.
+  const alternatives = top.filter((alternative) => alternative.token !== token);
+  return alternatives.length === 0
     ? own
-    : `${own}  ·  also ${top.map((alternative) => `${JSON.stringify(alternative.token)} ${chanceOf(alternative.logprob)}`).join(", ")}`;
+    : `${own}  ·  also ${alternatives.map((alternative) => `${JSON.stringify(alternative.token)} ${chanceOf(alternative.logprob)}`).join(", ")}`;
 }
