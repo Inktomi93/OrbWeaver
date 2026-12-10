@@ -325,6 +325,14 @@ test.for(OPENAI_CHAT_ON_OPENROUTER)("%s on OpenRouter carries OpenAI's 128-tool 
   expect(caps).toEqual(caps.map(() => 128));
 });
 
+// NanoGPT answers a 129th tool on these ids with its own 400 `too_many_tools` (probed 2026-12-09: 129 refused, 128 served), so
+// they carry OpenAI's ceiling. LiteRouter served 129 tools on gpt-4o and gpt-4o-mini:payg, so it states none.
+test.for(["openai/gpt-4o", "openai/gpt-4.1"])("%s on NanoGPT carries the 128-tool ceiling NanoGPT enforces", async (model) => {
+  const list = { object: "list", data: [nanoRow(model)] };
+  const { generation } = await turnOn(NANOGPT, model, listAnswer(list));
+  expect(generation.maxToolDefinitions).toBe(128);
+});
+
 test("GLM on NanoGPT carries Z.ai's 128-tool cap", async () => {
   const list = { object: "list", data: [nanoRow("z-ai/glm-5.4")] };
   const { generation } = await turnOn(NANOGPT, "z-ai/glm-5.4", listAnswer(list));

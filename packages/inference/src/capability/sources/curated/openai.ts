@@ -1,7 +1,7 @@
 // Curated capability rows — openai. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
 // File order is composition order: a later row refines an earlier one.
 
-import { LITEROUTER_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
@@ -330,6 +330,16 @@ export const openaiRows = [
     evidence: {
       dated: "2026-12-09",
       cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: `tools` `maxItems: 128`; OpenRouter forwards the openai/ ids to that endpoint",
+    },
+  },
+  // NanoGPT enforces the same ceiling on these ids with its own refusal. LiteRouter does not: it served 129 tools on gpt-4o and
+  // gpt-4o-mini:payg, so it states none.
+  {
+    match: { provider: NANOGPT_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
+    generation: { maxToolDefinitions: 128 },
+    evidence: {
+      dated: "2026-12-09",
+      cite: "Probe 2026-12-09 on NanoGPT chat completions: openai/gpt-4o and openai/gpt-4.1 answer 200 with 128 tools and 400 `too_many_tools` ('The declared tool catalog is too large') with 129; docs/law/nanogpt-api-surface.md: 'some models take fewer' than the 1,024-tool ceiling. LiteRouter probe, same day: gpt-4o and gpt-4o-mini:payg answer 200 with 129 tools, and gpt-4.1 is not served there",
     },
   },
   // The direct list names these families beside the chat models. None serves a turn this app sends on the chat routes,
