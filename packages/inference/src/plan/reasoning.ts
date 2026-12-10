@@ -282,14 +282,18 @@ function reasoningEnabledFor(
 function templateThinkingFor(params: UserIntent, capability: GenerationCapability, terminalToolsAttached: boolean, posture: ChatPosture): boolean | undefined {
   const intent = postureIntent(params, capability, posture, []);
   const presetChose = intent.effort !== undefined || intent.thinkingBudgetTokens !== undefined;
+  const { enabled, effort } = reasoningEnabledFor(intent, capability, []);
   if (presetChose) {
-    const { enabled, effort } = reasoningEnabledFor(intent, capability, []);
     if (enabled) {
       return true;
     }
     if (effort === EFFORT_OFF) {
       return false;
     }
+  } else if (enabled && capability.reasoning.defaultEnabled === false) {
+    // A model off by default that the switch left on sends its default effort (`effectiveEffort`), so the template is told
+    // to think as well: the wire and the readout both say on.
+    return true;
   }
   return terminalToolsAttached && capability.reasoning.mandatory !== true ? false : undefined;
 }

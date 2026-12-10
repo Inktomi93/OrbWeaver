@@ -531,3 +531,15 @@ test("a route whose channel its api cannot hold is refused by the demanded read 
     }),
   );
 });
+
+test("a model that is off by default, switched on with no effort set, turns the template's thinking on beside the effort it sends", async () => {
+  await using root = await createRuntimeRoot();
+  const offByDefault = { reasoning: { ...EFFORT_REASONING, defaultEnabled: false } };
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: offByDefault });
+  const { option, trait } = first("chat-completions", vllm, {});
+  expect(option.spelling).toMatchObject({ channel: "effort-word", templateKwargs: { ["enable_thinking"]: true } });
+  expect(trait).toBe("on");
+  // Control: a model that thinks by default leaves its own switch alone on an unset turn.
+  const onByDefault = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: { ...EFFORT_REASONING, defaultEnabled: true } } });
+  expect(first("chat-completions", onByDefault, {}).option.spelling).toMatchObject({ templateKwargs: {} });
+});
