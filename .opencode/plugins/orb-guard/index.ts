@@ -1,15 +1,14 @@
-// The rules are a vendored copy of the Claude mod's modules under ~/.claude/skills/orb-guard/hooks: CI cannot read
-// that directory, so this plugin carries its own copy and both suites keep it honest (see README). This adapter owns
-// only what OpenCode spells differently: the shell tool's `command` and `workdir`, Code Mode's `code`, a child session
+// The rules are the Claude mod's own modules, imported from its hooks directory. This adapter owns only what OpenCode
+// spells differently: the shell tool's `command` and `workdir`, Code Mode's `code`, a child session
 // as the lane, and the `.git` pointer file that names main's root from a worktree.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Plugin } from "@opencode/plugin";
-import { classifyScript } from "./hooks/repl.ts";
-import type { Repo, Script } from "./hooks/repo.ts";
-import { addSpawned, runsOf } from "./hooks/repo.ts";
-import { classify } from "./hooks/rules.ts";
-import { resolvePath } from "./hooks/shell.ts";
+import { classifyScript } from "../../../.claude/marketplace/plugins/orb-guard/hooks/repl.ts";
+import type { Repo, Script } from "../../../.claude/marketplace/plugins/orb-guard/hooks/repo.ts";
+import { addSpawned, runsOf } from "../../../.claude/marketplace/plugins/orb-guard/hooks/repo.ts";
+import { classify } from "../../../.claude/marketplace/plugins/orb-guard/hooks/rules.ts";
+import { resolvePath } from "../../../.claude/marketplace/plugins/orb-guard/hooks/shell.ts";
 
 /** OpenCode runs a shell command through its `shell` tool; Code Mode runs a script through `execute`. */
 const SHELL_TOOLS: ReadonlySet<string> = new Set(["shell", "bash"]);

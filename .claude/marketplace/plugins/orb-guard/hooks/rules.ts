@@ -122,6 +122,23 @@ function line(raw: string, b: string, cls: Clause[], ctx: Ctx): Verdict {
         `\`git ${verb}\` here silently destroys uncommitted work, and other lanes may have work in this tree. Read an old version with \`git show HEAD:<path>\` (write it back with \`git show HEAD:<path> > <path>\`); in a merge take a side with \`git show MERGE_HEAD:<path> > <path>\`; protect a risky edit with \`cp f f.bak\` first. \`git stash list\`/\`show\` and \`git restore --staged\` still run.`,
       )
     }
+    const cleanForce =
+      verb === 'clean' &&
+      rest.some(w => w === '--force' || /^-[a-zA-Z]*f/.test(w)) &&
+      !rest.some(w => w === '--dry-run' || /^-[a-zA-Z]*n/.test(w))
+    if (cleanForce) {
+      return deny(
+        'git-clean',
+        '`git clean -f` deletes untracked files for good, and other lanes may have new files in this tree. Preview with `git clean -n`, then remove the paths you mean with `rm`.',
+      )
+    }
+    // A lane's own worktree keeps `reset --hard` as its recovery step; main's checkout is covered by `lane-git-main`.
+    if (!sub && verb === 'reset' && rest.includes('--hard')) {
+      return ask(
+        'git-reset-hard',
+        '`git reset --hard` discards every uncommitted change in this checkout, and lanes may share it. Confirm only if the owner asked for exactly this reset. To drop one file, write it back with `git show HEAD:<path> > <path>`.',
+      )
+    }
     const skipsHooks =
       ((verb === 'commit' || verb === 'merge') && rest.some(w => w === '--no-verify' || (verb === 'commit' && /^-[a-zA-Z]*n[a-zA-Z]*$/.test(w) && !/^-[a-zA-Z]*[mFCcSu]/.test(w)))) ||
       words.slice(0, at).some((w, i, all) => w === '-c' && /^core\.hooksPath=/.test(all[i + 1] ?? '')) ||

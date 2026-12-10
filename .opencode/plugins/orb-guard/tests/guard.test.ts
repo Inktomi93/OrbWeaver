@@ -3,9 +3,9 @@
 // false-positive control beside it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyScript } from "../hooks/repl.ts";
-import type { Ctx } from "../hooks/rules.ts";
-import { classify } from "../hooks/rules.ts";
+import { classifyScript } from "../../../../.claude/marketplace/plugins/orb-guard/hooks/repl.ts";
+import type { Ctx } from "../../../../.claude/marketplace/plugins/orb-guard/hooks/rules.ts";
+import { classify } from "../../../../.claude/marketplace/plugins/orb-guard/hooks/rules.ts";
 
 const main: Ctx = { background: false, timeout: 1, inMain: true };
 const lane: Ctx = { agentId: "lane-1", background: false, timeout: 1 };
@@ -30,6 +30,21 @@ test("the same commands in the lane worktree, and the orchestrator in main, stil
   assert.equal(rule("git reset --hard HEAD~1", { ...lane, inMain: false }), null);
   assert.equal(rule("git commit -am x", main), null);
   assert.equal(rule("git merge origin/main", main), null);
+});
+
+test("git clean -f is refused and git reset --hard asks the main session", () => {
+  for (const command of ["git clean -fd", "git clean --force", "git -C /repo/wt clean -xdf"]) {
+    assert.equal(rule(command, main), "git-clean");
+    assert.equal(rule(command, { ...lane, inMain: false }), "git-clean");
+  }
+  const reset = classify("git reset --hard HEAD~1", main);
+  assert.equal(reset.kind, "ask");
+  assert.equal(reset.kind === "ask" ? reset.rule : null, "git-reset-hard");
+  // The controls: a dry run, a soft reset, and a lane's reset in its own worktree all run.
+  assert.equal(rule("git clean -n", main), null);
+  assert.equal(rule("git clean -fn", main), null);
+  assert.equal(rule("git reset --soft HEAD~1", main), null);
+  assert.equal(rule("git reset --hard HEAD", { ...lane, inMain: false }), null);
 });
 
 test("a lane reaches main through git -C and is refused there", () => {

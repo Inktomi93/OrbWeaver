@@ -5,11 +5,57 @@ description: How to hunt through a codebase and prove what you find — ast-grep
 
 # Code recon
 
-The evidence standards (evidence ladder, no-matches is not absence, TS vs TSX, the three
-property-read kinds, `tree -L`, partial reads, filtering with flags, `path:line` evidence) live in
-`~/.claude/CLAUDE.md`, "Code recon — evidence standards". This file is the how-to for meeting
-them. Written against ast-grep 0.45.0, ripgrep 14.1.0, tree 2.1.1; where it and `<tool> --help`
+Written against ast-grep 0.45.0, ripgrep 14.1.0, tree 2.1.1. Where this file and `<tool> --help`
 disagree, the CLI wins.
+
+## Evidence standards
+
+Recon fails in ways that look like success. Meet these before you report.
+
+### A file existing is not evidence it is implemented
+
+| Evidence | Proves |
+| - | - |
+| Path exists | A path exists. |
+| Name matches the concept | Someone intended it. |
+| Symbol declared (`outline`) | The declaration exists. |
+| Symbol exported | Other code may reach it. |
+| Symbol imported elsewhere | Other code references it. |
+| Called in a live path | It runs. |
+| A test asserts the behavior | It is meant to work. |
+
+Report only the step you reached. "`session.ts` exports `createSession`, but nothing imports it" is a finding. "Sessions are implemented" is a guess.
+
+### No matches is not absence
+
+`ast-grep run` exits 1 for no match and for a search that never ran: wrong `-l`, wrong path, ignored directory. Print `--inspect summary` and report `scannedFileCount` beside every zero. A count of 0 means "I could not search", never "not found". Confirm a structural zero with a literal search (see "Proving absence").
+
+### Partial reads locate; they do not conclude
+
+Read the whole file before you say a thing is or is not handled. An absence (no error path, no `await`, no cleanup) is invisible in an excerpt, and a hit inside a dead branch looks live. Never infer what a file does from its name or its outline.
+
+### Filter with the tool's own flags
+
+A pipe into `head` or `grep` truncates silently and reads like a complete answer.
+
+| Instead of | Use |
+| - | - |
+| `outline <dir> \| grep -i parser` | `outline <dir> --match '(?i)parser'` |
+| `outline <dir> \| grep class` | `outline <dir> --type class` |
+| `run -p … \| grep -v test` | `run -p … --globs '!**/*.test.*'` |
+| `run -p … \| grep -A3` | `run -p … -C 3` |
+| `tree \| head -50` | `tree -d --gitignore` or `--filelimit 50` |
+| `sed`/`awk` over match text | `--json=stream` into `jq` |
+
+When you do take a sample, say it was a sample.
+
+### Settle a cheap check instead of hedging
+
+Before you write "I did not verify" or "this may be", ask whether one command settles it. If it does, run it. Keep the hedge for what you cannot reach, and say why.
+
+### Every claim carries `path:line`
+
+Give the `path:line` and the command that found it. State what you covered, what you excluded, and what would change the answer.
 
 ## Picking the tool
 
@@ -25,7 +71,9 @@ disagree, the CLI wins.
 | What does it do | `Read` the whole file |
 
 Invoke `ast-grep`, never `sg` (often `newgrp`). Check `command -v ast-grep` up front; if it is
-missing, say so and label findings as Grep/Read-verified.
+missing, say so and label findings as Grep/Read-verified. A session shell comes from a snapshot
+taken at start, so a tool installed later is not on your PATH. Check with a bare `command -v`;
+`bash -lic` re-reads the profile and passes falsely.
 
 ## Inventory: tree and ls-files
 
@@ -171,6 +219,10 @@ ast-grep run -p 'class A { $FIELD = $INIT }' --selector public_field_definition 
 5. Positional pattern against a list (below).
 6. Strictness.
 7. `-k` with `-p` ANDs two rules; it does not change how the pattern parses. Use `--selector`.
+8. The pattern is not a whole node. `$NAME = $VALUE` never matches `const x = 1`, which is a
+   `variable_declarator`; include the keyword.
+9. A JSX attribute pattern such as `dangerouslySetInnerHTML={{__html: $H}}` fails on real
+   spacing and nesting. Match the `jsx_attribute` kind and constrain its `property_identifier`.
 
 To learn a grammar's kind names, write the target code and `--debug-query=ast` it.
 
@@ -233,6 +285,9 @@ range: {start: {line: 0, column: 0}, end: {line: 1, column: 5}}   # 0-based, end
 - Sibling keys are an implicit `all` with no order; use an explicit `all` when a rule needs an
   earlier capture.
 - `matches: <id>` references a rule from `utils:` in the file or from `utilsDirs`.
+- `constraints:` is a sibling of `rule:`, not a child. Its keys are metavariable names (`N:` for `$N`).
+- Grammars have no generic `statement` kind. `has: {kind: statement}` never matches, so under a
+  `not:` it matches every node. Name real kinds (`expression_statement`, `if_statement`).
 - Comments are sibling nodes: `kind: export_statement` + `not: { follows: { kind: comment } }`
   finds undocumented exports. `export const x = 1` is an `export_statement`, not a
   `lexical_declaration`.

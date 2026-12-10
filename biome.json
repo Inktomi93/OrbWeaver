@@ -22,7 +22,7 @@
       "!tooling/src/snap/lib/devtools-frontend",
       "!tooling/src/codemods/*/tests*",
       "!vendor/quickjs-emscripten",
-      "!.opencode/plugins/orb-guard/hooks",
+      "!.claude/marketplace/plugins/orb-guard/hooks",
       "!**/node_modules",
       "!**/.git",
       "!**/reports",

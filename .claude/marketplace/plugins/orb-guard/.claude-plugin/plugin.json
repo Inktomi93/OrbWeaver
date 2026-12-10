@@ -1,0 +1,9 @@
+{
+  "name": "orb-guard",
+  "version": "1.0.0",
+  "description": "Shapes how orbweaver agents run shell commands: refuses wait loops, destructive git and unfloored tools, and names the right form",
+  "skills": ["./"],
+  "author": {
+    "name": "Inktomi93"
+  }
+}

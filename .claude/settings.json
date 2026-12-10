@@ -145,6 +145,26 @@
       "Bash(pnpm --filter *)",
       "Bash(pnpm install *)",
       "Bash(rm -rf playwright/.cache)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(docker/secrets/*)",
+      "Read(!docker/secrets/README.md)",
+      "Read(data/secrets/**)",
+      "Read(*.key)",
+      "Read(~/.ssh/**)"
+    ],
+    "ask": [
+      "Bash(rm *docker/secrets/*)",
+      "Bash(rm *data/secrets/*)",
+      "Bash(rm *.env*)",
+      "Bash(pnpm stack up prod*)",
+      "Bash(pnpm stack restart prod*)",
+      "Bash(pnpm start*)",
+      "Edit(/tooling/src/stack/ops/prod*.ts)",
+      "Edit(/docker/compose*.yaml)"
     ]
   },
   "extraKnownMarketplaces": {
@@ -159,6 +179,7 @@
     "ts7-lsp@orb-local": true,
     "typescript-lsp@claude-plugins-official": false,
     "orb-session@orb-local": true,
-    "orb-board@orb-local": true
+    "orb-board@orb-local": true,
+    "orb-guard@orb-local": true
   }
 }

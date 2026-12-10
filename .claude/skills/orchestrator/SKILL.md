@@ -12,6 +12,19 @@ Do not delegate a single read you need now, a decision, or anything the user ask
 
 CodeGraph's server instructions say to answer directly instead of delegating a lookup; that line is about a raw grep-and-read loop, not about role routing. Keep dispatching lanes for their own work; use `codegraph_explore` yourself only for the briefing facts you would otherwise read for.
 
+## Cloud sessions
+
+A cloud session runs with `CLAUDE_CODE_REMOTE` set to `true`. `.claude/hooks/remote-setup.sh` prepares it, and `.claude/hooks/session-onboard.sh` exits early.
+
+The bridge, claude-b, the local lanes, the model engines and the dev stack exist only on the owner's machine. In a cloud session:
+
+- Skip "Pre-flight", "Local lanes", "Dev stack" and "claude-b and the bridge".
+- Skip the onboard first actions in "Session start" and every `~/.claude/bridge` step.
+- Never run `lane_control`, `pnpm stack` or `agent-trace`; none of them exists there.
+- Check a lane's tool use from the counts its report opens with.
+- Dispatch Claude roles only. No `lanes:*` agent exists there.
+- Work on the session's branch. "Hooks and pushes" still holds.
+
 ## Role routing
 
 | Work | Role |
