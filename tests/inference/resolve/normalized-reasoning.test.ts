@@ -27,6 +27,17 @@ test("enabled reasoning keeps unknown budgets and effort optional, and adaptive 
   expect(adaptive.warnings).toContainEqual(expect.objectContaining({ code: WARNING_CODE.adaptiveBudgetDropped }));
 });
 
+test("Reasoning on with no effort sends an off-by-default effort model's default effort, and the readout reads it as sent", () => {
+  const capability = makeGenerationRead(
+    makeGenerationCapability({
+      reasoning: { mode: "effort", enabled: true, defaultEnabled: false, defaultEffort: "medium", effortLevels: ["low", "medium", "high"] },
+    }),
+  );
+  const { reasoning } = resolveChat({}, capability, { route: makeOutputRoute() });
+  expect(reasoning).toEqual({ mode: "effort", enabled: true, effort: "medium" });
+  expect(resolveChat({ effort: "none" }, capability, { route: makeOutputRoute() }).reasoning).toMatchObject({ enabled: false, offChosen: true });
+});
+
 test("unsupported reasoning carries no invented off spelling", () => {
   expect(resolveChat({ effort: "none" }, makeGenerationRead(makeGenerationCapability()), { route: makeOutputRoute() }).reasoning).toEqual({
     mode: "none",

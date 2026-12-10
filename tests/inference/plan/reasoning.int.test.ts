@@ -155,6 +155,16 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       trait: "unsent",
       option: { spelling: { channel: "openrouter-block", block: undefined } },
     });
+    // A model that is off by default has no "own default" to run at: Reasoning on, effort unset, sends the model's default effort.
+    const offByDefault = await planRoute(root, {
+      providerId: OPENROUTER_PROVIDER_ID,
+      capability: { reasoning: { ...EFFORT_REASONING, defaultEnabled: false, defaultEffort: "medium" } },
+    });
+    expect(first("chat-completions", offByDefault, {})).toMatchObject({
+      trait: "on",
+      option: { spelling: { channel: "openrouter-block", block: { effort: "medium" } } },
+    });
+    expect(first("chat-completions", offByDefault, { effort: "none" }).option.spelling).toMatchObject({ block: { effort: "none" } });
 
     // A level past the top the model lists runs at that top on either channel, and the move is warned where the knobs resolve.
     const narrowLevels: readonly EffortLevel[] = ["low", "medium"];
