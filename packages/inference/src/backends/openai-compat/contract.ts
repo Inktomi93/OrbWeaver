@@ -192,7 +192,7 @@ export interface TokenTarget {
 }
 
 export interface TokenLexicon {
-  /** Each word's tokens, from the cache where held; every missing word is asked once, in parallel, and cached. With
+  /** One answer per requested word, in the order asked, a repeated word answered again. Each word's tokens come from the cache where held; every missing word is asked once, in parallel, and cached. With
    *  `gate`, it runs before each word's request, and a reason it returns fails that word with it, undialled. */
   readonly lookup: (
     target: TokenTarget,

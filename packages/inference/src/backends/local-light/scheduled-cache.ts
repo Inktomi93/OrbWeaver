@@ -25,6 +25,9 @@ interface TextGroup {
   readonly encoding: LocalTextEncoding | undefined;
 }
 
+// A text batch settles its own callers, so the scheduler's outcome for it has no reader.
+const SETTLED_BY_BATCH = { resolve: (): void => undefined, reject: (): void => undefined };
+
 function textBatches(items: readonly TextItem[]): TextItem[][] {
   const batches: TextItem[][] = [];
   for (const item of items.toSorted((a, b) => a.text.length - b.text.length)) {
@@ -45,6 +48,7 @@ function textBatches(items: readonly TextItem[]): TextItem[][] {
   return batches;
 }
 
+// Its own catch is the only failure path: nothing awaits the batch's promise, so a throw before the `try` would leave the batch's callers hanging.
 async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, batch: readonly TextItem[]): Promise<void> {
   try {
     const texts = batch.map((item) => item.text);
@@ -92,8 +96,8 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
     drain();
   }
 
-  function enqueue<T>(run: () => Promise<T>, isQuery = false): Promise<T> {
-    const result = Promise.withResolvers<T>();
+  // Starts `run` in its turn and hands its outcome to `result`; a caller that settles its own callers passes no promise on.
+  function schedule<T>(run: () => Promise<T>, isQuery: boolean, result: Pick<PromiseWithResolvers<T>, "resolve" | "reject">): void {
     (isQuery ? queries : background).push(() => {
       void Promise.resolve()
         .then(run)
@@ -109,6 +113,11 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
         );
     });
     drain();
+  }
+
+  function enqueue<T>(run: () => Promise<T>, isQuery = false): Promise<T> {
+    const result = Promise.withResolvers<T>();
+    schedule(run, isQuery, result);
     return result.promise;
   }
 
@@ -139,11 +148,7 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
         queueMicrotask(() => {
           groups.delete(key);
           for (const batch of textBatches(captured.items)) {
-            enqueue(() => settleTextBatch(cache, captured, batch), isQuery).catch((error: unknown) => {
-              for (const item of batch) {
-                item.reject(toError(error));
-              }
-            });
+            schedule(() => settleTextBatch(cache, captured, batch), isQuery, SETTLED_BY_BATCH);
           }
         });
       }

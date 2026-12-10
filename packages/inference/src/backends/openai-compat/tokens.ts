@@ -203,25 +203,29 @@ export async function resolveWordBias(args: {
   readonly signal: AbortSignal;
 }): Promise<ResolvedSampling> {
   const { sampling, connection, lexicon, warnings, signal } = args;
-  const bias = sampling.logitBias;
-  const words = bias === undefined ? [] : Object.keys(bias).filter((key) => !TOKEN_ID_KEY.test(key));
-  if (bias === undefined || words.length === 0) {
+  const entries = Object.entries(sampling.logitBias ?? {});
+  const wordEntries = entries.filter(([key]) => !TOKEN_ID_KEY.test(key));
+  if (wordEntries.length === 0) {
     return sampling;
   }
   const target = tokenTargetOf(connection);
   if (target !== null && TOKENIZE_SPECS[target.api].wordKeysNative) {
     return sampling;
   }
-  const ids: Record<string, number> = Object.fromEntries(Object.entries(bias).filter(([key]) => TOKEN_ID_KEY.test(key)));
-  const answers =
-    target === null ? words.map((word): WordTokens => ({ ok: false, word, reason: NO_TOKENIZE_ENDPOINT })) : await lexicon.lookup(target, words, signal);
-  for (const answer of answers) {
-    const value = bias[answer.word];
-    if (!answer.ok || value === undefined) {
+  const ids: Record<string, number> = Object.fromEntries(entries.filter(([key]) => TOKEN_ID_KEY.test(key)));
+  const answers = await tokenizedAll(
+    lexicon,
+    target,
+    wordEntries.map(([word]) => word),
+    signal,
+  );
+  for (const [word, value] of wordEntries) {
+    const answer = answers.get(word);
+    if (answer === undefined || !answer.ok) {
       warnings.push({
         code: WARNING_CODE.samplingKnobDropped,
         knob: "logitBias",
-        message: `logitBias entry "${answer.word}" ignored: ${answer.ok ? "no value" : answer.reason}`,
+        message: `logitBias entry "${word}" ignored: ${answer?.reason ?? NO_TOKENIZE_ENDPOINT}`,
       });
       continue;
     }

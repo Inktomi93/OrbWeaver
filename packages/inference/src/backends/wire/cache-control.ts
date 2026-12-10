@@ -130,13 +130,12 @@ export function cacheDepthCovering(
 //  (`provider.cache_depth_unreachable`).
 function computeCacheBreakpointPlacements(args: {
   readonly rows: readonly CacheBreakpointRow[];
-  readonly systemStaticTokens: number;
   readonly depthFromEnd: number;
   readonly cacheMinTokens: number;
   // The transport's `provider.*` sink for the one loud arm below; absent ⇒ silent.
   readonly log?: ProviderLogger | undefined;
 }): readonly CacheBreakpointPlacement[] {
-  const { rows, systemStaticTokens, depthFromEnd, cacheMinTokens } = args;
+  const { rows, depthFromEnd, cacheMinTokens } = args;
   const placed: CacheBreakpointPlacement[] = [];
   for (const depth of [depthFromEnd, depthFromEnd + 2]) {
     const index = rowIndexAtCacheDepth(rows, depth);
@@ -153,8 +152,9 @@ function computeCacheBreakpointPlacements(args: {
       }
       continue;
     }
-    // A wire that opens with the system row already carries the static half in `rows[0]`; count it once.
-    let prefixTokens = rows[0]?.role === TOOL_DEPTH_TRANSPARENT_ROLE ? 0 : systemStaticTokens;
+    // `buildWirePlan` opens every plan whose static half is non-empty with a system row, so `rows[0]` already counts it; an
+    // empty static half is 0 by `estimateTokens`. The prefix has no separate system term.
+    let prefixTokens = 0;
     for (let i = 0; i <= index; i += 1) {
       prefixTokens += rows[i]?.tokens ?? 0;
     }
@@ -206,7 +206,6 @@ export function placeExplicitCacheMarkers(args: {
   if (plan.historyDepth !== undefined && generation.turns?.explicitPromptCache === true) {
     const placements = computeCacheBreakpointPlacements({
       rows: rows.map((row) => ({ role: row.role, toolExchange: row.toolExchange, tokens: estimateTokens(row.text) })),
-      systemStaticTokens: estimateTokens(staticSystem),
       depthFromEnd: plan.historyDepth,
       cacheMinTokens: cacheMinTokensOf(generation),
       log: args.log,
