@@ -4,6 +4,7 @@
 // a vLLM box answers Responses and Messages without a tick by hand. The Protocol pin offers the protocols ticked, so a
 // Messages tick can carry every turn. The dialog asks only the URL, "What is it?", the key and the model; everything
 // else waits under the collapsed More, which opens itself when a field inside it is refused.
+
 import type { ConnectionRoute, DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -11,12 +12,14 @@ import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testk
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
+import type { Locator, Page, PlaywrightTestArgs, Response } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
 import {
   API_KEY_OPTIONAL_FIELD_NAME,
+  BEHAVED_AS_LABELS,
   CONNECTION_HEADERS_FIELD_NAME,
   CONNECTION_LABEL_FIELD_NAME,
+  CONNECTION_LIMITS_KEEP_NAME,
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
   MODEL_FIELD_NAME,
@@ -328,6 +331,18 @@ test("a list that detects the server as vLLM pre-selects it, with its protocols,
   const saved = (await caller.connection.list()).find((row) => row.providerId === CUSTOM);
   const read = saved === undefined ? undefined : await caller.connection.capabilities({ connectionId: saved.id, reach: "full" });
   expect(read !== undefined && "behavedAs" in read ? read.behavedAs : undefined).toMatchObject({ source: "detected", providerId: VLLM_PROVIDER_ID });
+  // The editor, mounted on the saved connection, says the type was detected and names it. The limits prompt the save raises
+  // is answered first.
+  await page.getByRole("dialog").getByRole("button", { name: CONNECTION_LIMITS_KEEP_NAME, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .locator('[data-slot="list-row-body"]')
+    .filter({ hasText: /served-model/u })
+    .click();
+  await expect(page.locator('[data-slot="connection-editor-detected"]')).toHaveText(
+    `${BEHAVED_AS_LABELS.detected}: ${providerDisplayLabel(serverRowOrThrow())}`,
+  );
 });
 
 test("a server type the user picked is not replaced by the one the list detects", async ({ mount, page }) => {
@@ -355,23 +370,36 @@ test("a vLLM behind a model proxy is pre-selected once its model is picked", asy
   await expect(serverType).toHaveText(providerDisplayLabel(vllm));
 });
 
+/** The browser's answer to the draft's detection read for `model`: the response itself, so a test waits on what reached the page. */
+function detectionAnswer(page: Page, model: string): Promise<Response> {
+  return page.waitForResponse(
+    (response) => response.url().includes("connection.draftCatalogModels") && (response.request().postData() ?? "").includes(`"model":"${model}"`),
+  );
+}
+
 for (const [name, lateAnswer] of [
   ["its answer is late", true],
   ["its answer is first", false],
 ] as const) {
   test(`the server type follows the model picked last when the first pick's detection ${name}`, async ({ mount, page }) => {
-    const answered = { upstream: 0 };
     const gate = Promise.withResolvers<void>();
     const held = lateAnswer ? gate.promise : Promise.resolve();
-    await using root = await boxRoot(twoLaneBox(held, answered));
+    await using root = await boxRoot(twoLaneBox(held, { upstream: 0 }));
     const dialog = await openCustomDraft(root, page, mount);
     const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
     await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    const loaded = detectionAnswer(page, MODEL);
+    const stopped = detectionAnswer(page, STOPPED_MODEL);
     await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
     await dialog.getByRole("option", { name: new RegExp(STOPPED_MODEL, "u") }).click();
     gate.resolve();
-    // Read the type only once the loaded lane's detection has landed: the stopped lane names no server.
-    await expect.poll(() => answered.upstream).toBeGreaterThan(0);
+    // Both answers have reached the browser before the type is read, so the loaded lane's late answer has had its chance to win.
+    const answer = await loaded;
+    await stopped;
+    // Positive control: the loaded lane's read finished inside the server's read deadline and named vLLM, so only the draft's
+    // gate on a stale pick keeps it from setting the type.
+    expect(await answer.text()).toContain(`"detectedServer":"${VLLM_PROVIDER_ID}"`);
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
     await expect(serverType).toHaveText(OWN_SERVER_COPY.basics);
   });
 }
