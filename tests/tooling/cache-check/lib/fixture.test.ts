@@ -67,11 +67,11 @@ test("every note case removes its note after its judged sends, so the next case 
   }
 });
 
-test("a route's turn requests count each turn verb call once: the warm-up, each room's prefix generate and every turn step", () => {
+test("a route's turn requests count each turn verb call once: each room's prefix generate and every turn step", () => {
   // Solo: the prefix generate and two sends; a three-speaker round is still one send.
-  expect(routeTurnRequests(["solo"], false)).toBe(3);
-  expect(routeTurnRequests(["solo"], true)).toBe(4);
-  expect(routeTurnRequests(["group"], false)).toBe(3);
-  // Two cases in one room share its prefix.
-  expect(routeTurnRequests(["solo", "swipe"], false)).toBe(5);
+  expect(routeTurnRequests(["solo"])).toBe(3);
+  expect(routeTurnRequests(["group"])).toBe(3);
+  // Two cases in one room share its prefix; two rooms each write their own.
+  expect(routeTurnRequests(["solo", "swipe"])).toBe(5);
+  expect(routeTurnRequests(["solo", "narrator"])).toBe(6);
 });

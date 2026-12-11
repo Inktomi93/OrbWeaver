@@ -171,53 +171,8 @@ export const ORB_NOTE_ATTACHMENT = "orbweaver_note";
 // The role the runtime replays a rendered attachment in as its own mid-conversation system message.
 const RENDERED_SYSTEM_ROLE = "system";
 
-/** The runtime's host-context attachment kinds: the environment, model and date reminders. A seed may carry them, and
- *  the spawn plugin (`../runtime-plugin.ts`) leaves them out of every request. Any other kind the runtime writes, or may
- *  write later, stays in its own session. */
-export const RUNTIME_CONTEXT_KINDS = ["environment", "model", "date"] as const;
-export type RuntimeContextKind = (typeof RUNTIME_CONTEXT_KINDS)[number];
-
-/** A runtime context attachment and its kind. */
-export interface RuntimeContextEntry {
-  readonly kind: RuntimeContextKind;
-  readonly entry: SessionStoreEntry;
-}
-
-// The runtime's transcript entry for one whole context attachment it replays from its stored render as a system
-// message. A whole attachment has no `changes` key; an update that amends one does. An entry the runtime could not
-// render carries no `rendered`, and one it renders in the user role says so: neither replays as a system message.
-const runtimeContextEntrySchema = z
-  .object({
-    type: z.literal("attachment"),
-    renderedRole: z.literal(RENDERED_SYSTEM_ROLE),
-    rendered: z.array(z.looseObject({})),
-    attachment: z.object({ type: z.enum(RUNTIME_CONTEXT_KINDS), changes: z.never().optional() }).strip(),
-  })
-  .strip();
-
-/**
- * The runtime's own whole context attachments in `entries`, of the kinds {@link RUNTIME_CONTEXT_KINDS} names, that it
- * renders as a system message. An update that carries `changes` is left out: it amends a whole entry and means nothing
- * alone.
- */
-export function runtimeContextOf(entries: readonly SessionStoreEntry[]): RuntimeContextEntry[] {
-  return entries.flatMap((entry) => {
-    const parsed = runtimeContextEntrySchema.safeParse(entry);
-    return parsed.success ? [{ kind: parsed.data.attachment.type, entry }] : [];
-  });
-}
-
-/**
- * The transcript a seed becomes: one frame per turn, and `context` (the runtime's own context attachments, from
- * {@link runtimeContextOf}) chained right after the first frame. The runtime appends those reminders to a session that
- * lacks them, after the newest prompt, below every cache marker; a seed that already holds them at one fixed position
- * keeps them inside every cached prefix, and the runtime sends no second copy while its snapshot is unchanged.
- */
-export function buildSeedFrames(
-  canon: readonly AgentSeedTurn[],
-  sessionId: AgentSdkSessionId,
-  context: readonly SessionStoreEntry[] = [],
-): SessionStoreEntry[] {
+/** The transcript a seed becomes: one frame per turn, each chained to the one before it. */
+export function buildSeedFrames(canon: readonly AgentSeedTurn[], sessionId: AgentSdkSessionId): SessionStoreEntry[] {
   const common = {
     isSidechain: false,
     cwd: SEED_CWD,
@@ -231,13 +186,6 @@ export function buildSeedFrames(
     const frame = buildFrame({ turn, index, sessionId, parentUuid, common });
     frames.push(frame);
     parentUuid = typeof frame.uuid === "string" ? frame.uuid : null;
-    if (index === 0) {
-      context.forEach((entry, at) => {
-        const uuid = deterministicId(`${sessionId}:context:${at}`);
-        frames.push({ ...entry, uuid, parentUuid, sessionId, ...(frame.timestamp === undefined ? {} : { timestamp: frame.timestamp }) });
-        parentUuid = uuid;
-      });
-    }
   });
   return frames;
 }

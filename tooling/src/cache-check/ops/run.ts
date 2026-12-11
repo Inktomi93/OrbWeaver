@@ -15,8 +15,8 @@ import type { CacheCase, CacheRoute, CaseOutcome, RouteRefusal, RouteSpec } from
 import { parseCacheCheckArgs } from "../lib/argv.ts";
 import { REPLY_MAX_TOKENS, roomRuns, routeTurnRequests } from "../lib/fixture.ts";
 import { missingCredential, ROUTE_SPECS } from "../lib/routes.ts";
-import { CACHE_READ_FLOOR, formatOutcome, formatSpend, formatWarmUp, judgeCase, runVerdict } from "../lib/verdict.ts";
-import { PROBE_PREFIX, ProbeRows, runRoom, runWarmUp } from "./drive.ts";
+import { CACHE_READ_FLOOR, formatOutcome, formatSpend, judgeCase, runVerdict } from "../lib/verdict.ts";
+import { PROBE_PREFIX, ProbeRows, runRoom } from "./drive.ts";
 import { bootStage } from "./stage.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm cache:check");
@@ -118,13 +118,6 @@ async function runRoute(
   const replyCosts: (number | null)[] = [];
   try {
     const prep = await prepareRoute(api, spec, operatorKey(spec.credentialEnv, ctx.mainEnv), rows);
-    if (prep.kind === "ready" && spec.warmUp) {
-      const warm = await runWarmUp(api, { tag: `${ctx.runId}-${route}-warm-up`, rows });
-      replyCosts.push(...warm.replyCosts);
-      for (const call of warm.calls) {
-        print(formatWarmUp(route, call));
-      }
-    }
     for (const roomRun of roomRuns(cases)) {
       const judged =
         prep.kind === "ready"
@@ -178,7 +171,7 @@ export async function runCacheCheck(argv: readonly string[]): Promise<number> {
   const outcomes: CaseOutcome[] = [];
   const stageRows = new ProbeRows();
   try {
-    const turns = options.routes.reduce((sum, route) => sum + routeTurnRequests(options.cases, ROUTE_SPECS[route].warmUp), 0);
+    const turns = options.routes.length * routeTurnRequests(options.cases);
     await raiseTurnCap(api, turns, stageRows);
     for (const route of options.routes) {
       outcomes.push(...(await runRoute(api, route, options.cases, { runId, mainEnv, leftovers })));

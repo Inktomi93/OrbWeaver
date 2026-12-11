@@ -8,7 +8,7 @@ import type { OrbApi } from "../../floor/http/stage-trpc.ts";
 import type { EditStep, Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
 import { isTurnStep, judgedReplies, plannedReplies } from "../contract/plan.ts";
 import type { CallUsage, CaseRun, RoomCaseResult, RoomResult } from "../contract/types.ts";
-import { CASE_PLANS, ROOMS, WARM_UP_STEPS } from "../lib/fixture.ts";
+import { CASE_PLANS, ROOMS } from "../lib/fixture.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm cache:check");
 
@@ -197,12 +197,6 @@ async function openRoom(api: OrbApi, roomRun: RoomRun, probe: { readonly tag: st
     await api.chat.setGroupConfig.mutate({ chatId, config: room.group });
   }
   return chatId;
-}
-
-/** One unjudged turn in a solo chat of its own, before the route's first room: its usage, and its reply's cost. */
-export async function runWarmUp(api: OrbApi, probe: { readonly tag: string; readonly rows: ProbeRows }): Promise<CaseRun> {
-  const room = { chatId: await openRoom(api, { room: "solo", cases: [] }, probe), notes: [] };
-  return await runSteps(api, room, WARM_UP_STEPS);
 }
 
 /** Run a room's cases in one chat on the currently bound chat connection, after writing its prefix once. Every

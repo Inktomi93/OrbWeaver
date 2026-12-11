@@ -127,9 +127,6 @@ export interface RouteSpec {
   readonly required: boolean;
   /** Whether a run with no `--routes` includes this route. An opt-in route runs only when named. */
   readonly runByDefault: boolean;
-  /** Run one unjudged turn before the first room. Set where a route's first turn after the stage boots differs from a
-   *  long-running server's: the turn still prints with its own read ratio, so the cold cost stays visible. */
-  readonly warmUp: boolean;
   /** Cases known to fail on this route, each with the work item that owns the cause. A known FAIL still fails
    *  the run; its line names the item so a reader does not re-diagnose it. */
   readonly knownFailures: Readonly<Partial<Record<CacheCase, string>>>;

@@ -184,15 +184,10 @@ export function roomRuns(cases: readonly CacheCase[]): readonly RoomRun[] {
   });
 }
 
-/** The warm-up: one short send in a chat of its own, on the route's model. */
-export const WARM_UP_STEPS: readonly ProbeStep[] = [{ kind: "send", content: "Hello.", measure: "all" }];
-
-/** The turn requests one route makes for `cases`: its warm-up when it runs one, then each room's prefix and every
- *  case's steps. Each is one call to a turn verb, whatever number of replies it produces. */
-export function routeTurnRequests(cases: readonly CacheCase[], warmUp: boolean): number {
-  const steps = [
-    ...(warmUp ? WARM_UP_STEPS : []),
-    ...roomRuns(cases).flatMap((run) => [...ROOMS[run.room].prefixSteps, ...run.cases.flatMap((c) => CASE_PLANS[c].steps)]),
-  ];
-  return steps.filter(isTurnStep).length;
+/** The turn requests one route makes for `cases`: each room's prefix and every case's steps. Each is one call to a
+ *  turn verb, whatever number of replies it produces. */
+export function routeTurnRequests(cases: readonly CacheCase[]): number {
+  return roomRuns(cases)
+    .flatMap((run) => [...ROOMS[run.room].prefixSteps, ...run.cases.flatMap((c) => CASE_PLANS[c].steps)])
+    .filter(isTurnStep).length;
 }

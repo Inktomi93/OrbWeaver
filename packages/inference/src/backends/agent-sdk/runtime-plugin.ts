@@ -2,13 +2,15 @@
 // runtime's own host-context reminders, so the model never receives them. Those reminders name the server's platform,
 // shell, OS version, working directory, repository and worktree state, the model id and the date, on every turn. No
 // runtime env switch removes them without also turning hooks off (`CLAUDE_CODE_SIMPLE`); the mod hook is the runtime's
-// own door for leaving one attachment out. It keeps the runtime's transcript record, so a resume still sees the
-// reminders as sent and adds no second copy.
+// own door for leaving one attachment out. The runtime still records the reminders in its transcript; a seed never
+// carries them, because they would reach no request.
 //
 // The runtime loads the module in its own process, so it imports nothing; the kinds it leaves out are written into its
-// text from RUNTIME_CONTEXT_KINDS.
+// text from the kinds list below.
 
-import { RUNTIME_CONTEXT_KINDS } from "./session/frames.ts";
+// The runtime's host-context attachment kinds: the environment, model and date reminders. Any other kind the runtime
+// writes, or may write later, still reaches the model.
+const RUNTIME_CONTEXT_KINDS = ["environment", "model", "date"] as const;
 
 // One file of the plugin, as path segments under the plugin directory.
 interface AgentSdkPluginFile {
