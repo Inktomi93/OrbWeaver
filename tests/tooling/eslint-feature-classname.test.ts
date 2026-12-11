@@ -8,11 +8,13 @@ import { beforeAll } from "vitest";
 import { classOwners } from "../../tooling/src/eslint/ui-classes/class-owners.ts";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
 import { recipeClass } from "./_recipe-class.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const LAYOUT_RULE = "orb/feature-classname-layout-only";
 const BUILT_RULE = "orb/no-built-class-string";
-const FEATURE = "packages/client/src/features/a/control.tsx";
+const FEATURE = "packages/client/src/features/probe/control.tsx";
+const SHARED = "packages/client/src/components/probe.tsx";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 const JUSTIFY_END = await recipeClass("layout", "Row", { justify: "end" });
@@ -26,7 +28,7 @@ beforeAll(async () => {
 }, 120_000);
 
 async function findings(rule: string, source: string, path = FEATURE): Promise<readonly string[]> {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   const found = new Linter({ cwd: ROOT }).verify(
     source,
     {
@@ -486,16 +488,15 @@ test.for([
 });
 
 test("both rules are on for client composition and off inside UI", async () => {
-  const levelAt = async (rule: string, path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, path))).rules[rule]);
+  const levelAt = async (rule: string, path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, scopePath(path)))).rules[rule]);
   expect(await levelAt(LAYOUT_RULE, FEATURE)).toBe(2);
   expect(await levelAt(BUILT_RULE, FEATURE)).toBe(2);
-  expect(await levelAt(LAYOUT_RULE, "packages/client/src/components/control.tsx")).toBe(2);
-  expect(await levelAt(BUILT_RULE, "packages/ui/src/primitives/a/control.tsx")).toBeUndefined();
+  expect(await levelAt(LAYOUT_RULE, SHARED)).toBe(2);
+  expect(await levelAt(BUILT_RULE, "packages/ui/src/primitives/probe/control.tsx")).toBeUndefined();
 });
 
 test("both rules judge shared client composition too", async () => {
   const source = `import { Stack } from "@orb/ui/layout";\nimport { ROW } from "./row.ts";\nexport const T = (<Stack className={cn(ROW, "text-primary")} />);\n`;
-  const outside = "packages/client/src/components/control.tsx";
-  expect((await findings(LAYOUT_RULE, source, outside)).join(" ")).toContain("`text-primary`");
-  expect(await findings(BUILT_RULE, source, outside)).toHaveLength(1);
+  expect((await findings(LAYOUT_RULE, source, SHARED)).join(" ")).toContain("`text-primary`");
+  expect(await findings(BUILT_RULE, source, SHARED)).toHaveLength(1);
 });

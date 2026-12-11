@@ -11,6 +11,7 @@ import { ESLint, Linter } from "eslint";
 import { __unstable__loadDesignSystem } from "tailwindcss";
 import tseslint from "typescript-eslint";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath, trackedFile } from "./_source-homes.ts";
 
 const RULE = "better-tailwindcss/no-unknown-classes";
 const RESTRICTED_RULE = "better-tailwindcss/no-restricted-classes";
@@ -219,7 +220,7 @@ test("generated namespace resets reject stock scales without changing supported 
     [tokensTs, TOKEN_ARTIFACT_PATHS.tokensTs],
     [themesTs, TOKEN_ARTIFACT_PATHS.themesTs],
   ] as const) {
-    expect(readFileSync(join(repoRoot, "packages/ui", target), "utf8")).toBe(bytes);
+    expect(readFileSync(join(repoRoot, trackedFile(`packages/ui/${target}`)), "utf8")).toBe(bytes);
   }
   const require = createRequire(join(repoRoot, "package.json"));
   const stock = readFileSync(require.resolve("tailwindcss/theme.css"), "utf8");
@@ -251,14 +252,14 @@ test("generated numeric lengths include unsnapped typography and chart dimension
 test("effective UI/client native rules reject stock classes in real class carriers, not copy or unrelated attributes", async ({ repoRoot }) => {
   const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: repoRoot });
   for (const [path, entryPoint, authoredClass, pointerRefusals] of [
-    ["packages/ui/src/primitives/native-token-control.tsx", "packages/ui/src/styles/globals.css", UI_AUTHORED_CLASS, 0],
-    ["packages/ui/src/primitives/native-token-control.ts", "packages/ui/src/styles/globals.css", UI_AUTHORED_CLASS, 0],
-    ["packages/client/src/features/native-token-control.tsx", "packages/client/src/styles/globals.css", CLIENT_AUTHORED_CLASS, 1],
-    ["packages/client/src/features/native-token-control.ts", "packages/client/src/styles/globals.css", CLIENT_AUTHORED_CLASS, 1],
+    ["packages/ui/src/primitives/native-token-probe.tsx", "packages/ui/src/styles/globals.css", UI_AUTHORED_CLASS, 0],
+    ["packages/ui/src/primitives/native-token-probe.ts", "packages/ui/src/styles/globals.css", UI_AUTHORED_CLASS, 0],
+    ["packages/client/src/features/native-token-probe.tsx", "packages/client/src/styles/globals.css", CLIENT_AUTHORED_CLASS, 1],
+    ["packages/client/src/features/native-token-probe.ts", "packages/client/src/styles/globals.css", CLIENT_AUTHORED_CLASS, 1],
   ] as const) {
-    const config = await resolvedConfig(eslint, join(repoRoot, path));
+    const config = await resolvedConfig(eslint, join(repoRoot, scopePath(path)));
     expect(levelOf(config.rules[RULE]), path).toBe(2);
-    expect(config.settings["better-tailwindcss"]).toEqual({ entryPoint: join(repoRoot, entryPoint) });
+    expect(config.settings["better-tailwindcss"]).toEqual({ entryPoint: join(repoRoot, trackedFile(entryPoint)) });
     const plugin = config.plugins["better-tailwindcss"];
     expect(plugin).toBeDefined();
     const linter = new Linter();

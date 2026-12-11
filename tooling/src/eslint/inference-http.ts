@@ -123,7 +123,7 @@ export const unboundedReplyReadRule: OrbRule = {
     const isReply = (value: TSESTree.Node): boolean => isResponse(types, checker.getTypeAtLocation(toTs.get(value)));
     const isBodyOfReply = (value: TSESTree.Node): boolean =>
       value.type === AST_NODE_TYPES.MemberExpression && staticMemberName(value) === BODY && isReply(value.object);
-    // A name destructured as `body` from a reply (`const { body } = res`).
+    // A name destructured as `body` from a reply (`const { body } = res`, `const { body = null } = res`).
     const isBodyBoundFromReply = (value: TSESTree.Node): boolean => {
       if (value.type !== AST_NODE_TYPES.Identifier) {
         return false;
@@ -131,13 +131,13 @@ export const unboundedReplyReadRule: OrbRule = {
       const binding = stableBinding(context, value);
       return (
         binding?.id.type === AST_NODE_TYPES.ObjectPattern &&
-        binding.id.properties.some(
-          (property) =>
-            property.type === AST_NODE_TYPES.Property &&
-            property.value.type === AST_NODE_TYPES.Identifier &&
-            property.value.name === value.name &&
-            staticKeyName(context, property) === BODY,
-        ) &&
+        binding.id.properties.some((property) => {
+          if (property.type !== AST_NODE_TYPES.Property) {
+            return false;
+          }
+          const bound = property.value.type === AST_NODE_TYPES.AssignmentPattern ? property.value.left : property.value;
+          return bound.type === AST_NODE_TYPES.Identifier && bound.name === value.name && staticKeyName(context, property) === BODY;
+        }) &&
         isReply(binding.init)
       );
     };
@@ -290,23 +290,32 @@ export const handBuiltScrubRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
     const inPlace = restrictionRule({ selectors: HAND_BUILT_SCRUB_SELECTORS }).create(context);
-    // A call that answers scrubbed text, reached through the constants that hold it.
+    // Whether a value carries scrubbed text: a call that answers it, or text composed from one (a template, a
+    // concatenation) or picked by a condition, directly or through the constants that hold it.
+    const carriesScrubbedText = (node: TSESTree.Node, depth: number): boolean => {
+      const value = unwrapTsValue(node.type === AST_NODE_TYPES.AwaitExpression ? node.argument : node);
+      switch (value.type) {
+        case AST_NODE_TYPES.Identifier:
+          return holdsScrubbedText(value, depth + 1);
+        case AST_NODE_TYPES.CallExpression:
+          return value.callee.type === AST_NODE_TYPES.Identifier
+            ? SCRUB_NAMES.includes(value.callee.name)
+            : value.callee.type === AST_NODE_TYPES.MemberExpression && staticMemberName(value.callee) === SAFE_MESSAGE;
+        case AST_NODE_TYPES.TemplateLiteral:
+          return value.expressions.some((part) => carriesScrubbedText(part, depth));
+        case AST_NODE_TYPES.BinaryExpression:
+        case AST_NODE_TYPES.LogicalExpression:
+          return carriesScrubbedText(value.left, depth) || carriesScrubbedText(value.right, depth);
+        case AST_NODE_TYPES.ConditionalExpression:
+          return carriesScrubbedText(value.consequent, depth) || carriesScrubbedText(value.alternate, depth);
+        default:
+          return false;
+      }
+    };
+    // A constant that holds scrubbed text.
     const holdsScrubbedText = (identifier: TSESTree.Identifier, depth = 0): boolean => {
       const held = stableBinding(context, identifier);
-      if (held?.id.type !== AST_NODE_TYPES.Identifier || depth >= STATIC_CONST_DEPTH) {
-        return false;
-      }
-      const value = unwrapTsValue(held.init.type === AST_NODE_TYPES.AwaitExpression ? held.init.argument : held.init);
-      if (value.type === AST_NODE_TYPES.Identifier) {
-        return holdsScrubbedText(value, depth + 1);
-      }
-      if (value.type !== AST_NODE_TYPES.CallExpression) {
-        return false;
-      }
-      const { callee } = value;
-      return callee.type === AST_NODE_TYPES.Identifier
-        ? SCRUB_NAMES.includes(callee.name)
-        : callee.type === AST_NODE_TYPES.MemberExpression && staticMemberName(callee) === SAFE_MESSAGE;
+      return held?.id.type === AST_NODE_TYPES.Identifier && depth < STATIC_CONST_DEPTH && carriesScrubbedText(held.init, depth);
     };
     const judgeHeld = (identifier: TSESTree.Identifier): void => {
       if (holdsScrubbedText(identifier)) {

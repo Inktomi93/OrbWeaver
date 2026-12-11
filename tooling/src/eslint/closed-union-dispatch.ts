@@ -10,9 +10,10 @@
 //
 // The sink is the chain's final `else`, holding a statement whose expression is a call to a function whose first
 // parameter is typed `never` (`assertNever`) or an expression that `satisfies never`. A chain with no final `else` has no
-// sink: a new member silently runs no branch. A ternary chain's sink is its final alternate. A run of early returns is
-// the longest run of consecutive statements over one subject; its sink is the statement right after the run, and a run
-// that ends its block has none.
+// sink: a new member silently runs no branch. A ternary chain's sink is its final alternate. A run of early exits is every
+// else-less `if` in one statement list that tests one subject and ends in a return, throw, continue or break, whatever
+// statements sit between them; its sink is the statement right after its last exit, or the final `else` of an if/else
+// over the same subject there, and a run that ends its list has none.
 //
 // A chain that mixes in a test of anything else is not judged: its final `else` is reached by values the subject's
 // narrowing never sees, so no sink could compile there.
@@ -31,6 +32,13 @@ const EQUALITY = new Set(["===", "=="]);
 // Fewer members than this leave one `else` that is exactly the remaining member.
 const CLOSED_UNION_MIN_MEMBERS = 3;
 const CHAIN_MIN_TESTS = 2;
+// The statements that leave the rest of a statement list.
+const EXITS: ReadonlySet<AST_NODE_TYPES> = new Set([
+  AST_NODE_TYPES.ReturnStatement,
+  AST_NODE_TYPES.ThrowStatement,
+  AST_NODE_TYPES.ContinueStatement,
+  AST_NODE_TYPES.BreakStatement,
+]);
 
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const UNIT = ts.TypeFlags.StringLiteral | ts.TypeFlags.NumberLiteral | ts.TypeFlags.BooleanLiteral | ts.TypeFlags.Undefined | ts.TypeFlags.Null;
@@ -44,6 +52,11 @@ function closedMembers(type: ts.Type): readonly ts.Type[] | undefined {
   return members.every(isUnit) ? members : undefined;
 }
 
+interface EarlyExits {
+  readonly tests: readonly TSESTree.Expression[];
+  readonly after: TSESTree.Statement | undefined;
+}
+
 interface Dispatch {
   readonly shape: string;
   readonly head: TSESTree.Node;
@@ -52,7 +65,7 @@ interface Dispatch {
   readonly fix: string;
 }
 
-/** Refuses an if/else-if chain, ternary chain or run of early returns over a closed literal union of three or more members that does not end in a never sink. */
+/** Refuses an if/else-if chain, ternary chain or run of early exits over a closed literal union of three or more members that does not end in a never sink. */
 export const closedUnionDispatchRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -147,14 +160,15 @@ export const closedUnionDispatchRule: OrbRule = {
       });
     };
 
-    // An else-less `if` whose consequent always leaves the function: a return or a throw, alone or last in its block.
+    // An else-less `if` whose consequent always leaves the rest of the list: a return, throw, continue or break, alone or
+    // last in its block.
     const earlyExitTest = (statement: TSESTree.Statement | undefined): TSESTree.Expression | undefined => {
       if (statement?.type !== AST_NODE_TYPES.IfStatement || statement.alternate !== null) {
         return undefined;
       }
       const { consequent } = statement;
       const last = consequent.type === AST_NODE_TYPES.BlockStatement ? consequent.body.at(-1) : consequent;
-      return last?.type === AST_NODE_TYPES.ReturnStatement || last?.type === AST_NODE_TYPES.ThrowStatement ? statement.test : undefined;
+      return last !== undefined && EXITS.has(last.type) ? statement.test : undefined;
     };
 
     // The text of the one subject a test compares with literals, or undefined when it tests anything else.
@@ -164,30 +178,64 @@ export const closedUnionDispatchRule: OrbRule = {
       return keys.size === 1 ? only : undefined;
     };
 
-    // Each maximal run of early exits over one subject; the statement after the run is its sink, and a run that ends the
-    // list has none.
-    const judgeEarlyExits = (statements: readonly TSESTree.Statement[]): void => {
-      let start = 0;
-      while (start < statements.length) {
-        const key = subjectKey(earlyExitTest(statements[start]));
-        let end = start + 1;
-        while (key !== undefined && end < statements.length && subjectKey(earlyExitTest(statements[end])) === key) {
-          end += 1;
+    // The tests of an if/else-if chain that has a final `else`, and that `else`.
+    const chainWithElse = (
+      statement: TSESTree.Statement | undefined,
+    ): { readonly tests: readonly TSESTree.Expression[]; readonly last: TSESTree.Statement } | undefined => {
+      if (statement?.type !== AST_NODE_TYPES.IfStatement || statement.alternate === null) {
+        return undefined;
+      }
+      const tests: TSESTree.Expression[] = [statement.test];
+      let last: TSESTree.Statement = statement.alternate;
+      while (last.type === AST_NODE_TYPES.IfStatement && last.alternate !== null) {
+        tests.push(last.test);
+        last = last.alternate;
+      }
+      return last.type === AST_NODE_TYPES.IfStatement ? undefined : { tests, last };
+    };
+
+    // The early exits over each subject in a list, wherever they sit in it, with the statement after each subject's last.
+    const exitsBySubject = (statements: readonly TSESTree.Statement[]): readonly EarlyExits[] => {
+      const bySubject = new Map<string, { readonly tests: TSESTree.Expression[]; after: TSESTree.Statement | undefined }>();
+      for (const [index, statement] of statements.entries()) {
+        const test = earlyExitTest(statement);
+        const key = subjectKey(test);
+        if (test !== undefined && key !== undefined) {
+          const exits = bySubject.get(key) ?? { tests: [], after: undefined };
+          exits.tests.push(test);
+          exits.after = statements[index + 1];
+          bySubject.set(key, exits);
         }
-        const run = statements.slice(start, end).flatMap((statement) => earlyExitTest(statement) ?? []);
-        const subject = sharedSubject(run);
-        const [head] = run;
-        if (head !== undefined && subject !== undefined) {
-          const after = statements[end];
-          judge({
-            shape: "run of early returns",
-            head,
-            subject,
-            sunk: after !== undefined && isSinkStatement(after),
-            fix: "put such a statement right after the run",
-          });
+      }
+      return [...bySubject.values()];
+    };
+
+    // A statement between two exits does not widen the subject's narrowing, so the dispatch's sink is the statement after
+    // its last exit; when that statement is an if/else over the same subject, the dispatch continues into it and its
+    // final `else` is the sink.
+    const judgeEarlyExits = ({ tests, after }: EarlyExits): void => {
+      const [head] = tests;
+      const chain = chainWithElse(after);
+      const continued = chain === undefined ? undefined : sharedSubject([...tests, ...chain.tests]);
+      if (head === undefined) {
+        return;
+      }
+      if (chain !== undefined && continued !== undefined) {
+        // A closing chain of two or more tests is the chain visitor's, over the same final `else`.
+        if (chain.tests.length < CHAIN_MIN_TESTS) {
+          judge({ shape: "run of early exits", head, subject: continued, sunk: endsInSink(chain.last), fix: "end its closing if/else in such an else" });
         }
-        start = end;
+        return;
+      }
+      const subject = sharedSubject(tests);
+      if (subject !== undefined) {
+        judge({
+          shape: "run of early exits",
+          head,
+          subject,
+          sunk: after !== undefined && isSinkStatement(after),
+          fix: "put such a statement right after the run",
+        });
       }
     };
 
@@ -222,12 +270,12 @@ export const closedUnionDispatchRule: OrbRule = {
           judge({ shape: "ternary chain", head, subject, sunk: isSinkExpression(last.alternate), fix: "end this chain in such an alternate" });
         }
       },
-      // Only a function body can return, so a block or a switch clause holds every run of early returns.
+      // A block or a switch clause holds every statement list a run of early exits can sit in.
       BlockStatement: (block: TSESTree.BlockStatement): void => {
-        judgeEarlyExits(block.body);
+        exitsBySubject(block.body).forEach(judgeEarlyExits);
       },
       SwitchCase: (clause: TSESTree.SwitchCase): void => {
-        judgeEarlyExits(clause.consequent);
+        exitsBySubject(clause.consequent).forEach(judgeEarlyExits);
       },
     };
   },

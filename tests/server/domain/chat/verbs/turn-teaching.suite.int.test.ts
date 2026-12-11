@@ -500,6 +500,7 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
     expect(rows).toContain("SEED-MARKER the sky is blue, so the answer is short.");
     expect(rows).toContain('"prefix":true');
     expect(cheapAdjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
+    expect(cheapAdjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
   } finally {
     cheapUnsubscribe();
   }
@@ -553,6 +554,7 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
     unsubscribe();
   }
   expect(adjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
 });
 
 /** Binds the room's chat task to a custom row whose model states a tool capability and whose route declares no tool

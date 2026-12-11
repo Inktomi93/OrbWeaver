@@ -41,6 +41,7 @@ import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } fro
 import { createPhraseBan } from "@orb/kit/phrase-ban";
 import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved } from "#contract";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
+import { assertNever } from "#src/contract/errors.ts";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { prefillFitFor } from "#src/plan/compose.ts";
@@ -511,7 +512,7 @@ async function runBanned(
   let stopped = false;
   // Each cut position's step bias, every phrase cut there so far, so the step at a position steers off all of them.
   const biasAt = new Map<number, Readonly<Record<string, number>>>();
-  for (;;) {
+  attempts: for (;;) {
     const remaining = cap === undefined ? undefined : cap - (await turn.kept(accepted, deps, req.signal));
     // A turn whose only attempt was cut has no answer to end on, so its step still runs, one token past a spent cap.
     if (remaining !== undefined && remaining <= 0 && turn.results.length > 0) {
@@ -520,20 +521,25 @@ async function runBanned(
     const end = await turn.attempt(run, { ...req, params: attemptParams(req.params, step, remaining) }, deps, accepted);
     const verdict = verdictOf(turn, end, step !== null);
     step = null;
-    if (verdict.kind === "stepped") {
-      accepted = end.text;
-      continue;
+    switch (verdict.kind) {
+      case "stepped":
+        accepted = end.text;
+        continue;
+      case "ends":
+        accepted = end.text;
+        stopped = verdict.stopped;
+        break attempts;
+      case "cut": {
+        const { cut } = verdict;
+        turn.cuts.push({ phrase: cut.match.entry.phrase, reason: cut.match.entry.soft ? "push" : "ban" });
+        const next = await stepAfter(cut, end.text, { deps, target: native.target, signal: req.signal });
+        accepted = end.text.slice(0, next.at);
+        step = biasAtPosition(biasAt, next.at, next.bias);
+        continue;
+      }
+      default:
+        assertNever(verdict, "runBanned");
     }
-    if (verdict.kind === "ends") {
-      accepted = end.text;
-      stopped = verdict.stopped;
-      break;
-    }
-    const { cut } = verdict;
-    turn.cuts.push({ phrase: cut.match.entry.phrase, reason: cut.match.entry.soft ? "push" : "ban" });
-    const next = await stepAfter(cut, end.text, { deps, target: native.target, signal: req.signal });
-    accepted = end.text.slice(0, next.at);
-    step = biasAtPosition(biasAt, next.at, next.bias);
   }
   turn.release(accepted, accepted.length);
   return joinedResult(turn, accepted, { at: deps.now(), stopped });

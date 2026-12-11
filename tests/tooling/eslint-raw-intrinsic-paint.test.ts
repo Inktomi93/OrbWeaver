@@ -6,11 +6,12 @@ import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { beforeAll } from "vitest";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const RULE = "orb/no-raw-intrinsic-paint";
-const FEATURE = "packages/client/src/features/a/control.tsx";
-const SHELL = "packages/client/src/features/app-shell/components/frame.tsx";
+const FEATURE = "packages/client/src/features/probe/control.tsx";
+const SHELL = "packages/client/src/features/app-shell/components/probe.tsx";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 beforeAll(async () => {
@@ -18,7 +19,7 @@ beforeAll(async () => {
 }, 120_000);
 
 async function findings(source: string, path: string): Promise<readonly string[]> {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   const found = new Linter({ cwd: ROOT }).verify(
     source,
     {
@@ -59,7 +60,7 @@ test.for([
 });
 
 test("the rule judges client source only", async () => {
-  const configOf = async (path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, path))).rules[RULE]);
+  const configOf = async (path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, scopePath(path)))).rules[RULE]);
   expect(await configOf(FEATURE)).toBe(2);
-  expect(await configOf("packages/ui/src/primitives/a/control.tsx")).toBeUndefined();
+  expect(await configOf("packages/ui/src/primitives/probe/control.tsx")).toBeUndefined();
 });

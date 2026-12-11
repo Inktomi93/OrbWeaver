@@ -106,6 +106,9 @@ pre-push:
         tests/tooling/workflow-security-policy.test.ts
         tests/tooling/workflow-feedback.int.test.ts
         tests/tooling/eslint-feature-classname.test.ts
+        tests/tooling/eslint-raw-intrinsic-paint.test.ts
+        tests/tooling/eslint-viewer-visibility-parameter.test.ts
+        tests/tooling/native-token-scales.test.ts
         tests/tooling/eslint-parts.repo.int.test.ts
         tests/tooling/native-inference-area-classification.test.ts
         tests/tooling/native-config-paths.test.ts
