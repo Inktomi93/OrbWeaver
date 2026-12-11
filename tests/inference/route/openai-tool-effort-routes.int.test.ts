@@ -5,9 +5,9 @@
 // endpoint is unscripted, so a turn sent there fails the case.
 // Model ids: the GPT-5 roster is the set the matrix lists as taking tools only at effort none on Chat; GPT-6.2 astra is the current id that takes none on Chat.
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -33,24 +33,41 @@ interface Turn {
   readonly api?: OfferedApi | "auto";
 }
 
-/** The body of the one request a turn sent, which must reach `expected`. */
-async function sentTo(expected: OfferedApi, turn: Turn): Promise<RecordedRequest["body"]> {
+/** The body of the one request a turn sent, which must reach `expected`, and what the turn streamed back. */
+async function sentWith(expected: OfferedApi, turn: Turn): Promise<{ readonly body: RecordedRequest["body"]; readonly result: ChatResult }> {
   const recorded: RecordedRequest[] = [];
+  let result: ChatResult;
   if (expected === "responses") {
-    using server = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Found it." }));
-    await run(server.execute, expected, turn);
+    using server = openAiResponsesServer(recorded, (body) => ({
+      kind: "text",
+      text: "Found it.",
+      // The vendor returns a reasoning summary only to a request that asked for one.
+      ...(summaryAsked(body) ? { reasoning: SUMMARY } : {}),
+    }));
+    result = await run(server.execute, expected, turn);
   } else {
     using server = openAiServer(recorded, () => ({ content: "Found it." }));
-    await run(server.execute, expected, turn);
+    result = await run(server.execute, expected, turn);
   }
   const [first] = recorded;
   if (first === undefined) {
     throw new Error("the turn reached no endpoint");
   }
-  return first.body;
+  return { body: first.body, result };
 }
 
-async function run(execute: typeof fetch, expected: OfferedApi, turn: Turn): Promise<void> {
+async function sentTo(expected: OfferedApi, turn: Turn): Promise<RecordedRequest["body"]> {
+  return (await sentWith(expected, turn)).body;
+}
+
+const SUMMARY = "Weighing the lookup.";
+
+function summaryAsked(body: RecordedRequest["body"]): boolean {
+  const reasoning = z.object({ summary: z.string() }).safeParse(body["reasoning"]);
+  return reasoning.success;
+}
+
+async function run(execute: typeof fetch, expected: OfferedApi, turn: Turn): Promise<ChatResult> {
   const providerFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     if (!new URL(request.url).pathname.endsWith(ENDPOINT_PATH[expected])) {
@@ -65,7 +82,7 @@ async function run(execute: typeof fetch, expected: OfferedApi, turn: Turn): Pro
   if (api !== "responses" && api !== "chat-completions") {
     throw new Error(`the OpenAI row resolved to ${api}, which is no endpoint this suite scripts`);
   }
-  await root.app.runtime.executor.runChatTurn({
+  return await root.app.runtime.executor.runChatTurn({
     connection: transcriptConnection(connection),
     signal: new AbortController().signal,
     params: turn.params ?? {},
@@ -141,3 +158,35 @@ test("the control: gpt-5.4, whose vendor default is none, sends no reasoning on 
   const body = await sentTo("responses", { model: "gpt-5.4", api: "responses" });
   expect(body).not.toHaveProperty("reasoning");
 });
+
+test.for(["gpt-5.5", "gpt-6-luna"] as const)("a turn with no preset effort on %s streams the reasoning summary the request asked for", async (model) => {
+  const { result } = await sentWith("responses", { model, api: "responses" });
+  expect(result.reasoning).toBe(SUMMARY);
+});
+
+test("the control: gpt-5.4 asks for no summary on a turn with no preset effort, so its stream shows none", async () => {
+  const { result } = await sentWith("responses", { model: "gpt-5.4", api: "responses" });
+  expect(result.reasoning).toBe("");
+});
+
+// The pro and codex ids state the levels their upstream accepts (OpenAI's model pages), so a stated level inside the set
+// is sent as asked and one outside it moves to the nearest edge and says so, never a 400.
+const CODEX_LEVELS = [
+  { model: "gpt-5.1-codex", accepted: ["low", "medium", "high"], clampedFrom: "xhigh", clampedTo: "high" },
+  { model: "gpt-5.1-codex-mini", accepted: ["low", "medium", "high"], clampedFrom: "xhigh", clampedTo: "high" },
+  { model: "gpt-5.1-codex-max", accepted: ["low", "medium", "high", "xhigh"], clampedFrom: "max", clampedTo: "xhigh" },
+  { model: "gpt-5.2-codex", accepted: ["low", "medium", "high", "xhigh"], clampedFrom: "max", clampedTo: "xhigh" },
+] as const;
+
+test.for(CODEX_LEVELS)("$model on OpenAI sends each accepted level as asked and clamps $clampedFrom to $clampedTo with a warning", async (row) => {
+  for (const effort of row.accepted) {
+    const { body, result } = await sentWith("responses", { model: row.model, params: { effort } });
+    expect({ sent: responsesEffort(body), warned: effortWarnings(result) }, effort).toEqual({ sent: effort, warned: [] });
+  }
+  const { body, result } = await sentWith("responses", { model: row.model, params: { effort: row.clampedFrom } });
+  expect({ sent: responsesEffort(body), warned: effortWarnings(result) }).toEqual({ sent: row.clampedTo, warned: [row.clampedTo] });
+});
+
+function effortWarnings(result: ChatResult): readonly (string | undefined)[] {
+  return result.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.effortClamped ? [event.appliedEffort] : []));
+}

@@ -23,6 +23,11 @@ export const TEMPLATE_KIND_UNBOUND_GLOSS: Record<TemplateKind, string> = {
     "Braced tokens here are spliced from the game's own data at the state round. They are not chat macros. Binding a chat resolves only the identity names.",
 };
 
+/** What an unset preset knob runs at when the model's own setting owns the default. */
+export const MODEL_DEFAULT_LABEL = "Model default";
+/** What an unset preset knob runs at when the app's own setting owns the default, not the model. */
+export const APP_DEFAULT_LABEL = "App default";
+
 /** The prompt delete confirmation's title. */
 export const PRESET_DELETE_SECTION_TITLE = "Delete this prompt?";
 export const PRESET_BACK_TO_RACK_NAME = "Back to prompts";

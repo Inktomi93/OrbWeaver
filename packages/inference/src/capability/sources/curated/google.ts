@@ -216,6 +216,14 @@ export const googleRows = [
     },
   },
   {
+    match: { model: "^(google/|models/)?gemini-(3[-.][56]-flash|3[-.]5-flash-lite|3[-.]1-flash-lite(-preview)?|3-flash-preview)$" },
+    generation: { reasoning: { effortLevels: ["minimal", "low", "medium", "high"] } },
+    evidence: {
+      dated: "2026-12-10",
+      cite: "https://ai.google.dev/gemini-api/docs/thinking, Controlling thinking, levels supported by model: gemini-3.6-flash (served for gemini-3.5-flash), gemini-3.5-flash-lite, gemini-3.1-flash-lite and gemini-3-flash-preview take minimal, low, medium and high; the base row's low and high is the smallest set, for a route that lists no levels",
+    },
+  },
+  {
     match: {
       model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image|3[-.]1-flash-image|3[-.]1-flash-lite-image|nano-banana-2[-.]1)(-preview)?$",
     },

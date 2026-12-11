@@ -73,6 +73,7 @@ import type { EffectiveKnobRow, EffectiveProfileRow } from "../lib/effective-kno
 import { FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import {
+  MODEL_DEFAULT_LABEL,
   PRESET_ADVANCED_NAME,
   PRESET_CONTEXT_LIMIT_NAME,
   PRESET_MAX_OUTPUT_LABEL,
@@ -395,7 +396,7 @@ function OutputRows({ form, controls }: { readonly form: AppForm; readonly contr
                     aria-label="Verbosity"
                     items={items}
                     onValueChange={(next): void => field.handleChange(next === null || next === "" ? undefined : (next as Verbosity))}
-                    placeholder="Model default"
+                    placeholder={MODEL_DEFAULT_LABEL}
                     value={value ?? ""}
                   />
                 </Field>

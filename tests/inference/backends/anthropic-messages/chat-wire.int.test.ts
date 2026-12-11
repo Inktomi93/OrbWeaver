@@ -7,7 +7,7 @@
 
 import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { Capability, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
+import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
@@ -1215,4 +1215,21 @@ test("a tool turn on a budget-thinking Claude model asks for interleaved thinkin
   expect(untooled.sent.headers["anthropic-beta"] ?? "").not.toContain(INTERLEAVED_BETA);
   const adaptive = await drive({ model: "claude-opus-4-8", reply: textReply, params: { effort: "high" }, tools: [WEATHER] });
   expect(adaptive.sent.headers["anthropic-beta"] ?? "").not.toContain(INTERLEAVED_BETA);
+});
+
+test.for(
+  ["claude-opus-4-6", "claude-sonnet-4-6"].flatMap((model) =>
+    (["low", "medium", "high", "max"] as const satisfies readonly EffortLevel[]).map((effort) => ({ model, effort })),
+  ),
+)("$model at effort $effort sends adaptive thinking and that effort, max included", async ({ model, effort }) => {
+  const { sent, turn } = await drive({ model, reply: textReply, params: { effort } });
+  expect(thinkingOf(sent)).toMatchObject({ type: "adaptive" });
+  expect(sent.body["output_config"]).toEqual({ effort });
+  expect(turn.appliedEffort).toBe(effort);
+});
+
+test("Mythos Preview sends a medium effort as asked, where its row once listed max alone and moved it up", async () => {
+  const { sent, turn } = await drive({ model: "claude-mythos-preview", reply: textReply, params: { effort: "medium" } });
+  expect(sent.body["output_config"]).toEqual({ effort: "medium" });
+  expect(turn.appliedEffort).toBe("medium");
 });

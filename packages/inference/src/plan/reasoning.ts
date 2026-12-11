@@ -730,7 +730,7 @@ function dropEffort(args: SpellArgs, message: string): void {
 
 // The hidden display, which OpenRouter's chat block spells as `exclude` and Google's config as no thoughts. The
 // capability states it only on the routes that honour it (a curated row per route), so this reads the resolved display.
-const HIDDEN_DISPLAY = "omitted";
+export const HIDDEN_DISPLAY = "omitted" satisfies UserIntent["thinkingDisplay"];
 
 function hidesReasoning(args: SpellArgs): boolean {
   return args.resolved.enabled && args.resolved.display === HIDDEN_DISPLAY;
