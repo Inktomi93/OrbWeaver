@@ -132,7 +132,7 @@ export {
   utilityReadsImages,
 } from "./connection-roles.ts";
 export { CONSOLE_STYLES } from "./console-styles.ts";
-export { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
+export { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
 export {
   CONTEXT_SHEET_BACK_NAME,
   contentRegionName,

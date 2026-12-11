@@ -13,7 +13,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_READOUT_OUTPUT_CAP_LABEL } from "#client/features/preset/lib/preset-names.ts";
-import { MAX_OUTPUT_NAME } from "#client/lib/context-names.ts";
+import { MAX_OUTPUT_NAME } from "#client/lib/index.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
