@@ -14,7 +14,17 @@ import { catalogReaderOf, foldFeatures, VLLM_PROVIDER_ID } from "@orb/contracts/
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import { authHeaders, deadlineSignal, isRedirect, MODELS_PATH, readCapped, readSuccessBody, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
+import {
+  authHeaders,
+  deadlineSignal,
+  isRedirect,
+  MODELS_PATH,
+  pinnedGet,
+  readCapped,
+  readSuccessBody,
+  SERVER_READ_TIMEOUT_MS,
+  serverRootOf,
+} from "#backends/http";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
@@ -82,9 +92,10 @@ type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
 // nothing answered. A redirect is never followed: it would carry the transport headers to another origin, and that
 // origin's answer would decide the shared detect cache.
 async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body"]): Promise<unknown> {
-  const res = await args.fetch(`${serverRootOf(args.baseUrl)}${path}`, {
+  const res = await pinnedGet({
+    fetch: args.fetch,
+    url: `${serverRootOf(args.baseUrl)}${path}`,
     headers: authHeaders(args.secret, args.headers),
-    redirect: "manual",
     signal: args.signal,
   });
   if (!res.ok || isRedirect(res)) {

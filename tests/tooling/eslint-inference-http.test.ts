@@ -1,7 +1,7 @@
 // The inference HTTP door's three rules through the repository's resolved config (tooling/src/eslint/inference-http.ts):
 // `orb/no-unbounded-reply-read` refuses a whole-body read of a fetch Response, by its type; `orb/no-raw-injected-fetch`
 // refuses a backend's direct call of an injected fetch, by its type, outside a fetch decorator; `orb/no-hand-built-scrub`
-// refuses the scrub and cause shapes the sanitize helpers replace. Each rule's home file resolves the rule off.
+// refuses the scrub and cause shapes the sanitize helpers replace. The send and scrub rules resolve off in their home.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -82,6 +82,20 @@ test.for([
   ["a computed name", 'export const f = (): Promise<unknown> => res["json"]();'],
   ["an optional Response", "export const f = (): Promise<unknown> | undefined => maybe?.json();"],
   ["a Response a translation returns", "export const f = async (): Promise<string> => (await translate(res)).text();"],
+  ["a body drained by its reader", "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => res.body?.getReader();"],
+  [
+    "a body drained by for await",
+    "export async function f(): Promise<number> {\n  let n = 0;\n  if (res.body !== null) {\n    for await (const chunk of res.body) {\n      n += chunk.byteLength;\n    }\n  }\n  return n;\n}",
+  ],
+  ["a body collected by Array.fromAsync", "export const f = async (): Promise<number> => (res.body === null ? 0 : (await Array.fromAsync(res.body)).length);"],
+  [
+    "a body drained through a pipe held in a constant",
+    "export const f = (): ReadableStreamDefaultReader<string> | undefined => {\n  const text = res.body?.pipeThrough(new TextDecoderStream());\n  return text?.getReader();\n};",
+  ],
+  [
+    "a body drained through one side of a tee",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const pair = res.body?.tee();\n  return pair?.[0].getReader();\n};",
+  ],
 ] as const)("%s on a fetch Response is refused", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(1);
   expect(await findings(CATALOG, READ_RULE, body)).toBe(1);
@@ -91,12 +105,16 @@ test.for([
   ["a Blob's text", "export const f = (): Promise<string> => blob.text();"],
   ["a vendor SDK reply's json", "export const f = (): Promise<unknown> => sdkReply.json();"],
   ["a Request's own body", "export const f = (): Promise<unknown> => request.json();"],
+  ["a Request's own body stream", "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => request.body?.getReader();"],
+  ["a reply body handed on, not drained", "export const f = (): Response => new Response(res.body?.pipeThrough(new TextDecoderStream()), res);"],
+  ["a reply body cancelled", "export const f = (): Promise<void> | undefined => res.body?.cancel();"],
 ] as const)("%s is no fetch reply read and passes", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(0);
 });
 
-test("the capped reader's own file holds the whole-body read", async () => {
-  expect(await findings(CAPPED_BODY, READ_RULE, WHOLE_BODY_READ)).toBe(0);
+// The drain lives in kit, so the capped reader's file has no home of its own: a whole-body read there is refused too.
+test("the capped reader's own file is held to the read rule", async () => {
+  expect(await findings(CAPPED_BODY, READ_RULE, WHOLE_BODY_READ)).toBe(1);
 });
 
 const DEPS_SEND = 'export const f = (): Promise<Response> => deps.fetch("http://box.local/v1/models");';
@@ -105,22 +123,39 @@ test.for([
   ["an injected fetch on the deps", DEPS_SEND],
   ["an injected fetch under another name", 'export const f = (post: typeof fetch): Promise<Response> => post("http://box.local/wake", { method: "POST" });'],
   ["a thunk that sends", 'const send = (): Promise<Response> => deps.fetch("http://box.local");\nexport const f = (): Promise<Response> => send();'],
+  [
+    "an injected fetch typed narrower than fetch",
+    'declare const narrow: { readonly post: (url: string, init: RequestInit) => Promise<Response> };\nexport const f = (): Promise<Response> => narrow.post("http://box.local/wake", { method: "POST" });',
+  ],
+  ["an injected fetch run through call", 'export const f = (): Promise<Response> => deps.fetch.call(undefined, "http://box.local/v1/models");'],
+  ["an injected fetch run through apply", 'export const f = (): Promise<Response> => deps.fetch.apply(undefined, ["http://box.local/v1/models"]);'],
+  [
+    "an injected fetch run through Reflect.apply",
+    'export const f = (): Promise<Response> => Reflect.apply(deps.fetch, undefined, ["http://box.local/v1/models"]);',
+  ],
 ] as const)("%s called in a backend is refused", async ([, body]) => {
   expect(await findings(BACKEND, SEND_RULE, body)).toBe(1);
+  expect(await findings(CATALOG, SEND_RULE, body)).toBe(1);
 });
 
 test.for([
   ["a fetch decorator calling the fetch it wraps", "export const wrap = (inner: typeof fetch): typeof fetch => (input, init) => inner(input, init);"],
   ["a fetch handed to a vendor SDK", "createSdk({ fetch: deps.fetch });"],
   ["a reply translation", "export const f = (): Promise<Response> => translate(res);"],
+  [
+    "a call of a function that only reads a reply",
+    "declare function readReply(reply: Response): Promise<string>;\nexport const f = (): Promise<string> => readReply(res);",
+  ],
 ] as const)("%s passes", async ([, body]) => {
   expect(await findings(BACKEND, SEND_RULE, body)).toBe(0);
 });
 
-test("the HTTP door's own folder sends, and an area outside the backends is out of the rule's scope", async () => {
+test("the HTTP door's own folder sends", async () => {
   expect(await findings(HTTP_DOOR, SEND_RULE, DEPS_SEND)).toBe(0);
-  expect(await findings(CATALOG, SEND_RULE, DEPS_SEND)).toBe(0);
 });
+
+// A template substitution spelled into a probe source.
+const substitution = (expression: string): string => `\${${expression}}`;
 
 const HAND_BUILT_PAIR = "export const f = (raw: string): string => sanitizeApiError(redactSecretsFromText(raw, secrets));";
 
@@ -131,6 +166,12 @@ test.for([
   ["a cause that is scrubbed text", "export const f = (text: string): object => ({ cause: scrubbedText(text, secrets) });"],
   ["an error rebuilt from scrubbed text", "export const f = (text: string): Error => new Error(scrubbedText(text, secrets));"],
   ["an error rebuilt from a lease's safe message", "export const f = (): Error => new Error(lease.safeErrorMessage(thrown));"],
+  [
+    "an error rebuilt from a template around scrubbed text",
+    `export const f = (text: string): Error => new Error(\`probe: ${substitution("scrubbedText(text, secrets)")}\`);`,
+  ],
+  ["an error rebuilt from a concatenation with scrubbed text", 'export const f = (text: string): Error => new Error("probe: " + scrubbedText(text, secrets));'],
+  ["a cause built from a template over text", `export const f = (text: string): object => ({ cause: new Error(\`failed: ${substitution("text")}\`) });`],
 ] as const)("%s is refused", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(1);
   expect(await findings(CATALOG, SCRUB_RULE, body)).toBe(1);
@@ -141,6 +182,8 @@ test.for([
   ["the shared cause", "export const f = (): object => ({ cause: scrubbedCause(thrown, secrets) });"],
   ["the thrown value kept as the cause", "export const f = (): object => ({ cause: thrown });"],
   ["an error from a fixed message", 'export const f = (): Error => new Error("the worker exited");'],
+  ["a cause of fixed text where nothing was thrown", 'export const f = (): Error => new Error("probe failed", { cause: new Error("no reply arrived") });'],
+  ["a cause of a fixed template", 'export const f = (): Error => new Error("probe failed", { cause: new Error(`no reply arrived`) });'],
 ] as const)("%s passes", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(0);
 });

@@ -2461,13 +2461,14 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // The inference HTTP door (tooling/src/eslint/inference-http.ts): a reply body is read capped, a backend sends through
     // the door, and provider error text and causes are scrubbed through the shared helpers. Each home is the one file or
     // folder that owns the pattern.
+    // The one bounded drain is kit's (packages/kit/src/bounded-read/index.ts), outside this scope, so no inference file
+    // drains a reply body itself.
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      ignores: homes("packages/inference/src/backends/http/capped-body.ts"),
       rules: { "orb/no-unbounded-reply-read": "error" },
     },
     {
-      files: ["packages/inference/src/backends/**/*.{ts,tsx}"],
+      files: ["packages/inference/src/**/*.{ts,tsx}"],
       ignores: ["packages/inference/src/backends/http/**"],
       rules: { "orb/no-raw-injected-fetch": "error" },
     },
@@ -2486,6 +2487,12 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     {
       files: ["packages/inference/src/**/*.ts", "packages/contracts/src/inference/**/*.ts"],
       rules: { "orb/vocabulary-literal": "error" },
+    },
+    // A chain that dispatches on a closed inference union ends in a never sink, so a new member fails `tsc` there
+    // (tooling/src/eslint/closed-union-dispatch.ts).
+    {
+      files: ["packages/inference/src/**/*.{ts,tsx}", "packages/contracts/src/inference/**/*.{ts,tsx}"],
+      rules: { "orb/closed-union-dispatch": "error" },
     },
     // A server domain asks `@orb/inference` for a route fact and never re-decides one from who the route is.
     {

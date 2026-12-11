@@ -14,6 +14,7 @@ import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
 import type { LocalLightDevice, LocalTextEncoding, RerankOnnx, Wire } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { readBounded } from "@orb/kit/bounded-read";
 import { toError } from "@orb/kit/error-message";
 import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
@@ -401,26 +402,24 @@ function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataTyp
 }
 
 // A head file's downloaded body, bounded at `HEAD_FILE_LIMIT_BYTES`. One past the bound is refused, never cut, because a
-// cut weight file parses as a different file. This reader lives here, not beside the HTTP door's capped text reader: the
-// worker's import graph may reach no module door (policy `local-light-worker-no-door`), and that reader is behind one.
+// cut weight file parses as a different file. It drains through kit's bounded reader, not the HTTP door's capped text
+// reader: the worker's import graph may reach no module door (policy `local-light-worker-no-door`).
 async function readHeadFileBody(res: Response, label: string): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (res.body === null) {
     return new Uint8Array(size);
   }
-  const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
-  try {
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      size += chunk.value.byteLength;
-      if (size > HEAD_FILE_LIMIT_BYTES) {
-        await reader.cancel();
-        throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the download ran past ${HEAD_FILE_LIMIT_BYTES} bytes` });
-      }
-      chunks.push(chunk.value);
-    }
-  } finally {
-    reader.releaseLock();
+  const read = await readBounded(res.body, HEAD_FILE_LIMIT_BYTES + 1, (chunk) => {
+    chunks.push(chunk);
+    size += chunk.byteLength;
+    return size;
+  });
+  if (read.tearDown !== null) {
+    throw read.tearDown.error;
+  }
+  if (!read.whole) {
+    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the download ran past ${HEAD_FILE_LIMIT_BYTES} bytes` });
   }
   const bytes = new Uint8Array(size);
   let offset = 0;

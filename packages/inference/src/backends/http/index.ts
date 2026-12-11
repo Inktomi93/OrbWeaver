@@ -22,6 +22,7 @@ export {
   isRedirect,
   keyCheckUrl,
   openAiPath,
+  pinnedGet,
   redirectRefusal,
   requestUrlOf,
   SERVER_READ_TIMEOUT_MS,

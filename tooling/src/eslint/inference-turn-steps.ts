@@ -1,9 +1,12 @@
 // Every turn step the chat runners share, and every send step the non-chat task paths share, with what each runner or
 // path does with it. A runner either runs a step (one of the step's helpers is called in its file) or skips it with the
 // reason the skip is right; a task path names the function in its file that calls the step's helper, since several paths
-// can share one file. A new step is added to `TURN_STEPS` or `TASK_STEPS`, and `tsc` refuses the table until every
+// can share one file. The task paths are keyed by the send tasks each wire serves, so a wire that starts serving one
+// adds a path `tsc` asks for. A new step is added to `TURN_STEPS` or `TASK_STEPS`, and `tsc` refuses the table until every
 // runner or path answers it; `tests/tooling/inference-turn-steps.test.ts` reads each file and refuses an answer the file
 // does not bear out.
+
+import type { TASK_DEFS, Task, WIRE, Wire, WireTask } from "@orb/contracts/inference";
 
 /** The runners that settle one chat turn, each with the file that holds it. */
 export const TURN_RUNNER_FILES = {
@@ -93,24 +96,44 @@ export const TURN_STEP_TABLE = {
 
 const OPENAI_COMPAT = "packages/inference/src/backends/openai-compat";
 const GOOGLE = "packages/inference/src/backends/google";
-const LOCAL_LIGHT_TASKS = "packages/inference/src/backends/local-light/tasks.ts";
+const LOCAL_LIGHT = "packages/inference/src/backends/local-light";
+const LOCAL_LIGHT_TASKS = `${LOCAL_LIGHT}/tasks.ts`;
+
+// The tasks a backend runs as a send of its own; every other task is a chat turn, held by the turn table above.
+type SendTask = { [T in Task]: (typeof TASK_DEFS)[T]["chatApi"] extends false ? T : never }[Task];
+
+// The wires whose backend runs a send task, read from each wire's served tasks.
+type SendingWire = { [W in Wire]: [Extract<WireTask<W>, SendTask>] extends [never] ? never : W }[Wire];
+
+// The send a backend runs that no task names: the tokenize route the OpenAI-compatible backend counts tokens through.
+const TOKENIZE = "tokenize";
+
+/** Every non-chat send a backend runs, keyed by its wire and task: one key per send task a wire serves
+ *  (`WIRE_DEFS[wire].serves` and `TASK_DEFS[task].chatApi`), so a wire that starts serving one fails `tsc` until the
+ *  path is listed, beside the tokenize send no task names. */
+export type TaskPath = { [W in SendingWire]: `${W}/${Extract<WireTask<W>, SendTask>}` }[SendingWire] | `${typeof WIRE.openaiCompat}/${typeof TOKENIZE}`;
+
+/** The file that wires each sending wire's backend: the methods it builds call the entries of that wire's paths. */
+export const TASK_WIRING_FILES = {
+  "openai-compat": `${OPENAI_COMPAT}/index.ts`,
+  "google-generative-ai": `${GOOGLE}/index.ts`,
+  "local-light": `${LOCAL_LIGHT}/index.ts`,
+} as const satisfies Record<SendingWire, string>;
 
 /** Every non-chat send a backend runs: its file and the functions the backend's wiring calls to run it. */
 export const TASK_PATHS = {
-  "openai-compat-embed": { file: `${OPENAI_COMPAT}/embed.ts`, entries: ["runOpenAiCompatEmbed", "runOpenAiCompatEmbedSole"] },
-  "openai-compat-image-embed": { file: `${OPENAI_COMPAT}/image-embed.ts`, entries: ["runOpenAiCompatImageEmbed", "runOpenAiCompatImageEmbedSole"] },
-  "openai-compat-rerank": { file: `${OPENAI_COMPAT}/rerank.ts`, entries: ["runOpenAiCompatRerank"] },
-  "openai-compat-image-generation": { file: `${OPENAI_COMPAT}/images.ts`, entries: ["runOpenAiCompatGenerateImage"] },
-  "openai-compat-tokenize": { file: `${OPENAI_COMPAT}/tokens.ts`, entries: ["createTokenLexicon", "measureTokensFor"] },
-  "google-embed": { file: `${GOOGLE}/embed.ts`, entries: ["runGoogleEmbed", "runGoogleEmbedSole"] },
-  "google-image-embed": { file: `${GOOGLE}/embed.ts`, entries: ["runGoogleImageEmbed", "runGoogleImageEmbedSole"] },
-  "google-image-generation": { file: `${GOOGLE}/images.ts`, entries: ["runGoogleGenerateImage"] },
-  "local-light-embed": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightEmbed", "createLocalLightEmbedSole"] },
-  "local-light-image-embed": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightImageEmbed", "createLocalLightImageEmbedSole"] },
-  "local-light-rerank": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightRerank"] },
-} as const satisfies Record<string, { readonly file: string; readonly entries: readonly string[] }>;
-
-export type TaskPath = keyof typeof TASK_PATHS;
+  "openai-compat/embed": { file: `${OPENAI_COMPAT}/embed.ts`, entries: ["runOpenAiCompatEmbed", "runOpenAiCompatEmbedSole"] },
+  "openai-compat/imageEmbed": { file: `${OPENAI_COMPAT}/image-embed.ts`, entries: ["runOpenAiCompatImageEmbed", "runOpenAiCompatImageEmbedSole"] },
+  "openai-compat/rerank": { file: `${OPENAI_COMPAT}/rerank.ts`, entries: ["runOpenAiCompatRerank"] },
+  "openai-compat/generateImage": { file: `${OPENAI_COMPAT}/images.ts`, entries: ["runOpenAiCompatGenerateImage"] },
+  "openai-compat/tokenize": { file: `${OPENAI_COMPAT}/tokens.ts`, entries: ["createTokenLexicon", "measureTokensFor"] },
+  "google-generative-ai/embed": { file: `${GOOGLE}/embed.ts`, entries: ["runGoogleEmbed", "runGoogleEmbedSole"] },
+  "google-generative-ai/imageEmbed": { file: `${GOOGLE}/embed.ts`, entries: ["runGoogleImageEmbed", "runGoogleImageEmbedSole"] },
+  "google-generative-ai/generateImage": { file: `${GOOGLE}/images.ts`, entries: ["runGoogleGenerateImage"] },
+  "local-light/embed": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightEmbed", "createLocalLightEmbedSole"] },
+  "local-light/imageEmbed": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightImageEmbed", "createLocalLightImageEmbedSole"] },
+  "local-light/rerank": { file: LOCAL_LIGHT_TASKS, entries: ["createLocalLightRerank"] },
+} as const satisfies Record<TaskPath, { readonly file: string; readonly entries: readonly string[] }>;
 
 // The factories that build an SDK model over `wrapFetch`, which bounds a JSON reply at the success limit and sends the
 // route transport's headers.
@@ -148,7 +171,7 @@ const LOCAL_DEADLINE = "a native inference call cannot be interrupted mid-run; a
 const LOCAL_TYPING = "there is no HTTP answer to classify; atBoundary types every worker fault as a non-retryable ProviderError";
 
 export const TASK_STEP_TABLE = {
-  "openai-compat-embed": {
+  "openai-compat/embed": {
     deadline: { at: "postBatch" },
     providerErrorWrap: { at: "runOpenAiCompatEmbed" },
     cappedSuccessBody: { at: "prepareRun" },
@@ -156,7 +179,7 @@ export const TASK_STEP_TABLE = {
     clamp: { at: "keepInput" },
     measuredCost: { at: "batchObservationOf" },
   },
-  "openai-compat-image-embed": {
+  "openai-compat/imageEmbed": {
     deadline: { at: "sendBody" },
     providerErrorWrap: { at: "runOpenAiCompatImageEmbed" },
     cappedSuccessBody: { at: "embedOne" },
@@ -164,7 +187,7 @@ export const TASK_STEP_TABLE = {
     clamp: { at: "clampOf" },
     measuredCost: { at: "observeImageBatch" },
   },
-  "openai-compat-rerank": {
+  "openai-compat/rerank": {
     deadline: { at: "rerank" },
     providerErrorWrap: { at: "runOpenAiCompatRerank" },
     cappedSuccessBody: { at: "rerank" },
@@ -172,7 +195,7 @@ export const TASK_STEP_TABLE = {
     clamp: { at: "clampToWindow" },
     measuredCost: { at: "batchObservationOf" },
   },
-  "openai-compat-image-generation": {
+  "openai-compat/generateImage": {
     deadline: { at: "runOpenAiCompatGenerateImage" },
     providerErrorWrap: { at: "runOpenAiCompatGenerateImage" },
     cappedSuccessBody: { at: "runImagesApi" },
@@ -180,7 +203,7 @@ export const TASK_STEP_TABLE = {
     clamp: { skips: IMAGE_PROMPT_UNCUT },
     measuredCost: { at: "imageApiUsage" },
   },
-  "openai-compat-tokenize": {
+  "openai-compat/tokenize": {
     deadline: { at: "requestTokens" },
     providerErrorWrap: {
       skips: "no tokenize failure reaches a caller as one: the lexicon drops the word with its reason, and a failed passage count falls back to the estimate",
@@ -192,7 +215,7 @@ export const TASK_STEP_TABLE = {
     clamp: { skips: "a tokenize call counts the text and runs no model, so no context window bounds it" },
     measuredCost: { skips: "a tokenize call runs no model, and no server bills one" },
   },
-  "google-embed": {
+  "google-generative-ai/embed": {
     deadline: { at: "postBatch" },
     providerErrorWrap: { at: "embedInputs" },
     cappedSuccessBody: { at: "embedInputs" },
@@ -200,7 +223,7 @@ export const TASK_STEP_TABLE = {
     clamp: { at: "keptInput" },
     measuredCost: { at: "observeGoogleBatch" },
   },
-  "google-image-embed": {
+  "google-generative-ai/imageEmbed": {
     deadline: { at: "postBatch" },
     providerErrorWrap: { at: "runGoogleImageEmbed" },
     cappedSuccessBody: { at: "embedInputs" },
@@ -208,7 +231,7 @@ export const TASK_STEP_TABLE = {
     clamp: { at: "keptInput" },
     measuredCost: { at: "observeGoogleBatch" },
   },
-  "google-image-generation": {
+  "google-generative-ai/generateImage": {
     deadline: { at: "runGoogleGenerateImage" },
     providerErrorWrap: { at: "runGoogleGenerateImage" },
     cappedSuccessBody: { at: "runGoogleGenerateImage" },
@@ -216,7 +239,7 @@ export const TASK_STEP_TABLE = {
     clamp: { skips: IMAGE_PROMPT_UNCUT },
     measuredCost: { at: "imageUsageOf" },
   },
-  "local-light-embed": {
+  "local-light/embed": {
     deadline: { skips: LOCAL_DEADLINE },
     providerErrorWrap: { skips: LOCAL_TYPING },
     cappedSuccessBody: { skips: IN_PROCESS },
@@ -224,7 +247,7 @@ export const TASK_STEP_TABLE = {
     clamp: { skips: "the model cache splits a long text into lossless windows (encodeTextWindows) rather than cutting it" },
     measuredCost: { skips: UNPRICED },
   },
-  "local-light-image-embed": {
+  "local-light/imageEmbed": {
     deadline: { skips: LOCAL_DEADLINE },
     providerErrorWrap: { skips: LOCAL_TYPING },
     cappedSuccessBody: { skips: IN_PROCESS },
@@ -232,7 +255,7 @@ export const TASK_STEP_TABLE = {
     clamp: { skips: "the model cache splits a long text side into lossless windows (encodeTextWindows), and an image has no token window" },
     measuredCost: { skips: UNPRICED },
   },
-  "local-light-rerank": {
+  "local-light/rerank": {
     deadline: { skips: LOCAL_DEADLINE },
     providerErrorWrap: { skips: LOCAL_TYPING },
     cappedSuccessBody: { skips: IN_PROCESS },
