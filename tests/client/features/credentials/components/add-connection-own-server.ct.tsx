@@ -27,6 +27,7 @@ import {
   PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
 } from "#client/features/credentials/lib/credentials-names.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
@@ -100,7 +101,7 @@ const STOPPED_MODEL = "box/stopped-model";
 
 /** llama-swap fronting two lanes: {@link MODEL} is a loaded vLLM whose server answers once `held` settles, and
  *  {@link STOPPED_MODEL} is not loaded, so it names no server. */
-function twoLaneBox(held: Promise<void>, answered: { upstream: number }): typeof fetch {
+function twoLaneBox(held: Promise<void>): typeof fetch {
   return async (input, init) => {
     const url = new URL(new Request(input, init).url);
     const answers: Readonly<Record<string, unknown>> = {
@@ -113,7 +114,6 @@ function twoLaneBox(held: Promise<void>, answered: { upstream: number }): typeof
     };
     if (url.pathname.startsWith("/upstream/")) {
       await held;
-      answered.upstream += 1;
     }
     const answer = url.hostname === BOX_HOST ? answers[url.pathname] : undefined;
     return answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : Response.json(answer);
@@ -122,14 +122,16 @@ function twoLaneBox(held: Promise<void>, answered: { upstream: number }): typeof
 
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 
-async function boxRoot(box: typeof fetch = boxServers): Promise<Root> {
+const boxResolver = (hostname: string): Promise<string[]> =>
+  hostname === BOX_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`));
+
+async function boxRoot(box: typeof fetch = boxServers, resolver: (hostname: string) => Promise<string[]> = boxResolver): Promise<Root> {
   return await createServerHarness({
     startJobs: false,
     providerFetch: box,
     networkExecution: {
       fetch: box,
-      resolver: (hostname: string): Promise<string[]> =>
-        hostname === BOX_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+      resolver,
     },
     secretBoxKey: Buffer.alloc(32, 29),
   });
@@ -334,7 +336,7 @@ test("a list that detects the server as vLLM pre-selects it, with its protocols,
   // The editor, mounted on the saved connection, says the type was detected and names it. The limits prompt the save raises
   // is answered first.
   await page.getByRole("dialog").getByRole("button", { name: CONNECTION_LIMITS_KEEP_NAME, exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: DIALOG_VERBS.close, exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .locator('[data-slot="list-row-body"]')
@@ -384,7 +386,7 @@ for (const [name, lateAnswer] of [
   test(`the server type follows the model picked last when the first pick's detection ${name}`, async ({ mount, page }) => {
     const gate = Promise.withResolvers<void>();
     const held = lateAnswer ? gate.promise : Promise.resolve();
-    await using root = await boxRoot(twoLaneBox(held, { upstream: 0 }));
+    await using root = await boxRoot(twoLaneBox(held));
     const dialog = await openCustomDraft(root, page, mount);
     const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
     await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
@@ -404,8 +406,45 @@ for (const [name, lateAnswer] of [
   });
 }
 
+/** The box's name resolves to a public address until `refuse.now` is set; from then, once `held` settles, it resolves to a private one,
+ *  so a read dialled then is refused for the address it was asked about. */
+function refusedOnceAsked(held: Promise<void>, refuse: { now: boolean }): (hostname: string) => Promise<string[]> {
+  return async (hostname) => {
+    if (!refuse.now) {
+      return await boxResolver(hostname);
+    }
+    await held;
+    return ["10.0.0.5"];
+  };
+}
+
+for (const [name, moved, marked] of [
+  ["a detection refused after the user changed the address does not mark the new address refused", true, false],
+  // The control: the same refusal marks the field while the address is still the one it was asked about.
+  ["a detection refused for the address still in the draft marks it refused", false, true],
+] as const) {
+  test(name, async ({ mount, page }) => {
+    const gate = Promise.withResolvers<void>();
+    const refuse = { now: false };
+    await using root = await boxRoot(llamaSwapBox, refusedOnceAsked(gate.promise, refuse));
+    const dialog = await openCustomDraft(root, page, mount);
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    const answered = detectionAnswer(page, MODEL);
+    refuse.now = true;
+    await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+    if (moved) {
+      await url.fill(`https://${BOX_HOST}/elsewhere/v1`);
+    }
+    gate.resolve();
+    await answered;
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
+  });
+}
+
 test("behind a proxy whose model is not loaded the dialog says why the server was not recognised", async ({ mount, page }) => {
-  await using root = await boxRoot(twoLaneBox(Promise.resolve(), { upstream: 0 }));
+  await using root = await boxRoot(twoLaneBox(Promise.resolve()));
   const dialog = await openCustomDraft(root, page, mount);
   await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
   await expect(dialog.locator('[data-slot="add-connection-model-not-loaded"]')).toHaveCount(0);
@@ -422,12 +461,21 @@ test("a server that is not a proxy is asked about once, not again for each model
     }
     return vllmBox(input, init);
   };
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("connection.draftCatalogModels")) {
+      reads.push(request.url());
+    }
+  });
   await using root = await boxRoot(counting);
   const dialog = await openCustomDraft(root, page, mount);
   await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
-  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
   // Positive control: the listing did identify the server, so the probes ran once.
   await expect(dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true })).toHaveText(providerDisplayLabel(serverRowOrThrow()));
+  await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+  // A pick that asked again would have sent its read by the time the page has painted twice.
+  await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+  expect(reads).toHaveLength(1);
   expect(asked).toHaveLength(1);
 });
 
@@ -444,7 +492,7 @@ test("on a phone the dialog's close button never lies over a field the body scro
   await using root = await boxRoot(vllmBox);
   const dialog = await openCustomDraft(root, page, mount);
   await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
-  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const close = dialog.getByRole("button", { name: DIALOG_VERBS.close, exact: true });
   const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
   // Scroll the field to the very top of the body, where the close button sits.
   await serverType.evaluate((node) => node.scrollIntoView({ block: "start" }));

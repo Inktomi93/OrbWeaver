@@ -5,7 +5,7 @@
 // @subject packages/inference/src/resolve/effective-knobs.ts
 import type { GenerationCapability } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_MAX_OUTPUT_TOKENS, statedOnRoutes } from "@orb/contracts/preset";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import { effectiveKnobReadings, resolveChat } from "@orb/inference";
 import { makeGenerationCapability, makeGenerationRead, makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -55,14 +55,6 @@ test("a budget model that takes an effort beside its budget shows the effort it 
   };
   expect(readings({ effort: "medium", thinkingBudgetTokens: 4000 }, { reasoning }).effort).toEqual({ value: "medium", provenance: "explicit" });
   expect(readings({ effort: "max", thinkingBudgetTokens: 4000 }, { reasoning }).effort).toEqual({ value: "high", provenance: "clamped" });
-});
-
-test("a preset's stored effort on a budget model that takes none beside its budget still turns thinking on, sized by the effort", () => {
-  const capability = makeGenerationCapability({ reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 32_000 } } });
-  const stated = statedOnRoutes({ effort: "high" }, [capability]);
-  const resolved = resolveChat(stated, makeGenerationRead(capability), { route: makeOutputRoute() });
-  expect(resolved.reasoning).toMatchObject({ enabled: true, mode: "budget" });
-  expect(resolved.reasoning.enabled && resolved.reasoning.mode === "budget" ? resolved.reasoning.budgetTokens : undefined).toBeGreaterThanOrEqual(1024);
 });
 
 test("an unset output cap shows the engine floor, and a stated one shows itself", () => {

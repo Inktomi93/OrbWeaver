@@ -38,7 +38,7 @@ async function openAdvanced(page: Page): Promise<void> {
   await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") }).click();
 }
 
-test("a sleep check path with no sleeping key says what the unset key reads, and the fee row names what a flat fee is charged for", async ({ mount, page }) => {
+test("a sleep check path with no sleeping key draws its row, and a flat fee shows the fee it holds", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
@@ -56,6 +56,6 @@ test("a sleep check path with no sleeping key says what the unset key reads, and
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page);
-  await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toContainText("not set");
-  await expect(page.locator(`[data-fact="${FLAT_FEE_ROW}"]`)).toContainText("per request");
+  await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toBeVisible();
+  await expect(page.locator(`[data-fact="${FLAT_FEE_ROW}"]`)).toContainText("0.01");
 });

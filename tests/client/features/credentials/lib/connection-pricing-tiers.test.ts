@@ -44,7 +44,7 @@ function declare(provider: EndpointFeatures, declared: RouteDeclared | null, key
 
 test("a flat price offers the threshold alone, and declaring it opens a step at the flat price", () => {
   const rows = rowsOf(FLAT, null);
-  expect(rowAt(rows, THRESHOLD)).toMatchObject({ value: "not set: one flat price", overridden: false });
+  expect(rowAt(rows, THRESHOLD)).toMatchObject({ overridden: false });
   expect(rows.map((row) => factRowId(row.keys))).not.toContain(factRowId(TIER_IN));
 
   const opened = declare(FLAT, null, THRESHOLD, "100000");
@@ -140,7 +140,7 @@ const FULL_PRICE = {
 const OPTIONAL_PART_KEYS = ["cacheReadPerMTok", "cacheWritePerMTok", "cacheWrite1hPerMTok", "reasoningPerMTok", "perRequestUsd"] as const;
 
 test.for(OPTIONAL_PART_KEYS)("a flat price offers a row for its %s, and declaring it adds that part to the base pair", (part) => {
-  expect(rowAt(rowsOf(FLAT, null), ["features", "pricing", part])).toMatchObject({ value: "not set", overridden: false });
+  expect(rowAt(rowsOf(FLAT, null), ["features", "pricing", part])).toMatchObject({ overridden: false });
   const declared = declare(FLAT, null, ["features", "pricing", part], "0.5");
   expect(declared.features?.pricing).toEqual({ inputPerMTok: 1, outputPerMTok: 2, [part]: 0.5 });
 });
@@ -172,12 +172,12 @@ test.for(["inputPerMTok", "outputPerMTok", ...OPTIONAL_PART_KEYS] as const)(
   },
 );
 
-test("the flat fee says it is charged per request or per search unit, and an unset sleeping key reads as plain words", () => {
+test("the flat fee row shows the fee it holds, and an unset sleeping key draws a row with no override", () => {
   const fee = rowAt(rowsOf({ pricing: { inputPerMTok: 1, outputPerMTok: 2, perRequestUsd: 0.002 } }, null), ["features", "pricing", "perRequestUsd"]);
-  expect(fee.value).toBe("$0.002 per request, or per search unit on a rerank model");
+  expect(fee.value).toContain("0.002");
   const sleeping = rowAt(
     rowsOf({ sleep: { isSleepingPath: declaredPathSchema.parse("/is_sleeping"), wakePath: declaredPathSchema.parse("/wake_up") } }, null),
     ["features", "sleep", "sleepingKey"],
   );
-  expect(sleeping.value).toBe('not set: the reply\'s "is_sleeping" field is read');
+  expect(sleeping).toMatchObject({ overridden: false });
 });

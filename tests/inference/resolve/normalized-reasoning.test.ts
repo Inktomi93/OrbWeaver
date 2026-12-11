@@ -1,5 +1,5 @@
 import { WARNING_CODE } from "@orb/contracts/inference";
-import { resolveChat } from "@orb/inference";
+import { effectiveKnobReadings, resolveChat } from "@orb/inference";
 import { makeGenerationCapability, makeGenerationRead, makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -33,8 +33,9 @@ test("Reasoning on with no effort sends an off-by-default effort model's default
       reasoning: { mode: "effort", enabled: true, defaultEnabled: false, defaultEffort: "medium", effortLevels: ["low", "medium", "high"] },
     }),
   );
-  const { reasoning } = resolveChat({}, capability, { route: makeOutputRoute() });
-  expect(reasoning).toEqual({ mode: "effort", enabled: true, effort: "medium" });
+  const resolved = resolveChat({}, capability, { route: makeOutputRoute() });
+  expect(resolved.reasoning).toEqual({ mode: "effort", enabled: true, effort: "medium" });
+  expect(effectiveKnobReadings({}, capability.generation, resolved).effort).toEqual({ value: "medium", provenance: "modelDefault" });
   expect(resolveChat({ effort: "none" }, capability, { route: makeOutputRoute() }).reasoning).toMatchObject({ enabled: false, offChosen: true });
 });
 
@@ -42,8 +43,13 @@ test("Reasoning on with no effort on an off-by-default budget model resolves to 
   const capability = makeGenerationRead(
     makeGenerationCapability({ reasoning: { mode: "budget", enabled: true, defaultEnabled: false, budgetRange: { min: 1024, max: 63_000 } } }),
   );
-  const { reasoning } = resolveChat({}, capability, { route: makeOutputRoute() });
-  expect(reasoning).toMatchObject({ mode: "budget", enabled: true });
+  const resolved = resolveChat({}, capability, { route: makeOutputRoute() });
+  expect(resolved.reasoning).toMatchObject({ mode: "budget", enabled: true });
+  // The readout reads the thinking budget as sent, from the model's own range.
+  expect(effectiveKnobReadings({}, capability.generation, resolved).thinkingBudgetTokens).toEqual({
+    value: expect.any(Number),
+    provenance: "modelDefault",
+  });
   expect(resolveChat({ effort: "none" }, capability, { route: makeOutputRoute() }).reasoning).toMatchObject({ enabled: false, offChosen: true });
 });
 

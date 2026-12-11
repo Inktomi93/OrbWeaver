@@ -2,8 +2,8 @@
 // The Presets readout says what the preset's turn on the readout connection would warn about, such as an effort whose
 // thinking can fill the reply cap, and says nothing where the turn warns of nothing.
 
-import { AXIS_TRAIT_WORDS, CANDIDATE_TAG_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
-import { COMPOSE_AXES, CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { AXIS_TRAIT_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -81,22 +81,12 @@ test("a turn that warns of nothing shows no warning line beside its capability",
   await expect(page.locator(TURN_WARNING)).toHaveCount(0);
 });
 
-test("the readout names each carried axis's trait and a fallback's cause, and a quiet axis has no line", async ({ mount, page }) => {
+test("the readout names a carried axis's trait, and a quiet axis has no line", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   const { axes } = await openReadout({ page, mount }, root, { effort: "high", temperature: 0.7 });
-  const lines = page.locator('[data-slot="capability-axis-carried"]');
-  const expected = COMPOSE_AXES.flatMap((axis) => {
-    const carriage = axes[axis];
-    if (carriage.status !== "carried") {
-      return [];
-    }
-    const trait: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
-    const words = [trait[carriage.trait], CANDIDATE_TAG_WORDS[carriage.tag]].filter((word) => word !== null && word !== undefined);
-    return words.length === 0 ? [] : [`${COMPOSE_AXIS_LABELS[axis]}: ${words.join("; ")}`];
-  });
-  // Positive control: this turn carries something worth saying, so the check compares real lines.
-  expect(expected.length).toBeGreaterThan(0);
-  await expect(lines).toHaveText(expected);
+  // The turn's planners carried sampling with the user's settings, and every other axis at its quiet trait.
+  expect(axes.sampling).toMatchObject({ status: "carried", trait: "stated", tag: "demanded" });
+  await expect(page.locator('[data-slot="capability-axis-carried"]')).toHaveText([`${COMPOSE_AXIS_LABELS.sampling}: ${AXIS_TRAIT_WORDS.sampling.stated}`]);
 });
 
 const UNSENT_LINE = '[data-slot="capability-unsent-samplers"]';

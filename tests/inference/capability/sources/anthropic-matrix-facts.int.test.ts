@@ -6,6 +6,7 @@
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import { statedOnRoutes, statesKnob } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -145,6 +146,21 @@ test.for(["claude-opus-4-5", "claude-sonnet-4-5"])("%s with Reasoning on and no 
   const reasoning = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability).reasoning;
   expect(reasoning, model).toMatchObject({ mode: "budget" });
   expect((await requestSentOn(model)).body["thinking"], model).toMatchObject({ type: "enabled" });
+});
+
+test("a stored effort the editor hides on Sonnet 4.5 does not size the thinking budget (D68)", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const { capability } = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-sonnet-4-5" });
+  const sonnet45 = generation(capability);
+  // The editor hides Effort here, so the stored value must not reach the turn.
+  expect(statesKnob(sonnet45, "effort")).toBe(false);
+  const budgetFor = async (params: UserIntent): Promise<unknown> => {
+    const thinking = (await requestSentOn("claude-sonnet-4-5", statedOnRoutes(params, [sonnet45]))).body["thinking"];
+    return typeof thinking === "object" && thinking !== null && !Array.isArray(thinking) ? thinking["budget_tokens"] : undefined;
+  };
+  const unset = await budgetFor({});
+  expect(unset).toEqual(expect.any(Number));
+  expect(await budgetFor({ effort: "low" })).toBe(unset);
 });
 
 const UPDATES_BETA = "thinking-display-updates-2026-08-18";

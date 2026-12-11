@@ -21,6 +21,7 @@ import {
   connectionExplainGuessedOutput,
   FACT_NAMES,
 } from "#client/features/credentials/lib/credentials-names.ts";
+import { declaredRouteLabel } from "#client/lib/index.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -136,7 +137,9 @@ test("the block names the task and each fact's source, and a declared window rea
   await expect(declaredBlock.locator('[data-fact="maxOutput"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 3);
   await expect(declaredBlock.locator('[data-fact="resolvedModel"]')).toContainText(LOCAL_MODEL);
-  await expect(declaredBlock.locator('[data-fact="resolvedRoute"]')).not.toBeEmpty();
+  await expect(declaredBlock.locator('[data-fact="resolvedRoute"]')).toContainText(
+    declaredRouteLabel({ wire: "openai-compat", api: "chat-completions", path: null }),
+  );
   // Tools, structured output and thinking are the Advanced fact rows' to show, so the block does not repeat them.
   await expect(declaredBlock.locator('[data-fact="tools"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-fact="structured"]')).toHaveCount(0);

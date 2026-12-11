@@ -305,12 +305,14 @@ def main():
     # files copy their on-disk version, so the untracked siblings they import must arrive
     # too, or the mirror typechecks against a tree that never existed. .gitignore already
     # drew the ignore line (node_modules, dist, reports stay out).
+    # A tracked file deleted in the worktree but not yet staged is still cached; the worktree wins, so it is left out.
+    deleted = set(git("ls-files", "-z", "--deleted").split("\0"))
     inventory = [
         p
         for p in git(
             "ls-files", "-z", "--cached", "--others", "--exclude-standard"
         ).split("\0")
-        if p
+        if p and p not in deleted
     ]
     head = git("rev-parse", "--short", "HEAD").strip()
     status = [s for s in git("status", "--porcelain=v1", "-z").split("\0") if s]

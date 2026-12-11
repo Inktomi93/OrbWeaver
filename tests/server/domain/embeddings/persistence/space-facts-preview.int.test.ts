@@ -3,7 +3,7 @@
 // compares them with the proposed encoder's: it names a fact that moves, and says so when the earlier generation recorded
 // none (one minted before facts were kept) instead of inventing a comparison.
 
-import { embedLeafReason } from "@orb/contracts/inference";
+import { embedLeafLabel, embedLeafReason } from "@orb/contracts/inference";
 import { embedGenerations } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -74,8 +74,8 @@ test("a change to a leaf of the encoder's capability, with the model untouched, 
   const preview = await previewOfModelChange(null, {
     declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, mrl: false, dtype: "q8" }, server: { detectServer: false } },
   });
-  const moved = preview.spaceMove.moved.find((fact) => fact.name === "dtype");
-  expect(moved).toEqual({ name: "dtype", before: null, after: "q8", reason: embedLeafReason("dtype") });
+  const moved = preview.spaceMove.moved.find((fact) => fact.name === embedLeafLabel("dtype"));
+  expect(moved).toEqual({ name: embedLeafLabel("dtype"), before: null, after: "q8", reason: embedLeafReason("dtype") });
   // The model did not move, so the model fact is not named.
   expect(preview.spaceMove.moved.map((fact) => fact.name)).not.toContain("model");
 });

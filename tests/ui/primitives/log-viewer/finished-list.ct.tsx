@@ -10,6 +10,9 @@ const LONG = 400;
 
 for (const count of [SHORT, LONG]) {
   test(`a finished list of ${String(count)} entries opens at the first one`, async ({ mount, page }) => {
+    // A plain list's tail follow scrolls smoothly, so a list that wrongly follows its tail would still read as opened at the head
+    // until the animation ran; reduced motion makes that scroll land at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await mount<typeof FinishedListStory>(STORY, { count, nowrap: true });
     await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
     await expect(page.getByText(`entry ${String(count - 1)} `, { exact: false })).not.toBeInViewport();

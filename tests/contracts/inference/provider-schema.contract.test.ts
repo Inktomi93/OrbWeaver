@@ -64,8 +64,8 @@ test("a combined block stored on both levels reads back as the flat spelling's s
   expect(JSON.stringify(providerDefSchema.parse({ ...ROUTED, features: {}, routes: [{ ...ROUTED.routes[0], features: {} }] }))).not.toContain("features");
 });
 
-test("a route missing its transport package is refused by the wire it is on, with no article to get wrong", () => {
+test("a route missing its transport package is refused at the route's dialect", () => {
   const result = providerDefSchema.safeParse({ ...ROUTED, routes: [{ wire: "openai-compat", apis: ["chat-completions"] }] });
   expect(result.success).toBe(false);
-  expect(result.error?.issues.map((issue) => issue.message)).toEqual(['a route on the "openai-compat" wire names its transport package']);
+  expect(result.error?.issues.map((issue) => issue.path)).toEqual([["routes", 0, "dialect"]]);
 });
