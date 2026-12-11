@@ -1,4 +1,4 @@
-import type { ApiKeySource } from "@anthropic-ai/claude-agent-sdk";
+import type { ApiKeySource, SdkPluginConfig } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
@@ -58,6 +58,7 @@ export interface AgentSdkBackendDeps {
   readonly env: InferenceDeps["env"];
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
   readonly agentSdkCwd: InferenceDeps["agentSdkCwd"];
+  readonly agentSdkPlugin: InferenceDeps["agentSdkPlugin"];
   readonly agentSdk: InferenceDeps["agentSdk"];
   readonly captureWire?: InferenceDeps["captureWire"];
   readonly captureWireScope?: WireCaptureScope | undefined;
@@ -119,6 +120,8 @@ export interface AgentSdkLog {
 export interface DisciplineOptions {
   /** The empty directory the runtime starts in, never the server's own (`InferenceDeps.agentSdkCwd`). */
   readonly cwd: string;
+  /** The spawn plugin (`packages/inference/src/backends/agent-sdk/runtime-plugin.ts`), written where `InferenceDeps.agentSdkPlugin` says. */
+  readonly plugins: SdkPluginConfig[];
   /** Removes the host "cowork" bundle that `tools:[]` alone doesn't — see `packages/inference/src/backends/agent-sdk/translate.ts`. */
   readonly disallowedTools: string[];
   readonly tools: string[];
@@ -147,6 +150,8 @@ export interface AgentSdkDeps {
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
   /** The directory every spawn starts in. */
   readonly spawnCwd: AgentSdkBackendDeps["agentSdkCwd"];
+  /** The plugin directory every spawn loads. */
+  readonly spawnPlugin: AgentSdkBackendDeps["agentSdkPlugin"];
 }
 
 /** `consumeTurnStream` parameter shape. */

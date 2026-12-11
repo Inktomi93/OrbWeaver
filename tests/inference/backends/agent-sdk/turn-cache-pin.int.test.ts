@@ -10,11 +10,14 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import type { SessionCache } from "#inference/backends/agent-sdk/session/store.ts";
 import { AGENT_PROMPT_TAIL_JOINER } from "#inference/contract/chat.ts";
-import { EPHEMERAL } from "#inference/contract/wire.ts";
 import { conformanceRoot } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 import { FINISHED_TURN, flagValue, MODEL, REPLY } from "./turn.fixtures.ts";
+
+// The directive every Anthropic breakpoint carries, checked against the turn store's own parameter type.
+const EPHEMERAL_DIRECTIVE = { type: "ephemeral" } as const satisfies Parameters<SessionCache["turnStore"]>[2];
 
 const CACHE_CONTROL = "cache_control";
 const blockSchema = z.looseObject({ type: z.string(), text: z.string().optional() });
@@ -81,7 +84,7 @@ const WREN_TURN = [...OPENING, assistantRow(REPLY), userRow(SECOND_CUE, true)];
 test("a depth in the prompt's own user run marks the committed line as its own block, ahead of the cue", { tags: "slow" }, async () => {
   const [mira] = await spawnsOf([{ history: MIRA_TURN, depth: 0 }]);
   expect(mira?.prompt.content).toEqual([
-    { type: "text", text: COMMITTED, [CACHE_CONTROL]: { type: EPHEMERAL } },
+    { type: "text", text: COMMITTED, [CACHE_CONTROL]: EPHEMERAL_DIRECTIVE },
     { type: "text", text: `${AGENT_PROMPT_TAIL_JOINER}${FIRST_CUE}` },
   ]);
   // The seed carries no marker of its own: the one this turn places is on the prompt.
@@ -110,7 +113,7 @@ test("the next speaker forks from the shared prefix without the first speaker's 
   // Wren's seed is Mira's seed plus the committed line and her reply; the committed line carries the pin.
   expect(withoutMarkers(wren.frames.slice(0, mira.frames.length))).toEqual(withoutMarkers(mira.frames));
   expect(wren.frames.slice(mira.frames.length)).toEqual([
-    { role: "user", content: [{ type: "text", text: COMMITTED, [CACHE_CONTROL]: { type: EPHEMERAL } }] },
+    { role: "user", content: [{ type: "text", text: COMMITTED, [CACHE_CONTROL]: EPHEMERAL_DIRECTIVE }] },
     { role: "assistant", content: [{ type: "text", text: REPLY }] },
   ]);
   expect(wren.prompt.content).toEqual([{ type: "text", text: SECOND_CUE }]);
@@ -125,4 +128,31 @@ test("a turn that carries no depth places no breakpoint on its prompt or its see
       .flat()
       .filter((marker) => marker !== undefined),
   ).toEqual([]);
+});
+
+// Every breakpoint a spawn was given, on its seed frames and its prompt blocks.
+function placedMarkers(spawned: Spawned | undefined): unknown[] {
+  const promptBlocks = typeof spawned?.prompt.content === "string" ? [] : (spawned?.prompt.content ?? []);
+  return [...markers(spawned?.frames ?? []).flat(), ...promptBlocks.map((block) => block[CACHE_CONTROL])].filter((marker) => marker !== undefined);
+}
+
+const EMPTY_SEED_ROW = [...OPENING.slice(0, 2), userRow(""), assistantRow("Fine."), userRow(COMMITTED)];
+
+test("a depth that lands on the prompt's last row, or on a row that renders to nothing, places no breakpoint of ours", { tags: "slow" }, async () => {
+  const spawned = await spawnsOf([
+    // The prompt's last row: the runtime marks the last message itself, so a pin there would only split the prompt.
+    { history: OPENING, depth: 0 },
+    // An empty committed line under the cue: the pin would split off an empty block ahead of the cue.
+    { history: [...OPENING.slice(0, 2), userRow(""), userRow(FIRST_CUE, true)], depth: 0 },
+    // An empty user row in the seed has no frame, so the frame above it must not take its pin.
+    { history: EMPTY_SEED_ROW, depth: 2 },
+  ]);
+  expect(spawned.map(placedMarkers)).toEqual([[], [], []]);
+  // The seed is still whole: the same frames a turn with no depth seeds.
+  const [undepthed] = await spawnsOf([{ history: EMPTY_SEED_ROW }]);
+  expect(spawned[2]?.frames).toEqual(undepthed?.frames);
+  expect(undepthed?.frames.length).toBeGreaterThan(0);
+  // Positive control: the same seed with the row filled pins that row's frame.
+  const [filled] = await spawnsOf([{ history: [...OPENING.slice(0, 2), userRow("Ahoy."), assistantRow("Fine."), userRow(COMMITTED)], depth: 2 }]);
+  expect(placedMarkers(filled)).toEqual([EPHEMERAL_DIRECTIVE]);
 });

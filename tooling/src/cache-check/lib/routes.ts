@@ -16,7 +16,6 @@ export const ROUTE_SPECS: Readonly<Record<CacheRoute, RouteSpec>> = {
     credentialEnv: "ANTHROPIC_PROBE_KEY",
     required: true,
     runByDefault: true,
-    warmUp: false,
     knownFailures: {},
   },
   openrouter: {
@@ -25,7 +24,6 @@ export const ROUTE_SPECS: Readonly<Record<CacheRoute, RouteSpec>> = {
     credentialEnv: "OPENROUTER_PROBE_KEY",
     required: true,
     runByDefault: true,
-    warmUp: false,
     knownFailures: {},
   },
   // The API-key row of the agent-sdk wire: the same bundled runtime and request shape as the subscription row, billed
@@ -36,9 +34,6 @@ export const ROUTE_SPECS: Readonly<Record<CacheRoute, RouteSpec>> = {
     credentialEnv: "ANTHROPIC_PROBE_KEY",
     required: true,
     runByDefault: false,
-    // The runtime adds its context reminder after the first prompt of a model's first turn in a process, and every later
-    // seed carries it right after its first frame; the first fork after a boot pays that move once.
-    warmUp: true,
     knownFailures: {},
   },
 };

@@ -1,6 +1,6 @@
-// Just enough DER for the IP certificate tests (D275), written apart from the library under test so its CSR and
-// certificates are read by other code: an X.509 v3 certificate with one iPAddress SAN signed by an ECDSA key, and a
-// PKCS#10 reader that returns the public key and the SAN GeneralNames as tag and bytes.
+// Just enough DER for the IP certificate tests (D275) and the agent-sdk wire proxy, written apart from the library under
+// test so its CSR and certificates are read by other code: an X.509 v3 certificate with one iPAddress or dNSName SAN
+// signed by an ECDSA key, and a PKCS#10 reader that returns the public key and the SAN GeneralNames as tag and bytes.
 
 import type { KeyObject } from "node:crypto";
 import { createPublicKey, sign } from "node:crypto";
@@ -8,7 +8,8 @@ import { createPublicKey, sign } from "node:crypto";
 const TAG = { integer: 0x02, bitString: 0x03, octetString: 0x04, oid: 0x06, utf8: 0x0c, sequence: 0x30, set: 0x31, utcTime: 0x17 } as const;
 /** The context tag of a GeneralName iPAddress: `[7]`, primitive. */
 export const GENERAL_NAME_IP_TAG = 0x87;
-/** The context tag of a GeneralName dNSName: `[2]`, primitive. */
+// The context tag of a GeneralName dNSName: `[2]`, primitive.
+const GENERAL_NAME_DNS_TAG = 0x82;
 const OID = {
   commonName: "2.5.4.3",
   subjectAltName: "2.5.29.17",
@@ -78,25 +79,35 @@ export function ipBytes(address: string): Buffer {
   return Buffer.from(words.flatMap((word) => [Math.floor(word / BYTE), word % BYTE]));
 }
 
-/** A PEM certificate for `address` over `subjectPublicKey`, signed by `issuerKey` (a P-256 key). */
-export function ipCertificatePem(options: {
-  readonly address: string;
+interface CertificateOptions {
   readonly subjectPublicKey: KeyObject;
   readonly issuerKey: KeyObject;
   readonly issuerName: string;
   readonly serial: number;
   readonly notBefore: number;
   readonly notAfter: number;
-}): string {
+}
+
+/** A PEM certificate for `address` over `subjectPublicKey`, signed by `issuerKey` (a P-256 key). */
+export function ipCertificatePem(options: CertificateOptions & { readonly address: string }): string {
+  return certificatePem(options, options.address, tlv(GENERAL_NAME_IP_TAG, ipBytes(options.address)));
+}
+
+/** A PEM certificate for the host name `host` over `subjectPublicKey`, signed by `issuerKey` (a P-256 key). */
+export function dnsCertificatePem(options: CertificateOptions & { readonly host: string }): string {
+  return certificatePem(options, options.host, tlv(GENERAL_NAME_DNS_TAG, Buffer.from(options.host, "ascii")));
+}
+
+function certificatePem(options: CertificateOptions, subject: string, generalName: Buffer): string {
   const algorithm = sequence(oid(OID.ecdsaWithSha256));
-  const san = sequence(oid(OID.subjectAltName), tlv(TAG.octetString, sequence(tlv(GENERAL_NAME_IP_TAG, ipBytes(options.address)))));
+  const san = sequence(oid(OID.subjectAltName), tlv(TAG.octetString, sequence(generalName)));
   const tbs = sequence(
     tlv(EXPLICIT_CONTEXT, tlv(TAG.integer, Buffer.from([2]))),
     tlv(TAG.integer, Buffer.from([options.serial])),
     algorithm,
     name(options.issuerName),
     sequence(utcTime(options.notBefore), utcTime(options.notAfter)),
-    name(options.address),
+    name(subject),
     options.subjectPublicKey.export({ type: "spki", format: "der" }),
     tlv(EXPLICIT_CONTEXT + 3, sequence(san)),
   );

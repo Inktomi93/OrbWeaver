@@ -9,12 +9,10 @@ import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts"
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import type { AnthropicCacheDirective } from "#src/contract/wire.ts";
 import type { SeededSessionDecision } from "../contract.ts";
-import type { RuntimeContextEntry, RuntimeContextKind } from "./frames.ts";
 import {
   buildSeedFrames,
   isBranchDivergence,
   pinnedRunOf,
-  runtimeContextOf,
   savedSessionTotals,
   seedSessionId,
   sessionContainsSeedPrefix,
@@ -22,12 +20,6 @@ import {
   toSeedTurns,
   withCachePin,
 } from "./frames.ts";
-
-/** Whose runtime context a seed may carry: one connection, which one owner holds, on one model. */
-export interface ContextScope {
-  readonly connectionId: UserConnectionId;
-  readonly model: string;
-}
 
 // "" is internal-only for the main transcript's subpath — never handed back to the SDK, where "" is invalid.
 const MAIN_TRANSCRIPT_SUBPATH = "";
@@ -194,10 +186,9 @@ export class SessionCache {
    * `forkSession`: it mints a random id, but swipe-back discovery is content-addressed (recomputes a
    * branch's id with `seedSessionId` from canon alone) — a random fork id would be unfindable on return.
    */
-  async ensureSeededSession(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[], model: string): Promise<SeededSessionDecision> {
+  async ensureSeededSession(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[]): Promise<SeededSessionDecision> {
     const cacheKey = chatConnectionKey(chatId, connectionId);
     const turns = toSeedTurns(seed);
-    const context = this.contextFor({ connectionId, model });
     if (turns.length === 0) {
       this.byChatConnection.delete(cacheKey);
       return { sessionId: null, disposition: "cleared" };
@@ -211,22 +202,22 @@ export class SessionCache {
       // Diverged from the recorded lineage — probe the deterministic candidate for THIS seed first: a
       // regenerate re-derives the id of the lineage its previous attempt ran on, which the probe re-adopts
       // (exact) or rewinds to the seed (grown by the rejected turn).
-      const readopted = await this.readoptDeterministicCandidate(chatId, connectionId, turns, context);
+      const readopted = await this.readoptDeterministicCandidate(chatId, connectionId, turns);
       if (readopted !== null) {
         return readopted;
       }
       // Branch divergence (shares a prefix): fork under a new deterministic lineage, leaving the recorded
       // one intact so a later swipe-back re-derives + re-adopts it as a plain resume.
       if (isBranchDivergence(rows, turns, seed[0]?.role === "assistant")) {
-        return await this.seedFresh(chatId, connectionId, { turns, context }, "forked");
+        return await this.seedFresh(chatId, connectionId, turns, "forked");
       }
       // Non-branch divergence (no shared prefix, e.g. window-slide): reseed in place — preserving the
       // lineage buys nothing here, so the cheapest rewrite (same id, changed suffix) wins.
-      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId: recorded }, buildSeedFrames(turns, recorded, context));
+      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId: recorded }, buildSeedFrames(turns, recorded));
       await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: recorded });
       return { sessionId: recorded, disposition: "reseeded" };
     }
-    return await this.seedFresh(chatId, connectionId, { turns, context });
+    return await this.seedFresh(chatId, connectionId, turns);
   }
 
   /**
@@ -240,7 +231,6 @@ export class SessionCache {
     chatId: ChatId,
     connectionId: UserConnectionId,
     turns: readonly AgentSeedTurn[],
-    context: readonly SessionStoreEntry[],
   ): Promise<SeededSessionDecision | null> {
     const cacheKey = chatConnectionKey(chatId, connectionId);
     for (let salt = 0; salt < MAX_SEED_SALT; salt++) {
@@ -254,7 +244,7 @@ export class SessionCache {
         this.byChatConnection.set(cacheKey, sessionId);
         return { sessionId, disposition: "readopted" };
       }
-      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId, context));
+      await this.store.replace({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId));
       await persistUpdate(this.writer, this.log, { connectionId, sdkSessionId: sessionId });
       this.byChatConnection.set(cacheKey, sessionId);
       return { sessionId, disposition: "rewound" };
@@ -266,16 +256,15 @@ export class SessionCache {
   private async seedFresh(
     chatId: ChatId,
     connectionId: UserConnectionId,
-    seeding: { readonly turns: readonly AgentSeedTurn[]; readonly context: readonly SessionStoreEntry[] },
+    turns: readonly AgentSeedTurn[],
     seededAs: "seeded" | "forked" = "seeded",
   ): Promise<SeededSessionDecision> {
-    const { turns, context } = seeding;
     const cacheKey = chatConnectionKey(chatId, connectionId);
     for (let salt = 0; salt < MAX_SEED_SALT; salt++) {
       const sessionId = seedSessionId(chatId, connectionId, turns, salt);
       const rows = await this.loadSession(sessionId);
       if (rows.length === 0) {
-        await this.store.append({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId, context));
+        await this.store.append({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId));
         this.byChatConnection.set(cacheKey, sessionId);
         const reaped = await persistInsert(this.writer, this.log, {
           chatId,
@@ -309,7 +298,6 @@ export class SessionCache {
     sessionId: AgentSdkSessionId,
     seed: readonly AgentSeedTurn[] | undefined,
     directive: AnthropicCacheDirective,
-    scope: ContextScope,
   ): { readonly store: SessionStore; readonly marked: () => boolean } {
     const { store } = this;
     const run = seed === undefined ? null : pinnedRunOf(toSeedTurns(seed));
@@ -323,34 +311,9 @@ export class SessionCache {
       marked = view.marked;
       return view.entries;
     };
-    const append = (key: SessionKey, entries: SessionStoreEntry[]): Promise<void> => {
-      this.learnContext(scope, runtimeContextOf(entries));
-      return store.append(key, entries);
-    };
+    const append = store.append.bind(store);
     const remove = store.delete?.bind(store);
     return { store: { append, load, ...(remove === undefined ? {} : { delete: remove }) }, marked: (): boolean => marked };
-  }
-
-  // The runtime's latest whole context attachment of each kind, per connection and model. The connection belongs to one
-  // owner, so nothing one owner's runtime wrote reaches another owner's seed; the model reminder names the model, so two
-  // models never share one. A newer entry of a kind replaces the older in place, which keeps the seed's order.
-  private readonly context = new Map<UserConnectionId, Map<string, Map<RuntimeContextKind, SessionStoreEntry>>>();
-
-  private learnContext(scope: ContextScope, entries: readonly RuntimeContextEntry[]): void {
-    if (entries.length === 0) {
-      return;
-    }
-    const models = this.context.get(scope.connectionId) ?? new Map<string, Map<RuntimeContextKind, SessionStoreEntry>>();
-    const known = models.get(scope.model) ?? new Map<RuntimeContextKind, SessionStoreEntry>();
-    for (const { kind, entry } of entries) {
-      known.set(kind, entry);
-    }
-    models.set(scope.model, known);
-    this.context.set(scope.connectionId, models);
-  }
-
-  private contextFor(scope: ContextScope): readonly SessionStoreEntry[] {
-    return [...(this.context.get(scope.connectionId)?.get(scope.model)?.values() ?? [])];
   }
 
   /** The spend totals the session's transcript saved, which the runtime carries into its next result. */

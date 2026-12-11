@@ -103,6 +103,8 @@ const ISOLATION_PINS: Readonly<Record<ClaudeIsolationPinKey, string>> = {
   CLAUDE_CODE_DISABLE_ADVISOR_TOOL: "1",
   CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
   CLAUDE_CODE_DISABLE_AGENT_VIEW: "1",
+  // A self-hosted install sends no runtime telemetry (event logging, evals, error intake) on its users' behalf.
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   // PREFIX-CACHE HYGIENE: the per-request attribution header churns the system prompt and defeats caching.
   CLAUDE_CODE_ATTRIBUTION_HEADER: "0",
 };

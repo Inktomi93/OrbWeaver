@@ -811,6 +811,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     userRuntimeDir: (ownerId, scope) => userRuntimeDirs.dirFor(ownerId, scope),
     agentSdkCwd: () => userRuntimeDirs.spawnCwd(),
+    agentSdkPlugin: () => userRuntimeDirs.spawnPlugin(),
     // Configured provider URLs use this graph's egress guard before its injected raw transport.
     // URL validation always runs; EGRESS_FIREWALL additionally gates scoped endpoint pins/admission
     // and the physical connector's hostname/address/port verdict. Untrusted or provider-returned URLs

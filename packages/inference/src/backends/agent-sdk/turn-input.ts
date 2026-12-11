@@ -232,7 +232,7 @@ function cachePinOf(
     return pinned > 0 && pinned < split.prompt.length ? { seed: split.seed, promptPinnedLength: pinned } : { seed: split.seed };
   }
   const through = seedTurnsFor(rows.slice(0, at + 1)).length;
-  if (through === 0 || through === seedTurnsFor(rows.slice(0, at)).length) {
+  if (through === seedTurnsFor(rows.slice(0, at)).length) {
     return { seed: split.seed };
   }
   return { seed: split.seed.map((turn, index) => (index === through - 1 ? { ...turn, cachePin: true } : turn)) };

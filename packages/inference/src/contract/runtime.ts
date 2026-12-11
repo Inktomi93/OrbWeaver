@@ -426,6 +426,9 @@ export interface InferenceDeps {
   /** The empty directory an agent-sdk spawn starts in: the runtime reports its working directory and repository state
    *  to the model, so it must never be the server's own. */
   readonly agentSdkCwd: () => string;
+  /** The directory holding the plugin every agent-sdk spawn loads, written with `AGENT_SDK_PLUGIN_FILES`: it keeps the
+   *  runtime's host-context reminders out of every request. */
+  readonly agentSdkPlugin: () => string;
   /** `queryWorker` is the host's pool choice, read on the host and never sent to a worker. */
   readonly localLight?:
     | (LocalLightWorkerOptions & { readonly cache?: LocalLightModelCache | undefined; readonly queryWorker?: LocalLightQueryWorker | undefined })

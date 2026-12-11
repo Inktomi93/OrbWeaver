@@ -228,7 +228,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     {
       prompt: await queryPromptOf(req, deps.normalizeImageBytes),
       options: {
-        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps.spawnCwd()),
+        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps),
         ...gen.options,
         ...mergeMountedOptions(dynamicHook, chatToolOptions(req, turnId, log), terminal ?? {}),
         ...structured.options,
@@ -313,7 +313,7 @@ function turnSessionStore(
   if (resume === undefined) {
     return { store: sessions.store, breakpoints: (): number => prompt };
   }
-  const view = sessions.turnStore(resume, req.seed, RUNTIME_CACHE_DIRECTIVE, { connectionId: req.connection.connectionId, model: req.connection.model });
+  const view = sessions.turnStore(resume, req.seed, RUNTIME_CACHE_DIRECTIVE);
   return { store: view.store, breakpoints: (): number => prompt + (view.marked() ? 1 : 0) };
 }
 
@@ -482,7 +482,7 @@ async function resolveResumeId(req: AgentSdkChatRequest, sessions: SessionCache)
     return { resume: undefined, disposition: "fresh" };
   }
   if (req.seed !== undefined) {
-    const decision = await sessions.ensureSeededSession(req.chatId, req.connection.connectionId, req.seed, req.connection.model);
+    const decision = await sessions.ensureSeededSession(req.chatId, req.connection.connectionId, req.seed);
     return decision.sessionId === null
       ? { resume: undefined, disposition: decision.disposition }
       : { resume: decision.sessionId, disposition: decision.disposition };
