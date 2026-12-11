@@ -4,8 +4,8 @@
 // overridden, Reset removes a declared step whole, and every patch the editor builds parses through the declared schema.
 // A declared price is the user's whole statement for the route, so it never carries a rate the editor draws no row for.
 
-import type { DeclaredKeys, FactRow, RouteDeclared } from "@orb/client/lib";
-import { factRowId } from "@orb/client/lib";
+import type { DeclaredKeys, FactRow, FeatureKeys, QuirkLeaf, RouteDeclared } from "@orb/client/lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, factRowId } from "@orb/client/lib";
 import type { EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, declaredPathSchema, estimatedCostOf, OWN_SERVER_FEATURES, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -26,6 +26,15 @@ function rowsOf(provider: EndpointFeatures, declared: RouteDeclared | null): rea
   return quirkFactRows({ layers: [provider], label: "Provider", ownServerFeatures: OWN_SERVER_FEATURES, ownServer: true }, declared?.features);
 }
 
+/** The editor's own definition of the leaf at `keys`, whose unset words and value format the row must carry. */
+function leafAt(field: keyof typeof ENDPOINT_FEATURE_LEAVES_BY_FIELD, keys: FeatureKeys): QuirkLeaf {
+  const leaf = ENDPOINT_FEATURE_LEAVES_BY_FIELD[field].find((candidate) => candidate.keys.join("/") === keys.join("/"));
+  if (leaf === undefined) {
+    throw new Error(`the editor defines no leaf at ${keys.join("/")}`);
+  }
+  return leaf;
+}
+
 function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {
   const row = rows.find((candidate) => factRowId(candidate.keys) === factRowId(keys));
   if (row === undefined) {
@@ -44,7 +53,7 @@ function declare(provider: EndpointFeatures, declared: RouteDeclared | null, key
 
 test("a flat price offers the threshold alone, and declaring it opens a step at the flat price", () => {
   const rows = rowsOf(FLAT, null);
-  expect(rowAt(rows, THRESHOLD)).toMatchObject({ overridden: false });
+  expect(rowAt(rows, THRESHOLD)).toMatchObject({ value: leafAt("pricing", ["pricing", "tiers", 0, "minPromptTokens"]).unset, overridden: false });
   expect(rows.map((row) => factRowId(row.keys))).not.toContain(factRowId(TIER_IN));
 
   const opened = declare(FLAT, null, THRESHOLD, "100000");
@@ -140,7 +149,7 @@ const FULL_PRICE = {
 const OPTIONAL_PART_KEYS = ["cacheReadPerMTok", "cacheWritePerMTok", "cacheWrite1hPerMTok", "reasoningPerMTok", "perRequestUsd"] as const;
 
 test.for(OPTIONAL_PART_KEYS)("a flat price offers a row for its %s, and declaring it adds that part to the base pair", (part) => {
-  expect(rowAt(rowsOf(FLAT, null), ["features", "pricing", part])).toMatchObject({ overridden: false });
+  expect(rowAt(rowsOf(FLAT, null), ["features", "pricing", part])).toMatchObject({ value: leafAt("pricing", ["pricing", part]).unset, overridden: false });
   const declared = declare(FLAT, null, ["features", "pricing", part], "0.5");
   expect(declared.features?.pricing).toEqual({ inputPerMTok: 1, outputPerMTok: 2, [part]: 0.5 });
 });
@@ -174,10 +183,10 @@ test.for(["inputPerMTok", "outputPerMTok", ...OPTIONAL_PART_KEYS] as const)(
 
 test("the flat fee row shows the fee it holds, and an unset sleeping key draws a row with no override", () => {
   const fee = rowAt(rowsOf({ pricing: { inputPerMTok: 1, outputPerMTok: 2, perRequestUsd: 0.002 } }, null), ["features", "pricing", "perRequestUsd"]);
-  expect(fee.value).toContain("0.002");
+  expect(fee.value).toBe(leafAt("pricing", ["pricing", "perRequestUsd"]).format?.(0.002));
   const sleeping = rowAt(
     rowsOf({ sleep: { isSleepingPath: declaredPathSchema.parse("/is_sleeping"), wakePath: declaredPathSchema.parse("/wake_up") } }, null),
     ["features", "sleep", "sleepingKey"],
   );
-  expect(sleeping).toMatchObject({ overridden: false });
+  expect(sleeping).toMatchObject({ value: leafAt("sleep", ["sleep", "sleepingKey"]).unset, overridden: false });
 });
