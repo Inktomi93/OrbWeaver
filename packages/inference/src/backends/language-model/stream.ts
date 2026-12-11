@@ -33,7 +33,7 @@ import { z } from "zod";
 import { classifyHttpStatus } from "#backends/http";
 import type { CutToolCall, DrainCallbacks, StreamDrain, WitnessBook, WitnessKind } from "#backends/wire";
 import type { GeneratedImage, ToolCallInput } from "#contract";
-import { ProviderError } from "#contract";
+import { mediaKindOfType, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -58,7 +58,6 @@ function isStreamEndedError(error: Error): boolean {
   return error.name === STREAM_SENTINEL_NAME && error.message === STREAM_ENDED_WITHOUT_FINISH;
 }
 
-const IMAGE_PREFIX = "image/";
 // The router's span keys under `providerMetadata.openrouter`, filed from the response's `url_citation` annotation by
 // `packages/inference/src/backends/openai-compat/router-frames.ts`. A zero-width span and an empty string both read as
 // "the wire supplied none".
@@ -173,7 +172,7 @@ interface Accumulator {
 
 /** A generated `file` part → the cross-family `GeneratedImage` (bytes as base64, a URL as a reference). */
 export function generatedImageOf(file: Pick<LanguageModelV4File, "mediaType" | "data">): GeneratedImage | null {
-  if (!file.mediaType.startsWith(IMAGE_PREFIX)) {
+  if (mediaKindOfType(file.mediaType) !== "image") {
     return null;
   }
   if (file.data.type === "url") {

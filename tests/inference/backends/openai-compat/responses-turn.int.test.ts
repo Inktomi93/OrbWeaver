@@ -16,7 +16,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
-import { ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
+import { mediaPart, ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -113,8 +113,10 @@ async function send(
     readonly tools?: ChatTool[];
     readonly fetch?: typeof fetch;
     readonly prefillReasoning?: string;
-    /** The per-turn half of the system prompt; the static half is {@link SYSTEM_TEXT}. */
+    /** The per-turn half of the system prompt. */
     readonly dynamicSystem?: string;
+    /** The static half of the system prompt; unset is {@link SYSTEM_TEXT}. */
+    readonly staticSystem?: string;
   } = {},
 ): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
@@ -143,7 +145,7 @@ async function send(
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
     params: options.params ?? {},
-    systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
+    systemPrompt: { static: options.staticSystem ?? SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
     ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { type: "auto" as const } }),
@@ -259,6 +261,50 @@ test("Claude on OpenRouter's Responses route marks its cached system prefix with
   const input = rolesArray.parse(sent.body["input"]);
   expect(JSON.stringify(input[0])).toContain('"prompt_cache_breakpoint"');
   expect(JSON.stringify(sent.body)).not.toContain('"cache_control"');
+});
+
+// A breakpoint route whose model caches nothing under its minimum leaves a system prefix that short unmarked, as the chat
+// route does; a breakpoint there would buy nothing.
+test("a breakpoint route leaves a system prefix under the model's cache minimum unmarked, and marks one past it", async () => {
+  const minimum = 1024;
+  const capability = generationCapability({
+    turns: {
+      assistantPrefill: false,
+      midConversationSystem: true,
+      historySystemRows: true,
+      roleHandlingFloor: "none",
+      explicitPromptCache: true,
+      promptCacheFormat: "openai-breakpoint",
+      promptCacheDefaultEnabled: true,
+      cacheMinTokens: minimum,
+    },
+  });
+  const short = await send({ capability });
+  expect(JSON.stringify(short.body["input"])).not.toContain('"prompt_cache_breakpoint"');
+  // The control: the same route with a system prefix past the minimum marks it.
+  const long = await send({ capability }, { staticSystem: `${SYSTEM_TEXT} `.repeat(minimum) });
+  expect(JSON.stringify(rolesArray.parse(long.body["input"])[0])).toContain('"prompt_cache_breakpoint"');
+});
+
+// The Responses converter has no media part for an assistant item, so a prior reply's picture leaves the history with
+// the prior-reply warning, never silently.
+test("a prior reply's picture is withheld from the assistant item with the prior-reply warning, and a text-only reply raises none", async () => {
+  const pictured: ChatHistoryMessage[] = [
+    { role: "user", content: [{ type: "text", text: "Draw the orb." }] },
+    { role: "assistant", content: [{ type: "text", text: "Here it is." }, mediaPart({ kind: "image", url: "data:image/png;base64,aGk=" })] },
+    { role: "user", content: [{ type: "text", text: "Make it bluer." }] },
+  ];
+  const withheldOf = (events: readonly ChatEvent[]): number =>
+    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.priorReplyMediaWithheld).length;
+  const sent = await send({ capability: generationCapability({ input: ["text", "image"] }) }, { history: pictured });
+  expect(JSON.stringify(sent.body["input"])).not.toContain("aGk=");
+  expect(withheldOf(sent.events)).toBe(1);
+  // The control: the same history with a text-only reply warns nothing.
+  const plain = await send(
+    { capability: generationCapability({ input: ["text", "image"] }) },
+    { history: pictured.map((message) => (message.role === "assistant" ? { role: "assistant", content: [{ type: "text", text: "Here it is." }] } : message)) },
+  );
+  expect(withheldOf(plain.events)).toBe(0);
 });
 
 // A marking route splits the system prompt on this protocol as on chat: the static half is an `input` row of its own and

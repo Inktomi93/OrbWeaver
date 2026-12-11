@@ -2,7 +2,7 @@
 // SDK's: it hoists the leading system block(s), places `cacheControl` per message, forwards a mid-history
 // `system` row + its `clearAt` under the betas the curated row enabled, and merges same-role rows
 // (a no-op after our floor). Ours: the prompt plan, the cache PLACEMENT (the one placer,
-// `packages/inference/src/backends/wire/cache-control.ts`), the shared reducer and result fold, pre-commit retry. The
+// `packages/inference/src/backends/wire/cache-control.ts`), the shared reducer, result fold and turn choreography. The
 // thinking, effort, prefill and structured carriers are the composed plan's (`packages/inference/src/plan/compose.ts`);
 // this file emits them.
 //
@@ -13,42 +13,33 @@
 // plan-index walk would not align here even if the block were legal.
 
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
-import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { RequestIds } from "@orb/contracts/chat";
-import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import type { Clock, ScheduleOp } from "@orb/kit/time";
 import {
   cachePolicyContextOf,
-  createLiveEvents,
-  emitTurnSpanEvents,
-  finishedTurn,
   PROVIDER_THINKING_DROPPED_EVENT,
   providerLogger,
-  rateLimitFromHeaders,
-  requestIdsFromHeaders,
   resolvedScrubSet,
-  responseCacheOf,
   responseReplaySupportedFor,
-  runWithPreCommitRetry,
-  turnAbortSignal,
   typedTurnFailure,
 } from "#backends/http";
-import type { WirePlan } from "#backends/language-model";
+import type { HostedTurn, WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
-  drainStream,
-  emitTurnReceipts,
+  openHostedTurn,
   plannedOptions,
+  priorReplyMediaWithheld,
   replayedPlan,
   reportedCostOf,
   sdkWarnings,
   standardSampling,
   toChatResult,
+  unsentVerbosity,
   withMessageOptions,
 } from "#backends/language-model";
 import type { DrainCallbacks, StreamDrain, WitnessBook } from "#backends/wire";
@@ -66,18 +57,20 @@ import {
   prefixBindingDropsOf,
   refuseWitnessedCut,
   requestFieldWarnings,
+  servedTierWarnings,
   upstreamRoutingBody,
   VENDOR_METADATA_WITNESS,
   witnessBook,
   witnessUnnamedFields,
 } from "#backends/wire";
-import type { AnthropicChatRequest, ChatHistoryMessage, ChatResult, ProviderError, RateLimitSnapshot } from "#contract";
+import type { AnthropicChatRequest, ChatHistoryMessage, ChatResult, ProviderError } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import { nativeFormatOf, STRUCTURED_VEHICLE_ROWS } from "#src/contract/structured.ts";
-import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
+import { nativeFormatOf } from "#src/contract/structured.ts";
+import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
@@ -86,11 +79,14 @@ import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import type { AnthropicCall, AnthropicChatDeps } from "./contract.ts";
+import { ANTHROPIC_WIRE } from "./contract.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
-import { billedAsOf, iterationUsageOf, servedTierNote } from "./iterations.ts";
+import { anthropicServedTierOf, billedAsOf, iterationUsageOf } from "./iterations.ts";
 import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
+
+const NO_ASSISTANT_MEDIA = "the Anthropic Messages wire does not permit media inside an assistant turn";
 
 // `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
 // the curated row says the model honours it).
@@ -114,31 +110,14 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
   };
 }
 
-function placeCache(args: {
-  readonly plan: WirePlan;
-  readonly req: AnthropicChatRequest;
-  readonly cachePlan: ExplicitCachePlan | null;
-  readonly generation: GenerationCapability;
-  readonly log: ProviderLogger;
-  readonly toolBlocks: number;
-  readonly automaticCache: ExplicitCachePlan | null;
-}): { readonly patches: ReadonlyMap<number, JSONObject>; readonly written: CacheWriteReceipt } {
-  const { plan, req, cachePlan, generation, log, toolBlocks } = args;
-  const placed = placeExplicitCacheMarkers({ plan: cachePlan, rows: plan.rows, staticSystem: req.systemPrompt.static.trim(), generation, log });
-  return {
-    patches: placed.patches,
-    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, toolBlocks, requestBlocks: args.automaticCache === null ? 0 : 1 },
-  };
-}
-
 // The SDK option names `anthropicOptions` writes and `appliedEffortOf` reads back.
 const ANTHROPIC_OPTION_KEY = { thinking: "thinking", effort: "effort" } as const satisfies Record<string, keyof AnthropicLanguageModelOptions>;
 
 // Manual-budget thinking interleaves with tool calls only under this beta; adaptive thinking interleaves on its own
 // (platform.claude.com/docs/en/build-with-claude/thinking, "Interleaved thinking"). Without it a budget model writes no
-// thinking between calls (reports/inference-reasoning-audit/2026-12-08-verified.md, C9).
+// thinking between calls (reports/inference-reasoning-audit/2026-12-08-verified.md, C9). The beta is a fact of the wire's
+// `enabled` thinking type, which the plan's spelling names, so it is chosen here off that type.
 const INTERLEAVED_THINKING_BETA = "interleaved-thinking-2025-05-14";
-const BUDGET_THINKING_TYPE = "enabled";
 
 // The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off.
 const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
@@ -166,14 +145,11 @@ function toolCacheOptions(generation: GenerationCapability, cachePlan: ExplicitC
     : undefined;
 }
 
-// How the SDK carries a planned payload: `outputFormat` (`output_config.format`) for a native format, so the SDK
-// never picks a vehicle itself, and one call with parallel use off for a tool vehicle.
-function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguageModelOptions, "structuredOutputMode" | "disableParallelToolUse"> {
-  const vehicle = plan.responseFormat?.vehicle;
-  if (vehicle === undefined) {
-    return {};
-  }
-  return STRUCTURED_VEHICLE_ROWS[vehicle].native ? { structuredOutputMode: "outputFormat" } : { disableParallelToolUse: true };
+// How the SDK carries a planned native format: `outputFormat` (`output_config.format`), so the SDK never picks a vehicle
+// itself. A tool vehicle's one-call rule is the tools planner's (`turn.tools.parallelOff`), gated on the route's
+// parallel-control fact.
+function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguageModelOptions, "structuredOutputMode"> {
+  return nativeFormatOf(plan) === undefined ? {} : { structuredOutputMode: "outputFormat" };
 }
 
 // The planned schema when the payload rides `output_config.format`; a tool vehicle's schema is the tool's own.
@@ -183,7 +159,7 @@ function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknow
 
 function anthropicOptions(
   req: AnthropicChatRequest,
-  turn: ComposedTurn<"anthropic-messages">,
+  turn: ComposedTurn<typeof ANTHROPIC_WIRE>,
   warnings: ResolvedWarning[],
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
@@ -194,9 +170,7 @@ function anthropicOptions(
   const { toolCache } = model;
   const { knobs, structured: plan } = turn;
   const { thinking, effort } = turn.reasoning.spelling;
-  if (knobs.verbosity !== undefined) {
-    warnings.push({ code: WARNING_CODE.verbosityDropped, message: "verbosity ignored: the anthropic wire has no verbosity field" });
-  }
+  warnings.push(...unsentVerbosity(knobs, ANTHROPIC_WIRE));
   const modelled = {
     ...(model.automaticCache === null ? {} : ({ cacheControl: { ...model.automaticCache.directive } } satisfies Partial<AnthropicLanguageModelOptions>)),
     // `sendReasoning` is deliberately NOT spelled: the SDK's request builder defaults it to true
@@ -205,7 +179,7 @@ function anthropicOptions(
     [ANTHROPIC_OPTION_KEY.thinking]: thinking,
     ...(effort !== undefined ? ({ [ANTHROPIC_OPTION_KEY.effort]: effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...(turn.tools.parallelOff ? ({ disableParallelToolUse: true } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
-    ...(thinking.type === BUDGET_THINKING_TYPE && turn.tools.tools !== undefined
+    ...(thinking.type === "enabled" && turn.tools.tools !== undefined
       ? ({ anthropicBeta: [INTERLEAVED_THINKING_BETA] } satisfies Partial<AnthropicLanguageModelOptions>)
       : {}),
     ...anthropicStructuredOptions(plan),
@@ -231,21 +205,17 @@ function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOpti
   const thinking = anthropic?.[ANTHROPIC_OPTION_KEY.thinking];
   const thinkingType = isJsonObject(thinking) ? thinking["type"] : undefined;
   if (typeof thinkingType === "string" && OFF_THINKING_TYPES.includes(thinkingType)) {
-    return "none";
+    return EFFORT_OFF;
   }
   return effortWordOf(anthropic?.[ANTHROPIC_OPTION_KEY.effort]);
 }
 
 interface StreamOnceArgs {
-  readonly scheduleTimeout: ScheduleOp;
+  readonly turn: HostedTurn;
   readonly call: AnthropicCall;
-  readonly options: LanguageModelV4CallOptions;
-  readonly req: AnthropicChatRequest;
-  readonly now: Clock;
+  readonly options: Omit<LanguageModelV4CallOptions, "abortSignal">;
+  readonly route: AnthropicChatRequest["connection"]["route"];
   readonly markCommitted: () => void;
-  readonly onFirstDelta: (at: number) => void;
-  /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
-  readonly onResponse: (headers: SharedV4Headers | undefined) => void;
 }
 
 // What one attempt produced: the drained stream, the unmodelled events its reply screen withheld, and the reasoning
@@ -264,59 +234,32 @@ export function reasoningFieldsWitness(book: WitnessBook): NonNullable<DrainCall
   };
 }
 
-// One attempt: the stream drained through the reply screen, each attempt with its own witness books.
+// One attempt: the stream drained through the reply screen, each attempt with its own witness books. A failure the
+// screen saw cut is refused with the events it withheld.
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
-  const { call, req, markCommitted } = args;
-  const onDelta = req.onDelta;
-  const idle = turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, args.scheduleTimeout);
-  let first = true;
-  const commit = (): void => {
-    if (first) {
-      first = false;
-      args.onFirstDelta(args.now());
-    }
-    markCommitted();
-  };
+  const { call } = args;
   // A pre-commit retry redials, so each attempt screens into its own book.
   const book = witnessBook();
   const lost = witnessBook();
   const fields = witnessBook();
+  const model = anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) });
   try {
-    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) }).doStream({
-      ...args.options,
-      abortSignal: idle.signal,
-    });
-    args.onResponse(response?.headers);
-    const drain = await drainStream(
-      stream,
-      {
-        label: call.label,
-        onPart: idle.reset,
-        onText: (text): void => {
-          commit();
-          onDelta?.({ kind: "text", text });
-        },
-        onReasoning: (text): void => {
-          commit();
-          onDelta?.({ kind: "reasoning", text });
-        },
-        onReasoningMetadata: reasoningFieldsWitness(fields),
-      },
+    const drain = await args.turn.attempt(
+      args.markCommitted,
+      (abortSignal) => model.doStream({ ...args.options, abortSignal }),
+      { onReasoningMetadata: reasoningFieldsWitness(fields) },
       book,
     );
     return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
-    throw refuseWitnessedCut(error, lost, { label: call.label, route: req.connection.route });
-  } finally {
-    idle.dispose();
+    throw refuseWitnessedCut(error, lost, { label: call.label, route: args.route });
   }
 }
-
 // One Messages turn as compose plans it, beside the prompt layout its ask read and the warnings that layout raised.
 interface AnthropicTurnPlan {
   readonly plan: WirePlan;
   readonly rowWarnings: readonly ResolvedWarning[];
-  readonly composed: ComposedTurn<"anthropic-messages"> | ComposeRefusal;
+  readonly composed: ComposedTurn<typeof ANTHROPIC_WIRE> | ComposeRefusal;
 }
 
 /** Compose a Messages turn without sending it. The runner sends this plan, and the route selector composes the same
@@ -339,7 +282,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
   });
-  const composed = composeTurn("anthropic-messages", connection, generation, composeAskOf(req, plan, cache));
+  const composed = composeTurn(ANTHROPIC_WIRE, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), rowWarnings, composed };
 }
 
@@ -360,35 +303,29 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["anthropic-messages"]["anthropic-messages"]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[ANTHROPIC_WIRE][ANTHROPIC_WIRE]),
     ...rowWarnings,
+    ...priorReplyMediaWithheld(plan, NO_ASSISTANT_MEDIA),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
-  const startedAt = deps.now();
-  let firstDeltaAt: number | undefined;
-  // A box, not a `let`: the value is assigned inside the stream callback, and TypeScript narrows a `let` read
-  // after an `await` to its initializer (a property read is re-widened across the call).
-  const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; responseCache: ResponseCache | undefined } = {
-    rateLimit: null,
-    requestIds: null,
-    responseCache: undefined,
-  };
   const secrets = resolvedScrubSet(connection);
+  const classify = (err: unknown): ProviderError =>
+    typedTurnFailure(err, { label, secrets, wire: connection.wire, now: deps.now, log, model: connection.model, mode: structured.mode });
+  const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
   const cachePlan = explicitCachePlan(composed.cache);
   const automaticCache = automaticCachePlan(composed.cache);
-  // The Messages wire takes no media block inside an assistant turn, so what a prior reply carried is left out. It is its own
-  // code, not the attachment one: the model can see this kind of input, it is the reply's output the wire cannot carry back.
-  const priorReplyKinds = [...new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))];
-  if (priorReplyKinds.length > 0) {
-    warnings.push({
-      code: WARNING_CODE.priorReplyMediaWithheld,
-      message: `a prior reply's ${priorReplyKinds.join(" and ")} was not re-sent: the Anthropic Messages wire does not permit media inside an assistant turn`,
-    });
-  }
-  // The tool list is its own cacheable prefix. Decided BEFORE `placeCache` so the cache record can count the
+  // The tool list is its own cacheable prefix. Decided BEFORE the placement so the cache record can count the
   // breakpoint the option builder is about to place (Anthropic's per-request breakpoint budget is small).
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
-  const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
+  const cache = placeExplicitCacheMarkers({
+    plan: cachePlan,
+    rows: plan.rows,
+    staticSystem: req.systemPrompt.static.trim(),
+    generation,
+    toolBlocks: toolCache === undefined ? 0 : 1,
+    requestBlocks: automaticCache === null ? 0 : 1,
+    log,
+  });
   const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.anthropic, cache.patches);
   const spelled = spellSampling(composed.sampling, { sampling: composed.knobs.sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
   const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache, sampling: spelled.options });
@@ -405,45 +342,9 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     samplerBody: { ...spelled.body, ...upstreamRoutingBody(connection, req.chatId), ...contextCompressionBody(connection, knobs) },
     warnings,
   };
-  const classify = (err: unknown): ProviderError =>
-    typedTurnFailure(err, { label, secrets, wire: connection.wire, now: deps.now, log, model: connection.model, mode: structured.mode });
-  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error on purpose (the classification is
-  // only the retry policy's input). Left alone, every streaming-chat failure would escape the package raw: a
-  // cancelled turn would surface a bare `DOMException: AbortError` where the agent-sdk and local-light wires surface
-  // `ProviderError{kind:"aborted"}`. So the classify happens here, outside everything that needs the raw error.
-  // `classify` returns an existing `ProviderError` untouched.
-  const live = createLiveEvents(req.onEvent, deps.now);
-  const { drain, report, fields } = await runWithPreCommitRetry(
-    (markCommitted) =>
-      streamOnce({
-        scheduleTimeout: deps.scheduleTimeout,
-        call,
-        options: { ...options, prompt },
-        req,
-        now: deps.now,
-        markCommitted,
-        onFirstDelta: (at) => {
-          firstDeltaAt = at;
-        },
-        onResponse: (headers) => {
-          response.rateLimit = rateLimitFromHeaders(headers, deps.now());
-          response.requestIds = requestIdsFromHeaders(headers);
-          response.responseCache = composed.cache.replay.supported ? responseCacheOf(headers, secrets) : undefined;
-          live.onResponse();
-        },
-      }),
-    classify,
-    {
-      signal: req.signal,
-      now: deps.now,
-      scheduleTimeout: deps.scheduleTimeout,
-      random: deps.random,
-      onRetry: live.onRetry,
-      ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
-    },
-  ).catch((err: unknown): never => {
-    throw classify(err);
-  });
+  const { drain, report, fields } = await turn.typed(
+    turn.retry((markCommitted) => streamOnce({ turn, call, options: { ...options, prompt }, route: connection.route, markCommitted })),
+  );
   // The SDK's OWN drops land in the SAME array as the funnel's, BEFORE the result is folded, so one push reaches the
   // turn's `warning` events and the emitted turn records alike.
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
@@ -451,10 +352,9 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;
   const billedAs = billedAsOf(drain.usage?.raw);
-  const tierNote = servedTierNote(drain.usage?.raw, connection);
-  if (tierNote !== null) {
-    warnings.push(tierNote);
-  }
+  // The request's `service_tier` (`auto`, `standard_only`) is a capacity policy that names no serving tier, so only the
+  // reply's tier is read here.
+  warnings.push(...servedTierWarnings(anthropicServedTierOf(drain.usage?.raw), undefined, connection));
   const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), {
     at: finishedAt,
     cacheWriteTtl: composed.cache.prefix.ttl,
@@ -465,22 +365,23 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     report,
     answered: refusal !== null || hasOutcome(drain),
     label,
-    route: req.connection.route,
+    route,
     warnings,
     log,
     logged: deps.loggedWitnesses,
   });
-  foldUnnamedFields(fields, { label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
+  foldUnnamedFields(fields, { label, route, warnings, log, logged: deps.loggedWitnesses });
+  const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,
     wire: connection.wire,
-    route: connection.route,
+    route,
     connectionId: connection.connectionId,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.anthropic,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
-    startedAt,
-    firstDeltaAt,
+    startedAt: turn.startedAt,
+    firstDeltaAt: turn.firstDeltaAt(),
     now: finishedAt,
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
@@ -500,55 +401,18 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
           estimatedCost: iterated.cost,
         }),
   });
-  // A classifier block rides as the existing `refusal` member; the rate-limit canary joins it in `finishedTurn`.
-  const turn = await finishedTurn({
-    req,
+  raiseThinkingDrops(log, drain, turnId, connection.model);
+  // A classifier block rides as the existing `refusal` member; the rate-limit canary joins it in the finish.
+  return await turn.finish({
     folded,
     structured,
     refusals: refusal === null ? [] : [refusal],
-    rateLimit: response.rateLimit,
     finishedAt,
-    log,
-    turnId,
-  });
-  // One number, two gates: both surfaces report THIS computed placement fact — the span always (its absence
-  // would read as a turn that never tried to cache), the log only where the placer wrote something.
-  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
-  emitTurnReceipts({
     log,
     turnId,
     knobs,
     generation,
-    api: req.connection.api,
-    providerId: req.connection.providerId,
-    requestedModel: req.connection.model,
-    requestedParams: { ...req.params },
-    usage: turn.usage,
     warnings,
-    ...(breakpointsPlaced > 0
-      ? {
-          cache: {
-            breakpointsPlaced,
-            breakpointOffsets: cache.written.historyDepths,
-          },
-        }
-      : {}),
+    cache: cache.written,
   });
-  raiseThinkingDrops(log, drain, turnId, connection.model);
-  // The turn's own timeline. The records above are the LOG surface; these three are the TRACE surface,
-  // and they answer the questions a span's duration alone cannot (first-delta split, stop reason, cache hit).
-  emitTurnSpanEvents({
-    addSpanEvent: deps.addSpanEvent,
-    turnId,
-    model: connection.model,
-    startedAt,
-    firstDeltaAt,
-    turn,
-    cache: {
-      breakpointsPlaced,
-      readTokens: turn.usage.cacheReadTokens,
-      writeTokens: turn.usage.cacheWriteTokens,
-    },
-  });
-  return live.settle(turn);
 }

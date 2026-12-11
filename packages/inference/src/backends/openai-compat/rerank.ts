@@ -25,7 +25,7 @@ import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
-import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ModelCall, RerankDeps } from "./contract.ts";
@@ -53,7 +53,7 @@ function scorable(doc: RerankDocument, multimodal: boolean): boolean {
 async function toScoreParam(text: string | undefined, image: RerankDocument["image"], normalize: NormalizeImageBytes): Promise<ScoreParam> {
   const content: ChatContentPart[] = [];
   if (image !== undefined) {
-    content.push({ type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: await toImageUrl(image, normalize) } });
+    content.push(imageUrlPart(await toImageUrl(image, normalize)));
   }
   if (text !== undefined && text.trim().length > 0) {
     content.push({ type: CHAT_PART_TYPE.text, text });

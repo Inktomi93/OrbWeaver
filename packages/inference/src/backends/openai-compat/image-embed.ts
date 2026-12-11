@@ -32,7 +32,7 @@ import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
-import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
@@ -67,12 +67,8 @@ function toMessages(instruction: string, content: ChatContentPart[]): WireMessag
   ];
 }
 
-function imagePart(url: string): ChatContentPart {
-  return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url } };
-}
-
 async function pairParts(pair: ImageEmbedPair, normalize: NormalizeImageBytes): Promise<ChatContentPart[]> {
-  const parts: ChatContentPart[] = [imagePart(await toImageUrl(pair.image, normalize))];
+  const parts: ChatContentPart[] = [imageUrlPart(await toImageUrl(pair.image, normalize))];
   if (pair.text.trim().length > 0) {
     parts.push({ type: CHAT_PART_TYPE.text, text: pair.text });
   }
@@ -87,7 +83,7 @@ async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes
   }
   if (input.kind === "image") {
     const images = Array.isArray(input.input) ? input.input : [input.input];
-    return await Promise.all(images.map(async (image) => [imagePart(await toImageUrl(image, normalize))]));
+    return await Promise.all(images.map(async (image) => [imageUrlPart(await toImageUrl(image, normalize))]));
   }
   const pairs = Array.isArray(input.input) ? input.input : [input.input];
   return await Promise.all(pairs.map(async (pair) => await pairParts(pair, normalize)));

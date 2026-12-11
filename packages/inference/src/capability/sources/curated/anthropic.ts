@@ -203,10 +203,10 @@ export const anthropicRows = [
   },
   {
     match: { model: CLAUDE_FAMILY, wire: "anthropic-messages" },
-    generation: { turns: { promptCacheFormat: "cache-control" } },
+    generation: { turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true } },
     evidence: {
-      dated: "2026-10-05",
-      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker",
+      dated: "2026-12-11",
+      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker, and a prefix under the minimum cacheable length is processed uncached with no error (docs/law/anthropic-api-surface.md, prompt caching)",
     },
   },
   {

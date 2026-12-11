@@ -23,7 +23,7 @@ import {
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
-import { CHAT_BODY_KEY, CHAT_PART_TYPE, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
@@ -112,7 +112,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
   const toolCalls = nativeToolCalls(row["tool_calls"]);
   const callId = typeof row["tool_call_id"] === "string" ? row["tool_call_id"] : undefined;
   const answered = callId === undefined ? undefined : toolNames.get(callId);
-  const thinking = row["reasoning_content"] ?? row["reasoning"];
+  const thinking = row[CHAT_WIRE_KEY.reasoningContent] ?? row["reasoning"];
   return {
     role: row["role"],
     content: text,
@@ -325,7 +325,7 @@ function slotOf(message: unknown, state: StreamState): Json {
   return {
     role: "assistant",
     content: typeof msg["content"] === "string" ? msg["content"] : "",
-    ...(typeof msg["thinking"] === "string" && msg["thinking"] !== "" ? { ["reasoning_content"]: msg["thinking"] } : {}),
+    ...(typeof msg["thinking"] === "string" && msg["thinking"] !== "" ? { [CHAT_WIRE_KEY.reasoningContent]: msg["thinking"] } : {}),
     ...(toolCalls !== undefined ? { ["tool_calls"]: toolCalls } : {}),
   };
 }

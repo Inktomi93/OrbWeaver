@@ -994,6 +994,8 @@ const TEST_CONSTANT_HOMES = {
     "buildWirePlan: the wire plan the shaping suite hands the shaper beside a body one row short of it, which no inference door forwards",
   "packages/inference/src/backends/language-model/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/response-map.ts":
+    "responseMapTranslation: the reply reshaper the body-guard and carry suites hand the capture tap, whose unparsable-JSON and carried-field cases only a scripted reply can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/inference/src/backends/language-model/stream.ts":
