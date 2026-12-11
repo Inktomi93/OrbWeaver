@@ -12,6 +12,7 @@ const CLAUDE_FAMILY = "^(anthropic/)?claude[-/]";
 // legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
 // fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
 // model key. haiku-4-5 is absent: it 400s any system row.
+const OPUS_4_8 = "opus-4[-.]8";
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5([-.]5)?|opus-4[-.]8|haiku-5[-.]5)$";
 
 // The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
@@ -403,7 +404,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
+      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
     },
     generation: {
       reasoning: {
@@ -845,7 +846,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
+      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
       wire: "agent-sdk",
     },
     generation: {

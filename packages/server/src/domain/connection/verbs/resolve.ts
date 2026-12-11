@@ -85,7 +85,7 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
     const resolved = await resolveChatTarget(ctx, params);
     const cacheContext = cacheContextOf(resolved);
     const route = presetRouteOf(resolved, params.params, cacheContext);
-    const { thinkingBudgetAddsToCap, outputCapRequired, verbosityField } = route.features;
+    const { thinkingBudgetAddsToCap, outputCapRequired } = route.features;
     const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext);
     // The readout names a refused axis by its code alone; the planner's sentences say which setting the route cannot
     // spell, and they are operator copy.
@@ -96,7 +96,7 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
       );
     }
     return {
-      route: { ...toResolvedView(route), cacheContext: cacheContextOf(route), features: { thinkingBudgetAddsToCap, outputCapRequired, verbosityField } },
+      route: { ...toResolvedView(route), cacheContext: cacheContextOf(route), features: { thinkingBudgetAddsToCap, outputCapRequired } },
       intent: statedOnConnection(params.params, resolved),
       carriage,
     };

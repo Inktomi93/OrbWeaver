@@ -173,10 +173,10 @@ export function makeResolvedView(overrides: Partial<ResolvedConnectionView> = {}
 export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnectionView> = {}): ResolvedCacheConnectionView {
   const { cacheContext, features, ...base } = overrides;
   const view = makeResolvedView(base);
-  const { thinkingBudgetAddsToCap, outputCapRequired, verbosityField } = resolvedFields("chat").features;
+  const { thinkingBudgetAddsToCap, outputCapRequired } = resolvedFields("chat").features;
   return {
     ...view,
-    features: features ?? { thinkingBudgetAddsToCap, outputCapRequired, verbosityField },
+    features: features ?? { thinkingBudgetAddsToCap, outputCapRequired },
     cacheContext: cacheContext ?? {
       promptSettings: SHIPPED_PROMPT_CACHE,
       responseReplaySupported: false,

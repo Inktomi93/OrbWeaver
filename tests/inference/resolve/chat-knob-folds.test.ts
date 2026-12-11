@@ -204,17 +204,3 @@ test("a thinking budget on a model that reasons by level is dropped by name, ada
   expect(budget.reasoning).toMatchObject({ enabled: true, budgetTokens: 2048 });
   expect(budget.warnings).toEqual([]);
 });
-
-// A verbosity level rides only where the model lists it and the route's request has a field to carry it: the Messages and
-// Gemini wires have none, so the funnel drops it once, by name, whatever the row states.
-test.for([
-  { api: "chat-completions", carried: true },
-  { api: "anthropic-messages", carried: false },
-  { api: "google-generative-ai", carried: false },
-] as const)("a stated verbosity on the $api route is carried: $carried", ({ api, carried }) => {
-  const knobs = resolveChat({ verbosity: "low" }, makeGenerationRead(makeGenerationCapability({ verbosity: ["low", "high"] })), {
-    route: makeOutputRoute(api),
-  });
-  expect(knobs.verbosity).toBe(carried ? "low" : undefined);
-  expect(warned(knobs.warnings, WARNING_CODE.verbosityDropped)).toHaveLength(carried ? 0 : 1);
-});

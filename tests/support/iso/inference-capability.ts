@@ -137,7 +137,7 @@ export function makeGenerationRead(generation: GenerationCapability = makeGenera
 /** The output facts of `api`'s protocol-default route, folded as the resolver folds a row that states none: the route a
  *  turn sizes its cap against when nothing on it changes how a reasoning budget and the cap combine. */
 export function makeOutputRoute(api: ChatApi = "chat-completions"): {
-  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired" | "verbosityField">;
+  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired">;
 } {
   return { features: foldRouteFeatures(api) };
 }

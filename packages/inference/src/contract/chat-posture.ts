@@ -58,8 +58,7 @@ export function postureOfTask(task: Task): ChatPosture {
 /** The route facts the output sizing reads. The reasoning channel is optional: a caller that names none sizes for a route
  *  whose wire spells every effort level. */
 export interface OutputRoute {
-  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired" | "verbosityField"> &
-    Partial<Pick<ResolvedRouteFeatures, "reasoningChannel">>;
+  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired"> & Partial<Pick<ResolvedRouteFeatures, "reasoningChannel">>;
 }
 
 /** What a turn's resolution depends on beyond the intent and the model. */

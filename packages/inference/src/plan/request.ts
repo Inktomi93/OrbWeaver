@@ -262,17 +262,11 @@ function resolveSamplerOrder(
   return completeSamplerOrder(wanted, orderable);
 }
 
-// A level rides only where the model lists it and the route's request has a verbosity field to carry it.
-function resolveVerbosity(
-  wanted: UserIntent["verbosity"],
-  levels: readonly Verbosity[] | undefined,
-  hasField: boolean,
-  warnings: ResolvedWarning[],
-): Verbosity | undefined {
+function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verbosity[] | undefined, warnings: ResolvedWarning[]): Verbosity | undefined {
   if (wanted === undefined) {
     return;
   }
-  if (!hasField || levels?.includes(wanted) !== true) {
+  if (levels?.includes(wanted) !== true) {
     warnings.push({ code: WARNING_CODE.verbosityDropped, message: VERBOSITY_DROPPED_WARNING });
     return;
   }
@@ -361,7 +355,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   // Where the wire refuses a chosen off and the model then reasons at its own default, the cap a replay sends.
   const replayMaxOutputTokens = reasoning.offChosen === true ? sentOutputCap(capability, { mode: reasoning.mode, enabled: true }, sizing) : maxOutputTokens;
   const sampling = resolveSampling(intent, capability, reasoning, warnings);
-  const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, options.route.features.verbosityField, warnings);
+  const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
   const reasoningMode = resolveReasoningMode(intent.reasoningMode, capability.reasoning.executionModes, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);
   const contextCompression = resolveContextCompression(intent.providerContextCompression, capability, warnings);

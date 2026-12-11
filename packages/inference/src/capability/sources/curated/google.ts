@@ -73,12 +73,20 @@ function onCompat(
   }));
 }
 
+// Any `gemini-` model but an embedder, and a Gemma 4 id.
+const GEMINI_ID = "gemini-(?!embedding)";
+const GEMMA_4_ID = "gemma-4-[-.0-9a-z]+";
+// Withdraws the Gemini ids that are not chat models (image, speech, transcription, live); the second also withdraws
+// Computer Use, which the two rows that state it read.
+const NOT_CHAT_ONLY = "(?!.*(image|nano-banana|transcribe|tts|live))";
+const NOT_CHAT_ONLY_COMPUTER_USE = "(?!.*(image|nano-banana|transcribe|tts|live|computer-use))";
+
 // A Gemma 4 id on the built-in row, bare as its catalog stores it or with the list's `models/` prefix.
-const GOOGLE_GEMMA_IDS = "(models/)?gemma-4-[-.0-9a-z]+";
+const GOOGLE_GEMMA_IDS = `(models/)?${GEMMA_4_ID}`;
 
 export const googleRows = [
   {
-    match: { model: "^(google/|models/)?gemini-(?!embedding)" },
+    match: { model: `^(google/|models/)?${GEMINI_ID}` },
     generation: { nativeApi: "google-generative-ai" },
     evidence: {
       dated: "2026-12-07",
@@ -86,7 +94,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|gemma-4-[-.0-9a-z]+)$`, provider: "google", wire: "google-generative-ai" },
+    match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|${GEMMA_4_ID})$`, provider: "google", wire: "google-generative-ai" },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
       dated: "2026-12-06",
@@ -97,7 +105,7 @@ export const googleRows = [
   // row: a bare Gemma id on a user's own server is that server's model, not Google's.
   ...onCompat(
     {
-      match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/gemma-4-[-.0-9a-z]+)$` },
+      match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/${GEMMA_4_ID})$` },
       generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
       evidence: {
         dated: "2026-12-06",
@@ -108,7 +116,7 @@ export const googleRows = [
   ),
   {
     match: {
-      model: "^(google/|models/)?gemini-(?!embedding)",
+      model: `^(google/|models/)?${GEMINI_ID}`,
     },
     kind: "generation",
     generation: {
@@ -123,7 +131,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live|computer-use))", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY_COMPUTER_USE}`, wire: "google-generative-ai" },
     generation: { input: ["text", "image", "video", "audio", "file"] },
     evidence: {
       dated: "2026-12-06",
@@ -131,7 +139,7 @@ export const googleRows = [
     },
   },
   ...onCompat({
-    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live|computer-use))" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY_COMPUTER_USE}` },
     generation: { input: ["text", "image", "video", "audio"] },
     evidence: {
       dated: "2026-12-06",
@@ -139,7 +147,7 @@ export const googleRows = [
     },
   }),
   {
-    match: { model: "^(google/|models/)?gemini-(?!embedding)" },
+    match: { model: `^(google/|models/)?${GEMINI_ID}` },
     // Gemini keeps a system message only as the leading system instruction: no route leaves a later one in place, so
     // a system row that ends or sits inside the history folds, on every route. The message-handling floor is stated
     // per route below, where a history that opens on a model turn was measured.
@@ -152,7 +160,7 @@ export const googleRows = [
   // Native contents hold no system role, so every system row folds; adjacent same-role rows and a history that opens on
   // a model turn are served.
   {
-    match: { model: "^(models/)?gemini-(?!embedding)", provider: "google", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}`, provider: "google", wire: "google-generative-ai" },
     generation: { turns: { roleHandlingFloor: "semi-strict" } },
     evidence: {
       dated: "2026-12-07",
@@ -162,7 +170,7 @@ export const googleRows = [
   // The OpenAI-compatible layer lifts a later system row into the instruction, and the model obeys it. It serves
   // adjacent same-role rows and a history that opens on an assistant row, so it takes every row as sent.
   ...onCompat({
-    match: { model: "^(models/)?gemini-(?!embedding)" },
+    match: { model: `^(models/)?${GEMINI_ID}` },
     generation: { turns: { midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none" } },
     evidence: {
       dated: "2026-12-07",
@@ -170,7 +178,7 @@ export const googleRows = [
     },
   }),
   {
-    match: { model: "^(google/|models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))" },
+    match: { model: `^(google/|models/)?${GEMINI_ID}${NOT_CHAT_ONLY}` },
     generation: { tools: { parallel: true }, output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-09-30",
@@ -178,7 +186,7 @@ export const googleRows = [
     },
   },
   ...onCompat({
-    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY}` },
     generation: {
       tools: { parallel: true, parallelControl: false, forcedChoiceWithNativeFormat: false },
       output: { structured: ["schema", "json-object"] },
@@ -379,7 +387,7 @@ export const googleRows = [
   },
   ...onCompat(
     {
-      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      match: { model: `^models/${GEMMA_4_ID}$` },
       generation: { context: { window: 262_144, maxInputTokens: 262_144 }, output: { maxTokens: { min: 1, max: 32_768 } } },
       evidence: {
         dated: "2026-12-06",
@@ -577,7 +585,7 @@ export const googleRows = [
   },
   // Gemma 4 thinks by default and takes only two thinking levels; a budget, and so an off turn, answers 400.
   {
-    match: { model: "^(models/)?gemma-4-[-.0-9a-z]+$", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: "google-generative-ai" },
     generation: {
       input: ["text", "image"],
       tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false },
@@ -591,7 +599,7 @@ export const googleRows = [
   },
   ...onCompat(
     {
-      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      match: { model: `^models/${GEMMA_4_ID}$` },
       generation: {
         input: ["text", "image"],
         tools: { parallel: true, parallelControl: false, forcedChoiceWithNativeFormat: false },
@@ -633,7 +641,7 @@ export const googleRows = [
   // Google's OpenAI-compatible layer refuses `top_k`, `seed` and both penalties, so every Gemini set, Gemini 3's included,
   // loses them on that route: this row replaces the all-route Gemini 3 set above.
   ...onCompat({
-    match: { model: "^(models/)?gemini-(?!embedding)" },
+    match: { model: `^(models/)?${GEMINI_ID}` },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -684,7 +692,7 @@ export const googleRows = [
   // Gemma 4 honours its samplers: temperature 0 with top-k 1 repeats one reply, temperature 2 does not. Neither route
   // takes a penalty, and the compatible layer also refuses seed and top-k. That layer honours a JSON schema too.
   {
-    match: { model: "^(models/)?gemma-4-[-.0-9a-z]+$", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: "google-generative-ai" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-07",
@@ -693,7 +701,7 @@ export const googleRows = [
   },
   ...onCompat(
     {
-      match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
+      match: { model: `^models/${GEMMA_4_ID}$` },
       generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true }, output: { structured: ["schema"] } },
       evidence: {
         dated: "2026-12-07",
@@ -864,7 +872,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY}`, wire: "google-generative-ai" },
     generation: { tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false } },
     evidence: {
       dated: "2026-10-05",

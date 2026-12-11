@@ -23,7 +23,7 @@ export type CachePolicyContext = z.infer<typeof cachePolicyContextSchema>;
 export interface ResolvedCacheConnectionView extends ResolvedConnectionView {
   readonly cacheContext: CachePolicyContext;
   /** The route's output facts, so a preview sizes the cap exactly as the turn's `resolveChat` does. */
-  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired" | "verbosityField">;
+  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired">;
 }
 
 const prefixCacheSchemas = {

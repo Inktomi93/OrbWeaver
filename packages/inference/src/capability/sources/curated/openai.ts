@@ -170,6 +170,8 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
 
 // The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
 // `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none.
+// The GPT-4 chat families (4.1 and 4o, each with its mini and nano), as the routed-prefix rows read them.
+const GPT4_FAMILY_IDS = "gpt-4(\\.1|o)(-mini|-nano)?";
 const NON_REASONING_LOGPROB_IDS = "gpt-4(\\.1|o)(-mini)?";
 const OFF_ONLY_LOGPROB_IDS = "gpt-(5\\.(1|2|4(-mini|-nano)?|5|6-(luna|terra|sol))|6-(luna|sol)|6\\.1-terra)";
 const LOGPROB_PROBE_DATED = "2026-12-06";
@@ -327,7 +329,7 @@ export const openaiRows = [
   // OpenRouter forwards the non-reasoning GPT ids to OpenAI, whose ceiling is the same. A Custom endpoint proxying them
   // states its own.
   {
-    match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
+    match: { provider: OPENROUTER_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
     generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
@@ -337,7 +339,7 @@ export const openaiRows = [
   // NanoGPT enforces the same ceiling on these ids with its own refusal. LiteRouter does not: it served 129 tools on gpt-4o and
   // gpt-4o-mini:payg, so it states none.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
+    match: { provider: NANOGPT_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
     generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
@@ -395,7 +397,7 @@ export const openaiRows = [
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
   // would otherwise be offered vLLM's extras, which OpenAI refuses by name.
   {
-    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?$", wire: "openai-compat" },
+    match: { model: `^(openai/)?${GPT4_FAMILY_IDS}$`, wire: "openai-compat" },
     generation: {
       sampling: {
         temperature: { min: 0, max: 2 },
