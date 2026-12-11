@@ -80,6 +80,40 @@ async function host(): Promise<{ readonly load1: number; readonly availableGiB: 
   return { load1: Number((loadavg()[0] ?? Number.NaN).toFixed(2)), availableGiB: Number((available / KIB_PER_GIB).toFixed(GIB_DIGITS)) };
 }
 
+// Linux reports thread CPU time in clock ticks of 10 ms (USER_HZ 100).
+const MS_PER_TICK = 10;
+const STAT_UTIME_FIELD = 13;
+const STAT_STIME_FIELD = 14;
+const BUSIEST_THREADS = 6;
+
+// CPU time of each thread of this process, keyed by thread id. Worker threads start in order, so the pool's shared worker
+// has a lower id than its query worker.
+async function threadCpu(): Promise<Map<number, { readonly name: string; readonly ms: number }>> {
+  const threads = new Map<number, { readonly name: string; readonly ms: number }>();
+  for (const tid of await readdir("/proc/self/task")) {
+    const stat = await readFile(`/proc/self/task/${tid}/stat`, "utf8").catch(() => "");
+    const name = (await readFile(`/proc/self/task/${tid}/comm`, "utf8").catch(() => "")).trim();
+    // The name field is parenthesized and may hold spaces, so the numeric fields are counted after its close.
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const ticks = Number(fields[STAT_UTIME_FIELD - 2]) + Number(fields[STAT_STIME_FIELD - 2]);
+    if (Number.isFinite(ticks)) {
+      threads.set(Number(tid), { name, ms: ticks * MS_PER_TICK });
+    }
+  }
+  return threads;
+}
+
+// The threads that used the most CPU between two readings.
+function busiest(
+  before: Map<number, { readonly name: string; readonly ms: number }>,
+  after: Map<number, { readonly name: string; readonly ms: number }>,
+): { readonly tid: number; readonly name: string; readonly ms: number }[] {
+  return [...after]
+    .map(([tid, { name, ms }]) => ({ tid, name, ms: ms - (before.get(tid)?.ms ?? 0) }))
+    .toSorted((a, b) => b.ms - a.ms)
+    .slice(0, BUSIEST_THREADS);
+}
+
 const round = (ms: number): number => Number(ms.toFixed(1));
 
 async function timed<T>(run: () => Promise<T>): Promise<{ readonly ms: number; readonly value: T }> {
@@ -155,6 +189,7 @@ async function contentionRun({ roles, signal }: Measured): Promise<object> {
 async function signupRun({ built, signal, principalOf }: Measured): Promise<object> {
   const signupStart = performance.now();
   const at = (): number => round(performance.now() - signupStart);
+  const cpuBefore = await threadCpu();
   const joiner = await principalOf(await built.sessions.ensureUser(JOINER));
   const joinerRoles = built.runtime.roleClientsFor(joiner);
   const seeding = { done: false };
@@ -172,7 +207,8 @@ async function signupRun({ built, signal, principalOf }: Measured): Promise<obje
   }
   await seed;
   const seedMs = at();
-  return { seedMs, queries, ...(await firstSearches({ built, signal, ownerId: joiner.userId, at })) };
+  const seedThreadCpuMs = busiest(cpuBefore, await threadCpu());
+  return { seedMs, seedThreadCpuMs, queries, ...(await firstSearches({ built, signal, ownerId: joiner.userId, at })) };
 }
 
 // Retry the account's first search until it answers, and keep each change in which of its spaces is moving.

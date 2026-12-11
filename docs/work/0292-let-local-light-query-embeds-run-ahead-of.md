@@ -43,7 +43,9 @@ A newly bound embed space and, with `LOCAL_LIGHT_PREFETCH=off`, the boot load th
 | Steady process RSS | 2.02 to 2.09 GiB | 3.93 to 4.01 GiB |
 | Peak process RSS | 2.11 to 2.15 GiB | 3.95 to 4.39 GiB |
 
-The query worker costs about 1.9 GiB steady and 2.2 GiB peak. In the sign-up run past 500 ms the seed took 7.7 s against about 3 s in the other two; every thread of the process shares the one pinned CPU, and the cause is not isolated.
+The query worker costs about 1.9 GiB steady and 2.2 GiB peak.
+
+Three more sign-up runs started at a 1-minute load under 6 with about 75 GiB available (`reports/alpha-product-completion/signup-quiet-1/` to `signup-quiet-3/`). With the query worker, every query embed during the seed took 243 to 470 ms, except one at 526 ms: the first query of a run, as the seed started. Per-thread CPU time shows the cause. Over a seed of about 3 s, the server thread, the V8 helper threads and both workers together used CPU time close to the seed's wall time (2.6 to 2.8 s of about 3 to 3.3 s), all on the one pinned CPU. A query needs about 100 ms of CPU, so its wall time is two to five times that. On two CPUs (`signup-two-cpus/`) the same run kept every query at or under 284 ms. Pinned to one CPU, the 500 ms bar holds only while the seed leaves the CPU idle part of the time.
 
 A first search can still refuse with `search_space_reindexing`: the new account's first embed generation reads as moving until its cards, memory and documents sweeps finish. That window ran from 0 to 16.7 s across the sign-up runs. `tests/server/entry/boot/local-light-first-use.int.test.ts` pins the refusal during a first build; serving a first build while it runs needs an owner ruling.
 
