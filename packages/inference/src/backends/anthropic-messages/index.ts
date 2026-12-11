@@ -4,8 +4,7 @@
 // It has no agent path (the Claude Code loop belongs to the subscription wire), no embeddings and no images.
 
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { resolvedScrubSet } from "#backends/http";
-import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
+import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
@@ -17,14 +16,13 @@ export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
 function dialOf(req: ListModelsRequest): ModelsDial {
   const { connection } = req;
-  return {
+  return modelsDialOf({
     baseUrl: connection.baseUrl,
     secret: connection.credential.secret,
-    secrets: resolvedScrubSet(connection),
+    transport: connection.transport,
     label: `${connection.providerId} models`,
     signal: req.signal,
-    headers: connection.transport?.headers,
-  };
+  });
 }
 
 export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<typeof ANTHROPIC_WIRE> {

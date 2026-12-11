@@ -14,15 +14,14 @@ import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger } from "#backends/http";
 import { toImageUrl } from "#src/plan/media.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatResult, ChatWire, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError, holdsSession, mediaPart, textPart } from "../contract/chat.ts";
+import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import { ProviderError } from "../contract/errors.ts";
-
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
 import { routedChatRequest } from "../route/index.ts";
 
-const SIDE_GEN_POSTURE = "side-gen";
 // A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
 // preset's tag pair, or this house pair where the role states none or one `splittableTagPair` cannot carry. A
 // structured item does not: a literal tag inside a JSON string value is the payload's own content.

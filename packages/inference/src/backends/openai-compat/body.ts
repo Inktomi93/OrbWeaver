@@ -45,7 +45,7 @@ import type { WirePlan } from "#backends/language-model";
 import { userBodyOf } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
-import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
+import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE, STAMP_UNLANDED_SEED_DROP } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, imageUrlPart, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
@@ -180,10 +180,7 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record
   const last = rows.at(-1);
   if (!isPlainObject(last) || last["role"] !== "assistant") {
     if (stamp.seed !== undefined) {
-      args.warnings.push({
-        code: WARNING_CODE.prefillReasoningDropped,
-        message: "prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps",
-      });
+      args.warnings.push(STAMP_UNLANDED_SEED_DROP);
     }
     return body;
   }

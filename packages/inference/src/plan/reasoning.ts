@@ -61,6 +61,7 @@ import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.t
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
+import { droppedKnob } from "./sampling.ts";
 import { userDecidesTemplateKwarg, userOwnedBodyKeys } from "./turns.ts";
 
 const ADAPTIVE_BUDGET_WARNING = "reasoning budget ignored: adaptive model takes effort only (an explicit budget 400s the model)";
@@ -134,7 +135,7 @@ function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLeve
     warnings.push({ code: WARNING_CODE.effortClamped, message: effortClampedMessage(effort, edge, levels), appliedEffort: edge });
     return edge;
   }
-  warnings.push({ code: "effort_dropped", message: effortDroppedMessage(effort, levels) });
+  warnings.push({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage(effort, levels) });
   return undefined;
 }
 
@@ -155,18 +156,19 @@ function edgeLevelFor(effort: EffortLevel, levels: readonly EffortLevel[]): Effo
   return asked < bottom ? EFFORT_LEVELS[bottom] : undefined;
 }
 
-// The least budget an effort level derives: Anthropic's documented thinking minimum. A range whose own minimum is
-// near zero (gemini-2.5-flash takes 1) would otherwise derive a few dozen tokens for `low`, which thinks nothing.
-const DERIVED_BUDGET_FLOOR = 1024;
+// Anthropic's documented thinking minimum: the least budget an effort level derives and the least room a model that states
+// no range is sized for. A range whose own minimum is near zero (gemini-2.5-flash takes 1) would otherwise derive a few
+// dozen tokens for `low`, which thinks nothing.
+const MIN_THINKING_BUDGET = 1024;
 
 /** The budget an effort level asks for when the caller set none: a geometric step through the model's range by
  *  the level's place in `EFFORT_LEVELS`, so each level roughly doubles the one below and `max` is the range top.
  *  A linear step would still hand `low` a third of a 63k range; geometric keeps the low levels near the floor.
- *  The step starts at the range minimum or {@link DERIVED_BUDGET_FLOOR}, whichever is higher. */
+ *  The step starts at the range minimum or {@link MIN_THINKING_BUDGET}, whichever is higher. */
 export function budgetForEffort(effort: UserIntent["effort"], range: Range): number {
   const index = effort === undefined || effort === EFFORT_OFF ? EFFORT_LEVELS.length - 1 : EFFORT_LEVELS.indexOf(effort);
   const fraction = (index + 1) / EFFORT_LEVELS.length;
-  const base = Math.min(Math.max(range.min, DERIVED_BUDGET_FLOOR), range.max);
+  const base = Math.min(Math.max(range.min, MIN_THINKING_BUDGET), range.max);
   return Math.round(base * (range.max / base) ** fraction);
 }
 
@@ -192,7 +194,7 @@ function clampBudgetToOutput(budgetTokens: number, maxOutputTokens: number | und
   const clamped = Math.max(range?.min ?? MIN_VISIBLE_OUTPUT_RESERVE, headroom);
   warnings.push({
     appliedBudget: clamped,
-    code: "reasoning_budget_clamped",
+    code: WARNING_CODE.reasoningBudgetClamped,
     message: `reasoning budget ${budgetTokens} exceeds the output cap ${maxOutputTokens}: clamped to ${clamped} to keep ~${MIN_VISIBLE_OUTPUT_RESERVE} tokens for the visible output`,
   });
   return clamped;
@@ -209,7 +211,7 @@ function resolveDisplay(
   if (modes?.includes(wanted) !== true) {
     // The hide is honoured on every route by the executor's drop, so it is never reported as ignored.
     if (wanted !== HIDDEN_DISPLAY) {
-      warnings.push({ code: "display_dropped", message: `thinkingDisplay "${wanted}" ignored: model does not support it` });
+      warnings.push({ code: WARNING_CODE.displayDropped, message: `thinkingDisplay "${wanted}" ignored: model does not support it` });
     }
     return;
   }
@@ -243,13 +245,16 @@ function clampMandatoryEffort(
   // A model whose thinking is on or off at no level has no level to clamp to: the off is not sent, so it thinks as it
   // always does.
   if (r.effortLevels?.length === 0) {
-    warnings.push({ code: "reasoning_mandatory_clamp", message: `reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default` });
+    warnings.push({
+      code: WARNING_CODE.reasoningMandatoryClamp,
+      message: `reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default`,
+    });
     return;
   }
   const lowest = lowestEffort(r.effortLevels, spelled);
   warnings.push({
     appliedEffort: lowest,
-    code: "reasoning_mandatory_clamp",
+    code: WARNING_CODE.reasoningMandatoryClamp,
     message: `reasoning is mandatory on this model: clamped effort "${effort}" up to the lowest supported "${lowest}"`,
   });
   return lowest;
@@ -323,23 +328,23 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
   const on = reasoningEnabledFor(postureIntent(params, capability, "chat", []), capability, []).on;
   const progressOnly = !on && reasoningOffModeOf(capability) === "between-tools";
   if (!(on || progressOnly)) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "carryReasoning", message: CARRY_NEEDS_REASONING_WARNING });
+    warnings.push(droppedKnob("carryReasoning", CARRY_NEEDS_REASONING_WARNING));
     return "off";
   }
   if (reasoningReplayOf(capability) === "none") {
-    warnings.push({ code: "sampling_knob_dropped", knob: "carryReasoning", message: CARRY_UNSUPPORTED_WARNING });
+    warnings.push(droppedKnob("carryReasoning", CARRY_UNSUPPORTED_WARNING));
     return "off";
   }
   if (wanted === "conversation" && progressOnly) {
     warnings.push({
-      code: "carry_reasoning_downgraded",
+      code: WARNING_CODE.carryReasoningDowngraded,
       knob: "carryReasoning",
       message: "Conversation carry was limited to the current tool chain. The between-tools mode cannot recover a signed progress block after a prefix edit.",
     });
     return "tool-chain";
   }
   if (wanted === "conversation" && bindsThinkingToPrefix(capability) && !survivesPrefixEdit(capability)) {
-    warnings.push({ code: "carry_reasoning_downgraded", knob: "carryReasoning", message: CARRY_PREFIX_WARNING });
+    warnings.push({ code: WARNING_CODE.carryReasoningDowngraded, knob: "carryReasoning", message: CARRY_PREFIX_WARNING });
     return "tool-chain";
   }
   return wanted;
@@ -375,7 +380,7 @@ export function postureIntent(params: UserIntent, capability: GenerationCapabili
 
 /** The thinking room for an effort level on a model that states no budget range: Anthropic's documented budget
  *  range, which the effort ladder maps onto the same way a budget model's own range does. */
-export const REASONING_ALLOWANCE_RANGE: Range = { min: 1024, max: 32_000 };
+export const REASONING_ALLOWANCE_RANGE: Range = { min: MIN_THINKING_BUDGET, max: 32_000 };
 /** An effort-mode model that names no default effort reasons at a level the wire does not say: size for high. */
 export const UNSTATED_ALLOWANCE_EFFORT: EffortLevel = "high";
 
@@ -398,7 +403,9 @@ function budgetIntent(capability: GenerationCapability, budget: number, warnings
   if (r.enabled) {
     const message = `reasoning budget ${budget} ran as effort "${level}": this model reasons by effort level and takes no token budget`;
     warnings.push(
-      r.mode === "adaptive" ? { code: "adaptive_budget_dropped", message } : { code: "sampling_knob_dropped", knob: "thinkingBudgetTokens", message },
+      r.mode === "adaptive"
+        ? { code: WARNING_CODE.adaptiveBudgetDropped, message }
+        : { code: WARNING_CODE.samplingKnobDropped, knob: "thinkingBudgetTokens", message },
     );
   }
   return { effort: level, thinkingBudgetTokens: undefined };
@@ -446,7 +453,7 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
 // reply gives way.
 function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Range | undefined, warnings: ResolvedWarning[]): number {
   const visible = sizing.visible ?? 0;
-  const least = range?.min ?? DERIVED_BUDGET_FLOOR;
+  const least = range?.min ?? MIN_THINKING_BUDGET;
   // A wire that requires a cap sends the model's ceiling when the intent states none (`statedCeilingCap`), and the
   // budget comes out of that ceiling: the visible reply keeps the reserve a ceiling-sized cap would keep.
   const fromCeiling = sizing.visible === undefined && sizing.requires && Number.isFinite(sizing.modelMax);
@@ -460,7 +467,7 @@ function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Rang
   const beside = fromCeiling ? `the visible reserve ${sizing.modelMax - room}` : `the visible cap ${visible}`;
   warnings.push({
     appliedBudget: applied,
-    code: "reasoning_budget_clamped",
+    code: WARNING_CODE.reasoningBudgetClamped,
     message:
       applied > room
         ? `reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: runs at the model's least budget ${applied}, and the visible reply shrinks to fit`
@@ -507,7 +514,7 @@ function noteEffortWithoutReasoning(
   warnings: ResolvedWarning[],
 ): void {
   if (!reasoning.enabled && statesEffort(params) && effort !== undefined && effort !== EFFORT_OFF) {
-    warnings.push({ code: "effort_dropped", message: `effort "${effort}" ignored: this model does not reason on this route` });
+    warnings.push({ code: WARNING_CODE.effortDropped, message: `effort "${effort}" ignored: this model does not reason on this route` });
   }
 }
 
@@ -573,8 +580,8 @@ export function resolveReasoning(turn: ReasoningTurn, capability: GenerationCapa
   if (params.thinkingBudgetTokens !== undefined) {
     warnings.push(
       r.mode === "adaptive"
-        ? { code: "adaptive_budget_dropped", message: ADAPTIVE_BUDGET_WARNING }
-        : { code: "sampling_knob_dropped", knob: "thinkingBudgetTokens", message: EFFORT_BUDGET_WARNING },
+        ? { code: WARNING_CODE.adaptiveBudgetDropped, message: ADAPTIVE_BUDGET_WARNING }
+        : droppedKnob("thinkingBudgetTokens", EFFORT_BUDGET_WARNING),
     );
   }
   // A default effort the model does not list is dropped unannounced (`statesEffort`), so its warning goes nowhere.
@@ -683,7 +690,7 @@ function budgetBody(args: SpellArgs): Readonly<Record<string, number>> {
   }
   const field = args.connection.features.reasoningBudgetField;
   if (field === undefined) {
-    args.warnings.push({ code: "sampling_knob_dropped", knob: "thinkingBudgetTokens", message: BUDGET_UNSENT });
+    args.warnings.push(droppedKnob("thinkingBudgetTokens", BUDGET_UNSENT));
     return {};
   }
   return { [field]: budget };
@@ -744,7 +751,7 @@ function hidesReasoning(args: SpellArgs): boolean {
 function dropDisplay(args: SpellArgs): void {
   // The hide needs no field: the executor drops the reasoning a route returns (`roles/executor.ts`).
   if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined && args.resolved.display !== HIDDEN_DISPLAY) {
-    args.warnings.push({ code: "display_dropped", message: DISPLAY_UNSENT });
+    args.warnings.push({ code: WARNING_CODE.displayDropped, message: DISPLAY_UNSENT });
   }
 }
 
@@ -757,7 +764,8 @@ function openRouterSpelling(args: SpellArgs): Spelled<"openrouter-block"> {
   }
   const level = openRouterBlock(args.resolved);
   const block: OpenRouterReasoningBlock | undefined = hidden ? { ...level, exclude: true } : level;
-  const replay = args.resolved.offChosen === true ? { warning: { code: "reasoning_mandatory_clamp", message: MANDATORY_REPLAY_WARNING } as const } : undefined;
+  const replay =
+    args.resolved.offChosen === true ? { warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: MANDATORY_REPLAY_WARNING } as const } : undefined;
   return { spelling: { channel: "openrouter-block", block, replay }, trait: traitOf(args.resolved) };
 }
 
@@ -895,7 +903,7 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   }
   const { display } = resolved;
   if (display === "updates") {
-    args.warnings.push({ code: "display_dropped", message: "The Agent SDK cannot select the progress-updates display." });
+    args.warnings.push({ code: WARNING_CODE.displayDropped, message: "The Agent SDK cannot select the progress-updates display." });
   }
   const displayPart = display === undefined || display === "updates" ? {} : { display };
   let thinking: AgentSdkThinking;

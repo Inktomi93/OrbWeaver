@@ -1,6 +1,5 @@
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { resolvedScrubSet } from "#backends/http";
-import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
+import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, StructuredRequest, SummarizeRequest } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
@@ -17,14 +16,15 @@ function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps
 }
 
 function dialOf(req: ListModelsRequest, warn: (message: string) => void): ModelsDial {
-  return {
-    baseUrl: req.connection.baseUrl,
-    secret: req.connection.credential.secret,
-    secrets: resolvedScrubSet(req.connection),
+  const { connection } = req;
+  return modelsDialOf({
+    baseUrl: connection.baseUrl,
+    secret: connection.credential.secret,
+    transport: connection.transport,
     label: "Google models",
     signal: req.signal,
     warn,
-  };
+  });
 }
 
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {

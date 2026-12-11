@@ -11,17 +11,9 @@
 
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
+import { TEXT_REPLAY_MODELS } from "./nanogpt.ts";
 
 export const measuredOpenRouterRows = [
-  // The levels are the upstream model's own on every api: OpenRouter's catalog lists none, which reads as every level.
-  {
-    match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/o3-pro$" },
-    generation: { reasoning: { effortLevels: ["low", "medium", "high"] } },
-    evidence: {
-      dated: "2026-12-08",
-      cite: "reasoning.effort xhigh: 400 upstream \"Unsupported value: 'xhigh' is not supported with the 'o3-pro-2025-06-10' model. Supported values are: 'low', 'medium', and 'high'.\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5); (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
-    },
-  },
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
@@ -144,7 +136,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^(moonshotai/kimi-k(3|2\\.7)|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4|deepseek/deepseek-v4)",
+      model: `^(${TEXT_REPLAY_MODELS}|deepseek/deepseek-v4)`,
     },
     generation: {
       reasoning: {

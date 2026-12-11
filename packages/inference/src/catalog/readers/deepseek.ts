@@ -1,11 +1,11 @@
 // DeepSeek's model list: the window and output cap the service runs, the input each model takes and its effort levels.
 
-import { EFFORT_LEVELS } from "@orb/contracts/inference";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
-import { hostedInput, hostedRows, STATED_TEXT } from "#src/catalog/endpoint-hosted.ts";
+import { effortLevelsOf } from "#capability";
+import { hostedInput, hostedRows } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
-import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import { reportUnknownModalities, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
@@ -31,8 +31,8 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
   if (stated === undefined) {
     return;
   }
-  const levels = EFFORT_LEVELS.filter((level) => stated.includes(level));
-  if (levels.length === 0) {
+  const levels = effortLevelsOf(stated);
+  if (levels === undefined) {
     return;
   }
   return { values: [...levels, false], default: row.effort?.default_level ?? true };

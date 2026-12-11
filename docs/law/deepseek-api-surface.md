@@ -465,6 +465,7 @@ the error or the content block types.
 {"case":"tool_choice any, a weather tool, the ok prompt, thinking on","status":200,"reply":"thinking, text"}
 {"case":"tool_choice any, a weather tool, the ok prompt, thinking off","status":200,"reply":"tool_use"}
 {"case":"tool_choice none, a weather tool, a weather prompt, thinking off","status":200,"reply":"text"}
+{"case":"ds-probe4, 2026-12-05: a trailing assistant row, on deepseek-flash and deepseek-v4-pro","status":200,"reply":"the assistant row is continued natively; each model answers by its own id"}
 ```
 
 ## Endpoints not modelled

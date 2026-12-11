@@ -16,7 +16,6 @@ import { overWindowCaps, refusedLimits, reportRefusedLimits } from "./rows.ts";
 // shape states nothing and never takes its neighbours with it, and no single row fails the list. The one exception is
 // the field that says whether a row is a chat model: a malformed one drops its row, so it never lists as chat.
 
-export const STATED_FLAG = z.boolean().optional().catch(undefined);
 /** A flag whose absence is a statement: a capabilities block that leaves it out says the model lacks it. `null` marks a
  *  value of the wrong shape, which states nothing. */
 export const OMITTABLE_FLAG = z.boolean().nullable().optional().catch(null);
@@ -31,7 +30,6 @@ export function listedTools(block: object | undefined, flag: boolean | null | un
   return flag === true ? { parallel } : false;
 }
 export const STATED_PRICE = z.number().nonnegative().nullable().optional().catch(undefined);
-export const STATED_TEXT = z.string().min(1).optional().catch(undefined);
 
 const PER_MILLION = 1_000_000;
 
@@ -43,7 +41,8 @@ function plausiblePerToken(usd: number): number | undefined {
   return Number.isFinite(usd) && usd <= MAX_LISTED_USD_PER_TOKEN ? usd : undefined;
 }
 
-function plausiblePerMillion(perMillion: number | null | undefined): number | undefined {
+/** A per-million price a list states, or nothing when it is past what a hosted price can be. */
+export function plausiblePerMillion(perMillion: number | null | undefined): number | undefined {
   return perMillion === null || perMillion === undefined || plausiblePerToken(perMillion / PER_MILLION) === undefined ? undefined : perMillion;
 }
 

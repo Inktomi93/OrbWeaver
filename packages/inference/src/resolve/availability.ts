@@ -67,9 +67,9 @@ export function unbuiltCause(wire: Wire): Extract<UnavailableCause, "unavailable
   return WIRE_DEFS[wire].runtime === "subprocess" ? "runtime-missing" : "unavailable";
 }
 
-function staticVerdict(ctx: ResolverContext, registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
+function staticVerdict(registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
   const { wire } = resolved;
-  if (registry[wire] === undefined || (WIRE_DEFS[wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined)) {
+  if (registry[wire] === undefined) {
     return { available: false, cause: unbuiltCause(wire) };
   }
   if (!resolved.requirement.ok) {
@@ -101,7 +101,7 @@ async function availabilityFold(ctx: ResolverContext, registry: BackendRegistry,
   if ("available" in outcome) {
     return outcome;
   }
-  const refused = staticVerdict(ctx, registry, outcome);
+  const refused = staticVerdict(registry, outcome);
   if (refused !== null) {
     return refused;
   }

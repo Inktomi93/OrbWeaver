@@ -165,3 +165,16 @@ test("an image-output chat model on the router carries each edit source as an im
     },
   ]);
 });
+
+test("an image-output chat model records the cache a router reports only in the top-level Anthropic counts, as its chat turn does", async () => {
+  const { providerFetch } = host({
+    choices: [
+      { index: 0, message: { role: "assistant", content: "", images: [{ type: "image_url", ["image_url"]: { url: REFERENCE } }] }, ["finish_reason"]: "stop" },
+    ],
+    usage: { ["prompt_tokens"]: 100, ["completion_tokens"]: 10, ["cache_read_input_tokens"]: 40, ["cache_creation_input_tokens"]: 8 },
+  });
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await imageConnection(root, OPENROUTER_PROVIDER_ID, "chat-modalities");
+  const result = await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: PROMPT });
+  expect([result.usage.tokensIn, result.usage.cacheReadTokens, result.usage.cacheWriteTokens]).toEqual([100, 40, 8]);
+});

@@ -21,7 +21,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 
 const ollamaPsSchema = z.looseObject({
-  models: z.array(z.looseObject({ name: z.string(), model: z.string().optional(), context_length: z.number().int().positive().optional() })),
+  models: z.array(z.looseObject({ name: z.string(), model: z.string().optional(), context_length: POSITIVE_INT.optional() })),
 });
 const ollamaShowSchema = z.looseObject({
   parameters: z.string().optional(),
