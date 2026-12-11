@@ -28,6 +28,8 @@ export interface SdkWireProxy extends AsyncDisposable {
   readonly hostEnv: Readonly<Record<string, string>>;
   /** Each Messages request body the runtime sent, parsed, in arrival order. */
   readonly bodies: readonly unknown[];
+  /** Every other contact, in arrival order: `<METHOD> <path>` on the API host, `CONNECT <host>` for a refused host. */
+  readonly contacts: readonly string[];
 }
 
 // One streamed reply to `body`, in the Messages API's event order.
@@ -61,9 +63,11 @@ export async function serveSdkWireProxy(): Promise<SdkWireProxy> {
   await writeFile(certificateFile, certificate);
 
   const bodies: unknown[] = [];
+  const contacts: string[] = [];
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const raw = await text(request);
     if (!isMessagesRequest(request)) {
+      contacts.push(`${request.method ?? ""} ${new URL(request.url ?? "/", `https://${API_HOST}`).pathname}`);
       response.writeHead(404, { ["content-type"]: "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error" } }));
       return;
     }
@@ -82,6 +86,7 @@ export async function serveSdkWireProxy(): Promise<SdkWireProxy> {
     client.once("close", () => sockets.delete(client));
     client.on("error", () => client.destroy());
     if (request.url !== `${API_HOST}:443`) {
+      contacts.push(`CONNECT ${request.url ?? ""}`);
       client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;
     }
@@ -114,6 +119,7 @@ export async function serveSdkWireProxy(): Promise<SdkWireProxy> {
   return {
     hostEnv: { ["HTTPS_PROXY"]: `http://${LOOPBACK}:${String(port)}`, ["NODE_EXTRA_CA_CERTS"]: certificateFile },
     bodies,
+    contacts,
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
   };
 }

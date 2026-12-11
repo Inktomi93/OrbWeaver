@@ -1,11 +1,13 @@
 // @subject packages/inference/src/backends/agent-sdk/runtime-plugin.ts
+// @subject packages/inference/src/backends/agent-sdk/env.ts
 // What the real bundled runtime sends the model, read off its HTTP wire on loopback. On its own the runtime adds a
 // reminder to every turn that names the server's platform, shell, OS version, working directory, repository and
 // worktree state, the model id and the date. The spawn plugin leaves those reminders out, while the prompt, a history
 // system row seeded as a transcript attachment and the hook that carries the tail system rows still arrive.
 //
 // The root's data directory sits inside a git worktree, as a source install launched from a clone does, and the turns
-// cover a fresh seed, a resume and a second chat seeded with the context the first one taught.
+// cover a fresh seed, a resume and a second chat seeded with the context the first one taught. The proxy also records
+// every other call the runtime makes, so the sealed env's no-telemetry pin is read on the same wire.
 import { execFile } from "node:child_process";
 import { release } from "node:os";
 import { join } from "node:path";
@@ -28,6 +30,7 @@ const MODEL = "claude-opus-4-8";
 const NOTE = "The lamp is low on oil.";
 const TAIL = "Keep the reply to one line.";
 const PROMPT = "Any ships tonight?";
+const ORG_POLICY_READS = ["GET /api/claude_code/settings", "GET /api/claude_code/policy_limits"];
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/u;
 
 const textBlockSchema = z.looseObject({ type: z.string(), text: z.string().optional() });
@@ -96,6 +99,10 @@ test("the runtime's requests carry no host fact, and the prompt, a seeded system
   await turn([...history("Hello."), assistantRow("None."), userRow(PROMPT)]);
   await turn(history("Good evening."));
 
+  // Beside the turns, the runtime reads only the key's organization policy (its managed settings and limits); no
+  // telemetry, evaluation, bootstrap or registry call leaves, and no other host is dialled.
+  expect(new Set(proxy.contacts)).toEqual(new Set(ORG_POLICY_READS));
+  expect(proxy.bodies.map((body) => z.looseObject({ model: z.string() }).parse(body).model)).toEqual([MODEL, MODEL, MODEL]);
   const sent = proxy.bodies.filter((body) => bodySchema.safeParse(body).success && z.looseObject({ model: z.literal(MODEL) }).safeParse(body).success);
   expect(sent).toHaveLength(3);
   for (const body of sent) {
