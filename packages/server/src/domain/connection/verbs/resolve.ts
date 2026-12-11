@@ -130,7 +130,12 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
       throw new ConnectionNotFoundError(resolved.connectionId);
     }
     const entries = await ctx.runtime.catalogs.wordStatus(resolved, params.entries, params.signal);
-    return { connection: row.label, metered: resolved.provider.metered, antislop: resolved.features.antislop, entries: [...entries] };
+    return {
+      connection: { label: row.label, model: row.model },
+      metered: resolved.provider.metered,
+      antislop: resolved.features.antislop,
+      entries: [...entries],
+    };
   };
 }
 

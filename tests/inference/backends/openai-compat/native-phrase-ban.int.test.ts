@@ -181,7 +181,12 @@ test("the retries stop at the per-position cap, and the kept phrase is named as 
   expect(chats).toHaveLength(1 + 2 * NATIVE_BAN_LIMITS.maxCutsPerPosition);
   expect(result.reply).toBe("She smiled. A testament to love.");
   expect(warningsOf(result.events)).toContainEqual(
-    expect.objectContaining({ code: WARNING_CODE.samplingKnobDropped, knob: "bannedStrings", message: expect.stringContaining(BANNED) }),
+    expect.objectContaining({
+      code: WARNING_CODE.samplingKnobDropped,
+      knob: "bannedStrings",
+      cause: "kept-after-retries",
+      message: expect.stringContaining(BANNED),
+    }),
   );
 });
 

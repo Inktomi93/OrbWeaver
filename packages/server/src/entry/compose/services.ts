@@ -753,6 +753,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     audit,
     presetsNamingList: createPresetsNamingWordList(db),
     renameInPresets: createRenameWordListInPresets(db),
+    emitUserEvent: publishUserEvent,
   };
   const wordLists = createWordListsService(wordListsCtx);
   const runtime = await createInferenceRuntime({

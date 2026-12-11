@@ -150,7 +150,7 @@ const MAX_CONTEXT_KNOB = "maxContextTokens" satisfies PresetKnobTarget;
  *  reworded and a list the library does not hold is re-picked, both in the Words section, and a Max context past the
  *  model's window is lowered. */
 function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
-  if (isUnbannablePhrases(warning) || isMissingList(warning)) {
+  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptAfterRetries(warning)) {
     return WORDS_TARGET;
   }
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.contextWindowClamped ? MAX_CONTEXT_KNOB : undefined;
@@ -164,6 +164,11 @@ function isUnbannablePhrases(warning: ChatWarning): boolean {
 /** A word list or slop list the preset names and the library does not hold. */
 function isMissingList(warning: ChatWarning): boolean {
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "missing-list";
+}
+
+/** A listed phrase Orbweaver's own ban kept after its retries: the list's phrases are what to change. */
+function isKeptAfterRetries(warning: ChatWarning): boolean {
+  return warning.code === SETTINGS_ADJUSTED_CODE && (warning.cause === "kept-after-retries" || warning.cause === "reply-out-of-retries");
 }
 
 /** Banned phrases the server's tokenizer could not check: the connection's tokenize endpoint is what to fix. */

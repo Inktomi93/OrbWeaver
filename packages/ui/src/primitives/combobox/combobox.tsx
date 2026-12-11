@@ -19,6 +19,9 @@ const slots = comboboxVariants();
 // own Enter-selects handling); comma always commits, letting a pasted "a, b, c" land as three chips.
 const COMMIT_KEYS = new Set(["Enter", ","]);
 
+// Base UI's change reason for the Escape key.
+const ESCAPE_REASON = "escape-key" satisfies ComboboxChangeDetails["reason"];
+
 // Forwarded straight to Base UI Root, mirrors the autocomplete seal.
 type ComboboxPassthrough = Pick<BaseRootProps<string, true>, "filter" | "autoHighlight" | "limit" | "name">;
 
@@ -199,9 +202,15 @@ export function Combobox({
   }
 
   /** The funnel for Base UI's own selection/removal path (suggestion click, keyboard-select, chip
-   * remove button) — enforces `maxItems` on growth; removals always pass through. */
+   * remove button) — enforces `maxItems` on growth; removals always pass through, except Escape's. */
   function handleRootValueChange(next: string[], details?: ComboboxChangeDetails): void {
     if (maxItems !== undefined && next.length > value.length && next.length > maxItems) {
+      return;
+    }
+    // Base UI clears every chip on an Escape with the popup closed. Escape is the reflex for "get me out", so here it
+    // closes and clears the draft only, and goes on to close whatever holds the field; a chip leaves by its own remove.
+    if (details?.reason === ESCAPE_REASON) {
+      details.allowPropagation();
       return;
     }
     applyValue(next, details);

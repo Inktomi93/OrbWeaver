@@ -21,6 +21,7 @@ export function createCreate(ctx: WordListsContext): WordListsService["create"] 
       { actorUserId: ownerId, action: "wordList.create", entityType: WORD_LIST_AUDIT_ENTITY, entityId: id, metadata: { name, entries: kept.length } },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
     return await loadOwnedView(ctx.db, ownerId, id);
   };
 }
@@ -45,6 +46,7 @@ export function createUpdate(ctx: WordListsContext): WordListsService["update"] 
       },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
     return await loadOwnedView(ctx.db, ownerId, id);
   };
 }
@@ -75,6 +77,10 @@ export function createRename(ctx: WordListsContext): WordListsService["rename"] 
       },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
+    if (presetStatements.length > 0) {
+      ctx.emitUserEvent(ownerId, { type: "presetsChanged" });
+    }
     return await loadOwnedView(ctx.db, ownerId, id);
   };
 }
@@ -91,5 +97,6 @@ export function createRemove(ctx: WordListsContext): WordListsService["remove"] 
       { actorUserId: ownerId, action: "wordList.remove", entityType: WORD_LIST_AUDIT_ENTITY, entityId: id, metadata: { name: row.name } },
       ctx.now(),
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
   };
 }

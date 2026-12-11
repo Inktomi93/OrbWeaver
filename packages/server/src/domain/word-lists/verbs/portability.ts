@@ -73,6 +73,7 @@ export function createImportFile(ctx: WordListsContext): WordListsService["impor
       },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
     return { ok: true, created: true, label: landed };
   };
 }

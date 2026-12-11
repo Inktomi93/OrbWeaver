@@ -1,8 +1,12 @@
 import { QueryBoundary } from "@orb/client/components";
+import type { CollectionMemberId } from "@orb/client/lib";
 import { openConfigTo, selectCollectionMember, useSectionRegistry } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { WordListId } from "@orb/kit/ids";
 import { CtClientProviders } from "@orb/testkit/browser";
-import { Container } from "@orb/ui/layout";
+import { Button } from "@orb/ui/button";
+import { Container, Stack } from "@orb/ui/layout";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { WordListContextBody } from "#client/features/word-lists/components/word-list-context-body.tsx";
@@ -42,6 +46,32 @@ export function WordListContextStory({ listId }: { readonly listId: WordListId }
           <WordListContextBody memberId={listId} />
         </QueryBoundary>
       </Container>
+    </CtClientProviders>
+  );
+}
+
+// The Settings section's title hook in its persistent host: one fiber whose member, and so whose collection, changes.
+function SelectionTitle(): ReactElement {
+  const title = useSectionRegistry().get("config").useSelectionTitle();
+  return <Text data-slot="selection-title">{title?.name ?? ""}</Text>;
+}
+
+/** The Settings title host while the open member moves between collections: each button opens its member. */
+export function SelectionTitleStory({
+  members,
+}: {
+  readonly members: readonly { readonly kind: ConfigGroupId; readonly id: CollectionMemberId; readonly label: string }[];
+}): ReactElement {
+  return (
+    <CtClientProviders>
+      <Stack gap="row">
+        <SelectionTitle />
+        {members.map((member) => (
+          <Button key={member.id} onClick={(): void => selectCollectionMember(member.kind, member.id)}>
+            {member.label}
+          </Button>
+        ))}
+      </Stack>
     </CtClientProviders>
   );
 }

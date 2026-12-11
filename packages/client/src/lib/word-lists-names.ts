@@ -20,6 +20,8 @@ export const WORD_EFFECT_VALUE_NAME = "Effect value";
 /** The member surface's phrase toolbar. */
 export const WORD_SEARCH_NAME = "Search phrases";
 export const WORD_ADD_FIELD_NAME = "Add phrases";
+/** The add field's visible hint: it takes one phrase, or a pasted list of them. */
+export const WORD_ADD_FIELD_HINT = "Add a phrase or paste a list";
 export const WORD_ADD_NAME = "Add";
 export const WORD_SELECT_NAME = "Select";
 export const WORD_REMOVE_NAME = "Remove";
@@ -53,6 +55,8 @@ export const WORD_IMPORT_CHANGE_FORMAT_NAME = "Change";
 export const WORD_IMPORT_INTO_LEGEND = "Into";
 export const WORD_IMPORT_NEW_LIST_NAME = "New list";
 export const WORD_IMPORT_EXISTING_LIST_NAME = "Existing list";
+/** The name of the merge-or-replace group, apart from the target group's {@link WORD_IMPORT_INTO_LEGEND}. */
+export const WORD_IMPORT_HOW_NAME = "How";
 export const WORD_IMPORT_MERGE_NAME = "Add to it";
 export const WORD_IMPORT_REPLACE_NAME = "Replace its phrases";
 export const WORD_IMPORT_TARGET_NAME = "List";
@@ -73,12 +77,13 @@ export function wordsSlopMissingTitle(name: string): string {
   return `No list named ${name} in your library`;
 }
 export const WORDS_SLOP_MISSING_BODY = "Nothing is pushed down until the library holds this list. Create it, then add its phrases or import a list file.";
-export function wordsSlopCreateName(name: string): string {
+/** The action that makes a library list under a name a preset holds but the library lacks (attached or slop). */
+export function wordsListCreateName(name: string): string {
   return `Create ${name}`;
 }
 export const WORDS_SLOP_NAME = ADJUSTED_KNOB_NAMES.slopList.label;
 export const WORDS_SLOP_NONE = "None";
-export const WORDS_SLOP_HINT = "One list the model is never banned from but pushed down from, and only in a chat that states character or persona names.";
+export const WORDS_SLOP_HINT = "Pushes this list's phrases down, never bans them, in chats that name a character or persona.";
 export const WORDS_EXTRAS_HEADING = "This preset's own phrases";
 export const WORDS_EXTRAS_HELPER = "Phrases only this preset uses, each at its own effect. Move one to a list to share it.";
 export const WORDS_EXTRAS_EMPTY = "No phrases of its own.";

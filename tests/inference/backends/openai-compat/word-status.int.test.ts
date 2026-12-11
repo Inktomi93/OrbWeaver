@@ -6,7 +6,7 @@
 // why not when it cannot; a word bias the server's tokenizer cannot answer is not used; a metered row uses none of it;
 // and an owner with no Chat model reads no connection. Only the server's `/tokenize` is scripted.
 import type { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
-import type { WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
+import type { WordStatus, WordStatusReason, WordStatusResult } from "@orb/contracts/word-lists";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 import { toyIds, toyPieces } from "@orb/testkit/node/helpers";
@@ -52,7 +52,9 @@ async function tokenize(request: Request): Promise<Response> {
     : Response.json({ tokens: ids, ["token_strs"]: toyPieces(text) });
 }
 
-async function statusOn(spec: StatusSpec): Promise<{ readonly connection: string | null; readonly metered: boolean; readonly entries: readonly WordStatus[] }> {
+async function statusOn(
+  spec: StatusSpec,
+): Promise<{ readonly connection: WordStatusResult["connection"]; readonly metered: boolean; readonly entries: readonly WordStatus[] }> {
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
       const request = new Request(input, init);
@@ -85,7 +87,7 @@ test("on a row that opts into the native ban, a ban is cut, a push-down is cut o
     providerId: "llama-cpp",
     declaredFeatures: { phraseBan: true, tokenizeApi: "llama-cpp", bannedStringsSpelling: "logit-bias-ban" },
   });
-  expect(read.connection).toEqual(expect.any(String));
+  expect(read.connection).toEqual({ label: expect.any(String), model: expect.any(String) });
   expect(read.metered).toBe(false);
   expect(read.entries).toEqual([routed(ONE_TOKEN, "native-ban"), routed(PHRASE, "native-ban"), routed(SOFT, "native-push"), routed(BOOST, "bias")]);
 });

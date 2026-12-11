@@ -47,7 +47,9 @@ export function useWordListsInsights(): readonly CollectionInsight[] | undefined
 
 export function useWordListMemberTitle(memberId: CollectionMemberId | null): string | undefined {
   const trpc = useTRPC();
-  return useQuery(trpc.wordLists.list.queryOptions()).data?.find((row) => row.id === memberId)?.name;
+  // The title host swaps this hook with its siblings in one fiber, so it keeps their exact shape (and compiled cache size).
+  const rows = useQuery(trpc.wordLists.list.queryOptions()).data;
+  return rows?.find((row) => row.id === memberId)?.name;
 }
 
 /** Create a list at the default effect from the asked name, then open it. */

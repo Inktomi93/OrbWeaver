@@ -5,31 +5,42 @@
 // shows what it will do before it writes, asking once more before a replace removes phrases.
 
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
+import { boxOf, resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { moreActionsName } from "@orb/ui/lib";
+import { moreActionsName, selectActionName } from "@orb/ui/lib";
+import { TOKENS } from "@orb/ui/tokens";
 import type { Page } from "@playwright/test";
 import {
+  WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
   WORD_EFFECT_VALUE_NAME,
   WORD_IMPORT_EXISTING_LIST_NAME,
+  WORD_IMPORT_HOW_NAME,
   WORD_IMPORT_REPLACE_NAME,
   WORD_IMPORT_REPLACE_SUBMIT_NAME,
   WORD_IMPORT_TARGET_NAME,
+  WORD_LIST_IMPORT_NAME,
   WORD_LIST_RENAME_NAME,
+  WORD_MOVE_NEW_LIST_NAME,
   WORD_MOVE_TO_NAME,
+  WORD_NEW_LIST_SUBMIT_NAME,
+  WORD_PHRASES_NAME,
   WORD_REMOVE_NAME,
+  WORD_RENAME_PRESETS_NAME,
   WORD_SEARCH_NAME,
   WORD_SELECT_NAME,
   WORD_UNDO_NAME,
 } from "#client/lib/word-lists-names.ts";
-import type { WordListsStory } from "./_word-lists-stories.tsx";
+import type { SelectionTitleStory, WordListsStory } from "./_word-lists-stories.tsx";
 
 const STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/WordListsStory";
+const TITLE_STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/SelectionTitleStory";
 const PROCEDURES = [
   ...SECTION_PROCEDURES,
   "wordLists.list",
@@ -44,6 +55,7 @@ const PROCEDURES = [
   "wordLists.previewImport",
   "wordLists.importWords",
   "preset.list",
+  "regex.listScripts",
 ] as const;
 const LIST = "Slop";
 const OTHER = "Keepers";
@@ -124,7 +136,14 @@ test("a rename names the presets that use the list and renames it in them too", 
   await page.getByRole("button", { name: moreActionsName(LIST), exact: true }).click();
   await page.getByRole("menuitem", { name: WORD_LIST_RENAME_NAME, exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Uses slop (attached, slop list)");
+  await expect(dialog).toContainText("Uses slop – attached, slop list");
+  // The option's text is its label: a press on it unticks the box, and a second ticks it again.
+  const alsoPresets = dialog.getByRole("checkbox", { name: WORD_RENAME_PRESETS_NAME, exact: true });
+  await expect(alsoPresets).toBeChecked();
+  await dialog.getByText(WORD_RENAME_PRESETS_NAME, { exact: true }).click();
+  await expect(alsoPresets).not.toBeChecked();
+  await dialog.getByText(WORD_RENAME_PRESETS_NAME, { exact: true }).click();
+  await expect(alsoPresets).toBeChecked();
   await dialog.getByRole("textbox").fill("Purple prose");
   await dialog.getByRole("button", { name: WORD_LIST_RENAME_NAME, exact: true }).click();
   await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.wordLists).toEqual(["Purple prose"]);
@@ -143,7 +162,8 @@ test("an import shows what it adds and removes before it writes, and a replace a
   await dialog.getByRole("radio", { name: WORD_IMPORT_EXISTING_LIST_NAME, exact: true }).click();
   await dialog.getByRole("combobox", { name: WORD_IMPORT_TARGET_NAME, exact: true }).click();
   await page.getByRole("option", { name: LIST, exact: true }).click();
-  await dialog.getByRole("radio", { name: WORD_IMPORT_REPLACE_NAME, exact: true }).click();
+  // The merge-or-replace group has its own name, apart from the target group's.
+  await dialog.getByRole("radiogroup", { name: WORD_IMPORT_HOW_NAME, exact: true }).getByRole("radio", { name: WORD_IMPORT_REPLACE_NAME, exact: true }).click();
   const preview = dialog.locator('[data-slot="word-import-preview"]');
   await expect(preview).toContainText("Adds 1 phrase.");
   await expect(preview).toContainText(`Removes 3 phrases from ${LIST}.`);
@@ -152,5 +172,164 @@ test("an import shows what it adds and removes before it writes, and a replace a
   await dialog.getByRole("button", { name: WORD_IMPORT_REPLACE_SUBMIT_NAME, exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: WORD_IMPORT_REPLACE_SUBMIT_NAME, exact: true }).click();
   await expect.poll(async () => entriesOf(caller, id)).toEqual(["delve", "fresh phrase"]);
-  await expect(page.getByRole("dialog").getByRole("status")).toContainText(`to ${LIST}.`);
+  const done = page.getByRole("dialog").getByRole("status");
+  await expect(done).toContainText(`to ${LIST}.`);
+  // The finished line says what the replace removed, not only what it added.
+  await expect(done).toContainText("Removed 3 phrases.");
+});
+
+test("in bulk mode each row's checkbox is a named control a screen reader reaches, and a tap on the row toggles it", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { id } = await prepare(page, root);
+  await mount<typeof WordListsStory>(STORY, { listId: id });
+
+  await page.getByRole("button", { name: WORD_SELECT_NAME, exact: true }).click();
+  const delve = page.getByRole("checkbox", { name: selectActionName("“delve”"), exact: true });
+  await expect(delve).toBeVisible();
+  await expect(delve).not.toBeChecked();
+  // A tap on the row's text toggles the row, as the checkbox does.
+  await page.getByRole("button", { name: "delve", exact: true }).click();
+  await expect(delve).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: selectActionName("“tapestry”"), exact: true })).not.toBeChecked();
+  await delve.click();
+  await expect(delve).not.toBeChecked();
+});
+
+test("the Settings title names the open list after another collection's member, and React logs no error on the switch", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { caller, id } = await prepare(page, root);
+  const script = await caller.regex.createScript({
+    input: createRegexScriptSchema.parse({ name: "Trim", findRegex: "x", replaceString: "y", targets: ["AI_OUTPUT"], passes: ["save"] }),
+  });
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+  await mount<typeof SelectionTitleStory>(TITLE_STORY, {
+    members: [
+      { kind: "regex", id: script.id, label: "Open the script" },
+      { kind: "wordLists", id, label: "Open the list" },
+    ],
+  });
+  const title = page.locator('[data-slot="selection-title"]');
+  await page.getByRole("button", { name: "Open the script", exact: true }).click();
+  await expect(title).toHaveText("Trim");
+  await page.getByRole("button", { name: "Open the list", exact: true }).click();
+  await expect(title).toHaveText(LIST);
+  await page.getByRole("button", { name: "Open the script", exact: true }).click();
+  await expect(title).toHaveText("Trim");
+  expect(errors).toEqual([]);
+});
+
+test("moving phrases to a new list under a taken name keeps the dialog open with the refusal on the field", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { caller, id, otherId } = await prepare(page, root);
+  await mount<typeof WordListsStory>(STORY, { listId: id });
+
+  await page.getByRole("button", { name: moreActionsName("delve"), exact: true }).click();
+  await page.getByRole("menuitem", { name: WORD_MOVE_TO_NAME, exact: true }).click();
+  await page.getByRole("menuitem", { name: WORD_MOVE_NEW_LIST_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByRole("textbox");
+  await name.fill(OTHER);
+  await dialog.getByRole("button", { name: WORD_NEW_LIST_SUBMIT_NAME, exact: true }).click();
+  await expect(dialog.locator('[data-slot="field-error"]')).toBeVisible();
+  await expect(name).toHaveValue(OTHER);
+  expect(await entriesOf(caller, id)).toEqual([...PHRASES]);
+  expect(await entriesOf(caller, otherId)).toEqual([]);
+
+  // Positive control: a free name makes the list, moves the phrase and closes the dialog.
+  await name.fill("Fresh");
+  await dialog.getByRole("button", { name: WORD_NEW_LIST_SUBMIT_NAME, exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(async () => (await entriesOf(caller, id)).includes("delve")).toBe(false);
+});
+
+test("the search and the add field each show what they take", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { id } = await prepare(page, root);
+  await mount<typeof WordListsStory>(STORY, { listId: id });
+
+  const search = page.getByRole("searchbox", { name: WORD_SEARCH_NAME, exact: true });
+  const add = page.getByRole("textbox", { name: WORD_ADD_FIELD_NAME, exact: true });
+  await expect(search).toHaveAttribute("placeholder", WORD_SEARCH_NAME);
+  await expect(add).toHaveAttribute("placeholder", WORD_ADD_FIELD_HINT);
+});
+
+test("an add's result clears on the next action in the toolbar", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { id } = await prepare(page, root);
+  await mount<typeof WordListsStory>(STORY, { listId: id });
+
+  const search = page.getByRole("searchbox", { name: WORD_SEARCH_NAME, exact: true });
+  const add = page.getByRole("textbox", { name: WORD_ADD_FIELD_NAME, exact: true });
+  await add.fill("ozone");
+  await page.getByRole("button", { name: WORD_ADD_NAME, exact: true }).click();
+  const result = page.getByText("Added 1.", { exact: true });
+  await expect(result).toBeVisible();
+  await search.fill("oz");
+  await expect(result).toHaveCount(0);
+});
+
+test("the phrases fill the pane below the toolbar, so a long list shows as many rows as the pane holds", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const list = await caller.wordLists.create({
+    name: LIST,
+    effect: WORD_EFFECT_BAN,
+    entries: Array.from({ length: 60 }, (_unused, at) => `phrase ${String(at)}`),
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await mount<typeof WordListsStory>(STORY, { listId: list.id });
+
+  const rows = page.getByRole("list", { name: WORD_PHRASES_NAME, exact: true });
+  await expect(rows.getByText("phrase 0", { exact: true })).toBeVisible();
+  const pane = await boxOf(page.locator('[data-slot="config-content"]'));
+  const scroller = await boxOf(rows);
+  // The list's foot meets the pane's foot, less the body's own block inset.
+  const inset = await resolvedLength(page, `var(${TOKENS["spacing.inset-section"].cssVar})`, page.locator("body"));
+  expect(scroller.y + scroller.height).toBeGreaterThanOrEqual(pane.y + pane.height - inset - 1);
+  // The pane itself does not scroll: the list scrolls inside it.
+  const paneScrolls = await page.locator('[data-slot="config-content"]').evaluate((node) => node.scrollHeight > node.clientHeight + 1);
+  expect(paneScrolls).toBe(false);
+});
+
+test("an empty library offers the import beside the create, and the file lands in the import dialog", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await mount<typeof WordListsStory>(STORY, { listId: null });
+
+  const landing = page.locator('[data-collection="wordLists"]');
+  await expect(landing.getByRole("button", { name: WORD_LIST_IMPORT_NAME, exact: true })).toBeVisible();
+  await landing.locator('input[type="file"]').setInputFiles({ name: "slop.txt", mimeType: "text/plain", buffer: Buffer.from("delve\ntapestry") });
+  await expect(page.getByRole("dialog").locator('[data-slot="word-import-preview"]')).toContainText("Adds 2 phrases.");
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the effect slider takes the row's width over its number, and its shown stop words never touch", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false });
+    const { id } = await prepare(page, root);
+    await mount<typeof WordListsStory>(STORY, { listId: id });
+
+    const slider = await boxOf(page.locator('[data-slot="word-list-member-editor"] [data-slot="slider-root"]'));
+    const number = await boxOf(page.getByRole("textbox", { name: WORD_EFFECT_VALUE_NAME, exact: true }));
+    // The number is the knob row's inline cell, so the slider keeps the rest of the row.
+    expect(number.width).toBeLessThanOrEqual((await resolvedLength(page, `var(${TOKENS["width.number-inline"].cssVar})`, page.locator("body"))) + 1);
+    expect(slider.width).toBeGreaterThan(number.width);
+    const words = await page.locator('[data-slot="word-list-member-editor"] [data-slot="slider-mark"]:not([data-hidden])').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      }),
+    );
+    for (const [at, word] of words.slice(1).entries()) {
+      expect(word.left).toBeGreaterThan(words[at]?.right ?? Number.POSITIVE_INFINITY);
+    }
+  });
 });

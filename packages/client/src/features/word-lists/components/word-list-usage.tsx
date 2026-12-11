@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { MutedLine } from "#components";
 import { useTRPC } from "#data";
-import { presetUseText, WORD_USED_BY_EMPTY } from "#lib";
+import { PRESET_USES_JOIN, presetUseText, WORD_USED_BY_EMPTY } from "#lib";
 
 function presetCount(n: number): string {
   return `${String(n)} preset${n === 1 ? "" : "s"}`;
@@ -23,7 +23,7 @@ export function WordListUsageLine({ listId }: { readonly listId: WordListId }): 
   if (presets === undefined || presets.length === 0) {
     return null;
   }
-  return <Text>{`${presetCount(presets.length)} will stop using it: ${presets.map(presetUseText).join(", ")}.`}</Text>;
+  return <Text>{`${presetCount(presets.length)} will stop using it: ${presets.map(presetUseText).join(PRESET_USES_JOIN)}.`}</Text>;
 }
 
 /** The context pane's first section: every preset that names the list. */

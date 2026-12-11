@@ -5,6 +5,7 @@
 // two injected ops.
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ImportWordsPreview, ImportWordsResult, PresetsNamingWordListOp, WordListSummary, WordListUsage, WordListView } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
@@ -40,6 +41,8 @@ export interface WordListsContext {
   readonly audit: AuditWiring["log"];
   readonly presetsNamingList: PresetsNamingWordListOp;
   readonly renameInPresets: RenameWordListInPresetsOp;
+  /** Every write announces `wordListsChanged` to the owner's devices; a rename that carries presets also `presetsChanged`. */
+  readonly emitUserEvent: EmitUserEvent;
 }
 
 export type WordListsAssemblyContext = DbAssemblyInput<WordListsContext>;

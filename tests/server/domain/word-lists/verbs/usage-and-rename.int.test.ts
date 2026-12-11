@@ -86,6 +86,6 @@ test("an import preview counts what the import then does, and writes nothing", a
   expect((await caller.wordLists.get({ id: list.id })).entries).toEqual(["shivers", "ministrations", "a testament to"]);
 
   const result = await caller.wordLists.importWords(input);
-  expect({ added: result.added, skipped: result.skipped }).toEqual({ added: preview.added, skipped: preview.skipped });
+  expect({ added: result.added, removed: result.removed, skipped: result.skipped }).toEqual({ added: 1, removed: 2, skipped: preview.skipped });
   expect((await caller.wordLists.get({ id: list.id })).entries).toEqual(["shivers", "barely above a whisper"]);
 });

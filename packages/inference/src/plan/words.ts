@@ -18,8 +18,11 @@
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import { statesKnob } from "@orb/contracts/preset";
 import type { WordEntry, WordListView } from "@orb/contracts/word-lists";
 import { isBanEffect, WORD_EFFECT_DEFAULT, wordPhraseKey } from "@orb/contracts/word-lists";
+import type { Resolved } from "../contract/resolved.ts";
+import { generationOf } from "../contract/resolved.ts";
 
 /** The knobs the expansion reads and writes. */
 type WordKnobs = Pick<UserIntent, "wordLists" | "wordExtras" | "bannedStrings" | "logitBias" | "slopList">;
@@ -38,6 +41,18 @@ export interface WordRow {
   readonly names: readonly string[] | undefined;
 }
 
+/** The facts the expansion reads off `connection`, with the names the turn leaves alone. */
+export function wordRowOf(connection: Resolved, names: readonly string[] | undefined): WordRow {
+  const generation = generationOf(connection);
+  return {
+    antislop: connection.features.antislop,
+    metered: connection.provider.metered,
+    listsStated: statesKnob(generation, "wordLists"),
+    slopStated: statesKnob(generation, "slopList"),
+    names,
+  };
+}
+
 /** The knobs after expansion: the list fields are gone, and their phrases ride in the knobs every route reads. */
 export type ExpandedWords<K extends WordKnobs> = Omit<K, keyof WordKnobs> & {
   readonly bannedStrings?: string[];
@@ -47,6 +62,8 @@ export type ExpandedWords<K extends WordKnobs> = Omit<K, keyof WordKnobs> & {
 
 const METERED_LISTS_UNUSED = "word lists ignored: this connection is a metered service, and its lists run only on your own server";
 
+const SLOP_NEEDS_NAMES = "slop list not sent: this server pushes its phrases down only in a chat that states names";
+
 function missingList(name: string): string {
   return `word list "${name}" ignored: the Word lists library holds no list by that name`;
 }
@@ -54,6 +71,25 @@ function missingList(name: string): string {
 /** The slop list this turn expands itself, or `undefined` when it rides by name or not at all. */
 function expandedSlopName(knobs: WordKnobs, row: WordRow): string | undefined {
   return row.antislop || row.metered || !row.slopStated || row.names === undefined ? undefined : knobs.slopList;
+}
+
+/**
+ * The preset screen's slop list on `row`, which states no names: where a turn expands the slop list itself, the preview
+ * says it is pushed down only in a chat that states names, and removes the name so the route's planner does not call it
+ * a knob the connection never takes.
+ */
+export function slopWithoutNames<K extends WordKnobs>(
+  knobs: K,
+  row: Omit<WordRow, "names">,
+): { readonly knobs: Omit<K, "slopList">; readonly warnings: readonly ResolvedWarning[] } {
+  const { slopList, ...rest } = knobs;
+  if (slopList === undefined || row.antislop || row.metered || !row.slopStated) {
+    return { knobs, warnings: [] };
+  }
+  return {
+    knobs: rest,
+    warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "no-names", message: SLOP_NEEDS_NAMES }],
+  };
 }
 
 /** The library lists a turn's expansion reads, by name. Empty when it reads none, so the caller skips the read. */

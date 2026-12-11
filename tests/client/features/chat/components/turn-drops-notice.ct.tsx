@@ -11,6 +11,7 @@ import type { ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
+import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
@@ -69,6 +70,8 @@ const CLIPPED_STOPS: ChatWarning = {
 const SEQUENCE_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "sequence" };
 const TOKENIZER_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "tokenizer" };
 const ALL_PHRASES: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "bannedStrings" };
+// Orbweaver's own ban kept one phrase after every retry at its place: the ban ran, so this is no drop of the phrases.
+const KEPT_AFTER_RETRIES: ChatWarning = { ...ALL_PHRASES, cause: "kept-after-retries" };
 // A warning with its own notice: once it shows, every frame sent before it was handled.
 const SENTINEL: ChatWarning = { code: "provider_refused" };
 const DOWNGRADED: ChatWarning = { code: "model_downgraded" };
@@ -436,6 +439,46 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   await sequence.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
   await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
   // The door lands on the section that holds the phrases: the Words section takes focus.
+  await expect(page.locator('[data-slot="preset-words"] div[tabindex="-1"]')).toBeFocused();
+});
+
+test("a phrase Orbweaver's own ban kept after its retries says so with the try count, never as a dropped setting, and opens Params on the Words section", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  const preset = await host.preset.create({ name: "Kept default", kind: "generation" });
+  await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  // A vLLM server states the phrase ban, so the preset's Params draws the Words section under it.
+  const server = await host.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "kept-model",
+    label: "Kept box",
+  });
+  await host.connection.setBinding({ task: "chat", connectionId: server.id });
+  const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: [KEPT_AFTER_RETRIES], from: FIRST_SEQ });
+  await serveRoom(page, { root, corpus, host, chatId });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const kept = noticeToast(page, warningNotice(KEPT_AFTER_RETRIES));
+  await expect(kept).toBeVisible();
+  // The fact the notice carries is how many tries the place had, and it never reads as the phrases going unsent.
+  await expect(kept).toContainText(String(NATIVE_BAN_LIMITS.maxCutsPerPosition));
+  expect(warningNotice(KEPT_AFTER_RETRIES).title).not.toBe(warningNotice(ALL_PHRASES).title);
+  expect(warningNotice(KEPT_AFTER_RETRIES).description).not.toBe(warningNotice(ALL_PHRASES).description);
+  await kept.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
+  await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('[data-slot="preset-words"] div[tabindex="-1"]')).toBeFocused();
 });
 

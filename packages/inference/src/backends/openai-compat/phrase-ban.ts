@@ -22,6 +22,7 @@
 //   string can begin up to its length less one before the cut, so the reader gets text only that far behind the safe
 //   point until the reply settles.
 
+import type { KnobDropCause } from "@orb/contracts/chat";
 import type { ModelDelta, PrefillMode, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -149,20 +150,26 @@ async function stepAfter(
   return { at: cut.at, bias };
 }
 
-const CAP_REASONS: Partial<Readonly<Record<PhraseKeepReason, string>>> = {
-  "reply-cap": `the reply ran out of retries (${String(PHRASE_BAN_LIMITS.maxCuts)})`,
-  "position-cap": `the model wrote it again after ${String(PHRASE_BAN_LIMITS.maxCutsPerPosition)} retries at one place`,
+// A cap that kept a phrase: the cause the room reads and the server log's words. A match kept for any other reason was
+// never this file's to cut, so it raises nothing.
+const CAP_REASONS: Partial<Readonly<Record<PhraseKeepReason, { readonly cause: KnobDropCause; readonly why: string }>>> = {
+  "reply-cap": { cause: "reply-out-of-retries", why: `the reply ran out of retries (${String(PHRASE_BAN_LIMITS.maxCuts)})` },
+  "position-cap": {
+    cause: "kept-after-retries",
+    why: `the model wrote it again after ${String(PHRASE_BAN_LIMITS.maxCutsPerPosition)} retries at one place`,
+  },
 };
 
 function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ResolvedWarning | null {
-  const why = CAP_REASONS[reason];
-  if (why === undefined) {
+  const cap = CAP_REASONS[reason];
+  if (cap === undefined) {
     return null;
   }
   return {
     code: WARNING_CODE.samplingKnobDropped,
     knob: entry.soft ? "logitBias" : "bannedStrings",
-    message: `the phrase "${entry.phrase}" was kept: ${why}`,
+    cause: cap.cause,
+    message: `the phrase "${entry.phrase}" was kept: ${cap.why}`,
   };
 }
 

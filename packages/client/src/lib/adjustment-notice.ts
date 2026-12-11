@@ -6,6 +6,7 @@
 import type { AdjustedKnob, ChatSettingsAdjustedWarning, KnobDropCause } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
 import { groupThousands } from "@orb/kit/strings";
 import { CHAT_CONTINUE_REPLY_NAME } from "./chat-continue-names.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "./context-names.ts";
@@ -107,6 +108,26 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
   }
 }
 
+// Why the slop list does not ride, in the preview's tense.
+function slopDropPreview(cause: KnobDropCause | undefined): string {
+  if (cause === "missing-list") {
+    return "your Word lists library has no list by that name.";
+  }
+  return cause === "no-names"
+    ? "this server pushes its phrases down only in a chat that names a character or persona, and does there."
+    : "this connection is a hosted service, or its model takes neither word bias nor a slop list.";
+}
+
+// Why the slop list did not ride on a sent reply.
+function slopDropDescription(cause: KnobDropCause | undefined): string {
+  if (cause === "missing-list") {
+    return "Your Word lists library has no list by the slop list's name, so it wasn't used. Pick a list in the preset's Words section.";
+  }
+  return cause === "no-names"
+    ? "This server pushes the slop list's phrases down only where a character or persona is named, and this reply named none, so it wasn't used."
+    : "This connection is a hosted service, or its model takes neither word bias nor a slop list, so it wasn't used.";
+}
+
 /** Why a knob does not ride, in the preview's tense: the same two honest answers as the room's sentence. */
 function samplingDropPreview(knob: AdjustedKnob | undefined, cause: KnobDropCause | undefined): string {
   switch (knob) {
@@ -129,9 +150,7 @@ function samplingDropPreview(knob: AdjustedKnob | undefined, cause: KnobDropCaus
         ? "the preset attaches a list your Word lists library doesn't hold."
         : "this connection is a hosted service, and word lists run only on your own server.";
     case "slopList":
-      return cause === "missing-list"
-        ? "your Word lists library has no list by that name."
-        : "this connection is a hosted service, or its model takes neither word bias nor a slop list.";
+      return slopDropPreview(cause);
     case "slopStrength":
       return "only an antislop proxy takes it, and this connection uses none.";
     case "temperature":
@@ -404,6 +423,10 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
   if (partial !== undefined) {
     return partialDropNotice(partial, warning.cause);
   }
+  const retries = retriesKeptNotice(knob, warning.cause);
+  if (retries !== undefined) {
+    return retries;
+  }
   return {
     description: samplingDropDescription(knob, warning.cause),
     title:
@@ -443,9 +466,7 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: KnobDrop
         ? "The preset attaches a list your Word lists library doesn't hold, so its phrases weren't used. Pick a list in the preset's Words section."
         : "This connection is a hosted service, and word lists run only on your own server, so none were used.";
     case "slopList":
-      return cause === "missing-list"
-        ? "Your Word lists library has no list by the slop list's name, so it wasn't used. Pick a list in the preset's Words section."
-        : "This connection is a hosted service, or its model takes neither word bias nor a slop list, so it wasn't used.";
+      return slopDropDescription(cause);
     case "slopStrength":
       return "Only an antislop proxy takes this, and this connection doesn't use one, so nothing was sent.";
     case "temperature":
@@ -490,6 +511,38 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: KnobDrop
   }
 }
 
+/** Orbweaver's own phrase ban cut a reply for a listed phrase and kept it after its retries ran out. The phrase rode and
+ *  the ban ran, so this is never the drop of a setting: it says what was kept, after how many tries, and where to change
+ *  the list. */
+function retriesKeptNotice(knob: AdjustedKnob | undefined, cause: KnobDropCause | undefined): NotifyNotice | undefined {
+  const what = knob === "logitBias" ? "A pushed-down phrase" : "A banned phrase";
+  const way = "To make it rarer, ban it or reword the phrases around it in the preset's Words section.";
+  switch (cause) {
+    case "kept-after-retries": {
+      const tries = String(NATIVE_BAN_LIMITS.maxCutsPerPosition);
+      return {
+        description: `Orbweaver cut this reply where the model wrote a listed phrase and asked again ${tries} times. The model wrote it every time, so the last try was kept. ${way}`,
+        title: `${what} was kept after ${tries} tries`,
+      };
+    }
+    case "reply-out-of-retries": {
+      const tries = String(NATIVE_BAN_LIMITS.maxCuts);
+      return {
+        description: `Orbweaver cut this reply ${tries} times for listed phrases, the most one reply gets, so the rest was kept as the model wrote it. ${way}`,
+        title: `${what} was kept: the reply used its ${tries} tries`,
+      };
+    }
+    case "sequence":
+    case "tokenizer":
+    case "missing-list":
+    case "no-names":
+    case undefined:
+      return undefined;
+    default:
+      return assertNeverCause(cause);
+  }
+}
+
 /** Every banned phrase went unsent: the server's own rule, its tokenizer, or a connection that states no phrase ban. */
 function bannedPhrasesDropDescription(cause: KnobDropCause | undefined): string {
   switch (cause) {
@@ -497,8 +550,12 @@ function bannedPhrasesDropDescription(cause: KnobDropCause | undefined): string 
       return "This server can't ban phrases mid-sentence the way you wrote them, so none were sent. Reword them, or turn on Orbweaver's own phrase ban in this connection's Advanced settings.";
     case "tokenizer":
       return "This server's tokenizer couldn't check the phrases, so none were sent. Check this connection's tokenize endpoint.";
-    // A missing list is a drop of the lists, never of the phrases the turn expanded.
+    // A missing list is a drop of the lists, never of the phrases the turn expanded. A kept phrase never reaches here:
+    // `retriesKeptNotice` says it first.
     case "missing-list":
+    case "kept-after-retries":
+    case "reply-out-of-retries":
+    case "no-names":
     case undefined:
       return "This connection doesn't take banned phrases, so none were sent.";
     default:

@@ -31,6 +31,7 @@ import {
   WORD_IMPORT_CHANGE_FORMAT_NAME,
   WORD_IMPORT_EXISTING_LIST_NAME,
   WORD_IMPORT_FORMAT_LEGEND,
+  WORD_IMPORT_HOW_NAME,
   WORD_IMPORT_INTO_LEGEND,
   WORD_IMPORT_MERGE_NAME,
   WORD_IMPORT_NEW_LIST_NAME,
@@ -64,16 +65,20 @@ function phraseCount(n: number): string {
   return `${String(n)} phrase${n === 1 ? "" : "s"}`;
 }
 
-function skipLine(skipped: ImportWordsPreview["skipped"]): string | null {
+// Each skip, led by the verb in the line's tense: "Skips" before the import, "Skipped" after it.
+function skipLine(skipped: ImportWordsPreview["skipped"], verb: "Skips" | "Skipped"): string | null {
   const parts = WORD_IMPORT_SKIPS.flatMap((skip) => (skipped[skip] === 0 ? [] : [`${String(skipped[skip])} ${SKIP_WORDS[skip]}`]));
-  return parts.length === 0 ? null : `Skips ${parts.join(", ")}.`;
+  return parts.length === 0 ? null : `${verb} ${parts.join(", ")}.`;
 }
 
-/** What an import did, in one line: what it added to which list, then each skip. */
+/** What an import did, in one line: what it added to which list, what a replace removed, then each skip. */
 function resultLine(result: ImportWordsResult): string {
-  const skips = skipLine(result.skipped);
-  const lead = `Added ${phraseCount(result.added)} to ${result.list.name}.`;
-  return skips === null ? lead : `${lead} ${skips}`;
+  const lines = [
+    `Added ${phraseCount(result.added)} to ${result.list.name}.`,
+    result.removed === 0 ? null : `Removed ${phraseCount(result.removed)}.`,
+    skipLine(result.skipped, "Skipped"),
+  ];
+  return lines.filter((line) => line !== null).join(" ");
 }
 
 /** The import the choices ask for, or `null` while they name no list. */
@@ -86,9 +91,16 @@ function importInputOf(text: string, format: WordImportFormat, choice: IntoState
 }
 
 /** The band's request, mounted once beside the rows; nothing renders until a file is picked. */
-export function WordImportDialog({ lists }: { readonly lists: readonly WordListSummary[] }): ReactElement | null {
+export function WordImportDialog(): ReactElement | null {
   const request = useWordImportRequest();
-  if (request === null) {
+  // The library is read only once a file asks for the dialog, so a landing with no import pending reads nothing.
+  return request === null ? null : <WordImportReady request={request} />;
+}
+
+function WordImportReady({ request }: { readonly request: WordImportRequest }): ReactElement | null {
+  const trpc = useTRPC();
+  const lists = useQuery(trpc.wordLists.list.queryOptions()).data;
+  if (lists === undefined) {
     return null;
   }
   // Keyed by the request, so a second file starts from its own guesses.
@@ -191,7 +203,7 @@ function ImportPreviewLines({
   readonly removes: boolean;
   readonly into: string | undefined;
 }): ReactElement {
-  const skips = skipLine(read.skipped);
+  const skips = skipLine(read.skipped, "Skips");
   return (
     <Stack data-slot="word-import-preview" gap="tight" role="status">
       <Text>{`Adds ${phraseCount(read.added)}.`}</Text>
@@ -273,16 +285,20 @@ function IntoChoice({
                 value={choice.existingId}
               />
             </Field>
-            <RadioGroup
-              onValueChange={(next): void => onChoice({ ...choice, mode: WORD_IMPORT_MODES.find((one) => one === next) ?? choice.mode })}
-              value={choice.mode}
-            >
-              {WORD_IMPORT_MODES.map((one) => (
-                <RadioGroupItem key={one} value={one}>
-                  {MODE_NAMES[one]}
-                </RadioGroupItem>
-              ))}
-            </RadioGroup>
+            {/* Its own fieldset and legend: inside the target's fieldset the group would otherwise take that legend's name too. */}
+            <Fieldset>
+              <FieldsetLegend>{WORD_IMPORT_HOW_NAME}</FieldsetLegend>
+              <RadioGroup
+                onValueChange={(next): void => onChoice({ ...choice, mode: WORD_IMPORT_MODES.find((one) => one === next) ?? choice.mode })}
+                value={choice.mode}
+              >
+                {WORD_IMPORT_MODES.map((one) => (
+                  <RadioGroupItem key={one} value={one}>
+                    {MODE_NAMES[one]}
+                  </RadioGroupItem>
+                ))}
+              </RadioGroup>
+            </Fieldset>
           </>
         )}
       </Stack>

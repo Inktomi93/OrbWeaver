@@ -59,6 +59,8 @@ export type UserBusEvent =
   | { type: "presetsChanged" }
   | { type: "worldInfoChanged" }
   | { type: "regexChanged" }
+  // The Word lists library (D358): every list write. The client path-invalidates `trpc.wordLists`.
+  | { type: "wordListsChanged" }
   | { type: "tagsChanged" }
   | { type: "themesChanged" }
   | { type: "settingsChanged" }
@@ -109,6 +111,7 @@ export const USER_BUS_EVENT_TYPES = {
   presetsChanged: true,
   worldInfoChanged: true,
   regexChanged: true,
+  wordListsChanged: true,
   tagsChanged: true,
   themesChanged: true,
   settingsChanged: true,

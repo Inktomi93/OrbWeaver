@@ -1,7 +1,8 @@
 // The Word lists member's CONTEXT: what happens to this list. First the presets that name it, so a rename or a delete is
 // never a surprise; then what the Chat connection does with its phrases, led by counts, each count with a door that
-// filters the phrase list to it. A row's own line appears only where it differs from the rest, so no reason lives in a
-// tooltip or a colour.
+// filters the phrase list to it. The unused count says why under each reason it holds, so a reason every phrase shares is
+// still said once here; a row's own line appears only where it differs from the rest. No reason lives in a tooltip or a
+// colour. The heading names the connection as the Connections list does.
 
 import type { WordListView, WordRoute } from "@orb/contracts/word-lists";
 import { WORD_ROUTES } from "@orb/contracts/word-lists";
@@ -18,6 +19,7 @@ import type { WordListStatus } from "#data";
 import { listEntries, useSuspenseQuery, useTRPC, useWordStatus } from "#data";
 import {
   CHAT_ROLE_DOOR,
+  connectionSummary,
   MODEL_ROLES_OPEN_NAME,
   WORD_NAME_RULE,
   WORD_NO_CHAT_CONNECTION,
@@ -25,6 +27,7 @@ import {
   WORD_SHOW_ROUTE_NAME,
   WORD_STATUS_GLOSS,
   WORD_STATUS_PENDING_KICKER,
+  wordUnusedLine,
 } from "#lib";
 import { filterWordListToRoute, openConfigTo } from "#state";
 import { WordListUsedBy } from "./word-list-usage.tsx";
@@ -115,7 +118,7 @@ function ConnectionStatusBody({
     return count === undefined ? [] : [{ route, count }];
   });
   return (
-    <Section data-slot="word-list-connection-status" kicker={`On ${status.connection}`}>
+    <Section data-slot="word-list-connection-status" kicker={`On ${connectionSummary(status.connection)}`}>
       <Stack gap="field">
         <Text ink="muted" voice="gloss">
           {WORD_STATUS_GLOSS}
@@ -125,7 +128,7 @@ function ConnectionStatusBody({
         ) : (
           <Stack gap="tight">
             {counted.map(({ route, count }) => (
-              <RouteCount count={count} key={route} listId={list.id} route={route} sole={counted.length === 1} />
+              <RouteCount count={count} key={route} listId={list.id} route={route} sole={counted.length === 1} unusedReasons={status.unusedReasons} />
             ))}
           </Stack>
         )}
@@ -139,22 +142,35 @@ function ConnectionStatusBody({
 }
 
 /** One route's count, worded by the one vocabulary, with a door that filters the phrase list to it. A list whose phrases
- *  all take one route needs no filter. */
+ *  all take one route needs no filter. The unused count is told per reason, each with its sentence. */
 function RouteCount({
   route,
   count,
   listId,
   sole,
+  unusedReasons,
 }: {
   readonly route: WordRoute;
   readonly count: number;
   readonly listId: WordListId;
   readonly sole: boolean;
+  readonly unusedReasons: WordListStatus["unusedReasons"];
 }): ReactElement {
   const words = WORD_ROUTE_WORDS[route];
+  const reasons = route === "unused" ? [...unusedReasons] : [];
+  const told = reasons.reduce((sum, [, held]) => sum + held, 0);
   return (
     <Row align="center" gap="field" justify="between" wrap={true}>
-      <Text>{`${String(count)} ${words.count}`}</Text>
+      {reasons.length === 0 ? (
+        <Text>{`${String(count)} ${words.count}`}</Text>
+      ) : (
+        <Stack gap="tight">
+          {reasons.map(([reason, held]) => (
+            <Text key={reason}>{wordUnusedLine(held, reason)}</Text>
+          ))}
+          {count > told ? <Text>{`${String(count - told)} ${words.count}`}</Text> : null}
+        </Stack>
+      )}
       {sole ? null : (
         <Button onClick={(): void => filterWordListToRoute(listId, route)} size="sm" variant="ghost">
           {`${WORD_SHOW_ROUTE_NAME} ${String(count)}`}

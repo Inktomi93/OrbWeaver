@@ -246,7 +246,8 @@ function ContentArm({ groups, selection, active, collection }: ContentArmProps):
     const group = groups.get(selection.kind as ConfigGroupId);
     const back = collectionBack(group, selection.memberId);
     return (
-      <Stack data-slot="config-member-frame" gap="block">
+      // The frame takes the pane's height, so a member editor that fills (`EditorPage` `fill`) has a box to fill.
+      <Stack data-slot="config-member-frame" gap="block" grow="content">
         {/* The drill row is the member surface's; the host draws it with the Back alone while the member's read is in
             flight or has failed, so the exit is never missing (the Labels editor's host does the same). */}
         <QueryBoundary

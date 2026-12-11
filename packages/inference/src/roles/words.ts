@@ -3,26 +3,12 @@
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { statesKnob } from "@orb/contracts/preset";
 import type { ChatRequest } from "../contract/chat.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { generationOf } from "../contract/resolved.ts";
 import type { ReadWordListsOp } from "../contract/runtime.ts";
-import type { WordRow } from "../plan/words.ts";
-import { carriesWords, expandWords, wordListNamesOf } from "../plan/words.ts";
+import { carriesWords, expandWords, wordListNamesOf, wordRowOf } from "../plan/words.ts";
 
 type WordKnobs = Pick<UserIntent, "wordLists" | "wordExtras" | "bannedStrings" | "logitBias" | "slopList">;
-
-function rowOf(connection: Resolved, names: readonly string[] | undefined): WordRow {
-  const generation = generationOf(connection);
-  return {
-    antislop: connection.features.antislop,
-    metered: connection.provider.metered,
-    listsStated: statesKnob(generation, "wordLists"),
-    slopStated: statesKnob(generation, "slopList"),
-    names,
-  };
-}
 
 async function expanded<K extends WordKnobs>(
   read: ReadWordListsOp,
@@ -30,7 +16,7 @@ async function expanded<K extends WordKnobs>(
   knobs: K,
   names: readonly string[] | undefined,
 ): Promise<ReturnType<typeof expandWords<K>>> {
-  const row = rowOf(connection, names);
+  const row = wordRowOf(connection, names);
   const wanted = wordListNamesOf(knobs, row);
   const lists = wanted.length === 0 ? [] : await read(connection.ownerId, wanted);
   return expandWords(knobs, lists, row);

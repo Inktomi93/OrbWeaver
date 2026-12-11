@@ -71,6 +71,10 @@ export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = Object.keys(ADJUSTED_KNOB
  *  `sequence` = the server cannot ban the phrase as a sequence mid-sentence (llama.cpp bans every token of a phrase; vLLM
  *  bans only its space-less form) and `tokenizer` = the server's tokenizer could not be asked, so no phrase could be
  *  checked. For the word lists and the slop list, `missing-list` = the preset names a list the Word lists library does
- *  not hold. A drop with no cause is the connection taking the knob nowhere (for the lists, a metered service). */
-export const KNOB_DROP_CAUSES = ["sequence", "tokenizer", "missing-list"] as const;
+ *  not hold. Orbweaver's own phrase ban keeps one phrase it cut: `kept-after-retries` = the model wrote it again at one
+ *  place after every retry there, and `reply-out-of-retries` = the reply used up its retries. For the slop list,
+ *  `no-names` = the user's own server pushes its phrases down only in a turn that states the names to leave alone, and
+ *  this one states none (the preset screen's preview). A drop with no cause is the connection taking the knob nowhere
+ *  (for the lists, a metered service). */
+export const KNOB_DROP_CAUSES = ["sequence", "tokenizer", "missing-list", "kept-after-retries", "reply-out-of-retries", "no-names"] as const;
 export type KnobDropCause = (typeof KNOB_DROP_CAUSES)[number];

@@ -21,7 +21,7 @@ import {
   REGEX_SELECT_SCRIPTS_NAME,
 } from "#client/features/regex/lib/regex-names.ts";
 import { ROSTER_GROUP_LABEL } from "#client/features/roster-preset/lib/roster-names.ts";
-import { WORLD_INFO_GROUP_LABEL } from "#client/features/world-info/lib/world-info-names.ts";
+import { WORLD_INFO_GROUP_LABEL, WORLD_INFO_IMPORT_BOOK_NAME } from "#client/features/world-info/lib/world-info-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { CollectionCompositionStory } from "./_collection-composition-stories.tsx";
 
@@ -528,6 +528,12 @@ test.describe("two members that share a name", () => {
   });
 });
 
+// The empty library's import door, where the library takes a file.
+const IMPORT_LABELS = { regex: REGEX_IMPORT_SCRIPT_NAME, worldInfo: WORLD_INFO_IMPORT_BOOK_NAME, rosterPreset: null } as const satisfies Record<
+  Subject,
+  string | null
+>;
+
 const GROUP_LABELS = { regex: REGEX_GROUP_LABEL, worldInfo: WORLD_INFO_GROUP_LABEL, rosterPreset: ROSTER_GROUP_LABEL } as const satisfies Record<
   Subject,
   string
@@ -554,7 +560,10 @@ for (const regime of REGIMES) {
   test.describe(`${regime.name} empty library`, () => {
     test.use({ viewport: regime.viewport, hasTouch: regime.touch, isMobile: regime.touch });
     for (const subject of SUBJECTS) {
-      test(`${subject} with no members teaches its emptiness and offers one create door, with no list box and no rows`, async ({ mount, page }) => {
+      test(`${subject} with no members teaches its emptiness and offers one create door and its import door, with no list box and no rows`, async ({
+        mount,
+        page,
+      }) => {
         await using root = await createCorpusHarness();
         const caller = await root.internalCallerFor(root.ownerId);
         const { appearance } = await prepare(caller, page, subject, regime.enlarged);
@@ -567,11 +576,15 @@ for (const regime of REGIMES) {
         await title.scrollIntoViewIfNeeded();
         await expect(title).toBeInViewport({ ratio: 1 });
         await expectBoundedContent(content, regime.width);
-        const create = empty.locator('[data-slot="empty-state-action"]').getByRole("button");
-        await expect(create).toHaveCount(1);
-        await create.scrollIntoViewIfNeeded();
-        await expect(create).toBeInViewport({ ratio: 1 });
-        await create.click({ trial: true });
+        const actions = empty.locator('[data-slot="empty-state-action"]').getByRole("button");
+        const importLabel = IMPORT_LABELS[subject];
+        await expect(actions).toHaveCount(importLabel === null ? 1 : 2);
+        // Each door, the create first, is reached whole.
+        for (const action of await actions.all()) {
+          await action.scrollIntoViewIfNeeded();
+          await expect(action).toBeInViewport({ ratio: 1 });
+        }
+        await actions.first().click({ trial: true });
         // The populated arm's chrome is absent: no list box with its floor, no rows, no filter.
         await expect(content.locator('[data-slot="virtual-list-scroll"]')).toHaveCount(0);
         await expect(content.locator('[data-slot="list-row-body"]')).toHaveCount(0);

@@ -7,14 +7,14 @@ import { WORD_LIST_NAME_MAX } from "@orb/contracts/word-lists";
 import { Checkbox } from "@orb/ui/checkbox";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
-import { Row, Stack } from "@orb/ui/layout";
+import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { FormDialog } from "#components";
 import { useInvalidation, useRenameWordList, useTRPC } from "#data";
-import { presetUseText, WORD_LIST_NAME_FIELD_NAME, WORD_LIST_RENAME_NAME, WORD_RENAME_PRESETS_NAME, WORD_RENAME_TITLE } from "#lib";
+import { PRESET_USES_JOIN, presetUseText, WORD_LIST_NAME_FIELD_NAME, WORD_LIST_RENAME_NAME, WORD_RENAME_PRESETS_NAME, WORD_RENAME_TITLE } from "#lib";
 
 export function WordListRenameDialog({
   list,
@@ -73,11 +73,11 @@ export function WordListRenameDialog({
         </Field>
         {presets.length === 0 ? null : (
           <Stack gap="tight">
-            <Row align="start" gap="field">
-              <Checkbox aria-label={WORD_RENAME_PRESETS_NAME} checked={renamePresets} onCheckedChange={(next): void => setRenamePresets(next)} />
-              <Text voice="label">{WORD_RENAME_PRESETS_NAME}</Text>
-            </Row>
-            <Text voice="gloss">{presets.map(presetUseText).join(", ")}</Text>
+            {/* The Field's label is a real <label> for the box, so its text is the box's target as well as its name. */}
+            <Field label={WORD_RENAME_PRESETS_NAME} orientation="horizontal">
+              <Checkbox checked={renamePresets} onCheckedChange={(next): void => setRenamePresets(next)} />
+            </Field>
+            <Text voice="gloss">{presets.map(presetUseText).join(PRESET_USES_JOIN)}</Text>
             {renamePresets ? null : (
               <Text tone="warning">{`${String(presets.length)} preset${presets.length === 1 ? "" : "s"} will stop using this list.`}</Text>
             )}

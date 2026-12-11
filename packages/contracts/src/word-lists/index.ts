@@ -155,9 +155,11 @@ const importSkipCountsShape = {
   unreadable: skipCount,
 } satisfies Record<WordImportSkip, z.ZodInt>;
 
+/** What an import did: the list it filled, the phrases it added, the phrases a replace removed, and each skip. */
 export const importWordsResultSchema = z.strictObject({
   list: wordListSummarySchema,
   added: z.int().nonnegative(),
+  removed: z.int().nonnegative(),
   skipped: z.strictObject(importSkipCountsShape),
 });
 export type ImportWordsResult = z.infer<typeof importWordsResultSchema>;
@@ -191,11 +193,12 @@ export const wordStatusInputSchema = z.strictObject({ entries: z.array(wordEntry
 const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), reason: z.enum(WORD_STATUS_REASONS).nullable() });
 export type WordStatus = z.infer<typeof wordStatusSchema>;
 
-/** The status read: the owner's Chat connection by its label, or `null` when the Chat role has no model (and `entries`
+/** The status read: the owner's Chat connection by its label and model, the pair the Connections list names a row by, or
+ *  `null` when the Chat role has no model (and `entries`
  *  is empty); whether that row is a metered service, which never uses the lists; whether it is an antislop proxy, which
  *  uses its own slop list; and each entry's route. */
 export const wordStatusResultSchema = z.strictObject({
-  connection: z.string().nullable(),
+  connection: z.strictObject({ label: z.string(), model: z.string() }).nullable(),
   metered: z.boolean(),
   antislop: z.boolean(),
   entries: z.array(wordStatusSchema),

@@ -12,6 +12,7 @@ import { SelectionBar } from "@orb/ui/selection-bar";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import type { NewListOutcome } from "#components";
 import { NewListDialog, RowActionsMenu } from "#components";
 import { useCreateWordList, useInvalidation, useMoveWords, useRemoveWords, useTRPC, useUpdateWordList } from "#data";
 import { notify, WORD_MOVE_NEW_LIST_NAME, WORD_MOVE_TO_NAME, WORD_REMOVE_NAME, WORD_UNDO_NAME } from "#lib";
@@ -24,7 +25,8 @@ function phraseCount(n: number): string {
 function usePhraseVerbs(list: WordListView): {
   readonly remove: (phrases: readonly string[], onDone?: () => void) => void;
   readonly move: (phrases: readonly string[], to: WordListId, toName: string, onDone?: () => void) => void;
-  readonly moveToNew: (phrases: readonly string[], name: string, onDone?: () => void) => void;
+  readonly moveToNew: (phrases: readonly string[], name: string, outcome: NewListOutcome, onDone?: () => void) => void;
+  readonly creating: boolean;
 } {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -60,11 +62,13 @@ function usePhraseVerbs(list: WordListView): {
       );
     },
     // A new list takes the open list's effect, so the moved phrases keep doing what they did.
-    moveToNew: (phrases, name, onDone): void => {
+    moveToNew: (phrases, name, outcome, onDone): void => {
       create.mutate(
         { name, effect: list.effect, entries: [] },
         {
+          onError: (failure): void => outcome.fail(failure.message),
           onSuccess: (created): void => {
+            outcome.close();
             moveWords.mutate(
               { from: list.id, to: created.id, phrases: [...phrases] },
               {
@@ -78,6 +82,7 @@ function usePhraseVerbs(list: WordListView): {
         },
       );
     },
+    creating: create.isPending,
   };
 }
 
@@ -134,9 +139,10 @@ export function WordPhraseActions({
       </RowActionsMenu>
       <NewListDialog
         description={`${phraseCount(phrases.length)} move into it, at this list’s effect.`}
-        onCreate={(name): void => verbs.moveToNew(phrases, name)}
+        onCreate={(name, outcome): void => verbs.moveToNew(phrases, name, outcome)}
         onOpenChange={setNaming}
         open={naming}
+        pending={verbs.creating}
       />
     </>
   );
@@ -170,9 +176,10 @@ export function WordPhraseBulkBar({
       </SelectionBar>
       <NewListDialog
         description={`${phraseCount(phrases.length)} move into it, at this list’s effect.`}
-        onCreate={(name): void => verbs.moveToNew(phrases, name, onDone)}
+        onCreate={(name, outcome): void => verbs.moveToNew(phrases, name, outcome, onDone)}
         onOpenChange={setNaming}
         open={naming}
+        pending={verbs.creating}
       />
     </>
   );

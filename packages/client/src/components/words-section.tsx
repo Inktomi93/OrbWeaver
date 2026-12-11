@@ -46,7 +46,7 @@ import {
   WORDS_SLOP_NONE,
   wordEffectText,
   wordStatusLine,
-  wordsSlopCreateName,
+  wordsListCreateName,
   wordsSlopMissingTitle,
 } from "#lib";
 import { openConfigTo, selectCollectionMember } from "#state";
@@ -135,6 +135,8 @@ function AttachField({
   readonly onChange: (next: readonly string[] | undefined) => void;
 }): ReactElement {
   const byName = new Map((lists ?? []).map((list) => [list.name, list]));
+  // An attached name the library lacks gets the same create action the slop list's does.
+  const missing = lists === undefined ? [] : attached.filter((name) => !byName.has(name));
   // A name the library does not hold says so in its own text; a held one says its effect.
   const chipDetail = (name: string): ComboboxChipDetail | undefined => {
     const list = byName.get(name);
@@ -154,6 +156,13 @@ function AttachField({
           onValueChange={(next): void => onChange(orUndefined(next))}
           value={attached}
         />
+        {missing.length === 0 ? null : (
+          <Row align="center" gap="field" wrap={true}>
+            {missing.map((name) => (
+              <CreateMissingList key={name} name={name} />
+            ))}
+          </Row>
+        )}
         {lists !== undefined && lists.length === 0 ? (
           <Row align="center" gap="field" wrap={true}>
             <Text voice="gloss">{WORDS_ATTACH_EMPTY}</Text>
@@ -206,33 +215,38 @@ function SlopField({
   );
 }
 
-// The slop list's name with no library list behind it: said, with the list one press away under that name.
-function MissingSlopList({ name }: { readonly name: string }): ReactElement {
+// Makes an empty library list under a name the preset holds, then opens it to fill.
+function CreateMissingList({ name }: { readonly name: string }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const create = useCreateWordList({ trpc, invalidation });
   return (
-    <EmptyState
-      action={
-        <Button
-          loading={create.isPending}
-          onClick={(): void =>
-            create.mutate(
-              { name, effect: WORD_EFFECT_DEFAULT, entries: [] },
-              {
-                onSuccess: (list): void => {
-                  openConfigTo(WORD_LISTS_GROUP_ID);
-                  selectCollectionMember(WORD_LISTS_GROUP_ID, list.id);
-                },
-              },
-            )
-          }
-          size="sm"
-          variant="outline"
-        >
-          {wordsSlopCreateName(name)}
-        </Button>
+    <Button
+      loading={create.isPending}
+      onClick={(): void =>
+        create.mutate(
+          { name, effect: WORD_EFFECT_DEFAULT, entries: [] },
+          {
+            onSuccess: (list): void => {
+              openConfigTo(WORD_LISTS_GROUP_ID);
+              selectCollectionMember(WORD_LISTS_GROUP_ID, list.id);
+            },
+          },
+        )
       }
+      size="sm"
+      variant="outline"
+    >
+      {wordsListCreateName(name)}
+    </Button>
+  );
+}
+
+// The slop list's name with no library list behind it: said, with the list one press away under that name.
+function MissingSlopList({ name }: { readonly name: string }): ReactElement {
+  return (
+    <EmptyState
+      action={<CreateMissingList name={name} />}
       description={WORDS_SLOP_MISSING_BODY}
       icon={<Icon icon={Type} size="lg" />}
       title={wordsSlopMissingTitle(name)}
@@ -353,9 +367,21 @@ function MoveExtraMenu({ entry, onMoved }: { readonly entry: WordEntry; readonly
       </RowActionsMenu>
       <NewListDialog
         description={`“${entry.phrase}” moves into it at ${wordEffectText(entry.effect)}.`}
-        onCreate={(name): void => create.mutate({ name, effect: entry.effect, entries: [entry.phrase] }, { onSuccess: (): void => moved(name) })}
+        onCreate={(name, outcome): void =>
+          create.mutate(
+            { name, effect: entry.effect, entries: [entry.phrase] },
+            {
+              onError: (failure): void => outcome.fail(failure.message),
+              onSuccess: (): void => {
+                outcome.close();
+                moved(name);
+              },
+            },
+          )
+        }
         onOpenChange={setNaming}
         open={naming}
+        pending={create.isPending}
       />
     </>
   );

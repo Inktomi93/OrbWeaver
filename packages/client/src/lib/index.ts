@@ -517,6 +517,7 @@ export { useRouterUrlReplace } from "./use-router-url-replace.ts";
 export { joinViewTransition, motionIsReduced, runAfterViewTransition, surfaceDeferredFailure } from "./view-transition.ts";
 export { WORD_LISTS_GROUP_ID } from "./word-lists-group-id.ts";
 export {
+  WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
   WORD_CLEAR_FILTER_NAME,
@@ -527,6 +528,7 @@ export {
   WORD_IMPORT_CHANGE_FORMAT_NAME,
   WORD_IMPORT_EXISTING_LIST_NAME,
   WORD_IMPORT_FORMAT_LEGEND,
+  WORD_IMPORT_HOW_NAME,
   WORD_IMPORT_INTO_LEGEND,
   WORD_IMPORT_MERGE_NAME,
   WORD_IMPORT_NEW_LIST_NAME,
@@ -581,11 +583,12 @@ export {
   WORDS_SLOP_MISSING_BODY,
   WORDS_SLOP_NAME,
   WORDS_SLOP_NONE,
-  wordsSlopCreateName,
+  wordsListCreateName,
   wordsSlopMissingTitle,
 } from "./word-lists-names.ts";
 export type { WordScaleStep } from "./word-vocabulary.ts";
 export {
+  PRESET_USES_JOIN,
   presetUseText,
   WORD_ROUTE_WORDS,
   WORD_SCALE_MARKS,
@@ -593,5 +596,6 @@ export {
   wordEffectText,
   wordScaleStep,
   wordStatusLine,
+  wordUnusedLine,
 } from "./word-vocabulary.ts";
 export { worldBookFieldsLeftOutLine } from "./world-book-import-copy.ts";

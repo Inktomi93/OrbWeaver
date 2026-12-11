@@ -19,6 +19,7 @@ import { MutedLine } from "#components";
 import { listEntries, useInvalidation, useTRPC, useUpdateWordList, useWordStatus } from "#data";
 import {
   ESTIMATED_ROW_PX,
+  WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
   WORD_CLEAR_FILTER_NAME,
@@ -60,7 +61,8 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
   const routeFilter = useWordListRouteFilter(list.id);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
-  const [addResult, setAddResult] = useState<string | null>(null);
+  // What the last add did, under the filter it was made in; the next action in the toolbar clears it.
+  const [addResult, setAddResult] = useState<{ readonly text: string; readonly filter: typeof routeFilter } | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const windowRef = useRef<VirtualListHandle>(null);
@@ -75,7 +77,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
       {
         onSuccess: (view): void => {
           setDraft("");
-          setAddResult(addedLine(phrases.length, view.entries.length - before));
+          setAddResult({ text: addedLine(phrases.length, view.entries.length - before), filter: routeFilter });
         },
       },
     );
@@ -137,13 +139,20 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
         ref={windowRef}
         renderItem={(phrase): ReactElement => (
           <ListRow
-            actions={selecting ? undefined : <WordPhraseActions list={list} phrases={[phrase]} subject={phrase} />}
-            key={phrase}
-            leading={
+            // In bulk mode the checkbox is the row's cluster, which the accessible tree reaches (the leading slot is
+            // hidden from it), and a press on the row toggles it as the checkbox does.
+            actions={
               selecting ? (
                 <Checkbox aria-label={selectActionName(`“${phrase}”`)} checked={selected.has(phrase)} onCheckedChange={(): void => toggle(phrase)} />
-              ) : undefined
+              ) : (
+                <WordPhraseActions list={list} phrases={[phrase]} subject={phrase} />
+              )
             }
+            clickable={selecting}
+            data-selected={selecting && selected.has(phrase) ? "" : undefined}
+            key={phrase}
+            // A row is pressable only in bulk mode; out of it the row is not clickable, so this never runs.
+            onClick={(): void => toggle(phrase)}
             subtitle={rowLine(phrase)}
             title={phrase}
           />
@@ -156,11 +165,22 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
     <Stack gap="field" grow={true} minHeight="shrinks">
       <Stack data-slot="word-phrase-toolbar" gap="tight">
         <Row align="center" gap="field" wrap={true}>
-          <Input aria-label={WORD_SEARCH_NAME} grow={true} onChange={(event): void => setSearch(event.target.value)} type="search" value={search} />
+          <Input
+            aria-label={WORD_SEARCH_NAME}
+            grow={true}
+            onChange={(event): void => {
+              setSearch(event.target.value);
+              setAddResult(null);
+            }}
+            placeholder={WORD_SEARCH_NAME}
+            type="search"
+            value={search}
+          />
           <Toggle
             onPressedChange={(next): void => {
               setSelecting(next);
               clearSelection();
+              setAddResult(null);
             }}
             pressed={selecting}
             size="sm"
@@ -179,7 +199,10 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
             <Input
               aria-label={WORD_ADD_FIELD_NAME}
               grow={true}
-              onChange={(event): void => setDraft(event.target.value)}
+              onChange={(event): void => {
+                setDraft(event.target.value);
+                setAddResult(null);
+              }}
               onPaste={(event): void => {
                 const pasted = event.clipboardData.getData("text/plain");
                 // A single-line field drops a paste's line breaks, so several lines are taken as they were written.
@@ -188,6 +211,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
                   add(phrasesOf(pasted));
                 }
               }}
+              placeholder={WORD_ADD_FIELD_HINT}
               value={draft}
             />
             <Button disabled={phrasesOf(draft).length === 0} loading={update.isPending} size="sm" type="submit" variant="outline">
@@ -195,7 +219,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
             </Button>
           </Row>
         </form>
-        {addResult === null ? null : <MutedLine announce={true}>{addResult}</MutedLine>}
+        {addResult === null || addResult.filter !== routeFilter ? null : <MutedLine announce={true}>{addResult.text}</MutedLine>}
         {routeFilter === null ? null : (
           <Row align="center" gap="field" wrap={true}>
             <MutedLine>{`Showing the phrases ${WORD_ROUTE_WORDS[routeFilter].count}.`}</MutedLine>

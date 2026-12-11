@@ -72,7 +72,7 @@ const WORD_REASON_WORDS = {
   "no-bias": "this server takes no word bias",
   "one-token-only": "this server bans a phrase only when it is one token",
   "spaced-form": "this server bans only the phrase's start-of-line form, so it would still be written mid-sentence",
-  "not-tokenized": "this server's tokenizer didn't answer for it",
+  "not-tokenized": "this server's tokenizer didn't answer",
 } as const satisfies Record<WordStatusReason, string>;
 
 /** One phrase's status as one sentence: the route's line, with the reason when it is not used. */
@@ -84,10 +84,19 @@ export function wordStatusLine(status: WordStatus): string {
   return WORD_ROUTE_WORDS[status.route].line;
 }
 
+/** A count of unused phrases with the reason they share: "37 not used: this server's tokenizer didn't answer." */
+export function wordUnusedLine(count: number, reason: WordStatusReason): string {
+  return `${String(count)} ${WORD_ROUTE_WORDS.unused.count}: ${WORD_REASON_WORDS[reason]}.`;
+}
+
 /** How a preset names a list, in the deck's own words. */
 const USE_WORDS = { attached: "attached", slop: "slop list" } as const satisfies Record<WordListUse, string>;
 
-/** A preset's name with how it uses the list: "Story (attached, slop list)". */
+/** A preset's name with how it uses the list: "Story – attached, slop list". A dash, not parentheses, so a name that holds
+ *  its own reads once; a run of them joins with {@link PRESET_USES_JOIN}. */
 export function presetUseText(use: WordListPresetUse): string {
-  return `${use.name} (${use.uses.map((one) => USE_WORDS[one]).join(", ")})`;
+  return `${use.name} – ${use.uses.map((one) => USE_WORDS[one]).join(", ")}`;
 }
+
+/** The separator between {@link presetUseText} items, which hold commas of their own. */
+export const PRESET_USES_JOIN = "; ";

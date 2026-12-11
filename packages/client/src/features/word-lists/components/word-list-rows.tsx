@@ -1,6 +1,5 @@
 // The Word lists LIST: one row per list, its phrase count and its effect in the scale's words. A list's lifecycle verbs live
-// on its row's kebab (Export, Delete); the delete confirm names the presets that will stop using the list. The import
-// dialog mounts here because the band whose door fills it is drawn beside these rows.
+// on its row's kebab (Export, Delete); the delete confirm names the presets that will stop using the list.
 
 import type { WordListSummary } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
@@ -17,7 +16,6 @@ import { useInvalidation, useRemoveWordList, useSuspenseQuery, useTRPC, useTRPCC
 import type { CollectionListView } from "#lib";
 import { downloadTextFile, ESTIMATED_ROW_PX, notify, ROW_EXPORT_NAME, WORD_LIST_DELETE_DESCRIPTION, WORD_LISTS_GROUP_LABEL } from "#lib";
 import { clearCollectionSelection } from "#state";
-import { WordImportDialog } from "./word-import-dialog.tsx";
 import { WordListUsageLine } from "./word-list-usage.tsx";
 
 // The kebab is the row's one cluster slot.
@@ -90,12 +88,9 @@ export function WordListRows({ view }: { readonly view: CollectionListView }): R
   })();
 
   return (
-    <>
-      <Stack focusTarget={true} grow={true} ref={listRootRef} tabIndex={-1}>
-        {rows}
-      </Stack>
-      <WordImportDialog lists={lists} />
-    </>
+    <Stack focusTarget={true} grow={true} ref={listRootRef} tabIndex={-1}>
+      {rows}
+    </Stack>
   );
 }
 

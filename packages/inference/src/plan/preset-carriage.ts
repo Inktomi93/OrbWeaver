@@ -15,6 +15,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
 import { knobRides, samplerKeysOf } from "./sampling.ts";
+import { slopWithoutNames, wordRowOf } from "./words.ts";
 
 // One route and the axes a preset composes to on it.
 interface RouteAxes {
@@ -103,10 +104,13 @@ function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, 
   return [first, ...rest.map((route) => controlOnRoute(knob, route))].find((verdict) => verdict.status === "carried") ?? first;
 }
 
-// The axes a preset composes to on one route, from the params a turn on the connection carries there.
+// The axes a preset composes to on one route, from the params a turn on the connection carries there. A preset states no
+// names, so the slop list a turn would push down itself is named as needing them rather than as a knob the route drops.
 function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
+  const slop = slopWithoutNames(intent, wordRowOf(route, undefined));
+  const report = presetAxesOf(route, slop.knobs, cacheContext);
   // `statedOnConnection` read every route's generation capability already, so this read never refuses.
-  return { route, generation: generationOf(route), report: presetAxesOf(route, intent, cacheContext) };
+  return { route, generation: generationOf(route), report: { ...report, warnings: [...slop.warnings, ...report.warnings] } };
 }
 
 /** The preset screen's read of a connection: each axis on the addressed route, every model control carried or refused

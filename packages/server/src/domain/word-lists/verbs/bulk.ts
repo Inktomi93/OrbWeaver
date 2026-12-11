@@ -32,6 +32,7 @@ export function createRemoveWords(ctx: WordListsContext): WordListsService["remo
       },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
     return await loadOwnedView(ctx.db, ownerId, id);
   };
 }
@@ -60,6 +61,7 @@ export function createMoveWords(ctx: WordListsContext): WordListsService["moveWo
       { actorUserId: ownerId, action: "wordList.moveWords", entityType: WORD_LIST_AUDIT_ENTITY, entityId: from, metadata: { to, moved: moving.length } },
       at,
     );
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
     return { from: await loadOwnedView(ctx.db, ownerId, from), to: await loadOwnedView(ctx.db, ownerId, to) };
   };
 }
@@ -126,6 +128,7 @@ export function createImportWords(ctx: WordListsContext): WordListsService["impo
       },
       at,
     );
-    return { list: summaryOfView(await loadOwnedView(ctx.db, ownerId, id)), added, skipped: read.skipped };
+    ctx.emitUserEvent(ownerId, { type: "wordListsChanged" });
+    return { list: summaryOfView(await loadOwnedView(ctx.db, ownerId, id)), added, removed, skipped: read.skipped };
   };
 }

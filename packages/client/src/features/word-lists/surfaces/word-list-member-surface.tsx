@@ -70,7 +70,7 @@ function WordListMemberBody({
   useFocusOnMount(surfaceRef);
   const [renaming, setRenaming] = useState(false);
   return (
-    <EditorPage data-slot="word-list-member-editor" focusTarget={true} gap="block" ref={surfaceRef} tabIndex={-1}>
+    <EditorPage data-slot="word-list-member-editor" fill={true} focusTarget={true} gap="block" ref={surfaceRef} tabIndex={-1}>
       <DetailHeader
         actions={
           <Row align="center" gap="field">

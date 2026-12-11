@@ -10,14 +10,15 @@ import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { boxOf, setRootFontScale } from "@orb/testkit/browser/spec";
-import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { channelName, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
-import { WORDS_EXTRAS_ADD_NAME, WORDS_METERED_NOTE, WORDS_MISSING_NOTE, wordsSlopCreateName, wordsSlopMissingTitle } from "#client/lib/word-lists-names.ts";
+import { WORDS_EXTRAS_ADD_NAME, WORDS_METERED_NOTE, WORDS_MISSING_NOTE, wordsListCreateName, wordsSlopMissingTitle } from "#client/lib/word-lists-names.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
+import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -78,6 +79,16 @@ async function seedConnections(caller: Caller): Promise<{ readonly local: UserCo
   return { local: local.id, hosted: hosted.id };
 }
 
+/** Serve the reads, and hand the page the library's next change from the server, as the app root's user bus would. */
+async function serveWithLibraryBus(page: Page, root: ServerTestHarness, caller: Caller, cleanup: AsyncDisposableStack): Promise<void> {
+  await routeTrpc(page, {
+    ...serveCorpusProcedures(caller, PROCEDURES),
+    "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+    "stream.detach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+  });
+  await forwardUserEvent(page, root, "wordListsChanged", cleanup);
+}
+
 /** Bind the Chat role and prove the precondition the section rests on: the model takes word bias, which both rows here do. */
 async function bindChat(caller: Caller, connectionId: UserConnectionId): Promise<void> {
   await caller.connection.setBinding({ task: "chat", connectionId });
@@ -89,8 +100,8 @@ async function bindChat(caller: Caller, connectionId: UserConnectionId): Promise
   expect(sampling.logitBias).toBe(true);
 }
 
-async function openWords(page: Page, mount: PlaywrightTestArgs["mount"], presetId: PresetId): Promise<Locator> {
-  await mount<typeof PresetActionGroupsStory>(STORY, { width: WIDTH, appearance: appearanceSettingsSchema.parse({}), subject: "editor", presetId });
+async function openWords(page: Page, mount: PlaywrightTestArgs["mount"], presetId: PresetId, bus = false): Promise<Locator> {
+  await mount<typeof PresetActionGroupsStory>(STORY, { width: WIDTH, appearance: appearanceSettingsSchema.parse({}), subject: "editor", presetId, bus });
   await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();
   const section = page.locator('[data-slot="preset-words"]');
   await expect(section).toBeVisible();
@@ -108,8 +119,9 @@ test.describe("desktop", () => {
     const presetId = await seedWords(caller);
     const { local } = await seedConnections(caller);
     await bindChat(caller, local);
-    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
-    const section = await openWords(page, mount, presetId);
+    await using cleanup = new AsyncDisposableStack();
+    await serveWithLibraryBus(page, root, caller, cleanup);
+    const section = await openWords(page, mount, presetId, true);
 
     await expect(chip(section, HELD).locator('[data-slot="combobox-chip-description"]')).toHaveText(wordEffectText(WORD_EFFECT_BAN));
     await expect(chip(section, HELD)).not.toHaveAttribute("data-tone");
@@ -127,6 +139,11 @@ test.describe("desktop", () => {
     await input.press("Enter");
     await expect(chip(section, OFFERED)).toBeVisible();
     await expect.poll(async () => (await caller.preset.get({ id: presetId })).config.params.wordLists).toEqual([HELD, GONE, OFFERED]);
+
+    // A missing attached list offers the create the slop list's does: the list is made under that name.
+    await section.getByRole("button", { name: wordsListCreateName(GONE), exact: true }).click();
+    await expect.poll(async () => (await caller.wordLists.list()).map((list) => list.name)).toContain(GONE);
+    await expect(chip(section, GONE)).not.toHaveAttribute("data-tone");
   });
 
   test("a slop list the library lacks says so off a proxy, and its create action makes the list under that name", async ({ mount, page }) => {
@@ -140,12 +157,13 @@ test.describe("desktop", () => {
     });
     const { local } = await seedConnections(caller);
     await bindChat(caller, local);
-    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
-    const section = await openWords(page, mount, preset.id);
+    await using cleanup = new AsyncDisposableStack();
+    await serveWithLibraryBus(page, root, caller, cleanup);
+    const section = await openWords(page, mount, preset.id, true);
 
     const note = section.getByText(wordsSlopMissingTitle(slopName), { exact: true });
     await expect(note).toBeVisible();
-    await section.getByRole("button", { name: wordsSlopCreateName(slopName), exact: true }).click();
+    await section.getByRole("button", { name: wordsListCreateName(slopName), exact: true }).click();
     await expect.poll(async () => (await caller.wordLists.list()).map((list) => list.name)).toEqual([slopName]);
     await expect(note).toHaveCount(0);
     // The preset still names the list; nothing was renamed or dropped to make the note go.
