@@ -3,8 +3,9 @@ kind: decision
 status: open
 updated: 2026-12-11
 priority: P3
-challenge: C
+challenge: SS
 scores: 1,2,0,0,1
+override: SS
 area: ui
 ---
 

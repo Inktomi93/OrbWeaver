@@ -114,7 +114,7 @@ Versions live in the pnpm **catalog** (`catalog:` in `package.json`), not this t
 the one home for the number. `@base-ui/react` v1 broke its RC-era APIs, so **every wrap is written
 against the live per-component docs (base-ui.com), never memory** (the DEAD rc-era package
 `@base-ui-components/react` must never be installed). The dep-cruiser `ui-satellite-seals-*` rules in `.dependency-cruiser.ts`
-seal the libs they name to the dir in the seal column. Package resolution protects the rest.
+seal the libs they name to the dir in the seal column.
 
 | Dep(s) | Seals | Notes |
 | - | - | - |
@@ -131,8 +131,7 @@ seal the libs they name to the dir in the seal column. Package resolution protec
 | `@dnd-kit/react` (+`/dom`+`/helpers`) | `primitives/sortable/` | the rewrite package; the legacy `@dnd-kit/core`/`sortable`/`utilities` stack is dead — never install |
 | `echarts` + `echarts-for-react` | `charts/` (D52) | — |
 | `minisearch` | `primitives/macro-textarea/` + `fuzzy-search/` | two sanctioned homes (the lib's second is the generic browse-search hook) |
-| `zod` | `content/theme-scope/` clamp (§7) | isomorphic-pure; already a kit dep |
-| `ajv` + `ajv-formats` | `token-contract.ts` (package root, Node-only door) | DTCG source validation — pinned schemas reject invalid token data before Style Dictionary emits (§4) |
+| `zod` + `ajv` + `ajv-formats` | `content/theme-scope/` (§7); `token-contract.ts` (root) | isomorphic-pure; DTCG gate (§4) |
 | **dev** `style-dictionary` (v5, ESM/async) + `tailwindcss` + `tsx` + `@types/react`(-dom) | token codegen (§4) + typecheck | — |
 
 **DROPPED at D54 (do not re-add without a ledger decision):** `sonner` (→ Base UI Toast), `vaul`

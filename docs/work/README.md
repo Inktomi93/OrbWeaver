@@ -795,4 +795,4 @@ None.
 
 ## Done
 
-- [5226](5226-forget-undefined-clears-the-lexicon-memory-but-leaves.md) P3 forget(undefined) clears the lexicon memory but leaves the snapshot store against its contract
+- [5226](5226-forget-undefined-clears-the-lexicon-memory-but-leaves.md) P3 forget(undefined) clears the lexicon memory but leaves the snapshot store against its contract (23743826bf)

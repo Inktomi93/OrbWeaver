@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,0,1,1
 area: inference
+evidence: 23743826bf
 ---
 
 # forget(undefined) clears the lexicon memory but leaves the snapshot store against its contract

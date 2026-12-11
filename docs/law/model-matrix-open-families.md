@@ -31,7 +31,7 @@ Every family here reaches us only through the three routers or a custom endpoint
 | OR | Effort list: `supported_efforts` null means every level | `packages/inference/src/capability/sources/advertised/openrouter.ts:95-101` |
 | LR | Window by variant, output cap, modalities, `tools` as parallel `false` with no forms, `structured_output: true` as schema, reasoning levels only from `reasoning_hint`, the parameter list as the sampler set | `literouterModel` in `packages/inference/src/catalog/readers/literouter.ts` |
 | NG | Window, output cap, modalities, `tool_calling` with its parallel flag and no forms, `structured_output: true` as schema, `reasoning_efforts` as levels (no `none` means mandatory) | `nanoGptModel` in `packages/inference/src/catalog/readers/nanogpt.ts` |
-| LR, NG | A list's `structured_output: false` states nothing, so a curated family row's schema claim stands | `packages/inference/src/capability/sources/advertised/openai-compat.ts:28-38` |
+| LR, NG | A list's `structured_output: false` states the EMPTY SET: a family row's schema claim cannot outlive it, and only a measured row — a probe answering 200 — restores a schema vehicle | `packages/inference/src/capability/sources/advertised/openai-compat.ts:35-38` + `tests/inference/resolve/router-model-facts.int.test.ts:343-348` |
 | all | Curated family rows under the advertised tier: Qwen tools parallel `true` and schema for every id matching `(^\|/)qwen` | `packages/inference/src/capability/sources/curated/qwen.ts:25-44` |
 | all | Curated reasoning `none` for `^(meta-llama/)?llama`, `^mistralai/`, `^(x-ai/)?grok`, `^deepseek/`; the advertised reasoning object replaces it where a list states one | `packages/inference/src/capability/sources/curated/meta.ts:8-24`, `packages/inference/src/capability/sources/curated/mistral.ts:8-24`, `packages/inference/src/capability/sources/curated/xai.ts:8-24`, `packages/inference/src/capability/sources/curated/deepseek.ts:29-45` |
 | all | Grok effort levels, mandatory flag and windows by id | `packages/inference/src/capability/sources/curated/xai.ts:27-108` |
@@ -240,8 +240,8 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | qwen4-max | schema | unstated; curated schema stands | schema | `json_object` and strict `json_schema` (qwen-so) | MATCH |
 | qwen3.8-flash | schema | schema | schema | `json_object` and `json_schema` | MATCH |
 | qwen3.8-27b | schema | schema | schema | `json_object` only on the Alibaba host; the Alibaba upstream lists no `structured_outputs` | OR routes schema away from Alibaba; MATCH per route |
-| qwen4-35b-a3b | schema | schema | false; curated schema stands | `json_object` only on the Alibaba host | NG RIGHT: the reader keeps the list's stated false (`packages/inference/src/catalog/readers/nanogpt.ts:238`); the fold settles which tier stands (P2, unprobed: NG answered 503) |
-| qwen3.7-plus | schema | - | false; curated schema stands | `json_schema` supported | NG ≠ author; PROBE: NG `json_schema` answers 200 with conforming JSON; ours MATCH author |
+| qwen4-35b-a3b | schema | schema | false; resolves no schema vehicle (\[]) | `json_object` only on the Alibaba host | NG RIGHT: the reader keeps the list's stated false (`packages/inference/src/catalog/readers/nanogpt.ts:238`); the fold settles which tier stands (P2, unprobed: NG answered 503) |
+| qwen3.7-plus | schema | - | false; a probed measured row restores the schema vehicle | `json_schema` supported | NG ≠ author; PROBE: NG `json_schema` answers 200 with conforming JSON; ours MATCH author |
 | kimi-k3.1-pro | schema | schema | schema | `json_object` and `json_schema` (kimi) | MATCH |
 | kimi-k3 | schema | unstated | schema | as above | LR ≠ author; PROBE: LR `json_schema` answers 200 with conforming JSON; ours MISSING on LR: no schema vehicle (P2) |
 | kimi-k2.7-code | schema | schema | schema | as above | MATCH |

@@ -3,8 +3,9 @@ kind: tooling
 status: blocked
 updated: 2026-12-11
 priority: P2
-challenge: C
+challenge: SS
 scores: 2,2,0,0,1
+override: SS
 area: tooling
 blocked: owner
 ---
