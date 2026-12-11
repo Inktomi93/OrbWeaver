@@ -46,6 +46,7 @@ import {
   roleLevelFor,
   SYSTEM_ROW_PLACEMENT,
   turnsLevelFor,
+  WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
@@ -767,7 +768,10 @@ function prefillVerdictOf(
   }
   const fit = prefillFitFor(args.connection, { tools: turnCarriesTools(args) ? "offered" : "absent" });
   const authoredTail = inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0);
-  return { honored: fit.honored, warning: authoredTail ? (fit.warning ?? null) : null };
+  // The route's drop, told as the authored prefill's: the route names the Continue verb's stamped row, an action this
+  // turn may never have taken.
+  const warning = authoredTail && fit.warning !== undefined ? { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message } : null;
+  return { honored: fit.honored, warning };
 }
 
 /** The preset's authored chain of thought (`reasoningSeed`) rides the turn WHOLESALE: the transports own every
