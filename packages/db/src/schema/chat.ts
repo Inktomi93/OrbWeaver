@@ -589,7 +589,8 @@ export const messageVariants = sqliteTable(
     // `parseVariantMetadata` (the `$type` states the contract; the parse proves it). Closing this type makes
     // the stats rollups' `json_extract(metadata, '$.reasoning_duration')` read a declared key.
     metadata: text("metadata", { mode: "json" }).$type<VariantMetadata>(),
-    createdAt: stampColumn("created_at"),
+    // Rebuilt by migration 0063, so the stored wall-clock default goes (db.md rule 9); every insert states the stamp.
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [
     // The swipe set + its position; idx is unique within a message.
