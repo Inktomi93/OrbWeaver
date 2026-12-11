@@ -24,4 +24,4 @@ Measure the rendered inset through the `chat-style-skins.ct.tsx` viewport cases,
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Computed from the emitted chain instead of re-pinned: every branch lands at 10px on a phone — physical `max(spacing.tight, (size.touch-target-physical − size.avatar-sm)/2)` = max(4px, 10px); scaling under a coarse pointer `max(spacing.field, (size.touch-target − size.avatar-sm)/2)` = max(6px, 10px), because D62's 28px narrowing sits at fine pointers, not the phone's. No literal 14 exists in the lib, the tokens or the generated theme, and no branch computes to it. The wiring is where the amended sentence says: `message-row-layout`, `transcript-window`, `message-list-surface` and `room-composer-anchor` consume the reach and gap variants through `packages/ui/src/layout/variants.ts` and the message-list variant. The `chat-style-skins.ct.tsx` viewport cases exercise portrait, landscape and short-desktop green; their assertions read bubble fill, corners, shadow and ink rather than row padding, so the law now states the chain over `packages/ui/src/tokens/tokens.json` instead of a frozen px.
