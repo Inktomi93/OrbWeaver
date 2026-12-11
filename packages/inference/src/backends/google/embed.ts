@@ -241,10 +241,18 @@ export function runGoogleEmbed(req: EmbedRequest<"google-generative-ai">, deps: 
   );
 }
 
+// An image-space embed asks a model that embeds images, whichever input it carries.
+function requireImageEmbedding(req: ImageEmbedRequest<"google-generative-ai"> | SoleImageEmbedRequest<"google-generative-ai">): void {
+  if (req.connection.capability.kind !== "embedding" || !canEmbedImages(req.connection.capability.embedding)) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection does not support image embedding" });
+  }
+}
+
 /** One text that is not blank, embedded alone into the image space; it rides the text task, the same vector space. */
-export function runGoogleImageEmbedSole(req: SoleImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<SoleEmbedResult> {
+export async function runGoogleImageEmbedSole(req: SoleImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<SoleEmbedResult> {
+  requireImageEmbedding(req);
   const { input } = req;
-  return runGoogleEmbedSole(
+  return await runGoogleEmbedSole(
     {
       connection: { ...req.connection, task: "embed" as const },
       input: input.input,
@@ -258,9 +266,7 @@ export function runGoogleImageEmbedSole(req: SoleImageEmbedRequest<"google-gener
 }
 
 export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageEmbedResult> {
-  if (req.connection.capability.kind !== "embedding" || !canEmbedImages(req.connection.capability.embedding)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection does not support image embedding" });
-  }
+  requireImageEmbedding(req);
   const input = req.input;
   const connection = { ...req.connection, task: "embed" as const };
   if (input.kind === "text") {

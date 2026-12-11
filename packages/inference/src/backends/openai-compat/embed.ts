@@ -146,7 +146,7 @@ function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: numbe
   return floorTokensPerSec === undefined ? baseMs : Math.max(baseMs, Math.ceil((tokens / floorTokensPerSec) * MS_PER_SEC));
 }
 
-interface BatchRun {
+interface PostRun {
   readonly scheduleTimeout: ScheduleOp;
   readonly now: Clock;
   readonly req: EmbedRequest;
@@ -154,6 +154,9 @@ interface BatchRun {
   readonly label: string;
   readonly dimensions: number | undefined;
   readonly fit: VectorFit;
+}
+
+interface BatchRun extends PostRun {
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
 }
 
@@ -177,7 +180,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
 
 // ONE POST: the deadline sized by the batch's tokens, the reply's observation recorded; the vectors it holds are the
 // caller's to count and fit.
-async function postBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<EmbeddingModelV4Result["embeddings"]> {
+async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<EmbeddingModelV4Result["embeddings"]> {
   const { req, model, label } = run;
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
@@ -228,7 +231,8 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
   if (kept.length === 0) {
     return { vectors, model: connection.model };
   }
-  const { run, call, maxItems } = await prepareRun({ req, deps, label, capability, vectors });
+  const { post, call, maxItems } = await prepareRun({ req, deps, label, capability });
+  const run: BatchRun = { ...post, vectors };
   const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -252,11 +256,11 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
   const capability = requireEmbedding(connection, label);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const kept = keepInput({ index: 0, text: req.input }, req, capability, clampWarning(log, connection.model));
-  const { run, call } = await prepareRun({ req, deps, label, capability, vectors: [] });
-  const embeddings = await postBatch(run, [kept]);
+  const { post, call } = await prepareRun({ req, deps, label, capability });
+  const embeddings = await postBatch(post, [kept]);
   const vector = fitToDim(
     soleOf(embeddings, (got) => embeddingCountRefusal(label, 1, got)),
-    run.fit,
+    post.fit,
     label,
   );
   logTaskWarnings(log, connection.model, call.warnings);
@@ -272,11 +276,10 @@ interface PrepareArgs {
   readonly deps: EmbedDeps;
   readonly label: string;
   readonly capability: EmbeddingCapability;
-  readonly vectors: (Float32Array<ArrayBuffer> | null)[];
 }
 
 // The model call and the batch run both paths build over one request.
-async function prepareRun(args: PrepareArgs): Promise<{ readonly run: BatchRun; readonly call: ModelCall; readonly maxItems: number }> {
+async function prepareRun(args: PrepareArgs): Promise<{ readonly post: PostRun; readonly call: ModelCall; readonly maxItems: number }> {
   const { req, deps, label, capability } = args;
   const { connection } = req;
   const call: ModelCall = {
@@ -296,7 +299,7 @@ async function prepareRun(args: PrepareArgs): Promise<{ readonly run: BatchRun; 
   const model = embeddingModelFor(call);
   const maxPerCall = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? DEFAULT_CHUNK_ITEMS;
   const maxItems = Math.min(maxPerCall, DEFAULT_CHUNK_ITEMS, capability.maxBatchInputs ?? DEFAULT_CHUNK_ITEMS);
-  const run: BatchRun = {
+  const post: PostRun = {
     scheduleTimeout: deps.scheduleTimeout,
     now: deps.now,
     req,
@@ -304,7 +307,6 @@ async function prepareRun(args: PrepareArgs): Promise<{ readonly run: BatchRun; 
     label,
     dimensions: req.dimensions,
     fit: { dims: req.dimensions ?? capability.dims, mrl: capability.mrl },
-    vectors: args.vectors,
   };
-  return { run, call, maxItems };
+  return { post, call, maxItems };
 }

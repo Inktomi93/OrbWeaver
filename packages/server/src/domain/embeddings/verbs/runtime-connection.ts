@@ -7,13 +7,13 @@ import type { Principal } from "@orb/contracts/identity";
 import type { UserConnection } from "@orb/contracts/inference";
 import { ENCODER_IDENTITY_NO_API } from "@orb/contracts/inference";
 import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
-import type { ImageEmbedInput } from "@orb/contracts/role-clients";
+import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { NonBlankText } from "@orb/kit/strings";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
 import type { EmbeddingRuntime } from "../contract/runtime-connection.ts";
-import type { EmbeddingConnectionSnapshot, ResolveEmbeddingConnection, SoleImageTextInput } from "../contract/service.ts";
+import type { EmbeddingConnectionSnapshot, ResolveEmbeddingConnection } from "../contract/service.ts";
 
 /** The op's call bag, read off the op so the shape has one home. */
 type ResolveCall = Parameters<ResolveEmbeddingConnection>[2];
@@ -55,11 +55,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
   ): Promise<SoleEmbedResult> =>
     runtime.executor.embedSole({ connection: encoderConnection, input, ...embedKnobsOf(encoderConnection, opts), signal: opts.signal });
   // A stated instruction replaces the wire's cookbook default, so the capability gate has to run on this path too.
-  const honouredImageInput = (input: ImageEmbedInput, connection: Resolved): ImageEmbedInput =>
-    input.instruction === undefined || connection.capability.kind !== "embedding"
-      ? input
-      : { ...input, instruction: runtime.funnel.embed({ instruction: input.instruction }, connection.capability.embedding).instruction };
-  const honouredSoleImageInput = (input: SoleImageTextInput, connection: Resolved): SoleImageTextInput =>
+  const honouredImageInput = <Input extends ImageEmbedInput | SoleImageTextInput>(input: Input, connection: Resolved): Input =>
     input.instruction === undefined || connection.capability.kind !== "embedding"
       ? input
       : { ...input, instruction: runtime.funnel.embed({ instruction: input.instruction }, connection.capability.embedding).instruction };
@@ -94,7 +90,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
       }
       return runtime.executor.imageEmbedSole({
         connection: generationConnection,
-        input: honouredSoleImageInput(input, generationConnection),
+        input: honouredImageInput(input, generationConnection),
         signal: opts.signal,
       });
     },

@@ -34,10 +34,7 @@ export type EmbedResult = z.infer<typeof embedResultSchema>;
 
 /** The result of embedding one text that is not blank: its one vector, which a backend parses out of the reply by
  *  construction, so no null slot exists to check. */
-export interface SoleEmbedResult {
-  readonly vectors: readonly [Float32Array];
-  readonly model: string;
-}
+export type SoleEmbedResult = Omit<EmbedResult, "vectors"> & { readonly vectors: readonly [NonNullable<EmbedResult["vectors"][number]>] };
 
 // A single rerank result — preserves the caller's id (NOT an array index), stable across
 //  reorderings; the caller looks up text via their own map rather than re-indexing the documents.

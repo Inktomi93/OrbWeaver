@@ -22,7 +22,7 @@ import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { CapabilityFacts } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
-import type { ImageEmbedInput, RoleClientsFor } from "@orb/contracts/role-clients";
+import type { ImageEmbedInput, RoleClientsFor, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners, TargetSnapshotOp } from "@orb/contracts/workloads";
@@ -67,13 +67,6 @@ export interface EmbeddingConnectionSnapshot extends EmbeddingConnectionFacts {
   readonly embedSole: (input: NonBlankText, opts: { inputType?: "query" | "document"; instruction?: string; signal: AbortSignal }) => Promise<SoleEmbedResult>;
   /** One text that is not blank, embedded into the image space. */
   readonly imageEmbedSole: (input: SoleImageTextInput, opts: { signal: AbortSignal }) => Promise<SoleImageEmbedResult>;
-}
-
-/** The text form of an image-space embed whose text is not blank. */
-export interface SoleImageTextInput {
-  readonly kind: "text";
-  readonly input: NonBlankText;
-  readonly instruction?: string | undefined;
 }
 
 /** The boot scan's answer. `owners` holds every owner with a target that differs from what its binding resolves to now,

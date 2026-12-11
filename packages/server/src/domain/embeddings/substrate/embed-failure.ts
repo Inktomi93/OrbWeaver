@@ -1,4 +1,4 @@
-// The one place an `EmbedFailedError` is made: every store, the segment batch and the width probe. Its message is
+// The one place an `EmbedFailedError` is made: every store and the segment batch. Its message is
 // client-safe, so the lens and the model are logged here, once, where the failure is first seen; a catcher of the
 // error does not log it again.
 

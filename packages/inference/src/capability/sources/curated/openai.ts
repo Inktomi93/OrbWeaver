@@ -709,7 +709,7 @@ export const openaiRows = [
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"] } },
     evidence: {
       dated: "2026-12-08",
-      cite: "OpenRouter openai/o3-pro reasoning.effort xhigh: 400 upstream \"Supported values are: 'low', 'medium', and 'high'\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5);(docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
+      cite: "OpenRouter openai/o3-pro reasoning.effort xhigh: 400 upstream \"Supported values are: 'low', 'medium', and 'high'\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5); (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
     },
   },
   {

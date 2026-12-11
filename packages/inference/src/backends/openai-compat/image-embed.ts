@@ -18,7 +18,16 @@ import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-client
 import type { Clock } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, logTaskWarnings, openAiPath, providerLogger, resolvedScrubSet } from "#backends/http";
-import { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, decodeEmbeddingVector, embeddingCostOf, fitToDim, INPUT_TYPE_KEY, QUERY_INSTRUCTION } from "#backends/wire";
+import {
+  DEFAULT_INPUT_TYPES,
+  DOC_INSTRUCTION,
+  decodeEmbeddingVector,
+  embeddingCostOf,
+  fitToDim,
+  INPUT_TYPE_KEY,
+  QUERY_INSTRUCTION,
+  soleOf,
+} from "#backends/wire";
 import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
@@ -131,16 +140,6 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-// One input rides each POST, so one vector comes back: an empty `data` is a reply that embedded nothing, which would
-// otherwise read as an input the server filtered out.
-function soleItem(response: EmbeddingsResponse, label: string): EmbeddingsResponse["data"][number] {
-  const [item] = response.data;
-  if (item === undefined || response.data.length !== 1) {
-    throw embeddingCountRefusal(label, 1, response.data.length);
-  }
-  return item;
-}
-
 function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
   slot?.record({
@@ -223,7 +222,11 @@ async function sendBody(args: {
   } finally {
     ledgerSlot?.release();
   }
-  return fitToDim(Array.from(decodeEmbeddingVector(soleItem(response, setup.label).embedding, setup.label)), { dims: dim, mrl }, setup.label);
+  return fitToDim(
+    Array.from(decodeEmbeddingVector(soleOf(response.data, (got) => embeddingCountRefusal(setup.label, 1, got)).embedding, setup.label)),
+    { dims: dim, mrl },
+    setup.label,
+  );
 }
 
 export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {

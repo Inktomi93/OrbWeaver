@@ -106,7 +106,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     glyph: `${MINT_RULING}: \`fillableGlyph\` is the one mint of a \`FillableIcon\`, over the glyphs this module curates as fill-suitable`,
   },
   "packages/kit/src/strings/index.ts": {
-    plain: `${MINT_RULING}: \`nonBlankLiteral\` is the one mint of a \`NonBlankText\`, over a literal \`tsc\` read as not blank`,
+    plain: `${MINT_RULING}: \`nonBlankLiteral\` is the one mint of a \`NonBlankText\`, over a literal whose every member \`tsc\` read as not blank, never a widened \`string\``,
   },
   "packages/kit/src/content/index.ts": {
     "target.slice(ASSET_SCHEME.length)": `${MINT_RULING}: an \`asset:\` ref in prose is a lookup key; every resolver reads it by owner and treats an unknown id as a miss`,

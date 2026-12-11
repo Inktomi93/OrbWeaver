@@ -15,6 +15,7 @@ import type {
   ResponseFormat,
   RoleClients,
   RoleClientTask,
+  SoleImageTextInput,
   SummarizeInput,
 } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
@@ -84,7 +85,7 @@ export interface ImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresS
 
 /** One text that is not blank, embedded alone into the image space. */
 export interface SoleImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresServing<"imageEmbed">> extends Omit<ImageEmbedRequest<W>, "input"> {
-  readonly input: { readonly kind: "text"; readonly input: NonBlankText; readonly instruction?: string | undefined };
+  readonly input: SoleImageTextInput;
 }
 
 // One summarization task — an independent (system, user) pair so a batch can vary prompts.
