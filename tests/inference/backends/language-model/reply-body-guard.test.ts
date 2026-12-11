@@ -234,18 +234,36 @@ test("a failed reply torn down mid-body fails the send with the tear rather than
   expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
 });
 
-// A whole-JSON success is read before the SDK sees it, so a tear fails the send as it does for a failed reply.
-test("a declared-JSON success torn down mid-body fails the send with the tear, and the same reads ended on their own reach the SDK whole", async () => {
-  const tear = new TypeError("terminated");
-  const sendJson = (body: ReadableStream<Uint8Array>): Promise<Response> =>
-    wrapFetch({
-      fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
-      secrets: NO_PROVIDER_SECRETS,
-      label: "torn success",
-      upstreamEcho: null,
-    })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
-  await expect(sendJson(chunked(['{"data":[', "0.5"], tear))).rejects.toBe(tear);
+const sendJson = (body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<Response> =>
+  wrapFetch({
+    fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
+    secrets: NO_PROVIDER_SECRETS,
+    label: "torn success",
+    upstreamEcho: null,
+  })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }), ...(signal === undefined ? {} : { signal }) });
+
+// The server answered 2xx and may have billed the work, so a reply cut off mid-body keeps its status and is never retried,
+// as a 2xx the SDK fails to read classifies; the reset kind of the tear does not change that.
+test.each([
+  { tear: "a reset socket", error: new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }) },
+  { tear: "a closed socket", error: new TypeError("terminated", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) }) },
+  { tear: "a stream error", error: new Error("stream broke") },
+])("a declared-JSON success cut off by $tear is a final failure that keeps its status and says the reply was cut off", async ({ error }) => {
+  const failure = await sendJson(chunked(['{"data":[', "0.5"], error)).then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
+  // The control: the same reads, ended on their own, reach the SDK whole.
   expect(await (await sendJson(chunked(['{"data":[', "0.5]}"]))).json()).toStrictEqual({ data: [0.5] });
+});
+
+test("a declared-JSON success cut off because the send's own signal aborted stays that abort", async () => {
+  const controller = new AbortController();
+  const abort = new DOMException("This operation was aborted", "AbortError");
+  controller.abort(abort);
+  await expect(sendJson(chunked(['{"data":['], abort), controller.signal)).rejects.toBe(abort);
 });
 
 const BODY_CHUNK_CHARS = 1_048_576;

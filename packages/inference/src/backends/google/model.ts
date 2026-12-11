@@ -10,7 +10,7 @@
 import type { GoogleProvider } from "@ai-sdk/google";
 import { createGoogle } from "@ai-sdk/google";
 import { resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
-import { captureOf, wrapFetch } from "#backends/language-model";
+import { captureOf, replyBodyLimitOf, wrapFetch } from "#backends/language-model";
 import { upstreamEchoOf, userBodyOf, withGoogleLogprobs } from "#backends/wire";
 import { ProviderError } from "#contract";
 import type { GoogleCall } from "./contract.ts";
@@ -41,6 +41,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
         userBodyOf(withGoogleLogprobs(body, call.logprobs), connection, GOOGLE_PLACED_EXTRAS, warnings),
       capture: captureOf(deps, call),
+      successLimit: replyBodyLimitOf(call.api),
     }),
   });
 }

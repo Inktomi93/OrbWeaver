@@ -22,7 +22,7 @@ import {
   responseCacheOf,
   speaksResponseReplay,
 } from "#backends/http";
-import { generatedImageOf, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
+import { generatedImageOf, generationUsageOf, replyBodyLimitOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { imageRequestTimeoutMs, ProviderError } from "#contract";
@@ -107,6 +107,7 @@ async function runRouterImages(
     label: call.label,
     signal: req.signal,
     wire: connection.wire,
+    successLimit: replyBodyLimitOf(call.api),
   });
   const parsed = routerImagesResponseSchema.parse(result.json);
   const reply = imageReplyOf(plan, {
@@ -137,7 +138,7 @@ async function runImagesApi(
       if (!response.ok) {
         return response;
       }
-      const bytes = await readSuccessBody(response, call.label);
+      const bytes = await readSuccessBody(response, call.label, replyBodyLimitOf(call.api));
       // ImageModelV4 drops the raw usage; this per-call normalized value settles before its result returns.
       usage = imageApiUsage(JSON.parse(bytes), response.headers, { spelling: "input-output", connection: req.connection });
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });

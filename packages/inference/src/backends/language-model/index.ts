@@ -2,7 +2,7 @@
 // stream drain and the result fold. Only what another module imports is forwarded.
 
 export type { WirePlan, WrapFetchArgs } from "./contract.ts";
-export { captureOf, wrapFetch } from "./fetch.ts";
+export { captureOf, replyBodyLimitOf, wrapFetch } from "./fetch.ts";
 export { plannedOptions, standardSampling } from "./options.ts";
 export {
   buildWirePlan,
