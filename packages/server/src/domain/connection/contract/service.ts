@@ -41,6 +41,7 @@ import type { ResolvePresetPreviewOp } from "@orb/contracts/preset";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
+import type { WordStatusResult } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { BindingStore, ConnectionStore, InferenceRuntime, ProviderStore, ResolveOutcome, SnapshotStore } from "@orb/inference";
@@ -76,6 +77,7 @@ import type {
   UpdateAdminProviderParams,
   UpdateConnectionParams,
   UseForEverythingParams,
+  WordStatusParams,
 } from "./params.ts";
 import type { ConnectionCapabilityView } from "./results.ts";
 
@@ -89,6 +91,8 @@ export interface ConnectionContext {
   readonly newBindingId: () => ConnectionBindingId;
   /** THE runtime (`createInferenceRuntime`) — resolution, catalogs, diagnostics and the registry execute there. */
   readonly runtime: InferenceRuntime;
+  /** Which of these Word lists names the owner's library holds. Bound to the word-lists domain. */
+  readonly heldWordLists: (ownerId: UserId, names: readonly string[]) => Promise<ReadonlySet<string>>;
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
   /** The provider the caller's credential row was saved for, or undefined when it is not theirs. Bound to the credentials
    *  domain (only it reads its table). */
@@ -154,6 +158,9 @@ export interface ConnectionService {
   readonly explain: (params: ConnectionExplainParams) => Promise<CapabilityExplanation>;
   /** Each word's tokens on the targeted connection's server, cached per (server, model, word). */
   readonly tokenizeWords: (params: TokenizeWordsParams) => Promise<TokenizeResult>;
+  /** What a turn on the caller's Chat connection does with each word-list entry (D358), and which connection that is;
+   *  no connection when the Chat role has no model. */
+  readonly wordStatus: (params: WordStatusParams) => Promise<WordStatusResult>;
 
   // ── the user's rows
   readonly list: (params: ListConnectionsParams) => Promise<readonly ConnectionView[]>;

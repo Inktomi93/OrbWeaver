@@ -25,6 +25,7 @@ export const CONFIG_GROUP_IDS = [
   "admin",
   "about",
   "regex",
+  "wordLists",
   "worldInfo",
   "rosterPreset",
   // extensions shelf

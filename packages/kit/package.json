@@ -51,6 +51,7 @@
     "./path-containment": "./src/path-containment/index.ts",
     "./pdf-pages": "./src/pdf-pages/index.ts",
     "./persona": "./src/persona/index.ts",
+    "./phrase-ban": "./src/phrase-ban/index.ts",
     "./png-card-chunk": "./src/png-card-chunk/index.ts",
     "./pubsub": "./src/pubsub/index.ts",
     "./recall": "./src/recall/index.ts",

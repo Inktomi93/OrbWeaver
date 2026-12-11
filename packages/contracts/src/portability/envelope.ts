@@ -11,6 +11,7 @@ export const SPEND_LEDGER_SCHEMA_KIND = "orb.spend-ledger";
 export const TAG_LIBRARY_SCHEMA_KIND = "orb.tag-library";
 export const THEME_SCHEMA_KIND = "orb.theme";
 export const USER_SETTINGS_SCHEMA_KIND = "orb.user-settings";
+export const WORD_LIST_SCHEMA_KIND = "orb.word-list";
 export const WORLD_INFO_SCHEMA_KIND = "orb.world-info.book";
 
 const PORTABLE_SCHEMA_KINDS = [
@@ -26,6 +27,7 @@ const PORTABLE_SCHEMA_KINDS = [
   TAG_LIBRARY_SCHEMA_KIND,
   THEME_SCHEMA_KIND,
   USER_SETTINGS_SCHEMA_KIND,
+  WORD_LIST_SCHEMA_KIND,
   WORLD_INFO_SCHEMA_KIND,
 ] as const;
 

@@ -8,7 +8,7 @@ import type { PresetKnobTarget } from "#state";
 import { clearPresetKnobRequest, useRequestedPresetKnob } from "#state";
 
 /** Lands the requested knob on `control` when the request names `knob`; a knob that names none never takes one. */
-export function useKnobLanding(knob: PresetKnobTarget | undefined, control: RefObject<HTMLInputElement | null>): void {
+export function useKnobLanding(knob: PresetKnobTarget | undefined, control: RefObject<HTMLElement | null>): void {
   const requestedKnob = useRequestedPresetKnob();
   const requested = knob !== undefined && requestedKnob === knob;
   useEffect(() => {

@@ -38,6 +38,8 @@ export const comboboxVariants = tv({
       FOCUS_RING,
       DISABLED_DIM,
     ],
+    // A chip's state in words, after its value: the description a `chipDetail` names, in the chip's own ink.
+    chipDescription: "before:pe-glyph-gap before:content-['\u00b7']",
     // The box is the glyph step, so the hit area rides `::before`, layout-neutral, as far past it as the touch floor asks on
     // every side (`glyph-bleed`: the touch-target less that step, halved, so it is pointer-conditional). The chip's end
     // padding spends part of that reach, and the gaps hold the rest (`glyph-gap` between chips on a line, which keeps two
@@ -85,6 +87,13 @@ export const comboboxVariants = tv({
       md: { inputGroup: [CONTROL_MIN_BLOCK.md, "gap-y-combobox-wrap-md"], chip: "block-(--size-combobox-chip-md)" },
       lg: { inputGroup: [CONTROL_MIN_BLOCK.lg, "gap-y-combobox-wrap-lg"], chip: "block-(--size-combobox-chip-lg)" },
     },
+    // A chip's tone: its own secondary fill, or the stamped tone's tint and ink for a chip whose value needs attention
+    // (the chip stamps `data-tone`). Colour is never the whole signal: such a chip carries its description too.
+    chipTone: {
+      neutral: {},
+      destructive: { chip: "bg-tone-tint text-tone-text-on-tint" },
+      warning: { chip: "bg-tone-tint text-tone-text-on-tint" },
+    },
   },
-  defaultVariants: { size: "sm" },
+  defaultVariants: { size: "sm", chipTone: "neutral" },
 });

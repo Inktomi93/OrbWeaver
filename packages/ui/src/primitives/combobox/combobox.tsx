@@ -19,6 +19,9 @@ const slots = comboboxVariants();
 // own Enter-selects handling); comma always commits, letting a pasted "a, b, c" land as three chips.
 const COMMIT_KEYS = new Set(["Enter", ","]);
 
+// Base UI's change reason for the Escape key.
+const ESCAPE_REASON = "escape-key" satisfies ComboboxChangeDetails["reason"];
+
 // Forwarded straight to Base UI Root, mirrors the autocomplete seal.
 type ComboboxPassthrough = Pick<BaseRootProps<string, true>, "filter" | "autoHighlight" | "limit" | "name">;
 
@@ -34,6 +37,16 @@ export interface ComboboxGroup {
   /** The suggestions in this category (the display strings themselves). */
   items: readonly string[];
 }
+
+/** How one chip reads beyond its value: a tone for a chip in a state worth seeing, and a visible description the chip's
+ *  text carries, so the state is never colour alone and reads at a coarse pointer. */
+export interface ComboboxChipDetail {
+  readonly tone?: ComboboxChipTone;
+  readonly description?: string;
+}
+
+// The tones a chip takes: its own neutral fill, or a tone's tint for a chip whose value needs attention.
+type ComboboxChipTone = NonNullable<VariantProps<typeof comboboxVariants>["chipTone"]>;
 
 export interface ComboboxProps extends ComboboxPassthrough {
   /**
@@ -81,6 +94,13 @@ export interface ComboboxProps extends ComboboxPassthrough {
   sideOffset?: BasePositionerProps["sideOffset"];
   /** Portal target — defaults to the themed portal root; pass a node/ref to override. */
   container?: PortalContainer;
+  /**
+   * Whether typed text commits as a chip on Enter or comma. With `false` only a suggestion commits, so a typo never
+   * becomes a value and a comma inside a value stays text. @defaultValue true
+   */
+  freeText?: boolean;
+  /** Each chip's tone and description, by its value; `undefined` reads as a plain chip. */
+  chipDetail?: (value: string) => ComboboxChipDetail | undefined;
 }
 
 /**
@@ -128,6 +148,8 @@ export function Combobox({
   sideOffset = POPUP_SIDE_OFFSET,
   container,
   name,
+  freeText = true,
+  chipDetail,
   ...rest
 }: ComboboxProps): ReactElement {
   const identity = useFieldIdentity(id, name);
@@ -180,16 +202,22 @@ export function Combobox({
   }
 
   /** The funnel for Base UI's own selection/removal path (suggestion click, keyboard-select, chip
-   * remove button) — enforces `maxItems` on growth; removals always pass through. */
+   * remove button) — enforces `maxItems` on growth; removals always pass through, except Escape's. */
   function handleRootValueChange(next: string[], details?: ComboboxChangeDetails): void {
     if (maxItems !== undefined && next.length > value.length && next.length > maxItems) {
+      return;
+    }
+    // Base UI clears every chip on an Escape with the popup closed. Escape is the reflex for "get me out", so here it
+    // closes and clears the draft only, and goes on to close whatever holds the field; a chip leaves by its own remove.
+    if (details?.reason === ESCAPE_REASON) {
+      details.allowPropagation();
       return;
     }
     applyValue(next, details);
   }
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (!COMMIT_KEYS.has(event.key)) {
+    if (!(freeText && COMMIT_KEYS.has(event.key))) {
       return;
     }
     if (event.key === "Enter" && highlightedRef.current !== undefined) {
@@ -240,14 +268,28 @@ export function Combobox({
           <BaseCombobox.Value>
             {(selected: string[]): ReactNode => (
               <>
-                {selected.map((chip) => (
-                  <BaseCombobox.Chip className={slots.chip({ size })} data-slot="combobox-chip" key={chip}>
-                    {chip}
-                    <BaseCombobox.ChipRemove aria-label={removeActionName(chip)} className={slots.chipRemove()} data-slot="combobox-chip-remove">
-                      <Icon icon={X} size="xs" />
-                    </BaseCombobox.ChipRemove>
-                  </BaseCombobox.Chip>
-                ))}
+                {selected.map((chip) => {
+                  const detail = chipDetail?.(chip);
+                  const chipTone = detail?.tone ?? "neutral";
+                  return (
+                    <BaseCombobox.Chip
+                      className={comboboxVariants({ size, chipTone }).chip()}
+                      data-slot="combobox-chip"
+                      data-tone={chipTone === "neutral" ? undefined : chipTone}
+                      key={chip}
+                    >
+                      {chip}
+                      {detail?.description === undefined ? null : (
+                        <span className={slots.chipDescription()} data-slot="combobox-chip-description">
+                          {detail.description}
+                        </span>
+                      )}
+                      <BaseCombobox.ChipRemove aria-label={removeActionName(chip)} className={slots.chipRemove()} data-slot="combobox-chip-remove">
+                        <Icon icon={X} size="xs" />
+                      </BaseCombobox.ChipRemove>
+                    </BaseCombobox.Chip>
+                  );
+                })}
                 <BaseCombobox.Input
                   aria-describedby={ariaDescribedby}
                   aria-label={ariaLabel}

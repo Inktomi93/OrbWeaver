@@ -12,6 +12,7 @@ import type {
   TokenizeResult,
 } from "@orb/contracts/inference";
 import { requireGenerationRead } from "@orb/contracts/inference";
+import type { WordStatusResult } from "@orb/contracts/word-lists";
 import type { Resolved, ResolveOutcome } from "@orb/inference";
 import {
   cachePolicyContextOf,
@@ -86,7 +87,9 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
     const cacheContext = cacheContextOf(resolved);
     const route = presetRouteOf(resolved, params.params, cacheContext);
     const { thinkingBudgetAddsToCap, outputCapRequired } = route.features;
-    const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext);
+    const { slopList } = params.params;
+    const held = slopList === undefined ? new Set<string>() : await ctx.heldWordLists(params.principal.userId, [slopList]);
+    const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext, held);
     // The readout names a refused axis by its code alone; the planner's sentences say which setting the route cannot
     // spell, and they are operator copy.
     for (const { axis, codes, reasons } of refused) {
@@ -108,6 +111,34 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
 export function createTokenizeWords(ctx: ConnectionContext): ConnectionService["tokenizeWords"] {
   return async (params: TokenizeWordsParams): Promise<TokenizeResult> =>
     ctx.runtime.catalogs.tokenize(await resolveChatTarget(ctx, params), params.words, params.signal);
+}
+
+/** The status pane's read: the Chat role's connection by its label, and what a turn on it does with each entry. A role
+ *  with no model answers with no connection and no entries, which the pane says in its own words. */
+export function createWordStatus(ctx: ConnectionContext): ConnectionService["wordStatus"] {
+  return async (params): Promise<WordStatusResult> => {
+    let resolved: Resolved;
+    try {
+      resolved = await resolveChatTarget(ctx, { principal: params.principal, signal: params.signal });
+    } catch (error) {
+      if (error instanceof RoleModelUnsetError) {
+        return { connection: null, metered: false, antislop: false, entries: [] };
+      }
+      throw error;
+    }
+    // The row the role resolved to can be removed before this read; that is the same gone row the resolve refuses.
+    const row = await fetchOwnedConnection(ctx.db, params.principal.userId, resolved.connectionId);
+    if (row === null) {
+      throw new ConnectionNotFoundError(resolved.connectionId);
+    }
+    const entries = await ctx.runtime.catalogs.wordStatus(resolved, params.entries, params.signal);
+    return {
+      connection: { label: row.label, model: row.model },
+      metered: resolved.provider.metered,
+      antislop: resolved.features.antislop,
+      entries: [...entries],
+    };
+  };
 }
 
 export function createCapabilities(ctx: ConnectionContext): ConnectionService["capabilities"] {

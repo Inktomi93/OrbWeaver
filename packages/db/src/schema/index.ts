@@ -55,5 +55,6 @@ export * from "./settings.ts";
 export * from "./stats.ts";
 export * from "./tag.ts";
 export * from "./users.ts";
+export * from "./word-lists.ts";
 export * from "./workloads.ts";
 export * from "./world-info.ts";

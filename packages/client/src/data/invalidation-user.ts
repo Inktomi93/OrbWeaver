@@ -51,11 +51,14 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
     ...promptPreviewReads(trpc),
     // The regex attached-by roster names a preset by display name — a rename repaints here.
     trpc.regex.listScriptUsage.pathFilter(),
+    // A list's "Used by" names the presets that attach it, so attaching or detaching one moves it.
+    trpc.wordLists.usage.pathFilter(),
   ],
   worldInfoChanged: (_e, trpc) => [trpc.worldInfo.pathFilter(), trpc.tag.pathFilter()],
   // The library plane. The Regex section's body is a CHAT read, so `trpc.regex.pathFilter()` alone left the
   // HOST's own section stale after every one of the host's own writes (room plane covers the others).
   regexChanged: (_e, trpc) => [trpc.regex.pathFilter(), trpc.chat.listEffectiveRegex.pathFilter()],
+  wordListsChanged: (_e, trpc) => [trpc.wordLists.pathFilter()],
   tagsChanged: (_e, trpc) => [trpc.tag.pathFilter(), trpc.character.pathFilter(), trpc.chat.getMemberCard.pathFilter()],
   // Themes live under the settings router but are a distinct read surface.
   themesChanged: (_e, trpc) => [trpc.settings.listThemes.pathFilter(), trpc.settings.getTheme.pathFilter()],
@@ -73,6 +76,8 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
     trpc.notifications.list.pathFilter(),
     trpc.chat.previewContextFit.pathFilter(),
     trpc.connection.resolveChatCapability.pathFilter(),
+    // A list's status reads what the Chat role's connection does with each phrase, so a role change moves it.
+    trpc.wordLists.status.pathFilter(),
     // The attach offer reads what the host's chat route carries, so a host's model change moves it too.
     trpc.chat.getRoomInput.pathFilter(),
     // `preset.resolveEffective` is the funnel projected AGAINST that capability, and its readout names the
@@ -190,7 +195,13 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   // rides `workloadsChanged` instead. The game read's delivery verdicts (read-only, the state round's fit against the
   // context window) are derived from the viewer's resolved connection, so they refetch with it. The buddy hatch's model
   // offer is the connection judge's answer over the viewer's rows, so it refetches with them.
-  connectionsChanged: (_e, trpc) => [trpc.connection.pathFilter(), trpc.rpg.getGame.pathFilter(), trpc.buddy.hatchModels.pathFilter()],
+  connectionsChanged: (_e, trpc) => [
+    trpc.connection.pathFilter(),
+    trpc.rpg.getGame.pathFilter(),
+    trpc.buddy.hatchModels.pathFilter(),
+    // A list's status is judged against the Chat connection's row and its opt-ins.
+    trpc.wordLists.status.pathFilter(),
+  ],
   // A warm changed the held facts, not a row: every read that judges a row against them refetches, and never the model
   // lists or the diagnostics, which would dial the server again for an answer the warm just gave.
   connectionFactsChanged: (_e, trpc) => [
@@ -202,6 +213,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
     trpc.chat.getRoomInput.pathFilter(),
     trpc.rpg.getGame.pathFilter(),
     trpc.buddy.hatchModels.pathFilter(),
+    trpc.wordLists.status.pathFilter(),
   ],
   // A rebuild starting or ending also moves whether search is paused, which the vector role rows read beside the jobs.
   workloadsChanged: (_e, trpc) => [trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter()],

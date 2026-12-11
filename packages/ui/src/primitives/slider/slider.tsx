@@ -1,6 +1,7 @@
 import type { SliderRootProps } from "@base-ui/react/slider";
 import { Slider as BaseSlider } from "@base-ui/react/slider";
 import type { ReactElement, ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { VariantProps } from "tailwind-variants";
 import { cn, variantAttrs } from "#lib";
 import { useFieldIdentity } from "#primitives/field";
@@ -55,6 +56,112 @@ export interface SliderProps<Value extends number | readonly number[] = number>
   thumbValueText?: string | undefined;
   showValue?: boolean;
   formatValue?: (formattedValues: readonly string[], values: readonly number[]) => ReactNode;
+  /**
+   * Named stops drawn under the rail, each word under its value: the scale's own vocabulary ("Ban", "No effect",
+   * "Boost"), visible at every pointer. They are hidden from assistive tech, which reads the thumb; pair them with a
+   * `thumbValueText` that names the current value in the same words.
+   */
+  marks?: readonly SliderMark[];
+}
+
+// One named stop under a slider's rail.
+interface SliderMark {
+  readonly value: number;
+  readonly label: string;
+}
+
+const PERCENT = 100;
+
+// Where a stop sits along the rail, as a percentage of the inset Control, and which end its word keeps to.
+function markPlace(value: number, min: number, max: number): { readonly percent: number; readonly edge: "start" | "end" | "middle" } {
+  const percent = ((value - min) / (max - min)) * PERCENT;
+  if (percent <= 0) {
+    return { percent: 0, edge: "start" };
+  }
+  return percent >= PERCENT ? { percent: PERCENT, edge: "end" } : { percent, edge: "middle" };
+}
+
+// Base UI's own range defaults, so a slider that states no bounds places its stops where its thumb goes.
+const BASE_MIN = 0;
+const BASE_MAX = 100;
+
+// The inner stops whose word would come within the marks box's column gap of a kept neighbour's, end stops included.
+// The end stops always show: they are the scale's bounds. Measured from the laid-out words, so any label length and any
+// width is answered, and a hidden word keeps its layout box so the next measure still knows its width.
+function crowdedMarks(box: HTMLElement): ReadonlySet<number> {
+  const words = [...box.querySelectorAll<HTMLElement>('[data-slot="slider-mark-word"]')].map((word) => ({
+    value: Number(word.dataset["value"]),
+    rect: word.getBoundingClientRect(),
+  }));
+  const first = words[0];
+  const last = words.at(-1);
+  const inner = words.slice(1, -1);
+  if (first === undefined || last === undefined || inner.length === 0) {
+    return new Set();
+  }
+  const gap = Number.parseFloat(getComputedStyle(box).columnGap) || 0;
+  const crowded = new Set<number>();
+  let keptRight = first.rect.right;
+  for (const word of inner) {
+    if (word.rect.left >= keptRight + gap && word.rect.right + gap <= last.rect.left) {
+      keptRight = word.rect.right;
+    } else {
+      crowded.add(word.value);
+    }
+  }
+  return crowded;
+}
+
+function sameValues(left: ReadonlySet<number>, right: ReadonlySet<number>): boolean {
+  return left.size === right.size && [...left].every((value) => right.has(value));
+}
+
+// The named stops under the rail, re-measured whenever their box changes width.
+function SliderMarks({
+  marks,
+  min,
+  max,
+  slots,
+}: {
+  readonly marks: readonly SliderMark[];
+  readonly min: number | undefined;
+  readonly max: number | undefined;
+  readonly slots: ReturnType<typeof sliderVariants>;
+}): ReactElement {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [crowded, setCrowded] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    if (box === null) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const next = crowdedMarks(box);
+      setCrowded((held) => (sameValues(held, next) ? held : next));
+    });
+    observer.observe(box);
+    return (): void => observer.disconnect();
+  }, [box]);
+  return (
+    <div aria-hidden={true} className={slots.marks()} data-slot="slider-marks" ref={setBox}>
+      {marks.map((mark) => {
+        const place = markPlace(mark.value, min ?? BASE_MIN, max ?? BASE_MAX);
+        return (
+          <span
+            className={slots.mark()}
+            data-edge={place.edge}
+            data-hidden={crowded.has(mark.value) ? "" : undefined}
+            data-slot="slider-mark"
+            key={mark.value}
+            style={place.edge === "end" ? { insetInlineEnd: 0 } : { insetInlineStart: `${String(place.percent)}%` }}
+          >
+            <span data-slot="slider-mark-word" data-value={mark.value}>
+              {mark.label}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -65,7 +172,7 @@ export interface SliderProps<Value extends number | readonly number[] = number>
  * magnitude claim about a value you did not set; §4.1).
  */
 export function Slider<Value extends number | readonly number[] = number>(props: SliderProps<Value>): ReactElement {
-  const { className, label, thumbLabels, thumbDescribedBy, thumbValueText, showValue = false, formatValue, tone, ...rootProps } = props;
+  const { className, label, thumbLabels, thumbDescribedBy, thumbValueText, showValue = false, formatValue, tone, marks, ...rootProps } = props;
   const slots = sliderVariants({ tone });
   const { name } = useFieldIdentity(undefined, rootProps.name);
   const count = thumbCount(rootProps.value ?? rootProps.defaultValue);
@@ -121,6 +228,7 @@ export function Slider<Value extends number | readonly number[] = number>(props:
           />
         ))}
       </BaseSlider.Control>
+      {marks === undefined || marks.length === 0 ? null : <SliderMarks marks={marks} max={rootProps.max} min={rootProps.min} slots={slots} />}
     </BaseSlider.Root>
   );
 }

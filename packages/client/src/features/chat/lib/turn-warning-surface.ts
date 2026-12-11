@@ -13,7 +13,7 @@
 // no Params door. The room bus names the turn's provider and model and no connection row, so two rows on one provider
 // and model are one connection here.
 
-import type { ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
+import type { AdjustedKnob, ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { RegexScriptRow } from "@orb/contracts/regex";
@@ -23,7 +23,7 @@ import type { NotifyAction, NotifyNotice } from "#lib";
 import { isStopRowShown, noteServerStoppedScript } from "#lib";
 import type { PresetKnobTarget } from "#state";
 import { createTurnWarningCadence } from "./turn-warning-cadence.ts";
-import { regexNotAppliedNotice, turnDropsNotice, warningNotice } from "./warning-notice.ts";
+import { isKeptPhrase, regexNotAppliedNotice, turnDropsNotice, warningNotice } from "./warning-notice.ts";
 
 /** The next step a notice can offer, by what it is about: custom parameters are a connection property, and a
  *  Smart pick that fell back is fixed where its picker model is bound. */
@@ -142,14 +142,16 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
   };
 }
 
-const BANNED_PHRASES_KNOB = "bannedStrings" satisfies PresetKnobTarget;
+const BANNED_PHRASES_KNOB = "bannedStrings" satisfies AdjustedKnob;
+const WORDS_TARGET = "wordLists" satisfies PresetKnobTarget;
 const MAX_CONTEXT_KNOB = "maxContextTokens" satisfies PresetKnobTarget;
 
-/** The preset knob whose number is the way out of this drop, when it has one: a banned phrase list the server cannot ban as
- *  written is reworded, and a Max context past the model's window is lowered. */
+/** The preset place that is the way out of this drop, when it has one: a banned phrase the server cannot ban as written is
+ *  reworded and a list the library does not hold is re-picked, both in the Words section, and a Max context past the
+ *  model's window is lowered. */
 function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
-  if (isUnbannablePhrases(warning)) {
-    return BANNED_PHRASES_KNOB;
+  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptPhrase(warning)) {
+    return WORDS_TARGET;
   }
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.contextWindowClamped ? MAX_CONTEXT_KNOB : undefined;
 }
@@ -157,6 +159,11 @@ function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
 /** Banned phrases the server cannot ban as written: the preset's list is what to change. */
 function isUnbannablePhrases(warning: ChatWarning): boolean {
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.knob === BANNED_PHRASES_KNOB && warning.cause === "sequence";
+}
+
+/** A word list or slop list the preset names and the library does not hold. */
+function isMissingList(warning: ChatWarning): boolean {
+  return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "missing-list";
 }
 
 /** Banned phrases the server's tokenizer could not check: the connection's tokenize endpoint is what to fix. */

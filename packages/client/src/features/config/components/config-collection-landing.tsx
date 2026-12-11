@@ -71,6 +71,18 @@ import { CONFIG_MORE_LIBRARY_ACTIONS_NAME, collectionEmptyTitle, collectionFilte
 import { ConfigPaneGlance } from "./config-pane-glance.tsx";
 
 export function ConfigCollectionLanding({ group }: { readonly group: CollectionGroupDefinition }): ReactNode {
+  // THE IMPORT DIALOG MOUNTS ONCE, BESIDE THE ARMS AND NEVER INSIDE ONE. An import into an empty library writes
+  // its first member, the census flips from 0 to 1 and the arm swaps; a dialog mounted inside an arm would
+  // remount mid-import and lose its finished result.
+  return (
+    <>
+      <CollectionLandingArm group={group} />
+      {group.body.collection.importFile?.dialog?.()}
+    </>
+  );
+}
+
+function CollectionLandingArm({ group }: { readonly group: CollectionGroupDefinition }): ReactNode {
   const collection = group.body.collection;
   const census = collection.useCount?.();
   const count = census?.count;
@@ -101,7 +113,13 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
       <Stack data-collection={group.id} data-slot="config-collection-landing" gap="section">
         <ConfigPaneGlance blurb={true} group={group} level={2} />
         <EmptyState
-          action={<CollectionCreate collection={collection} />}
+          // A library a file can fill offers the import beside the create: an empty library is where one arrives.
+          action={
+            <Row align="center" gap="field" justify="center" wrap={true}>
+              <CollectionCreate collection={collection} />
+              {collection.importFile === undefined ? null : <ImportButton door={collection.importFile} />}
+            </Row>
+          }
           // THE READER WITH NOTHING GETS THE MOST TEACHING, NOT THE LEAST. The glance above names
           // the library and states its purpose; the empty state teaches that it IS empty and offers the verb.
           description={collection.emptyText}
@@ -293,6 +311,28 @@ function BulkToggleButton({ bulk }: { readonly bulk: NonNullable<CollectionContr
 function CollectionOverflow({ collection }: { readonly collection: CollectionContribution }): ReactNode {
   const door = collection.importFile;
   return door === undefined ? null : <ImportOverflow door={door} />;
+}
+
+// The empty library's import: the same runner as the overflow's item, as a button of its own.
+function ImportButton({ door }: { readonly door: NonNullable<CollectionContribution["importFile"]> }): ReactElement {
+  const run = door.useRun();
+  return (
+    <FileTrigger
+      accept={door.accept}
+      onFilesSelected={([file]): void => {
+        if (file !== undefined) {
+          run(file);
+        }
+      }}
+    >
+      {({ open }): ReactElement => (
+        <Button onClick={open} type="button" variant="outline">
+          <Icon icon={Upload} size="sm" />
+          {door.label}
+        </Button>
+      )}
+    </FileTrigger>
+  );
 }
 
 function ImportOverflow({ door }: { readonly door: NonNullable<CollectionContribution["importFile"]> }): ReactElement {

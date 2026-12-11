@@ -11,6 +11,7 @@ import type { ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
+import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
@@ -32,7 +33,7 @@ import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { OPEN_CONNECTIONS_NAME } from "#client/features/chat/lib/send-failure-copy.ts";
 import { OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME, turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
-import { PRESET_BANNED_PHRASE_NOUN, PRESET_EDITOR_VIEW_LABELS, sequenceAddName } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
 import { FACT_GROUP_LABELS } from "#client/lib/endpoint-feature-leaves.ts";
 import { ALERTS_REGION_NAME, TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
@@ -69,6 +70,8 @@ const CLIPPED_STOPS: ChatWarning = {
 const SEQUENCE_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "sequence" };
 const TOKENIZER_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "tokenizer" };
 const ALL_PHRASES: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "bannedStrings" };
+// Orbweaver's own ban kept one phrase after every retry at its place: the ban ran, so this is no drop of the phrases.
+const KEPT_AFTER_RETRIES: ChatWarning = { ...ALL_PHRASES, cause: "kept-after-retries" };
 // A warning with its own notice: once it shows, every frame sent before it was handled.
 const SENTINEL: ChatWarning = { code: "provider_refused" };
 const DOWNGRADED: ChatWarning = { code: "model_downgraded" };
@@ -82,6 +85,8 @@ const PRESET_PROCEDURES = [
   "preset.list",
   "preset.resolveEffective",
   "preset.listUsage",
+  "wordLists.list",
+  "wordLists.status",
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
@@ -386,7 +391,7 @@ test("a stop list clipped to the model's ceiling raises a notice that states the
   await expect(clipped).toContainText(String(CLIPPED_STOPS.sentCount));
 });
 
-test("a partial banned-phrase drop the server cannot ban as written opens Params on the Banned phrases knob, and one its tokenizer could not check offers the connection", async ({
+test("a partial banned-phrase drop the server cannot ban as written opens Params on the Words section, and one its tokenizer could not check offers the connection", async ({
   corpus,
   mount,
   page,
@@ -397,7 +402,7 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   const room = { root, chatId };
   const preset = await host.preset.create({ name: "Phrase default", kind: "generation" });
   await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
-  // A vLLM server states the phrase ban, so the preset's Params draws the Banned phrases knob under it.
+  // A vLLM server states the phrase ban, so the preset's Params draws the Words section under it.
   const server = await host.connection.create({
     providerId: VLLM_PROVIDER_ID,
     credentialId: null,
@@ -433,8 +438,48 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   await expect(sequence).toBeVisible();
   await sequence.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
   await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
-  // The door lands on the knob that holds the phrases: its add box takes focus.
-  await expect(page.getByRole("textbox", { name: sequenceAddName(PRESET_BANNED_PHRASE_NOUN), exact: true })).toBeFocused();
+  // The door lands on the section that holds the phrases: the Words section takes focus.
+  await expect(page.locator('[data-slot="preset-words"] div[tabindex="-1"]')).toBeFocused();
+});
+
+test("a phrase Orbweaver's own ban kept after its retries says so with the try count, never as a dropped setting, and opens Params on the Words section", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  const preset = await host.preset.create({ name: "Kept default", kind: "generation" });
+  await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  // A vLLM server states the phrase ban, so the preset's Params draws the Words section under it.
+  const server = await host.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "kept-model",
+    label: "Kept box",
+  });
+  await host.connection.setBinding({ task: "chat", connectionId: server.id });
+  const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: [KEPT_AFTER_RETRIES], from: FIRST_SEQ });
+  await serveRoom(page, { root, corpus, host, chatId });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const kept = noticeToast(page, warningNotice(KEPT_AFTER_RETRIES));
+  await expect(kept).toBeVisible();
+  // The fact the notice carries is how many tries the place had, and it never reads as the phrases going unsent.
+  await expect(kept).toContainText(String(NATIVE_BAN_LIMITS.maxCutsPerPosition));
+  expect(warningNotice(KEPT_AFTER_RETRIES).title).not.toBe(warningNotice(ALL_PHRASES).title);
+  expect(warningNotice(KEPT_AFTER_RETRIES).description).not.toBe(warningNotice(ALL_PHRASES).description);
+  await kept.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
+  await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-slot="preset-words"] div[tabindex="-1"]')).toBeFocused();
 });
 
 // A preset's Max context past the model's window runs at the window, and the room says both figures. The notice and its
@@ -538,6 +583,51 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
     });
   });
 }
+
+// A reply that used up the ban's tries, grouped with the continuation a tool turn lost. On a 1280x800 desktop the grouped
+// notice must fit the toast cap, so its door sits under the reasons, never over them.
+const OUT_OF_RETRIES: ChatWarning = { ...ALL_PHRASES, cause: "reply-out-of-retries" };
+const SHORT_DESKTOP = { width: 1280, height: 800 } as const;
+
+test.describe("a grouped notice on a 1280x800 desktop", () => {
+  test.use({ viewport: SHORT_DESKTOP, isMobile: false, hasTouch: false });
+
+  test("keeps its Params door below every line of its reasons", async ({ corpus, mount, page }) => {
+    await using root = await createCorpusHarness();
+    const host = await root.internalCallerFor(root.ownerId);
+    const chatId = await findHostedRoom(host);
+    const preset = await host.preset.create({ name: "Grouped default", kind: "generation" });
+    await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+    const drops = [OUT_OF_RETRIES, PREFILL_BY_TOOLS];
+    const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: drops, from: FIRST_SEQ });
+    await serveRoom(page, { root, corpus, host, chatId });
+    const socket = await routeOrbSocket(page, {
+      awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+      dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+      frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+    });
+    await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+    await socket.served();
+    const grouped = turnDropsNotice(drops);
+    const notice = page
+      .getByRole("region", { name: ALERTS_REGION_NAME, exact: true })
+      .locator('[data-slot="toast-root"]')
+      .filter({ has: page.locator('[data-slot="toast-title"]').filter({ hasText: grouped.title }) });
+    const door = notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true });
+    await expect(door).toBeVisible();
+    // The toast's description is the node after its title; the primitive gives it no slot of its own.
+    const reasons = await notice.locator('[data-slot="toast-title"] + *').boundingBox();
+    const doorBox = await door.boundingBox();
+    // Each drop keeps its own fact in the group.
+    for (const drop of drops) {
+      await expect(notice).toContainText(warningNotice(drop).title);
+    }
+    expect(reasons).not.toBeNull();
+    expect(doorBox).not.toBeNull();
+    expect((reasons?.y ?? 0) + (reasons?.height ?? 0)).toBeLessThanOrEqual(doorBox?.y ?? 0);
+    expect((doorBox?.y ?? 0) + (doorBox?.height ?? 0)).toBeLessThanOrEqual(SHORT_DESKTOP.height);
+  });
+});
 
 // The own-server options a paid service never receives are turned off in the connection's editor, so the host's door lands
 // there: the editor of the connection the host's turns run on, Advanced open, focus on the group the notice names.

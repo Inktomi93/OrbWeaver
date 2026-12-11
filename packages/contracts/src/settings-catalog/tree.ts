@@ -29,6 +29,7 @@ export const CONFIG_CATALOG = {
   admin: ADMIN_CATALOG,
   about: ABOUT_CATALOG,
   regex: {},
+  wordLists: {},
   worldInfo: {},
   rosterPreset: {},
   plugins: PLUGINS_CATALOG,

@@ -1,7 +1,7 @@
 import type { StoreAvatarAsset } from "@orb/contracts/assets";
 import type { BulkImportChatsOp } from "@orb/contracts/chat";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
-import type { PortabilityRegistry, PortableKind } from "@orb/contracts/portability";
+import type { PortabilityRegistry, PortableFile, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { ExportRegexScripts, ImportCardScripts, ImportRegexScript } from "@orb/contracts/regex";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
@@ -28,6 +28,7 @@ import { createAdoptImportedDefaultPersona, createExportTheme, createExportUserS
 import type { SpendLedgerPortabilityService } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createTagLibraryExport, createTagLibraryImport } from "#domain/tag";
+import type { WordListsService } from "#domain/word-lists";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import { createExportWorldBook, createImportWorldBook, createListOwnedBookIds } from "#domain/world-info";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
@@ -66,6 +67,8 @@ export interface PortabilityDeps {
   /** The `regex` descriptor's two halves (the `regex/` bundle dir, one `*.json` per library script). */
   readonly exportRegexScripts: ExportRegexScripts;
   readonly importRegexScript: ImportRegexScript;
+  /** The `word-lists` descriptor's two halves: one `word-lists/*.json` per library list (D358). */
+  readonly wordLists: Pick<WordListsService, "exportFiles" | "importFile">;
   readonly linkCarriedBooks: ImportWorldInfoPort["linkCarriedBooks"];
   readonly bulkImportChats: BulkImportChatsOp;
   readonly bulkImportPersonas: BulkImportPersonas;
@@ -168,6 +171,14 @@ export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegi
       importFile: (ownerId, file) => importWorldBook({ ownerId, bytes: file.bytes }),
     },
     { kind: "regex", dir: PORTABLE_DIRECTORIES.regex, exportAll: exports.regex, importFile: imports.regex },
+    {
+      kind: "word-lists",
+      dir: PORTABLE_DIRECTORIES["word-lists"],
+      async *exportAll(ownerId): AsyncGenerator<PortableFile> {
+        yield* await deps.wordLists.exportFiles(ownerId);
+      },
+      importFile: (ownerId, file) => deps.wordLists.importFile(ownerId, file),
+    },
     { kind: "databank", dir: PORTABLE_DIRECTORIES.databank, exportAll: exports.databank, importFile: imports.databank },
     { kind: "persona", dir: PORTABLE_DIRECTORIES.persona, exportAll: exports.persona, importFile: imports.persona },
     { kind: "character", dir: PORTABLE_DIRECTORIES.character, exportAll: exports.character, importFile: imports.character },
@@ -185,6 +196,7 @@ export const PORTABLE_CANON_TABLES = {
   persona: ["personas"],
   "world-info": ["worldBooks"],
   regex: ["regexScripts"],
+  "word-lists": ["wordLists"],
   databank: ["documents", "globalDocuments"],
   preset: ["presets"],
   theme: ["themes"],
@@ -338,6 +350,12 @@ export const LIFECYCLE_DOORS = {
   regex: {
     singleExport: { transport: "trpc", cite: "regex.exportScript" },
     singleImport: { transport: "trpc", cite: "regex.importScriptFile" },
+    chrome: "band+kebab",
+  },
+  "word-lists": {
+    singleExport: { transport: "trpc", cite: "wordLists.exportList" },
+    // The exported file is JSON with an `entries` array, which the one import path's `json` format reads.
+    singleImport: { transport: "trpc", cite: "wordLists.importWords" },
     chrome: "band+kebab",
   },
   databank: {

@@ -5048,7 +5048,7 @@
         "createdAt": 1750000002000,
         "updatedAt": 1750000002000,
         "config": {
-          "schemaVersion": 9,
+          "schemaVersion": 10,
           "sections": [
             { "type": "marker", "id": "main", "name": "Main", "marker": "main_prompt", "role": "system", "enabled": true },
             { "type": "marker", "id": "wi-before", "name": "World info (before)", "marker": "world_info_before", "role": "system", "enabled": true },
@@ -5318,13 +5318,14 @@
             "bannedStrings": { "status": "refused", "code": "model-unstated" },
             "banEos": { "status": "refused", "code": "model-unstated" },
             "samplerOrder": { "status": "refused", "code": "model-unstated" },
-            "slopList": { "status": "refused", "code": "model-unstated" },
+            "slopList": { "status": "carried", "offer": { "kind": "plain" } },
             "slopStrength": { "status": "refused", "code": "model-unstated" },
             "seed": { "status": "carried", "offer": { "kind": "plain" } },
             "logitBias": { "status": "carried", "offer": { "kind": "plain" } },
             "stop": { "status": "carried", "offer": { "kind": "plain" } },
             "verbosity": { "status": "refused", "code": "model-unstated" },
             "replyMedia": { "status": "refused", "code": "model-unstated" },
+            "wordLists": { "status": "carried", "offer": { "kind": "plain" } },
             "logprobs": { "status": "refused", "code": "model-unstated" },
             "parallelToolCalls": { "status": "carried", "offer": { "kind": "plain" } }
           },

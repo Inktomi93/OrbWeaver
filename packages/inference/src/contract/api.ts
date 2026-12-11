@@ -23,6 +23,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
+import type { WordEntry, WordStatus } from "@orb/contracts/word-lists";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
 import type { AgentSdkLifetime, LocalLightLifetime } from "./backend-lifetimes.ts";
@@ -138,6 +139,10 @@ export interface InferenceRuntime {
     /** What each word tokenizes to on a resolved connection's server, through the same cache a turn reads (the
      *  logit-bias editor's live display). A row with no tokenize endpoint answers `available: false`, no words. */
     readonly tokenize: (resolved: ResolveOutcome["resolved"], words: readonly string[], signal: AbortSignal) => Promise<TokenizeResult>;
+    /** What a turn on a resolved connection does with each word-list entry (D358), the turn's own rules read ahead. Like
+     *  {@link InferenceRuntime.catalogs.tokenize} it never starts a stopped model behind a proxy: a word it cannot tokenize
+     *  for that reason reads as not tokenized. */
+    readonly wordStatus: (resolved: ResolveOutcome["resolved"], entries: readonly WordEntry[], signal: AbortSignal) => Promise<readonly WordStatus[]>;
     /** An uncached passage counter for the resolved model under its count plan: the route's tokenize endpoint, or the
      *  labelled estimate with each cause the route cannot measure. Every count names its mechanism.
      *  @param use - `turn` only for a call that is itself about to send this model a generation request: it counts at
