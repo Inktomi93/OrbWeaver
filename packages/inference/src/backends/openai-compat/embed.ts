@@ -227,17 +227,21 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
   if (kept.length === 0) {
     return { vectors, model: connection.model };
   }
-  const { post, call, maxItems } = await prepareRun({ req, deps, label, capability });
-  const run: BatchRun = { ...post, vectors };
-  const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
-  await forEachConcurrent(batches.length, connection.features.concurrency.embed, async (i) => {
-    const batch = batches[i];
-    if (batch !== undefined) {
-      await runBatch(run, batch);
-    }
-  });
-  logTaskWarnings(log, connection.model, call.warnings);
-  return { vectors, model: connection.model };
+  try {
+    const { post, call, maxItems } = await prepareRun({ req, deps, label, capability });
+    const run: BatchRun = { ...post, vectors };
+    const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
+    await forEachConcurrent(batches.length, connection.features.concurrency.embed, async (i) => {
+      const batch = batches[i];
+      if (batch !== undefined) {
+        await runBatch(run, batch);
+      }
+    });
+    logTaskWarnings(log, connection.model, call.warnings);
+    return { vectors, model: connection.model };
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
 }
 
 /** One text that is not blank, embedded alone: its one POST is parsed down to the one vector the reply must hold. */
@@ -247,15 +251,19 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
   const capability = requireEmbedding(connection, label);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const kept = keepInput({ index: 0, text: req.input }, req, capability, clampWarning(log, connection.model));
-  const { post, call } = await prepareRun({ req, deps, label, capability });
-  const embeddings = await postBatch(post, [kept]);
-  const vector = fitToDim(
-    soleOf(embeddings, (got) => embeddingCountRefusal(label, 1, got)),
-    post.fit,
-    label,
-  );
-  logTaskWarnings(log, connection.model, call.warnings);
-  return { vectors: [vector], model: connection.model };
+  try {
+    const { post, call } = await prepareRun({ req, deps, label, capability });
+    const embeddings = await postBatch(post, [kept]);
+    const vector = fitToDim(
+      soleOf(embeddings, (got) => embeddingCountRefusal(label, 1, got)),
+      post.fit,
+      label,
+    );
+    logTaskWarnings(log, connection.model, call.warnings);
+    return { vectors: [vector], model: connection.model };
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
 }
 
 function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {

@@ -128,6 +128,11 @@ export const TASK_STEPS = {
 
 export type TaskStep = keyof typeof TASK_STEPS;
 
+/** The steps a path runs over its whole length: every await an entry makes sits in a `try` whose `catch` calls the
+ *  step's helper, in a `.catch` that does, or in a same-file function that holds the step the same way. A site that
+ *  wraps one call of the path does not answer such a step. */
+export const TASK_WHOLE_PATH_STEPS = ["providerErrorWrap"] as const satisfies readonly TaskStep[];
+
 interface RunsAt {
   /** The function in the path's file that calls one of the step's helpers, reached from the path's entries. */
   readonly at: string;
@@ -145,7 +150,7 @@ const LOCAL_TYPING = "there is no HTTP answer to classify; atBoundary types ever
 export const TASK_STEP_TABLE = {
   "openai-compat-embed": {
     deadline: { at: "postBatch" },
-    providerErrorWrap: { at: "postBatch" },
+    providerErrorWrap: { at: "runOpenAiCompatEmbed" },
     cappedSuccessBody: { at: "prepareRun" },
     taskHeaders: { at: "prepareRun" },
     clamp: { at: "keepInput" },
@@ -197,7 +202,7 @@ export const TASK_STEP_TABLE = {
   },
   "google-image-embed": {
     deadline: { at: "postBatch" },
-    providerErrorWrap: { at: "embedInputs" },
+    providerErrorWrap: { at: "runGoogleImageEmbed" },
     cappedSuccessBody: { at: "embedInputs" },
     taskHeaders: { at: "embedInputs" },
     clamp: { at: "keptInput" },

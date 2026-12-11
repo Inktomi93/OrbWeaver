@@ -255,11 +255,18 @@ export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generat
       deps,
     );
   }
-  const inputs: EmbeddingInput[] =
-    input.kind === "image"
-      ? await Promise.all((Array.isArray(input.input) ? input.input : [input.input]).map(async (image) => ({ text: "", parts: await imageParts(image, deps) })))
-      : await Promise.all(
-          (Array.isArray(input.input) ? input.input : [input.input]).map(async (pair) => ({ text: pair.text, parts: await imageParts(pair.image, deps) })),
-        );
-  return embedInputs({ connection, input: [], inputType: "document", signal: req.signal, embeddingAccounting: req.embeddingAccounting }, inputs, deps);
+  // The image transform decodes the caller's bytes here, before `embedInputs` opens its own wrap.
+  try {
+    const inputs: EmbeddingInput[] =
+      input.kind === "image"
+        ? await Promise.all(
+            (Array.isArray(input.input) ? input.input : [input.input]).map(async (image) => ({ text: "", parts: await imageParts(image, deps) })),
+          )
+        : await Promise.all(
+            (Array.isArray(input.input) ? input.input : [input.input]).map(async (pair) => ({ text: pair.text, parts: await imageParts(pair.image, deps) })),
+          );
+    return await embedInputs({ connection, input: [], inputType: "document", signal: req.signal, embeddingAccounting: req.embeddingAccounting }, inputs, deps);
+  } catch (err) {
+    throw providerErrorOf(err, `${connection.providerId} imageEmbed (${connection.model})`, connection);
+  }
 }
