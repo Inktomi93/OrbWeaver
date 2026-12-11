@@ -1,5 +1,5 @@
 // Graph adapter for D263: select concrete owner factories from the immutable canonical manifest once.
-// Settings owns settlement; character/persona/roster own each operation. Boot ordering stays at lifecycle.
+// Settings owns settlement; character/persona/roster/word-lists own each operation. Boot ordering stays at lifecycle.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { SeedManifestItem } from "@orb/default-content";
@@ -9,6 +9,8 @@ import type { RosterSeedStepDeps, SeedRosterPreset } from "#domain/roster-preset
 import { createRosterSeedStep } from "#domain/roster-preset";
 import type { ContentSeedPolicyDeps, ContentSeedStep, SettingsComposedOps, UserContentSeeder } from "#domain/settings";
 import { createUserContentSeeder as createContentSeedPolicy } from "#domain/settings";
+import type { WordListSeedStepDeps } from "#domain/word-lists";
+import { createWordListSeedStep } from "#domain/word-lists";
 import type { Logger } from "#foundation/observability";
 
 export interface UserContentSeederDeps {
@@ -26,6 +28,9 @@ export interface UserContentSeederDeps {
   readonly seedPersona: ContentSeedStep["seed"];
   readonly findCharacter: RosterSeedStepDeps["findCharacter"];
   readonly createRosterPreset: SeedRosterPreset;
+  /** The shipped list a `wordList` item names, or `null` when the install ships none. */
+  readonly readWordList: (item: Extract<SeedManifestItem, { readonly kind: "wordList" }>) => ReturnType<WordListSeedStepDeps["read"]>;
+  readonly createWordList: WordListSeedStepDeps["create"];
 }
 
 export function createUserContentSeeder(deps: UserContentSeederDeps): UserContentSeeder {
@@ -50,6 +55,11 @@ export function createUserContentSeeder(deps: UserContentSeederDeps): UserConten
             findCharacter: (principal, handle) => deps.findCharacter(principal, handle),
             createRosterPreset: (principal, roster) => deps.createRosterPreset(principal, roster),
           }),
+        };
+      case "wordList":
+        return {
+          key: item.key,
+          seed: createWordListSeedStep({ read: () => deps.readWordList(item), create: (params) => deps.createWordList(params) }),
         };
       default: {
         const exhaustive: never = item;

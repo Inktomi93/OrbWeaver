@@ -45,7 +45,7 @@ export function createImportFile(ctx: WordListsContext): WordListsService["impor
     if (!parsed.ok) {
       return { ok: false, error: parsed.reason };
     }
-    const { name, effect } = parsed.value;
+    const { name, effect, source } = parsed.value;
     if (parsed.value.entries.length > WORD_LIST_ENTRIES_MAX) {
       return { ok: false, error: TOO_LARGE };
     }
@@ -62,7 +62,7 @@ export function createImportFile(ctx: WordListsContext): WordListsService["impor
     );
     const at = ctx.now();
     const id = ctx.newWordListId();
-    await insertRow(ctx.db, { id, ownerId, name: landed, effect, entries, createdAt: at, updatedAt: at });
+    await insertRow(ctx.db, { id, ownerId, name: landed, effect, entries, source, createdAt: at, updatedAt: at });
     await ctx.audit(
       {
         actorUserId: ownerId,

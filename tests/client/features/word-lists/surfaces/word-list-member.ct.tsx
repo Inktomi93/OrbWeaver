@@ -2,7 +2,8 @@
 // The Word lists member editor and landing, on a fresh database (the committed corpus predates the library), through the registered config content and the real verbs: the add field says
 // what it skipped, a pasted block splits into phrases, a removed phrase comes back on Undo, a selection scoped to the
 // search moves to another list, the effect autosaves, a rename can carry the presets that name the list, and an import
-// shows what it will do before it writes, asking once more before a replace removes phrases.
+// shows what it will do before it writes, asking once more before a replace removes phrases. A risky phrase's row in a ban
+// list says why it can wreck replies.
 
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
@@ -39,6 +40,8 @@ import {
   WORD_SELECT_NAME,
   WORD_UNDO_NAME,
 } from "#client/lib/word-lists-names.ts";
+import type { WordRisk } from "#client/lib/word-risk.ts";
+import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { SelectionTitleStory, WordListsBusStory, WordListsStory } from "./_word-lists-stories.tsx";
 
@@ -64,6 +67,12 @@ const PROCEDURES = [
 const LIST = "Slop";
 const OTHER = "Keepers";
 const PHRASES = ["a testament to", "delve", "tapestry", "shivers down"] as const;
+// One phrase per risk, each told apart by its own risk alone.
+const RISKY: readonly { readonly phrase: string; readonly risk: WordRisk }[] = [
+  { phrase: "...", risk: "punctuation" },
+  { phrase: "because", risk: "common" },
+  { phrase: "zq", risk: "short" },
+];
 
 type Root = Awaited<ReturnType<typeof createServerHarness>>;
 type Caller = Awaited<ReturnType<Root["internalCallerFor"]>>;
@@ -307,6 +316,23 @@ test("the phrases fill the pane below the toolbar, so a long list shows as many 
   // The pane itself does not scroll: the list scrolls inside it.
   const paneScrolls = await page.locator('[data-slot="config-content"]').evaluate((node) => node.scrollHeight > node.clientHeight + 1);
   expect(paneScrolls).toBe(false);
+});
+
+test("a ban row on a risky phrase says why it can wreck replies, and an ordinary phrase's row says nothing of it", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const list = await caller.wordLists.create({ name: LIST, effect: WORD_EFFECT_BAN, entries: [...RISKY.map(({ phrase }) => phrase), "tapestry"] });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await mount<typeof WordListsStory>(STORY, { listId: list.id });
+
+  const rows = page.getByRole("list", { name: WORD_PHRASES_NAME, exact: true });
+  for (const { phrase, risk } of RISKY) {
+    await expect(rows.getByRole("listitem").filter({ hasText: phrase }).first()).toContainText(wordRiskLine(risk, WORD_EFFECT_BAN));
+  }
+  // The control: the ordinary phrase's row is drawn and warns of nothing.
+  const ordinary = rows.getByRole("listitem").filter({ hasText: "tapestry" });
+  await expect(ordinary).toBeVisible();
+  await expect(ordinary).not.toContainText("Risky");
 });
 
 test("an empty library offers the import beside the create, and the import that fills it finishes on its result", async ({ mount, page }) => {

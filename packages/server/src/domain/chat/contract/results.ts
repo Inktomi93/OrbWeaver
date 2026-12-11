@@ -42,6 +42,7 @@ import type {
 import type { IntentEffortLevel, PromptSectionId, ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { WordCut } from "@orb/contracts/word-lists";
 import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
@@ -363,6 +364,9 @@ export interface TurnEconomics {
    *  arrival order and never deduplicated — persisted as `message_variants.metadata.sources`. Absent on a turn
    *  that cited nothing. */
   readonly sources?: readonly ChatSource[] | undefined;
+  /** Each phrase the native phrase ban cut (`ChatResult.wordCuts`), every leg's in leg order — persisted host-plane
+   *  as `message_variants.metadata.wordCuts`. Absent on a turn the ban never cut. */
+  readonly wordCuts?: readonly WordCut[] | undefined;
 }
 
 /** §6.7 — the emitted twin of a `TurnEconomics.replyImages` entry: one picture the engine has already

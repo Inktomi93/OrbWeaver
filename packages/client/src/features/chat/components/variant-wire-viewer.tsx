@@ -60,9 +60,13 @@ import {
   WIRE_NO_PROMPT_TITLE,
   WIRE_STATIC_PREFIX_HEADING,
   WIRE_VIEWER_TITLE,
+  WIRE_WORD_CUTS_GLOSS,
+  WIRE_WORD_CUTS_WHAT,
   wireTokenScoresHeading,
+  wireWordCutsHeading,
 } from "../lib/chat-surface-names.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
+import { wordCutLine } from "../lib/message-readout-names.ts";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
 export interface VariantWireViewerProps {
@@ -173,15 +177,32 @@ function LogprobsSection({ logprobs }: { readonly logprobs: VariantWireView["log
   );
 }
 
+/** Each listed phrase the native phrase ban cut from this reply, in cut order, with why. The room sees only the count on
+ *  the message; the phrases are the host's preset and library text. Absent when the ban cut nothing. */
+function WordCutsSection({ cuts }: { readonly cuts: VariantWireView["wordCuts"] }): ReactElement | null {
+  if (cuts === null || cuts.length === 0) {
+    return null;
+  }
+  return (
+    <Section data-slot="wire-word-cuts" heading={<Text voice="kicker">{wireWordCutsHeading(cuts.length)}</Text>}>
+      <Stack gap="field">
+        <Text voice="gloss">{WIRE_WORD_CUTS_GLOSS}</Text>
+        <LogViewer lines={cuts.map(wordCutLine)} maxHeight="scrollSm" what={WIRE_WORD_CUTS_WHAT} />
+      </Stack>
+    </Section>
+  );
+}
+
 /** The three FREEZE-PROVENANCE arms, rendered whether or not a prompt was captured (the greeting-swipe case
- *  carries freezes with a null prompt — see this file's header). */
+ *  carries freezes with a null prompt — see this file's header), then the phrase ban's cuts. */
 function WireProvenance({ wire }: { readonly wire: VariantWireView }): ReactElement {
-  const { macroDraws, macroFreezes, rawContent, logprobs } = wire;
+  const { macroDraws, macroFreezes, rawContent, logprobs, wordCuts } = wire;
   return (
     <>
       <MacroDrawsSection draws={macroDraws} />
       <MacroFreezesSection freezes={macroFreezes} />
       <LogprobsSection logprobs={logprobs} />
+      <WordCutsSection cuts={wordCuts} />
       {rawContent === null ? null : (
         <WireSlabSection
           slab={{

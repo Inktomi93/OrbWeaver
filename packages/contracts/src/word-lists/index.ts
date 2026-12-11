@@ -29,6 +29,32 @@ export const WORD_STATUS_PHRASES_MAX = 200;
 /** The native ban's retries: how many cuts one reply may take, and how many at one place, before a listed phrase is
  *  kept and named. The status pane states them beside the native route. */
 export const NATIVE_BAN_LIMITS = { maxCuts: 16, maxCutsPerPosition: 4 } as const;
+/** Why the native ban cut a reply: `ban` = a banned phrase, cut every time it appears; `push` = a pushed-down phrase,
+ *  cut once where it appears. */
+export const WORD_CUT_REASONS = ["ban", "push"] as const;
+export type WordCutReason = (typeof WORD_CUT_REASONS)[number];
+
+/** One cut the native ban made in a reply: the listed entry it cut, as the list holds it, and why. Host text: the
+ *  entry is the host's preset or library phrase, so only {@link WordCutCounts} reaches the room. */
+export const wordCutSchema = z.strictObject({ phrase: z.string(), reason: z.enum(WORD_CUT_REASONS) });
+export type WordCut = z.infer<typeof wordCutSchema>;
+
+/** How many cuts a reply took, per reason: the part of {@link WordCut} every room member may read. */
+export const wordCutCountsSchema = z.strictObject({ ban: z.int().nonnegative(), push: z.int().nonnegative() } satisfies Record<WordCutReason, z.ZodInt>);
+export type WordCutCounts = z.infer<typeof wordCutCountsSchema>;
+
+/** The counts of `cuts`, or `undefined` when the reply took none, so a reply with no cuts carries nothing. */
+export function wordCutCountsOf(cuts: readonly WordCut[] | undefined): WordCutCounts | undefined {
+  if (cuts === undefined || cuts.length === 0) {
+    return undefined;
+  }
+  const counts: Record<WordCutReason, number> = { ban: 0, push: 0 };
+  for (const cut of cuts) {
+    counts[cut.reason] += 1;
+  }
+  return counts;
+}
+
 /** The import text one call takes, in characters. */
 export const WORD_IMPORT_TEXT_MAX = 2_000_000;
 
@@ -51,12 +77,23 @@ export function wordPhraseKey(phrase: string): string {
   return normalizePhrase(phrase);
 }
 
-/** A library list as every reader sees it. */
+/** Where a shipped list comes from: the work, its author, its home and its licence. Only the seed of a shipped list sets
+ *  it, and a backup carries it; no input a user sends can. */
+export const wordListSourceSchema = z.strictObject({
+  name: z.string().min(1),
+  author: z.string().min(1),
+  url: z.url(),
+  licence: z.string().min(1),
+});
+export type WordListSource = z.infer<typeof wordListSourceSchema>;
+
+/** A library list as every reader sees it. `source` is `null` on a list the user made. */
 export const wordListViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.wordList),
   name: wordListNameSchema,
   effect: wordEffectSchema,
   entries: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX),
+  source: wordListSourceSchema.nullable(),
   updatedAt: z.int(),
 });
 export type WordListView = z.infer<typeof wordListViewSchema>;

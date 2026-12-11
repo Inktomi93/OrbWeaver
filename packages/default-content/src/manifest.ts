@@ -30,6 +30,14 @@ function campaign(slug: string, name: string, description: string, handles: read
   return { ...roster(slug, name, description, handles), startsGame: true };
 }
 
+/** The effects the shipped slop phrases' weights map to: multipliers from 1/32 to about 1/2. */
+const SLOP_EFFECTS = { strong: -3, medium: -2, mild: -1 } as const;
+
+/** One shipped Word list at one effect: the source's phrases whose weight maps to `effect` (`word-lists.ts`). */
+function wordList(slug: string, name: string, effect: number): SeedManifestItem {
+  return { kind: "wordList", key: `wordList:${slug}`, name, effect };
+}
+
 /** Every seeded item, in seed order: characters before the roster presets that seat them. */
 export const SEED_MANIFEST: readonly SeedManifestItem[] = [
   character("charlotte"),
@@ -52,4 +60,7 @@ export const SEED_MANIFEST: readonly SeedManifestItem[] = [
     "An RPG campaign: you and a sellsword knight take the contract on the Ashen Spire, and its undying queen is expecting you.",
     ["sabine", "morgatha"],
   ),
+  wordList("antislop-sampler-strong", "Slop phrases: strong", SLOP_EFFECTS.strong),
+  wordList("antislop-sampler-medium", "Slop phrases: medium", SLOP_EFFECTS.medium),
+  wordList("antislop-sampler-mild", "Slop phrases: mild", SLOP_EFFECTS.mild),
 ];

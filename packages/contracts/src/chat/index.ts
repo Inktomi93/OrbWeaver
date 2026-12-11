@@ -272,6 +272,7 @@ export {
   variableDeltaSchema,
   variablePreconditionsSchema,
   variantRunFactsOf,
+  variantWordCutsOf,
   varOpSchema,
 } from "./messages.ts";
 export type {

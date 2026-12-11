@@ -37,6 +37,16 @@ export const WORD_SELECT_NONE_NAME = "Select none";
 export const WORD_PHRASES_NAME = "Phrases";
 export const WORD_EMPTY_LIST_TEXT = "No phrases yet. Add one per line, or paste a list into the add field.";
 
+/** A shipped list's source in the context pane: the work and its author, its licence, and its home to copy. */
+export const WORD_SOURCE_KICKER = "Source";
+export const WORD_SOURCE_URL_FIELD_NAME = "Source address";
+export function wordSourceLine(source: { readonly name: string; readonly author: string }): string {
+  return `${source.name} by ${source.author}`;
+}
+export function wordLicenceLine(licence: string): string {
+  return `Licence: ${licence}`;
+}
+
 /** The context pane. */
 export const WORD_USED_BY_EMPTY = "No preset uses this list yet. Attach it in a preset's Words section.";
 export const WORD_STATUS_GLOSS = "Your Chat connection";

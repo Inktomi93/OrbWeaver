@@ -13,32 +13,46 @@ import { exportLibrary, readLibraryExport, restoreBundleTally, signedInBox } fro
 const WORD_LISTS = "word-lists";
 const SUCCEEDED: WorkloadStatus = "succeeded";
 
-test("the bundle carries each list, a restore lands it on another box, and a second restore reuses it", async () => {
+test("the bundle carries each list with its source, a restore lands it on another box, and a second restore reuses it", async () => {
   await using source = await signedInBox();
   const caller = await source.internalCallerFor(source.ownerId);
+  // The owner's seed gave each box the shipped lists, which travel like any other.
+  const shipped = await caller.wordLists.list();
+  const [gone] = shipped;
+  if (gone?.source === null || gone === undefined) {
+    throw new Error("the owner's seed landed no shipped list");
+  }
   await caller.wordLists.create({ name: "Slop", effect: WORD_EFFECT_DEFAULT, entries: ["shivers", "ministrations"] });
   await caller.wordLists.create({ name: "Never", effect: WORD_EFFECT_BAN, entries: ["delve"] });
 
   const exported = await readLibraryExport(source, [WORD_LISTS]);
-  expect([...exported.files.keys()].filter((path) => path.startsWith(PORTABLE_DIRECTORIES[WORD_LISTS]))).toHaveLength(2);
+  expect([...exported.files.keys()].filter((path) => path.startsWith(PORTABLE_DIRECTORIES[WORD_LISTS]))).toHaveLength(shipped.length + 2);
   const bundle = await exportLibrary(source, [WORD_LISTS]);
 
   await using target = await signedInBox();
   const restored = await target.internalCallerFor(target.ownerId);
   // A held list under the same name with other content keeps its own phrases.
   await restored.wordLists.create({ name: "Slop", effect: WORD_EFFECT_DEFAULT, entries: ["kept"] });
+  // A shipped list the target's owner deleted comes back from the bundle, still naming its source and licence.
+  const targetGone = (await restored.wordLists.list()).find((list) => list.name === gone.name);
+  if (targetGone === undefined) {
+    throw new Error("the target owner's seed landed no shipped list");
+  }
+  await restored.wordLists.remove({ id: targetGone.id });
 
-  expect(await restoreBundleTally(target, bundle)).toMatchObject({ status: SUCCEEDED, imported: 2, failed: 0 });
-  const lists = await restored.wordLists.list();
+  expect(await restoreBundleTally(target, bundle)).toMatchObject({ status: SUCCEEDED, imported: 3, inLibrary: shipped.length - 1, failed: 0 });
+  const lists = (await restored.wordLists.list()).filter((list) => list.source === null);
   expect(lists.map(({ name, effect, entryCount }) => ({ name, effect, entryCount })).toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
     { name: "Never", effect: WORD_EFFECT_BAN, entryCount: 1 },
     { name: "Slop", effect: WORD_EFFECT_DEFAULT, entryCount: 1 },
     { name: "Slop 2", effect: WORD_EFFECT_DEFAULT, entryCount: 2 },
   ]);
+  const back = (await restored.wordLists.list()).find((list) => list.name === gone.name);
+  expect(back).toMatchObject({ source: gone.source, effect: gone.effect, entryCount: gone.entryCount });
 
   // The same bundle again: every list is already held, so nothing new lands.
-  expect(await restoreBundleTally(target, bundle)).toMatchObject({ status: SUCCEEDED, imported: 0, inLibrary: 2, failed: 0 });
-  expect(await restored.wordLists.list()).toHaveLength(3);
+  expect(await restoreBundleTally(target, bundle)).toMatchObject({ status: SUCCEEDED, imported: 0, inLibrary: shipped.length + 2, failed: 0 });
+  expect(await restored.wordLists.list()).toHaveLength(shipped.length + 3);
 });
 
 test("the single-list export writes the file the one import path reads back", async ({ harness }) => {

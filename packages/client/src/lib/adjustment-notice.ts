@@ -115,6 +115,9 @@ function knobDropPreview(warning: ChatSettingsAdjustedWarning): string {
   if (warning.knob === "slopList" && warning.cause === "no-names") {
     return `${ADJUSTED_KNOB_NAMES.slopList.label}: ${SLOP_NEEDS_NAMES_PREVIEW}`;
   }
+  if (warning.cause === "name-in-room") {
+    return `A banned phrase in ${banHome(warning.knob)} names someone in this chat, so that ban is skipped here. Names are never banned.`;
+  }
   return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob, warning.cause)}`;
 }
 
@@ -435,6 +438,9 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
   if (retries !== undefined) {
     return retries;
   }
+  if (warning.cause === "name-in-room") {
+    return nameInRoomNotice(knob);
+  }
   return {
     description: samplingDropDescription(knob, warning.cause),
     title:
@@ -544,11 +550,27 @@ function retriesKeptNotice(knob: AdjustedKnob | undefined, cause: KnobDropCause 
     case "tokenizer":
     case "missing-list":
     case "no-names":
+    case "name-in-room":
     case undefined:
       return undefined;
     default:
       return assertNeverCause(cause);
   }
+}
+
+// Where a skipped ban lives, so its copy points at the place to change it: a Word list, or the preset's own phrases.
+function banHome(knob: AdjustedKnob | undefined): string {
+  return knob === "wordLists" ? "a word list the preset attaches" : "the preset's own phrases";
+}
+
+/** A ban the user set was skipped because its phrase is the name of someone in this chat: names are never banned
+ *  (D358), so the ban gives way rather than cut a name out of every reply. The phrase and the list's name are the host's,
+ *  so the room hears only where the ban lives. */
+function nameInRoomNotice(knob: AdjustedKnob | undefined): NotifyNotice {
+  return {
+    description: `A banned phrase in ${banHome(knob)} is the name of someone in this chat. Names are never banned, so that ban was skipped for this reply. To keep the ban, reword the phrase in the preset's Words section or the list.`,
+    title: "A ban was skipped: it names someone here",
+  };
 }
 
 /** Every banned phrase went unsent: the server's own rule, its tokenizer, or a connection that states no phrase ban. */
@@ -564,6 +586,7 @@ function bannedPhrasesDropDescription(cause: KnobDropCause | undefined): string 
     case "kept-after-retries":
     case "reply-out-of-retries":
     case "no-names":
+    case "name-in-room":
     case undefined:
       return "This connection doesn't take banned phrases, so none were sent.";
     default:

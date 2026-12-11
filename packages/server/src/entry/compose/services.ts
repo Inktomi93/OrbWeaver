@@ -54,7 +54,7 @@ import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
-import { SEED_MANIFEST } from "@orb/default-content";
+import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
@@ -1812,6 +1812,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
     findCharacter: createFindSeedCharacter((args) => character.findByHandle(args)),
     createRosterPreset: createSeedRosterPreset((args) => rosterPreset.create(args)),
+    readWordList: readSeedWordList,
+    createWordList: (params) => wordLists.create(params),
   });
 
   // The ONE example-plugin seeder instance boot + the app first-request hook share. It drives the REAL plugin

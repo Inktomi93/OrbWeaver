@@ -59,6 +59,7 @@ import type {
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { WordCut } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { ZodRawShape } from "zod";
@@ -876,6 +877,9 @@ export interface ChatResult {
    *  (`ResolvedChatKnobs.logprobs`) and whose route sent them. Absent when the turn did not ask or the route
    *  sent none. */
   readonly logprobs?: readonly TokenLogprob[] | undefined;
+  /** Each listed phrase the native phrase ban cut from the reply, in cut order, as its entry spells it. Absent when the
+   *  ban cut nothing or did not run. */
+  readonly wordCuts?: readonly WordCut[] | undefined;
   /** Inline reply pictures — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];

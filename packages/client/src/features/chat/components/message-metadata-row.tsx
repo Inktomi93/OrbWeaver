@@ -1,7 +1,7 @@
 // Metadata is data-only, outside prose; creation time sits beside the speaker, while showModelIcon credit and actions belong in the reveal cluster.
 // Cache economics and the modality split follow showTokenCount; TTFT follows showGenerationTimer; the recorded cost follows
 // showGenerationCost. Absent data and disabled toggles add no empty metadata row.
-// Never infer an outcome notice from finish reason or edits; only persisted receipts speak: the output-cap receipt explains continuation beyond the requested limit, and the stored reader stop marks a reply the reader stopped.
+// Never infer an outcome notice from finish reason or edits; only persisted receipts speak: the output-cap receipt explains continuation beyond the requested limit, the stored reader stop marks a reply the reader stopped, and the phrase ban's cut counts say it reshaped the reply. Every member reads the counts; the phrases stay in the host's wire record.
 
 import type { MessageView } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
@@ -20,6 +20,7 @@ import {
   MESSAGE_RESPONSE_ID_FIELD_NAME,
   messageRequestIdLabel,
   messageResponseIdLabel,
+  messageWordCutsLabel,
 } from "../lib/message-readout-names.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 
@@ -192,6 +193,12 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
   }
 
   items.push(...rateLimitDatum(message));
+
+  // Essential provenance too: without it a reply the phrase ban reshaped reads like any other, so the ban looks idle.
+  const cutLabel = messageWordCutsLabel(message.wordCuts);
+  if (cutLabel !== null) {
+    items.push(<Fragment key="word-cuts">{metadatum("message-metadata-word-cuts", cutLabel)}</Fragment>);
+  }
 
   if (visibility.showTokenCount) {
     items.push(...tokenData(message));

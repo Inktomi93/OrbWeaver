@@ -4,10 +4,11 @@
 // still said once here; a row's own line appears only where it differs from the rest. No reason lives in a tooltip or a
 // colour. The heading names the connection as the Connections list does.
 
-import type { WordListView, WordRoute } from "@orb/contracts/word-lists";
+import type { WordListSource, WordListView, WordRoute } from "@orb/contracts/word-lists";
 import { WORD_ROUTES } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
+import { CopyButton } from "@orb/ui/copy-button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { ExternalLink, Icon, Type } from "@orb/ui/icons";
 import { Row, Section, Stack } from "@orb/ui/layout";
@@ -23,12 +24,19 @@ import {
   isNativeCut,
   MODEL_ROLES_OPEN_NAME,
   NATIVE_CUT_TOOLS_LINE,
+  riskyEntriesOf,
   WORD_NAME_RULE,
   WORD_NO_CHAT_CONNECTION,
   WORD_ROUTE_WORDS,
   WORD_SHOW_ROUTE_NAME,
+  WORD_SOURCE_KICKER,
+  WORD_SOURCE_URL_FIELD_NAME,
   WORD_STATUS_GLOSS,
   WORD_STATUS_PENDING_KICKER,
+  wordLicenceLine,
+  wordRiskHeading,
+  wordRiskLine,
+  wordSourceLine,
   wordUnusedLine,
 } from "#lib";
 import { filterWordListToRoute, openConfigTo } from "#state";
@@ -61,8 +69,44 @@ function WordListContextPanel({ id }: { readonly id: WordListId }): ReactElement
   return (
     <ContextTabBody data-slot="word-list-context-body">
       <WordListUsedBy presets={usage.presets} />
+      <WordListRisks list={list} />
       <WordListConnectionStatus list={list} usedAsSlop={usedAsSlop} />
+      {list.source === null ? null : <WordListSourceSection source={list.source} />}
     </ContextTabBody>
+  );
+}
+
+/** The list's entries that can wreck replies at its effect, each with why. A warning, never a block; nothing when none. */
+function WordListRisks({ list }: { readonly list: WordListView }): ReactElement | null {
+  const risky = riskyEntriesOf(list.entries, list.effect);
+  if (risky.length === 0) {
+    return null;
+  }
+  return (
+    <Section data-slot="word-list-risks" kicker={wordRiskHeading(risky.length)}>
+      <Stack gap="tight">
+        {risky.map(({ phrase, risk }) => (
+          <Text key={phrase}>{`“${phrase}”. ${wordRiskLine(risk, list.effect)}`}</Text>
+        ))}
+      </Stack>
+    </Section>
+  );
+}
+
+/** A shipped list names the work it came from and its licence, so its terms travel with it. */
+function WordListSourceSection({ source }: { readonly source: WordListSource }): ReactElement {
+  return (
+    <Section data-slot="word-list-source" kicker={WORD_SOURCE_KICKER}>
+      <Stack gap="tight">
+        <Text>{wordSourceLine(source)}</Text>
+        <Text>{wordLicenceLine(source.licence)}</Text>
+        <CopyButton fieldName={WORD_SOURCE_URL_FIELD_NAME} layout="inline" quiet={true} text={source.url} variant="ghost" what={WORD_SOURCE_URL_FIELD_NAME}>
+          <Text ink="muted" voice="code" wrap="anywhere">
+            {source.url}
+          </Text>
+        </CopyButton>
+      </Stack>
+    </Section>
   );
 }
 

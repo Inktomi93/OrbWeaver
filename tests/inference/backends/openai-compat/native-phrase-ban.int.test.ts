@@ -268,6 +268,10 @@ test("the turn's names are an allow list of whole entries: a listed name rides f
   expect(named.chats).toHaveLength(3);
   expect(named.result.reply).toBe("Mary Jane often smiled.");
   expect(prefillOf(named.chats[1] ?? {})).toContain("Mary Jane");
+  // The skipped ban is a named drop that names its list (D358): the user asked for that ban by hand.
+  expect(warningsOf(named.result.events)).toContainEqual(
+    expect.objectContaining({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", cause: "name-in-room", message: expect.stringContaining('"Bans"') }),
+  );
 
   const unnamed = await runTurn({
     providerId: "llama-cpp",
@@ -277,6 +281,20 @@ test("the turn's names are an allow list of whole entries: a listed name rides f
   });
   expect(unnamed.chats).toHaveLength(3);
   expect(unnamed.result.reply).toBe("She smiled.");
+});
+
+test("a slop list that holds a name in the room leaves it alone and says nothing: the allow list is its design", async () => {
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Slop", effect: SLOP_EFFECT, entries: [NAME, SLOP] }],
+    params: { slopList: "Slop" },
+    names: [NAME],
+    replies: [{ content: "Mary Jane spoke barely above a whisper." }, { content: " softly", finish: "length" }, { content: "." }],
+  });
+  // The positive control for the silence: the slop list ran and cut its other phrase, and the name rode free.
+  expect(chats).toHaveLength(3);
+  expect(result.reply).toBe("Mary Jane spoke softly.");
+  expect(warningsOf(result.events).filter((warning) => warning.cause === "name-in-room")).toStrictEqual([]);
 });
 
 test("a metered row never retries: its lists are a named drop, and the preset's own ban goes to the service or is named", async () => {

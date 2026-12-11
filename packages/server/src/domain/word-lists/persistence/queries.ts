@@ -2,6 +2,7 @@
 // a post-filter. The entries column is parsed at this seam, so no caller reads it raw.
 
 import type { WordListSummary, WordListView } from "@orb/contracts/word-lists";
+import { wordListSourceSchema } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import { wordLists } from "@orb/db";
 import type { RowsAffectedStmt } from "@orb/db/query";
@@ -19,13 +20,22 @@ type WordListInsert = typeof wordLists.$inferInsert;
 // Only this domain's verbs write the column, each through the contract's phrase rules; the read still refuses a value
 // of another shape loudly rather than handing a reader something it never wrote.
 const storedEntriesSchema = z.array(z.string());
+// A source is provenance a list's phrases never depend on, so a stored value of another shape reads as none.
+const storedSourceSchema = wordListSourceSchema.nullable().catch(null);
 
 export function viewOf(row: WordListRow): WordListView {
-  return { id: row.id, name: row.name, effect: row.effect, entries: storedEntriesSchema.parse(row.entries), updatedAt: row.updatedAt };
+  return {
+    id: row.id,
+    name: row.name,
+    effect: row.effect,
+    entries: storedEntriesSchema.parse(row.entries),
+    source: storedSourceSchema.parse(row.source),
+    updatedAt: row.updatedAt,
+  };
 }
 
 export function summaryOfView(view: WordListView): WordListSummary {
-  return { id: view.id, name: view.name, effect: view.effect, entryCount: view.entries.length, updatedAt: view.updatedAt };
+  return { id: view.id, name: view.name, effect: view.effect, source: view.source, entryCount: view.entries.length, updatedAt: view.updatedAt };
 }
 
 export function summaryOf(row: WordListRow): WordListSummary {

@@ -74,7 +74,9 @@ export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = Object.keys(ADJUSTED_KNOB
  *  not hold. Orbweaver's own phrase ban keeps one phrase it cut: `kept-after-retries` = the model wrote it again at one
  *  place after every retry there, and `reply-out-of-retries` = the reply used up its retries. For the slop list,
  *  `no-names` = the user's own server pushes its phrases down only in a turn that states the names to leave alone, and
- *  this one states none (the preset screen's preview). A drop with no cause is the connection taking the knob nowhere
- *  (for the lists, a metered service). */
-export const KNOB_DROP_CAUSES = ["sequence", "tokenizer", "missing-list", "kept-after-retries", "reply-out-of-retries", "no-names"] as const;
+ *  this one states none (the preset screen's preview). For a ban in a word list (`wordLists`) or among the preset's own
+ *  phrases (`bannedStrings`), `name-in-room` = the phrase is the name of someone in this chat, and names are never
+ *  banned (D358), so that ban was skipped. A drop with no cause is the connection taking the knob nowhere (for the
+ *  lists, a metered service). */
+export const KNOB_DROP_CAUSES = ["sequence", "tokenizer", "missing-list", "kept-after-retries", "reply-out-of-retries", "no-names", "name-in-room"] as const;
 export type KnobDropCause = (typeof KNOB_DROP_CAUSES)[number];

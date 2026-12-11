@@ -124,6 +124,8 @@ function forkVariantMetadata(metadata: VariantMetadata | null, posture: ForkCopy
     // A citation list describes the copied reply's own text and holds no host material, like the usage legs
     // and provider bag beside it.
     sources: parsed.sources,
+    // The phrases the ban cut are the source host's preset text, read only through the host's wire record.
+    wordCuts: undefined,
     contentSignatures: undefined,
     continuationTools:
       snapshot === undefined

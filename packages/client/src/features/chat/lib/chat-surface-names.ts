@@ -257,3 +257,10 @@ export const WIRE_TOKEN_SCORES_NAME = "Token scores";
 
 /** The heading over a reply's stored token scores, with how many tokens were scored. */
 export const wireTokenScoresHeading = (count: number): string => `${WIRE_TOKEN_SCORES_NAME} (${String(count)})`;
+
+/** The heading over the phrases the native phrase ban cut from a reply, with how many cuts it made. */
+export const wireWordCutsHeading = (count: number): string => `Phrases cut (${String(count)})`;
+export const WIRE_WORD_CUTS_GLOSS =
+  "Each listed phrase the phrase ban cut from this reply, in order. The model was asked again from just before it. Only you see the phrases; the room sees how many.";
+/** What the cut list holds, for its copy and search controls. */
+export const WIRE_WORD_CUTS_WHAT = "cut phrases";
