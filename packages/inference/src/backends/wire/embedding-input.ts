@@ -18,6 +18,16 @@ function toChatMlPrompt(text: string, instruction: string): string {
   return `<|im_start|>system\n${instruction}<|im_end|>\n<|im_start|>user\n${text}<|im_end|>\n<|im_start|>assistant\n`;
 }
 
+/** The one item a reply to a one-input request holds: parsed out of the reply, so a reply with none or several refuses
+ *  by the caller's own words and no empty slot reaches a caller. */
+export function soleOf<Item>(items: readonly Item[], refusal: (got: number) => ProviderError): Item {
+  const [first, ...rest] = items;
+  if (first === undefined || rest.length > 0) {
+    throw refusal(items.length);
+  }
+  return first;
+}
+
 /** Fit a returned vector to the space width: only an MRL model's longer vector is cut (its prefix is a valid
  *  shorter embedding); any other mismatch is refused, because padding invents coordinates and cutting a
  *  non-MRL vector discards meaning. */

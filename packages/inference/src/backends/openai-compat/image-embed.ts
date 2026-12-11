@@ -13,12 +13,13 @@
 import type { EmbeddingBatchSlot } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability, EmbeddingImageItem, Task } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
-import type { ImageEmbedResult } from "@orb/contracts/providers";
+import type { ImageEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
+import type { Clock } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, logTaskWarnings, openAiPath, providerLogger, resolvedScrubSet } from "#backends/http";
 import { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, decodeEmbeddingVector, embeddingCostOf, fitToDim, INPUT_TYPE_KEY, QUERY_INSTRUCTION } from "#backends/wire";
-import type { ImageEmbedRequest } from "#contract";
+import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
@@ -159,7 +160,17 @@ function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: Embedd
   });
 }
 
-export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
+interface ImageEmbedSetup {
+  readonly label: string;
+  readonly route: NonNullable<ImageEmbedRequest<"openai-compat">["connection"]["features"]["imageEmbedApi"]>;
+  readonly embedding: EmbeddingCapability;
+  readonly imageItem: EmbeddingImageItem | undefined;
+  readonly call: ModelCall;
+  readonly post: typeof fetch;
+}
+
+// What both paths share: the capability and route checks, then the call whose send carries the user's body and the capture.
+function setupImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): ImageEmbedSetup {
   const { connection } = req;
   const label = `${connection.providerId} imageEmbed (${connection.model})`;
   if (connection.capability.kind !== "embedding" || !canEmbedImages(connection.capability.embedding)) {
@@ -175,14 +186,6 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
   if (route === "embedding-items" && imageItem === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this model states no image item form for the embeddings route` });
   }
-  const { dims: dim, mrl } = embedding;
-  const contents = await toContents(req.input, deps.normalize);
-  const bodies = contents.map((content): Body | null => {
-    if (content === null) {
-      return null;
-    }
-    return route === "vllm-messages" || imageItem === undefined ? messagesBody(req.input, content) : itemBody(embedding, imageItem, content);
-  });
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -194,7 +197,40 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
     replyImages: false,
     warnings: [],
   };
-  const post = taskPostFetch(call);
+  return { label, route, embedding, imageItem, call, post: taskPostFetch(call) };
+}
+
+function bodyOf(setup: ImageEmbedSetup, input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
+  return setup.route === "vllm-messages" || setup.imageItem === undefined ? messagesBody(input, content) : itemBody(setup.embedding, setup.imageItem, content);
+}
+
+// One POST for one input, read down to its one vector: the ledger slot is held across the send, and a reply that holds
+// no item, or several, refuses by name.
+async function sendBody(args: {
+  readonly req: ImageEmbedRequest<"openai-compat">;
+  readonly setup: ImageEmbedSetup;
+  readonly body: Body;
+  readonly now: Clock;
+}): Promise<Float32Array<ArrayBuffer>> {
+  const { req, setup, body } = args;
+  const { dims: dim, mrl } = setup.embedding;
+  // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
+  const ledgerSlot = req.embeddingAccounting?.reserveBatch();
+  let response: EmbeddingsResponse;
+  try {
+    response = await embedOne({ req, fetch: setup.post, label: setup.label, body, dimensions: mrl ? dim : undefined });
+    observeImageBatch(req, ledgerSlot, response, args.now());
+  } finally {
+    ledgerSlot?.release();
+  }
+  return fitToDim(Array.from(decodeEmbeddingVector(soleItem(response, setup.label).embedding, setup.label)), { dims: dim, mrl }, setup.label);
+}
+
+export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
+  const { connection } = req;
+  const setup = setupImageEmbed(req, deps);
+  const contents = await toContents(req.input, deps.normalize);
+  const bodies = contents.map((content): Body | null => (content === null ? null : bodyOf(setup, req.input, content)));
   const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(bodies.length).fill(null);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -208,20 +244,20 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
       if (body === null) {
         continue;
       }
-      // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
-      const ledgerSlot = req.embeddingAccounting?.reserveBatch();
-      let response: EmbeddingsResponse;
-      try {
-        response = await embedOne({ req, fetch: post, label, body, dimensions: mrl ? dim : undefined });
-        observeImageBatch(req, ledgerSlot, response, deps.now());
-      } finally {
-        ledgerSlot?.release();
-      }
-      vectors[i] = fitToDim(Array.from(decodeEmbeddingVector(soleItem(response, label).embedding, label)), { dims: dim, mrl }, label);
+      vectors[i] = await sendBody({ req, setup, body, now: deps.now });
     }
   };
   const workerCount = Math.min(connection.features.concurrency.imageEmbed, bodies.length);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, call.warnings);
+  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
   return { vectors, model: connection.model };
+}
+
+/** One text that is not blank, embedded alone into the image space: its one POST answers its one vector or refuses. */
+export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<SoleImageEmbedResult> {
+  const { connection } = req;
+  const setup = setupImageEmbed(req, deps);
+  const vector = await sendBody({ req, setup, body: bodyOf(setup, req.input, req.input.input), now: deps.now });
+  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
+  return { vectors: [vector], model: connection.model };
 }

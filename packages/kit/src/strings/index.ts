@@ -378,3 +378,20 @@ export function formatSignedDelta(n: number): string {
 export function sentenceCase(value: string): string {
   return value === "" ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 }
+
+// ── text a backend can always embed ─────────────────────────────────────────────────────────────────
+// A backend skips blank text (it has no vector), so only text that is not blank is promised a vector back. The brand is
+// minted only for a literal `tsc` has read as not blank.
+declare const nonBlankBrand: unique symbol;
+/** Text with a character that is not whitespace, minted by {@link nonBlankLiteral}. */
+export type NonBlankText = string & { readonly [nonBlankBrand]: true };
+
+const WHITESPACE = [" ", "\n", "\t", "\r"] as const;
+type Whitespace = (typeof WHITESPACE)[number];
+type IsBlank<Text extends string> = Text extends "" ? true : Text extends `${Whitespace}${infer Rest}` ? IsBlank<Rest> : false;
+
+/** A literal `text` as {@link NonBlankText}; a blank literal fails `tsc`, so no run-time check exists to fail. */
+export function nonBlankLiteral<const Text extends string>(text: IsBlank<Text> extends true ? never : Text): NonBlankText {
+  const plain: string = text;
+  return plain as NonBlankText;
+}

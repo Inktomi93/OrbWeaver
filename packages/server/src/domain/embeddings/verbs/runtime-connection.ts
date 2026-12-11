@@ -6,13 +6,14 @@ import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserConnection } from "@orb/contracts/inference";
 import { ENCODER_IDENTITY_NO_API } from "@orb/contracts/inference";
-import type { EmbedResult } from "@orb/contracts/providers";
+import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput } from "@orb/contracts/role-clients";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { NonBlankText } from "@orb/kit/strings";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
 import type { EmbeddingRuntime } from "../contract/runtime-connection.ts";
-import type { EmbeddingConnectionSnapshot, ResolveEmbeddingConnection } from "../contract/service.ts";
+import type { EmbeddingConnectionSnapshot, ResolveEmbeddingConnection, SoleImageTextInput } from "../contract/service.ts";
 
 /** The op's call bag, read off the op so the shape has one home. */
 type ResolveCall = Parameters<ResolveEmbeddingConnection>[2];
@@ -28,26 +29,37 @@ function isResolvedTask<T extends Resolved["task"]>(candidate: Resolved, task: T
  */
 export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, principalOf: (userId: UserId) => Promise<Principal>): ResolveEmbeddingConnection {
   // The funnel turns the caller's knobs into the wire's: dimensions, input type and instruction.
-  const executeEmbed = (
+  const embedKnobsOf = (
     encoderConnection: Resolved<"embed">,
-    input: string | readonly string[],
     opts: Parameters<EmbeddingConnectionSnapshot["embed"]>[1],
-  ): Promise<EmbedResult> => {
+  ): Pick<Parameters<typeof runtime.executor.embed>[0], "dimensions" | "inputType" | "instruction"> => {
     if (encoderConnection.capability.kind !== "embedding") {
       throw new Error("text embed connection has a non-embedding capability");
     }
     const knobs = runtime.funnel.embed(opts, encoderConnection.capability.embedding);
-    return runtime.executor.embed({
-      connection: encoderConnection,
-      input,
+    return {
       ...(knobs.dimensions === undefined ? {} : { dimensions: knobs.dimensions }),
       ...(knobs.inputType === undefined ? {} : { inputType: knobs.inputType }),
       ...(knobs.instruction === undefined ? {} : { instruction: knobs.instruction }),
-      signal: opts.signal,
-    });
+    };
   };
+  const executeEmbed = (
+    encoderConnection: Resolved<"embed">,
+    input: string | readonly string[],
+    opts: Parameters<EmbeddingConnectionSnapshot["embed"]>[1],
+  ): Promise<EmbedResult> => runtime.executor.embed({ connection: encoderConnection, input, ...embedKnobsOf(encoderConnection, opts), signal: opts.signal });
+  const executeEmbedSole = (
+    encoderConnection: Resolved<"embed">,
+    input: NonBlankText,
+    opts: Parameters<EmbeddingConnectionSnapshot["embed"]>[1],
+  ): Promise<SoleEmbedResult> =>
+    runtime.executor.embedSole({ connection: encoderConnection, input, ...embedKnobsOf(encoderConnection, opts), signal: opts.signal });
   // A stated instruction replaces the wire's cookbook default, so the capability gate has to run on this path too.
   const honouredImageInput = (input: ImageEmbedInput, connection: Resolved): ImageEmbedInput =>
+    input.instruction === undefined || connection.capability.kind !== "embedding"
+      ? input
+      : { ...input, instruction: runtime.funnel.embed({ instruction: input.instruction }, connection.capability.embedding).instruction };
+  const honouredSoleImageInput = (input: SoleImageTextInput, connection: Resolved): SoleImageTextInput =>
     input.instruction === undefined || connection.capability.kind !== "embedding"
       ? input
       : { ...input, instruction: runtime.funnel.embed({ instruction: input.instruction }, connection.capability.embedding).instruction };
@@ -69,6 +81,22 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
         throw new Error("generation is not a text embed connection");
       }
       return executeEmbed(generationConnection, input, opts);
+    },
+    embedSole: (input, opts): ReturnType<EmbeddingConnectionSnapshot["embedSole"]> => {
+      if (!isResolvedTask(generationConnection, "embed") || generationConnection.capability.kind !== "embedding") {
+        throw new Error("generation is not a text embed connection");
+      }
+      return executeEmbedSole(generationConnection, input, opts);
+    },
+    imageEmbedSole: (input, opts): ReturnType<EmbeddingConnectionSnapshot["imageEmbedSole"]> => {
+      if (!isResolvedTask(generationConnection, "imageEmbed")) {
+        throw new Error("generation is not an image embed connection");
+      }
+      return runtime.executor.imageEmbedSole({
+        connection: generationConnection,
+        input: honouredSoleImageInput(input, generationConnection),
+        signal: opts.signal,
+      });
     },
     imageEmbed: (input, opts): ReturnType<EmbeddingConnectionSnapshot["imageEmbed"]> => {
       if (!isResolvedTask(generationConnection, "imageEmbed")) {

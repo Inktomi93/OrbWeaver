@@ -32,6 +32,13 @@ const embedResultSchema = z.strictObject({
 });
 export type EmbedResult = z.infer<typeof embedResultSchema>;
 
+/** The result of embedding one text that is not blank: its one vector, which a backend parses out of the reply by
+ *  construction, so no null slot exists to check. */
+export interface SoleEmbedResult {
+  readonly vectors: readonly [Float32Array];
+  readonly model: string;
+}
+
 // A single rerank result — preserves the caller's id (NOT an array index), stable across
 //  reorderings; the caller looks up text via their own map rather than re-indexing the documents.
 const rerankHitSchema = z.strictObject({
@@ -60,6 +67,9 @@ const imageEmbedResultSchema = z.strictObject({
   model: z.string(),
 });
 export type ImageEmbedResult = z.infer<typeof imageEmbedResultSchema>;
+
+/** {@link SoleEmbedResult} for a text embedded into the image space. */
+export type SoleImageEmbedResult = SoleEmbedResult;
 
 // One summary per input (same order as request `inputs`).
 const summarizeResultItemSchema = z.strictObject({
