@@ -37,6 +37,27 @@ test.for([
   expect(knobs.warnings).toEqual([]);
 });
 
+// The execution mode is a per-turn ask beside the effort, not a level of it: a route states the modes it takes, and a
+// route that states none drops the ask by name while the effort beside it still rides.
+const MODES_MODEL: Partial<GenerationCapability> = {
+  reasoning: { mode: "adaptive", enabled: true, effortLevels: [...LEVELS], executionModes: ["standard", "pro"] },
+};
+
+test("a stated reasoning mode rides where the route states the modes, and drops by name where it states none", () => {
+  const stated = resolved(MODES_MODEL, { reasoningMode: "pro", effort: "high" });
+  expect([stated.reasoningMode, stated.reasoning.effort]).toEqual(["pro", "high"]);
+  expect(warned(stated.warnings, WARNING_CODE.reasoningModeDropped)).toEqual([]);
+  // Control: an unset mode sends nothing even where the route states both, and the effort still rides.
+  const unset = resolved(MODES_MODEL, { effort: "high" });
+  expect(unset.reasoningMode).toBeUndefined();
+  expect(unset.warnings).toEqual([]);
+  const silent = resolved({ reasoning: { mode: "adaptive", enabled: true, effortLevels: [...LEVELS] } }, { reasoningMode: "pro", effort: "high" });
+  expect([silent.reasoningMode, silent.reasoning.effort]).toEqual([undefined, "high"]);
+  expect(warned(silent.warnings, WARNING_CODE.reasoningModeDropped)).toEqual([
+    { code: WARNING_CODE.reasoningModeDropped, message: "reasoning mode ignored: this model offers no reasoning mode on this route" },
+  ]);
+});
+
 test("an effort the model cannot take is named, and a temperature it never exposes is dropped with a name", () => {
   const unlisted = resolved({ ...DIAL_MODEL, reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } }, { effort: "minimal" });
   expect(unlisted.reasoning.effort).toBe("low");

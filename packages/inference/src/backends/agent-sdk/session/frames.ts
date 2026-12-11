@@ -283,9 +283,10 @@ export function sessionContainsSeedPrefix(entries: readonly SessionStoreEntry[],
 }
 
 // A branch shares a non-trivial common prefix then diverges (swipe/edit), vs. an unrelated/window-slid
-// transcript sharing nothing. "Non-trivial" = at least one fully-equal leading run in common.
-export function isBranchDivergence(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[]): boolean {
-  return sharedLeadingRuns(entries, seed).shared >= 1;
+// transcript sharing nothing. "Non-trivial" = at least one fully-equal leading run in common, beyond the session-only
+// greeting stub every greeting-first chat opens with: the stub is identical on both sides whatever the chat holds.
+export function isBranchDivergence(entries: readonly SessionStoreEntry[], seed: readonly AgentSeedTurn[], greetingStubbed: boolean): boolean {
+  return sharedLeadingRuns(entries, seed).shared > (greetingStubbed ? 1 : 0);
 }
 
 export function seedSessionId(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[], salt = 0): AgentSdkSessionId {

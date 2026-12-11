@@ -22,13 +22,14 @@ import type { DeclaredCapability, ModelListing, ProviderDef, ProviderId } from "
 import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import type { Invalidation, Trpc } from "#data";
 import { trpcErrorReason } from "#lib";
 import { useDraftCatalogModels } from "../hooks/use-connections-mutations.ts";
 import { draftKeyOf, NO_DETECTION, URL_REFUSAL_CODES } from "../lib/add-connection-form-model.ts";
-import { LIST_MODELS_NAME } from "../lib/credentials-names.ts";
+import { LIST_MODELS_NAME, LIST_MODELS_NEEDS_URL } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelListSource } from "../lib/model-picker-model.ts";
 import { parseHeaders } from "../lib/pasted-fields.ts";
 import type { ModelPickerProps } from "./model-picker.tsx";
@@ -64,8 +65,9 @@ export interface DraftModelsCheckProps {
   /** The model the user picked from this draft's list, `null` until one is: behind a model proxy the server is the model's, so
    *  the pick re-asks which server the draft names. */
   readonly pickedModel: string | null;
-  /** A refusal of the URL itself (the caught error) — the dialog puts it on the Server URL field. */
-  readonly onUrlRefusal: (err: unknown) => void;
+  /** A refusal of the URL itself (the caught error) and the address the read asked about — the dialog puts it on the Server
+   *  URL field only while the draft still holds that address. */
+  readonly onUrlRefusal: (err: unknown, asked: string) => void;
   /** The protocols the endpoint answers and the server type picked, when the draft states them: the list is read through
    *  the reader the leading protocol names, as the saved connection's is. */
   readonly ownServer: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
@@ -112,10 +114,13 @@ export function DraftModelsCheck({
   // An endpoint needs its URL (its key is optional); a hosted list needs the key it is read under.
   const ready = !credentialUnavailable && (baseUrl === null ? Object.keys(auth).length > 0 : baseUrl.trim() !== "");
 
+  const needsUrlId = useId();
   const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
   // What a detection answer is about: the address, headers, key and the model picked. Not the server type the draft holds.
   const detectKey = `${draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined })}|${pickedModel ?? ""}`;
+  // The address a read dials, which a refusal of it is about.
+  const askedUrl = (baseUrl ?? "").trim();
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
   const runCheck = (draft: string): void => {
@@ -137,7 +142,7 @@ export function DraftModelsCheck({
         onListing({ forDraft: draft, source: failedCatalogSource(err, retry), ...NO_DETECTION });
         const reason = trpcErrorReason(err);
         if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
-          onUrlRefusal(err);
+          onUrlRefusal(err, askedUrl);
         }
       })
       // The answer now lives in the listing; drop the mutation's retained variables, which carry the draft key.
@@ -166,10 +171,9 @@ export function DraftModelsCheck({
         }
       })
       .catch((err: unknown): void => {
-        // A refusal for an address the draft has left says nothing about the one it holds now.
         const reason = trpcErrorReason(err);
-        if (latest.current.detectKey === asked && reason !== null && URL_REFUSAL_CODES.has(reason)) {
-          onUrlRefusal(err);
+        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+          onUrlRefusal(err, askedUrl);
         }
       })
       .finally(list.clearError);
@@ -197,11 +201,24 @@ export function DraftModelsCheck({
   if (hosted) {
     return null;
   }
+  const needsUrl = !(ready || credentialUnavailable);
   return (
     <Row align="center" gap="field">
-      <Button disabled={!ready} variant="outline" loading={list.isPending} onClick={(): void => runCheck(forDraft)} size="sm">
+      <Button
+        disabled={!ready}
+        variant="outline"
+        loading={list.isPending}
+        onClick={(): void => runCheck(forDraft)}
+        size="sm"
+        {...(needsUrl ? { "aria-describedby": needsUrlId } : {})}
+      >
         {LIST_MODELS_NAME}
       </Button>
+      {needsUrl ? (
+        <Text id={needsUrlId} voice="gloss">
+          {LIST_MODELS_NEEDS_URL}
+        </Text>
+      ) : null}
     </Row>
   );
 }

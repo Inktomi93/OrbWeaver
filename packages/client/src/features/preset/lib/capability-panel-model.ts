@@ -5,7 +5,7 @@
 // disabled slider and no marked row. A cluster with nothing left disappears, with no empty-state line in its place. The
 // stored value stays and never affects a generation.
 
-import type { EffortLevel, Range, ReasoningDisplayMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
+import type { EffortLevel, Range, ReasoningDisplayMode, ReasoningExecutionMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
 import { WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlsCarriage, SamplerServerOffer } from "@orb/contracts/preset";
 import { carriedOffer } from "@orb/contracts/preset";
@@ -77,6 +77,12 @@ export function logprobDepthFor(controls: ControlsCarriage): Range | undefined {
 /** The reasoning display modes offered, or `undefined` where no route takes one. */
 export function displayModesFor(controls: ControlsCarriage): readonly ReasoningDisplayMode[] | undefined {
   return carriedOffer(controls.thinkingDisplay, "display")?.modes;
+}
+
+/** The reasoning execution modes offered (the Responses body's `reasoning.mode`), or `undefined` where no route states
+ *  one. */
+export function reasoningModesFor(controls: ControlsCarriage): readonly ReasoningExecutionMode[] | undefined {
+  return carriedOffer(controls.reasoningMode, "modes")?.modes;
 }
 
 /** The verbosity levels the panel renders, or `undefined` where no route honours verbosity (the row is then absent). */

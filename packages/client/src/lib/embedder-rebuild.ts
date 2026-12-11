@@ -25,6 +25,7 @@ export const REINDEX_CONFIRM_COPY = {
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
   noUtility: "Chat memory can't rebuild until a Utility model is set.",
   notRecorded: "The earlier embedding model's settings weren't recorded, so what changed can't be named.",
+  unnamedCause: "The embedding connection is another one, or its headers, extras or address path changed, so its vectors can't be known to match the old ones.",
   unset: "not set",
 } as const;
 
@@ -60,6 +61,9 @@ function pauseSentences(stored: EmbedSpaceChangePreview["stored"]): readonly str
 function moveSentences(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
   if (!move.recorded) {
     return [REINDEX_CONFIRM_COPY.notRecorded];
+  }
+  if (move.moved.length === 0) {
+    return [REINDEX_CONFIRM_COPY.unnamedCause];
   }
   const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
   return move.moved.map((fact) => `${fact.name} changed from ${spelled(fact.before)} to ${spelled(fact.after)}: ${fact.reason}.`);

@@ -157,7 +157,10 @@ function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved
   return composed.ok ? composed.warnings.filter((warning) => warning.code === WARNING_CODE.effortClamped).map((warning) => warning.appliedEffort) : [];
 }
 
-test("OpenRouter codex: routes that clamp a stated effort to different levels give up different things, so row order decides and not the native route", async () => {
+// No shipped route pair clamps one stated effort to different levels, so this case sets the sent level on real composed
+// turns: it is the boundary of the selector's tie rule (the sent level is part of what a route gave up), not a state a
+// connection reaches.
+test("a tie the selector reads from the level each route sent: the same level goes native, different levels keep row order", async () => {
   await using root = await createRuntimeRoot();
   const codex = await resolvedOn(root, OPENROUTER, "openai/gpt-5.1-codex");
   const routes = codex.routes ?? [];

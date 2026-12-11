@@ -9,6 +9,7 @@ import type { ProviderId } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { groupThousands } from "@orb/kit/strings";
 import { AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";
 import { pixelContrast, seedShellState } from "@orb/testkit/browser/spec";
 import {
@@ -34,15 +35,24 @@ const FIRST_SEQ = 1_000_000;
 const RECONNECTS_UNTIL_CLOSED = 1000;
 const MODEL = "vendor/first";
 const PRIOR_REPLY_MEDIA: ChatWarning = { code: "prior_reply_media_dropped" };
+const ASKED_WINDOW = 5_000_000;
+const APPLIED_WINDOW = 200_000;
 const CONTEXT_CLAMPED: ChatWarning = {
   code: SETTINGS_ADJUSTED_CODE,
   adjustment: WARNING_CODE.contextWindowClamped,
-  askedWindow: 5_000_000,
-  appliedWindow: 200_000,
+  askedWindow: ASKED_WINDOW,
+  appliedWindow: APPLIED_WINDOW,
 };
+// The numbers a clamp notice states, in the order a reader takes them: what was asked, then what the model's window allowed.
+const CLAMP_FACT = `from ${groupThousands(ASKED_WINDOW)} to ${groupThousands(APPLIED_WINDOW)}`;
 const TIER_PRICED: ChatWarning = { code: WARNING_CODE.serviceTierPricedStandard };
 const LIGHT_THEME_NAME = "Light";
-const NOTICES = [PRIOR_REPLY_MEDIA, CONTEXT_CLAMPED, TIER_PRICED] as const;
+// What each notice must tell the reader beyond its own title: the clamp's two windows, which are data and not copy.
+const NOTICES: readonly { readonly warning: ChatWarning; readonly facts: readonly string[] }[] = [
+  { warning: PRIOR_REPLY_MEDIA, facts: [] },
+  { warning: CONTEXT_CLAMPED, facts: [CLAMP_FACT] },
+  { warning: TIER_PRICED, facts: [] },
+];
 
 test.use({ viewport: { width: 1280, height: 1000 }, isMobile: false, hasTouch: false });
 
@@ -55,7 +65,7 @@ for (const theme of ["dark", "light"] as const) {
     await using root = await createCorpusHarness();
     const host = await root.internalCallerFor(root.ownerId);
     const chatId = await findHostedRoom(host);
-    const phases = NOTICES.map((warning, index): readonly StreamFrame[] => {
+    const phases = NOTICES.map(({ warning }, index): readonly StreamFrame[] => {
       const from = FIRST_SEQ + index * 10;
       const turnId = root.idSource.typeId(ID_PREFIX.chatTurn);
       return [
@@ -104,9 +114,12 @@ for (const theme of ["dark", "light"] as const) {
     });
     await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
     await socket.served();
-    for (const warning of NOTICES) {
+    for (const { warning, facts } of NOTICES) {
       const toast = noticeToast(page, warningNotice(warning));
       await expect(toast).toBeVisible();
+      for (const fact of facts) {
+        await expect(toast).toContainText(fact);
+      }
       const { ratio, describe } = await pixelContrast(page, toast);
       expect(ratio, describe).toBeGreaterThanOrEqual(AA_NORMAL_RATIO);
       await toast.getByRole("button", { name: TOAST_CLOSE_NAME, exact: true }).click();

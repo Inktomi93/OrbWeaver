@@ -136,6 +136,17 @@ The schema subset and ceilings are the Structured Outputs subset in `docs/law/op
 | G16 | none | none | | | no reasoning row | MATCH |
 | G17 | route refused | base model's set (DOCS) | | | the base model's effort rows take `-healthcare` | MATCH |
 
+### Execution mode
+
+`reasoning.mode` takes `standard` or `pro` and is independent of the effort. A `-pro` id is served in pro mode already and states no choice.
+
+| Group | Chat | Responses (tag) | Ours | State |
+| - | - | - | - | - |
+| G1-G6 | no field | `standard`, `pro` (DOCS `/guides/reasoning`, PROBE `resp-mode-pro-gpt-6-luna`: 200, echoed `mode: "pro"`) | `executionModes: ["standard", "pro"]` on the direct Responses route, `:516-531` | MATCH |
+| G7-G12, G14 | no field | refused (PROBE `resp-mode-pro-gpt-5.5`: 400 `reasoning.mode` is not supported with this model) | none stated; the mode drops by name where a route states modes | MATCH |
+| G13 | no field | served in pro mode by the id | none stated | MATCH |
+| G17 | no field | not named by DOCS; no probe | the row's id pattern matches the `-healthcare` ids | UNPROBED |
+
 - `max` exists only on Responses for G1-G6. Chat answers 400 `unsupported_value` and lists `xhigh` as the top. The OpenAI Responses route sets `effortMaxLiteral`, so Responses receives `max` and Chat `xhigh`. MATCH.
 - Thinking text is hidden on both routes. Responses returns a summary on request and an `encrypted_content` item for replay; Chat carries neither (`docs/law/openai-api-surface.md`). Our `replay: "signed"` row `:651-672` names no api.
 - A forced tool choice with thinking on is accepted on Responses: named and `required` on G5 and G1 (PROBE `resp-forced-named-low-gpt-6-luna`, `resp-forced-required-low-gpt-6-luna`, `resp-forced-named-low-gpt-6.2-sol`). On Chat the forced form follows the Tools table: allowed only where tools are allowed.

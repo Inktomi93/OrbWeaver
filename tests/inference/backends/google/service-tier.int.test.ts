@@ -3,7 +3,7 @@
 // connection's `extras` asked for when the reply names none. A Standard turn says nothing.
 // @subject packages/inference/src/backends/google/chat.ts
 // @subject packages/inference/src/backends/google/usage.ts
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
@@ -27,11 +27,27 @@ function tierHost(servedTier: string | null): typeof fetch {
     );
 }
 
-async function tierNotes(servedTier: string | null, extras?: JsonObject): Promise<readonly unknown[]> {
+const RELAY_ID = "gemini-tier-relay";
+
+async function tierNotes(servedTier: string | null, extras?: JsonObject, via: "google" | typeof RELAY_ID = "google"): Promise<readonly unknown[]> {
   await using root = await createRuntimeRoot({ providerFetch: tierHost(servedTier) });
+  if (via === RELAY_ID) {
+    // A relay row states no standard tier: it bills and reports the tier it was asked for.
+    await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({
+      provider: providerDefSchema.parse({
+        id: RELAY_ID,
+        label: "Gemini relay",
+        auth: "apiKey",
+        baseUrl: "http://127.0.0.1:8703/v1beta",
+        catalog: "url",
+        metered: true,
+        routes: [{ wire: "google-generative-ai", apis: ["google-generative-ai"] }],
+      }),
+    });
+  }
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "google",
+    providerId: via,
     model: "gemini-3.5-flash-lite",
     ...(extras === undefined ? {} : { extras }),
   });
@@ -59,4 +75,9 @@ test("a turn whose extras ask for Flex notes it when the reply names no tier, an
   // Priority asked but Standard served: the cost recorded is the cost charged, so nothing to note.
   expect(await tierNotes("standard", { serviceTier: "priority" })).toEqual([]);
   expect(await tierNotes(null)).toEqual([]);
+});
+
+test("a router row that states no standard tier notes nothing when its reply or extras name Flex", async () => {
+  expect(await tierNotes("flex", undefined, RELAY_ID)).toEqual([]);
+  expect(await tierNotes(null, { serviceTier: "flex" }, RELAY_ID)).toEqual([]);
 });

@@ -22,7 +22,7 @@ import { SkeletonRows } from "#data";
 import {
   AXIS_REFUSAL_WORDS,
   AXIS_TRAIT_WORDS,
-  CANDIDATE_TAG_WORDS,
+  axisCarriedLine,
   COMPOSE_AXIS_LABELS,
   CONNECTIONS_LIST_ADDRESS,
   DIALOG_VERBS,
@@ -222,8 +222,8 @@ function axisRefusalLines(axes: AxesCarriage): readonly string[] {
   });
 }
 
-/** One line per axis that carried with something to say: what the wire is told, and that it is a fallback when the route could not
- *  carry the ask. An axis that carried its quiet trait as demanded has no line. */
+/** One line per axis that carried with something to say: what the wire is told. The readout previews a preset with no tools,
+ *  trailing message or structured output, so no axis gives way to a fallback here. An axis that carried its quiet trait has no line. */
 function axisCarriedLines(axes: AxesCarriage): readonly string[] {
   return COMPOSE_AXES.flatMap((axis) => {
     const carriage = axes[axis];
@@ -232,8 +232,8 @@ function axisCarriedLines(axes: AxesCarriage): readonly string[] {
     }
     // The record is typed per axis, so a trait read through the axis loop widens to the union of every axis's words.
     const traits: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
-    const words = [traits[carriage.trait], CANDIDATE_TAG_WORDS[carriage.tag]].filter((word) => word !== null && word !== undefined);
-    return words.length === 0 ? [] : [`${COMPOSE_AXIS_LABELS[axis]}: ${words.join("; ")}`];
+    const words = traits[carriage.trait];
+    return words === null || words === undefined ? [] : [axisCarriedLine(axis, words)];
   });
 }
 

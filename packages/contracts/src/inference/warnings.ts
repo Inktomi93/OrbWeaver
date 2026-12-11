@@ -29,6 +29,9 @@ export const WARNING_CODE = {
   // The requested reasoning-display mode, or verbosity level, is not one the model offers.
   displayDropped: "display_dropped",
   verbosityDropped: "verbosity_dropped",
+  // The requested reasoning execution mode (the Responses body's `reasoning.mode`) is not one the model offers on this
+  // route, so the turn runs the route's own mode.
+  reasoningModeDropped: "reasoning_mode_dropped",
   // The per-turn system half was asked to ride the mid-conversation hook channel on a model that does not honor one,
   // so it was folded into the system block instead.
   dynamicContextDemoted: "dynamic_context_demoted",

@@ -34,6 +34,7 @@ const WALKED_LEAVES = {
     "reasoning.mode",
     "reasoning.enabled",
     "reasoning.effortLevels",
+    "reasoning.executionModes",
     "reasoning.budgetRange",
     "reasoning.budgetEffortLevels",
     "reasoning.displayModes",

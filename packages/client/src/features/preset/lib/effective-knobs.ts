@@ -68,6 +68,7 @@ const KNOB_LABELS: Readonly<Record<LabelledKnob, string>> = {
   effort: PRESET_EFFORT_LABEL,
   thinkingBudgetTokens: "Thinking budget",
   thinkingDisplay: "Reasoning display",
+  reasoningMode: "Reasoning mode",
   maxOutputTokens: "Max output",
   maxContextTokens: "Context",
   verbosity: "Verbosity",

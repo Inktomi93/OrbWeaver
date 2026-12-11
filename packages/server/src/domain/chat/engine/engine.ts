@@ -2858,6 +2858,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "adaptive_budget_dropped":
     case "display_dropped":
     case "verbosity_dropped":
+    case "reasoning_mode_dropped":
     case "dynamic_context_demoted":
     case "reasoning_mandatory_clamp":
     case "reasoning_budget_clamped":

@@ -8,16 +8,23 @@ const STORY = "tests/ui/primitives/log-viewer/_finished-list-stories/FinishedLis
 const SHORT = 60;
 const LONG = 400;
 
-for (const count of [SHORT, LONG]) {
-  test(`a finished list of ${String(count)} entries opens at the first one`, async ({ mount, page }) => {
-    // A plain list's tail follow scrolls smoothly, so a list that wrongly follows its tail would still read as opened at the head
-    // until the animation ran; reduced motion makes that scroll land at once.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await mount<typeof FinishedListStory>(STORY, { count, nowrap: true });
-    await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText(`entry ${String(count - 1)} `, { exact: false })).not.toBeInViewport();
+// Reduced motion makes the tail follow an instant jump, so the head cases read a settled position and not a race with a smooth scroll.
+test.describe("a finished list under reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("a plain list follows its tail by default, so opening at the head is the prop's doing", async ({ mount, page }) => {
+    await mount<typeof FinishedListStory>(STORY, { count: SHORT, nowrap: true, start: "tail" });
+    await expect(page.getByText(`entry ${String(SHORT - 1)} `, { exact: false })).toBeInViewport();
   });
-}
+
+  for (const count of [SHORT, LONG]) {
+    test(`a finished list of ${String(count)} entries opens at the first one`, async ({ mount, page }) => {
+      await mount<typeof FinishedListStory>(STORY, { count, nowrap: true });
+      await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
+      await expect(page.getByText(`entry ${String(count - 1)} `, { exact: false })).not.toBeInViewport();
+    });
+  }
+});
 
 test("a list told not to wrap keeps each entry on one line and scrolls sideways", async ({ mount, page }) => {
   await mount<typeof FinishedListStory>(STORY, { count: SHORT, nowrap: true });

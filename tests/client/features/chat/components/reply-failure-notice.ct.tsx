@@ -19,7 +19,7 @@ import {
   UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
 import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, SAMPLER_KNOBS, SERVER_TYPE_ROWS } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -60,7 +60,7 @@ import {
   SWIPE_FAILED_LEAD,
   SWITCH_TO_AUTO_NAME,
 } from "#client/features/chat/lib/send-failure-copy.ts";
-import { samplerRefusedLine, stopSendingSamplerName } from "#client/features/chat/lib/server-fact-copy.ts";
+import { STOP_SENDING_TOOLS_NAME, samplerRefusedLine, stopSendingSamplerName, TOOLS_REFUSED_LINE } from "#client/features/chat/lib/server-fact-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
@@ -744,4 +744,53 @@ test("a reply the server refused for a sampler offers the fix that stops sending
   await expect.poll(() => bodies.length).toBeGreaterThan(before);
   // The next turn's body no longer carries the refused sampler.
   expect(nonEmpty(bodies.slice(before))[0]).not.toHaveProperty(refusedKey);
+});
+
+// llama.cpp started without `--jinja` refuses `tools[]` with this sentence while its own `/props` still reports the template's tool support.
+const JINJA_REFUSAL = "tools param requires --jinja flag";
+
+test("a reply the server refused for carrying tools says so and offers the fix that stops sending them, saved on the connection", async ({ mount, page }) => {
+  const provider = providerAnswering(() => Response.json({ error: { message: JINJA_REFUSAL } }, { status: 400 }));
+  const sent: unknown[] = [];
+  const recording: FailingProvider = {
+    ...provider,
+    fetch: async (input, init): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions")) {
+        sent.push(await request.clone().json());
+      }
+      return await provider.fetch(request);
+    },
+  };
+  await using root = await createCorpusHarness(undefined, { providerFetch: recording.fetch });
+  const { chatId } = await failingRoom(root);
+  const host = await root.internalCallerFor(root.ownerId);
+  // The server type that states the jinja refusal among its error spellings, so no spelling is typed here.
+  const llamaCpp = SERVER_TYPE_ROWS.find((row) => row.features?.errorSpellings?.includes("llama-cpp-jinja"));
+  if (llamaCpp === undefined) {
+    throw new Error("No server type states the llama-cpp-jinja error spelling");
+  }
+  const connection = await host.connection.create({
+    providerId: llamaCpp.id,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: "Llama server",
+    declared: { kind: "generation", generation: { ...PLAIN_SERVER, tools: { parallel: true } }, server: { detectServer: false } },
+  });
+  await host.connection.setBinding({ task: "chat", connectionId: connection.id });
+  // The room offers its characters the reaction tool, so the turn carries tools.
+  await host.settings.updateUserSettingsSection({ section: "chat", patch: { charactersCanReact: true } });
+  const rpc = await openRoom(page, root, { viewer: host, chatId, provider, bus: true });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId, socket: true });
+  await send(page);
+
+  const line = page.locator(LINE);
+  // Positive control: the refused request did carry tools, which is the turn the refusal answers.
+  await expect.poll(() => sent.length).toBeGreaterThan(0);
+  expect(sent[0]).toHaveProperty("tools");
+  await expect(line.locator('[data-slot="composer-reply-failure-fact"]')).toHaveText(TOOLS_REFUSED_LINE);
+  await line.getByRole("button", { name: STOP_SENDING_TOOLS_NAME, exact: true }).click();
+  await expect(line.locator('[data-slot="composer-reply-failure-fix-saved"]')).toBeVisible();
+  expect(rpc.inputs("connection.applyServerFix")).toEqual([{ connectionId: connection.id, fix: { kind: "tools-off" } }]);
 });

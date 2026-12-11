@@ -51,6 +51,8 @@ export interface AnthropicInputUsage {
   /** How the service says it ran the turn: `usage.speed` and `usage.inference_geo`. */
   readonly speed?: Usage["speed"];
   readonly inferenceGeo?: string;
+  /** The tier the service says served the turn: `usage.service_tier`. */
+  readonly serviceTier?: Usage["service_tier"];
 }
 
 function usageOf(usage: AnthropicInputUsage): Usage {
@@ -62,7 +64,7 @@ function usageOf(usage: AnthropicInputUsage): Usage {
     ["input_tokens"]: usage.input,
     ["output_tokens"]: usage.output ?? 1,
     ["server_tool_use"]: null,
-    ["service_tier"]: null,
+    ["service_tier"]: usage.serviceTier ?? null,
     ["output_tokens_details"]: null,
     speed: usage.speed ?? null,
   };

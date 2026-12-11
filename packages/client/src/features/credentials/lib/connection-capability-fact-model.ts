@@ -174,6 +174,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     mode: [{ keys: ["generation", "reasoning", "mode"], name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } }],
     // The preset owns every sampling, reasoning-detail and turn fact: its own panels read and explain them.
     effortLevels: NONE,
+    executionModes: NONE,
     budgetRange: NONE,
     budgetEffortLevels: NONE,
     displayModes: NONE,

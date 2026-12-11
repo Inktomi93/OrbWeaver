@@ -2,8 +2,9 @@
 // The re-index confirm names the encoder fact that moves the library, with the reason that fact is part of the vector
 // space, and says plainly when the earlier encoder's settings were never recorded rather than inventing a comparison.
 
-import { reindexConfirmDescription } from "@orb/client/lib";
+import { REINDEX_CONFIRM_COPY, reindexConfirmDescription } from "@orb/client/lib";
 import type { EmbedSpaceChangePreview } from "@orb/contracts/inference";
+import { embedLeafReason } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 const PREVIEW: EmbedSpaceChangePreview = {
@@ -36,8 +37,26 @@ test("a generation that recorded no facts says so and names nothing", () => {
   expect(text).not.toContain("changed from");
 });
 
-test("a recorded move with no differing fact adds no sentence of either kind", () => {
+// The recorded facts are narrower than the move identity (the connection row, its headers, extras and URL path are not
+// recorded), so a move can name no differing fact. The confirm must still say what changed rather than stay silent.
+test("a recorded move with no differing fact names the connection settings as the cause", () => {
   const text = reindexConfirmDescription(PREVIEW);
-  expect(text).not.toContain("weren't recorded");
+  expect(text).toContain(REINDEX_CONFIRM_COPY.unnamedCause);
+  expect(text).not.toContain(REINDEX_CONFIRM_COPY.notRecorded);
   expect(text).not.toContain("changed from");
+});
+
+// A leaf reason is shown to the user: production's own words, with no code markup around a key or a route name.
+test("a moved leaf names production's reason with no code markup", () => {
+  const reason = embedLeafReason("dims");
+  if (reason === undefined) {
+    throw new Error("dims must define a vector space");
+  }
+  const text = reindexConfirmDescription({
+    ...PREVIEW,
+    spaceMove: { recorded: true, moved: [{ name: "dims", before: null, after: "64", reason }] },
+  });
+  expect(text).toContain(`dims changed from not set to 64: ${reason}.`);
+  expect(text).not.toContain("`");
+  expect(text).not.toContain("embedding.dims");
 });
