@@ -1,14 +1,14 @@
 // Curated capability rows — qwen. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
 // File order is composition order: a later row refines an earlier one.
 
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const qwenRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^qwen/(qwen4-max|qwen3-max|qwen3\\.7-plus|qwen-plus|qwen3\\.6-plus|qwen3\\.8-flash|qwen3-coder-plus|qwen3-coder-flash)$",
     },

@@ -427,3 +427,16 @@ export function nonBlankLiteral<const Text extends string>(text: NonBlankLiteral
   const plain: string = text;
   return plain as NonBlankText;
 }
+
+// ── a closed vocabulary's named members ──────────────────────────────────────────────────────────────
+/** The camel-case name of a kebab or snake member: `openai-compat` is `openaiCompat`, `max_tokens` is `maxTokens`. */
+type MemberName<Member extends string> = Member extends `${infer Head}-${infer Tail}`
+  ? `${MemberName<Head>}${Capitalize<MemberName<Tail>>}`
+  : Member extends `${infer Head}_${infer Tail}`
+    ? `${Head}${Capitalize<MemberName<Tail>>}`
+    : Member;
+
+/** The member map of a closed union: one property per member, named by {@link MemberName}, holding the member. A map
+ *  written `as const satisfies MemberMap<U>` fails `tsc` when it misses, adds or misspells a member, so a site can
+ *  import one member by name while the tuple stays the vocabulary's source. */
+export type MemberMap<Union extends string> = { readonly [Member in Union as MemberName<Member>]: Member };

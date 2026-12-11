@@ -1,7 +1,7 @@
 // Backends register once; an absent agent runtime can register later without replacing any other backend.
 
 import type { Wire } from "@orb/contracts/inference";
-import { WIRES } from "@orb/contracts/inference";
+import { WIRE, WIRES } from "@orb/contracts/inference";
 import type { AgentSdkBackend } from "#backends/agent-sdk";
 import type { LocalLightBackend } from "#backends/local-light";
 import type { OpenAiCompatBackend } from "#backends/openai-compat";
@@ -107,7 +107,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
   const refreshAgent = (): void => {
     if (!cancelled && agentSdk === undefined && BACKEND_DEFS["agent-sdk"].needs(deps) === null) {
       agentSdk = createAgent();
-      skipped.delete("agent-sdk");
+      skipped.delete(WIRE.agentSdk);
     }
   };
   // The agent runtime can appear after boot, so its entry re-checks its need on every read.

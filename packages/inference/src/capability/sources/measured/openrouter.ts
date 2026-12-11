@@ -9,7 +9,7 @@
 // record claiming it applied.
 // Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 import { TEXT_REPLAY_MODELS } from "./nanogpt.ts";
 
@@ -17,7 +17,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^anthropic/claude-opus-5",
     },
@@ -32,7 +32,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^anthropic/claude-opus-4[-.]8",
     },
@@ -51,7 +51,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^anthropic/claude-(opus-5|fable-5|sonnet-5|(opus|sonnet)-4[-.]6|opus-4[-.][78]|haiku-5[-.]5)",
     },
@@ -70,7 +70,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^anthropic/claude-sonnet-5[-.]5(?![0-9])",
     },
@@ -89,7 +89,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^anthropic/claude-haiku-5[-.]5(?![0-9])",
     },
@@ -112,7 +112,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^mistralai/mistral-large-4",
     },
@@ -134,7 +134,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: `^(${TEXT_REPLAY_MODELS}|deepseek/deepseek-v4)`,
     },
@@ -152,7 +152,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^(qwen/qwen(4-max|3\\.8-flash|3\\.8-27b|3\\.7-plus)|mistralai/mistral-large-4([-.]0)?)$",
     },
@@ -171,7 +171,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^google/gemini-(3\\.8-flash|3\\.1-pro-preview)$",
     },
@@ -191,7 +191,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: "^x-ai/grok-4\\.[37](?![0-9])",
     },

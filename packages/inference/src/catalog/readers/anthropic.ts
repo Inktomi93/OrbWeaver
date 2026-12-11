@@ -2,6 +2,7 @@
 // structured output and retirement, read for the advertised tier. Each row decodes alone; a field of the wrong shape
 // states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
 import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "#backends/anthropic-messages";
 import { MODELS_PATH } from "#backends/http";
@@ -12,7 +13,7 @@ import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
-const ANTHROPIC_WIRE: Wire = "anthropic-messages";
+const ANTHROPIC_WIRE: Wire = WIRE.anthropicMessages;
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
 const LIST_LABEL = "Anthropic models";

@@ -5,7 +5,7 @@
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { joinRoleText, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
+import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -25,7 +25,7 @@ import {
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
-import { CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
@@ -34,7 +34,7 @@ export const OLLAMA_THINK_KEY = "think";
 
 // The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
 // `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
-const OUTPUT_CAP_KEYS: readonly string[] = Object.values(OUTPUT_CAP_BODY_KEY);
+const OUTPUT_CAP_KEYS: readonly string[] = OUTPUT_CAP_FIELDS;
 const NUM_PREDICT = "num_predict";
 // OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here.
 const DROPPED_KEYS: ReadonlySet<string> = new Set([

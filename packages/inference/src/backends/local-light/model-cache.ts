@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
 import type { LocalLightDevice, LocalTextEncoding, RerankOnnx, Wire } from "@orb/contracts/inference";
-import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import { everyMember, isPlainObject } from "@orb/kit/guards";
@@ -28,7 +28,7 @@ import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABO
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
-const LOCAL_LIGHT_WIRE = "local-light" satisfies Wire;
+const LOCAL_LIGHT_WIRE = WIRE.localLight satisfies Wire;
 // Small on purpose — each ONNX session holds native (off-heap) memory.
 const MODEL_CACHE_CAP = 4;
 // The module loader caches the evaluated module, so a repeat call resolves the same namespace without a second load.

@@ -1,5 +1,6 @@
 // Rewrites an exact string literal, JSX text, or an expression matching an ast-grep pattern, to a production binding in
-// the files a plan lists, importing the binding once.
+// the files a plan lists, importing the binding once. A literal rewrite may name the positions it changes, so a plan
+// built from a typed lint's findings rewrites those sites and leaves the same text in a slot of another concept.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
@@ -25,6 +26,8 @@ interface LiteralRewrite {
   readonly files: readonly string[];
   /** Further names the expression needs in scope, each with its module, as `queryFailedLabel(CORPUS_READ_LABELS.search)` does. */
   readonly also?: readonly ExtraBinding[];
+  /** The `line:column` starts, 1-based as ESLint reports them, of the literals this rewrite changes; absent, every one. */
+  readonly at?: readonly string[];
 }
 
 interface ExtraBinding {
@@ -78,7 +81,24 @@ function parseRewrite(entry: unknown, planFile: string, index: number): LiteralR
     from,
     files: listed,
     also: parseAlso((entry as Record<string, unknown>)["also"], planFile, index),
+    ...parseAt((entry as Record<string, unknown>)["at"], planFile, index),
   };
+}
+
+function parseAt(at: unknown, planFile: string, index: number): Pick<LiteralRewrite, "at"> {
+  if (at === undefined) {
+    return {};
+  }
+  if (Array.isArray(at) && at.every((position: unknown) => typeof position === "string" && /^\d+:\d+$/u.test(position))) {
+    return { at };
+  }
+  throw new Error(`${planFile}: rewrite ${index} has an at that is not a list of line:column positions`);
+}
+
+// A node's start in ESLint's 1-based `line:column` spelling.
+function startOf(node: SgNode<TS>): string {
+  const { line, column } = node.range().start;
+  return `${line + 1}:${column + 1}`;
 }
 
 function parseAlso(also: unknown, planFile: string, index: number): readonly ExtraBinding[] {
@@ -157,7 +177,7 @@ interface Planned {
 function literalEdits(rootNode: SgNode<TS>, rewrites: readonly LiteralRewrite[], { edits, needed }: Planned): void {
   for (const node of rootNode.findAll(STRING_VALUE)) {
     const text = node.text().slice(1, -1);
-    const rewrite = rewrites.find((entry) => entry.literal === text);
+    const rewrite = rewrites.find((entry) => entry.literal === text && (entry.at === undefined || entry.at.includes(startOf(node))));
     if (rewrite !== undefined && !isPropertyKey(node)) {
       // A JSX attribute value takes an expression only inside braces.
       const braced = node.parent()?.kind() === "jsx_attribute";

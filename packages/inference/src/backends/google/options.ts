@@ -1,6 +1,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { plannedOptions, standardSampling } from "#backends/language-model";
 import { effortWordOf } from "#backends/wire";
@@ -14,7 +15,7 @@ import { spellSampling } from "#src/plan/sampling.ts";
 import { googleExtras } from "./extras.ts";
 
 /** The wire id this backend serves; the chat api it speaks is the same string. */
-export const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
+export const GOOGLE_WIRE = WIRE.googleGenerativeAi satisfies Wire;
 
 /** The SDK option names this wire reads from the connection's `extras` or back off the options it built. */
 export const GOOGLE_OPTION_KEY = {
