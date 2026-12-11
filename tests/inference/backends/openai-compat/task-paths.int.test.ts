@@ -1,8 +1,8 @@
 // @subject packages/inference/src/backends/openai-compat/rerank.ts
 // The task paths that post their own JSON (rerank, image embed, image generation, text embed) share one door's rules: a
 // request deadline a stuck server trips as a retryable server failure, a clamp against the safe token window, the
-// router's attribution headers, a reply that fails its schema leaving as a typed error, and a measured charge the image
-// embed records as the text embed does. Entry: the executor's `rerank`, `imageEmbed`, `embed` and `generateImage`, the
+// router's attribution headers, a reply that fails its schema leaving as a typed error, a reply body past the success
+// bound refused on the SDK path as on the hand-built one, and a measured charge the image embed records as the text embed does. Entry: the executor's `rerank`, `imageEmbed`, `embed` and `generateImage`, the
 // host scripted.
 import type { Capability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
@@ -350,6 +350,39 @@ test("an images-API reply body past the success bound is refused as a final serv
   const { error } = await settledProviderError(() =>
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
   );
+  expect(error).toMatchObject({ kind: "server", retryable: false });
+  expect(state.pulled).toBeLessThan(chunks);
+});
+
+test("a text embed reply body past the success bound is refused as a final server error, and its stream is cancelled, not drained", async () => {
+  const chunk = new TextEncoder().encode(" ".repeat(BODY_CHUNK_CHARS));
+  // Twice the bound: the SDK's own JSON handler, left alone, drains every chunk.
+  const chunks = (2 * SUCCESS_BODY_LIMIT) / BODY_CHUNK_CHARS;
+  const state = { pulled: 0 };
+  const providerFetch: typeof fetch = (input, init) => {
+    if (!isEmbeddingsPost(new Request(input, init))) {
+      return Promise.resolve(Response.json({ ["is_sleeping"]: false, data: [] }));
+    }
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller): void {
+        state.pulled += 1;
+        controller.enqueue(chunk);
+        if (state.pulled >= chunks) {
+          controller.close();
+        }
+      },
+    });
+    return Promise.resolve(new Response(body, { headers: { "content-type": "application/json" } }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "embed",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: LOCAL_URL,
+    model: "text-embedder",
+    capability: { kind: "embedding", embedding: { ...JOINT.embedding, input: ["text"] } },
+  });
+  const { error } = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a lake" }));
   expect(error).toMatchObject({ kind: "server", retryable: false });
   expect(state.pulled).toBeLessThan(chunks);
 });

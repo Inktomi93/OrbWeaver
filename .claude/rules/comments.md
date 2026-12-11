@@ -61,6 +61,7 @@ Exported API uses `/** */` TSDoc; a non-exported helper uses `//`. The `tsdoc/sy
 ## Markers and doc citations
 
 - `FLAG[<name>]` marks a deliberate design. Do not remove it.
+- `FROZEN[<constant>]: <why>` in a file declares that top-level constant's content frozen, for a table stored data was hashed from. `tests/tooling/frozen-tables.repo.int.test.ts` pins its digest; mark only content that must never change.
 - Tracked debt is a `docs/work` item, not a comment marker. File it there and cite the item id or path.
 
 ## Cite grammar
