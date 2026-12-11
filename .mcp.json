@@ -2,8 +2,8 @@
   "mcpServers": {
     "codegraph": {
       "type": "stdio",
-      "command": "codegraph",
-      "args": ["serve", "--mcp", "-p", "."],
+      "command": "bash",
+      "args": [".claude/hooks/codegraph-mcp.sh"],
       "alwaysLoad": true,
       "env": {
         "CODEGRAPH_MCP_TOOLS": "explore,node,search,callers,callees,impact,files,status"
