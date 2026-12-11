@@ -2948,7 +2948,7 @@ const HYGIENE = [
     from: {
       path: "^(?:packages|tooling)/",
       orphan: true,
-      pathNot: ["\\.d\\.ts$", "(^|/)index\\.ts$", "^packages/showcase-plugins/bundles/[^/]+/(main|ui|frame)\\.ts$"],
+      pathNot: ["\\.d\\.ts$", "/index\\.ts$", "^packages/showcase-plugins/bundles/[^/]+/(main|ui|frame)\\.ts$"],
     },
     to: {},
   },
