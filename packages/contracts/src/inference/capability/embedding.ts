@@ -109,7 +109,7 @@ export interface EmbedSpaceScope {
  *  generation identity of the tasks it names; the rest say how much a call may carry, so a cold catalogue flips them
  *  without moving a vector. A new leaf fails `tsc` until it states its role and reason. */
 const EMBED_LEAF_DEFINES_SPACE = {
-  dims: { via: "every-task", reason: "the width every vector is written at, and the `dimensions` a request asks for" },
+  dims: { via: "every-task", reason: "the width every vector is written at, and the dimensions a request asks for" },
   mrl: { via: "every-task", reason: "whether a longer vector is cut to the width or the width is refused" },
   maxInputTokens: { via: [], reason: "how much text one call may carry; no input it admits changes its vector" },
   maxBatchInputs: { via: [], reason: "how many inputs one request carries; a split batch changes no vector" },
@@ -120,12 +120,13 @@ const EMBED_LEAF_DEFINES_SPACE = {
   localTextEncoding: { via: "every-task", reason: "the local encoder's window and pooling recipe over a text" },
   promptScaffold: { via: "every-task", reason: "the conversation text wrapped around an input before the encoder reads it" },
   retrievalTaskType: { via: "every-task", reason: "the retrieval task type a native call is asked for, which steers the vector" },
-  takesInputType: { via: "every-task", reason: "whether the request names an `input_type`, which steers the vector" },
-  inputTypes: { via: "every-task", reason: "the words the request's `input_type` takes for each side of a retrieval" },
+  takesInputType: { via: "every-task", reason: "whether the request names an input type, which steers the vector" },
+  inputTypes: { via: "every-task", reason: "the words the request's input type takes for each side of a retrieval" },
   imageItem: {
     via: ["imageEmbed"],
     imageRoute: "embedding-items",
-    reason: "the form of an image item in the embeddings `input` array, which the encoder reads; a text embed sends none and `vllm-messages` sends a chat body",
+    reason:
+      "the form of an image item in the embeddings input array, which the encoder reads; a text embed sends none and a chat-message image route sends a chat body",
   },
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 
