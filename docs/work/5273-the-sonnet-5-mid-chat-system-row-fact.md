@@ -13,7 +13,7 @@ plan: inference-flow
 
 ## What
 
-The vendor doc lists mid-conversation system messages from Sonnet 5.5, while `SYSTEM_ROW_MODELS` keeps `claude-sonnet-5`. Settle the row with a live probe on `claude-sonnet-5` and set the fact to what the probe shows.
+The vendor doc lists mid-conversation system messages from Sonnet 5.5, while `SYSTEM_ROW_MODELS` keeps `claude-sonnet-5`, now on the agent-sdk wire too. Settle the row with a live probe on `claude-sonnet-5` on each wire that uses the list, and set the fact to what the probe shows. `docs/law/model-matrix-anthropic.md` still says the list holds on the direct wire and OpenRouter only; the curated row from 0150 extends it to agent-sdk, so the law line changes with it.
 
 ## Why
 
@@ -21,7 +21,7 @@ A wrong model fact sends a system row a model may refuse, failing the turn. Foun
 
 ## Done when
 
-The fact for `claude-sonnet-5` matches a recorded live probe, cited beside the fact.
+The fact for `claude-sonnet-5` matches a recorded live probe on each wire, cited beside the fact, and the model-matrix law names every wire the list holds on.
 
 ## Evidence
 
