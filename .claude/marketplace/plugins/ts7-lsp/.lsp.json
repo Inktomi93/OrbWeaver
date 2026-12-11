@@ -1,0 +1,22 @@
+{
+  "typescript": {
+    "command": "node",
+    "args": [".claude/marketplace/plugins/ts7-lsp/proxy.mjs"],
+    "initializationOptions": {
+      "disablePushDiagnostics": true,
+      "logVerbosity": 0
+    },
+    "extensionToLanguage": {
+      ".ts": "typescript",
+      ".tsx": "typescriptreact",
+      ".mts": "typescript",
+      ".cts": "typescript",
+      ".js": "javascript",
+      ".jsx": "javascriptreact",
+      ".mjs": "javascript",
+      ".cjs": "javascript"
+    },
+    "startupTimeout": 60000,
+    "restartOnCrash": true
+  }
+}
