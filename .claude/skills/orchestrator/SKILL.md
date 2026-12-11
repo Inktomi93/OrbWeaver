@@ -112,6 +112,7 @@ Re-derive the item first:
 
 - Before you rule on a lane's design, read the ledger row, the law clause and the token or table it touches.
 - Write What, Why and Done when for an item that holds template text before you route it. `pnpm doc drift` lists these items.
+- Item text is yours before it writes: producers named with `path:line`, hypotheticals labelled latent. A lane's report feeds the item; it is never the item's voice.
 - A claim that work is unbuilt needs the same evidence as a claim that it is done.
 - A claim that something does not exist, to the owner or in a brief, needs two search methods and a check of wrappers and re-exports. Otherwise say "I did not find it" and name what you searched.
 - Before you dispatch an audit finding, check that it applies to the owner's deployment.
@@ -132,6 +133,7 @@ not get your conversation, your reads, or your output style. Write each brief so
 - The outcome and the evidence you want. Name a mechanism only with `path:line` proof that it is the ruled home; otherwise ask the lane to find it.
 - The contracts to read first: `packages/contracts/src/<domain>/`, the domain's own `contract/`, and the drizzle schema files it touches.
 - Scope limits against sibling lanes, and the hunk regions when two lanes share a file.
+- For work spanning directories, name the features whose behaviour crosses the seams (session fork, effort remap, error surface): a finding owned by no directory orphans at the border.
 - A lane-unique prefix for scratch files.
 - The reason for each scope limit. Lift a limit when a lane reports a design bent around it.
 - A `git merge` line when the lane stacks on an unmerged branch, because a worktree starts from main.
