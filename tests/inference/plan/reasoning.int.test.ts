@@ -319,6 +319,18 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     const minimal = first("agent-sdk", sub, { effort: "minimal", thinkingDisplay: "updates" });
     expect(minimal.option.spelling).toEqual({ channel: "agent-sdk-thinking", thinking: { type: "adaptive" }, effort: "low", disableThinking: false });
     expect(codes(minimal)).toContain(WARNING_CODE.displayDropped);
+    // A minimal effort rides as low and says so; the SDK's own vocabulary has no minimal. A turn that stated no effort has nothing to say.
+    const unlisted = await planRoute(root, {
+      providerId: "claude-sub",
+      model: "claude-unlisted-levels",
+      capability: { reasoning: { mode: "adaptive", enabled: true } },
+    });
+    const unlistedMinimal = first("agent-sdk", unlisted, { effort: "minimal" });
+    expect(unlistedMinimal.option.spelling).toMatchObject({ effort: "low" });
+    expect(unlistedMinimal.warnings).toEqual([
+      { code: WARNING_CODE.effortClamped, message: expect.stringContaining(`"minimal" sent as "low"`), appliedEffort: "low" },
+    ]);
+    expect(first("agent-sdk", unlisted, {}).warnings).toEqual([]);
     expect(first("agent-sdk", sub, { effort: "none" }).option.spelling).toEqual({
       channel: "agent-sdk-thinking",
       thinking: { type: "disabled" },

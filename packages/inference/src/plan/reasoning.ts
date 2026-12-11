@@ -897,7 +897,15 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   } else {
     thinking = { type: "enabled", ...displayPart };
   }
-  const spelling: AgentSdkReasoningSpelling = { channel, thinking, effort: agentSdkEffortOf(resolved.effort), disableThinking: false };
+  const effort = agentSdkEffortOf(resolved.effort);
+  if (effort !== undefined && effort !== resolved.effort && args.effortAsked) {
+    args.warnings.push({
+      code: WARNING_CODE.effortClamped,
+      message: `turn effort "${String(resolved.effort)}" sent as "${effort}": the Agent SDK has no ${String(resolved.effort)} effort`,
+      appliedEffort: effort,
+    });
+  }
+  const spelling: AgentSdkReasoningSpelling = { channel, thinking, effort, disableThinking: false };
   return { spelling, trait: traitOf(resolved) };
 }
 
