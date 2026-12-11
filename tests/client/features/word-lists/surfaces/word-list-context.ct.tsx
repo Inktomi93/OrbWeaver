@@ -4,7 +4,7 @@
 // connection's own name, and with no Chat model it says so with a door to Model roles instead of counting. The About body of a ban or strong
 // push-down lists the phrases that can wreck replies, each with why, and a shipped list names its source with an address that opens it.
 
-import { connectionSummary, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
+import { connectionSummary, MODEL_ROLES_OPEN_NAME, wordRiskHeading, wordRiskLine } from "@orb/client/lib";
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -14,8 +14,6 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { WORD_NO_CHAT_CONNECTION, wordLicenceLine, wordSourceLine } from "#client/lib/word-lists-names.ts";
-import type { WordRisk } from "#client/lib/word-risk.ts";
-import { wordRiskHeading, wordRiskLine } from "#client/lib/word-risk.ts";
 import { wordUnusedLine } from "#client/lib/word-vocabulary.ts";
 import type { WordListAboutStory, WordListContextStory } from "./_word-lists-stories.tsx";
 
@@ -27,7 +25,7 @@ const LIST = "Slop";
 const PHRASES = ["a testament to", "delve", "tapestry"] as const;
 const HOSTED = "Hosted gpt-4o";
 // One phrase per risk, each told apart by its own risk alone.
-const RISKY: readonly { readonly phrase: string; readonly risk: WordRisk }[] = [
+const RISKY: readonly { readonly phrase: string; readonly risk: Parameters<typeof wordRiskLine>[0] }[] = [
   { phrase: "...", risk: "punctuation" },
   { phrase: "because", risk: "common" },
   { phrase: "zq", risk: "short" },

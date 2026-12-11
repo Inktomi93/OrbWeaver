@@ -5,6 +5,7 @@
 // shows what it will do before it writes, asking once more before a replace removes phrases. A risky phrase's row in a ban
 // list says why it can wreck replies.
 
+import { wordRiskLine } from "@orb/client/lib";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -40,8 +41,6 @@ import {
   WORD_SELECT_NAME,
   WORD_UNDO_NAME,
 } from "#client/lib/word-lists-names.ts";
-import type { WordRisk } from "#client/lib/word-risk.ts";
-import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { SelectionTitleStory, WordListsBusStory, WordListsStory } from "./_word-lists-stories.tsx";
 
@@ -68,7 +67,7 @@ const LIST = "Slop";
 const OTHER = "Keepers";
 const PHRASES = ["a testament to", "delve", "tapestry", "shivers down"] as const;
 // One phrase per risk, each told apart by its own risk alone.
-const RISKY: readonly { readonly phrase: string; readonly risk: WordRisk }[] = [
+const RISKY: readonly { readonly phrase: string; readonly risk: Parameters<typeof wordRiskLine>[0] }[] = [
   { phrase: "...", risk: "punctuation" },
   { phrase: "because", risk: "common" },
   { phrase: "zq", risk: "short" },

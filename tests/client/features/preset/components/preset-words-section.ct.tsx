@@ -4,6 +4,7 @@
 // own phrases show their effect and warn where a ban can wreck replies, a slop list the library lacks says so with the list one press away, and a metered
 // service keeps the section with one line saying none of it is used there.
 
+import { wordRiskLine } from "@orb/client/lib";
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
@@ -26,7 +27,6 @@ import {
   wordsListCreateName,
   wordsSlopMissingTitle,
 } from "#client/lib/word-lists-names.ts";
-import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
 import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";

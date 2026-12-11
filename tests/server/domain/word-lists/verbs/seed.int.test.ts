@@ -9,7 +9,7 @@
 // `unify` over `paech_weighted("slop_phrase_prob_adjustments.json")` and `paech_ranked("slop_phrases_2025-04-07.json")`,
 // each row `[text, weight, round(ln weight)]`), so the reference is never this repository's own derivation.
 
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WORD_EFFECT_BAN, wordPhraseKey } from "@orb/contracts/word-lists";
@@ -19,10 +19,10 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { principal } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import reference from "./antislop-rp-reference.json" with { type: "json" };
 
 const referenceSchema = z.array(z.tuple([z.string(), z.number().positive().lt(1), z.int()]));
 const SHIPPED = SEED_MANIFEST.flatMap((item) => (item.kind === "wordList" ? [item] : []));
+const REFERENCE_FILE = join(dirname(fileURLToPath(import.meta.url)), "antislop-rp-reference.json");
 const SOURCE_ROOT = join(dirname(fileURLToPath(import.meta.resolve("@orb/default-content"))), "..", "word-lists");
 
 test("a seeded account holds the shipped lists, unattached, each naming its source and licence, with the proxy build's phrases and effects", async ({
@@ -53,7 +53,7 @@ test("a seeded account holds the shipped lists, unattached, each naming its sour
     }
   }
 
-  const rows = referenceSchema.parse(reference);
+  const rows = referenceSchema.parse(JSON.parse(await readFile(REFERENCE_FILE, "utf8")));
   const expected = new Map(rows.map(([text, , effect]) => [wordPhraseKey(text), effect]));
   // Every reference row is its own entry under the matcher's normal form, so the two maps compare one to one.
   expect(expected.size).toBe(rows.length);

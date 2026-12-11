@@ -1,9 +1,9 @@
 // @subject packages/client/src/lib/word-risk.ts
 // Only a ban or a strong push-down puts a phrase at risk: the strong end starts at -10, so -10 warns and -9 does not.
 
+import { isRiskyEffect, riskyEntriesOf } from "@orb/client/lib";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
-import { isRiskyEffect, riskyEntriesOf } from "#client/lib/word-risk.ts";
 
 const COMMON = "because";
 
