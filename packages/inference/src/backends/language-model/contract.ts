@@ -27,7 +27,6 @@ import type { ChatHistoryMessage, OutboundMedia } from "#src/contract/chat.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import type { RateLimitSnapshot } from "#src/contract/events.ts";
 import type { CallApi } from "#src/contract/http.ts";
-import type { ResponseMap } from "#src/contract/resolved.ts";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
 
@@ -37,15 +36,13 @@ export interface WrapFetchArgs {
   readonly fetch: typeof fetch;
   readonly secrets: ProviderScrubSet;
   readonly label: string;
-  readonly responseMap: ResponseMap | undefined;
-  readonly reasoningKeys: readonly string[] | undefined;
   /** The route's upstream-echo row; `null` when it echoes nothing, so no body field asks for one. */
   readonly upstreamEcho: EchoSpelling | null;
   /** The openrouter transport's body shaper, and a native chat route's translation (`ollama-native.ts`); the
    *  openai-compatible transport shapes in `transformRequestBody`. */
   readonly shapeBody?: ((body: Record<string, unknown>) => Record<string, unknown>) | undefined;
-  /** A native chat route's reply as the SDK reads it (`ollama-native.ts`), applied AFTER the reply tap so the
-   *  capture holds the bytes the server sent, on a success and a failure alike. */
+  /** A reply as the SDK reads it: a native chat route's translation (`ollama-native.ts`) or a row's response map
+   *  (`openai-compat/response-map.ts`), applied AFTER the reply tap so the capture holds the bytes the server sent. */
   readonly translateResponse?: ((res: Response) => Promise<Response>) | undefined;
   readonly capture?:
     | {

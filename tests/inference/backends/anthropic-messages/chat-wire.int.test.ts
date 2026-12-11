@@ -7,9 +7,10 @@
 
 import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
+import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef, RouteBodyTransport } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
@@ -17,6 +18,7 @@ import { mediaPart, ProviderError, providerItemPart, reasoningPart, toolCallPart
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
+import { projectJsonSchema } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -38,6 +40,7 @@ import { vi } from "vitest";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { unusableReplayTtlWarning } from "#inference/plan/cache.ts";
+import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
@@ -79,7 +82,7 @@ function refusalReply(model: string): AnthropicStreamEvent[] {
 }
 
 // The door names the request, so the choice a history request carries is read off it (the session arm has none).
-type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;
+type ToolChoice = NonNullable<HistoryRequest["toolChoice"]>;
 
 interface Drive {
   readonly model: string;
@@ -99,6 +102,22 @@ interface Drive {
   readonly rowHeaders?: Readonly<Record<string, string>>;
   /** The connection's prompt-cache settings; unset is the shipped behavior. */
   readonly promptCache?: PromptCacheSettings;
+  /** The route's own body pair, merged over the built body last. */
+  readonly rowBody?: RouteBodyTransport;
+  /** A structured payload and the vehicles it may not ride. */
+  readonly structured?: Pick<HistoryRequest, "responseFormat" | "withheld">;
+  readonly declaredFeatures?: WireConnectionInput<"chat">["declaredFeatures"];
+}
+
+// The request arm that carries a history, and with it the structured fields.
+type HistoryRequest = Extract<ChatRequest, { readonly history: unknown }>;
+
+/** The connection's own headers and the route's body pair, as one transport, or none when the case states neither. */
+function rowTransport(options: Pick<Drive, "rowHeaders" | "rowBody">): Pick<WireConnectionInput<"chat">, "transport"> {
+  if (options.rowHeaders === undefined && options.rowBody === undefined) {
+    return {};
+  }
+  return { transport: { ...(options.rowHeaders === undefined ? {} : { headers: options.rowHeaders }), ...options.rowBody } };
 }
 
 interface Driven {
@@ -130,7 +149,8 @@ async function drive(options: Drive): Promise<Driven> {
     key: "sk-ant-not-a-real-key",
     ...(options.extras === undefined ? {} : { extras: options.extras }),
     ...(options.capability === undefined ? {} : { capability: options.capability }),
-    ...(options.rowHeaders === undefined ? {} : { transport: { headers: options.rowHeaders } }),
+    ...(options.declaredFeatures === undefined ? {} : { declaredFeatures: options.declaredFeatures }),
+    ...rowTransport(options),
     ...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
@@ -142,6 +162,7 @@ async function drive(options: Drive): Promise<Driven> {
     ...(options.responseCache === undefined ? {} : { responseCache: options.responseCache }),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
+    ...options.structured,
   });
   // One turn is one request: a second one would hide behind the first in every assertion on `sent`.
   expect(recorded).toHaveLength(1);
@@ -425,6 +446,11 @@ test("a turn the reply says a priced tier served notes the standard-rate cost wi
   // A router on the same wire states no standard tier: it bills and reports the tier it was asked for, so the note would
   // claim a rate the router did not charge.
   expect(await noteOf("priority", OPENROUTER_MESSAGES)).toEqual([]);
+});
+
+test("a request's service_tier policy names no serving tier, so a reply that names none notes nothing", async () => {
+  const { turn } = await drive({ model: "claude-opus-5-5", reply: textReply, extras: { ["service_tier"]: "standard_only" } });
+  expect(warningsOf(turn, WARNING_CODE.serviceTierPricedStandard)).toEqual([]);
 });
 
 test("a connection's fast-mode extra rides only to a model that runs fast mode, and drops loudly elsewhere", async () => {
@@ -715,6 +741,30 @@ test("the parallel-tool switch off sends disable_parallel_tool_use, and unset se
   expect(off.sent.body["tool_choice"]).toMatchObject({ type: "auto", ["disable_parallel_tool_use"]: true });
   const unset = await drive({ model: "claude-opus-5-5", reply: textReply, tools: [WEATHER] });
   expect(JSON.stringify(unset.sent.body)).not.toContain("disable_parallel_tool_use");
+});
+
+test("a structured payload riding a tool sends the parallel switch only where the route's switch reaches", async () => {
+  const answer: ResponseFormat = { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) };
+  const toolVehicle = { structured: { responseFormat: answer, withheld: ["response-format"] } } as const;
+  const unreached = await drive({ model: "claude-opus-5-5", reply: textReply, ...toolVehicle, declaredFeatures: { parallelToolControl: "parallel-only" } });
+  expect(unreached.sent.body["tools"]).toMatchObject([{ name: "answer" }]);
+  expect(JSON.stringify(unreached.sent.body)).not.toContain("disable_parallel_tool_use");
+  // The control: the route's own `field` switch carries the one-call need.
+  const reached = await drive({ model: "claude-opus-5-5", reply: textReply, ...toolVehicle });
+  expect(reached.sent.body["tool_choice"]).toMatchObject({ ["disable_parallel_tool_use"]: true });
+});
+
+test("the route's includeBody merges over the Messages body and its excludeBody keys leave it", async () => {
+  const { sent } = await drive({
+    model: "claude-opus-5-5",
+    reply: textReply,
+    extras: { ["fixture_field"]: "kept" },
+    rowBody: { includeBody: { ["container"]: "container_fixture" }, excludeBody: ["metadata"] },
+  });
+  expect(sent.body["container"]).toBe("container_fixture");
+  expect(sent.body).not.toHaveProperty("metadata");
+  // The control: the connection's own extras still ride beside the route's pair.
+  expect(sent.body["fixture_field"]).toBe("kept");
 });
 
 test("the cache marker rides the last tool alone, a tool's strict and input examples reach the wire, and tool input streams eagerly", async () => {

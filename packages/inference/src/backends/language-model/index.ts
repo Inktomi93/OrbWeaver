@@ -3,7 +3,17 @@
 
 export type { WirePlan, WrapFetchArgs } from "./contract.ts";
 export { captureOf, wrapFetch } from "./fetch.ts";
-export { plannedOptions, standardSampling } from "./options.ts";
-export { buildWirePlan, replayedPlan, withImagePartOptions, withMessageOptions, withoutEncryptedReasoning, withPartBreakpoints } from "./prompt.ts";
+export { plannedOptions, standardSampling, unsentVerbosity } from "./options.ts";
+export {
+  buildWirePlan,
+  priorReplyMediaWithheld,
+  replayedPlan,
+  withImagePartOptions,
+  withMessageOptions,
+  withoutEncryptedReasoning,
+  withPartBreakpoints,
+} from "./prompt.ts";
 export { cutCallWarnings, emitTurnReceipts, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings, toChatResult } from "./result.ts";
-export { drainStream, filteredFinish, generatedImageOf } from "./stream.ts";
+export { filteredFinish, generatedImageOf } from "./stream.ts";
+export type { HostedTurn } from "./turn.ts";
+export { openHostedTurn } from "./turn.ts";

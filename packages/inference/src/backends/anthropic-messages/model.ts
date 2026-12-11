@@ -13,7 +13,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { isPlainObject } from "@orb/kit/guards";
 import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmptyKeyHeader } from "#backends/http";
 import { captureOf, wrapFetch } from "#backends/language-model";
-import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
+import { upstreamEchoOf, userBodyOf } from "#backends/wire";
 import type { AnthropicCall } from "./contract.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
@@ -60,14 +60,12 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
       fetch: withoutEmptyKeyHeader(deps.fetch, ANTHROPIC_KEY_HEADER),
       secrets: resolvedScrubSet(connection),
       label: call.label,
-      responseMap: undefined,
-      reasoningKeys: undefined,
       upstreamEcho: upstreamEchoOf(connection),
       translateResponse: call.translateResponse,
       shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
-        mergeUserBody(
+        userBodyOf(
           { ...(planned === undefined ? body : withPlannedSchema(body, planned)), ...call.samplerBody },
-          connection.extras,
+          connection,
           ANTHROPIC_PLACED_EXTRAS,
           call.warnings,
         ),

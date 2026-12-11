@@ -11,38 +11,20 @@
 // sends no chat body, `NO_CHAT_BODY`, since the Responses body has no messages array for them to ride), and every
 // sampler the route's carriage (`plan/sampling.ts`) does not put in the body — the SDK's Responses body models no
 // `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
-
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { RequestIds } from "@orb/contracts/chat";
-import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { DEFAULT_ATTACHMENT_QUALITY, PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
+import type { ResolvedWarning } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ImplicitPromptCacheFields } from "#backends/http";
-import {
-  badRequestCodeOf,
-  breakpointKeepsLong,
-  createLiveEvents,
-  emitTurnSpanEvents,
-  finishedTurn,
-  implicitPromptCacheFields,
-  providerLogger,
-  rateLimitFromHeaders,
-  refusalWords,
-  requestIdsFromHeaders,
-  resolvedScrubSet,
-  responseCacheOf,
-  runWithPreCommitRetry,
-  speaksResponseReplay,
-  turnAbortSignal,
-} from "#backends/http";
+import { badRequestCodeOf, breakpointKeepsLong, implicitPromptCacheFields, providerLogger, refusalWords, resolvedScrubSet } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
   cutCallWarnings,
-  drainStream,
-  emitTurnReceipts,
+  openHostedTurn,
   plannedOptions,
+  priorReplyMediaWithheld,
   replayedPlan,
   reportedCostOf,
   sdkWarnings,
@@ -65,18 +47,18 @@ import {
   upstreamRoutingBody,
   VENDOR_METADATA_WITNESS,
 } from "#backends/wire";
-import type { ChatRequestOnApi, ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling } from "#contract";
+import type { ChatRequestOnApi, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { chatLabelOf, generationOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import { nativeFormatOf } from "#src/contract/structured.ts";
 import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
 import { openAiCompatCachePolicy, TOOL_RESULT_ERROR_DROPPED } from "./chat.ts";
+import { imageDetailOf, plannedStrict } from "./chat-shapes.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "./contract.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
@@ -134,7 +116,7 @@ async function sentWithoutRefusedReasoning<T>(
 function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheFields): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { knobs, sampling, structured } = turn;
   const effort = turn.reasoning.word;
-  const strict = nativeFormatOf(structured)?.strict;
+  const strict = plannedStrict(structured);
   const providerOptions: SharedV4ProviderOptions = {
     [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
@@ -158,6 +140,8 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
     providerOptions,
   };
 }
+
+const RESPONSES_ASSISTANT_TEXT_ONLY = "an assistant item on the Responses wire carries no media";
 
 // The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching).
 const EXPLICIT_BREAKPOINT = { mode: "explicit" } as const;
@@ -207,44 +191,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
-  const startedAt = deps.now();
-  let firstDeltaAt: number | undefined;
-  const attempt: {
-    rateLimit: RateLimitSnapshot | null;
-    requestIds: RequestIds | null;
-    tap: RawTap | undefined;
-    logprobs: LogprobTap | undefined;
-    responseCache: ResponseCache | undefined;
-  } = {
-    rateLimit: null,
-    requestIds: null,
-    tap: undefined,
-    logprobs: undefined,
-    responseCache: undefined,
-  };
   const secrets = resolvedScrubSet(connection);
-  // The same detail gate as the chat body (`chat.ts`): a model the curated row says honours `detail` gets it on each
-  // image, through the SDK's part option (the Responses converter's `input_image.detail`).
-  const detailed =
-    generation.image?.detail === true
-      ? withImagePartOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openai, {
-          imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail,
-        })
-      : plan.prompt;
-  // The shared placer the chat body uses picks the rows; the Responses converter spells each as an explicit
-  // `prompt_cache_breakpoint` on that row's last content block. An explicit-mode request with none caches nothing.
-  const placed = placeExplicitCacheMarkers({
-    plan: explicitCachePlan(policy.plan),
-    rows: plan.rows,
-    staticSystem: req.systemPrompt.static.trim(),
-    generation,
-    log,
-  });
-  const prompt = withPartBreakpoints(detailed, PROVIDER_OPTIONS_KEY.openai, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
-  const breakpointsPlaced = placed.systemBlocks + placed.historyDepths.length;
-  if (plan.toolResultErrorDropped) {
-    warnings.push(TOOL_RESULT_ERROR_DROPPED);
-  }
   const classify = turnFailureClassifier({
     connection,
     label,
@@ -255,6 +202,30 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     roleHandling: req.params.advanced?.roleHandling,
     now: deps.now,
   });
+  const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
+  const attempt: { tap: RawTap | undefined; logprobs: LogprobTap | undefined } = { tap: undefined, logprobs: undefined };
+  // The same detail level as the chat body, through the SDK's part option (the Responses converter's `input_image.detail`).
+  const imageDetail = imageDetailOf(req, generation);
+  const detailed = imageDetail === undefined ? plan.prompt : withImagePartOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openai, { imageDetail });
+  // The shared placer the chat body uses picks the rows; the Responses converter spells each as an explicit
+  // `prompt_cache_breakpoint` on that row's last content block. An explicit-mode request with none caches nothing. The
+  // route marks no tool and sends no request-level directive.
+  const placed = placeExplicitCacheMarkers({
+    plan: explicitCachePlan(policy.plan),
+    rows: plan.rows,
+    staticSystem: req.systemPrompt.static.trim(),
+    generation,
+    toolBlocks: 0,
+    requestBlocks: 0,
+    log,
+  });
+  const prompt = withPartBreakpoints(detailed, PROVIDER_OPTIONS_KEY.openai, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
+  if (plan.toolResultErrorDropped) {
+    warnings.push(TOOL_RESULT_ERROR_DROPPED);
+  }
+  // The SDK's Responses converter reads text, reasoning and tool parts off an assistant row and skips a file part
+  // (`@ai-sdk/openai` `convertToOpenAIResponsesInput`, assistant arm), so a prior reply's media cannot ride back.
+  warnings.push(...priorReplyMediaWithheld(plan, RESPONSES_ASSISTANT_TEXT_ONLY));
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
@@ -267,7 +238,6 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     requestEncryptedReasoning: composed.itemReplay.requestEncryptedReasoning,
   };
   const baseOptions = responsesOptions(turnKnobs, promptCache);
-  const onDelta = req.onDelta;
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -286,8 +256,6 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     turnId,
   };
 
-  // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.
-  const live = createLiveEvents(req.onEvent, deps.now);
   const sent: SentPrompt = { prompt };
   const onStrip = (items: number): void => {
     warnings.push(
@@ -298,72 +266,35 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
       ),
     );
   };
-  const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
-    const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
+  const streamOnce = (markCommitted: () => void): Promise<StreamDrain> => {
     const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined, knobs.reasoningMode, knobs.logprobs);
     // Per attempt: a redial must not inherit the first attempt's words.
     const tap = responsesTap();
     attempt.tap = tap;
     const logprobs = logprobTap("responses", knobs.logprobs);
     attempt.logprobs = logprobs;
-    let first = true;
-    const commit = (): void => {
-      if (first) {
-        first = false;
-        firstDeltaAt = deps.now();
-      }
-      markCommitted();
-    };
-    try {
-      const { stream, response } = await sentWithoutRefusedReasoning(
-        sent,
-        async (attempted) => await model.doStream({ ...baseOptions, includeRawChunks: true, prompt: attempted, abortSignal: idle.signal }),
-        onStrip,
-      );
-      attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
-      attempt.requestIds = requestIdsFromHeaders(response?.headers);
-      attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
-      live.onResponse();
-      return await drainStream(
-        stream,
-        {
-          label,
-          // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
-          errorWords: (payload) => refusalWords({ error: payload }, secrets),
-          onRaw: (raw) => {
-            tap.onRaw(raw);
-            logprobs.onRaw(raw);
-          },
-          claimsText: tap.claimsText,
-          onPart: idle.reset,
-          onText: (text): void => {
-            commit();
-            onDelta?.({ kind: "text", text });
-          },
-          onReasoning: (text): void => {
-            commit();
-            onDelta?.({ kind: "reasoning", text });
-          },
+    return turn.attempt(
+      markCommitted,
+      (abortSignal) =>
+        sentWithoutRefusedReasoning(
+          sent,
+          async (attempted) => await model.doStream({ ...baseOptions, includeRawChunks: true, prompt: attempted, abortSignal }),
+          onStrip,
+        ),
+      {
+        // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
+        errorWords: (payload) => refusalWords({ error: payload }, secrets),
+        onRaw: (raw) => {
+          tap.onRaw(raw);
+          logprobs.onRaw(raw);
         },
-        tap.book,
-      );
-    } finally {
-      idle.dispose();
-    }
+        claimsText: tap.claimsText,
+      },
+      tap.book,
+    );
   };
 
-  // The typed-failure boundary, same ruling as `chat.ts`: the raw error feeds the retry policy, the
-  // consumer only ever sees `ProviderError`.
-  const drained = await runWithPreCommitRetry(streamOnce, classify, {
-    scheduleTimeout: deps.scheduleTimeout,
-    signal: req.signal,
-    now: deps.now,
-    random: deps.random,
-    onRetry: live.onRetry,
-    ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
-  }).catch((err: unknown): never => {
-    throw classify(err);
-  });
+  const drained = await turn.typed(turn.retry(streamOnce));
   const finishedAt = deps.now();
   // The vendor's refusal rides frames the SDK's chunk union drops, and an output item type no table names is witnessed here.
   const { drain, events: refusals } = foldTap({
@@ -386,6 +317,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   }
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
+  const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,
     wire: connection.wire,
@@ -394,11 +326,11 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
-    startedAt,
-    firstDeltaAt,
+    startedAt: turn.startedAt,
+    firstDeltaAt: turn.firstDeltaAt(),
     now: finishedAt,
     measuredCost: reportedCostOf(drain.usage?.raw),
-    responseCache: attempt.responseCache,
+    responseCache: response.responseCache,
     pricing: connection.features.pricing,
     // A `12h` breakpoint's writes bill at the price's long-write rate.
     cacheWriteTtl: breakpointKeepsLong(promptCache) ? PROMPT_CACHE_LONG_TTL : composed.cache.prefix.ttl,
@@ -406,34 +338,22 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     generationId: drain.responseId ?? null,
     // What the built options carried — what was asked, read off the body that went out, never recomputed.
     appliedEffort: effortWordOf(baseOptions.reasoning),
-    rateLimit: attempt.rateLimit,
-    requestIds: attempt.requestIds,
+    rateLimit: response.rateLimit,
+    requestIds: response.requestIds,
     warnings,
     logprobs: attempt.logprobs?.tokens(),
   });
-  const turn = await finishedTurn({ req, folded, structured, refusals, rateLimit: attempt.rateLimit, finishedAt, log, turnId });
-  emitTurnReceipts({
+  return await turn.finish({
+    folded,
+    structured,
+    refusals,
+    finishedAt,
     log,
     turnId,
     knobs,
     generation,
-    api: req.connection.api,
-    providerId: connection.providerId,
-    requestedModel: connection.model,
-    requestedParams: { ...req.params },
-    usage: turn.usage,
     warnings,
-    ...(knobs.verbosity !== undefined ? { sentVerbosity: knobs.verbosity } : {}),
-    ...(breakpointsPlaced > 0 ? { cache: { breakpointsPlaced, breakpointOffsets: placed.historyDepths } } : {}),
+    cache: placed.written,
+    sentVerbosity: knobs.verbosity,
   });
-  emitTurnSpanEvents({
-    addSpanEvent: deps.addSpanEvent,
-    turnId,
-    model: connection.model,
-    startedAt,
-    firstDeltaAt,
-    turn,
-    cache: { breakpointsPlaced, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
-  });
-  return live.settle(turn);
 }

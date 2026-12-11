@@ -42,25 +42,23 @@ import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { WirePlan } from "#backends/language-model";
-import { admittedIncludeBody, applyIncludeExclude, mergeUserBody } from "#backends/wire";
+import { userBodyOf } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, imageUrlPart, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { ShapeArgs } from "./contract.ts";
 
 const PREFIX_FLAG_KEY = "prefix";
-const PREFILL_REASONING_KEY = "reasoning_content";
 const MODALITIES_KEY = "modalities";
 const REPLY_MODALITIES = ["text", "image"] as const;
 const VIDEO_URL_TYPE = "video_url";
 const INPUT_AUDIO_TYPE = "input_audio";
 const FILE_TYPE = "file";
 const PDF_FILENAME = "document.pdf";
-const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
 // The compatible SDK models none of the user's keys under names of its own.
 const NOTHING_PLACED: readonly string[] = [];
@@ -100,7 +98,7 @@ function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: s
 function mediaPart(media: OutboundMedia): Record<string, unknown> {
   switch (media.kind) {
     case "image":
-      return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: media.url } };
+      return imageUrlPart(media.url);
     case "video":
       return { type: VIDEO_URL_TYPE, video_url: { url: media.url } };
     case "audio": {
@@ -192,7 +190,7 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record
   const stamped: Record<string, unknown> = {
     ...last,
     [PREFIX_FLAG_KEY]: true,
-    ...(stamp.seed === undefined ? {} : { [PREFILL_REASONING_KEY]: stamp.seed }),
+    ...(stamp.seed === undefined ? {} : { [CHAT_WIRE_KEY.reasoningContent]: stamp.seed }),
   };
   return { ...body, [CHAT_BODY_KEY.messages]: [...rows.slice(0, -1), stamped] };
 }
@@ -245,7 +243,7 @@ function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs
       if (!isPlainObject(message) || marker === undefined) {
         return message;
       }
-      return { ...message, [CACHE_CONTROL_KEY]: marker };
+      return { ...message, [CHAT_WIRE_KEY.cacheControl]: marker };
     }),
   };
 }
@@ -264,10 +262,10 @@ function translateCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): 
       return {
         ...message,
         content: message["content"].map((part: unknown) => {
-          if (!isTextPart(part) || part[CACHE_CONTROL_KEY] === undefined) {
+          if (!isTextPart(part) || part[CHAT_WIRE_KEY.cacheControl] === undefined) {
             return part;
           }
-          const { [CACHE_CONTROL_KEY]: _translated, ...text } = part;
+          const { [CHAT_WIRE_KEY.cacheControl]: _translated, ...text } = part;
           return { ...text, [PROMPT_CACHE_BREAKPOINT_KEY]: { mode: "explicit" } };
         }),
       };
@@ -291,7 +289,7 @@ function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs
     if (!isPlainObject(message)) {
       continue;
     }
-    const { [CACHE_CONTROL_KEY]: own, ...rest } = message;
+    const { [CHAT_WIRE_KEY.cacheControl]: own, ...rest } = message;
     const marker = own ?? pending;
     if (marker === undefined) {
       continue;
@@ -304,10 +302,10 @@ function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs
       continue;
     }
     pending = undefined;
-    const marked = parts.some((part) => isTextPart(part) && part[CACHE_CONTROL_KEY] !== undefined);
+    const marked = parts.some((part) => isTextPart(part) && part[CHAT_WIRE_KEY.cacheControl] !== undefined);
     out[i] = marked
       ? { ...rest, content: parts }
-      : { ...rest, content: parts.map((part, index) => (index === last && isTextPart(part) ? { ...part, [CACHE_CONTROL_KEY]: marker } : part)) };
+      : { ...rest, content: parts.map((part, index) => (index === last && isTextPart(part) ? { ...part, [CHAT_WIRE_KEY.cacheControl]: marker } : part)) };
   }
   return { ...body, [CHAT_BODY_KEY.messages]: out };
 }
@@ -349,11 +347,7 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
  *  (rows, prefill, cache markers) on top of these two; the `/responses` route runs THESE and only these —
  *  its body shape belongs to the SDK, and a chat-shaped rule would corrupt it. */
 export function applyRowExtras(raw: Readonly<Record<string, unknown>>, args: ShapeArgs): Record<string, unknown> {
-  return applyIncludeExclude(
-    mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings),
-    admittedIncludeBody(args.transport?.includeBody ?? null, args.warnings),
-    args.transport?.excludeBody ?? null,
-  );
+  return userBodyOf({ ...raw }, { extras: args.extras, transport: args.transport }, NOTHING_PLACED, args.warnings);
 }
 
 /** The whole shaper, in rule order. */

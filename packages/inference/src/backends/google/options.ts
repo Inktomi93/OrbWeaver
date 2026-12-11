@@ -1,13 +1,17 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
-import { plannedOptions, standardSampling } from "#backends/language-model";
-import type { GoogleChatRequest, Resolved } from "#contract";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
+import { plannedOptions, standardSampling, unsentVerbosity } from "#backends/language-model";
+import { effortWordOf } from "#backends/wire";
+import type { GoogleChatRequest } from "#contract";
 import { historyCarriesImage, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
+import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
+import { googleExtras } from "./extras.ts";
 
 /** The wire id this backend serves; the chat api it speaks is the same string. */
 export const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
@@ -20,8 +24,8 @@ export const GOOGLE_OPTION_KEY = {
   thinkingConfig: "thinkingConfig",
 } as const satisfies Record<string, keyof GoogleLanguageModelOptions>;
 
-/** The members of the SDK's `thinkingConfig` the applied-effort read takes. */
-export const GOOGLE_THINKING_KEY = { budget: "thinkingBudget", level: "thinkingLevel" } as const satisfies Record<
+// The members of the SDK's `thinkingConfig` the applied-effort read takes.
+const GOOGLE_THINKING_KEY = { budget: "thinkingBudget", level: "thinkingLevel" } as const satisfies Record<
   string,
   keyof NonNullable<GoogleLanguageModelOptions["thinkingConfig"]>
 >;
@@ -31,24 +35,13 @@ type GoogleModalities = NonNullable<GoogleLanguageModelOptions["responseModaliti
 const GOOGLE_TEXT_MODALITIES: Readonly<GoogleModalities> = ["TEXT"];
 export const GOOGLE_TEXT_AND_IMAGE_MODALITIES: Readonly<GoogleModalities> = ["TEXT", "IMAGE"];
 
-/** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other
- *  key is the user's own body and rides verbatim (`packages/inference/src/backends/wire/user-body.ts`). */
-export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
-  GOOGLE_OPTION_KEY.cachedContent,
-  "safetySettings",
-  "threshold",
-  "audioTimestamp",
-  "mediaResolution",
-  GOOGLE_OPTION_KEY.imageConfig,
-] satisfies readonly (keyof GoogleLanguageModelOptions)[];
-const CACHED_CONTENT_REFERENCE = /^cachedContents\/[^/\s]+$/u;
-
-function validateCachedContent(req: GoogleChatRequest): void {
-  const reference = req.connection.extras?.[GOOGLE_OPTION_KEY.cachedContent];
-  if (reference === undefined) {
+// A `cachedContent` reference is refused rather than dropped: the cache owns the turn's system instructions and tools,
+// so a turn that silently went out without it would run a different prompt than the row states.
+function validateCachedContent(req: GoogleChatRequest, extras: JSONObject): void {
+  if (req.connection.extras?.[GOOGLE_OPTION_KEY.cachedContent] === undefined) {
     return;
   }
-  if (typeof reference !== "string" || !CACHED_CONTENT_REFERENCE.test(reference)) {
+  if (extras[GOOGLE_OPTION_KEY.cachedContent] === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google cachedContent must name an existing cachedContents resource" });
   }
   if (
@@ -66,9 +59,14 @@ function validateCachedContent(req: GoogleChatRequest): void {
   }
 }
 
-/** The connection's SDK-modelled `extras` keys as the `providerOptions.google` slice. */
-export function googleExtras(connection: Resolved): JSONObject {
-  return Object.fromEntries(Object.entries(connection.extras ?? {}).filter(([key]) => GOOGLE_PLACED_EXTRAS.includes(key)));
+/** The effort the turn's options carried, read off the `thinkingConfig` the builder produced (never recomputed from the
+ *  knobs): a zero budget is off, a level is that word, and anything else ran at the model's own default, unrecorded. */
+export function googleAppliedEffort(options: Pick<LanguageModelV4CallOptions, "providerOptions">): IntentEffortLevel | null {
+  const thinking = options.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.[GOOGLE_OPTION_KEY.thinkingConfig];
+  if (!isJsonObject(thinking)) {
+    return null;
+  }
+  return thinking[GOOGLE_THINKING_KEY.budget] === 0 ? EFFORT_OFF : effortWordOf(thinking[GOOGLE_THINKING_KEY.level]);
 }
 
 // The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
@@ -87,19 +85,18 @@ function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModel
 }
 
 /** The turn's call options: the composed plan's thinking config, samplers and structured carriers, beside the row's
- *  allowlisted extras. A `cachedContent` reference is checked before anything is spelled. */
+ *  SDK-modelled extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
   req: GoogleChatRequest,
   turn: ComposedTurn<typeof GOOGLE_WIRE>,
   generation: GenerationCapability,
   warnings: ResolvedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
-  validateCachedContent(req);
+  const extras = googleExtras(req.connection, warnings);
+  validateCachedContent(req, extras);
   const { knobs } = turn;
   const { thinkingConfig } = turn.reasoning.spelling;
-  if (knobs.verbosity !== undefined) {
-    warnings.push({ code: WARNING_CODE.verbosityDropped, message: "Google has no verbosity option" });
-  }
+  warnings.push(...unsentVerbosity(knobs, GOOGLE_WIRE));
   return {
     ...standardSampling(
       spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
@@ -109,7 +106,7 @@ export function googleOptions(
     providerOptions: {
       [PROVIDER_OPTIONS_KEY.google]: {
         ...googleMediaResolution(req),
-        ...googleExtras(req.connection),
+        ...extras,
         ...({
           ...(thinkingConfig === undefined ? {} : ({ [GOOGLE_OPTION_KEY.thinkingConfig]: thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           ...(generation.output.modalities.includes("image")

@@ -11,10 +11,10 @@ import type { GoogleProvider } from "@ai-sdk/google";
 import { createGoogle } from "@ai-sdk/google";
 import { resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
 import { captureOf, wrapFetch } from "#backends/language-model";
-import { mergeUserBody, upstreamEchoOf, withGoogleLogprobs } from "#backends/wire";
+import { upstreamEchoOf, userBodyOf, withGoogleLogprobs } from "#backends/wire";
 import { ProviderError } from "#contract";
 import type { GoogleCall } from "./contract.ts";
-import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
+import { GOOGLE_PLACED_EXTRAS } from "./extras.ts";
 
 export function googleBaseUrl(baseUrl: string): string {
   return baseUrl.replace(TRAILING_SLASH_RE, "");
@@ -34,12 +34,10 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       fetch: deps.fetch,
       secrets: resolvedScrubSet(connection),
       label: call.label,
-      responseMap: undefined,
-      reasoningKeys: undefined,
       upstreamEcho: upstreamEchoOf(connection),
       // The logprob ask goes in before the user's own body, which outranks every computed field.
       shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
-        mergeUserBody(withGoogleLogprobs(body, call.logprobs), connection.extras, GOOGLE_PLACED_EXTRAS, warnings),
+        userBodyOf(withGoogleLogprobs(body, call.logprobs), connection, GOOGLE_PLACED_EXTRAS, warnings),
       capture: captureOf(deps, call),
     }),
   });

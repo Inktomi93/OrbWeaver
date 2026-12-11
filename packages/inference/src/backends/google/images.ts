@@ -14,8 +14,9 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
+import { googleExtras } from "./extras.ts";
 import { googleProviderFor } from "./model.ts";
-import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
+import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -44,7 +45,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
-  const extras = googleExtras(connection);
+  const extras = googleExtras(connection, warnings);
   const imageConfig = imageConfigOf(plan, extras[GOOGLE_OPTION_KEY.imageConfig]);
   const normalize = imageNormalizerFor(deps.imageToPng);
   try {

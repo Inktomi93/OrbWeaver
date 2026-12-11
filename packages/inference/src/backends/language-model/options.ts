@@ -4,7 +4,9 @@
 // it (vLLM's `top_k`/`min_p` via provider options) stays in that wire's own option builder.
 
 import type { LanguageModelV4CallOptions, LanguageModelV4FunctionTool, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ResolvedSampling } from "#contract";
+import type { ResolvedWarning, Wire } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf } from "#src/contract/structured.ts";
 
@@ -59,4 +61,9 @@ export function plannedOptions(
     ...(plan.toolChoice !== undefined ? { toolChoice: plan.toolChoice } : {}),
     ...(format !== undefined ? { responseFormat: jsonResponseFormat(format) } : {}),
   };
+}
+
+/** The drop a wire whose body has no verbosity field reports for a turn that resolved a level; none otherwise. */
+export function unsentVerbosity(knobs: Pick<ResolvedChatKnobs, "verbosity">, wire: Wire): readonly ResolvedWarning[] {
+  return knobs.verbosity === undefined ? [] : [{ code: WARNING_CODE.verbosityDropped, message: `verbosity ignored: the ${wire} wire has no verbosity field` }];
 }

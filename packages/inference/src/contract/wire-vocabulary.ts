@@ -43,6 +43,16 @@ export const CHAT_BODY_KEY = {
   reasoningEffort: "reasoning_effort",
 } as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
+/** The openai-compatible body and delta keys the wire writes or reads beside the planner's: the reasoning text a delta or a
+ *  continue row carries, the cache directive, and the prompt-cache fields the route resolves. */
+export const CHAT_WIRE_KEY = {
+  reasoningContent: "reasoning_content",
+  cacheControl: "cache_control",
+  promptCacheRetention: "prompt_cache_retention",
+  promptCacheKey: "prompt_cache_key",
+  promptCacheOptions: "prompt_cache_options",
+} as const;
+
 /** The two spellings of the output cap an openai-compatible chat body takes, each named by its own spelling and checked
  *  against the tuple the row's `outputCapField` is typed by; the row picks between them. */
 export const OUTPUT_CAP_BODY_KEY = {
@@ -58,6 +68,11 @@ export const CHAT_PART_TYPE = { text: "text", imageUrl: "image_url" } as const;
 export type ChatContentPart =
   | { readonly type: typeof CHAT_PART_TYPE.text; readonly text: string }
   | { readonly type: typeof CHAT_PART_TYPE.imageUrl; readonly [CHAT_PART_TYPE.imageUrl]: { readonly url: string } };
+
+/** The image part of a chat message's content array, its payload under the type's own key. */
+export function imageUrlPart(url: string): ChatContentPart {
+  return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url } };
+}
 
 /** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */
 export const DROPPED_PREFIX = "dropped: ";

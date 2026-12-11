@@ -9,6 +9,7 @@
 import type { UpstreamRouting } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { Resolved } from "#src/contract/resolved.ts";
+import { CHAT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 
 // Each routing spelling's sticky session key, the header that names a session instead, and the body key that keys
@@ -16,7 +17,7 @@ import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 const STICKY_KEYS: Readonly<Record<UpstreamRouting, { readonly body: string; readonly header: string; readonly cacheKey: string }>> = {
   // https://openrouter.ai/docs/guides/best-practices/prompt-caching: sticky routing keys on `session_id` (or the
   // `x-session-id` header), else `prompt_cache_key`.
-  "openrouter-provider": { body: "session_id", header: "x-session-id", cacheKey: "prompt_cache_key" },
+  "openrouter-provider": { body: "session_id", header: "x-session-id", cacheKey: CHAT_WIRE_KEY.promptCacheKey },
 };
 
 /** The body field that keeps this chat's turns on one upstream: the chat id as the router's session key. Nothing on a

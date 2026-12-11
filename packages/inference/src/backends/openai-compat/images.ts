@@ -19,7 +19,7 @@ import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { BASE64, CHAT_PART_TYPE, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, imageUrlPart, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -78,9 +78,7 @@ async function runRouterImages(
   }
   const { connection } = call;
   const { baseUrl } = connection;
-  const references = await Promise.all(
-    plan.sources.map(async (image) => ({ type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url: await toImageUrl(image, deps.normalize) } })),
-  );
+  const references = await Promise.all(plan.sources.map(async (image) => imageUrlPart(await toImageUrl(image, deps.normalize))));
   const secrets = resolvedScrubSet(req.connection);
   const result = await fetchJson({
     fetch: taskPostFetch(call),
