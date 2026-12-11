@@ -280,7 +280,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       "google-generative-ai": {
         fetch: (warmSignal) =>
           fetchGoogleModels(
-            { baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn, headers: connection.transport?.headers },
+            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: "Google models", signal: warmSignal, warn }),
             fetchImpl,
             provider.id,
           ),

@@ -14,6 +14,6 @@ export {
   withPartBreakpoints,
 } from "./prompt.ts";
 export { cutCallWarnings, emitTurnReceipts, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings, toChatResult, warningEvents } from "./result.ts";
-export { drainStream, filteredFinish, generatedImageOf } from "./stream.ts";
+export { filteredFinish, generatedImageOf } from "./stream.ts";
 export type { HostedTurn } from "./turn.ts";
 export { openHostedTurn } from "./turn.ts";
