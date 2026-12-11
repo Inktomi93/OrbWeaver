@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { embedSpaceOf } from "@orb/contracts/inference";
+import { embedSpaceOf, localLightQueryWorkerSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
 import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
@@ -54,22 +54,27 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   const config = deps.config ?? {};
   const detach = (name: string, fn: () => Promise<void>): void => deps.superviseDetached(name, {}, fn);
   let cache: LocalLightModelCache;
+  let queryWorkerCache: LocalLightModelCache | undefined;
   let close = (): Promise<void> => Promise.resolve();
   let settle = (): Promise<void> => Promise.resolve();
   if (config.cache !== undefined) {
     cache = config.cache;
   } else {
+    const queryWorker = localLightQueryWorkerSchema.parse(config.queryWorker) === "on";
     const workerCache = createWorkerModelCache({
       ...config,
+      queryWorker,
       scheduleTimeout: deps.scheduleTimeout,
       log: deps.log,
       childEnv: deps.childEnv,
     });
+    deps.log.info({ queryWorker }, "local-light: worker pool built");
     cache = workerCache;
+    queryWorkerCache = workerCache.query;
     close = workerCache.close;
     settle = workerCache.settle;
   }
-  const scheduled = createScheduledCache(cache);
+  const scheduled = createScheduledCache(cache, queryWorkerCache === undefined ? undefined : { cache: queryWorkerCache, log: deps.log });
   // The lib keeps a model's files under `<cacheDir>/<model id>/`. With no cache directory configured the files' place is
   // the lib's own, so a load is treated as on disk and awaited.
   const cacheDir = config.cacheDir === undefined ? undefined : resolve(config.cacheDir);
@@ -83,6 +88,7 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
         await writeFile(markerOf(cacheDir, target), "");
       }
     },
+    copies: ({ slot, modelId }) => scheduled.copies(slot, modelId),
     log: deps.log,
   });
   const ready = throughReadiness(scheduled, readiness);

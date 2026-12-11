@@ -25,23 +25,26 @@ Interactive query embeds take priority over indexer embeds, and a query embed du
 
 ## Evidence
 
-Query embeddings precede queued indexing batches while an active native call still finishes first. A composed regression proves ordering and preserved results.
+Owner ruling (deja:bf25abe9-2547-406e-bdac-86038ecedfb0): "sure it can use the extra memory". The dedicated query worker is approved; its header in `packages/inference/src/backends/local-light/worker-cache.ts` records the ruling and the cost.
 
-The paired measurement uses the same frozen source, cached q8 jina-clip-v2 weights, production seed-card text and logical CPU 2. Each scenario runs in a fresh process. Native timestamps confirm that the query was submitted during an active indexing call. The dedicated query also completed before that indexing call finished.
+The local-light worker pool keeps a `query` role beside the shared worker. Query embeds run on it once it holds its own copy of the encoder; until then, and with `LOCAL_LIGHT_QUERY_WORKER=off`, they run on the shared worker ahead of queued indexing batches. An active native call always finishes; it is never interrupted. The query copy loads after the shared load, so the weights download once and a cold first query waits for one load. The composed regression is `tests/inference/backends/local-light/model-cache-kernel.int.test.ts`.
+
+A newly bound embed space and, with `LOCAL_LIGHT_PREFETCH=off`, the boot load the search models into every worker when a finished load left the weights on disk. This warm-up downloads nothing.
+
+`pnpm measure:local-light-query` (`scripts/measure-local-light-query.ts`) runs each scenario in a fresh process on cached q8 jina-clip-v2 weights, production seed-card text and logical CPU 2, three repeats. The page cache was not cleared, and the box carried other lanes' load (1-minute load 4.6 to 26 per run, recorded in each run).
 
 | Measured value | Shared worker | Dedicated query worker |
 | - | - | - |
-| Warm query embed | 54.1 ms | 316.9 ms |
-| Query embed during active indexing | 10231.9 ms | 110.1 ms |
-| Active-query scheduler wait | 10178.7 ms | 0.058 ms |
-| First query, new worker and cached weights | 2438.4 ms | 2301.6 ms |
-| Steady process RSS | 1.84 GiB | 4.26 GiB |
-| Peak process RSS | 2.90 GiB | 5.61 GiB |
+| Warm query embed | 90 to 525 ms | 82 to 355 ms |
+| Query embed during active indexing | 8104 to 23044 ms | 148 to 319 ms |
+| First query, cached weights, nothing warmed | 2741 to 4713 ms | 2425 to 4232 ms |
+| Query embeds during a sign-up seed | 208 to 9425 ms | 120 to 414 ms in two runs; 628 to 1193 ms in one |
+| First successful character search after the sign-up seed | 5653 to 11875 ms | 221 to 627 ms |
+| Steady process RSS | 2.02 to 2.09 GiB | 3.93 to 4.01 GiB |
+| Peak process RSS | 2.11 to 2.15 GiB | 3.95 to 4.39 GiB |
 
-The measured extra footprint is 2.42 GiB steady and 2.71 GiB peak. RSS includes worker and native memory; JavaScript heap values describe only the host isolate. Cold timings are not disk-cold comparisons because the filesystem page cache was not cleared. These observations are not a tail-latency guarantee or a complete HTTP search measurement.
+The query worker costs about 1.9 GiB steady and 2.2 GiB peak. In the sign-up run past 500 ms the seed took 7.7 s against about 3 s in the other two; every thread of the process shares the one pinned CPU, and the cause is not isolated.
 
-Evidence: `reports/alpha-product-completion/query-worker-shared.json`, `reports/alpha-product-completion/query-worker-dedicated.json` and `reports/alpha-product-completion/query-worker-comparison.json`.
+A first search can still refuse with `search_space_reindexing`: the new account's first embed generation reads as moving until its cards, memory and documents sweeps finish. That window ran from 0 to 16.7 s across the sign-up runs. `tests/server/entry/boot/local-light-first-use.int.test.ts` pins the refusal during a first build; serving a first build while it runs needs an owner ruling.
 
-The separate signup and first-search evidence remains in `reports/alpha-product-completion/query-priority-remeasurement.json`. Signup took 95.5 ms and used packaged vectors rather than live seed embeddings. Immediate first search refused with search_space_reindexing; the first successful search took 2953.1 ms with an unloaded model. Readiness polling plus that request took 3757.3 ms; warm HTTP search took 80.3 ms.
-
-The shipped shared worker still misses the 500 ms requirement during active indexing, and cold first search remains slow. The owner explicitly keeps the dedicated query worker and warmup work parked for this launch. The measured memory increase is not approved. Measurement changes no production inference behavior and does not establish integrated signup or first-search acceptance. Active ONNX inference must finish cooperatively; interruption is not an accepted remedy.
+Reports: `reports/alpha-product-completion/query-worker-shared.json`, `reports/alpha-product-completion/query-worker-dedicated.json` and `reports/alpha-product-completion/query-priority-remeasurement.json`.

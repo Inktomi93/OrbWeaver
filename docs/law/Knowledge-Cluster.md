@@ -76,7 +76,11 @@ chunk via the injected `embeddingsStore` op, and the physical insert lives in
 
 `LOCAL_LIGHT_CPU_PERCENT` controls the local-light worker's native thread budget, leaving the server's CPU allocation unchanged. The default lives in `localLightCpuPercentSchema` in `packages/contracts/src/inference/local-light-config.ts`. `LOCAL_LIGHT_CPU_COUNT` and `LOCAL_LIGHT_CGROUP_ROOT` replace the CPUs and the cgroup tree the budget reads; unset, it reads the host. `LOCAL_LIGHT_DEVICE` names the execution device and defaults to the CPU.
 
-The budget applies to allocated CPUs, bounded by affinity and visible quotas. Threads round down, with a minimum of one. Model calls run sequentially; idle native pools do not spin. This is not a CPU-time quota: tokenization and auxiliary work can use additional CPU. Changing this budget leaves encoder fingerprints unchanged.
+The budget applies to allocated CPUs, bounded by affinity and visible quotas. Threads round down, with a minimum of one. Model calls run sequentially on each worker; idle native pools do not spin. This is not a CPU-time quota: tokenization and auxiliary work can use additional CPU. Changing this budget leaves encoder fingerprints unchanged.
+
+Interactive query embeds take priority over indexing embeds. A native call that has started always finishes; it is never interrupted. `LOCAL_LIGHT_QUERY_WORKER=on`, the default, runs query embeds on a dedicated query worker that holds its own copy of the encoder, so a query never waits for an indexing call. `off` runs every call on the shared worker, where a query runs ahead of queued indexing batches but after the active call. The memory cost and the owner ruling are in the header of `packages/inference/src/backends/local-light/worker-cache.ts`.
+
+A newly bound embed space and, with `LOCAL_LIGHT_PREFETCH=off`, the boot load into memory the search models whose weights a finished load left on disk. This warm-up downloads nothing.
 
 ## Seed vectors and live indexing
 

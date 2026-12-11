@@ -72,6 +72,7 @@ import {
   seedThemes,
   seedUserContent,
   settleBootSecrets,
+  warmLocalLightTargets,
 } from "./boot/index.ts";
 import { startPlannerMaintenance } from "./boot/planner-maintenance.ts";
 
@@ -653,7 +654,9 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     // first request hostage to a download on a box that is otherwise ready to serve. Fire-and-forget past
     // this point: the plan read is a resolver call that can be slow (it may warm a catalog), the walk is a
     // multi-minute download, and NEITHER may extend boot. An owner-less box (a fresh OIDC deploy) has no
-    // principal to resolve tasks as and simply keeps the lazy path until someone logs in.
+    // principal to resolve tasks as and simply keeps the lazy path until someone logs in. With the prefetch off, the
+    // weights a finished load left on disk still load into memory here, so the first search skips that load; this
+    // downloads nothing.
     if (bootOwner !== undefined) {
       const principal = bootOwner;
       superviseDetached(`local-light-prefetch:${seams.newOpaqueId()}`, "local-light.prefetch.plan", { enabled: env.LOCAL_LIGHT_PREFETCH }, async () => {
@@ -661,10 +664,14 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
           logger: seams.logger,
           resolve: built.runtime.resolve,
           principals: [principal],
-          enabled: env.LOCAL_LIGHT_PREFETCH === "on",
           signal: bootAbort.signal,
+          reach: env.LOCAL_LIGHT_PREFETCH === "on" ? "full" : "held",
         });
-        stopLocalLightPrefetch = built.runtime.localLight.prefetch.start(targets);
+        if (env.LOCAL_LIGHT_PREFETCH === "on") {
+          stopLocalLightPrefetch = built.runtime.localLight.prefetch.start(targets);
+        } else {
+          await warmLocalLightTargets(built.runtime.localLight.readiness, targets);
+        }
       });
     }
   }

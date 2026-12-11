@@ -6,6 +6,10 @@ import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightWorke
 /** Calls the scheduler and the worker each hold, queued or running, before new ones are refused: room for overlapping seeds, a stop for a flood. */
 export const LOCAL_LIGHT_MAX_PENDING = 64;
 
+/** The worker pool's roles: `shared` runs every call, `query` runs only interactive query embeds when the host keeps one. */
+const LOCAL_LIGHT_WORKER_ROLES = ["shared", "query"] as const;
+export type LocalLightWorkerRole = (typeof LOCAL_LIGHT_WORKER_ROLES)[number];
+
 export interface LocalLightBackendDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];
@@ -39,6 +43,8 @@ export interface LocalLightReadinessDeps {
   readonly completed: (target: LocalLightPrefetchTarget) => boolean;
   /** Record that a load of this target finished, for {@link LocalLightReadinessDeps.completed} to read. */
   readonly markCompleted: (target: LocalLightPrefetchTarget) => Promise<void>;
+  /** Wait until every worker that serves the target holds its model; never rejects. A warm-up waits for it, a load does not. */
+  readonly copies: (target: LocalLightPrefetchTarget) => Promise<void>;
   readonly log: InferenceLog;
 }
 
@@ -58,6 +64,8 @@ export interface StHead {
 }
 
 export interface WorkerModelCache extends LocalLightModelCache {
+  /** The pool's `query` worker as a cache, or `undefined` when the host runs every call on the shared worker. */
+  readonly query: LocalLightModelCache | undefined;
   /** Stop the worker and reject its pending calls, waiting a bounded time for it to exit. Every later call is
    *  refused as `aborted`: close runs at shutdown, and a worker started after it would be torn down mid-run. */
   readonly close: () => Promise<void>;
