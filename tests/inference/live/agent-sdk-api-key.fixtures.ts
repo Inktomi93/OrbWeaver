@@ -11,9 +11,6 @@ import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/
 import { ownedTempDir, resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { keyFromNames, keyNamesOf, noKeyReason } from "./live-key.fixtures.ts";
 
-const KEY_NAMES = keyNamesOf("anthropic");
-const KEY = keyFromNames(KEY_NAMES);
-const NO_KEY_REASON = noKeyReason("Anthropic", KEY_NAMES);
 // The runtime's alias for its cheapest model.
 const MODEL = "haiku";
 const AUTH_FAILED: ProviderErrorKind = "auth_failed";
@@ -26,6 +23,8 @@ type Skip = (note?: string) => never;
 export interface LiveAsk {
   readonly model: string;
   readonly history: ChatHistoryMessage[];
+  /** Sign in with the vendor-check key ahead of the product key, as cache:check's agent-sdk route does. */
+  readonly probeKeyFirst?: boolean;
 }
 
 const SIGN_IN_ASK: LiveAsk = { model: MODEL, history: [{ role: "user", content: [{ type: "text", text: "Reply with the single word OK." }] }] };
@@ -38,8 +37,10 @@ export async function liveApiKeyTurn(
   skip: Skip,
   ask: LiveAsk = SIGN_IN_ASK,
 ): Promise<string> {
-  if (KEY === null) {
-    return skip(NO_KEY_REASON);
+  const keyNames = keyNamesOf("anthropic", ask.probeKeyFirst === true);
+  const key = keyFromNames(keyNames);
+  if (key === null) {
+    return skip(noKeyReason("Anthropic", keyNames));
   }
   // The runtime needs a home; a fresh one keeps the operator's own Claude state out of the child.
   await using lifetime = new AsyncDisposableStack();
@@ -49,7 +50,7 @@ export async function liveApiKeyTurn(
     await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkNative: {}, startJobs: false, hostEnv: { ["HOME"]: home } });
     const principal = await root.principalFor(root.ownerId);
     const row = builtinAgentSdkRow("apiKey");
-    const credential = await root.services.credentials.add({ principal, provider: row.id, key: KEY });
+    const credential = await root.services.credentials.add({ principal, provider: row.id, key });
     const connection = await root.services.connection.create({
       principal,
       providerId: row.id,

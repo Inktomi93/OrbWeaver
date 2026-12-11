@@ -17,6 +17,7 @@ test("Sonnet 5 answers a turn whose history holds a system row after a user turn
 }) => {
   const ask: LiveAsk = {
     model: MODEL,
+    probeKeyFirst: true,
     history: [
       { role: "user", content: [{ type: "text", text: "Hi." }] },
       { role: "system", content: `Reply only with the word ${CANARY}.` },

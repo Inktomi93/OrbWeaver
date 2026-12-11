@@ -4,9 +4,8 @@
 // answers instead of refusing the role. Each case annotates the request ids and the reply, whose canary word records
 // whether the model obeyed the row. Tagged `live`, so only `E2E_LIVE=1` runs it; each turn spends a few tokens. The
 // agent-sdk wire's case is `agent-sdk-system-row.int.test.ts`.
-import { OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
-import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { conformanceRoot } from "../conformance/runtime.fixtures.ts";
@@ -62,8 +61,9 @@ test.for(WIRES)(
     }
     await annotate(JSON.stringify(turn.requestIds), "request ids");
     await annotate(JSON.stringify({ obeyed: turn.reply.includes(CANARY), reply: turn.reply }), "reply");
-    // The row went out as its own system message between the two turns it sits between, not folded into user text.
-    expect(nonEmpty(turn.events).some((event) => event.kind === "warning" && event.code === WARNING_CODE.historyReshapedForRoleFloor)).toBe(false);
+    // The row went out as its own system message between the two turns it sits between: a row the role floor folded
+    // would leave the body ending user, assistant, user.
+    expect(sent).toHaveLength(1);
     const [body] = sent;
     const roles = wireMessages(body?.body ?? {}, "messages").map((message) => message.role);
     expect(roles.slice(-4)).toEqual(["user", "system", "assistant", "user"]);
