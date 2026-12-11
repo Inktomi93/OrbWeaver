@@ -9,8 +9,9 @@ import { WORD_EFFECT_DEFAULT, WORD_EXTRAS_MAX, WORD_LISTS_ATTACHED_MAX, WORD_PHR
 import { Button } from "@orb/ui/button";
 import type { ComboboxChipDetail } from "@orb/ui/combobox";
 import { Combobox } from "@orb/ui/combobox";
+import { EmptyState } from "@orb/ui/empty-state";
 import { Field } from "@orb/ui/field";
-import { ExternalLink, Icon } from "@orb/ui/icons";
+import { ExternalLink, Icon, Type } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { MenuItem } from "@orb/ui/menu";
@@ -40,12 +41,15 @@ import {
   WORDS_OPEN_LIBRARY_NAME,
   WORDS_SECTION_KICKER,
   WORDS_SLOP_HINT,
+  WORDS_SLOP_MISSING_BODY,
   WORDS_SLOP_NAME,
   WORDS_SLOP_NONE,
   wordEffectText,
   wordStatusLine,
+  wordsSlopCreateName,
+  wordsSlopMissingTitle,
 } from "#lib";
-import { openConfigTo } from "#state";
+import { openConfigTo, selectCollectionMember } from "#state";
 import { EntryListEditor } from "./entry-list-editor.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { RowActionsMenu } from "./row-actions-menu.tsx";
@@ -187,14 +191,52 @@ function SlopField({
   const hint =
     antislop && value !== undefined ? `Your antislop proxy uses its own list named ${value}. The phrases in your Word lists are not sent.` : WORDS_SLOP_HINT;
   return (
-    <Field hint={hint} label={WORDS_SLOP_NAME}>
-      <Select
-        aria-label={WORDS_SLOP_NAME}
-        items={items}
-        onValueChange={(next): void => onChange(next === SLOP_NONE_VALUE || next === null ? undefined : next)}
-        value={value ?? SLOP_NONE_VALUE}
-      />
-    </Field>
+    <Stack gap="field">
+      <Field hint={hint} label={WORDS_SLOP_NAME}>
+        <Select
+          aria-label={WORDS_SLOP_NAME}
+          items={items}
+          onValueChange={(next): void => onChange(next === SLOP_NONE_VALUE || next === null ? undefined : next)}
+          value={value ?? SLOP_NONE_VALUE}
+        />
+      </Field>
+      {/* An antislop proxy holds the list by name itself; anywhere else a name the library lacks pushes nothing down. */}
+      {missing && !antislop ? <MissingSlopList name={value} /> : null}
+    </Stack>
+  );
+}
+
+// The slop list's name with no library list behind it: said, with the list one press away under that name.
+function MissingSlopList({ name }: { readonly name: string }): ReactElement {
+  const trpc = useTRPC();
+  const invalidation = useInvalidation();
+  const create = useCreateWordList({ trpc, invalidation });
+  return (
+    <EmptyState
+      action={
+        <Button
+          loading={create.isPending}
+          onClick={(): void =>
+            create.mutate(
+              { name, effect: WORD_EFFECT_DEFAULT, entries: [] },
+              {
+                onSuccess: (list): void => {
+                  openConfigTo(WORD_LISTS_GROUP_ID);
+                  selectCollectionMember(WORD_LISTS_GROUP_ID, list.id);
+                },
+              },
+            )
+          }
+          size="sm"
+          variant="outline"
+        >
+          {wordsSlopCreateName(name)}
+        </Button>
+      }
+      description={WORDS_SLOP_MISSING_BODY}
+      icon={<Icon icon={Type} size="lg" />}
+      title={wordsSlopMissingTitle(name)}
+    />
   );
 }
 

@@ -11,8 +11,11 @@
 // - A ban entry is a hard cut; a pushed-down entry (a negative word bias) is cut once per position, then kept. A boost
 //   and a token-id key stay ordinary logit bias.
 // - The retries are capped per reply and per position (`PHRASE_BAN_LIMITS`); a phrase kept at a cap is a named drop.
-// - An attempt this file aborts reports no usage of its own: the server answered no body to count. On an unmetered
-//   row no cost rides on it.
+// - The reply's `maxOutputTokens` caps what the reader gets: the accepted reply and the first attempt's reasoning, counted
+//   on the row's own tokenizer. A token a cut threw away is not spent against it, as on the antislop proxy. The turn's
+//   `tokensOut` reports every token the server generated, an aborted attempt's counted on the tokenizer too.
+// - The turn's reasoning and time to first token are the first attempt's, the one the reader watched stream, answered or
+//   cut. A later attempt continues mid-reply; its reasoning never streams and is never kept.
 
 import type { ModelDelta, PrefillMode, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
@@ -26,7 +29,7 @@ import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { OpenAiCompatChatDeps, TokenLexicon, TokenTarget } from "./contract.ts";
-import { bannedPhraseReasons, tokenTargetOf, untokenizedWords } from "./tokens.ts";
+import { bannedPhraseReasons, countTokens, tokenTargetOf, untokenizedWords } from "./tokens.ts";
 
 type ChatCompletionsRequest = ChatRequestOnApi<"chat-completions">;
 type ChatCompletionsRunner = (req: ChatCompletionsRequest, deps: OpenAiCompatChatDeps) => Promise<ChatResult>;
@@ -160,16 +163,31 @@ function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ResolvedWarn
   };
 }
 
+// What the first attempt showed the reader, kept from its stream: an attempt the ban cut answers no result to read it from.
+interface FirstAttempt {
+  readonly reasoning: string;
+  readonly ttftMs: number | null;
+}
+
+// The first attempt's part of the turn's result: its own answer's when it answered, else what its stream showed.
+function firstAttemptPart(answered: ChatResult | null, shown: FirstAttempt): Pick<ChatResult, "reasoning" | "reasoningParts" | "reasoningRedacted" | "ttftMs"> {
+  if (answered !== null) {
+    return { reasoning: answered.reasoning, reasoningParts: answered.reasoningParts, reasoningRedacted: answered.reasoningRedacted, ttftMs: answered.ttftMs };
+  }
+  // A cut attempt's reasoning is the streamed prose only: the wire's replayable parts arrive on the finished answer it never sent.
+  return { reasoning: shown.reasoning, reasoningParts: undefined, reasoningRedacted: false, ttftMs: shown.ttftMs };
+}
+
 // One result for the whole turn: the accepted text as the reply, the first attempt's reasoning, every attempt's usage
-// summed and its warnings once each, and the last attempt's finish.
-function joinedResult(results: readonly ChatResult[], reply: string, warnings: readonly ResolvedWarning[], at: number): ChatResult {
-  const [first] = results;
+// summed with the cut attempts' counted output, its warnings once each, and the last attempt's finish.
+function joinedResult(turn: BannedTurn, reply: string, at: number): ChatResult {
+  const { results } = turn;
   const last = results.at(-1);
-  if (first === undefined || last === undefined) {
+  if (last === undefined) {
     throw new Error("phrase ban: a turn ended with no answered attempt");
   }
   const seen = new Set<string>();
-  const events = [...results.flatMap((result) => result.events), ...warnings.map((warning) => ({ kind: "warning" as const, at, ...warning }))].filter(
+  const events = [...results.flatMap((result) => result.events), ...turn.warnings.map((warning) => ({ kind: "warning" as const, at, ...warning }))].filter(
     (event) => {
       const key = JSON.stringify(event.kind === "warning" ? { ...event, at: 0 } : event);
       if (seen.has(key)) {
@@ -183,12 +201,9 @@ function joinedResult(results: readonly ChatResult[], reply: string, warnings: r
   return {
     ...last,
     reply,
-    reasoning: first.reasoning,
-    reasoningParts: first.reasoningParts,
-    reasoningRedacted: first.reasoningRedacted,
-    ttftMs: first.ttftMs,
+    ...firstAttemptPart(turn.firstAnswer, turn.firstShown),
     numTurns: results.reduce((sum, result) => sum + result.numTurns, 0),
-    usage: { ...last.usage, ...usage },
+    usage: { ...last.usage, ...usage, tokensOut: turn.cutTokensOut === 0 ? usage.tokensOut : (usage.tokensOut ?? 0) + turn.cutTokensOut },
     logprobs: undefined,
     events,
   };
@@ -222,13 +237,43 @@ interface AttemptEnd {
 class BannedTurn {
   readonly #ban;
   readonly #sink: ChatCompletionsRequest["onDelta"];
+  readonly #target: TokenTarget;
   readonly results: ChatResult[] = [];
   readonly warnings: ResolvedWarning[] = [];
+  /** The output of the attempts the ban cut, counted on the row's tokenizer. */
+  cutTokensOut = 0;
+  /** The first attempt's own answer, or `null` when the ban cut it. */
+  firstAnswer: ChatResult | null = null;
+  firstShown: FirstAttempt = { reasoning: "", ttftMs: null };
+  #attempts = 0;
   #released = 0;
 
-  constructor(entries: readonly NativeEntry[], sink: ChatCompletionsRequest["onDelta"]) {
+  constructor(entries: readonly NativeEntry[], sink: ChatCompletionsRequest["onDelta"], target: TokenTarget) {
     this.#ban = createPhraseBan(entries, PHRASE_BAN_LIMITS);
     this.#sink = sink;
+    this.#target = target;
+  }
+
+  /** Every token the attempts generated so far: each answered attempt's reported tokens and each cut one's count. */
+  generated(): number {
+    return this.results.reduce((sum, result) => sum + (result.usage.tokensOut ?? 0), this.cutTokensOut);
+  }
+
+  /** What the reader's reply has spent of the cap: `accepted` and the first attempt's reasoning on the row's tokenizer.
+   *  A tokenizer that fails right then is read as every token generated so far, which only ends the reply sooner. */
+  async kept(accepted: string, deps: OpenAiCompatChatDeps, signal: AbortSignal): Promise<number> {
+    const counted = `${this.firstShown.reasoning}${accepted}`;
+    if (counted.length === 0) {
+      return 0;
+    }
+    try {
+      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout }, this.#target, counted, signal);
+    } catch (err) {
+      if (signal.aborted) {
+        throw err;
+      }
+      return this.generated();
+    }
   }
 
   release(text: string, to: number): void {
@@ -251,20 +296,26 @@ class BannedTurn {
   // One attempt from `accepted`: streamed through the ban, aborted at the first cut.
   async attempt(run: ChatCompletionsRunner, req: ChatCompletionsRequest, deps: OpenAiCompatChatDeps, accepted: string): Promise<AttemptEnd> {
     const controller = new AbortController();
-    const first = this.results.length === 0;
+    const first = this.#attempts === 0;
+    this.#attempts += 1;
+    const startedAt = deps.now();
     // A box, not `let`s: the stream callback writes it, and TypeScript narrows a `let` read after an `await` to its
     // initializer.
-    const seen: { text: string; cut: PhraseCut<NativeEntry> | null } = { text: accepted, cut: null };
+    const seen: { text: string; cut: PhraseCut<NativeEntry> | null; deltas: number } = { text: accepted, cut: null, deltas: 0 };
     const onDelta = (delta: ModelDelta): void => {
+      if (first && this.firstShown.ttftMs === null) {
+        this.firstShown = { ...this.firstShown, ttftMs: deps.now() - startedAt };
+      }
       if (delta.kind !== "text") {
-        // A continuation's reasoning restarts mid-reply; only the first attempt's is the turn's.
         if (first) {
+          this.firstShown = { ...this.firstShown, reasoning: this.firstShown.reasoning + delta.text };
           this.#sink?.(delta);
         }
         return;
       }
       if (seen.cut === null) {
         seen.text += delta.text;
+        seen.deltas += 1;
         seen.cut = this.check(seen.text, false);
         if (seen.cut !== null) {
           controller.abort();
@@ -275,14 +326,51 @@ class BannedTurn {
     try {
       const result = await run({ ...req, history: historyWithPrefix(req.history, accepted), signal, onDelta }, deps);
       this.results.push(result);
-      return { ...seen, result };
+      if (first) {
+        this.firstAnswer = result;
+      }
+      return { text: seen.text, cut: seen.cut, result };
     } catch (err) {
       if (seen.cut === null || req.signal.aborted) {
         throw err;
       }
-      return { ...seen, result: null };
+      this.cutTokensOut += await this.#countCut(seen.text.slice(accepted.length), seen.deltas, deps, req.signal);
+      return { text: seen.text, cut: seen.cut, result: null };
     }
   }
+
+  // A cut attempt's output on the row's tokenizer. A tokenizer that fails right then counts one token per streamed text
+  // delta, the unit an own server streams in, so the cap still holds.
+  async #countCut(text: string, deltas: number, deps: OpenAiCompatChatDeps, signal: AbortSignal): Promise<number> {
+    try {
+      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout }, this.#target, text, signal);
+    } catch (err) {
+      if (signal.aborted) {
+        throw err;
+      }
+      return deltas;
+    }
+  }
+}
+
+// The step bias at `at`: this cut's joined with every earlier cut's there, the stronger push kept for a token both name.
+// The positions past `at` belonged to text the cut throws away.
+function biasAtPosition(
+  biasAt: Map<number, Readonly<Record<string, number>>>,
+  at: number,
+  bias: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> {
+  for (const position of [...biasAt.keys()]) {
+    if (position > at) {
+      biasAt.delete(position);
+    }
+  }
+  const joined: Record<string, number> = { ...biasAt.get(at) };
+  for (const [token, value] of Object.entries(bias)) {
+    joined[token] = Math.min(joined[token] ?? value, value);
+  }
+  biasAt.set(at, joined);
+  return joined;
 }
 
 // The params of the next attempt: a step asks for one token under the cut's bias; a free attempt asks for what is left.
@@ -290,7 +378,7 @@ function attemptParams(params: UserIntent, step: Readonly<Record<string, number>
   if (step !== null) {
     return { ...params, maxOutputTokens: STEP_TOKENS, logitBias: { ...params.logitBias, ...step } };
   }
-  return remaining === undefined ? params : { ...params, maxOutputTokens: remaining };
+  return remaining === undefined ? params : { ...params, maxOutputTokens: Math.max(remaining, STEP_TOKENS) };
 }
 
 async function runBanned(
@@ -299,14 +387,16 @@ async function runBanned(
   deps: OpenAiCompatChatDeps,
   native: { readonly entries: readonly NativeEntry[]; readonly target: TokenTarget },
 ): Promise<ChatResult> {
-  const turn = new BannedTurn(native.entries, req.onDelta);
+  const turn = new BannedTurn(native.entries, req.onDelta, native.target);
   const cap = req.params.maxOutputTokens;
   let accepted = "";
   let step: Readonly<Record<string, number>> | null = null;
+  // Each cut position's step bias, every phrase cut there so far, so the step at a position steers off all of them.
+  const biasAt = new Map<number, Readonly<Record<string, number>>>();
   for (;;) {
-    const spent = turn.results.reduce((sum, result) => sum + (result.usage.tokensOut ?? 0), 0);
-    const remaining = cap === undefined ? undefined : cap - spent;
-    if (remaining !== undefined && remaining <= 0) {
+    const remaining = cap === undefined ? undefined : cap - (await turn.kept(accepted, deps, req.signal));
+    // A turn whose only attempt was cut has no answer to end on, so its step still runs, one token past a spent cap.
+    if (remaining !== undefined && remaining <= 0 && turn.results.length > 0) {
       break;
     }
     const end = await turn.attempt(run, { ...req, params: attemptParams(req.params, step, remaining) }, deps, accepted);
@@ -325,10 +415,10 @@ async function runBanned(
     }
     const next = await stepAfter(cut, end.text, { deps, target: native.target, signal: req.signal });
     accepted = end.text.slice(0, next.at);
-    step = next.bias;
+    step = biasAtPosition(biasAt, next.at, next.bias);
   }
   turn.release(accepted, accepted.length);
-  return joinedResult(turn.results, accepted, turn.warnings, deps.now());
+  return joinedResult(turn, accepted, deps.now());
 }
 
 // What the row does with one entry once the server's own verdicts are in.

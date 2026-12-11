@@ -3,7 +3,7 @@
 // at the ban end of the scale and a bias entry at its own value, so a preset keeps every phrase it held and states none
 // of them in the retired knobs. The write door refuses the retired knobs, so only the lift can carry them forward.
 import { DEFAULT_PROMPT_CONFIG, PROMPT_CONFIG_SCHEMA_VERSION, parsePromptConfig, promptConfigWriteSchema } from "@orb/contracts/preset";
-import { WORD_EFFECT_BAN, WORD_EFFECT_MAX, WORD_EFFECT_MIN } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_MAX, WORD_EFFECT_MIN, WORD_EXTRAS_MAX } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 
 const V9 = 9;
@@ -55,4 +55,12 @@ test("the write door refuses the retired knobs, and takes the extras and attache
   expect(promptConfigWriteSchema.safeParse(written).success).toBe(false);
   const lifted = { ...DEFAULT_PROMPT_CONFIG, params: { wordLists: ["Slop"], wordExtras: [{ phrase: "shivers", effect: WORD_EFFECT_BAN }] } };
   expect(promptConfigWriteSchema.safeParse(lifted).success).toBe(true);
+});
+
+test("a stored bias past the editor's extras limit lifts whole: the retired knobs had no limit, so no phrase is lost", () => {
+  const count = WORD_EXTRAS_MAX + 200;
+  const logitBias = Object.fromEntries(Array.from({ length: count }, (_, index) => [`word${String(index)}`, -10]));
+  const config = parsePromptConfig(storedAtV9({ logitBias }));
+  expect(config.params.wordExtras).toHaveLength(count);
+  expect(config.params.wordExtras?.at(-1)).toStrictEqual({ phrase: `word${String(count - 1)}`, effect: -10 });
 });

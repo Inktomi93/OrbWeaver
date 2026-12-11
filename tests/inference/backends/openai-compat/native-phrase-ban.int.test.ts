@@ -3,7 +3,7 @@
 // The native phrase ban through the composed root: a preset's attached Word lists expand on the turn, and on an
 // unmetered llama.cpp row that opts in, continues a reply and takes token bias, a listed phrase is cut before the reader sees it
 // and asked again from the prefix with the phrase's first token biased for one step. The retries stop at their cap, a
-// slop list pushes down softly, the room's names are left alone, and a metered row never retries. Only the server's
+// slop list pushes down softly, an entry that is one of the room's names is left alone, and a metered row never retries. Only the server's
 // `/chat/completions` and `/tokenize` are scripted; the lists are written through the product's own router.
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
@@ -11,6 +11,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { ChatEvent, ChatResult } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, toyIds, toyPieces, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -44,6 +45,7 @@ interface Turn {
   readonly result: ChatResult;
   readonly chats: readonly RecordedRequest["body"][];
   readonly streamed: string;
+  readonly streamedReasoning: string;
 }
 
 interface TurnSpec {
@@ -53,6 +55,16 @@ interface TurnSpec {
   readonly replies: readonly OpenAiReply[];
   readonly names?: readonly string[];
   readonly declaredFeatures?: Parameters<typeof wireConnection>[1]["declaredFeatures"];
+  /** The model reasons before it replies. */
+  readonly reasons?: boolean;
+  readonly clock?: ReturnType<typeof createFrozenClock>;
+  /** Runs as the server takes chat request `index`, before it answers. */
+  readonly atRequest?: (index: number) => void;
+}
+
+/** A reply as a server streams it: one piece per word, each with the whitespace that follows it. */
+function words(text: string): readonly string[] {
+  return text.split(/(?<= )/u);
 }
 
 async function runTurn(spec: TurnSpec): Promise<Turn> {
@@ -62,6 +74,7 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
     recorded,
     () => {
       const reply = spec.replies[next];
+      spec.atRequest?.(next);
       next += 1;
       if (reply === undefined) {
         throw new Error("the case scripted fewer replies than the turn asked for");
@@ -71,6 +84,7 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
     spec.replies.length,
   );
   await using root = await createRuntimeRoot({
+    ...(spec.clock === undefined ? {} : { clock: spec.clock }),
     providerFetch: async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
@@ -91,12 +105,13 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
     ...(spec.providerId === "llama-cpp" ? { baseUrl: LLAMA_URL } : {}),
     declaredFeatures: spec.declaredFeatures ?? { phraseBan: true },
     capability: generationCapability({
-      reasoning: { mode: "none", enabled: false },
+      reasoning: spec.reasons === true ? { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } : { mode: "none", enabled: false },
       sampling: { temperature: { min: 0, max: 2 }, logitBias: true, bannedStrings: true },
       turns: { assistantPrefill: true, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: false },
     }),
   });
   let streamed = "";
+  let streamedReasoning = "";
   const result = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
@@ -107,10 +122,12 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
     onDelta: (delta) => {
       if (delta.kind === "text") {
         streamed += delta.text;
+      } else {
+        streamedReasoning += delta.text;
       }
     },
   });
-  return { result, chats: recorded.map(({ body }) => body), streamed };
+  return { result, chats: recorded.map(({ body }) => body), streamed, streamedReasoning };
 }
 
 // The trailing assistant row a continuation sent, or `undefined` when the request ends on the user.
@@ -185,17 +202,19 @@ test("a slop list pushes its phrase down once at its own effect, and keeps it wh
   expect(warningsOf(result.events).filter((warning) => warning.knob === "logitBias")).toStrictEqual([]);
 });
 
-test("a phrase that holds a name the turn states is never cut, while the same list cuts without the names", async () => {
-  const lists = [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: ["mary jane smiled"] }];
+test("the turn's names are an allow list of whole entries: a listed name rides free, and a phrase that only holds one is cut", async () => {
+  // "always" holds the name "Al"; "Mary Jane" is one of the names the turn states.
+  const lists = [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [NAME, "always"] }];
   const named = await runTurn({
     providerId: "llama-cpp",
     lists,
     params: { wordLists: ["Bans"] },
-    names: [NAME],
-    replies: [{ content: "Mary Jane smiled." }],
+    names: ["Al", NAME],
+    replies: [{ content: "Mary Jane always smiled." }, { content: " often", finish: "length" }, { content: " smiled." }],
   });
-  expect(named.chats).toHaveLength(1);
-  expect(named.result.reply).toBe("Mary Jane smiled.");
+  expect(named.chats).toHaveLength(3);
+  expect(named.result.reply).toBe("Mary Jane often smiled.");
+  expect(prefillOf(named.chats[1] ?? {})).toContain("Mary Jane");
 
   const unnamed = await runTurn({
     providerId: "llama-cpp",
@@ -243,4 +262,99 @@ test("a row that does not opt in sends its phrases to the server's own ban and n
   expect(result.reply).toBe("Her gaze held.");
   // llama.cpp's own ban: a one-token phrase rides its logit bias as `false`.
   expect(chats[0]?.["logit_bias"]).toStrictEqual({ gaze: false });
+});
+
+test("a ban that holds a pushed-down word is cut once it is whole, after the word was pushed down once and kept", async () => {
+  const banned = "a smirk played on her lips";
+  const { result, chats, streamed } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [
+      { name: "Bans", effect: WORD_EFFECT_BAN, entries: [banned] },
+      { name: "Slop", effect: SLOP_EFFECT, entries: ["smirk"] },
+    ],
+    params: { wordLists: ["Bans", "Slop"] },
+    replies: [
+      // The pushed-down word settles first and is cut; the step writes it again, where it is kept.
+      { pieces: words("He looked up. A smirk played on her lips.") },
+      { pieces: [" smirk"], finish: "length" },
+      // The ban is whole now: cut back to its start, and the reply goes on another way.
+      { pieces: words(" played on her lips.") },
+      { pieces: [" Her"], finish: "length" },
+      { pieces: words(" eyes narrowed.") },
+    ],
+  });
+
+  expect(chats).toHaveLength(5);
+  expect(result.reply).toBe("He looked up. Her eyes narrowed.");
+  expect(streamed).toBe(result.reply);
+  expect(prefillOf(chats[4] ?? {})).toContain("He looked up. Her");
+});
+
+test("the cap counts the reply the reader gets, never a cut attempt's text, and the reported output counts every attempt", async () => {
+  const lead = "word ".repeat(80);
+  const cutText = `${lead}A testament to `;
+  const { chats, result } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"], maxOutputTokens: 100 },
+    replies: [
+      { pieces: words(`${lead}A testament to love.`), usage: { prompt: 10, completion: 90 } },
+      { pieces: [" The"], finish: "length", usage: { prompt: 10, completion: 1 } },
+      { pieces: [" end."], usage: { prompt: 10, completion: 2 } },
+    ],
+  });
+
+  const accepted = `${lead.trimEnd()} The`;
+  expect(chats.map((body) => body["max_tokens"])).toEqual([100, 1, 100 - toyIds(accepted).length]);
+  expect(result.reply).toBe(`${accepted} end.`);
+  // The cut attempt answered no usage: its streamed text counts on the tokenizer, beside the two answered attempts.
+  expect(result.usage.tokensOut).toBe(toyIds(cutText).length + 1 + 2);
+});
+
+test("after a cut first attempt the turn keeps its reasoning and time to first token, and a later attempt's reasoning never streams", async () => {
+  const clock = createFrozenClock();
+  const firstWait = 700;
+  const { result, streamedReasoning } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    reasons: true,
+    clock,
+    // Only the first attempt is slow to answer, so only its time to first token is long.
+    atRequest: (index) => {
+      if (index === 0) {
+        clock.advance(firstWait);
+      }
+    },
+    replies: [
+      { reasoning: ["Plan", " the scene."], pieces: words("She smiled. A testament to love.") },
+      { reasoning: ["Again"], pieces: [" Her"], finish: "length" },
+      { reasoning: ["More"], pieces: words(" eyes shone.") },
+    ],
+  });
+
+  expect(result.reply).toBe("She smiled. Her eyes shone.");
+  expect(streamedReasoning).toBe("Plan the scene.");
+  expect(result.reasoning).toBe("Plan the scene.");
+  expect(result.ttftMs).toBe(firstWait);
+});
+
+test("a second phrase cut where the first was steers the next step off both, so the reply cannot trade one for the other", async () => {
+  const other = "the very picture of";
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED, other] }],
+    params: { wordLists: ["Bans"] },
+    replies: [
+      { pieces: words("She was a testament to love.") },
+      { pieces: [" the"], finish: "length" },
+      { pieces: words(" very picture of love.") },
+      { pieces: [" truly"], finish: "length" },
+      { pieces: words(" kind.") },
+    ],
+  });
+
+  expect(result.reply).toBe("She was truly kind.");
+  expect(chats[1]?.["logit_bias"]).toStrictEqual(stepBias(BANNED, WORD_EFFECT_BAN));
+  expect(chats[3]?.["logit_bias"]).toStrictEqual({ ...stepBias(BANNED, WORD_EFFECT_BAN), ...stepBias(other, WORD_EFFECT_BAN) });
 });

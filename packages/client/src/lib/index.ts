@@ -578,8 +578,11 @@ export {
   WORDS_OPEN_LIBRARY_NAME,
   WORDS_SECTION_KICKER,
   WORDS_SLOP_HINT,
+  WORDS_SLOP_MISSING_BODY,
   WORDS_SLOP_NAME,
   WORDS_SLOP_NONE,
+  wordsSlopCreateName,
+  wordsSlopMissingTitle,
 } from "./word-lists-names.ts";
 export type { WordScaleStep } from "./word-vocabulary.ts";
 export {

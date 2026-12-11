@@ -17,8 +17,10 @@ test("a listed phrase is cut back over the whitespace before it, whatever its ca
 });
 
 test("a phrase needs a word boundary at a letter end, and waits for one at the end of unfinished text", () => {
-  const ban = createPhraseBan([{ phrase: "ban", soft: false }], LIMITS);
-  expect(ban.check("a banana split", true, 0).cut).toBeNull();
+  // One matcher per reply: a matcher reads its calls as one reply growing.
+  const entries: readonly PhraseBanEntry[] = [{ phrase: "ban", soft: false }];
+  expect(createPhraseBan(entries, LIMITS).check("a banana split", true, 0).cut).toBeNull();
+  const ban = createPhraseBan(entries, LIMITS);
   // "ban" at the very end may still become "banana": not settled until more text or the end.
   expect(ban.check("the ban", false, 0).cut).toBeNull();
   expect(ban.check("the ban", true, 0).cut?.match.start).toBe(4);
@@ -78,6 +80,45 @@ test("a cut forgets the cuts made past it, which belonged to discarded text", ()
   expect(ban.check("Long a testament to grit", false, 0).cut?.at).toBe(4);
   // The position-8 cut belonged to text the earlier cut threw away, so position 8 has its cut again.
   expect(ban.check("Long ago a testament to grit", false, 0).cut?.at).toBe(8);
+});
+
+// A reply that grows token by token, as a server streams it: each prefix is checked unfinished, the whole text finished.
+function streamed(text: string): readonly { readonly text: string; readonly done: boolean }[] {
+  const words = text.split(/(?<= )/u);
+  return words.map((_, index) => ({ text: words.slice(0, index + 1).join(""), done: index === words.length - 1 }));
+}
+
+const SMIRK_BAN: PhraseBanEntry = { phrase: "a smirk played on her lips", soft: false };
+const SMIRK_TEXT = "He looked up. A smirk played on her lips.";
+
+test("a kept entry inside a longer ban that started earlier leaves the ban to be cut once it is whole", () => {
+  const smirk: PhraseBanEntry = { phrase: "smirk", soft: true };
+  const ban = createPhraseBan([SMIRK_BAN, smirk], LIMITS);
+  // The soft word settles first and is pushed down; the step writes it again at the same place, where it is kept.
+  expect(ban.check("He looked up. A smirk ", false, 0).cut?.match.entry).toBe(smirk);
+  expect(ban.check("He looked up. A smirk ", false, 0).kept.map((kept) => kept.reason)).toEqual(["soft-once"]);
+  const cuts = streamed(SMIRK_TEXT).map((step) => ban.check(step.text, step.done, 0).cut);
+  expect(cuts.filter((cut) => cut !== null).map((cut) => cut.match.entry)).toEqual([SMIRK_BAN]);
+});
+
+test("an inner ban kept at its position cap leaves the outer ban that holds it to be cut", () => {
+  const inner: PhraseBanEntry = { phrase: "smirk", soft: false };
+  const ban = createPhraseBan([SMIRK_BAN, inner], { maxCuts: 8, maxCutsPerPosition: 1 });
+  expect(ban.check("He looked up. A smirk ", false, 0).cut?.match.entry).toBe(inner);
+  expect(ban.check("He looked up. A smirk ", false, 0).kept.map((kept) => kept.reason)).toEqual(["position-cap"]);
+  const cut = ban.check(SMIRK_TEXT, true, 0).cut;
+  expect(cut?.match.entry).toBe(SMIRK_BAN);
+  expect(cut?.at).toBe(13);
+});
+
+test("text after a kept match is held while a longer listed phrase that started before it can still complete", () => {
+  const smirk: PhraseBanEntry = { phrase: "smirk", soft: true };
+  const ban = createPhraseBan([SMIRK_BAN, smirk], LIMITS);
+  ban.check("He looked up. A smirk ", false, 0);
+  const kept = ban.check("He looked up. A smirk played", false, 0);
+  expect(kept.cut).toBeNull();
+  // The outer ban starts at 14 and is not settled: nothing from it on may leave.
+  expect(kept.safe).toBeLessThanOrEqual(14);
 });
 
 test("of two phrases starting at one place the longer one is the match, and a blank phrase is never listed", () => {
