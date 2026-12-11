@@ -27,6 +27,8 @@ import type { Resolved, ResolvedOn } from "./resolved.ts";
 
 // The base deadline of one remote embed request when its row states none.
 const DEFAULT_EMBED_REQUEST_TIMEOUT_MS = 120_000;
+// The base deadline of one image-generation request when its row states none: a local diffusion server takes minutes per image.
+const DEFAULT_IMAGE_REQUEST_TIMEOUT_MS = 600_000;
 
 /** Cold in-process loading gets its own bound rather than a remote request deadline. */
 export const LOCAL_ENCODER_PROBE_TIMEOUT_MS = 600_000;
@@ -34,6 +36,12 @@ export const LOCAL_ENCODER_PROBE_TIMEOUT_MS = 600_000;
 export interface EmbeddingExecution {
   readonly widthProbeTimeoutMs: number;
   readonly seedVectors: boolean;
+}
+
+/** The deadline one image-generation request gets: the row's `requestTimeoutMs`, else ten minutes. It does not reuse the
+ *  embed default because one image can take minutes on a local server. */
+export function imageRequestTimeoutMs(features: Pick<EndpointFeatures, "requestTimeoutMs">): number {
+  return features.requestTimeoutMs ?? DEFAULT_IMAGE_REQUEST_TIMEOUT_MS;
 }
 
 /** The deadline one remote embed request gets: the row's `requestTimeoutMs`, else the wire default. The openai-compat

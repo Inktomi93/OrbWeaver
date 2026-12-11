@@ -1,8 +1,9 @@
 // The HTTP transport door: fetch, abort, retry, SSE, error classification, the provider log and the response cache
 // every backend and reader shares. Only what another module imports is forwarded.
 
+export { EMBED_CLAMPED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
+export { overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,
@@ -29,10 +30,9 @@ export {
   withoutEmptyKeyHeader,
 } from "./fetch-json.ts";
 export { observeChatResult } from "./generation-observation.ts";
-export { isIdleTrip, turnAbortSignal } from "./idle-timeout.ts";
+export { isIdleTrip, requestDeadline, turnAbortSignal } from "./idle-timeout.ts";
 export { createLiveEvents } from "./live-events.ts";
 export {
-  EMBED_CLAMPED_EVENT,
   logTaskWarnings,
   PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT,
   PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT,
@@ -50,7 +50,6 @@ export {
   PROVIDER_TURN_EVENT,
   PROVIDER_UNMODELLED_EVENT,
   providerLogger,
-  RERANK_CLAMPED_EVENT,
 } from "./provider-log.ts";
 export { rateLimitFromHeaders } from "./rate-limit-headers.ts";
 export { requestIdsFromHeaders } from "./request-ids.ts";
@@ -65,10 +64,11 @@ export {
   speaksResponseReplay,
 } from "./response-cache.ts";
 export { runWithPreCommitRetry } from "./retry.ts";
-export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
+export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "./sanitize.ts";
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
-export { waitForTimeout } from "./timers.ts";
+export { abortableSleep } from "./timers.ts";
 export { finishedTurn } from "./turn-finish.ts";
-export { emitTurnSpanEvents } from "./turn-span.ts";
+export { cacheHitRatioOf, emitTurnSpanEvents } from "./turn-span.ts";
 export { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, MODELS_PATH, SSE_DONE, TRAILING_SLASH_RE } from "./wire-literals.ts";
+export { forEachConcurrent } from "./worker-pool.ts";

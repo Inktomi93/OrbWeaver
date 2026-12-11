@@ -10,17 +10,19 @@
 
 import { mintToolCallId } from "@orb/contracts/chat";
 import { isPlainObject } from "@orb/kit/guards";
+import { anthImageBlockOf } from "#backends/wire";
 import type {
   AgentSdkChatRequest,
   AgentSeedBlock,
   AgentSeedTurn,
   AgentToolServer,
+  AnthImageBlock,
   ChatHistoryMessage,
   ChatToolOffer,
   ChatTurnInput,
   HistoryMediaKind,
 } from "#contract";
-import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf } from "#contract";
+import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf, mediaUrlOf } from "#contract";
 import type { SameRoleCarriage } from "#src/plan/role-floor.ts";
 import { roleFloorTurnOf } from "#src/plan/role-floor.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
@@ -48,6 +50,7 @@ type HistoryPart = Exclude<ChatHistoryMessage, { readonly role: "system" }>["con
 const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, string> = DROPPED_PART_COPY;
 
 const DROPPED_FILE_TEXT = DROPPED_FILE_COPY;
+const DROPPED_FILE_KIND = "file" satisfies HistoryMediaKind;
 const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = DROPPED_MEDIA_COPY;
 
 function droppedPartText(part: Exclude<HistoryPart, { readonly type: "text" }>): string {
@@ -64,6 +67,41 @@ function rowPartsText(m: ChatHistoryMessage, parts: readonly HistoryPart[] | und
     return m.content;
   }
   return (parts ?? m.content).map((c) => (c.type === "text" ? c.text : droppedPartText(c))).join("");
+}
+
+// A user row's picture as the image block it rides as, in the seed or beside the prompt: the runtime records a prompt
+// image in its session, so a reseeded history must hold it where a resumed one does. An assistant row's picture has no
+// block (the Messages API takes images in a user turn only), and neither has a picture whose data the wire takes no
+// image of; each such part stays its marker and is reported (`withheldKinds`).
+function riddenImage(role: ChatHistoryMessage["role"], part: HistoryPart): { readonly url: string; readonly block: AnthImageBlock } | null {
+  if (role !== "user" || part.type !== "file" || mediaKindOf(part) !== "image") {
+    return null;
+  }
+  const url = mediaUrlOf(part);
+  const block = url === null ? null : anthImageBlockOf(url);
+  return url === null || block === null ? null : { url, block };
+}
+
+// The parts of a row that render as text: every part but the pictures that ride as blocks.
+function renderedParts(m: Exclude<ChatHistoryMessage, { readonly role: "system" }>): HistoryPart[] {
+  return m.content.filter((part) => riddenImage(m.role, part) === null);
+}
+
+// The media kinds the projection leaves as their marker: every file part that rides as no block. A part no kind covers
+// leaves the generic file marker, so it is reported as a file.
+function withheldKinds(history: readonly ChatHistoryMessage[]): HistoryMediaKind[] {
+  const kinds = new Set<HistoryMediaKind>();
+  for (const row of history) {
+    if (row.role !== "user" && row.role !== "assistant") {
+      continue;
+    }
+    for (const part of row.content) {
+      if (part.type === "file" && riddenImage(row.role, part) === null) {
+        kinds.add(mediaKindOf(part) ?? DROPPED_FILE_KIND);
+      }
+    }
+  }
+  return [...kinds];
 }
 
 // One rendered row: a non-text part leaves the marker naming its own kind; the wire `name` label is stamped into the
@@ -144,20 +182,30 @@ const AGENT_SEED_FRAMES: Record<ChatHistoryMessage["role"], { readonly frame: Ag
 //
 // An empty-text row is not a turn and never becomes a frame: `content: [{type:"text", text:""}]` is a body the
 // Anthropic wire rejects, which would fail every later turn on that lineage.
-function splitAgentHistory(history: readonly ChatHistoryMessage[]): { readonly seed: readonly AgentSeedTurn[]; readonly prompt: string } {
+//
+// The tail's pictures ride beside the prompt (`promptImages`), the same channel a side-generation item's take.
+function splitAgentHistory(history: readonly ChatHistoryMessage[]): {
+  readonly seed: readonly AgentSeedTurn[];
+  readonly prompt: string;
+  readonly promptImages: readonly string[];
+} {
   let tailStart = history.length;
   while (tailStart > 0 && history[tailStart - 1]?.role === "user") {
     tailStart -= 1;
   }
-  const tail = history
-    .slice(tailStart)
-    .map((m) => agentRowText(m))
+  const tailRows = history.slice(tailStart);
+  const tail = tailRows
+    .map((m) => agentRowText(m, m.role === "system" ? undefined : renderedParts(m)))
     .filter((t) => t.length > 0)
     .join(AGENT_PROMPT_TAIL_JOINER);
   // An empty tail means the trailing user run said nothing (or there was none): the whole history seeds and the
-  // stub is the query. Never a blank prompt, and never a bare tool row promoted to one.
-  const seedRows = tail.length > 0 ? history.slice(0, tailStart) : history;
-  return { seed: seedTurnsFor(seedRows), prompt: tail.length > 0 ? tail : AGENT_CONTINUATION_PROMPT_STUB };
+  // stub is the query. Never a blank prompt, and never a bare tool row promoted to one. A picture in a tail that said
+  // nothing rides its seed frame.
+  if (tail.length === 0) {
+    return { seed: seedTurnsFor(history), prompt: AGENT_CONTINUATION_PROMPT_STUB, promptImages: [] };
+  }
+  const promptImages = tailRows.flatMap((m) => (m.role === "system" ? [] : m.content.flatMap((part) => riddenImage(m.role, part)?.url ?? [])));
+  return { seed: seedTurnsFor(history.slice(0, tailStart)), prompt: tail, promptImages };
 }
 
 // The tool-call ids whose exchange may ride the seed structurally: both halves present and adjacent, a `tool-call` part
@@ -205,13 +253,18 @@ function answeredIdsAfter(history: readonly ChatHistoryMessage[], index: number)
   return answered;
 }
 
-// Does this part ride as a real SDK block rather than announced text? Only a tool part whose other half is present and
+// Does this part ride as a real tool block rather than announced text? Only a tool part whose other half is present and
 // adjacent (`pairedToolCallIds`).
-function ridesAsBlock(part: HistoryPart, paired: ReadonlySet<string>): part is Extract<AgentSeedBlock, { type: "tool-call" | "tool-result" }> {
+function ridesAsToolBlock(part: HistoryPart, paired: ReadonlySet<string>): part is Extract<AgentSeedBlock, { type: "tool-call" | "tool-result" }> {
   return (part.type === "tool-call" || part.type === "tool-result") && paired.has(part.toolCallId);
 }
 
-// One history row's seed blocks: the rendered text (label- and name-stamped) first, then the structural tool blocks in
+// One part's seed block when it rides as one: a paired tool part, or a user row's picture.
+function seedBlockOf(role: ChatHistoryMessage["role"], part: HistoryPart, paired: ReadonlySet<string>): AgentSeedBlock | null {
+  return ridesAsToolBlock(part, paired) ? part : (riddenImage(role, part)?.block ?? null);
+}
+
+// One history row's seed blocks: the rendered text (label- and name-stamped) first, then the structural blocks in
 // their own order, the shape a tool loop produces. A structural block takes no label: `Tool result:` is a host claim
 // the model has to believe, where a `tool_result` block is a role the wire itself carries. The label survives for what
 // still rides as text (a degraded pair, a system row), so nothing wears the human's voice by default.
@@ -219,10 +272,11 @@ function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): Agen
   const structural: AgentSeedBlock[] = [];
   const rendered: HistoryPart[] = [];
   for (const part of m.role === "system" ? [] : m.content) {
-    if (ridesAsBlock(part, paired)) {
-      structural.push(part);
-    } else {
+    const block = seedBlockOf(m.role, part, paired);
+    if (block === null) {
       rendered.push(part);
+    } else {
+      structural.push(block);
     }
   }
   const text = agentRowText(m, m.role === "system" ? undefined : rendered);
@@ -278,6 +332,18 @@ function foldToolRun(rows: readonly ChatHistoryMessage[], start: number, paired:
   return { content, next: i };
 }
 
+// The history as the session arm carries it: the seed, the prompt and its pictures, and the media kinds left as markers.
+function sessionTranscriptOf(rows: readonly ChatHistoryMessage[]): Pick<AgentSdkChatRequest, "seed" | "prompt" | "promptImages" | "withheldAttachments"> {
+  const { seed, prompt, promptImages } = splitAgentHistory(rows);
+  const withheld = withheldKinds(rows);
+  return {
+    seed,
+    prompt,
+    ...(promptImages.length > 0 ? { promptImages } : {}),
+    ...(withheld.length > 0 ? { withheldAttachments: withheld } : {}),
+  };
+}
+
 // The caller's executable tools as the in-process MCP server this backend mounts. Each handler hands one call to the
 // caller's `execute` and maps its outcome onto the MCP `CallToolResult`; the caller decides everything after a call.
 //
@@ -311,7 +377,8 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
  * The neutral turn → this backend's request arm. Trailing depth-0 system rows are lifted out of the transcript into
  * `tailSystem`, because the SDK delivers mid-conversation system authority through the `UserPromptSubmit` hook rather
  * than as history rows; the system prompt keeps only the system-region halves. The history then splits into seed
- * frames and a prompt; the executable tools mount as an MCP server with the offer's round ceiling; the terminal tools
+ * frames and a prompt, a user row's pictures riding as image blocks in either and every other attachment named on
+ * `withheldAttachments` beside its marker; the executable tools mount as an MCP server with the offer's round ceiling; the terminal tools
  * ride their own channel, which the runner mounts deny-on-use (`./terminal-tools.ts`). Every other stated field rides, so
  * the runner carries it or names its drop (`packages/inference/src/backends/wire/chat-request-witness.ts`);
  * `reasoningTags` stays behind, because the engine's post-hoc pass splits this wire's reply.
@@ -319,7 +386,6 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
 export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdkChatRequest["connection"]): AgentSdkChatRequest {
   const floor = roleFloorTurnOf({ connection, params: input.params, history: input.history }, AGENT_SDK_CARRIAGE);
   const extract = extractTrailingSystemRows(floor.history);
-  const split = splitAgentHistory(extract.rows);
   const offer = input.tools?.offer;
   const terminal = input.tools?.terminal;
   return {
@@ -356,8 +422,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
     chatId: input.chatId,
     buddyStep: input.buddyStep,
     onDelta: input.onDelta,
-    seed: split.seed,
-    prompt: split.prompt,
+    ...sessionTranscriptOf(extract.rows),
     signal: input.signal,
   };
 }

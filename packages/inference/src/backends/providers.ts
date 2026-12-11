@@ -8,7 +8,7 @@
 // unregistered id gets. Two viewers may hold different definitions of one id, and neither sees the other's.
 
 import type { ProviderDef } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, isPluginProviderId, pluginNameOfProviderId, providerDefSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, isPluginProviderId, PLUGIN_PROVIDER_ID_PREFIX, pluginNameOfProviderId, providerDefSchema } from "@orb/contracts/inference";
 import { errorMessage, toError } from "@orb/kit/error-message";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -97,7 +97,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: "an admin-added provider id is bare; the plugin: namespace is reserved for plugin manifests",
+        message: `an admin-added provider id is bare; the ${PLUGIN_PROVIDER_ID_PREFIX} namespace is reserved for plugin manifests`,
       });
     }
     return row;
@@ -107,7 +107,11 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     const seen = new Set<string>();
     for (const row of parsed) {
       if (!isPluginProviderId(row.id) || pluginNameOfProviderId(row.id) !== origin.pluginName) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `a plugin provider id must be plugin:${origin.pluginName}/<id>` });
+        throw new ProviderError({
+          kind: "invalid",
+          retryable: false,
+          message: `a plugin provider id must be ${PLUGIN_PROVIDER_ID_PREFIX}${origin.pluginName}/<id>`,
+        });
       }
       if (seen.has(row.id)) {
         throw new ProviderError({ kind: "invalid", retryable: false, message: `plugin provider "${row.id}" is declared more than once` });

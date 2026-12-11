@@ -20,7 +20,7 @@ import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capabili
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
-import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
+import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_HAS_VERBOSITY_FIELD, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -271,6 +271,12 @@ export const TOOL_CHOICE_CELLS = { required: "requiredChoice", named: "namedChoi
   readonly [Form in ToolChoiceForm]: keyof NonNullable<GenerationCapability["tools"]>;
 };
 
+/** The tools cells that state each form `refuses` answers true for refused (`false`). One walk of the forms for every reader
+ *  that turns a refusal test into capability cells. */
+export function refusedToolCells(refuses: (form: ToolChoiceForm) => boolean): Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm], false>> {
+  return Object.fromEntries(TOOL_CHOICE_FORMS.filter(refuses).map((form) => [TOOL_CHOICE_CELLS[form], false]));
+}
+
 /** What of the Messages API's reasoning fields a route hands its model: `budget` = an enabled `thinking` block's
  *  `budget_tokens`, `off` = a disabled block turns thinking off, `effort` = `output_config.effort`. A server that
  *  converts the request to its own chat body may drop any of them. */
@@ -515,8 +521,10 @@ export const serverFeaturesSchema = z
      *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. A vendor that
      *  states a per-request token cap and no throughput states the ceiling alone; the POST then keeps its base deadline. */
     embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive().optional() }).strip().optional(),
-    /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
-     *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
+    /** The row's request deadline: the wall deadline of each task request (the embed POST's deadline base, an image
+     *  embed, a rerank, a tokenize and an image generation), and the idle ceiling (the longest a turn may go without a
+     *  received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. A short chat idle window set
+     *  here therefore also caps an image generation's whole wait. Absent, each task keeps its own default. */
     requestTimeoutMs: z.int().positive().optional(),
     /** How this server takes a complete-response replay ({@link RESPONSE_REPLAYS}); absent ⇒ it takes none. */
     responseReplay: z.enum(RESPONSE_REPLAYS).optional(),
@@ -625,6 +633,9 @@ export const apiFeaturesSchema = z
     thinkingBudgetAddsToCap: z.boolean().optional(),
     /** The body must state an output cap, and the route's stated ceiling is sent when the intent states none. */
     outputCapRequired: z.boolean().optional(),
+    /** The request has a verbosity field, so a stated level can ride; a route without one drops it by name. Stating it
+     *  `true` on a wire whose request spells no such field states nothing: the fold keeps it off there. */
+    verbosityField: z.boolean().optional(),
     /** The connection's `extras` merge over the computed body; off where the transport merges none. */
     mergesExtras: z.boolean().optional(),
     /** The route sends the middle-out context-compression plugin. */
@@ -724,6 +735,7 @@ const DEFAULTED_ROUTE_FEATURES = [
   "providerItemReplay",
   "thinkingBudgetAddsToCap",
   "outputCapRequired",
+  "verbosityField",
   "mergesExtras",
   "contextCompression",
   "forcedToolRefusedByManualThinking",
@@ -788,6 +800,7 @@ const OPENAI_SHAPED_DEFAULTS = {
   providerItemReplay: "none",
   thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["openai-compat"],
   outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["openai-compat"],
+  verbosityField: WIRE_HAS_VERBOSITY_FIELD["openai-compat"],
   mergesExtras: true,
   contextCompression: false,
   forcedToolRefusedByManualThinking: false,
@@ -827,6 +840,7 @@ const ANTHROPIC_SHAPED_DEFAULTS = {
   prefillRefusedWhileThinking: true,
   thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["anthropic-messages"],
   outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["anthropic-messages"],
+  verbosityField: WIRE_HAS_VERBOSITY_FIELD["anthropic-messages"],
 } as const satisfies RouteFeatureDefaults;
 
 /** The fallback each chat protocol gives a route that states nothing: the fold's lowest layer, under every route
@@ -851,6 +865,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     providerItemReplay: "verbatim",
     thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["google-generative-ai"],
     outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["google-generative-ai"],
+    verbosityField: WIRE_HAS_VERBOSITY_FIELD["google-generative-ai"],
   },
   // The SDK owns the prompt and mounts tools as a server it drives, validates `outputFormat` itself, and exposes no
   // sampler or parallel-tool control.
@@ -870,6 +885,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     prefillRefusedWhileThinking: false,
     thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["agent-sdk"],
     outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["agent-sdk"],
+    verbosityField: WIRE_HAS_VERBOSITY_FIELD["agent-sdk"],
   },
 };
 
@@ -915,6 +931,9 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
     providerItemReplay: statedOr(folded.providerItemReplay, base.providerItemReplay),
     thinkingBudgetAddsToCap: statedOr(folded.thinkingBudgetAddsToCap, base.thinkingBudgetAddsToCap),
     outputCapRequired: statedOr(folded.outputCapRequired, base.outputCapRequired),
+    // The protocol default is the wire's own channel (`WIRE_HAS_VERBOSITY_FIELD`): a declaration can turn the field off
+    // on a wire that spells one, never on where the request has no field to carry the level.
+    verbosityField: base.verbosityField && statedOr(folded.verbosityField, base.verbosityField),
     mergesExtras: statedOr(folded.mergesExtras, base.mergesExtras),
     contextCompression: statedOr(folded.contextCompression, base.contextCompression),
     forcedToolRefusedByManualThinking: statedOr(folded.forcedToolRefusedByManualThinking, base.forcedToolRefusedByManualThinking),

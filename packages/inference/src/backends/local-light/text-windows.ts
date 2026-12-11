@@ -6,13 +6,14 @@ import { ProviderError } from "#src/contract/errors.ts";
 
 const SPECIAL_TOKEN_RESERVE = 2;
 
-/** Partition text losslessly into checked singleton windows; one window keeps the raw encoder output. */
+/** Partition text losslessly into checked singleton windows; one window keeps the raw encoder output. `windows` is how
+ *  many the text took, so a caller can say a longer text was averaged. */
 export async function encodeTextWindows<T>(
   text: string,
   encoding: LocalTextEncoding,
   tokenize: (text: string) => Promise<{ readonly inputs: T; readonly batch: number; readonly length: number }>,
   forward: (inputs: T) => Promise<Float32Array>,
-): Promise<Float32Array> {
+): Promise<{ readonly vector: Float32Array; readonly windows: number }> {
   const budget = safeTokenWindow(encoding.maxTokens) - SPECIAL_TOKEN_RESERVE;
   const pending = [text];
   const vectors: Float32Array[] = [];
@@ -39,5 +40,5 @@ export async function encodeTextWindows<T>(
   if (first === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: an empty text has no embedding" });
   }
-  return vectors.length === 1 ? first : l2Normalize(mean(vectors.map(l2Normalize)));
+  return { vector: vectors.length === 1 ? first : l2Normalize(mean(vectors.map(l2Normalize))), windows: vectors.length };
 }

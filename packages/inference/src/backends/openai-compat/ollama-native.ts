@@ -16,14 +16,16 @@ import {
   encodeSseData,
   JSON_CONTENT_TYPE,
   readCapped,
+  readSuccessBody,
   requestUrlOf,
+  SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
   serverRootOf,
 } from "#backends/http";
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
-import { CHAT_BODY_KEY, CHAT_PART_TYPE, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
@@ -112,7 +114,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
   const toolCalls = nativeToolCalls(row["tool_calls"]);
   const callId = typeof row["tool_call_id"] === "string" ? row["tool_call_id"] : undefined;
   const answered = callId === undefined ? undefined : toolNames.get(callId);
-  const thinking = row["reasoning_content"] ?? row["reasoning"];
+  const thinking = row[CHAT_WIRE_KEY.reasoningContent] ?? row["reasoning"];
   return {
     role: row["role"],
     content: text,
@@ -325,7 +327,7 @@ function slotOf(message: unknown, state: StreamState): Json {
   return {
     role: "assistant",
     content: typeof msg["content"] === "string" ? msg["content"] : "",
-    ...(typeof msg["thinking"] === "string" && msg["thinking"] !== "" ? { ["reasoning_content"]: msg["thinking"] } : {}),
+    ...(typeof msg["thinking"] === "string" && msg["thinking"] !== "" ? { [CHAT_WIRE_KEY.reasoningContent]: msg["thinking"] } : {}),
     ...(toolCalls !== undefined ? { ["tool_calls"]: toolCalls } : {}),
   };
 }
@@ -430,6 +432,10 @@ function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): Readabl
         buffer += decoder.decode(next.value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
+        if (buffer.length > SSE_BUFFER_LIMIT) {
+          await reader.cancel();
+          throw new ProviderError({ kind: "server", retryable: false, message: `${label}: an Ollama line ran past ${SSE_BUFFER_LIMIT} characters` });
+        }
         for (const line of lines) {
           emit(controller, line);
         }
@@ -467,7 +473,7 @@ export async function fromOllamaChat(res: Response, label: string): Promise<Resp
   }
   const contentType = (res.headers.get(CONTENT_TYPE) ?? "").toLowerCase();
   if (contentType.includes(JSON_CONTENT_TYPE)) {
-    const body = completionOf(parseLine(await res.text(), label));
+    const body = completionOf(parseLine(await readSuccessBody(res, label), label));
     return new Response(JSON.stringify(body), { status: res.status, statusText: res.statusText, headers: headersWith(res, JSON_CONTENT_TYPE) });
   }
   if (res.body === null) {

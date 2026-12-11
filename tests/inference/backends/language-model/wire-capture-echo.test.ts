@@ -66,8 +66,6 @@ function scripted(
     fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: "echo test",
-    responseMap: undefined,
-    reasoningKeys: undefined,
     upstreamEcho: echo,
     capture: {
       sink: (entry) => entries.push(entry),

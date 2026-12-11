@@ -8,7 +8,7 @@
 import type { CapabilityOverride, ReasoningMode } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import type { GenerationPatch } from "#src/contract/capability.ts";
-import { isModelEffortLevel, MIN_OUTPUT_TOKENS, schemaShapes } from "./shared.ts";
+import { effortLevelsOf, MIN_OUTPUT_TOKENS, schemaShapes } from "./shared.ts";
 
 // The record modes each listed thinking type is the request spelling of.
 const ADAPTIVE_TYPE = "adaptive";
@@ -26,13 +26,13 @@ function reasoningOf(types: readonly string[], efforts: readonly string[] | unde
   const listedMode: ReasoningMode = types.includes(ADAPTIVE_TYPE) ? "adaptive" : "budget";
   // A model that takes neither off spelling thinks on every turn; one that takes only `between_tools` is turned off that way.
   const offs = [DISABLED_TYPE, BETWEEN_TOOLS_TYPE].filter((type) => types.includes(type));
-  const levels = efforts?.filter(isModelEffortLevel);
+  const levels = effortLevelsOf(efforts);
   return {
     ...(curatedMode !== undefined && spelled.includes(curatedMode) ? {} : { mode: listedMode }),
     enabled: true,
     mandatory: offs.length === 0,
     ...(offs.length === 1 && offs[0] === BETWEEN_TOOLS_TYPE ? { offMode: "between-tools" } : {}),
-    ...(levels === undefined || levels.length === 0 ? {} : { effortLevels: levels }),
+    ...(levels === undefined ? {} : { effortLevels: levels }),
   };
 }
 

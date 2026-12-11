@@ -4,12 +4,11 @@
 import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import { z } from "zod";
 import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "#backends/anthropic-messages";
-import { fetchJson, MODELS_PATH } from "#backends/http";
-import { bareCatalogEntry, decodeRows, failedListing, listEnvelopeOf, listingOf, reportSkipped } from "#backends/wire";
+import { MODELS_PATH } from "#backends/http";
+import { bareCatalogEntry, decodeRows, failedListing, listBaseUrl, listHeaders, listingOf, readPagedList, reportSkipped } from "#backends/wire";
 import type { LimitField } from "#src/catalog/rows.ts";
 import { overWindowCaps, refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
-import { ProviderError } from "#src/contract/errors.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
@@ -61,10 +60,9 @@ function supportedMembers(group: Readonly<Record<string, unknown>> | undefined):
   return Object.entries(group ?? {}).flatMap(([name, flag]) => (FLAG.parse(flag)?.supported === true ? [name] : []));
 }
 
-// The row's own headers go last, as the chat model's do, so a header the row states wins.
 function headersOf(dial: ModelsDial): Record<string, string> {
   const { secret } = dial;
-  return { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [ANTHROPIC_KEY_HEADER]: secret } : {}), ...dial.headers };
+  return listHeaders(dial, { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [ANTHROPIC_KEY_HEADER]: secret } : {}) });
 }
 
 // What a row's `capabilities` block states: input, structured output, and the thinking types and efforts.
@@ -102,44 +100,25 @@ function endpointModelOf(row: RawRow): EndpointModel {
   };
 }
 
-// A draft may name no server yet; a list read needs one.
-function dialUrl(dial: ModelsDial): string {
-  if (dial.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the connection carries no base URL` });
-  }
-  return dial.baseUrl;
-}
-
 /** Every model the key lists, with the facts each row states, across every page the list names. */
 export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<EndpointModel[]> {
-  const listed: unknown[] = [];
-  const cursors = new Set<string>();
-  let afterId: string | undefined;
-  do {
-    const url = new URL(`${anthropicBaseUrl(dialUrl(dial))}${MODELS_PATH}`);
-    url.searchParams.set("limit", String(PAGE_LIMIT));
-    if (afterId !== undefined) {
-      url.searchParams.set("after_id", afterId);
-    }
-    const result = await fetchJson({
-      fetch: fetchImpl,
-      url: url.toString(),
-      headers: headersOf(dial),
-      secrets: dial.secrets,
-      label: dial.label,
-      wire: ANTHROPIC_WIRE,
-      signal: dial.signal,
-    });
-    const page = listEnvelopeOf(listSchema, result.json, dial.label);
-    listed.push(...page.data);
-    afterId = page["has_more"] === true ? (page["last_id"] ?? undefined) : undefined;
-    if (afterId !== undefined) {
-      if (cursors.has(afterId)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the list repeated a page cursor` });
+  const listed = await readPagedList({
+    dial,
+    fetch: fetchImpl,
+    wire: ANTHROPIC_WIRE,
+    headers: headersOf(dial),
+    envelope: listSchema,
+    urlOf: (afterId) => {
+      const url = new URL(`${anthropicBaseUrl(listBaseUrl(dial))}${MODELS_PATH}`);
+      url.searchParams.set("limit", String(PAGE_LIMIT));
+      if (afterId !== undefined) {
+        url.searchParams.set("after_id", afterId);
       }
-      cursors.add(afterId);
-    }
-  } while (afterId !== undefined);
+      return url.toString();
+    },
+    rowsOf: (page) => page.data,
+    cursorOf: (page) => (page["has_more"] === true ? (page["last_id"] ?? undefined) : undefined),
+  });
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
   reportRefusedLimits(dial.warn, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);

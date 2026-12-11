@@ -977,7 +977,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/joined-warm.ts":
     "joinedWarms: the join of concurrent warm reads its suite drives over scripted warms, whose shared-failure refusal no inference door forwards",
   "packages/inference/src/backends/http/provider-log.ts":
-    "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
+    "PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
+  "packages/inference/src/contract/provider-events.ts":
+    "EMBED_CLAMPED_EVENT and RERANK_CLAMPED_EVENT: the log events of a text cut to a model's window, which the embed and rerank suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/local-light/local-light-copy.ts":
@@ -994,6 +996,8 @@ const TEST_CONSTANT_HOMES = {
     "buildWirePlan: the wire plan the shaping suite hands the shaper beside a body one row short of it, which no inference door forwards",
   "packages/inference/src/backends/language-model/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/response-map.ts":
+    "responseMapTranslation: the reply reshaper the body-guard and carry suites hand the capture tap, whose unparsable-JSON and carried-field cases only a scripted reply can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/inference/src/backends/language-model/stream.ts":
@@ -1078,6 +1082,8 @@ const TEST_CONSTANT_HOMES = {
     "endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey, endpointTokensKey, endpointTokensPrefix and agentSdkCatalogKey: the store keys a row's model list, a detecting row's server answer, a token lookup and a daemon catalog sit under, which the detect, cancellation and key-spelling suites read back",
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
+  "packages/inference/src/contract/roles.ts":
+    "imageRequestTimeoutMs and embedRequestTimeoutMs: the default request deadlines an image or task request waits, which the task-paths suite reads so its deadline case follows the production default, and which no inference door forwards",
   "packages/inference/src/contract/compose.ts":
     "ANTHROPIC_EFFORTS, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":

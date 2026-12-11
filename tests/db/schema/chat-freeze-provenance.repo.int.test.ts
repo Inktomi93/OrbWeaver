@@ -32,11 +32,16 @@ test("the shipped database rejects incoherent provenance on insert, update and u
   await expect(db.update(messageVariants).set({ rawContent: row.content }).where(eq(messageVariants.id, row.variantId))).rejects.toMatchObject({
     cause: { code: "SQLITE_CONSTRAINT" },
   });
-  await expect(
+  // The insert states every column the shipped table requires, so only the raw-content check can refuse it; the control
+  // below, the same insert with a distinct original, lands.
+  const variantInsert = (id: string, rawContent: string): ReturnType<typeof db.run> =>
     db.run(
-      sql`insert into message_variants(id,message_id,idx,content,raw_content) values(${source.typeId(ID_PREFIX.messageVariant)},${row.id},1,${"same"},${"same"})`,
-    ),
-  ).rejects.toMatchObject({ cause: { code: "SQLITE_CONSTRAINT" } });
+      sql`insert into message_variants(id,message_id,idx,content,raw_content,created_at) values(${id},${row.id},1,${"same"},${rawContent},${row.createdAt})`,
+    );
+  await expect(variantInsert(source.typeId(ID_PREFIX.messageVariant), "same")).rejects.toMatchObject({ cause: { code: "SQLITE_CONSTRAINT" } });
+  const control = source.typeId(ID_PREFIX.messageVariant);
+  await variantInsert(control, "a distinct original");
+  await db.run(sql`delete from message_variants where id=${control}`);
   const before = await db.select().from(messageVariants);
   await expect(
     db.batch([

@@ -80,6 +80,8 @@ export const imageryGenerations = sqliteTable(
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     reasoningTokens: integer("reasoning_tokens"),
+    // Where `reasoningTokens` came from; no count is `unrecorded`.
+    reasoningTokenProvenance: text("reasoning_token_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>().notNull().default("unrecorded"),
     cacheReadTokens: integer("cache_read_tokens"),
     cacheWriteTokens: integer("cache_write_tokens"),
     // The column admits every provenance: no live generation stores an estimated one (`ImageGenerationUsage`), but a

@@ -19,7 +19,7 @@ import {
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ReplayCensus } from "../contract/chat.ts";
-import { prefillSeedDrop } from "../contract/chat.ts";
+import { NO_STAMP_SEED_DROP, prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, ItemReplayPlan, PlannedChatBody, Proposal, TurnOption } from "../contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -109,12 +109,6 @@ function continueUncarried(warnings: readonly ResolvedWarning[]): Proposal<TurnO
   };
 }
 
-const CHAT_SEED_DROP: ResolvedWarning = {
-  code: WARNING_CODE.prefillReasoningDropped,
-  message:
-    "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
-};
-
 // What a stamp reads once the shared guards let a trailing row through: the keys the user's own body settles, the
 // stated seed's drop, and the plain row that is every stamp's fallback.
 interface StampArgs extends TurnsArgs {
@@ -129,7 +123,7 @@ interface StampArgs extends TurnsArgs {
 // here for every mode, then the mode's own `stamp` decides.
 function stampedTurns(stamp: (args: StampArgs) => Proposal<TurnOption, TurnTrait>): (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> {
   return (args) => {
-    const seedDrop = args.prefillReasoning === undefined ? [] : [CHAT_SEED_DROP];
+    const seedDrop = args.prefillReasoning === undefined ? [] : [NO_STAMP_SEED_DROP];
     if (!args.endsOnAssistant) {
       return only("closed", seedDrop);
     }

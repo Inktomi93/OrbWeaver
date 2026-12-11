@@ -10,8 +10,8 @@
 // credential literal in half (`k<x>ey` becomes `k ey`, a key straddling the cap loses its tail), and a fragmented literal
 // matches neither its raw nor its JSON-escaped spelling, so the by-value scrub (`redactSecretsFromText`) never reaches the
 // remainder and the fragment rides `ProviderError.message` into the `securityEvent` and the credential audit row. Every
-// caller therefore spells it `sanitizeApiError(redactSecretsFromText(x, secrets))`, so the scrub reads intact text and the
-// cap applies to already-scrubbed bytes. The reverse composition is a leak. The scrub's redaction markers
+// caller therefore goes through `scrubbedText`, which scrubs intact text and caps already-scrubbed bytes. The reverse
+// composition is a leak. The scrub's redaction markers
 // (`█ ■ ◆ ● ¤ § ¶ ※`) are neither C0 controls nor markup, so `Bearer █` survives the whitespace collapse.
 // Decode before both: a JSON body's `\u` escapes are decoded first (`decodedJsonText`), and words pulled out of a parsed
 // body are scrubbed and sanitized after the parse.
@@ -37,12 +37,13 @@
 // because scrubbing a number by value would blank every unrelated occurrence of those digits. Over-redaction inside a
 // credential-named subtree is deliberate: the key name declares the semantics, as it does for a custom auth header.
 
+import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
 import type { ScrubSource } from "#src/contract/http.ts";
-import { secretHeaderValues } from "./secret-scrub.ts";
+import { redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
 
 export const DEFAULT_SANITIZE_MAX_LEN = 500;
 
@@ -66,6 +67,12 @@ export function sanitizeApiError(raw: string, maxLen: number = DEFAULT_SANITIZE_
     cleaned = `${cleaned.slice(0, maxLen)}… [truncated]`;
   }
   return cleaned;
+}
+
+/** Upstream text as it may reach a log line, a span or a `ProviderError.message`: scrubbed of `secrets` on intact
+ *  text first, then sanitized (the order law in the file header). */
+export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: number = DEFAULT_SANITIZE_MAX_LEN): string {
+  return sanitizeApiError(redactSecretsFromText(raw, secrets), maxLen);
 }
 
 /**
@@ -104,6 +111,38 @@ export const NO_PROVIDER_SECRETS: ProviderScrubSet = scrubSetOf(NO_SECRET_LITERA
  */
 export function resolvedScrubSet(source: ScrubSource): ProviderScrubSet {
   return scrubSetOf(resolvedSecretLiterals(source));
+}
+
+// The built-in classes a rebuilt error keeps. A reader tells our own programming error from the transport's refusal by the
+// class at the end of the cause chain (`../wire/model-listing.ts`), and each of these constructs from a message alone.
+const REBUILT_ERROR_CLASSES = [TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError] as const;
+
+/**
+ * A thrown value rebuilt so a credential-bearing boundary may keep it: each link of its `cause` chain keeps its built-in
+ * class (a plain `Error` for any other) and its system `code` (`ECONNREFUSED`), with its message scrubbed of `secrets`,
+ * and nothing else. A reflected body, headers or another enumerable field a logger would serialize does not survive.
+ *
+ * @param message - the outermost link's message when the caller already holds a safe one (an exited child's status and
+ * stderr tail); every inner link is scrubbed from its own.
+ */
+export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message?: string): Error {
+  const text = message ?? scrubbedText(errorMessage(error), secrets);
+  if (!(error instanceof Error)) {
+    return new Error(text);
+  }
+  const ErrorClass = REBUILT_ERROR_CLASSES.find((kind) => error instanceof kind) ?? Error;
+  const rebuilt = new ErrorClass(text, error.cause === undefined ? undefined : { cause: scrubbedError(error.cause, secrets) });
+  if ("code" in error && typeof error.code === "string") {
+    // An own data property, as Node sets a system error's `code`, so the rebuilt link keeps its class.
+    Object.defineProperty(rebuilt, "code", { value: error.code, enumerable: true, writable: true, configurable: true });
+  }
+  return rebuilt;
+}
+
+/** The `cause` an HTTP boundary keeps: the raw thrown value only under {@link NO_PROVIDER_SECRETS}, else
+ *  {@link scrubbedError}'s rebuild of it. */
+export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): unknown {
+  return secrets === NO_PROVIDER_SECRETS ? error : scrubbedError(error, secrets);
 }
 
 // The brand's one mint: the keyless constant and a resolved connection's literals are the only scrub sets.

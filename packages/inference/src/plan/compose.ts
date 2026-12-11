@@ -79,7 +79,7 @@ import { flooredRowsOf, roleFloorTurnOf } from "./role-floor.ts";
 import { knobRides, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
-import { carriesParallelOff, planTools } from "./tools.ts";
+import { carriesParallelOff, isForced, planTools } from "./tools.ts";
 import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
@@ -435,8 +435,6 @@ const PERMISSIONS: { readonly [T in PermissionTrait]: readonly StructuredVehicle
   "no-tool-carrier": ["forced-tool", "offered-tool"],
 };
 
-const FORCED_MODES: ReadonlySet<LanguageModelV4ToolChoice["type"]> = new Set<LanguageModelV4ToolChoice["type"]>(["required", "tool"]);
-
 // What each axis's planner proposes on api `A`. `plannersFor` is mapped over `ComposeAxis`, so a new axis fails `tsc`
 // until it has a planner and an entry here.
 interface AxisProposals<A extends ChatApi> {
@@ -508,7 +506,7 @@ function toolTraitOf(option: ToolsOption, plan: StructuredPlan): ToolTrait {
   if ((option.tools ?? []).length === 0 || plan.tools === undefined) {
     return "absent";
   }
-  if (plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.type)) {
+  if (isForced(plan.toolChoice)) {
     return "forced";
   }
   return option.terminal ? "required" : "offered";

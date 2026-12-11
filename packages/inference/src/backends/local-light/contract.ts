@@ -3,6 +3,9 @@ import type { LocalLightLifetime, LocalLightPrefetchTarget } from "#src/contract
 import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
 import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 
+/** Calls the scheduler and the worker each hold, queued or running, before new ones are refused: room for overlapping seeds, a stop for a flood. */
+export const LOCAL_LIGHT_MAX_PENDING = 64;
+
 export interface LocalLightBackendDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];

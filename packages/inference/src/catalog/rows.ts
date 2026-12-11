@@ -21,6 +21,16 @@ export function statedLimits(
   return { window: stated, output: cap !== undefined && stated !== null && cap > stated ? undefined : cap };
 }
 
+/** A flag as a list states it: a value of another shape states nothing and never costs its row. Every reader decodes its
+ *  fields this way, so one wrong-typed field leaves that fact assumed and the row's others stand. */
+export const STATED_FLAG = z.boolean().optional().catch(undefined);
+
+/** A word as a list states it: a blank or a value of another shape states nothing. */
+export const STATED_TEXT = z.string().min(1).optional().catch(undefined);
+
+/** A number as a list states it (a knob's span, a sampler value): a value of another shape states nothing. */
+export const STATED_NUMBER = z.number().optional().catch(undefined);
+
 /** A shutdown date as a list spells it: a string, `null` where none is announced, anything else states nothing. */
 export const STATED_DATE = z.string().nullable().optional().catch(undefined);
 

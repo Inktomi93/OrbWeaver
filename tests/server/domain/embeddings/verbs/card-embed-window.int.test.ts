@@ -15,7 +15,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
-import { EMBED_CLAMPED_EVENT } from "#inference/backends/http/provider-log.ts";
+import { EMBED_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
 import { executeAdmitted } from "../../workloads/funding.fixtures.ts";
 
 const CARD_NAME = "Window keeper";

@@ -1,6 +1,6 @@
 import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire, WireOfApi } from "@orb/contracts/inference";
 import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatWire, HistoryMediaKind, TranscriptChatRequest } from "#contract";
+import type { AgentSeedBlock, ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatWire, HistoryMediaKind, TranscriptChatRequest } from "#contract";
 import { carriesHistory, historyCarriesImage } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
@@ -28,7 +28,8 @@ const CHAT_REQUEST_PLUMBING = {
   toolRoundGate: "the caller's between-rounds callback, asked by the runtime that owns the tool loop",
   routeOffer: "the route selector's answer on a pinned turn that took a fallback, which the compose names in a warning",
   withheld: "the structured vehicles the caller's gate ruled out, which the compose withholds from every candidate",
-  withheldAttachments: "the attachment kinds the executor took out for the chosen route, which `requestFieldWarnings` reports by kind",
+  withheldAttachments:
+    "the attachment kinds the executor took out for the chosen route, or the session projection left as markers, which `requestFieldWarnings` reports by kind",
   documentsNeedKey: "a PDF the executor left out because an upload needs a saved key, which `requestFieldWarnings` reports under its own code",
   roleFloor: "the role-floor step's warning on the history an Agent SDK turn seeds from, which the runner reports beside its own",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
@@ -303,8 +304,13 @@ export function ownDropCode(field: ChatRequestField, api: ChatApi): WarningCode 
 }
 
 function carriesImage(req: ChatRequest): boolean {
-  return carriesHistory(req) ? historyCarriesImage(req.history) : (req.promptImages?.length ?? 0) > 0;
+  if (carriesHistory(req)) {
+    return historyCarriesImage(req.history);
+  }
+  return (req.promptImages?.length ?? 0) > 0 || (req.seed ?? []).some((turn) => turn.content.some((block) => block.type === IMAGE_BLOCK));
 }
+
+const IMAGE_BLOCK = "image" satisfies AgentSeedBlock["type"];
 
 function present(field: ChatRequestField): (req: ChatRequest) => boolean {
   return (req) => Object.entries(req).some(([key, value]) => key === field && value !== undefined);
@@ -351,7 +357,9 @@ export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial
       ? []
       : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
   });
-  return carriesHistory(req) ? [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req)] : fields;
+  return carriesHistory(req)
+    ? [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req), ...documentWarnings(req)]
+    : [...fields, ...attachmentWarnings(req)];
 }
 
 /** The code each withheld attachment kind is reported under. */
@@ -362,14 +370,19 @@ const ATTACHMENT_DROP_CODES = {
   file: WARNING_CODE.fileWithheld,
 } as const satisfies Readonly<Record<HistoryMediaKind, WarningCode>>;
 
-// One warning per attachment kind the executor withheld for this route, then the document no saved key could upload.
-function attachmentWarnings(req: TranscriptChatRequest): ResolvedWarning[] {
+// One warning per attachment kind the route has no part for: the executor withheld it from a history, or the session
+// projection left it as its marker.
+function attachmentWarnings(req: ChatRequest): ResolvedWarning[] {
   const route = describeRoute(req.connection.route);
-  const withheld = (req.withheldAttachments ?? []).map((kind) => ({
+  return (req.withheldAttachments ?? []).map((kind) => ({
     code: ATTACHMENT_DROP_CODES[kind],
     message: `${route}: the ${kind} attachment was left out: ${NO_PART_REASON}`,
   }));
+}
+
+// The document no saved key could upload.
+function documentWarnings(req: TranscriptChatRequest): ResolvedWarning[] {
   return req.documentsNeedKey === true
-    ? [...withheld, { code: WARNING_CODE.documentNeedsKey, message: `${route}: the document was left out: ${DOCUMENT_NEEDS_KEY_REASON}` }]
-    : withheld;
+    ? [{ code: WARNING_CODE.documentNeedsKey, message: `${describeRoute(req.connection.route)}: the document was left out: ${DOCUMENT_NEEDS_KEY_REASON}` }]
+    : [];
 }

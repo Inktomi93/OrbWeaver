@@ -20,7 +20,7 @@ import type { ClaudeRuntimeOverrides, DisciplineOptions } from "./contract.ts";
 const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;
 
 /** The in-process MCP server namespace of the caller's tools: the tool server mounts under it and the runner
- *  allows `mcp__<ns>__*`. */
+ *  allows every tool under its {@link mcpToolPrefix}. */
 export const MCP_NAMESPACE = "orbweaver";
 /** The `serverInfo.version` the caller's tool server answers `initialize` with. The runtime's tool prefix comes from
  *  {@link MCP_NAMESPACE}, so this value never reaches a prompt. */
@@ -30,6 +30,11 @@ export const MCP_SERVER_VERSION = "1.0.0";
  *  seam so it never executes and never earns a second model call. */
 export const TERMINAL_MCP_NAMESPACE = "orbstate";
 const PCT_SCALE = 100;
+
+/** The name prefix the runtime gives every tool an MCP server mounts under `namespace`. */
+export function mcpToolPrefix(namespace: string): string {
+  return `mcp__${namespace}__`;
+}
 
 // The env-free discipline shape shared by `disciplineOptions` and the model-discovery spawn.
 function firewallBase(): Omit<DisciplineOptions, "env"> {

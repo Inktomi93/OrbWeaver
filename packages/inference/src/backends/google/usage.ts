@@ -1,8 +1,11 @@
 // GenerateContent usage is parsed before the SDK's absent-field → zero conversion. Its reported total
 // includes prompt, candidates and thoughts; modality lists are partial and cannot substitute for totals.
+import type { GoogleProviderMetadata } from "@ai-sdk/google";
+import type { SharedV4ProviderMetadata } from "@ai-sdk/provider";
 import type { TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { modalitySchema } from "@orb/contracts/inference";
+import { modalitySchema, reasoningUsageOf } from "@orb/contracts/inference";
 import { z } from "zod";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const count = z.number().int().nonnegative().optional().catch(undefined);
 const modalityCount = z.object({ modality: z.string(), tokenCount: z.number().int().nonnegative() }).strip();
@@ -26,11 +29,14 @@ export function googleServedModelOf(body: unknown): string | null {
   return parsed.success ? (parsed.data.modelVersion ?? null) : null;
 }
 
-const servedTierSchema = z.object({ serviceTier: z.string().min(1) }).strip();
+// The SDK's metadata field for the served tier: the reply's `usageMetadata.serviceTier`, else the `x-gemini-service-tier`
+// response header (`@ai-sdk/google` stream flush).
+const SERVED_TIER_FIELD = "serviceTier" satisfies keyof GoogleProviderMetadata;
+const servedTierSchema = z.looseObject({ [PROVIDER_OPTIONS_KEY.google]: z.looseObject({ [SERVED_TIER_FIELD]: z.string().min(1).nullish().catch(null) }) });
 
-/** The service tier `usageMetadata` says served the request, or `null` when the reply names none. */
-export function googleServiceTierOf(raw: unknown): string | null {
-  return servedTierSchema.safeParse(raw).data?.serviceTier ?? null;
+/** The service tier the reply or its response header says served the request, or `undefined` when neither names one. */
+export function googleServedTierOf(metadata: SharedV4ProviderMetadata | undefined): string | undefined {
+  return servedTierSchema.safeParse(metadata).data?.[PROVIDER_OPTIONS_KEY.google][SERVED_TIER_FIELD] ?? undefined;
 }
 
 export function googleTokenUsageOf(raw: unknown): TokenUsage {
@@ -48,7 +54,7 @@ export function googleTokenUsageOf(raw: unknown): TokenUsage {
   return {
     tokensIn: prompt === undefined ? null : prompt + (toolPrompt ?? 0),
     tokensOut: candidates !== undefined && thoughts !== undefined ? candidates + thoughts : derivedOutput,
-    reasoningTokens: thoughts ?? null,
+    ...reasoningUsageOf(thoughts, "measured"),
     cacheReadTokens: usage?.cachedContentTokenCount ?? null,
     // GenerateContent reports implicit reads, not cache-creation billing. Explicit cache storage is a
     // separate endpoint and must not become an invented write charge on this generation.

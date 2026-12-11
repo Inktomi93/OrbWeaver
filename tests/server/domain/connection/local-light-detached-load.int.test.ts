@@ -11,6 +11,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
 
 const LOADER_FAILURE = "scripted: the library could not read the model file";
+const LOADER_FAULT = { kind: "server", retryable: false, cause: { message: LOADER_FAILURE } };
 
 // The library leaves its file-read rejection on a promise nothing awaits, with its own frames on the stack, and the load
 // that started it never settles: the shape the load guard exists to convert. The real library still loads and carries
@@ -47,9 +48,10 @@ test("a detached loader rejection fails the load that caused it, and the worker 
   const clients = await root.roleClientsFor(root.ownerId);
   const embed = (): Promise<unknown> => clients.embed("a lighthouse keeper", { signal: new AbortController().signal });
 
-  // The load fails with the library's own error, whole. A worker that stopped under the escape would reject with its
-  // worker-lost error, which only quotes the library's message inside its own.
-  await expect(embed()).rejects.toMatchObject({ message: LOADER_FAILURE });
+  // The load fails as a typed model fault whose cause is the library's own error, whole (an error refuses and names its
+  // kind: `docs/law/inference-model-facts-detail.md`). A worker that stopped under the escape would reject with its own worker-lost error,
+  // which carries no such cause.
+  await expect(embed()).rejects.toMatchObject(LOADER_FAULT);
   // The guard's rejector is spent by the first failure, so the second load needs its own conversion to fail the same way.
-  await expect(embed()).rejects.toMatchObject({ message: LOADER_FAILURE });
+  await expect(embed()).rejects.toMatchObject(LOADER_FAULT);
 });

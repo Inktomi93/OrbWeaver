@@ -26,6 +26,7 @@ export const SDK_SCRIPT_FRAME_NAMES = [
   "status",
   "partial",
   "stream",
+  "thinking-tokens",
   // Neutral names for the valid raw frames a case scripts; a frame spends its name once per child.
   "frame-1",
   "frame-2",

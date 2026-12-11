@@ -6,6 +6,7 @@
 import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { ANTHROPIC_STOP_WORDS } from "#src/contract/chat.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { ErrorClassification } from "#src/contract/http.ts";
 import { initFrameMissingMessage } from "./wire-read-copy.ts";
@@ -28,7 +29,7 @@ export function assertInitFrameShape(message: unknown): void {
 /**
  * Classify an SDK assistant-error code → the normalized vocab. Exhaustive (no `default`) so a new SDK
  * error code is a `tsc` error here, not a silent collapse to "server". `overloaded` is transient capacity
- * pressure; `max_output_tokens` is retryable (a smaller cap or a continuation recovers).
+ * pressure; `max_output_tokens` is not retryable: a resend runs under the same cap and re-buys the same cut, as on every wire.
  */
 export function classifyAssistantError(code: SDKAssistantMessageError): ErrorClassification {
   switch (code) {
@@ -52,7 +53,7 @@ export function classifyAssistantError(code: SDKAssistantMessageError): ErrorCla
     case "model_not_found":
       return { kind: "model_unavailable", retryable: false };
     case "max_output_tokens":
-      return { kind: "max_output", retryable: true };
+      return { kind: "max_output", retryable: false };
     case "server_error":
     case "overloaded":
       return { kind: "server", retryable: true };
@@ -61,6 +62,15 @@ export function classifyAssistantError(code: SDKAssistantMessageError): ErrorCla
     default:
       return assertNeverClassification(code);
   }
+}
+
+/**
+ * Is the runtime's own retry of this failure futile, so the turn ends at once? A failure no resend of ours cures is
+ * futile for the runtime too, except a capped output: the runtime's retry of that call lowers the cap, which ours never
+ * does.
+ */
+export function runtimeRetryIsFutile(code: SDKAssistantMessageError): boolean {
+  return code !== "max_output_tokens" && !classifyAssistantError(code).retryable;
 }
 
 /**
@@ -85,16 +95,10 @@ export function classifyResultSubtype(subtype: SDKResultError["subtype"]): Error
 
 type StopReason = NonNullable<SDKAssistantMessage["message"]["stop_reason"]>;
 
-// Each stop and terminal reason the SDK reports as the reason a turn records. Total over both unions, so a reason
-// the SDK adds fails `tsc` here.
+// Each stop and terminal reason the SDK reports as the reason a turn records: the Messages API's stop words from their
+// one table, then the runtime's terminal reasons. Total over both unions, so a reason the SDK adds fails `tsc` here.
 const AGENT_SDK_FINISH_REASON = {
-  ["end_turn"]: "stop",
-  ["stop_sequence"]: "stop",
-  ["max_tokens"]: "length",
-  ["model_context_window_exceeded"]: "length",
-  ["tool_use"]: "tool",
-  ["refusal"]: "filter",
-  ["pause_turn"]: "other",
+  ...ANTHROPIC_STOP_WORDS,
   compaction: "other",
   completed: "stop",
   ["prompt_too_long"]: "length",
@@ -133,7 +137,8 @@ export function agentSdkFinishReasonOf(raw: string | null): NormalizedFinishReas
 /**
  * Classify an SDK loop-level `TerminalReason` → the normalized vocab. Exhaustive over the `TerminalReason` union, so a
  * new member is a `tsc` error. Unlike `classifyResultSubtype`, the terminal reason distinguishes the ban-risk,
- * context-overflow and input-error causes an error result otherwise flattens, so `buildResultError` prefers it.
+ * context-overflow and input-error causes an error result otherwise flattens, so `buildResultError` prefers it to the
+ * subtype, and the reasons {@link namesFlattenedCause} names outrank the assistant code and the status too.
  * `blocking_limit` is a hard block (non-retryable: retrying courts a ban); `rapid_refill_breaker` is a transient
  * breaker (retry after backoff). Both keep `kind:"rate_limit"`; the member rides `terminalReason` and `detail`, so a
  * consumer tells them apart without a new error kind.
@@ -182,6 +187,16 @@ export function classifyTerminalReason(reason: TerminalReason): ErrorClassificat
     default:
       return assertNeverClassification(reason);
   }
+}
+
+// The terminal reasons that name a cause the assistant code and the HTTP status flatten: a block that a retry courts a
+// ban on, a breaker, and a prompt over the window (an `invalid_request` code or a 400 to the frames before them).
+const FLATTENED_CAUSES: ReadonlySet<TerminalReason> = new Set<TerminalReason>(["blocking_limit", "rapid_refill_breaker", "prompt_too_long"]);
+
+/** Does this terminal reason name a cause the failed turn's assistant code and status flatten? Such a reason classifies
+ *  the turn whatever those say. */
+export function namesFlattenedCause(reason: TerminalReason): boolean {
+  return FLATTENED_CAUSES.has(reason);
 }
 
 // Compile-time exhaustiveness guard — a new SDK union member makes `value` non-`never` (a `tsc` error).

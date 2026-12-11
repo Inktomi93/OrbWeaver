@@ -6,11 +6,10 @@
 // rows that do have one.
 
 import type { AnthropicUsageIteration } from "@ai-sdk/anthropic";
-import type { BilledAs, CostUsage, PromptCacheTtl, ResolvedWarning, TokenPricing, TokenUsage } from "@orb/contracts/inference";
+import type { BilledAs, CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { StreamDrain } from "#backends/wire";
-import { servedTierWarning } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { sameModel } from "#identity";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -34,7 +33,7 @@ export type RoutePriceOf = (model: string) => TokenPricing | undefined;
 
 /** The turn's usage summed over its billed iterations, and their cost. */
 export interface IterationUsage {
-  readonly tokenUsage: Omit<TokenUsage, "reasoningTokens">;
+  readonly tokenUsage: Omit<TokenUsage, "reasoningTokens" | "reasoningTokenProvenance">;
   readonly cost: CostUsage;
 }
 
@@ -67,13 +66,14 @@ export function billedAsOf(raw: unknown): BilledAs {
   return { ...(parsed.data.speed === FAST_SPEED ? { fast: true } : {}), ...(region === undefined ? {} : { region }) };
 }
 
-const servedTierSchema = z.looseObject({ ["service_tier"]: z.string().min(1).optional().catch(undefined) });
+// The usage key the reply names its serving tier under.
+const SERVICE_TIER_FIELD = "service_tier";
 
-/** The note a turn carries when the reply names a tier other than Standard: no route price carries a tier, so the cost
- *  is recorded at the Standard rate. `null` on a Standard turn and on a reply that names none. */
-export function servedTierNote(raw: unknown, connection: Pick<Resolved, "route" | "features">): ResolvedWarning | null {
-  const tier = servedTierSchema.safeParse(raw).data?.["service_tier"];
-  return servedTierWarning(tier, connection);
+const servedTierSchema = z.looseObject({ [SERVICE_TIER_FIELD]: z.string().min(1).optional().catch(undefined) });
+
+/** The tier the reply's usage names, or `undefined` when it names none. */
+export function anthropicServedTierOf(raw: unknown): string | undefined {
+  return servedTierSchema.safeParse(raw).data?.[SERVICE_TIER_FIELD];
 }
 
 function costOfIterations(

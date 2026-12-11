@@ -705,7 +705,7 @@ export const BIOME_POLICY = {
         "packages/inference/src/backends/openai-compat/embed.ts",
         "packages/inference/src/backends/openai-compat/ollama-native.ts",
         "packages/inference/src/backends/openai-compat/tokens.ts",
-        "packages/inference/src/backends/language-model/fetch.ts",
+        "packages/inference/src/backends/openai-compat/response-map.ts",
         "packages/inference/src/backends/language-model/result.ts",
         "packages/inference/src/backends/wire/anth-image-block.ts",
         "packages/inference/src/backends/wire/cache-control.ts",

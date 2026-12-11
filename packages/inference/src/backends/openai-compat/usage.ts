@@ -22,6 +22,7 @@
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import { jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
+import { cacheAxesOf } from "#src/contract/usage-frame.ts";
 import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 
 // The vendor's own usage vocabulary, read through validation: the SDK's chunk schema is a `z.looseObject`
@@ -78,8 +79,12 @@ export function openAiCompatConvertUsage(frame: unknown): LanguageModelV4Usage {
   }
   const prompt = parsed.data["prompt_tokens"] ?? null;
   const completion = parsed.data["completion_tokens"] ?? null;
-  const cacheRead = parsed.data["prompt_tokens_details"]?.["cached_tokens"] ?? parsed.data["cache_read_input_tokens"] ?? null;
-  const cacheWrite = parsed.data["prompt_tokens_details"]?.["cache_write_tokens"] ?? parsed.data["cache_creation_input_tokens"] ?? null;
+  const { read: cacheRead, write: cacheWrite } = cacheAxesOf({
+    detailRead: parsed.data["prompt_tokens_details"]?.["cached_tokens"],
+    detailWrite: parsed.data["prompt_tokens_details"]?.["cache_write_tokens"],
+    topRead: parsed.data["cache_read_input_tokens"],
+    topWrite: parsed.data["cache_creation_input_tokens"],
+  });
   const reasoning = parsed.data["completion_tokens_details"]?.["reasoning_tokens"] ?? null;
   return {
     inputTokens: {

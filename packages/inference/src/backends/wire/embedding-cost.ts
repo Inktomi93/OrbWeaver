@@ -3,7 +3,20 @@
 
 import type { CostUsage, TokenPricing } from "@orb/contracts/inference";
 import { ratesFor, TOKENS_PER_MTOK, unpricedCost } from "@orb/contracts/inference";
+import { z } from "zod";
+import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 import type { MeasuredCost } from "./turn-report.ts";
+
+/** The two fields every embeddings-shaped reply states beside its data: the model that served it and the counts it billed.
+ *  A malformed one reads as unreported (`null`), never as a failed reply; `usage` keeps its other keys, a router's
+ *  `cost` among them ({@link embeddingCostOf}'s `measured`). */
+export const embeddingReplyShape = {
+  model: z.string().min(1).nullish().catch(null),
+  usage: z
+    .looseObject({ ["prompt_tokens"]: reportedCountSchema, ["total_tokens"]: reportedCountSchema })
+    .nullish()
+    .catch(null),
+};
 
 // One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran.
 interface EmbeddingCharge {

@@ -56,7 +56,8 @@ export const VENDOR_METADATA_WITNESS = {
       "not read: the per-request split of an auto-continued turn's grounding; the sources themselves reach `ChatResult.sources` as `source` parts",
     urlContextMetadata: "not read: the vendor reports it only for the URL-context tool, and this wire sends function tools only (`google/options.ts`)",
     usageMetadata: "read: google/usage, off the SDK's raw usage (`googleTokenUsageOf`, `googleTokenDetailsOf`)",
-    serviceTier: "not read: no field states a tier; the Google arm keeps the bag whole in its `raw` (`wire/provider-metadata.ts`), with no reader by key",
+    serviceTier:
+      "read: google/usage (`googleServedTierOf`, the tier the served-tier warning names; the SDK files the reply's tier, else the `x-gemini-service-tier` header)",
     continuationToken:
       "not read: the SDK attaches it only on a MAX_TOKENS or CONTINUATION finish; a CONTINUATION is auto-resumed inside `continueGoogleStream` and a MAX_TOKENS finish is a length cut, and this package never resumes from a token",
     initialPromptTokenCount:

@@ -1,9 +1,12 @@
 // @subject packages/server/src/domain/chat/persistence/generation-observation.ts
 // @subject packages/server/src/domain/chat/engine/engine.ts
+// @subject packages/server/src/domain/chat/persistence/canon-write.ts
 // A retained card changing owner mid-turn has no verb that produces it as a race, so the owner column is moved directly.
 import { createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
 import { characters, chatGenerationObservations, messages, messageVariants, ownerStats } from "@orb/db";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freshHeldDb, sdkRoom } from "@orb/testkit/node/composed";
 import { captureSdkSessionRows } from "@orb/testkit/node/rows";
@@ -166,4 +169,42 @@ test("actual SDK continuation replaces operation economics while retaining the n
   const physical = fixture.childCounts();
   expect(physical.spawned).toBeGreaterThan(0);
   expect(physical.closed).toBe(physical.spawned);
+});
+
+const RUNTIME_THINKING_GUESS = 7;
+
+test("an agent-sdk reply's reasoning count is stored, exported and re-imported marked as the runtime's estimate", async () => {
+  await using fixture = await sdkRoom({ script: { text: "A thought-through reply.", failed: false, cost: 0.25, thinkingTokens: RUNTIME_THINKING_GUESS } });
+  const { h } = fixture;
+  const sent = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Think it over." });
+  const reply = present(sent.messages.find((message) => message.role === "assistant"));
+  const stored = await h.root.db.select().from(messageVariants).where(eq(messageVariants.id, reply.selectedVariantId)).get();
+  expect(parseVariantMetadata(stored?.metadata).usageLegs).toMatchObject([
+    { reasoningTokens: RUNTIME_THINKING_GUESS, reasoningTokenProvenance: "estimated", route: { wire: "agent-sdk" } },
+  ]);
+  const exportedUsage = async (chatId: typeof h.chatId): Promise<unknown> => {
+    const file = present(await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId }));
+    const parsed = parseChatBundleFile(file.bytes);
+    if (!parsed.ok) {
+      throw new Error("the room produced no readable chat bundle");
+    }
+    return present(parsed.value.messages.at(-1)?.variants[0]?.usage);
+  };
+  // The count rides beside its mark, so the read is of the stored variant and not of an absent one.
+  expect(await exportedUsage(h.chatId)).toMatchObject({ reasoningTokens: RUNTIME_THINKING_GUESS, reasoningTokenProvenance: "estimated" });
+  const exported = present(await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId: h.chatId }));
+  const parsed = parseChatBundleFile(exported.bytes);
+  if (!parsed.ok) {
+    throw new Error("the room produced no readable chat bundle");
+  }
+  // A backup restored onto the library that wrote it adds no room (D290), so the room goes first and the import lands a new one.
+  await h.root.services.chat.delete({ principal: h.owner, chatId: h.chatId });
+  const descriptor = present(h.root.app.portability.find((entity) => entity.kind === "chat"));
+  const restored = await descriptor.importFile(h.owner.userId, {
+    filename: `${present(h.characters[0]).handle}/restored${CHAT_BUNDLE_EXT}`,
+    bytes: buildChatBundleFile(parsed.value),
+  });
+  expect(restored).toMatchObject({ ok: true });
+  const imported = present((await h.root.services.chat.listChats({ principal: h.owner })).items.find((room) => room.id !== h.chatId)).id;
+  expect(await exportedUsage(imported)).toMatchObject({ reasoningTokens: RUNTIME_THINKING_GUESS, reasoningTokenProvenance: "estimated" });
 });

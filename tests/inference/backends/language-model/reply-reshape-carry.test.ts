@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/language-model/fetch.ts
+// @subject packages/inference/src/backends/openai-compat/response-map.ts
 // A response map that renames one path leaves the rest of an OpenAI-shaped reply as it was: the cached-token count, the model
 // id the server answered as and its system fingerprint still reach the SDK, in a JSON body and in a stream. A reply that
 // carries none of them reshapes as before.
@@ -6,6 +6,7 @@
 import { expect, test } from "@orb/testkit/node";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
+import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const CARRIED = { model: "served-model", ["system_fingerprint"]: "fp_reshape_9c1" };
@@ -16,9 +17,8 @@ function send(body: string, contentType: string, responseMap: Record<string, str
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers: { "content-type": contentType } })),
     secrets: NO_PROVIDER_SECRETS,
     label: "carry",
-    responseMap,
     upstreamEcho: null,
-    reasoningKeys: undefined,
+    translateResponse: responseMapTranslation({ responseMap, reasoningKeys: undefined, label: "carry" }),
   });
   return provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }

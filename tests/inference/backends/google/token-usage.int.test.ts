@@ -16,17 +16,17 @@ test.for([
   {
     label: "a tool-use prompt adds to the input, and the stated candidates and thoughts are the output",
     usage: { promptTokenCount: 9, toolUsePromptTokenCount: 5, candidatesTokenCount: 3, thoughtsTokenCount: 2, totalTokenCount: 19 },
-    counts: { tokensIn: 14, tokensOut: 5, reasoningTokens: 2 },
+    counts: { tokensIn: 14, tokensOut: 5, reasoningTokens: 2, reasoningTokenProvenance: "measured" },
   },
   {
     label: "a tool-use prompt with no stated candidates leaves the output unstated, never the total less the prompt",
     usage: { promptTokenCount: 9, toolUsePromptTokenCount: 5, totalTokenCount: 17 },
-    counts: { tokensIn: 14, tokensOut: null, reasoningTokens: null },
+    counts: { tokensIn: 14, tokensOut: null, reasoningTokens: null, reasoningTokenProvenance: "unrecorded" },
   },
   {
     label: "with no tool-use prompt and no stated candidates, the output is the total less the prompt",
     usage: { promptTokenCount: 9, totalTokenCount: 12 },
-    counts: { tokensIn: 9, tokensOut: 3, reasoningTokens: null },
+    counts: { tokensIn: 9, tokensOut: 3, reasoningTokens: null, reasoningTokenProvenance: "unrecorded" },
   },
 ])("$label", async ({ usage, counts }) => {
   const { turn, rejection } = await googleChatTurn([TEXT_FRAME, finishWith(usage)]);

@@ -86,7 +86,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
-  const tokens = createTokenLexicon({ fetch: deps.fetch, snapshotStore: deps.snapshotStore });
+  const tokens = createTokenLexicon({ fetch: deps.fetch, scheduleTimeout: deps.scheduleTimeout, snapshotStore: deps.snapshotStore });
   const chatDeps = {
     now: deps.now,
     random: deps.random,
@@ -115,12 +115,16 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
       },
       embed: woken(awake, (req) => runOpenAiCompatEmbed(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
       embedSole: woken(awake, (req) => runOpenAiCompatEmbedSole(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
-      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { transport, normalize, log: deps.log, now: deps.now })),
-      imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { transport, normalize, now: deps.now, log: deps.log })),
-      imageEmbedSole: woken(awake, (req) => runOpenAiCompatImageEmbedSole(req, { transport, normalize, now: deps.now, log: deps.log })),
+      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize, log: deps.log, now: deps.now })),
+      imageEmbed: woken(awake, (req) =>
+        runOpenAiCompatImageEmbed(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize, now: deps.now, log: deps.log }),
+      ),
+      imageEmbedSole: woken(awake, (req) =>
+        runOpenAiCompatImageEmbedSole(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize, now: deps.now, log: deps.log }),
+      ),
       summarize: woken(awake, sideGen),
       structured: woken(awake, sideGen),
-      generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { transport, normalize })),
+      generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize })),
       probe: (req) => probeOpenAiCompat(req, diagnostics),
       accountCredits: (req) => accountCredits(req, diagnostics),
       inspect: woken(awake, (req) => inspectOpenAiCompatEndpoint(req, { fetch: deps.fetch, app: deps.app, scheduleTimeout: deps.scheduleTimeout })),

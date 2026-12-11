@@ -14,10 +14,10 @@
 //     plan and the converted array agree by construction.
 
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
-import { sameReasoningItemOrigin, sameRouteOrigin } from "@orb/contracts/inference";
+import type { ReasoningItemOrigin, ResolvedWarning, RouteOrigin } from "@orb/contracts/inference";
+import { sameReasoningItemOrigin, sameRouteOrigin, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
-import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
+import { historyRowText, mediaKindOf, mediaKindOfType, mediaUrlOf } from "#contract";
 import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
@@ -27,7 +27,6 @@ import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vo
 import type { BuildPromptArgs, WirePlan } from "./contract.ts";
 
 const PROMPT_JOINER = "\n\n";
-const IMAGE_MEDIA = "image";
 
 function joinSystemPrompt(systemPrompt: { readonly static: string; readonly dynamic: string }): string {
   return [systemPrompt.static.trim(), systemPrompt.dynamic.trim()].filter((part) => part.length > 0).join(PROMPT_JOINER);
@@ -183,6 +182,16 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
   };
 }
 
+/** The drop a wire reports for the prior reply media its plan lifted out and it cannot re-send, with the wire's own
+ *  `reason`; none when no prior reply carried media. Its own code, not the attachment one: the model can see this kind
+ *  of input, it is the reply's output the wire cannot carry back. */
+export function priorReplyMediaWithheld(plan: WirePlan, reason: string): readonly ResolvedWarning[] {
+  const kinds = [...new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))];
+  return kinds.length === 0
+    ? []
+    : [{ code: WARNING_CODE.priorReplyMediaWithheld, message: `a prior reply's ${kinds.join(" and ")} was not re-sent: ${reason}` }];
+}
+
 /** Stamp a per-message `providerOptions[key]` field onto the plan's prompt at the given wire indices — the
  *  cache placer's writer (both hosted wires read `cacheControl` off the MESSAGE's options). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
@@ -209,7 +218,7 @@ export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: Provide
       : {
           ...message,
           content: message.content.map((part) =>
-            part.type === "file" && part.mediaType.startsWith(IMAGE_MEDIA)
+            part.type === "file" && mediaKindOfType(part.mediaType) === "image"
               ? { ...part, providerOptions: { ...part.providerOptions, [key]: { ...part.providerOptions?.[key], ...patch } } }
               : part,
           ),

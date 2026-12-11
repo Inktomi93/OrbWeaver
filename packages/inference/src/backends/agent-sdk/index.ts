@@ -5,7 +5,7 @@
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel, ModelCatalogEntry, Wire } from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
 import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
@@ -13,13 +13,12 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, ClaudeRuntimeOverrides } from "./contract.ts";
+import { AGENT_SDK_WIRE } from "./contract.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
 import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
-
-const AGENT_SDK_WIRE = "agent-sdk" satisfies Wire;
 
 /** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
  *  else about the model is known here. */
@@ -56,6 +55,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     scheduleIdleTimeout: deps.scheduleIdleTimeout,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
+    ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
     childEnv,
   };
   const logged = createWitnessLog();

@@ -5,6 +5,7 @@ import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inf
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderScrubSet, Resolved } from "#contract";
+import { CHAT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 
 const CACHE_ENABLED_HEADER = "x-openrouter-cache";
@@ -13,18 +14,17 @@ const CACHE_REFRESH_HEADER = "x-openrouter-cache-clear";
 const CACHE_STATUS_HEADER = "x-openrouter-cache-status";
 const CACHE_AGE_HEADER = "x-openrouter-cache-age";
 const CACHE_SOURCE_HEADER = "x-openrouter-cache-source-id";
-const PROMPT_RETENTION_KEY = "prompt_cache_retention";
 
 function configuredRetention(connection: Pick<Resolved, "transport" | "extras" | "features">): CachePolicyContext["configuredRetention"] {
   const transport = connection.transport;
-  if (transport?.excludeBody?.includes(PROMPT_RETENTION_KEY) === true) {
+  if (transport?.excludeBody?.includes(CHAT_WIRE_KEY.promptCacheRetention) === true) {
     return { owned: true, value: null };
   }
   const included = transport?.includeBody;
   const extras = connection.features.mergesExtras ? connection.extras : null;
-  const body = included !== undefined && Object.hasOwn(included, PROMPT_RETENTION_KEY) ? included : extras;
-  const owned = body !== null && Object.hasOwn(body, PROMPT_RETENTION_KEY);
-  return { owned, value: PROMPT_CACHE_RETENTIONS.find((value) => value === body?.[PROMPT_RETENTION_KEY]) ?? null };
+  const body = included !== undefined && Object.hasOwn(included, CHAT_WIRE_KEY.promptCacheRetention) ? included : extras;
+  const owned = body !== null && Object.hasOwn(body, CHAT_WIRE_KEY.promptCacheRetention);
+  return { owned, value: PROMPT_CACHE_RETENTIONS.find((value) => value === body?.[CHAT_WIRE_KEY.promptCacheRetention]) ?? null };
 }
 
 // Normalize configured HTTP controls without exposing arbitrary headers in the policy context.

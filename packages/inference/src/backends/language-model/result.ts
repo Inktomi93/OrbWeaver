@@ -29,6 +29,7 @@ import {
 import { isPlainObject } from "@orb/kit/guards";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
+import { cacheHitRatioOf } from "#backends/http";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type { ChatEvent, ChatResult, FinishedChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
@@ -275,18 +276,13 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
   const { log, turnId, knobs, generation, usage, warnings } = args;
   if (args.cache !== undefined) {
     const { cacheReadTokens, cacheWriteTokens } = usage;
-    const total = cacheReadTokens !== null && cacheWriteTokens !== null ? cacheReadTokens + cacheWriteTokens : null;
-    let hitRatio: number | null = null;
-    if (total !== null && cacheReadTokens !== null) {
-      hitRatio = total > 0 ? cacheReadTokens / total : 0;
-    }
     log.cache({
       turnId,
       cacheReadTokens,
       cacheWriteTokens,
       breakpointsPlaced: args.cache.breakpointsPlaced,
       breakpointOffsets: args.cache.breakpointOffsets,
-      hitRatio,
+      hitRatio: cacheHitRatioOf(cacheReadTokens, cacheWriteTokens),
       minCacheTokens: cacheMinTokensOf(generation),
     });
   }
@@ -319,7 +315,8 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
   return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl, ...ctx.billedAs }, ctx.now);
 }
 
-function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
+/** A turn's warnings as the events its result carries, each stamped `at`. */
+export function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
   return warnings.map((warning) => ({ kind: "warning", at, ...warning }));
 }
 

@@ -16,28 +16,11 @@
 // "will only route to providers that support a response of that length"). A forced form is stated only as refused,
 // so the list narrows a curated statement and never widens one. No upstream pin is read, so a route that pins one still folds every upstream.
 
-import type {
-  AttemptCite,
-  EffortLevel,
-  ModelCatalogEntry,
-  ReasoningCapability,
-  RerankCapability,
-  SamplingCapability,
-  ToolChoiceForm,
-} from "@orb/contracts/inference";
-import {
-  EFFORT_LEVELS,
-  generationInputOf,
-  LOGPROB_DEPTH_MAX,
-  PARALLEL_TOOL_CALLS_FIELD,
-  parseModalities,
-  TOOL_CHOICE_CELLS,
-  TOOL_CHOICE_FORMS,
-  TOOLS_PARAMETER,
-} from "@orb/contracts/inference";
+import type { AttemptCite, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability, ToolChoiceForm } from "@orb/contracts/inference";
+import { generationInputOf, LOGPROB_DEPTH_MAX, PARALLEL_TOOL_CALLS_FIELD, parseModalities, refusedToolCells, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { LEAF_PICKS } from "#src/contract/capability.ts";
-import { isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
+import { effortLevelsOf, isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
 // The `supported_parameters` member without which an upstream ignores every `tool_choice` form.
 const TOOL_CHOICE_PARAMETER = "tool_choice";
@@ -80,12 +63,7 @@ function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatc
   }
   const refuses = (form: ToolChoiceForm): boolean =>
     reachable.some((upstream) => !upstream.supportedParameters.includes(TOOL_CHOICE_PARAMETER) || upstream.toolChoice?.[form] === false);
-  const refused: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm], false>> = {};
-  for (const form of TOOL_CHOICE_FORMS) {
-    if (refuses(form)) {
-      refused[TOOL_CHOICE_CELLS[form]] = false;
-    }
-  }
+  const refused = refusedToolCells(refuses);
   return { parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_FIELD)), ...refused };
 }
 
@@ -97,27 +75,18 @@ function implicitCachingOf(upstreams: readonly Upstream[]): boolean | undefined 
   return upstreams.every((upstream) => upstream.implicitCaching === true) ? true : undefined;
 }
 
-// OR's allowlist in OUR order. `null`/absent (no allowlist ⇒ all gateway efforts) or an all-unknown list
-// falls back to the full `EFFORT_LEVELS`.
-function toEffortLevels(supported: readonly string[] | null | undefined): EffortLevel[] {
-  if (supported === null || supported === undefined) {
-    return [...EFFORT_LEVELS];
-  }
-  const levels = EFFORT_LEVELS.filter((level) => supported.includes(level));
-  return levels.length > 0 ? levels : [...EFFORT_LEVELS];
-}
-
 function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>): ReasoningCapability {
   const defaultEffort =
     reasoning.defaultEffort !== null && reasoning.defaultEffort !== undefined && isModelEffortLevel(reasoning.defaultEffort)
       ? reasoning.defaultEffort
       : undefined;
+  const effortLevels = effortLevelsOf(reasoning.supportedEfforts);
   return {
     mode: "effort",
     // CAN reason — an OR reasoning model can always reason; `defaultEnabled` is carried as truth and gates the
     // default-on fill in the funnel (keeping `enabled` = defaultEnabled would block an EXPLICIT effort).
     enabled: true,
-    effortLevels: toEffortLevels(reasoning.supportedEfforts),
+    ...(effortLevels === undefined ? {} : { effortLevels }),
     ...(reasoning.mandatory ? { mandatory: true } : {}),
     ...(reasoning.defaultEnabled !== undefined ? { defaultEnabled: reasoning.defaultEnabled } : {}),
     ...(defaultEffort !== undefined ? { defaultEffort } : {}),
@@ -126,11 +95,11 @@ function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>)
 }
 
 // The REAL per-model output cap when OR advertises it; `undefined` when it states none (D68: absence-degrades,
-// never a guessed cap). The fold then leaves the kind floor's cap marked assumed. Floored at `MIN_OUTPUT_TOKENS` so a bogus
-// 0 cannot zero the range.
+// never a guessed cap). The fold then leaves the kind floor's cap marked assumed. The list reader already refuses a cap
+// that is no positive whole number.
 function outputCapOf(entry: ModelCatalogEntry): number | undefined {
   const advertisedMax = entry.maxCompletionTokens;
-  return advertisedMax === undefined || advertisedMax === null ? undefined : Math.max(MIN_OUTPUT_TOKENS, advertisedMax);
+  return advertisedMax ?? undefined;
 }
 
 // The advertised partial for a NON-CHAT row: the catalog states the window (the per-pair context) and the
@@ -205,7 +174,7 @@ function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ..
 // "unknown", so parallel calls are claimed only where the list names the switch; where the upstream list was read, its
 // tool facts replace this cell. A row that names parameters but not `tools` states none: the router answers a tool
 // request for it with a 404, so no family row may claim them. An empty list (a cold row) states nothing.
-function listedTools(routed: ReadonlySet<string>): Pick<GenerationPatch, "tools"> {
+function toolsPatchOf(routed: ReadonlySet<string>): Pick<GenerationPatch, "tools"> {
   if (routed.has(TOOLS_PARAMETER)) {
     return { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_FIELD) } };
   }
@@ -234,7 +203,7 @@ function generationPatchOf(
     sampling,
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    ...listedTools(routed),
+    ...toolsPatchOf(routed),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap } }),
       ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: schemaShapes(true) } : {}),

@@ -8,9 +8,10 @@
 
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
+import { ProviderError } from "#contract";
 import { decodedJsonText } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
-import { ERROR_BODY_LIMIT } from "./wire-literals.ts";
+import { ERROR_BODY_LIMIT, SUCCESS_BODY_LIMIT } from "./wire-literals.ts";
 
 /** What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
  *  because the callers want opposite things from it: an error-body read rethrows (a truncated error body must never reach
@@ -74,6 +75,16 @@ export async function readCapped(res: Response, limit: number, secrets: readonly
     throw read.tearDown.error;
   }
   return read.text;
+}
+
+/** A successful reply's whole body, bounded at {@link SUCCESS_BODY_LIMIT}. A body that runs past it is refused rather than
+ *  cut: a cut JSON body would parse as a different failure, and the same server answers the same way on a retry. */
+export async function readSuccessBody(res: Response, label: string): Promise<string> {
+  const text = await readCapped(res, SUCCESS_BODY_LIMIT + 1);
+  if (text.length > SUCCESS_BODY_LIMIT) {
+    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the reply body ran past ${SUCCESS_BODY_LIMIT} characters` });
+  }
+  return text;
 }
 
 /** The over-read text of a body scrubbed whole and cut to the display cap, left as the wire spelled it. The wire capture

@@ -11,6 +11,8 @@ export type {
   AgentSdkChatRequest,
   AgentSeedBlock,
   AgentSeedTurn,
+  AnthImageBlock,
+  AnthImageMediaType,
   AnthropicChatRequest,
   AssistantContentPart,
   ChatHistoryMessage,
@@ -43,6 +45,8 @@ export type {
 export {
   AGENT_CONTINUATION_PROMPT_STUB,
   AGENT_PROMPT_TAIL_JOINER,
+  ANTH_IMAGE_MEDIA_TYPES,
+  ANTHROPIC_STOP_WORDS,
   carriesHistory,
   finishReasonOfV4,
   GenerationObservationPersistenceError,
@@ -88,11 +92,9 @@ export type {
   SummarizeRequest,
   WireEmbedding,
 } from "./roles.ts";
-export { embedRequestTimeoutMs } from "./roles.ts";
+export { embedRequestTimeoutMs, imageRequestTimeoutMs } from "./roles.ts";
 export type {
   AddSpanEvent,
-  AnthImageBlock,
-  AnthImageMediaType,
   ClaudeRuntimeScope,
   DocumentUploadKey,
   DocumentUploadStore,
@@ -102,6 +104,6 @@ export type {
   SpawnIdentity,
   StoredConnectionRead,
 } from "./runtime.ts";
-export { ANTH_IMAGE_MEDIA_TYPES, LOCAL_LIGHT_MODEL_SLOTS } from "./runtime.ts";
+export { LOCAL_LIGHT_MODEL_SLOTS } from "./runtime.ts";
 export type { StructuredRetrySummary } from "./structured.ts";
 export { StructuredOutputError } from "./structured.ts";

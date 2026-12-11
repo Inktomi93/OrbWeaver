@@ -288,6 +288,8 @@ export interface TurnEconomics {
   readonly cacheWriteTokens?: number | null;
   /** The reasoning share of `tokensOut` where the wire reports one; absent/null otherwise. */
   readonly reasoningTokens?: number | null;
+  /** Where `reasoningTokens` came from: the agent-sdk's count is the runtime's estimate. */
+  readonly reasoningTokenProvenance?: TokenProvenance;
   readonly costUsd?: number | null;
   /** `measured | estimated | unrecorded` — the SAME tuple as token provenance (§5.3c); a subscription's SDK
    *  cost is `estimated`, so a rollup never sums it with a metered provider's invoice. */

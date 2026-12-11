@@ -11,6 +11,7 @@ import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
 import {
+  abortableSleep,
   authHeaders,
   deadlineSignal,
   fetchJson,
@@ -20,7 +21,6 @@ import {
   SERVER_READ_TIMEOUT_MS,
   serverRootOf,
   transportError,
-  waitForTimeout,
 } from "#backends/http";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
@@ -219,7 +219,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       if (state === "up") {
         return true;
       }
-      await waitForTimeout(WAKE_POLL_MS, signal, deps.scheduleTimeout).catch((err: unknown) => {
+      await abortableSleep(WAKE_POLL_MS, signal, deps.scheduleTimeout).catch((err: unknown) => {
         throw wakeAborted(err);
       });
     }

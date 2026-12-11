@@ -3,7 +3,6 @@
 import type { Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import {
   DEFAULT_SAMPLER_KEYS,
-  EFFORT_LEVELS,
   NANOGPT_PROVIDER_ID,
   primaryRoute,
   requireBuiltinProvider,
@@ -11,20 +10,10 @@ import {
   samplingCapabilitySchema,
 } from "@orb/contracts/inference";
 import { z } from "zod";
-import { NANOGPT_SAMPLER_SPANS } from "#capability";
-import {
-  hostedInput,
-  hostedRows,
-  listedPriceOf,
-  listedTools,
-  OMITTABLE_FLAG,
-  perMillionOfThousand,
-  STATED_FLAG,
-  STATED_PRICE,
-  STATED_TEXT,
-} from "#src/catalog/endpoint-hosted.ts";
+import { effortLevelsOf, NANOGPT_SAMPLER_SPANS } from "#capability";
+import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, perMillionOfThousand, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { nativeRead, STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
-import { reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import { reportUnknownModalities, retirementOf, STATED_DATE, STATED_FLAG, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
@@ -181,8 +170,8 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   if (efforts === undefined) {
     return;
   }
-  const levels = EFFORT_LEVELS.filter((level) => efforts.includes(level));
-  if (levels.length === 0) {
+  const levels = effortLevelsOf(efforts);
+  if (levels === undefined) {
     return;
   }
   const switchable = efforts.includes(EFFORT_OFF);

@@ -8,7 +8,7 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "#backends/http";
 import type { HistoryRole } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
-import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan } from "#src/contract/wire.ts";
+import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {
@@ -166,23 +166,38 @@ function computeCacheBreakpointPlacements(args: {
 }
 
 const SYSTEM_ROLE = "system";
-const NO_CACHE_MARKERS: CacheMarkerPlacement = { patches: new Map(), historyDepths: [], systemBlocks: 0 };
 
-/** The message-level placer for native Anthropic and OpenRouter explicit-cache routes: the static system block when the plan caches it and the plan's first row IS that
- *  block, then the history pair at the plan's depth when the capability says `explicitPromptCache`. Every patch
- *  carries the plan's one directive. A `null` plan (caching off) places nothing. */
+// The size the static system block must reach before it is marked: none where the route ignores a marker under the
+// cacheable minimum rather than refusing it (the curated `marksUnderCacheMinimum` fact), else the model's minimum.
+function systemMinTokensOf(generation: GenerationCapability): number {
+  return generation.turns?.marksUnderCacheMinimum === true ? 0 : cacheMinTokensOf(generation);
+}
+
+/** The cache breakpoints one request placed, the count both the cache log line and the turn's span report. */
+export function breakpointsOf(written: CacheWriteReceipt): number {
+  return written.systemBlocks + written.historyDepths.length + written.toolBlocks + written.requestBlocks;
+}
+
+/** The message-level placer every explicit-cache route shares: the static system block when the plan caches it, the
+ *  plan's first row IS that block and the block clears the model's system floor, then the history pair at the plan's
+ *  depth when the capability says `explicitPromptCache`. Every patch carries the plan's one directive. A `null` plan
+ *  (caching off) places nothing; the receipt still counts the tool-list and request-level markers the wire placed
+ *  beside it. */
 export function placeExplicitCacheMarkers(args: {
   readonly plan: ExplicitCachePlan | null;
   readonly rows: readonly CacheMarkerRow[];
-  /** The static system half, trimmed. It caches as its own block only when the plan's first row IS exactly this text and clears systemMinTokens; a joined instruction with dynamic content warns instead. */
+  /** The static system half, trimmed. A joined instruction with dynamic content warns instead of caching. */
   readonly staticSystem: string;
-  readonly systemMinTokens?: number | undefined;
   readonly generation: GenerationCapability;
+  /** The tool-list marker the wire's option builder places (1) or does not (0). */
+  readonly toolBlocks: number;
+  /** The request-level automatic directive the wire sends (1) or does not (0). */
+  readonly requestBlocks: number;
   readonly log?: ProviderLogger | undefined;
 }): CacheMarkerPlacement {
   const { plan, rows, staticSystem, generation } = args;
   if (plan === null) {
-    return NO_CACHE_MARKERS;
+    return { patches: new Map(), written: { historyDepths: [], systemBlocks: 0, toolBlocks: args.toolBlocks, requestBlocks: args.requestBlocks } };
   }
   const patches = new Map<number, JSONObject>();
   let systemBlocks = 0;
@@ -197,7 +212,7 @@ export function placeExplicitCacheMarkers(args: {
     staticSystem.length > 0 &&
     rows[0]?.role === SYSTEM_ROLE &&
     rows[0].text === staticSystem &&
-    estimateTokens(staticSystem) >= (args.systemMinTokens ?? 0)
+    estimateTokens(staticSystem) >= systemMinTokensOf(generation)
   ) {
     patches.set(0, { cacheControl: { ...plan.directive } });
     systemBlocks = 1;
@@ -215,5 +230,5 @@ export function placeExplicitCacheMarkers(args: {
       historyDepths.push(depth);
     }
   }
-  return { patches, historyDepths, systemBlocks };
+  return { patches, written: { historyDepths, systemBlocks, toolBlocks: args.toolBlocks, requestBlocks: args.requestBlocks } };
 }

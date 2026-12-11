@@ -9,13 +9,14 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { z } from "zod";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
 import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
+import { cacheAxesOf } from "#src/contract/usage-frame.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { BASE64, DROPPED_PREFIX, dataUrlOf, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
@@ -470,6 +471,8 @@ const imageReplyUsageSchema = z
     ["output_tokens_details"]: imageTokenDetailSchema,
     ["prompt_tokens_details"]: imageTokenDetailSchema,
     ["completion_tokens_details"]: imageTokenDetailSchema,
+    ["cache_read_input_tokens"]: reportedCountSchema,
+    ["cache_creation_input_tokens"]: reportedCountSchema,
   })
   .nullish()
   .catch(null);
@@ -527,14 +530,20 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
   const output = usage?.[keys.outputDetails];
   const inputDetails = imageTokenDetails(input);
   const outputDetails = imageTokenDetails(output);
+  const cache = cacheAxesOf({
+    detailRead: input?.cached_tokens,
+    detailWrite: input?.cache_write_tokens,
+    topRead: usage?.cache_read_input_tokens,
+    topWrite: usage?.cache_creation_input_tokens,
+  });
   return {
     usage,
     tokens: {
       tokensIn: usage?.[keys.input] ?? null,
       tokensOut: usage?.[keys.output] ?? null,
-      cacheReadTokens: input?.cached_tokens ?? null,
-      cacheWriteTokens: input?.cache_write_tokens ?? null,
-      reasoningTokens: output?.reasoning_tokens ?? null,
+      cacheReadTokens: cache.read,
+      cacheWriteTokens: cache.write,
+      ...reasoningUsageOf(output?.reasoning_tokens, "measured"),
       tokenDetails:
         inputDetails === undefined && outputDetails === undefined
           ? null
@@ -546,10 +555,11 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
 /** The pictures a reply returned, checked against the plan: none is a failed call, and fewer than asked is said. */
 export function imageReplyOf(
   plan: ImagePlan,
-  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string; readonly retryable: boolean },
+  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string },
 ): { readonly images: readonly GeneratedImage[]; readonly warnings: readonly ResolvedWarning[] } {
   if (reply.images.length === 0) {
-    throw new ProviderError({ kind: "server", retryable: reply.retryable, message: `${reply.label}: image generation returned no images` });
+    // A reply that ran and made no image is not retried on any wire: a retry spends again for the same answer.
+    throw new ProviderError({ kind: "server", retryable: false, message: `${reply.label}: image generation returned no images` });
   }
   // An endpoint may take `n` and still answer with fewer pictures; the room is told, same as a wire with no count channel.
   const short =

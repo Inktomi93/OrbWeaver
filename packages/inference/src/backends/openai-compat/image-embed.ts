@@ -17,27 +17,42 @@ import type { ImageEmbedResult, SoleImageEmbedResult } from "@orb/contracts/prov
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
 import type { Clock } from "@orb/kit/time";
 import { z } from "zod";
-import { authHeaders, fetchJson, logTaskWarnings, openAiPath, providerLogger, resolvedScrubSet } from "#backends/http";
 import {
+  EMBED_CLAMPED_EVENT,
+  fetchJson,
+  forEachConcurrent,
+  logTaskWarnings,
+  openAiPath,
+  providerErrorOf,
+  providerLogger,
+  requestDeadline,
+  resolvedScrubSet,
+  responseCacheOf,
+  speaksResponseReplay,
+} from "#backends/http";
+import { replyPriceOf, reportedCostOf } from "#backends/language-model";
+import {
+  clampEmbedInput,
   DEFAULT_INPUT_TYPES,
   DOC_INSTRUCTION,
   decodeEmbeddingVector,
   embeddingCostOf,
+  embeddingCountRefusal,
+  embeddingReplyShape,
   fitToDim,
   INPUT_TYPE_KEY,
   QUERY_INSTRUCTION,
   soleOf,
 } from "#backends/wire";
 import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
-import { ProviderError } from "#contract";
+import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
-import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
-import { embeddingCountRefusal } from "./embed.ts";
-import { taskPostFetch } from "./model.ts";
+import { taskHeadersOf, taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
 // The `ModelCall.api` an image embed send names on its capture entry.
@@ -49,12 +64,7 @@ interface WireMessage {
 }
 const embeddingsResponseSchema = z.looseObject({
   data: z.array(z.looseObject({ index: z.number(), embedding: z.union([z.array(z.number()), z.string()]) })),
-  model: z.string().min(1).nullish(),
-  usage: z
-    .object({ prompt_tokens: z.number().int().nonnegative().nullish(), total_tokens: z.number().int().nonnegative().nullish() })
-    .strip()
-    .nullish()
-    .catch(null),
+  ...embeddingReplyShape,
 });
 type EmbeddingsResponse = z.infer<typeof embeddingsResponseSchema>;
 
@@ -67,30 +77,31 @@ function toMessages(instruction: string, content: ChatContentPart[]): WireMessag
   ];
 }
 
-function imagePart(url: string): ChatContentPart {
-  return { type: CHAT_PART_TYPE.imageUrl, [CHAT_PART_TYPE.imageUrl]: { url } };
-}
-
 async function pairParts(pair: ImageEmbedPair, normalize: NormalizeImageBytes): Promise<ChatContentPart[]> {
-  const parts: ChatContentPart[] = [imagePart(await toImageUrl(pair.image, normalize))];
+  const parts: ChatContentPart[] = [imageUrlPart(await toImageUrl(pair.image, normalize))];
   if (pair.text.trim().length > 0) {
     parts.push({ type: CHAT_PART_TYPE.text, text: pair.text });
   }
   return parts;
 }
 
-// Each input's content: a text side stays a string, an image side is its parts (`null` = a filtered/empty slot).
-async function toContents(input: ImageEmbedInput, normalize: NormalizeImageBytes): Promise<(string | ChatContentPart[] | null)[]> {
+// Each input's content: a text side stays a string, an image side is its parts (`null` = a filtered/empty slot). A text
+// is cut to the window, as the text embed cuts it.
+async function toContents(
+  input: ImageEmbedInput,
+  normalize: NormalizeImageBytes,
+  clamp: (text: string, index: number) => string,
+): Promise<(string | ChatContentPart[] | null)[]> {
   if (input.kind === "text") {
     const texts = Array.isArray(input.input) ? input.input : [input.input];
-    return texts.map((text) => (text.trim().length > 0 ? text : null));
+    return texts.map((text, index) => (text.trim().length > 0 ? clamp(text, index) : null));
   }
   if (input.kind === "image") {
     const images = Array.isArray(input.input) ? input.input : [input.input];
-    return await Promise.all(images.map(async (image) => [imagePart(await toImageUrl(image, normalize))]));
+    return await Promise.all(images.map(async (image) => [imageUrlPart(await toImageUrl(image, normalize))]));
   }
   const pairs = Array.isArray(input.input) ? input.input : [input.input];
-  return await Promise.all(pairs.map(async (pair) => await pairParts(pair, normalize)));
+  return await Promise.all(pairs.map(async (pair, index) => await pairParts({ ...pair, text: clamp(pair.text, index) }, normalize)));
 }
 
 function messagesBody(input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
@@ -114,6 +125,8 @@ interface PostArgs {
   readonly req: ImageEmbedRequest<"openai-compat">;
   // The call's `taskPostFetch`: the user's body and the capture ride every send.
   readonly fetch: typeof fetch;
+  readonly headers: Record<string, string>;
+  readonly signal: AbortSignal;
   readonly label: string;
   // The route's body for one input, without the model and the width.
   readonly body: Body;
@@ -121,27 +134,36 @@ interface PostArgs {
   readonly dimensions: number | undefined;
 }
 
-async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
+interface EmbeddedOne {
+  readonly response: EmbeddingsResponse;
+  readonly headers: Headers | undefined;
+}
+
+async function embedOne(args: PostArgs): Promise<EmbeddedOne> {
   const { req, label } = args;
   const { connection } = req;
-  const post = (body: Record<string, unknown>): Promise<EmbeddingsResponse> =>
+  const post = (body: Record<string, unknown>): Promise<EmbeddedOne> =>
     fetchJson({
       fetch: args.fetch,
       url: openAiPath(connection.baseUrl, EMBEDDINGS_PATH),
       method: "POST",
-      headers: authHeaders(connection.credential.secret, connection.transport?.headers),
+      headers: args.headers,
       body,
       secrets: resolvedScrubSet(connection),
       label,
-      wire: "openai-compat",
-      signal: req.signal,
-    }).then((result) => embeddingsResponseSchema.parse(result.json));
+      wire: connection.wire,
+      signal: args.signal,
+    }).then((result) => ({ response: embeddingsResponseSchema.parse(result.json), headers: result.headers }));
   const base = { model: connection.model, ...args.body };
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
+function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, sent: EmbeddedOne, at: number): void {
+  const { response } = sent;
   const textOnly = req.input.kind === "text";
+  const responseCache = speaksResponseReplay(req.connection)
+    ? responseCacheOf(Object.fromEntries(sent.headers ?? []), resolvedScrubSet(req.connection))
+    : undefined;
   slot?.record({
     inputCount: 1,
     inputModalities: textOnly ? ["text"] : ["image", "text"],
@@ -152,7 +174,7 @@ function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: Embedd
       promptTokens: response.usage?.prompt_tokens ?? null,
       requestUnits: 1,
       pricing: req.connection.features.pricing,
-      measured: null,
+      measured: replyPriceOf(reportedCostOf(response.usage), responseCache),
       textOnly,
       at,
     }),
@@ -166,6 +188,8 @@ interface ImageEmbedSetup {
   readonly imageItem: EmbeddingImageItem | undefined;
   readonly call: ModelCall;
   readonly post: typeof fetch;
+  readonly headers: Record<string, string>;
+  readonly scheduleTimeout: ImageEmbedDeps["scheduleTimeout"];
 }
 
 // What both paths share: the capability and route checks, then the call whose send carries the user's body and the capture.
@@ -196,7 +220,7 @@ function setupImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmb
     replyImages: false,
     warnings: [],
   };
-  return { label, route, embedding, imageItem, call, post: taskPostFetch(call) };
+  return { label, route, embedding, imageItem, call, post: taskPostFetch(call), headers: taskHeadersOf(call), scheduleTimeout: deps.scheduleTimeout };
 }
 
 function bodyOf(setup: ImageEmbedSetup, input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
@@ -215,12 +239,23 @@ async function sendBody(args: {
   const { dims: dim, mrl } = setup.embedding;
   // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
   const ledgerSlot = req.embeddingAccounting?.reserveBatch();
+  const deadline = requestDeadline(req.signal, embedRequestTimeoutMs(req.connection.features), setup.scheduleTimeout);
   let response: EmbeddingsResponse;
   try {
-    response = await embedOne({ req, fetch: setup.post, label: setup.label, body, dimensions: mrl ? dim : undefined });
-    observeImageBatch(req, ledgerSlot, response, args.now());
+    const sent = await embedOne({
+      req,
+      fetch: setup.post,
+      headers: setup.headers,
+      signal: deadline.signal,
+      label: setup.label,
+      body,
+      dimensions: mrl ? dim : undefined,
+    });
+    response = sent.response;
+    observeImageBatch(req, ledgerSlot, sent, args.now());
   } finally {
     ledgerSlot?.release();
+    deadline.dispose();
   }
   return fitToDim(
     Array.from(decodeEmbeddingVector(soleOf(response.data, (got) => embeddingCountRefusal(setup.label, 1, got)).embedding, setup.label)),
@@ -229,38 +264,45 @@ async function sendBody(args: {
   );
 }
 
+// A text side cut to the window, logged as the text embed logs its cut.
+function clampOf(setup: ImageEmbedSetup, req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): (text: string, index: number) => string {
+  const { connection } = req;
+  const log = providerLogger(deps.log, connection.wire, connection.providerId);
+  return (text, index) =>
+    clampEmbedInput(text, setup.embedding, (clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model: connection.model, index, ...clamp }));
+}
+
 export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
   const { connection } = req;
-  const setup = setupImageEmbed(req, deps);
-  const contents = await toContents(req.input, deps.normalize);
-  const bodies = contents.map((content): Body | null => (content === null ? null : bodyOf(setup, req.input, content)));
-  const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(bodies.length).fill(null);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    while (next < bodies.length) {
-      const i = next;
-      next += 1;
+  const label = `${connection.providerId} imageEmbed (${connection.model})`;
+  try {
+    const setup = setupImageEmbed(req, deps);
+    const contents = await toContents(req.input, deps.normalize, clampOf(setup, req, deps));
+    const bodies = contents.map((content): Body | null => (content === null ? null : bodyOf(setup, req.input, content)));
+    const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(bodies.length).fill(null);
+    await forEachConcurrent(bodies.length, connection.features.concurrency.imageEmbed, async (i) => {
       const body = bodies[i];
-      if (body === undefined) {
-        break;
+      if (body !== null && body !== undefined) {
+        vectors[i] = await sendBody({ req, setup, body, now: deps.now });
       }
-      if (body === null) {
-        continue;
-      }
-      vectors[i] = await sendBody({ req, setup, body, now: deps.now });
-    }
-  };
-  const workerCount = Math.min(connection.features.concurrency.imageEmbed, bodies.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
-  return { vectors, model: connection.model };
+    });
+    logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
+    return { vectors, model: connection.model };
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
 }
 
 /** One text that is not blank, embedded alone into the image space: its one POST answers its one vector or refuses. */
 export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<SoleImageEmbedResult> {
   const { connection } = req;
-  const setup = setupImageEmbed(req, deps);
-  const vector = await sendBody({ req, setup, body: bodyOf(setup, req.input, req.input.input), now: deps.now });
-  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
-  return { vectors: [vector], model: connection.model };
+  const label = `${connection.providerId} imageEmbed (${connection.model})`;
+  try {
+    const setup = setupImageEmbed(req, deps);
+    const vector = await sendBody({ req, setup, body: bodyOf(setup, req.input, clampOf(setup, req, deps)(req.input.input, 0)), now: deps.now });
+    logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
+    return { vectors: [vector], model: connection.model };
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
 }

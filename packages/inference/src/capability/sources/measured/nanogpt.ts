@@ -7,13 +7,17 @@
 import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
+/** The ids both routers measured to take a reasoning replay as `reasoning_content` text: each router states the replay
+ *  from its own probe, over this one set of model ids. */
+export const TEXT_REPLAY_MODELS = "moonshotai/kimi-k(3|2\\.7)|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4";
+
 export const measuredNanoGptRows = [
   {
     match: {
       provider: NANOGPT_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
-      model: "^(moonshotai/kimi-k(3|2\\.7)|z-ai/glm-5|minimax/minimax-m[34]|xiaomi/mimo-v2\\.6|tencent/hy4)",
+      model: `^(${TEXT_REPLAY_MODELS})`,
     },
     generation: { reasoning: { replay: "text" } },
     evidence: {

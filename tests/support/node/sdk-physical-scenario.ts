@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { CLAUDE_CONFIG_DIR_ENV } from "@orb/contracts/preset";
 import { onTestFinished } from "vitest";
 import type { SdkScriptSpawn } from "./contract/sdk-process.ts";
-import type { ImportReceipt, SdkFrames } from "./sdk-scenario.ts";
-import { importReceiptSchema, receiptReader } from "./sdk-scenario.ts";
+import type { ImportReceipt, PromptReceipt, SdkFrames } from "./sdk-scenario.ts";
+import { importReceiptSchema, promptReceiptSchema, receiptReader } from "./sdk-scenario.ts";
 import { scriptedSdkSpawner } from "./sdk-spawner.ts";
 
 interface PhysicalSdkScenario extends AsyncDisposable {
@@ -19,6 +19,8 @@ interface PhysicalSdkScenario extends AsyncDisposable {
   readonly environments: readonly Readonly<Record<string, string | undefined>>[];
   /** The transcript each resumed spawn was seeded with, when the scenario asks the child to report it. */
   readonly imports: readonly ImportReceipt[];
+  /** Each user message the query sent, when the scenario asks the child to report it. */
+  readonly prompts: readonly PromptReceipt[];
   readonly initialized: Promise<void>;
   readonly peak: () => number;
   readonly spawn: SdkScriptSpawn;
@@ -59,6 +61,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
   const args: string[][] = [];
   const environments: Record<string, string | undefined>[] = [];
   const imports: ImportReceipt[] = [];
+  const prompts: PromptReceipt[] = [];
   let active = 0;
   let peak = 0;
   const initialized = Promise.withResolvers<void>();
@@ -71,6 +74,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
     args,
     environments,
     imports,
+    prompts,
     initialized: initialized.promise,
     peak: (): number => peak,
     spawn: ((input): ChildProcessWithoutNullStreams => {
@@ -82,6 +86,8 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
         receiptReader((receipt) => {
           if (receipt.kind === "import") {
             imports.push(importReceiptSchema.parse(receipt));
+          } else if (receipt.kind === "prompt") {
+            prompts.push(promptReceiptSchema.parse(receipt));
           }
         }),
       );

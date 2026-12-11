@@ -8,7 +8,7 @@
 // The caller-signal fold is `./abort-flatten.ts`; this file composes it with the idle timer.
 
 import type { ScheduleOp } from "@orb/kit/time";
-import type { IdleAbort } from "#src/contract/http.ts";
+import type { FlattenedAbort, IdleAbort } from "#src/contract/http.ts";
 import { foldAbortInto } from "./abort-flatten.ts";
 
 // Max time a streaming HTTP call may go without a received chunk before the socket is treated as stalled and aborted.
@@ -74,4 +74,14 @@ export function turnAbortSignal(external: AbortSignal, idleWindowMs: number | un
   reset();
 
   return { signal: controller.signal, reset, dispose };
+}
+
+/**
+ * The one deadline of a non-streaming task request (embed, rerank, image embed, image generation, tokenize): a window
+ * nothing resets, so it trips a server that never answers. It trips as an idle trip, so a miss classifies as a retryable
+ * `server` failure and never reads as the caller's cancel. `dispose()` clears the timer.
+ */
+export function requestDeadline(external: AbortSignal, deadlineMs: number, scheduleTimeout: ScheduleOp): FlattenedAbort {
+  const { signal, dispose } = turnAbortSignal(external, deadlineMs, scheduleTimeout);
+  return { signal, dispose };
 }

@@ -20,9 +20,6 @@
 //     `includeRawChunks` and the V4 `raw` stream part cannot carry this capture. They only decide whether the SDK
 //     re-emits each already-parsed chunk as a part, change neither the request nor the SSE bytes, and are reachable only
 //     from a `doStream` call site, while this tap is the literal wire at one site for every surface.
-//   • `transport.responseMap` and `features.reasoningKeys`: each SSE chunk or the JSON body is reshaped through the user's
-//     dot paths before the SDK parses it, so a non-OpenAI reply still lands on the SDK's chunk schema. Only when a map or
-//     key list is set; otherwise the stream passes through by reference.
 // Request body shaping goes through `shapeBody`, so the body is parsed once, shaped, captured and re-serialised.
 
 import type { BuddyStepRef, EchoSpelling } from "@orb/contracts/inference";
@@ -30,227 +27,25 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import {
-  CONTENT_TYPE,
-  EVENT_STREAM,
-  encodeSseData,
   isRedirect,
-  JSON_CONTENT_TYPE,
   overreadLimit,
-  parseOpenAiSse,
   readCapped,
   readCappedStream,
   redactSecretsFromText,
   redirectRefusal,
   requestUrlOf,
   SSE_BUFFER_LIMIT,
-  SSE_DONE_LINE,
   scrubbedBodyText,
   scrubbedWireText,
 } from "#backends/http";
 import { asksEcho, echoedBodyOf } from "#backends/wire";
-import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
-import { ProviderError } from "#contract";
+import type { ProviderScrubSet, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
 import type { CallApi } from "#src/contract/http.ts";
-import { SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { WrapFetchArgs } from "./contract.ts";
 
 // The echo read's bound: one SSE line, the same number the stream reader refuses past. The reply tap's display cap
 // would be wrong here, because an echoed prompt can be many times larger and an echo cut mid-JSON is not readable.
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
-const REASONING_CONTENT_KEY = "reasoning_content";
-const REFUSAL_KEY = "refusal";
-const USAGE_KEY = "usage";
-
-// Every path present — `Required<ResponseMap>` keeps `| undefined` under `exactOptionalPropertyTypes`.
-type FullResponseMap = { readonly [K in keyof ResponseMap]-?: string };
-
-// The OpenAI-compatible defaults the user's dot paths OVERRIDE (an unset path keeps the default).
-const STREAM_DEFAULT_MAP: FullResponseMap = {
-  contentPath: "choices.0.delta.content",
-  reasoningPath: "choices.0.delta.reasoning",
-  finishReasonPath: "choices.0.finish_reason",
-  promptTokensPath: "usage.prompt_tokens",
-  completionTokensPath: "usage.completion_tokens",
-  errorMessagePath: "error.message",
-  errorCodePath: "error.code",
-  toolCallsPath: "choices.0.delta.tool_calls",
-};
-const BODY_DEFAULT_MAP: FullResponseMap = {
-  contentPath: "choices.0.message.content",
-  reasoningPath: "choices.0.message.reasoning",
-  finishReasonPath: "choices.0.finish_reason",
-  promptTokensPath: "usage.prompt_tokens",
-  completionTokensPath: "usage.completion_tokens",
-  errorMessagePath: "error.message",
-  errorCodePath: "error.code",
-  toolCallsPath: "choices.0.message.tool_calls",
-};
-
-function withResponseMap(base: FullResponseMap, override: ResponseMap | undefined): FullResponseMap {
-  if (override === undefined) {
-    return base;
-  }
-  return {
-    contentPath: override.contentPath ?? base.contentPath,
-    reasoningPath: override.reasoningPath ?? base.reasoningPath,
-    finishReasonPath: override.finishReasonPath ?? base.finishReasonPath,
-    promptTokensPath: override.promptTokensPath ?? base.promptTokensPath,
-    completionTokensPath: override.completionTokensPath ?? base.completionTokensPath,
-    errorMessagePath: override.errorMessagePath ?? base.errorMessagePath,
-    errorCodePath: override.errorCodePath ?? base.errorCodePath,
-    toolCallsPath: override.toolCallsPath ?? base.toolCallsPath,
-  };
-}
-
-function readPath(root: unknown, path: string): unknown {
-  let cur: unknown = root;
-  for (const seg of path.split(".")) {
-    if (Array.isArray(cur)) {
-      cur = cur[Number(seg)];
-    } else if (isPlainObject(cur)) {
-      cur = cur[seg];
-    } else {
-      return;
-    }
-  }
-  return cur;
-}
-
-function numberOrNull(value: unknown): number | null {
-  return typeof value === "number" ? value : null;
-}
-
-// The two token totals come from the user's paths; every other field the reply's `usage` carries rides through under its
-// OpenAI spelling, because the usage readers look for them there: the cached and cache-written tokens, the reasoning
-// tokens, and a router's reported cost with its split.
-function reshapedUsage(raw: unknown, map: FullResponseMap): Record<string, unknown> {
-  const promptTokens = readPath(raw, map.promptTokensPath);
-  const completionTokens = readPath(raw, map.completionTokensPath);
-  if (typeof promptTokens !== "number" && typeof completionTokens !== "number") {
-    return {};
-  }
-  const carried = readPath(raw, USAGE_KEY);
-  return {
-    [USAGE_KEY]: {
-      ...(isPlainObject(carried) ? carried : {}),
-      prompt_tokens: numberOrNull(promptTokens),
-      completion_tokens: numberOrNull(completionTokens),
-    },
-  };
-}
-
-function reshapedError(raw: unknown, map: FullResponseMap): Record<string, unknown> {
-  const errorMessage = readPath(raw, map.errorMessagePath);
-  return typeof errorMessage === "string" ? { error: { message: errorMessage, code: readPath(raw, map.errorCodePath) ?? null } } : {};
-}
-
-// OpenAI's refusal channel has no map path: a vendor that sends one sends it under the OpenAI spelling, so it is carried
-// through the rebuild from there. Rebuilt away, the raw-chunk tap (`packages/inference/src/backends/openai-compat/raw-tap.ts`)
-// never sees it and a refused turn reads as an empty answer.
-function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
-  const content = readPath(raw, map.contentPath);
-  const reasoning = readPath(raw, map.reasoningPath);
-  const toolCalls = readPath(raw, map.toolCallsPath);
-  const refusal = readPath(raw, `choices.0.${stream ? "delta" : "message"}.${REFUSAL_KEY}`);
-  return {
-    content: typeof content === "string" ? content : null,
-    ...(typeof refusal === "string" ? { [REFUSAL_KEY]: refusal } : {}),
-    ...(typeof reasoning === "string" ? { [REASONING_CONTENT_KEY]: reasoning } : {}),
-    ...(Array.isArray(toolCalls) ? { tool_calls: toolCalls } : {}),
-    ...(stream ? {} : { role: "assistant" }),
-  };
-}
-
-// The usage details, the served model id and the system fingerprint have no map path: a reply that carries them
-// carries them under the OpenAI spelling, so the rebuild keeps them from there and the cache, reasoning, cost, served-model
-// and fingerprint readouts survive a map that renames one other path.
-// Re-spell one raw event (a stream chunk or the whole body) onto the OpenAI shape the SDK's schema reads,
-// through the user's dot paths. `delta` vs `message` follows the map in use.
-function reshape(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
-  const finishReason = readPath(raw, map.finishReasonPath);
-  const carried = isPlainObject(raw) ? raw : {};
-  return {
-    ...(typeof carried["id"] === "string" ? { id: carried["id"] } : {}),
-    ...(typeof carried["model"] === "string" ? { model: carried["model"] } : {}),
-    ...(typeof carried[SYSTEM_FINGERPRINT_WIRE_KEY] === "string" ? { [SYSTEM_FINGERPRINT_WIRE_KEY]: carried[SYSTEM_FINGERPRINT_WIRE_KEY] } : {}),
-    choices: [{ [stream ? "delta" : "message"]: reshapedSlot(raw, map, stream), finish_reason: typeof finishReason === "string" ? finishReason : null }],
-    ...reshapedUsage(raw, map),
-    ...reshapedError(raw, map),
-  };
-}
-
-// `features.reasoningKeys`: the first present key in the delta or message becomes `reasoning_content`, the one key the
-// SDK's chunk schema reads first (it also reads `reasoning`). A server that spells it any other way is why the key list
-// is configurable: a fixed read would silently drop every reasoning token.
-function normalizeReasoningKeys(raw: unknown, keys: readonly string[], stream: boolean): unknown {
-  if (!(isPlainObject(raw) && Array.isArray(raw["choices"]))) {
-    return raw;
-  }
-  const slotKey = stream ? "delta" : "message";
-  const choices = raw["choices"].map((choice: unknown) => {
-    if (!(isPlainObject(choice) && isPlainObject(choice[slotKey]))) {
-      return choice;
-    }
-    const slot = choice[slotKey];
-    const found = keys.find((key) => typeof slot[key] === "string" && slot[key] !== "");
-    return found === undefined || found === REASONING_CONTENT_KEY ? choice : { ...choice, [slotKey]: { ...slot, [REASONING_CONTENT_KEY]: slot[found] } };
-  });
-  return { ...raw, choices };
-}
-
-function needsReshape(args: WrapFetchArgs): boolean {
-  return args.responseMap !== undefined || (args.reasoningKeys !== undefined && args.reasoningKeys.length > 0);
-}
-
-function reshapeEvent(raw: unknown, args: WrapFetchArgs, stream: boolean): unknown {
-  const mapped = args.responseMap === undefined ? raw : reshape(raw, withResponseMap(stream ? STREAM_DEFAULT_MAP : BODY_DEFAULT_MAP, args.responseMap), stream);
-  return args.reasoningKeys === undefined ? mapped : normalizeReasoningKeys(mapped, args.reasoningKeys, stream);
-}
-
-function reshapedStream(body: ReadableStream<Uint8Array>, args: WrapFetchArgs): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  const source = parseOpenAiSse(body);
-  return new ReadableStream<Uint8Array>({
-    async pull(controller): Promise<void> {
-      const next = await source.next();
-      if (next.done === true) {
-        controller.enqueue(encoder.encode(SSE_DONE_LINE));
-        controller.close();
-        return;
-      }
-      controller.enqueue(encoder.encode(encodeSseData(reshapeEvent(next.value, args, true))));
-    },
-    async cancel(): Promise<void> {
-      await source.return(undefined);
-    },
-  });
-}
-
-function notJsonError(label: string, cause: unknown): ProviderError {
-  return new ProviderError({ kind: "server", retryable: true, message: `${label}: the endpoint declared a JSON body that did not parse`, cause });
-}
-
-function parseDeclaredJson(text: string, label: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw notJsonError(label, cause);
-  }
-}
-
-async function reshapedResponse(res: Response, args: WrapFetchArgs): Promise<Response> {
-  const contentType = (res.headers.get(CONTENT_TYPE) ?? "").toLowerCase();
-  if (contentType.includes(EVENT_STREAM) && res.body !== null) {
-    return new Response(reshapedStream(res.body, args), { status: res.status, statusText: res.statusText, headers: res.headers });
-  }
-  if (contentType.includes(JSON_CONTENT_TYPE)) {
-    // A declared-JSON 2xx that does not parse is a `server` error, never an empty success.
-    const text = await res.text();
-    const parsed = parseDeclaredJson(text, args.label);
-    return new Response(JSON.stringify(reshapeEvent(parsed, args, false)), { status: res.status, statusText: res.statusText, headers: res.headers });
-  }
-  return res;
-}
 
 function parseBody(init: RequestInit | undefined): Record<string, unknown> | null {
   if (init === undefined || typeof init.body !== "string") {
@@ -430,7 +225,7 @@ function translated(args: WrapFetchArgs, res: Response): Promise<Response> {
   return args.translateResponse === undefined ? Promise.resolve(res) : args.translateResponse(res);
 }
 
-/** The wrapped `fetch`: host-pinned, error-body-capped, response-reshaped, wire-captured. */
+/** The wrapped `fetch`: host-pinned, error-body-capped, response-translated, wire-captured. */
 export function wrapFetch(args: WrapFetchArgs): typeof fetch {
   return async (input, init): Promise<Response> => {
     const prepared = outbound(args, init);
@@ -458,7 +253,6 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     if (!taps) {
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
     }
-    const reply = await translated(args, tapped);
-    return needsReshape(args) ? await reshapedResponse(reply, args) : reply;
+    return await translated(args, tapped);
   };
 }

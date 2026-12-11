@@ -9,6 +9,7 @@
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatTool, ChatToolDefinition, ChatToolExecution } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { MCP_NAMESPACE, PROMPT_BOUNDARY_SENTINEL, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
@@ -179,6 +180,8 @@ test("a terminal tool call is captured by its own name off the assistant frame, 
   });
   expect(run.turn.reply).toBe(REPLY);
   expect(run.turn.toolCalls).toEqual([{ toolCallId: "toolu_state", name: "record_scene", arguments: JSON.stringify({ scene: "the lantern goes out" }) }]);
+  // A surfaced call is the finish signal on every wire, whatever stop word the runtime ended on.
+  expect(run.turn).toMatchObject({ finishReason: "tool", stopReason: "end_turn" });
   expect(run.capture).toMatchObject({ terminalTools: ["record_scene"], terminalToolsMounted: true });
 });
 
@@ -194,6 +197,29 @@ test("the stop hook denies and halts on a terminal call and lets any other call 
   const [terminal, other] = hookReport.parse(JSON.parse(run.turn.reply));
   expect(terminal?.response).toMatchObject({ continue: false, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny" } });
   expect(other?.response).toEqual({});
+});
+
+const mountedTools = z.array(
+  z.object({ server: z.string(), tools: z.array(z.object({ name: z.string(), inputSchema: z.looseObject({ properties: z.record(z.string(), z.json()) }) })) }),
+);
+
+test("a terminal tool mounts the schema the structured plan sends, the wire subset applied as on every other wire", { tags: "slow" }, async () => {
+  const bounded: ChatTool = {
+    type: "function",
+    name: "record_title",
+    description: "Record the title.",
+    inputSchema: { type: "object", properties: { title: { type: "string", maxLength: 40 } }, required: ["title"] },
+  };
+  const run = await runTurn({ request: { tools: { terminal: [bounded] } }, scenario: { probeMcp: true } });
+  const title = present(
+    mountedTools
+      .parse(JSON.parse(run.turn.reply))
+      .flatMap(({ tools }) => tools)
+      .find((tool) => tool.name === bounded.name)?.inputSchema.properties["title"],
+  );
+  // The Messages API grammar takes no string length bound, so the plan strips it; the property itself still rides.
+  expect(title).toMatchObject({ type: "string" });
+  expect(title).not.toHaveProperty("maxLength");
 });
 
 test("a terminal surface with a tool the lifter cannot shape is not mounted at all, and the turn still runs", { tags: "slow" }, async () => {

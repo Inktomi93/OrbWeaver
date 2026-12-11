@@ -37,7 +37,7 @@ import {
   variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
-import { costUsageOf, unpricedReasonOf } from "@orb/contracts/inference";
+import { costUsageOf, reasoningMarkOf, unpricedReasonOf } from "@orb/contracts/inference";
 import type { IntentEffortLevel, UserIntent } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
@@ -92,6 +92,8 @@ interface CanonVariantInput {
   readonly cacheWriteTokens?: number | null | undefined;
   /** The reasoning share of `tokensOut` where the wire reports one; absent ⇒ NULL. */
   readonly reasoningTokens?: number | null | undefined;
+  /** Where `reasoningTokens` came from; absent reads as {@link reasoningMarkOf} says. */
+  readonly reasoningTokenProvenance?: TokenProvenance | undefined;
   readonly costUsd?: number | null | undefined;
   /** §5.3c — the SAME tuple as `tokenProvenance`; absent ⇒ `unrecorded`. */
   readonly costProvenance?: TokenProvenance | null | undefined;
@@ -219,6 +221,12 @@ type VariantEconomics = Readonly<
     | "requestIds"
   >
 >;
+
+// The reasoning count and its mark, written together by the insert and the continue re-stamp.
+function variantReasoning(v: CanonVariantInput): Pick<typeof messageVariants.$inferInsert, "reasoningTokens" | "reasoningTokenProvenance"> {
+  const reasoningTokens = v.reasoningTokens ?? null;
+  return { reasoningTokens, reasoningTokenProvenance: reasoningMarkOf(reasoningTokens, v.reasoningTokenProvenance) };
+}
 
 /** Normalize a {@link CanonVariantInput}'s economics to the read-seam null contract. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: a flat one-field-per-column `?? null` normalize — every operator is one independent coalesce, zero nesting/branching; splitting it would scatter the one-home economics shape (same posture as `canonMessageDelta` above).
@@ -366,7 +374,7 @@ function variantColumns(args: {
     metadata: args.variant.metadata ?? null,
     maxOutputTokens: args.variant.maxOutputTokens ?? null,
     reasoningEffort: args.variant.reasoningEffort ?? null,
-    reasoningTokens: args.variant.reasoningTokens ?? null,
+    ...variantReasoning(args.variant),
     costDetails: args.variant.costDetails ?? null,
     reasoningParts: reasoningPartsColumn(args.variant.reasoningParts),
     providerItems: listColumn(args.variant.providerItems),
@@ -630,7 +638,7 @@ export function continueVariantStatements(
           // and its cost breakdown follow — a stale `costDetails` beside a fresh `costUsd` would contradict
           // itself (B1/B5/B8). `maxOutputTokens` stays insert-only as before.
           reasoningEffort: params.variant.reasoningEffort ?? null,
-          reasoningTokens: params.variant.reasoningTokens ?? null,
+          ...variantReasoning(params.variant),
           costDetails: params.variant.costDetails ?? null,
           // The `reasoning_duration` sidecar re-stamps to the continuation's own window, mirroring
           // `genStartedAt`/`genFinishedAt` above: the engine's continue stats delta adds the continuation's

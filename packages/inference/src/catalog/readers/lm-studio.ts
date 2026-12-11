@@ -2,7 +2,7 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
-import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, STATED_NAMES, withStated } from "#src/catalog/endpoint-read.ts";
+import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, POSITIVE_INT, STATED_NAMES, withStated } from "#src/catalog/endpoint-read.ts";
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 
@@ -17,8 +17,8 @@ const lmStudioRowsSchema = z.looseObject({
       id: z.string(),
       type: z.string().optional(),
       compatibility_type: z.string().optional(),
-      max_context_length: z.number().int().positive().nullable().optional(),
-      loaded_context_length: z.number().int().positive().nullable().optional(),
+      max_context_length: POSITIVE_INT.nullable().optional(),
+      loaded_context_length: POSITIVE_INT.nullable().optional(),
       capabilities: STATED_NAMES,
     }),
   ),

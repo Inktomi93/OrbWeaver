@@ -1,10 +1,11 @@
 // @subject packages/inference/src/contract/chat.ts
-import type { Wire } from "@orb/contracts/inference";
+import type { NormalizedFinishReason, Wire } from "@orb/contracts/inference";
 
 import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 
 import { expect } from "@orb/testkit/node";
 
+import type { ANTHROPIC_STOP_WORDS } from "#inference/contract/chat.ts";
 import type { ChatScript } from "./runtime.fixtures.ts";
 
 import { CONFORMANCE_CHAT_ROUTES, cellTest, driveChat } from "./runtime.fixtures.ts";
@@ -21,6 +22,18 @@ function mappedStopFor(wire: Wire): string {
 const UNRECOGNISED_STOP = "orb_unrecognised_stop_word";
 
 const LEGITIMATE_OTHER_STOP = "error";
+
+// The Messages API's stop words, which a router passes through on an OpenAI-compatible route for Claude ids. Each folds as
+// it does on the Anthropic wires, so one Claude turn records one finish whichever route carried it.
+const PASSED_THROUGH_STOPS = {
+  ["end_turn"]: "stop",
+  ["stop_sequence"]: "stop",
+  ["max_tokens"]: "length",
+  ["model_context_window_exceeded"]: "length",
+  ["tool_use"]: "tool",
+  refusal: "filter",
+  ["pause_turn"]: "other",
+} as const satisfies Record<keyof typeof ANTHROPIC_STOP_WORDS, NormalizedFinishReason>;
 
 for (const route of CONFORMANCE_CHAT_ROUTES) {
   const { wire } = route;
@@ -49,4 +62,13 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     expect(turn.stopReason, "and it is a real termination, not a truncation").toBe(LEGITIMATE_OTHER_STOP);
     expect(turn.usage.tokensOut, "a real termination still reports its tokens").toBe(BASE.tokensOut);
   });
+
+  if (wire === "openai-compat") {
+    for (const [raw, finish] of Object.entries(PASSED_THROUGH_STOPS)) {
+      cellTest(route, "chat", `an Anthropic stop word ${raw} a router passes through folds to ${finish}, as the Anthropic wires fold it`, async () => {
+        const { turn } = await driveChat(route, { script: { ...BASE, stop: raw } });
+        expect({ finish: turn.finishReason, stop: turn.stopReason }).toEqual({ finish, stop: raw });
+      });
+    }
+  }
 }

@@ -33,6 +33,7 @@ import {
   SAMPLER_ORDER_TOKENS,
   SAMPLER_SPECIAL_MEANINGS,
   SAMPLING_RANGE_KNOBS,
+  WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Candidates } from "../contract/compose.ts";
@@ -283,14 +284,14 @@ interface Spell {
 // capability said the server orders it, the row disagrees.
 function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrderSpelling"], warnings: ResolvedWarning[]): Record<string, unknown> {
   if (vocabulary === undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "samplerOrder", message: "samplerOrder ignored: this endpoint's row spells no sampler order" });
+    warnings.push(droppedKnob("samplerOrder", "samplerOrder ignored: this endpoint's row spells no sampler order"));
     return {};
   }
   const spelling = SAMPLER_ORDER_TOKENS[vocabulary];
   const unspelled = order.filter((stage) => spelling.tokens[stage] === undefined);
   if (unspelled.length > 0) {
     warnings.push({
-      code: "sampling_knob_dropped",
+      code: WARNING_CODE.samplingKnobDropped,
       knob: "samplerOrder",
       message: `samplerOrder stages ${unspelled.join(", ")} ignored: this endpoint's row has no token for them`,
     });
@@ -404,9 +405,13 @@ export function adjustedKnobOf(name: string): AdjustedKnob | undefined {
   return ADJUSTED_KNOBS.find((knob) => knob === name);
 }
 
+/** The warning for a knob the route drops: the one spelling of `sampling_knob_dropped`, named by the knob where it is one. */
+export function droppedKnob(knob: AdjustedKnob | undefined, message: string): ResolvedWarning {
+  return { code: WARNING_CODE.samplingKnobDropped, ...(knob !== undefined ? { knob } : {}), message };
+}
+
 function droppedWarning(name: string, dropped: string): ResolvedWarning {
-  const knob = adjustedKnobOf(name);
-  return { code: "sampling_knob_dropped", ...(knob !== undefined ? { knob } : {}), message: `${name} ignored: ${dropped}` };
+  return droppedKnob(adjustedKnobOf(name), `${name} ignored: ${dropped}`);
 }
 
 // One drop warning per stated sampler neither the plan's options nor its envelope carry.

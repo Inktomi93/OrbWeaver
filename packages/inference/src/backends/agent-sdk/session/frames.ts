@@ -8,7 +8,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
-import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock, AgentSeedTurn } from "#contract";
+import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock, AgentSeedTurn, AnthImageBlock } from "#contract";
 import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
 import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
@@ -50,6 +50,7 @@ export function toSeedTurns(canon: readonly AgentSeedTurn[]): AgentSeedTurn[] {
 // (`blockText`, `frameBlockSchema`) reads the same keys, so a key renamed on one side fails `tsc` on the other.
 type SdkSeedBlock =
   | { readonly type: "text"; readonly text: string }
+  | AnthImageBlock
   | { readonly type: "tool_use"; readonly id: string; readonly name: string; readonly input: Record<string, unknown> }
   | { readonly type: "tool_result"; readonly ["tool_use_id"]: string; readonly content: string; readonly ["is_error"]?: true };
 
@@ -71,8 +72,9 @@ const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 // `tool_use_id`) is minted here and nowhere else; the contract's `AgentSeedBlock` stays in the transcript's vocabulary.
 //
 // An if-chain, not a `switch` (biome's type service calls every case of a switch over a derived union unreachable),
-// closed by the tool-result arm's parameter type: after the two earlier returns `block` narrows to exactly
-// `toSdkToolResult`'s member, so a new `AgentSeedBlock` member fails `tsc` at that call.
+// closed by the tool-result arm's parameter type: after the earlier returns `block` narrows to exactly
+// `toSdkToolResult`'s member, so a new `AgentSeedBlock` member fails `tsc` at that call. An image block is already in
+// the SDK's spelling.
 //
 // `input` must be a JSON object on the wire. A call whose arguments did not parse to one never reaches here: the
 // pairing seam in `../turn-input.ts` refuses it with its `tool_result` half. If one did, an empty input keeps the pair
@@ -82,6 +84,9 @@ const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 function toSdkBlock(block: AgentSeedBlock): SdkSeedBlock {
   if (block.type === "text") {
     return { type: "text", text: block.text };
+  }
+  if (block.type === "image") {
+    return block;
   }
   if (block.type === "tool-call") {
     return { type: "tool_use", id: block.toolCallId, name: block.toolName, input: isPlainObject(block.input) ? block.input : {} };
@@ -162,6 +167,9 @@ export function buildSeedFrames(canon: readonly AgentSeedTurn[], sessionId: Agen
 // content can forge one.
 const TOOL_USE_MARK = "\u0000tool_use:";
 const TOOL_RESULT_MARK = "\u0000tool_result:";
+// An image block projects to a marker of its presence, never its bytes: the runtime may re-encode a prompt image before
+// it records it, and a byte compare would then reseed every turn after a picture.
+const IMAGE_MARK = "\u0000image";
 
 // A stored frame's message: our synthesized block arrays and the SDK's own appended frames, whose content may be a
 // plain string. Only the fields the projection reads are kept.
@@ -187,7 +195,7 @@ function blockText(block: z.infer<typeof frameBlockSchema>): string {
   if (block.type === "tool_result") {
     return `${TOOL_RESULT_MARK}${block.tool_use_id ?? ""}`;
   }
-  return "";
+  return block.type === "image" ? IMAGE_MARK : "";
 }
 
 // A frame whose message does not parse projects to nothing, as a frame with no content does.

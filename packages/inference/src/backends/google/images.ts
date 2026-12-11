@@ -4,18 +4,19 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
-import { providerErrorOf } from "#backends/http";
+import { providerErrorOf, requestDeadline } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { mediaPart, ProviderError } from "#contract";
+import { imageRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
 import { googleModelId } from "#src/contract/google-model.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import type { GoogleBackendDeps } from "./contract.ts";
+import { googleExtras } from "./extras.ts";
 import { googleProviderFor } from "./model.ts";
-import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES, googleExtras } from "./options.ts";
+import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -44,9 +45,10 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
-  const extras = googleExtras(connection);
+  const extras = googleExtras(connection, warnings);
   const imageConfig = imageConfigOf(plan, extras[GOOGLE_OPTION_KEY.imageConfig]);
   const normalize = imageNormalizerFor(deps.imageToPng);
+  const deadline = requestDeadline(req.signal, imageRequestTimeoutMs(connection.features), deps.scheduleTimeout);
   try {
     const files = await Promise.all(plan.sources.map(async (image) => mediaPart({ kind: "image", url: await toImageUrl(image, normalize) })));
     const result = await googleProviderFor({ connection, deps, label, api: "generateImage", warnings })
@@ -61,7 +63,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
             ...(imageConfig === undefined ? {} : ({ [GOOGLE_OPTION_KEY.imageConfig]: imageConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           },
         },
-        abortSignal: req.signal,
+        abortSignal: deadline.signal,
       });
     warnings.push(...sdkWarnings(result.warnings));
     if (googleBlocked(result.finishReason)) {
@@ -72,10 +74,11 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
       images: result.content.flatMap((part) => (part.type === "file" ? (generatedImageOf(part) ?? []) : [])),
       label,
       model: connection.model,
-      retryable: false,
     });
     return { images: reply.images, model: connection.model, usage: imageUsageOf(result), warnings: [...warnings, ...reply.warnings] };
   } catch (err) {
     throw providerErrorOf(err, label, connection);
+  } finally {
+    deadline.dispose();
   }
 }
