@@ -133,16 +133,31 @@ test("a control whose axis the planner refuses is refused for the axis, and the 
 });
 
 // A route whose request has no verbosity field (`verbosityField`) empties the levels a row states, so the screen offers no
-// control the turn would drop, and a turn that asks names the drop. Each case pins the one route it reads.
+// control the turn would drop, and a turn that asks names the drop. Each case pins the one route it reads. A declared
+// `verbosityField: true` cannot open a field the wire's request does not spell, and Google's OpenAI-compatible route
+// carries none until a probe shows the layer honouring it.
+const NO_DECLARATION = {};
+const DECLARES_FIELD = { verbosityField: true };
 test.for([
-  { providerId: "anthropic", model: "claude-opus-5-5", api: "anthropic-messages", offered: false },
-  { providerId: "google", model: "gemini-3.8-flash", api: "google-generative-ai", offered: false },
-  { providerId: VLLM_PROVIDER_ID, model: undefined, api: "chat-completions", offered: true },
+  { providerId: "anthropic", model: "claude-opus-5-5", api: "anthropic-messages", declared: NO_DECLARATION, offered: false },
+  { providerId: "anthropic", model: "claude-opus-5-5", api: "anthropic-messages", declared: DECLARES_FIELD, offered: false },
+  { providerId: "google", model: "gemini-3.8-flash", api: "google-generative-ai", declared: NO_DECLARATION, offered: false },
+  { providerId: "google", model: "gemini-3.8-flash", api: "google-generative-ai", declared: DECLARES_FIELD, offered: false },
+  { providerId: "google", model: "gemini-3.8-flash", api: "chat-completions", declared: NO_DECLARATION, offered: false },
+  { providerId: "google", model: "gemini-3.8-flash", api: "chat-completions", declared: DECLARES_FIELD, offered: true },
+  { providerId: VLLM_PROVIDER_ID, model: undefined, api: "chat-completions", declared: NO_DECLARATION, offered: true },
+  { providerId: VLLM_PROVIDER_ID, model: undefined, api: "chat-completions", declared: { verbosityField: false }, offered: false },
 ] as const)(
-  "a verbosity the row states is offered on $providerId only if its route has a verbosity field: $offered",
-  async ({ providerId, model, api, offered }) => {
+  "a verbosity the row states is offered on $providerId $api ($declared) only if its route has a verbosity field: $offered",
+  async ({ providerId, model, api, declared, offered }) => {
     await using root = await createRuntimeRoot();
-    const route = await planRoute(root, { providerId, api, ...(model === undefined ? {} : { model }), capability: { verbosity: ["low", "high"] } });
+    const route = await planRoute(root, {
+      providerId,
+      api,
+      ...(model === undefined ? {} : { model }),
+      capability: { verbosity: ["low", "high"] },
+      declaredFeatures: declared,
+    });
     expect(carriageOf(route, { verbosity: "low" }).controls.verbosity.status === "carried").toBe(offered);
     // The turn reads the same folded capability, so it drops the level the screen does not offer.
     const knobs = resolveChat({ verbosity: "low" }, makeGenerationRead(route.generation), { route: makeOutputRoute(api) });

@@ -521,8 +521,10 @@ export const serverFeaturesSchema = z
      *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. A vendor that
      *  states a per-request token cap and no throughput states the ceiling alone; the POST then keeps its base deadline. */
     embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive().optional() }).strip().optional(),
-    /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
-     *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
+    /** The row's request deadline: the wall deadline of each task request (the embed POST's deadline base, an image
+     *  embed, a rerank, a tokenize and an image generation), and the idle ceiling (the longest a turn may go without a
+     *  received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. A short chat idle window set
+     *  here therefore also caps an image generation's whole wait. Absent, each task keeps its own default. */
     requestTimeoutMs: z.int().positive().optional(),
     /** How this server takes a complete-response replay ({@link RESPONSE_REPLAYS}); absent ⇒ it takes none. */
     responseReplay: z.enum(RESPONSE_REPLAYS).optional(),
@@ -631,7 +633,8 @@ export const apiFeaturesSchema = z
     thinkingBudgetAddsToCap: z.boolean().optional(),
     /** The body must state an output cap, and the route's stated ceiling is sent when the intent states none. */
     outputCapRequired: z.boolean().optional(),
-    /** The request has a verbosity field, so a stated level can ride; a route without one drops it by name. */
+    /** The request has a verbosity field, so a stated level can ride; a route without one drops it by name. Stating it
+     *  `true` on a wire whose request spells no such field states nothing: the fold keeps it off there. */
     verbosityField: z.boolean().optional(),
     /** The connection's `extras` merge over the computed body; off where the transport merges none. */
     mergesExtras: z.boolean().optional(),
@@ -928,7 +931,9 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
     providerItemReplay: statedOr(folded.providerItemReplay, base.providerItemReplay),
     thinkingBudgetAddsToCap: statedOr(folded.thinkingBudgetAddsToCap, base.thinkingBudgetAddsToCap),
     outputCapRequired: statedOr(folded.outputCapRequired, base.outputCapRequired),
-    verbosityField: statedOr(folded.verbosityField, base.verbosityField),
+    // The protocol default is the wire's own channel (`WIRE_HAS_VERBOSITY_FIELD`): a declaration can turn the field off
+    // on a wire that spells one, never on where the request has no field to carry the level.
+    verbosityField: base.verbosityField && statedOr(folded.verbosityField, base.verbosityField),
     mergesExtras: statedOr(folded.mergesExtras, base.mergesExtras),
     contextCompression: statedOr(folded.contextCompression, base.contextCompression),
     forcedToolRefusedByManualThinking: statedOr(folded.forcedToolRefusedByManualThinking, base.forcedToolRefusedByManualThinking),

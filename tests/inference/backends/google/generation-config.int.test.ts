@@ -1,10 +1,11 @@
 // @subject packages/inference/src/backends/google/options.ts
 // What a Gemini chat turn spells in its `generationConfig` beyond the samplers. The attachment detail rides as
 // `mediaResolution` only on a turn that carries an image, and a row's own `mediaResolution` extra outranks it. An
-// image-capable model is told its reply modalities, text and image only when the reply media asks for both. Entry: the executor's chat turn, Google's
-// host scripted.
+// image-capable model is told its reply modalities, text and image only when the reply media asks for both. A verbosity
+// level keeps the turn on the native route and drops by name. Entry: the executor's chat turn, Google's host scripted.
+// @subject packages/contracts/src/inference/features.ts
 import type { ImageDetail, WarningCode } from "@orb/contracts/inference";
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { mediaPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -57,6 +58,42 @@ async function turnOn(
   });
   return result.events.flatMap((event) => (event.kind === "warning" ? [{ code: event.code, message: event.message }] : []));
 }
+
+// Neither Gemini route carries a verbosity level by default: the native request has no field, and no probe shows the
+// OpenAI-compatible layer honouring one. So the route without a drop is no reason to leave the native route.
+test("a verbosity level keeps a Gemini turn on its native route and drops the level by name", async () => {
+  const configs: Record<string, unknown>[] = [];
+  const paths: string[] = [];
+  const native = chatHost(configs);
+  const providerFetch: typeof fetch = (input, init) => {
+    // A clone, so the host below still reads the body.
+    const request = new Request(input, init).clone();
+    if (request.method === "POST") {
+      paths.push(new URL(request.url).pathname);
+    }
+    return native(request);
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "google",
+    model: MODEL,
+    capability: generationCapability({ verbosity: ["low", "high"] }),
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    connection: transcriptConnection(connection),
+    params: { verbosity: "low" },
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: TEXT_ROW,
+  });
+  expect(paths).toEqual([expect.stringContaining(`/models/${MODEL}:`)]);
+  expect(turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.verbosityDropped)).toHaveLength(1);
+  expect(JSON.stringify(configs[0])).not.toContain("low");
+  // Control: a turn that asks no verbosity raises no drop.
+  const control = await turnOn(root, { capability: generationCapability({ verbosity: ["low", "high"] }) }, { history: TEXT_ROW });
+  expect(control.filter((warning) => warning.code === WARNING_CODE.verbosityDropped)).toEqual([]);
+});
 
 test("the attachment detail rides as the media resolution only beside an image, and the row's own extra outranks it", async () => {
   const configs: Record<string, unknown>[] = [];
