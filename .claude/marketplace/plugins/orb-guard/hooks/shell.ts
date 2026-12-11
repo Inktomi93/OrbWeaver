@@ -277,7 +277,9 @@ export function assigned(raw: string, b: string, cls: Clause[], before: number):
 }
 
 export function expand(text: string, vars: Map<string, string>): string {
-  return text.replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (whole, a?: string, c?: string) => vars.get(a ?? c ?? '') ?? whole)
+  // `${V:?}`, `${V?msg}`, `${V:-d}` and `${V=d}` all yield V's value when V is set, and the guarded `${V:?}` form is
+  // the one the harness's own rm safety check asks for; `${V:+x}` yields something else, so it stays unexpanded.
+  return text.replace(/\$\{([A-Za-z_]\w*)(?::?[?=-][^}]*)?\}|\$([A-Za-z_]\w*)/g, (whole, a?: string, c?: string) => vars.get(a ?? c ?? '') ?? whole)
 }
 
 /** Resolve `path` against `base` and normalize `.`/`..`: the guard compares a `git -C` target with a checkout root. */
