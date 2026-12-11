@@ -191,15 +191,24 @@ export interface TokenTarget {
   readonly secrets: ProviderScrubSet;
 }
 
+/** What a lookup asks: the items, the word each one names, and the abort signal. */
+export interface TokenQuery<T> {
+  readonly items: readonly T[];
+  readonly wordOf: (item: T) => string;
+  readonly signal: AbortSignal;
+  readonly gate?: (() => Promise<string | undefined>) | undefined;
+}
+
+/** One looked-up item with its word's tokens, so a caller reads the answer beside what it asked for. */
+export interface TokenAnswer<T> {
+  readonly item: T;
+  readonly tokens: WordTokens;
+}
+
 export interface TokenLexicon {
-  /** One answer per requested word, in the order asked, a repeated word answered again. Each word's tokens come from the cache where held; every missing word is asked once, in parallel, and cached. With
+  /** One answer per requested item, in the order asked, a repeated word answered again; `wordOf` names the word each item asks for. Each word's tokens come from the cache where held; every missing word is asked once, in parallel, and cached. With
    *  `gate`, it runs before each word's request, and a reason it returns fails that word with it, undialled. */
-  readonly lookup: (
-    target: TokenTarget,
-    words: readonly string[],
-    signal: AbortSignal,
-    gate?: () => Promise<string | undefined>,
-  ) => Promise<readonly WordTokens[]>;
+  readonly lookup: <T>(target: TokenTarget, query: TokenQuery<T>) => Promise<readonly TokenAnswer<T>[]>;
   /** Forget one server's lookups in memory and in the store; with no base URL, every server's in
    *  memory only: the store enumerates nothing and refuses an empty prefix, so the all-servers
    *  store half belongs to the caller, which deletes the endpoint catalog prefix first. */

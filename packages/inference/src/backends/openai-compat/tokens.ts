@@ -15,7 +15,7 @@ import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-k
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
-import type { TokenLexicon, TokenTarget } from "./contract.ts";
+import type { TokenAnswer, TokenLexicon, TokenQuery, TokenTarget } from "./contract.ts";
 
 // One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
 // pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are.
@@ -146,7 +146,8 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
   };
 
   return {
-    lookup: async (target, words, signal, gate): Promise<readonly WordTokens[]> => {
+    lookup: async <T>(target: TokenTarget, { items, wordOf, signal, gate }: TokenQuery<T>): Promise<readonly TokenAnswer<T>[]> => {
+      const words = items.map(wordOf);
       const key = endpointTokensKey(target.baseUrl, target.model);
       const cached = await load(key);
       const missing = [...new Set(words)].filter((word) => !cached.has(word));
@@ -168,12 +169,14 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
       }
       const failed = new Map(asked.filter((answer) => !answer.ok).map((answer) => [answer.word, answer]));
       const now = held.get(key) ?? cached;
-      return words.map((word): WordTokens => {
+      return items.map((item) => {
+        const word = wordOf(item);
         const entry = now.get(word);
-        if (entry !== undefined) {
-          return { ok: true, word, ids: entry.ids, ...(entry.pieces !== undefined ? { pieces: entry.pieces } : {}) };
-        }
-        return failed.get(word) ?? { ok: false, word, reason: "not tokenized" };
+        const tokens: WordTokens =
+          entry === undefined
+            ? (failed.get(word) ?? { ok: false, word, reason: "not tokenized" })
+            : { ok: true, word, ids: entry.ids, ...(entry.pieces !== undefined ? { pieces: entry.pieces } : {}) };
+        return { item, tokens };
       });
     },
     forget: async (baseUrl): Promise<void> => {
@@ -213,23 +216,20 @@ export async function resolveWordBias(args: {
     return sampling;
   }
   const ids: Record<string, number> = Object.fromEntries(entries.filter(([key]) => TOKEN_ID_KEY.test(key)));
-  const answers = await tokenizedAll(
-    lexicon,
-    target,
-    wordEntries.map(([word]) => word),
-    signal,
-  );
-  for (const [word, value] of wordEntries) {
-    const answer = answers.get(word);
-    if (answer === undefined || !answer.ok) {
+  const answers = await tokenizedAll(lexicon, target, { items: wordEntries, wordOf: ([word]) => word, signal });
+  for (const {
+    item: [word, value],
+    tokens,
+  } of answers) {
+    if (!tokens.ok) {
       warnings.push({
         code: WARNING_CODE.samplingKnobDropped,
         knob: "logitBias",
-        message: `logitBias entry "${word}" ignored: ${answer?.reason ?? NO_TOKENIZE_ENDPOINT}`,
+        message: `logitBias entry "${word}" ignored: ${tokens.reason}`,
       });
       continue;
     }
-    for (const id of answer.ids) {
+    for (const id of tokens.ids) {
       ids[String(id)] = value;
     }
   }
@@ -252,27 +252,23 @@ type PhraseVerdicts = ReadonlyMap<string, PhraseVerdict>;
 const unanswered = (reason: string): PhraseVerdict => ({ reason, cause: "tokenizer" });
 const unbannable = (reason: string): PhraseVerdict => ({ reason, cause: "sequence" });
 
-async function tokenizedAll(
-  lexicon: TokenLexicon,
-  target: TokenTarget | null,
-  words: readonly string[],
-  signal: AbortSignal,
-): Promise<ReadonlyMap<string, WordTokens>> {
-  const answers =
-    target === null ? words.map((word): WordTokens => ({ ok: false, word, reason: NO_TOKENIZE_ENDPOINT })) : await lexicon.lookup(target, words, signal);
-  return new Map(answers.map((answer) => [answer.word, answer]));
+// One answer per item, beside the item it answers: a row that names no tokenize endpoint answers every item with that reason.
+async function tokenizedAll<T>(lexicon: TokenLexicon, target: TokenTarget | null, query: TokenQuery<T>): Promise<readonly TokenAnswer<T>[]> {
+  if (target === null) {
+    return query.items.map((item) => ({ item, tokens: { ok: false, word: query.wordOf(item), reason: NO_TOKENIZE_ENDPOINT } }));
+  }
+  return await lexicon.lookup(target, query);
 }
 
 // llama.cpp's string `logit_bias` key: only a one-token phrase keeps its meaning.
 async function oneTokenVerdicts(lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal): Promise<PhraseVerdicts> {
-  const answers = await tokenizedAll(lexicon, target, phrases, signal);
+  const answers = await tokenizedAll(lexicon, target, { items: phrases, wordOf: (phrase) => phrase, signal });
   return new Map(
-    phrases.flatMap((phrase): [string, PhraseVerdict][] => {
-      const answer = answers.get(phrase);
-      if (answer === undefined || !answer.ok) {
-        return [[phrase, unanswered(answer?.reason ?? NO_TOKENIZE_ENDPOINT)]];
+    answers.flatMap(({ item: phrase, tokens }): [string, PhraseVerdict][] => {
+      if (!tokens.ok) {
+        return [[phrase, unanswered(tokens.reason)]];
       }
-      return answer.ids.length === 1 ? [] : [[phrase, unbannable(ONE_TOKEN_ONLY)]];
+      return tokens.ids.length === 1 ? [] : [[phrase, unbannable(ONE_TOKEN_ONLY)]];
     }),
   );
 }
@@ -282,24 +278,20 @@ async function oneTokenVerdicts(lexicon: TokenLexicon, target: TokenTarget | nul
 // Without the space-led form a phrase is never banned mid-sentence, which is where it is met.
 async function spacedFormVerdicts(lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal): Promise<PhraseVerdicts> {
   const forms = phrases.map((phrase) => ({ phrase, bare: phrase.trimStart(), spaced: ` ${phrase.trimStart()}` }));
-  const answers = await tokenizedAll(
-    lexicon,
-    target,
-    forms.flatMap((form) => [form.bare, form.spaced]),
-    signal,
-  );
-  return new Map(
-    forms.flatMap(({ phrase, bare, spaced }): [string, PhraseVerdict][] => {
-      const bareTokens = answers.get(bare);
-      const spacedTokens = answers.get(spaced);
-      if (bareTokens === undefined || !bareTokens.ok || spacedTokens === undefined || !spacedTokens.ok) {
-        const reason = [bareTokens, spacedTokens].flatMap((answer) => (answer !== undefined && !answer.ok ? [answer.reason] : []))[0];
-        return [[phrase, unanswered(reason ?? NO_TOKENIZE_ENDPOINT)]];
-      }
-      const kept = spacedTokens.ids[0] !== bareTokens.ids[0] && spacedTokens.ids.length === bareTokens.ids.length;
-      return kept ? [] : [[phrase, unbannable(SPACED_FORM_SKIPPED)]];
-    }),
-  );
+  const bareAnswers = await tokenizedAll(lexicon, target, { items: forms, wordOf: (form) => form.bare, signal });
+  const answered = bareAnswers.flatMap(({ item, tokens }) => (tokens.ok ? [{ ...item, bareIds: tokens.ids }] : []));
+  // The space-led form is asked only for a phrase whose bare form answered; the bare failure is the reason a phrase gives otherwise.
+  const spacedAnswers = await tokenizedAll(lexicon, target, { items: answered, wordOf: (form) => form.spaced, signal });
+  const unanswerable = bareAnswers.flatMap(({ item, tokens }): [string, PhraseVerdict][] => (tokens.ok ? [] : [[item.phrase, unanswered(tokens.reason)]]));
+  const judged = spacedAnswers.flatMap(({ item, tokens }): [string, PhraseVerdict][] => {
+    if (!tokens.ok) {
+      return [[item.phrase, unanswered(tokens.reason)]];
+    }
+    const kept = tokens.ids[0] !== item.bareIds[0] && tokens.ids.length === item.bareIds.length;
+    return kept ? [] : [[item.phrase, unbannable(SPACED_FORM_SKIPPED)]];
+  });
+  // The verdicts keep the order the phrases were given: the warning lists the dropped phrases in it.
+  return new Map([...unanswerable, ...judged].sort(([left], [right]) => phrases.indexOf(left) - phrases.indexOf(right)));
 }
 
 type VerdictFn = (lexicon: TokenLexicon, target: TokenTarget | null, phrases: readonly string[], signal: AbortSignal) => Promise<PhraseVerdicts>;

@@ -206,7 +206,10 @@ export function tokenReads(deps: InferenceDeps, built: BuiltBackends, warms: Cat
               );
               return TOKENIZER_GATE_REASONS[readiness];
             };
-      return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, gate))] };
+      return {
+        available: true,
+        words: (await built.openAiCompat.tokens.lookup(target, { items: words, wordOf: (word) => word, signal, gate })).map(({ tokens }) => tokens),
+      };
     },
   };
 }
