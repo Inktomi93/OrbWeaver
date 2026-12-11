@@ -191,7 +191,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       headers: authHeaders(target.secret, target.headers),
       secrets: target.secrets,
       label: "wake",
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       signal: post.signal,
       answerAnyStatus: true,
     })
