@@ -115,7 +115,7 @@ Docs \[/model-naming]
 - Probe: the notice fires before the plan check; an ultimate-tier `:metered` id gave the same notice.
 - Probe: the notice's text is fixed apart from the model id. Its first line is `**Chat memory setup required for this model**`. The probe log holds the full text for `gpt-4o-mini`.
 - Probe: a streamed notice is one content chunk, then a `stop` chunk and `[DONE]`, with no usage frame even when `stream_options.include_usage` is sent. Its headers, `id`, `model` and `finish_reason` match a real reply's. Whether a real stream sends a usage frame depends on the upstream (see Streaming), so on a stream only the text marks the notice.
-- Probe: the notice is a chat-completions answer only. The same `:metered` Claude and Gemini ids that drew it on `/v1/chat/completions` answered with a real model reply and real usage on `/v1/messages` and on Gemini's `streamGenerateContent` (2026-12-11 lines in "Probe log"). The Claude notice names the "Claude models tab" of the dashboard, the others the "General models tab".
+- Probe: the notice is a chat-completions answer only. The same `:metered` Claude and Gemini ids that drew it on `/v1/chat/completions` answered with a real model reply and real usage on `/v1/messages` and on Gemini's `streamGenerateContent` (the Messages and Gemini lines in "Probe log"). The Claude notice names the "Claude models tab" of the dashboard, the others the "General models tab".
 - Probe: a `:free` id trims. A chat of about 5,400 prompt tokens arrived as 940 prompt tokens, and the model no longer saw the first message. `:full-context` and `:32k-context` sent the whole chat (5,366 prompt tokens) and answered from the first message.
 
 ## Server-side prompt changes
