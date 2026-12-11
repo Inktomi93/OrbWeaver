@@ -79,10 +79,10 @@ export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, 
   });
 }
 
-/** A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
- *  rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
- *  server's egress refusal. */
-export function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
+// A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
+// rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
+// server's egress refusal.
+function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
   // A request deadline that tripped is a stalled server, not the caller's cancel (`./idle-timeout.ts`).
   if (isIdleTrip(args.signal.reason)) {
     return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: ${errorMessage(args.signal.reason)}`, cause });

@@ -26,7 +26,6 @@ export {
   requestUrlOf,
   SERVER_READ_TIMEOUT_MS,
   serverRootOf,
-  transportError,
   withoutEmptyKeyHeader,
 } from "./fetch-json.ts";
 export { observeChatResult } from "./generation-observation.ts";

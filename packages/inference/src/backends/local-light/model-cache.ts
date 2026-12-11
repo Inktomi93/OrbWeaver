@@ -24,7 +24,7 @@ import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provid
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
-import { CACHE_DIR_NOT_CREATABLE_MESSAGE, LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
+import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
@@ -400,6 +400,37 @@ function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataTyp
   return { dtype, model_file_name: file, ...revision };
 }
 
+// A head file's downloaded body, bounded at `HEAD_FILE_LIMIT_BYTES`. One past the bound is refused, never cut, because a
+// cut weight file parses as a different file. This reader lives here, not beside the HTTP door's capped text reader: the
+// worker's import graph may reach no module door (policy `local-light-worker-no-door`), and that reader is behind one.
+async function readHeadFileBody(res: Response, label: string): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (res.body === null) {
+    return new Uint8Array(size);
+  }
+  const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      size += chunk.value.byteLength;
+      if (size > HEAD_FILE_LIMIT_BYTES) {
+        await reader.cancel();
+        throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the download ran past ${HEAD_FILE_LIMIT_BYTES} bytes` });
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 // Read one file of a model repo through the lib's own cache layout (`<cacheDir>/<id>/[<revision>/]<file>`),
 // downloading it at that revision when remote models are allowed. The head modules are files the lib never fetches.
 async function readRepoFile(
@@ -430,7 +461,7 @@ async function readRepoFile(
       message: `local-light reranker "${modelId}": ${file} download failed (HTTP ${String(res.status)})`,
     });
   }
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  const bytes = await readHeadFileBody(res, `local-light reranker "${modelId}": ${file}`);
   if (cached !== null) {
     // Write beside the target and rename over it, as the lib's own file cache does, so a crash mid-write can never
     // leave a half file that reads as cached.

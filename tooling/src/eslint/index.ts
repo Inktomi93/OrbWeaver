@@ -11,6 +11,7 @@ import { dialogFailureViaOwnerRule } from "./dialog-failure.ts";
 import { enforcementClaimRule } from "./enforcement-claim.ts";
 import { assumesSingleReplicaRule, commentedCodeRule, disableDirectiveReasonRule, sideGenSamplingRule, wireJsonRule } from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
+import { HAND_BUILT_SCRUB_RESTRICTIONS, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
 import { moduleStateRule } from "./module-state.ts";
 import type { BaseUiDoors } from "./motion.ts";
 import { baseUiStateDataAttributesRule, noRenderLayoutReadRule, unruledFlipInversionRule } from "./motion.ts";
@@ -255,6 +256,7 @@ const LOCAL_RESTRICTIONS = [
   UI_HARD_RESTRICTIONS,
   ID_BRAND_RESTRICTIONS,
   TYPE_SHAPE_RESTRICTIONS,
+  HAND_BUILT_SCRUB_RESTRICTIONS,
 ].flat();
 
 /** Keep UI and Biome policy inputs in the root config without importing their runtime graphs. */
@@ -338,6 +340,8 @@ export function createOrbPlugin(options: {
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
       "no-route-identity-branch": routeIdentityRule,
+      "no-unbounded-reply-read": unboundedReplyReadRule,
+      "no-raw-injected-fetch": rawInjectedFetchRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "wire-json-parsed-at-consumer": wireJsonRule,
