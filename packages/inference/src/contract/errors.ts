@@ -119,7 +119,7 @@ export interface ImageRefusalReason {
 }
 
 /** What a failure carries beside its class, its message and its cause. */
-export interface ProviderErrorDetail {
+interface ProviderErrorDetail {
   /** Epoch-ms at which a rate-limit window resets, when the provider reports it. */
   readonly resetsAt?: number | undefined;
   readonly apiErrorStatus?: number | undefined;
