@@ -1,0 +1,28 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-11
+priority: P3
+challenge: D
+scores: 1,0,0,1,0
+area: tooling
+plan: model-facts
+---
+
+# Two tooling tests point at moved inference code
+
+## What
+
+Found running `pnpm test:tools` on main (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). `tests/tooling/eslint-side-gen-sampling.test.ts:77` expects the side-generation seal on a funnel file the inference sweep moved, so the seal's scope test and its planted-literal case fail. `tests/tooling/biome-naming-convention.int.test.ts` lists naming exceptions and now sees a second one in `packages/inference/src/backends/agent-sdk/session/frames.ts`. Repoint the seal at the code that now folds side-generation, and judge the new naming site.
+
+## Why
+
+Both fail on main, so the side-generation sampling seal may no longer guard the code it exists for.
+
+## Done when
+
+- [ ] Both suites pass on main, the seal covers the current fold code with its planted literal refused, and the naming site is fixed or its exception recorded with the reason.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
