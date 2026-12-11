@@ -88,7 +88,7 @@ export type {
   SummarizeRequest,
   WireEmbedding,
 } from "./roles.ts";
-export { embedRequestTimeoutMs } from "./roles.ts";
+export { embedRequestTimeoutMs, imageRequestTimeoutMs } from "./roles.ts";
 export type {
   AddSpanEvent,
   AnthImageBlock,

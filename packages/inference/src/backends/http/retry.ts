@@ -11,13 +11,12 @@
 // {attempt, kind, reason} when the loop gives up. The thrown error cannot distinguish "a delta had already streamed" from
 // "attempts exhausted", and a turn that succeeds on attempt 3 looks merely slow.
 
-import type { ScheduleOp } from "@orb/kit/time";
 // The span-event seam: the package never imports the tracer. The composition root hands the request span's `addSpanEvent`
 // in through the backend deps, and a test that passes none gets a silent no-op.
-import type { AddSpanEvent } from "#contract";
-import { ProviderError } from "#contract";
+import type { AddSpanEvent, ProviderError } from "#contract";
 import type { RetryOptions } from "#src/contract/http.ts";
 import { PROVIDER_RETRY_ABANDONED_EVENT, PROVIDER_RETRY_EVENT } from "./provider-log.ts";
+import { abortableSleep } from "./timers.ts";
 
 const NO_SPAN_EVENT: AddSpanEvent = () => undefined;
 
@@ -44,29 +43,6 @@ function computeBackoffMs(attempt: number, err: ProviderError, opts: RetryOption
   const exp = baseMs * BACKOFF_FACTOR ** (attempt - 1);
   const jitter = 1 + (opts.random() - JITTER_CENTER) * JITTER_SPREAD;
   return Math.min(Math.max(0, Math.round(exp * jitter)), maxMs);
-}
-
-// Sleep that resolves on whichever fires first: the timer or the abort signal. An interrupting signal throws an
-// `aborted` `ProviderError`, so the retry loop surfaces it as the turn error rather than waiting out the backoff.
-function abortableSleep(ms: number, signal: AbortSignal, scheduleTimeout: ScheduleOp): Promise<void> {
-  if (ms <= 0) {
-    return Promise.resolve();
-  }
-  return new Promise<void>((resolve, reject): void => {
-    if (signal.aborted) {
-      reject(new ProviderError({ kind: "aborted", retryable: false, message: "backoff aborted" }));
-      return;
-    }
-    const onAbort = (): void => {
-      cancelTimer();
-      reject(new ProviderError({ kind: "aborted", retryable: false, message: "backoff aborted" }));
-    };
-    const cancelTimer = scheduleTimeout((): void => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 // Why the loop stopped, in the order the guard tests it: `committed` wins, because a delta that already streamed

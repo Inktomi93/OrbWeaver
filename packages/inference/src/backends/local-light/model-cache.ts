@@ -11,15 +11,16 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
-import type { LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
+import type { LocalLightDevice, LocalTextEncoding, RerankOnnx, Wire } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { toError } from "@orb/kit/error-message";
 import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
-import { l2Normalize } from "@orb/kit/vector-math";
 import { isDataType, resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
+import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
@@ -27,6 +28,7 @@ import { CACHE_DIR_NOT_CREATABLE_MESSAGE, LOCAL_LIGHT_ABORTED_MESSAGE } from "./
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
+const LOCAL_LIGHT_WIRE = "local-light" satisfies Wire;
 // Small on purpose — each ONNX session holds native (off-heap) memory.
 const MODEL_CACHE_CAP = 4;
 // The module loader caches the evaluated module, so a repeat call resolves the same namespace without a second load.
@@ -69,12 +71,6 @@ everyMember<DeviceType>()(LOCAL_LIGHT_DEVICES);
 // Unset, the CPU: the device the lib runs on everywhere. A name outside the vocabulary never gets here (the boot refuses it).
 function resolveDevice(configured: LocalLightDevice | undefined): DeviceType {
   return configured ?? CPU_DEVICE;
-}
-
-export function normalizeVector(v: Float32Array): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(v.length);
-  out.set(l2Normalize(v));
-  return out;
 }
 
 function abortedError(): ProviderError {
@@ -188,7 +184,7 @@ function createLoadBelt(): OwnModelLoad {
   let installed = false;
   const onRejection = (err: unknown): void => {
     if (isTransformersLoaderEscape(err)) {
-      inFlightLoadRejectors.shift()?.(err instanceof Error ? err : new Error(String(err)));
+      inFlightLoadRejectors.shift()?.(toError(err));
       return;
     }
     throw err;
@@ -354,7 +350,7 @@ async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
 // length rather than the served window. A cut decodes with special tokens kept: skipping them would delete every
 // unknown-token piece (`[UNK]`) from the text, and the pair would under-fill its window. The batch call still passes
 // `max_length`, so a re-encode that drifts by a token can never exceed the window.
-function fitPairToWindow(tok: PairTokenizer, query: string, document: string, maxTokens: number): { query: string; document: string } {
+function fitPairToWindow(tok: PairTokenizer, query: string, document: string, maxTokens: number): { query: string; document: string; budget: number } {
   const plain = { add_special_tokens: false };
   const specials = tok.encode("a", { text_pair: "b" }).length - tok.encode("a", plain).length - tok.encode("b", plain).length;
   const budget = Math.max(0, maxTokens - specials);
@@ -366,7 +362,7 @@ function fitPairToWindow(tok: PairTokenizer, query: string, document: string, ma
     return ids.length <= limit ? text : tok.decode(ids.slice(0, limit), { skip_special_tokens: false });
   };
   const fittedQuery = cut(query, Math.floor(budget / 2));
-  return { query: fittedQuery, document: cut(document, budget - tok.encode(fittedQuery, plain).length) };
+  return { query: fittedQuery, document: cut(document, budget - tok.encode(fittedQuery, plain).length), budget };
 }
 
 function tokenizerError(modelId: ModelId, cause: unknown): ProviderError {
@@ -666,27 +662,32 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
       jinaEmbedder.withLease(modelId, async (model) => {
         const { Tensor: TensorCtor } = await transformers();
         const vectors: Float32Array[] = [];
-        for (const text of texts) {
-          vectors.push(
-            await encodeTextWindows(
-              text,
-              encoding,
-              async (piece) => {
-                const inputs = outputMap(await proc([piece], null, { padding: true, truncation: false }), modelId, "processor");
-                const ids = requireTensor(inputs, "input_ids", modelId, TensorCtor);
-                return { inputs, batch: ids.dims[0] ?? 0, length: ids.dims.length === 2 ? (ids.dims[1] ?? 0) : 0 };
-              },
-              async (inputs) => {
-                const out = outputMap(await model(inputs), modelId, "model");
-                const rows = tensorRows(requireTensor(out, "text_embeddings", modelId, TensorCtor));
-                const vector = rows[0];
-                if (rows.length !== 1 || vector === undefined) {
-                  throw new ProviderError({ kind: "server", retryable: false, message: "local-light: a singleton text pass returned the wrong vector count" });
-                }
-                return vector;
-              },
-            ),
+        for (const [index, text] of texts.entries()) {
+          const encoded = await encodeTextWindows(
+            text,
+            encoding,
+            async (piece) => {
+              const inputs = outputMap(await proc([piece], null, { padding: true, truncation: false }), modelId, "processor");
+              const ids = requireTensor(inputs, "input_ids", modelId, TensorCtor);
+              return { inputs, batch: ids.dims[0] ?? 0, length: ids.dims.length === 2 ? (ids.dims[1] ?? 0) : 0 };
+            },
+            async (inputs) => {
+              const out = outputMap(await model(inputs), modelId, "model");
+              const rows = tensorRows(requireTensor(out, "text_embeddings", modelId, TensorCtor));
+              const vector = rows[0];
+              if (rows.length !== 1 || vector === undefined) {
+                throw new ProviderError({ kind: "server", retryable: false, message: "local-light: a singleton text pass returned the wrong vector count" });
+              }
+              return vector;
+            },
           );
+          if (encoded.windows > 1) {
+            log.warn(
+              { provider: true, wire: LOCAL_LIGHT_WIRE, event: EMBED_WINDOWED_EVENT, model: modelId, index, chars: text.length, windows: encoded.windows },
+              EMBED_WINDOWED_EVENT,
+            );
+          }
+          vectors.push(encoded.vector);
         }
         return vectors;
       }),
@@ -724,6 +725,30 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
         reranker.withLease(key, async (loaded) => {
           const { Tensor: TensorCtor } = await transformers();
           const pairs = tokenizeBatch(modelId, () => documents.map((doc) => fitPairToWindow(tok, query, doc, maxLength)));
+          pairs.forEach((pair, index) => {
+            const original = documents[index] ?? "";
+            for (const [side, before, after] of [
+              ["query", query, pair.query],
+              ["document", original, pair.document],
+            ] as const) {
+              if (after.length !== before.length) {
+                log.warn(
+                  {
+                    provider: true,
+                    wire: LOCAL_LIGHT_WIRE,
+                    event: RERANK_CLAMPED_EVENT,
+                    model: modelId,
+                    side,
+                    index,
+                    chars: before.length,
+                    clampedToChars: after.length,
+                    budget: pair.budget,
+                  },
+                  RERANK_CLAMPED_EVENT,
+                );
+              }
+            }
+          });
           const lengths = tokenizeBatch(modelId, () => pairs.map((pair) => Math.min(tok.encode(pair.query, { text_pair: pair.document }).length, maxLength)));
           const scores = new Array<number>(documents.length).fill(0);
           for (const batch of rerankBatches(lengths, serving.onnx?.dynamicQuantized === true)) {

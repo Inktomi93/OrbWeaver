@@ -92,7 +92,7 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   return {
     backend: {
       embed: createLocalLightEmbed(ready, embedSpace),
-      rerank: createLocalLightRerank(ready),
+      rerank: createLocalLightRerank(ready, deps.log),
       imageEmbed: createLocalLightImageEmbed(ready, embedSpace),
       embedSole: createLocalLightEmbedSole(ready, embedSpace),
       imageEmbedSole: createLocalLightImageEmbedSole(ready, embedSpace),

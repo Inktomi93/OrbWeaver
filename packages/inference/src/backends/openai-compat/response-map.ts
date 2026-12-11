@@ -6,7 +6,7 @@
 //   • A declared-JSON 2xx that does not parse is a retryable `server` error, never an empty success.
 
 import { isPlainObject } from "@orb/kit/guards";
-import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, parseOpenAiSse, SSE_DONE_LINE } from "#backends/http";
+import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
 import type { ResponseMap } from "#contract";
 import { ProviderError } from "#contract";
 import { CHAT_WIRE_KEY, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -203,7 +203,7 @@ async function reshapedResponse(res: Response, args: ReshapeArgs): Promise<Respo
   }
   if (contentType.includes(JSON_CONTENT_TYPE)) {
     // A declared-JSON 2xx that does not parse is a `server` error, never an empty success.
-    const text = await res.text();
+    const text = await readSuccessBody(res, args.label);
     const parsed = parseDeclaredJson(text, args.label);
     return new Response(JSON.stringify(reshapeEvent(parsed, args, false)), { status: res.status, statusText: res.statusText, headers: res.headers });
   }

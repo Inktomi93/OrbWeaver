@@ -12,6 +12,10 @@ export const ERROR_BODY_LIMIT = 65_536;
  *  server that streams without end inside the probe's deadline. */
 export const PROBE_BODY_LIMIT = 1_048_576;
 
+/** The most of a successful reply's JSON body read whole, in UTF-16 code units: room for a batch of embedding vectors or a
+ *  base64 image, and a bound on a server that never ends a 2xx body inside its deadline. */
+export const SUCCESS_BODY_LIMIT = 67_108_864;
+
 /** The OpenAI-style SSE stream's closing `data:` payload. */
 export const SSE_DONE = "[DONE]";
 

@@ -546,10 +546,11 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
 /** The pictures a reply returned, checked against the plan: none is a failed call, and fewer than asked is said. */
 export function imageReplyOf(
   plan: ImagePlan,
-  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string; readonly retryable: boolean },
+  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string },
 ): { readonly images: readonly GeneratedImage[]; readonly warnings: readonly ResolvedWarning[] } {
   if (reply.images.length === 0) {
-    throw new ProviderError({ kind: "server", retryable: reply.retryable, message: `${reply.label}: image generation returned no images` });
+    // A reply that ran and made no image is not retried on any wire: a retry spends again for the same answer.
+    throw new ProviderError({ kind: "server", retryable: false, message: `${reply.label}: image generation returned no images` });
   }
   // An endpoint may take `n` and still answer with fewer pictures; the room is told, same as a wire with no count channel.
   const short =

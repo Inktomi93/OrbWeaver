@@ -113,19 +113,18 @@ function expectGoogleVector(vector: Float32Array, width: number): void {
   expect(vector[1]).toBeCloseTo(0.8, 5);
 }
 
-test("a google sole embed answers its one vector at the asked width, and a wider one or none is refused", async () => {
+test("a google sole embed answers its one vector at the asked width, a wider one is cut to it, and none is refused", async () => {
   {
     await using root = await createRuntimeRoot({ providerFetch: googleServing(2) });
     const connection = await wireConnection(root, { task: "embed", providerId: "google", model: GOOGLE_MODEL });
     const sole = await root.app.runtime.executor.embedSole({ signal: signal(), connection, input: TEXT, dimensions: 2 });
     expectGoogleVector(sole.vectors[0], 2);
   }
+  // An MRL model's longer vector is cut to the asked width (Tier-3b-Providers.md, the embedding space width).
   await using wide = await createRuntimeRoot({ providerFetch: googleServing(GOOGLE_WIDTH + 1) });
   const wideConnection = await wireConnection(wide, { task: "embed", providerId: "google", model: GOOGLE_MODEL });
-  const refusedWide = await settledProviderError(() =>
-    wide.app.runtime.executor.embedSole({ signal: signal(), connection: wideConnection, input: TEXT, dimensions: GOOGLE_WIDTH }),
-  );
-  expect(refusedWide.error).toMatchObject({ kind: "invalid", retryable: false, width: { stated: GOOGLE_WIDTH, measured: GOOGLE_WIDTH + 1 } });
+  const cutWide = await wide.app.runtime.executor.embedSole({ signal: signal(), connection: wideConnection, input: TEXT, dimensions: GOOGLE_WIDTH });
+  expect(cutWide.vectors[0]).toHaveLength(GOOGLE_WIDTH);
   await using empty = await createRuntimeRoot({ providerFetch: googleServing(null) });
   const emptyConnection = await wireConnection(empty, { task: "embed", providerId: "google", model: GOOGLE_MODEL });
   const refusedNone = await settledProviderError(() =>

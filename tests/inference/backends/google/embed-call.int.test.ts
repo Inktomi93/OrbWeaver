@@ -9,7 +9,7 @@
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { EMBED_CLAMPED_EVENT } from "#inference/backends/http/provider-log.ts";
+import { EMBED_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -120,19 +120,17 @@ test("a batch answer with fewer vectors than inputs is refused, and a short inpu
   const connection = await wireConnection(root, { task: "embed", providerId: "google", model: TEXT_MODEL });
   const signal = new AbortController().signal;
   const { error } = await settledProviderError(() => root.app.runtime.executor.embed({ signal, connection, input: ["item 0", "item 1"], dimensions: WIDTH }));
-  expect(error).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("embedding count does not match input count") });
+  expect(error).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("expected 2, got 1") });
   const lone = await root.app.runtime.executor.embed({ signal, connection, input: "item 0", dimensions: WIDTH });
   expect(lone.vectors).toHaveLength(1);
 });
 
-test("a vector wider than the asked width is refused with both widths, never cut into the asked space", async () => {
+test("an MRL model's vector wider than the asked width is cut to it, as the connection's space width rules", async () => {
   const sent: Sent[] = [];
   await using root = await createRuntimeRoot({ providerFetch: embedHost(sent, { width: FULL_WIDTH }) });
   const connection = await wireConnection(root, { task: "embed", providerId: "google", model: TEXT_MODEL });
-  const { error } = await settledProviderError(() =>
-    root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "item 0", dimensions: WIDTH }),
-  );
-  expect(error).toMatchObject({ kind: "invalid", retryable: false, width: { stated: WIDTH, measured: FULL_WIDTH } });
+  const { vectors } = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "item 0", dimensions: WIDTH });
+  expect(vectors[0]).toHaveLength(WIDTH);
 });
 
 test("an image embeds as inline bytes, a typed URL as a file URI, and a pair leads with its text", async () => {

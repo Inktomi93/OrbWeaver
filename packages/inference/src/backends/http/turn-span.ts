@@ -14,6 +14,15 @@ import type { AddSpanEvent, FinishedChatResult } from "#contract";
 import type { TurnCacheSpan } from "#src/contract/http.ts";
 import { PROVIDER_CACHE_EVENT, PROVIDER_FINISH_EVENT, PROVIDER_FIRST_DELTA_EVENT } from "./provider-log.ts";
 
+/** The share of a turn's cached tokens that were read rather than written; `null` when either count went unreported, 0 when neither moved. */
+export function cacheHitRatioOf(readTokens: number | null, writeTokens: number | null): number | null {
+  if (readTokens === null || writeTokens === null) {
+    return null;
+  }
+  const total = readTokens + writeTokens;
+  return total > 0 ? readTokens / total : 0;
+}
+
 /** Emit the turn's timeline events. Absent `addSpanEvent` ⇒ nothing happens (no span in scope), which is the
  *  same posture every other consumer of the dep takes. `firstDeltaAt` is absent on a turn that streamed no
  *  delta at all (an empty completion, or a failure before the first token). */
@@ -47,7 +56,7 @@ export function emitTurnSpanEvents(args: {
     ...(systemFingerprint === null ? {} : { systemFingerprint }),
   });
   const { readTokens, writeTokens } = args.cache;
-  const total = readTokens !== null && writeTokens !== null ? readTokens + writeTokens : null;
+  const hitRatio = cacheHitRatioOf(readTokens, writeTokens);
   // Emitted even at zero: "the breakpoints were placed and NOTHING hit" is the finding worth having, and an
   // absent event reads identically to a turn that never tried to cache.
   addSpanEvent(PROVIDER_CACHE_EVENT, {
@@ -55,6 +64,6 @@ export function emitTurnSpanEvents(args: {
     breakpointsPlaced: args.cache.breakpointsPlaced,
     ...(readTokens === null ? {} : { readTokens }),
     ...(writeTokens === null ? {} : { writeTokens }),
-    ...(total === null || readTokens === null ? {} : { hitRatio: total > 0 ? readTokens / total : 0 }),
+    ...(hitRatio === null ? {} : { hitRatio }),
   });
 }

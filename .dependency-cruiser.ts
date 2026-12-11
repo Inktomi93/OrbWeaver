@@ -977,7 +977,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/joined-warm.ts":
     "joinedWarms: the join of concurrent warm reads its suite drives over scripted warms, whose shared-failure refusal no inference door forwards",
   "packages/inference/src/backends/http/provider-log.ts":
-    "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
+    "PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
+  "packages/inference/src/contract/provider-events.ts":
+    "EMBED_CLAMPED_EVENT and RERANK_CLAMPED_EVENT: the log events of a text cut to a model's window, which the embed and rerank suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/local-light/local-light-copy.ts":

@@ -6,15 +6,13 @@ import type { Capability } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument } from "@orb/contracts/role-clients";
+import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
 const LOG_SCAN_LIMIT = 200;
-// A 200-token window less the 128-token scaffold leaves 72 tokens: the query gets half (36) and the document what the
-// query left (36), at four plain characters to a token.
-const QUERY_CHARS_AT_200 = 144;
-const DOCUMENT_CHARS_AT_200 = 144;
+const SMALL_WINDOW = 200;
 const TEXT_ONLY: Capability = { kind: "rerank", rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false } };
 
 interface Scored {
@@ -117,15 +115,17 @@ test("a top N is asked of the server and kept on the hits it returns, zero keeps
 });
 
 test("a query and a document past the model's window are cut before the send and each cut is logged, while a short pair is sent whole", async () => {
-  const small: Capability = { kind: "rerank", rerank: { maxInputTokens: 200, input: ["text"], instructionAware: false } };
+  const small: Capability = { kind: "rerank", rerank: { maxInputTokens: SMALL_WINDOW, input: ["text"], instructionAware: false } };
   const longQuery = "q".repeat(2000);
   const longDocument = "d".repeat(2000);
 
   const cut = await rerank([{ id: "long", text: longDocument }], [{ index: 0, score: 1 }], { capability: small, query: longQuery });
   const sentQuery = String(cut.bodies[0]?.["query"]);
   const sentDocument = String(cut.bodies[0]?.["documents"]);
-  expect(sentQuery.length).toBe(QUERY_CHARS_AT_200);
-  expect(sentDocument.length).toBe(DOCUMENT_CHARS_AT_200);
+  // The pair rides inside the safe window, which discounts the estimate's proportional error, never the raw one.
+  expect(sentQuery.length).toBeLessThan(longQuery.length);
+  expect(sentDocument.length).toBeLessThan(longDocument.length);
+  expect(estimateTokens(sentQuery) + estimateTokens(sentDocument)).toBeLessThan(safeTokenWindow(SMALL_WINDOW));
   expect(cut.log).toContain("provider.rerank-clamped");
   expect(cut.log).toContain('"side":"query"');
   expect(cut.log).toContain('"side":"document"');

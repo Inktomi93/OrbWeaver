@@ -16,20 +16,29 @@ import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { RerankRequestShape, Task } from "@orb/contracts/inference";
 import type { RerankHit, RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument, RerankQuery } from "@orb/contracts/role-clients";
-import { clampToTokenBudget, estimateTokens } from "@orb/kit/tokens";
+import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
-import { authHeaders, fetchJson, logTaskWarnings, providerLogger, RERANK_CLAMPED_EVENT, resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
+import {
+  fetchJson,
+  logTaskWarnings,
+  providerErrorOf,
+  providerLogger,
+  RERANK_CLAMPED_EVENT,
+  requestDeadline,
+  resolvedScrubSet,
+  TRAILING_SLASH_RE,
+} from "#backends/http";
 import { reportedCostOf } from "#backends/language-model";
 import { embeddingCostOf } from "#backends/wire";
 import type { RerankRequest } from "#contract";
-import { ProviderError } from "#contract";
+import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
-import { CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, imageUrlPart, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ModelCall, RerankDeps } from "./contract.ts";
-import { taskPostFetch } from "./model.ts";
+import { taskHeadersOf, taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
 // The `ModelCall.api` a rerank send names on its capture entry.
@@ -38,7 +47,7 @@ const RERANK_API = "rerank" satisfies Task;
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
   // `search_units` is what a per-search-unit fee multiplies (OpenRouter's Cohere and Bedrock rerankers).
-  usage: z.looseObject({ total_tokens: z.number().optional(), search_units: z.int().nonnegative().optional() }).optional(),
+  usage: z.looseObject({ total_tokens: reportedCountSchema, search_units: reportedCountSchema }).nullish().catch(null),
 });
 type RerankResponse = z.infer<typeof rerankResponseSchema>;
 
@@ -79,7 +88,7 @@ interface ClampLog {
 }
 
 function clampToWindow(req: RerankRequest, docs: readonly RerankDocument[], maxInputTokens: number, warn: (entry: ClampLog) => void): ClampedSides {
-  const budget = maxInputTokens - RERANK_SCAFFOLD_RESERVE_TOKENS;
+  const budget = safeTokenWindow(maxInputTokens) - RERANK_SCAFFOLD_RESERVE_TOKENS;
   const clampSide = (text: string, sideBudget: number, side: "query" | "document", index: number): string => {
     const clamped = clampToTokenBudget(text, sideBudget);
     if (clamped.length !== text.length) {
@@ -175,6 +184,15 @@ const RERANK_BODIES: Readonly<Record<RerankRequestShape, (args: BodyArgs) => Pro
 export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">, deps: RerankDeps): Promise<RerankResult> {
   const { connection } = req;
   const label = `${connection.providerId} rerank (${connection.model})`;
+  try {
+    return await rerank(req, deps, label);
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
+}
+
+async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, label: string): Promise<RerankResult> {
+  const { connection } = req;
   const path = connection.features.rerankPath;
   if (path === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's row declares no rerank path` });
@@ -216,19 +234,24 @@ export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">,
     replyImages: false,
     warnings: [],
   };
-  const result = await fetchJson({
-    fetch: taskPostFetch(call),
-    url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
-    method: "POST",
-    headers: authHeaders(connection.credential.secret, connection.transport?.headers),
-    body: { model: connection.model, ...sideBody, ...(req.topN !== undefined ? { top_n: req.topN } : {}) },
-    secrets: resolvedScrubSet(connection),
-    wire: connection.wire,
-    label,
-    signal: req.signal,
-  });
-  logTaskWarnings(log, connection.model, call.warnings);
-  const response = rerankResponseSchema.parse(result.json);
-  await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response, deps.now()));
-  return toResult(response, docs, req);
+  const deadline = requestDeadline(req.signal, embedRequestTimeoutMs(connection.features), deps.scheduleTimeout);
+  try {
+    const result = await fetchJson({
+      fetch: taskPostFetch(call),
+      url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
+      method: "POST",
+      headers: taskHeadersOf(call),
+      body: { model: connection.model, ...sideBody, ...(req.topN !== undefined ? { top_n: req.topN } : {}) },
+      secrets: resolvedScrubSet(connection),
+      wire: connection.wire,
+      label,
+      signal: deadline.signal,
+    });
+    logTaskWarnings(log, connection.model, call.warnings);
+    const response = rerankResponseSchema.parse(result.json);
+    await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response, deps.now()));
+    return toResult(response, docs, req);
+  } finally {
+    deadline.dispose();
+  }
 }

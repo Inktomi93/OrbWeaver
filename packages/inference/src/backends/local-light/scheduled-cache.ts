@@ -5,9 +5,9 @@ import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { ProviderError } from "#contract";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
+import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
-const MAX_PENDING = 64;
 const MAX_TEXT_BATCH = 4;
 const MAX_PADDED_CHARACTERS = 8192;
 const MAX_LENGTH_RATIO = 2;
@@ -122,7 +122,7 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
   }
 
   function admit<T>(run: () => Promise<T>): Promise<T> {
-    if (pending >= MAX_PENDING) {
+    if (pending >= LOCAL_LIGHT_MAX_PENDING) {
       return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
     }
     pending += 1;

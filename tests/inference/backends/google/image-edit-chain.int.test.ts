@@ -9,6 +9,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -206,4 +207,22 @@ test("a stated ratio the model does not take refuses by name before a request le
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", aspectRatio: "7:3" }),
   ).rejects.toMatchObject({ kind: "invalid", message: expect.stringContaining(`${NANO_BANANA} takes no 7:3 aspect ratio;`) });
   expect(configs).toEqual([]);
+});
+
+test("a Google reply that ran and made no picture is a final server error, never retried", async () => {
+  const providerFetch: typeof fetch = (input, init) =>
+    Promise.resolve(
+      new Request(input, init).method === "GET"
+        ? Response.json({ models: [] })
+        : Response.json({
+            candidates: [{ content: { role: "model", parts: [{ text: "no" }] }, finishReason: "STOP" }],
+            usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+          }),
+    );
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await connectionFor(root, NANO_BANANA);
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon" }),
+  );
+  expect(error).toMatchObject({ kind: "server", retryable: false });
 });

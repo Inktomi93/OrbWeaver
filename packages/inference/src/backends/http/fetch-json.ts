@@ -20,15 +20,18 @@
 // redirect, a non-2xx and a non-JSON body return as `{ status, json }`, so no upstream prose reaches a message.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
+import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
-import { overreadLimit, readCapped, scrubbedBodyText } from "./capped-body.ts";
-import { classifyHttpAnswer, credentialDetail } from "./error-classify.ts";
+import { overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
+import { classifyFailedAnswer, credentialDetail, refusalWords } from "./error-classify.ts";
+import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
-import { sanitizeApiError } from "./sanitize.ts";
+import { requestIdOf } from "./request-ids.ts";
+import { NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
@@ -39,10 +42,16 @@ export const SERVER_READ_TIMEOUT_MS = 3000;
 // The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
 // escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
 // The order is the one this file's header and `./sanitize.ts` state.
-async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly body: unknown }> {
+async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly raw: string }> {
   const raw = await readCapped(res, overreadLimit(secrets), secrets);
-  // `body` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
-  return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), body: parseJsonText(raw) };
+  // `raw` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
+  return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), raw };
+}
+
+// A keyed boundary never keeps the raw thrown object: a parse error quotes a slice of the reflected body, and a
+// transport error is the injected fetch's own text. The same rule `providerErrorFromHttp` states for the SDK path.
+function safeCause(secrets: ProviderScrubSet, cause: unknown): unknown {
+  return secrets === NO_PROVIDER_SECRETS ? cause : new Error(sanitizeApiError(redactSecretsFromText(errorMessage(cause), secrets)));
 }
 
 /** The URL a `fetch` input names, which a relative redirect resolves against. */
@@ -80,6 +89,10 @@ export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, 
  *  rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
  *  server's egress refusal. */
 export function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
+  // A request deadline that tripped is a stalled server, not the caller's cancel (`./idle-timeout.ts`).
+  if (isIdleTrip(args.signal.reason)) {
+    return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: ${errorMessage(args.signal.reason)}`, cause });
+  }
   if (args.signal.aborted) {
     return new ProviderError({ kind: "aborted", retryable: false, message: `${args.label}: request aborted`, cause });
   }
@@ -92,7 +105,7 @@ function notJsonError(args: FetchJsonArgs, status: number, cause: unknown): Prov
     retryable: true,
     message: `${args.label}: the endpoint answered ${status} with a body that is not JSON`,
     apiErrorStatus: status,
-    cause,
+    cause: safeCause(args.secrets, cause),
   });
 }
 
@@ -102,6 +115,24 @@ function parseJson(args: FetchJsonArgs, status: number, text: string): unknown {
   } catch (cause) {
     throw notJsonError(args, status, cause);
   }
+}
+
+// A non-2xx answer as the typed failure: classified by the same reader as an SDK failure, worded by the service's own words
+// where it states any, and carrying the status and the vendor's request id.
+async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<ProviderError> {
+  const { text, raw } = await safeErrorBody(res, args.secrets);
+  const headers = Object.fromEntries(res.headers);
+  const classified = classifyFailedAnswer({ status: res.status, bodyText: raw, headers }, args.wire);
+  const words = refusalWords(parseJsonText(raw), args.secrets) ?? text;
+  const requestId = requestIdOf(headers);
+  return new ProviderError({
+    kind: classified.kind,
+    retryable: classified.retryable,
+    message: `${args.label}: HTTP ${res.status}${words.length > 0 ? ` — ${words}` : ""}`,
+    apiErrorStatus: res.status,
+    ...(requestId === undefined ? {} : { requestId }),
+    ...credentialDetail(classified.kind, parseJsonText(raw), args.wire),
+  });
 }
 
 /** POST/GET JSON with the host pin and the capped, scrubbed error read. A 2xx whose body is not JSON is a
@@ -119,7 +150,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
       signal: args.signal,
     })
     .catch((cause: unknown) => {
-      throw transportError(args, cause);
+      throw transportError(args, safeCause(args.secrets, cause));
     });
   if (isRedirect(res)) {
     if (args.answerAnyStatus === true) {
@@ -131,17 +162,9 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
     return { status: res.status, json: parseJsonText(await readCapped(res, PROBE_BODY_LIMIT)) ?? null };
   }
   if (!res.ok) {
-    const { text, body } = await safeErrorBody(res, args.secrets);
-    const classified = classifyHttpAnswer(res.status, body, args.wire, Object.fromEntries(res.headers));
-    throw new ProviderError({
-      kind: classified.kind,
-      retryable: classified.retryable,
-      message: `${args.label}: HTTP ${res.status}${text.length > 0 ? ` — ${text}` : ""}`,
-      apiErrorStatus: res.status,
-      ...credentialDetail(classified.kind, body, args.wire),
-    });
+    throw await failedAnswer(args, res);
   }
-  const text = await res.text();
+  const text = await readSuccessBody(res, args.label);
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 
