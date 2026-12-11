@@ -11,14 +11,17 @@ import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { EMBED_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
+import { embedRequestTimeoutMs, imageRequestTimeoutMs } from "#inference/contract/roles.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
 const REQUEST_MS = 50;
-// The ruled image-generation default: one image can take minutes on a local server, so it is not the embed default.
-const IMAGE_DEFAULT_MS = 600_000;
+// The image-generation default, read off its production home: a row that states no request timeout passes no value.
+const IMAGE_DEFAULT_MS = imageRequestTimeoutMs({});
+const BODY_CHUNK_CHARS = 1_048_576;
 const WINDOW = 1000;
 const LOG_SCAN_LIMIT = 500;
 const REFERER_HEADER = "http-referer";
@@ -293,6 +296,8 @@ const imageConnection = (
   });
 
 test("an image generation whose row states no request timeout waits the image default, not the embed one", async () => {
+  // One image can take minutes on a local server, so the image default is its own, not the embed default.
+  expect(IMAGE_DEFAULT_MS).not.toBe(embedRequestTimeoutMs({}));
   const timer = observeRuntimeTimers();
   await using root = await createRuntimeRoot({ providerFetch: hungHost(), timers: timer.timers });
   const connection = await imageConnection(root, "images-api");
@@ -319,6 +324,35 @@ const noImageReplies = [
     },
   },
 ] as const;
+
+test("an images-API reply body past the success bound is refused as a final server error, and its stream is cancelled, not drained", async () => {
+  const chunk = new TextEncoder().encode(" ".repeat(BODY_CHUNK_CHARS));
+  // Twice the bound: a reader that drains the body pulls every chunk.
+  const chunks = (2 * SUCCESS_BODY_LIMIT) / BODY_CHUNK_CHARS;
+  const state = { pulled: 0 };
+  const providerFetch: typeof fetch = (input, init) => {
+    if (new Request(input, init).method !== "POST") {
+      return Promise.resolve(Response.json({ object: "list", data: [] }));
+    }
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller): void {
+        state.pulled += 1;
+        controller.enqueue(chunk);
+        if (state.pulled >= chunks) {
+          controller.close();
+        }
+      },
+    });
+    return Promise.resolve(new Response(body, { headers: { "content-type": "application/json" } }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await imageConnection(root, "images-api");
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
+  );
+  expect(error).toMatchObject({ kind: "server", retryable: false });
+  expect(state.pulled).toBeLessThan(chunks);
+});
 
 test.for(noImageReplies)("$name answering with no image is a final server error, never retried", async ({ images, reply }) => {
   const providerFetch: typeof fetch = (input, init) =>
