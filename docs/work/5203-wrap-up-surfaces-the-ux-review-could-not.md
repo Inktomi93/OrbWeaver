@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-10
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,1,0,1,0
@@ -28,12 +28,12 @@ Each listed state has a CT or snap capture, or a stated reason it cannot be stag
 Staged:
 
 - No-URL notice: tests/client/features/credentials/components/connection-editor-no-server-url.ct.tsx.
-- Sleep-key 'not set' leaf and per-request flat fee: tests/client/features/credentials/components/connection-editor-staged-facts.ct.tsx.
+- Sleep-key 'not set' leaf and per-request flat fee: tests/client/features/credentials/components/connection-editor-staged-facts.ct.tsx, now reading both from the leaf table.
 - Earlier-reply media notice, the 5159 context-size warning (as the turn notice the send raises) and the service-tier note, each in the dark and the Light seed theme with a contrast read: tests/client/features/chat/components/staged-turn-notices.ct.tsx.
-- Wire-trace entry for the host and for a member who joined the room through an invite: tests/client/features/chat/components/message-wire-trace-host-only.ct.tsx. Red: with the host check dropped from showWireTraceFor in message-actions-row\.tsx, the member case fails (expected 0 items, received 1); restored.
+- Wire-trace entry for the host and for a member who joined through an invite: tests/client/features/chat/components/message-wire-trace-host-only.ct.tsx.
+- The llama.cpp tools refusal as a rendered line and its fix: tests/client/features/chat/components/reply-failure-notice.ct.tsx (5212). The hosted room offers the reaction tool when characters may react, so no corpus change was needed.
 
-Not stageable, boarded:
+Not stageable, with the reason:
 
 - 5159 warning in the preset readout: the Agent SDK backend raises it at send time and the readout preview never does; it is staged as the turn notice instead.
-- Falling-back axis tag: the readout's preview asks with no tools, tail or formats, so no state raises a fallback (5211).
-- llama.cpp tools refusal as a rendered line: the corpus room offers no tools (5212).
+- Falling-back axis tag: no state the readout can reach raises a fallback, because the preview asks with no tools, tail or formats (5211). The tag and its word table are removed.

@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-10
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,1,0,1,1
@@ -25,4 +25,4 @@ Each settings_adjusted class has a readout sentence in the present or future ten
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Each `settings_adjusted` class a resolver can raise has a present-tense readout sentence (`previewAdjustmentText` in `packages/client/src/lib/adjustment-notice.ts`); the room notice keeps its past tense. Exhaustive by `assertNever`. `tests/client/features/chat/lib/warning-notice.test.ts` asserts no readout sentence matches the toast's past-tense verbs, with a positive control that the toast does use them. Red: the `effort_dropped` sentence changed to "reasoned at its own" failed with its text quoted. The readout CT passes (5 passed) and shows the changed text. Ran: `pnpm test tests/client/features/chat/lib/warning-notice.test.ts`, 17 passed; typecheck, eslint, knip clean. The compatibility class is chat's own sentence for an SDK code and never reaches a resolver, so the readout has no line for it.
