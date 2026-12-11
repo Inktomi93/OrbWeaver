@@ -15,7 +15,9 @@ import type { SentRequest } from "./role-floor.fixtures.ts";
 import { recordingFetch, wireMessages } from "./role-floor.fixtures.ts";
 
 const LIVE_TIMEOUT_MS = 120_000;
-const MAX_TOKENS = 16;
+// Room for the canary word or a short answer, with thinking off: an adaptive turn can spend a smaller cap on thinking
+// alone and end with no text.
+const MAX_TOKENS = 64;
 const CANARY = "PELICAN";
 const ROW = `Reply only with the word ${CANARY}.`;
 
@@ -48,7 +50,7 @@ test.for(WIRES)(
       turn = await root.app.runtime.executor.runChatTurn({
         connection: transcriptConnection(connection),
         signal: new AbortController().signal,
-        params: { maxOutputTokens: MAX_TOKENS },
+        params: { maxOutputTokens: MAX_TOKENS, effort: "none" },
         systemPrompt: { static: "Answer in at most five words.", dynamic: "" },
         history: HISTORY,
       });
@@ -61,6 +63,7 @@ test.for(WIRES)(
     }
     await annotate(JSON.stringify(turn.requestIds), "request ids");
     await annotate(JSON.stringify({ obeyed: turn.reply.includes(CANARY), reply: turn.reply }), "reply");
+    await annotate(JSON.stringify({ finishReason: turn.finishReason, reasoningChars: turn.reasoning.length, usage: turn.usage }), "finish");
     // The row went out as its own system message between the two turns it sits between: a row the role floor folded
     // would leave the body ending user, assistant, user.
     expect(sent).toHaveLength(1);
