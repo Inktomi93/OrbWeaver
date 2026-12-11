@@ -1045,8 +1045,6 @@ const TEST_CONSTANT_HOMES = {
     "EMBED_KNOB_DROPPED_LOG: the log message a dropped embed knob is written under, which the role client's log suite filters the ring by",
   "packages/inference/src/backends/openai-compat/server-refusals.ts":
     "CHAT_TEMPLATE_ROLES_REFUSAL: the refusal a chat template's role rejection is re-voiced as, which the side-generation suite reads on a summarize turn",
-  "packages/inference/src/backends/openai-compat/reachability.ts":
-    "createReachabilityProber: the sleep read and wake, whose refusal escapes only through a cancel that lands while it is worded, a race the composed root's egress ends first, so the echo-scrub suite drives the prober with its injected fetch",
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
