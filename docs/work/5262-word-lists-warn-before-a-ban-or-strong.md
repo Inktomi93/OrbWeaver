@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Owner asked what guards exist against catastrophic slop-list entries (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). Warn, without blocking, in the Word lists editor and the Words status pane when a ban or strong push-down entry is a very common word, very short, punctuation only, or the name of a character or user in a room the preset serves, naming why it is risky.
+Owner asked what guards exist against catastrophic slop-list entries (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). Warn, without blocking, in the Word lists editor and the Words status pane when a ban or strong push-down entry is a very common word, very short, or punctuation only, naming why it is risky. A preset knows no room, so a name collision is judged at turn time: when a ban entry matches the name of a character or user in that room, the turn raises a named warning through the turn's warning path, beside the slop list's existing name exclusion.
 
 ## Why
 
@@ -21,7 +21,8 @@ Whole-word matching and retry caps stop substring disasters, but nothing warns t
 
 ## Done when
 
-- [ ] Each risky entry kind shows its warning in the editor and the status pane, proven by CTs, and a normal entry shows none.
+- [ ] Each room-free risky entry kind shows its warning in the editor and the status pane, proven by CTs, and a normal entry shows none.
+- [ ] A ban entry matching a name in the room raises the named turn warning, proven through the composed root.
 - [ ] The common-word set has one home with its source named.
 
 ## Evidence
