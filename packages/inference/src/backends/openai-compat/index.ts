@@ -5,6 +5,7 @@
 
 import type { Wire, WireApi } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog } from "#backends/wire";
 import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
@@ -53,6 +54,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
       baseUrl: connection.baseUrl,
       secret: connection.credential.secret,
       headers: connection.transport?.headers,
+      secrets: resolvedScrubSet(connection),
       sleep,
     };
     if (!(await reachability.asleep(target, signal))) {

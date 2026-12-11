@@ -10,17 +10,7 @@ import { DEFAULT_SLEEPING_KEY } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
-import {
-  abortableSleep,
-  authHeaders,
-  deadlineSignal,
-  fetchJson,
-  MODELS_PATH,
-  NO_PROVIDER_SECRETS,
-  openAiPath,
-  SERVER_READ_TIMEOUT_MS,
-  serverRootOf,
-} from "#backends/http";
+import { abortableSleep, authHeaders, deadlineSignal, fetchJson, MODELS_PATH, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "./contract.ts";
@@ -62,7 +52,7 @@ async function readJson(
       fetch: deps.fetch,
       url,
       headers: authHeaders(target.secret, target.headers),
-      secrets: NO_PROVIDER_SECRETS,
+      secrets: target.secrets,
       label,
       wire: "openai-compat",
       signal: read.signal,
@@ -199,7 +189,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       url: sleepUrl(target.baseUrl, target.sleep.wakePath),
       method: "POST",
       headers: authHeaders(target.secret, target.headers),
-      secrets: NO_PROVIDER_SECRETS,
+      secrets: target.secrets,
       label: "wake",
       wire: "openai-compat",
       signal: post.signal,

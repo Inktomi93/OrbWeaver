@@ -224,6 +224,8 @@ export interface ProbeTarget {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
+  /** The connection's credential literals: each read carries the key, and a server may echo it back in its refusal. */
+  readonly secrets: ProviderScrubSet;
   /** The row's declared sleep pair, which names the path to read and the key the reply states it under. */
   readonly sleep: ResolvedRouteFeatures["sleep"];
 }
