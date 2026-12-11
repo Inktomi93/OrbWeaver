@@ -1082,6 +1082,8 @@ const TEST_CONSTANT_HOMES = {
     "endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey, endpointTokensKey, endpointTokensPrefix and agentSdkCatalogKey: the store keys a row's model list, a detecting row's server answer, a token lookup and a daemon catalog sit under, which the detect, cancellation and key-spelling suites read back",
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
+  "packages/inference/src/contract/roles.ts":
+    "imageRequestTimeoutMs and embedRequestTimeoutMs: the default request deadlines an image or task request waits, which the task-paths suite reads so its deadline case follows the production default, and which no inference door forwards",
   "packages/inference/src/contract/compose.ts":
     "ANTHROPIC_EFFORTS, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
