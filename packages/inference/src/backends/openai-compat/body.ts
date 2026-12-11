@@ -39,7 +39,7 @@
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
-import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import { OUTPUT_CAP_FIELD, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { WirePlan } from "#backends/language-model";
 import { userBodyOf } from "#backends/wire";
@@ -47,7 +47,7 @@ import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE, STAMP_UNLANDED_SEED_DROP } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, imageUrlPart, OUTPUT_CAP_BODY_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, imageUrlPart, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { ShapeArgs } from "./contract.ts";
@@ -209,7 +209,7 @@ function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): 
 // declares `max_completion_tokens` gets it renamed, nothing else is touched. A `max_tokens` the user's own body
 // set stays; a `max_completion_tokens` it set or excluded is the cap, and the SDK's `max_tokens` is dropped.
 function applyOutputCapSpelling(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  const { maxTokens, maxCompletionTokens } = OUTPUT_CAP_BODY_KEY;
+  const { maxTokens, maxCompletionTokens } = OUTPUT_CAP_FIELD;
   if (args.features.outputCapField !== maxCompletionTokens || !(maxTokens in body) || owned.has(maxTokens)) {
     return body;
   }

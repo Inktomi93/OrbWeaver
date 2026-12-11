@@ -3,7 +3,8 @@
 // A reply that declares itself JSON is read before the SDK sees it. One that does not parse is the endpoint's fault, a
 // retryable server error that keeps the parser's own failure, never an empty success. One that carries the vendor's own error
 // object under the connection's error path reaches the SDK as an OpenAI-shaped error, with the vendor's words and code, so
-// the SDK's error reading takes it. A reply that does not declare JSON passes through untouched. A failed reply's body reaches
+// the SDK's error reading takes it. A declared-JSON reply past the success bound is refused before the SDK reads it, and
+// an event stream of any length passes unread. A reply that does not declare JSON passes through untouched. A failed reply's body reaches
 // the SDK cut at the error-body limit, after the connection's credential is scrubbed from the whole of it, so a key that
 // straddles the cut leaves neither half behind. The reply capture keeps a body that ended on its own whole, and drops the
 // half-present key a reply torn down mid-body leaves at its end.
@@ -15,7 +16,7 @@ import { testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
-import { ERROR_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
+import { ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 
@@ -202,7 +203,9 @@ test.each([
   { reason: "an abort", tear: new DOMException("This operation was aborted", "AbortError") },
 ])("a reply torn down by $reason inside an echoed key is captured without the key's surviving prefix", async ({ tear }) => {
   const entries: CaptureRow[] = [];
-  const provider = capturing(() => new Response(chunked([ECHO_HEAD, SECRET.slice(0, TORN_KEY_UNITS)], tear), { status: 200, headers: JSON_HEADERS }), entries);
+  // A stream, which the send hands on unread: a whole-JSON reply is read before the SDK sees it, which would pull ahead.
+  const streamed = { "content-type": EVENT_STREAM };
+  const provider = capturing(() => new Response(chunked([ECHO_HEAD, SECRET.slice(0, TORN_KEY_UNITS)], tear), { status: 200, headers: streamed }), entries);
   const reply = await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
   // The tap alone pulls the source until its row lands: an error discards a branch's unread queue, so a consumer that read
   // ahead would tear the tap before it reads the key, and the case would pass without reaching the drop.
@@ -229,6 +232,91 @@ test("a failed reply torn down mid-body fails the send with the tear rather than
   await expect(failedWith(500, chunked(['{"error":{"message":"', SECRET.slice(0, TORN_KEY_UNITS)], tear))).rejects.toBe(tear);
   // The control: the same reads, ended on their own, reach the SDK as the failed reply.
   expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
+});
+
+const sendJson = (body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<Response> =>
+  wrapFetch({
+    fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
+    secrets: NO_PROVIDER_SECRETS,
+    label: "torn success",
+    upstreamEcho: null,
+  })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }), ...(signal === undefined ? {} : { signal }) });
+
+// The server answered 2xx and may have billed the work, so a reply cut off mid-body keeps its status and is never retried,
+// as a 2xx the SDK fails to read classifies; the reset kind of the tear does not change that.
+test.each([
+  { tear: "a reset socket", error: new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }) },
+  { tear: "a closed socket", error: new TypeError("terminated", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) }) },
+  { tear: "a stream error", error: new Error("stream broke") },
+])("a declared-JSON success cut off by $tear is a final failure that keeps its status and says the reply was cut off", async ({ error }) => {
+  const failure = await sendJson(chunked(['{"data":[', "0.5"], error)).then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
+  // The control: the same reads, ended on their own, reach the SDK whole.
+  expect(await (await sendJson(chunked(['{"data":[', "0.5]}"]))).json()).toStrictEqual({ data: [0.5] });
+});
+
+test("a declared-JSON success cut off because the send's own signal aborted stays that abort", async () => {
+  const controller = new AbortController();
+  const abort = new DOMException("This operation was aborted", "AbortError");
+  controller.abort(abort);
+  await expect(sendJson(chunked(['{"data":['], abort), controller.signal)).rejects.toBe(abort);
+});
+
+const BODY_CHUNK_CHARS = 1_048_576;
+// Twice the success bound: a reader that drains the body pulls every chunk.
+const OVERSIZED_CHUNKS = (2 * SUCCESS_BODY_LIMIT) / BODY_CHUNK_CHARS;
+
+/** A reply source past the success bound that counts the reads it served; nothing is read before a consumer asks. */
+function oversizedSource(): { readonly body: ReadableStream<Uint8Array>; readonly pulled: () => number } {
+  const chunk = encoder.encode(" ".repeat(BODY_CHUNK_CHARS));
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller): void {
+        pulled += 1;
+        controller.enqueue(chunk);
+        if (pulled >= OVERSIZED_CHUNKS) {
+          controller.close();
+        }
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { body, pulled: () => pulled };
+}
+
+function oversizedSend(contentType: string): { readonly sent: Promise<Response>; readonly pulled: () => number } {
+  const source = oversizedSource();
+  const provider = wrapFetch({
+    fetch: () => Promise.resolve(new Response(source.body, { status: 200, headers: { "content-type": contentType } })),
+    secrets: NO_PROVIDER_SECRETS,
+    label: "success bound",
+    upstreamEcho: null,
+  });
+  return { sent: provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }), pulled: source.pulled };
+}
+
+test("a declared-JSON success body past the success bound is refused as a final server error before the SDK reads it, its source cancelled", async () => {
+  const json = oversizedSend(JSON_CONTENT_TYPE);
+  const failure = await json.sent.then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "server", retryable: false });
+  expect(json.pulled()).toBeLessThan(OVERSIZED_CHUNKS);
+});
+
+test("an event stream as long passes to the SDK unread, so its frames still arrive one by one", async () => {
+  const stream = oversizedSend(EVENT_STREAM);
+  const response = await stream.sent;
+  expect(response.headers.get("content-type")).toBe(EVENT_STREAM);
+  expect(stream.pulled()).toBe(0);
+  await response.body?.cancel();
 });
 
 // The capture is a display copy: a body longer than the cap is kept to exactly the cap, and the over-read that guards the

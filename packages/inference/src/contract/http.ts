@@ -65,6 +65,8 @@ export interface FetchJsonArgs {
    *  body that is not JSON come back as `{ status, json }` with `json` null where it did not parse, never thrown.
    *  Only a request that gets no answer at all throws. */
   readonly answerAnyStatus?: boolean | undefined;
+  /** The most of a 2xx body read whole; `SUCCESS_BODY_LIMIT` when unset. */
+  readonly successLimit?: number | undefined;
 }
 
 export interface FetchJsonResult {

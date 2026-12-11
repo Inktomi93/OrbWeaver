@@ -11,6 +11,7 @@ import { dialogFailureViaOwnerRule } from "./dialog-failure.ts";
 import { enforcementClaimRule } from "./enforcement-claim.ts";
 import { assumesSingleReplicaRule, commentedCodeRule, disableDirectiveReasonRule, sideGenSamplingRule, wireJsonRule } from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
+import { HAND_BUILT_SCRUB_RESTRICTIONS, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
 import { moduleStateRule } from "./module-state.ts";
 import type { BaseUiDoors } from "./motion.ts";
 import { baseUiStateDataAttributesRule, noRenderLayoutReadRule, unruledFlipInversionRule } from "./motion.ts";
@@ -105,6 +106,7 @@ import { noSealedInternalsRule } from "./ui-sealed-internals.ts";
 import { darkVariantRule, noStaticStylePropRule, offTokenInlineStyleRule, themeOverrideRule } from "./ui-styles.ts";
 import { BRAND_MINT_HOMES, noUnsafeCastRule, UNSAFE_CAST_HOMES } from "./unsafe-cast.ts";
 import { viewerVisibilityParameterRule } from "./viewer-visibility.ts";
+import { vocabularyLiteralRule } from "./vocabulary-literal.ts";
 
 export type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
 export {
@@ -255,6 +257,7 @@ const LOCAL_RESTRICTIONS = [
   UI_HARD_RESTRICTIONS,
   ID_BRAND_RESTRICTIONS,
   TYPE_SHAPE_RESTRICTIONS,
+  HAND_BUILT_SCRUB_RESTRICTIONS,
 ].flat();
 
 /** Keep UI and Biome policy inputs in the root config without importing their runtime graphs. */
@@ -338,6 +341,9 @@ export function createOrbPlugin(options: {
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
       "no-route-identity-branch": routeIdentityRule,
+      "no-unbounded-reply-read": unboundedReplyReadRule,
+      "no-raw-injected-fetch": rawInjectedFetchRule,
+      "vocabulary-literal": vocabularyLiteralRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "wire-json-parsed-at-consumer": wireJsonRule,

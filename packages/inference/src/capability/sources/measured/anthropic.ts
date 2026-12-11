@@ -4,13 +4,14 @@
 // alone on a `max_tokens: 4` request; a 400 naming the field is a refusal, a 400 naming a range is the span, and a 200
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
 
+import { WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
 
 export const measuredAnthropicRows = [
   {
-    match: { provider: "anthropic", wire: "anthropic-messages", model: "^claude-(sonnet-4[-.]6|opus-4[-.][56]|haiku-4[-.]5)$" },
+    match: { provider: "anthropic", wire: WIRE.anthropicMessages, model: "^claude-(sonnet-4[-.]6|opus-4[-.][56]|haiku-4[-.]5)$" },
     generation: {
       sampling: {
         temperature: { min: 0, max: 1 },
@@ -33,7 +34,7 @@ export const measuredAnthropicRows = [
   {
     match: {
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
       model: "^claude-(opus-4[-.][78]|opus-5([-.]5)?|sonnet-5([-.]5)?|fable-5([-.][12])?|haiku-5[-.]5)$",
     },
     generation: {

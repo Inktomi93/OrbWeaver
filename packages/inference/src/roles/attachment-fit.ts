@@ -8,6 +8,7 @@ import type { LanguageModelV4FilePart, LanguageModelV4TextPart } from "@ai-sdk/p
 import type { CarriedOnlyAttachmentType } from "@orb/contracts/assets";
 import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
 import type { ChatApi, NativeChatApi } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { transportFactsOf } from "#backends/openai-compat";
 import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
 import { ANTH_IMAGE_MEDIA_TYPES, carriesHistory, mediaKindOf, mediaKindOfType } from "#contract";
@@ -98,15 +99,15 @@ const OPENAI_COMPAT_API_CONVERTER = {
 // The converter a route's history parts go through.
 function converterOf(route: OpenAiCompatRoute, api: ChatApi): MediaConverter | null {
   switch (route.wire) {
-    case "openai-compat":
+    case WIRE.openaiCompat:
       return OPENAI_COMPAT_API_CONVERTER[api]?.(route) ?? null;
-    case "anthropic-messages":
+    case WIRE.anthropicMessages:
       return "anthropic";
-    case "google-generative-ai":
+    case WIRE.googleGenerativeAi:
       return "google";
-    case "agent-sdk":
+    case WIRE.agentSdk:
       return "agent-runtime";
-    case "local-light":
+    case WIRE.localLight:
       return null;
     default:
       return route.wire satisfies never;

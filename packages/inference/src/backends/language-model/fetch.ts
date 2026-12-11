@@ -5,6 +5,14 @@
 //   • Error bodies are read capped at `ERROR_BODY_LIMIT` with `reader.cancel()` past it, then handed to the SDK as a
 //     re-framed `Response` so its own failed-response handler classifies the scrubbed text. The read over-reads by
 //     `secretScrubReach`, decodes, scrubs and only then slices (`backends/http/capped-body.ts`).
+//   • A successful reply that declares JSON is read whole before the SDK sees it, since the SDK's own JSON handler reads
+//     to its far larger download bound; a body past the call's limit is refused. The limit is `SUCCESS_BODY_LIMIT`, and
+//     `IMAGE_REPLY_BODY_LIMIT` for an image generation, whose billed pictures make a reply as large as it legitimately is
+//     ({@link replyBodyLimitOf}). The gate is the declared content type, as `ollama-native.ts` and `response-map.ts` read
+//     it, so an event or NDJSON stream passes unread.
+//   • A successful reply cut off mid-body keeps its status and reads as that status does (`classifyHttpStatus`): a 2xx is
+//     `unknown` and final, because the server may have billed the work and a retry spends again. A cut the send's own
+//     signal caused stays that abort, so a deadline and a cancel keep their own readings.
 //   • Wire-capture bodies are secret-scrubbed by value before the ring (`transport.includeBody` can carry key-in-body
 //     auth), and the entry is emitted after the attempt so the response headers ride with it. The capture lives here
 //     rather than at the `doStream` result because the bytes this file holds are the final ones, after
@@ -22,24 +30,33 @@
 //     from a `doStream` call site, while this tap is the literal wire at one site for every surface.
 // Request body shaping goes through `shapeBody`, so the body is parsed once, shaped, captured and re-serialised.
 
-import type { BuddyStepRef, EchoSpelling } from "@orb/contracts/inference";
+import type { BuddyStepRef, EchoSpelling, Task } from "@orb/contracts/inference";
+import { TASKS } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import {
+  CONTENT_TYPE,
+  classifyHttpStatus,
+  IMAGE_REPLY_BODY_LIMIT,
   isRedirect,
+  JSON_CONTENT_TYPE,
   overreadLimit,
   readCapped,
   readCappedStream,
+  readSuccessBody,
   redactSecretsFromText,
   redirectRefusal,
   requestUrlOf,
   SSE_BUFFER_LIMIT,
+  SUCCESS_BODY_LIMIT,
   scrubbedBodyText,
+  scrubbedError,
   scrubbedWireText,
 } from "#backends/http";
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
+import { ProviderError } from "#contract";
 import type { CallApi } from "#src/contract/http.ts";
 import type { WrapFetchArgs } from "./contract.ts";
 
@@ -253,6 +270,52 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     if (!taps) {
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
     }
-    return await translated(args, tapped);
+    return await translated(args, await boundedSuccess(args, tapped, prepared.init));
   };
+}
+
+// The reply as the SDK may read it: a declared-JSON body bounded, a stream untouched.
+async function boundedSuccess(args: WrapFetchArgs, res: Response, sent: RequestInit): Promise<Response> {
+  if (!(res.headers.get(CONTENT_TYPE) ?? "").toLowerCase().includes(JSON_CONTENT_TYPE)) {
+    return res;
+  }
+  const text = await readSuccessBody(res, args.label, args.successLimit).catch((cut: unknown) => {
+    throw cutOffReading(args, res, cut, sent);
+  });
+  return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+// What a body read that failed throws: the over-limit refusal and the send's own abort as they are, and a reply the
+// connection cut off as the status the server answered.
+function cutOffReading(args: WrapFetchArgs, res: Response, cut: unknown, sent: RequestInit): unknown {
+  if (cut instanceof ProviderError || sent.signal?.aborted === true) {
+    return cut;
+  }
+  return new ProviderError({
+    ...classifyHttpStatus(res.status),
+    message: `${args.label}: the reply was cut off after HTTP ${res.status}`,
+    apiErrorStatus: res.status,
+    cause: scrubbedError(cut, args.secrets),
+  });
+}
+
+const TASK_APIS: readonly CallApi[] = TASKS;
+
+// Each task's reply body limit: an image generation's reply holds every picture the vendor billed.
+const TASK_REPLY_LIMIT = {
+  chat: SUCCESS_BODY_LIMIT,
+  buddy: SUCCESS_BODY_LIMIT,
+  summarize: SUCCESS_BODY_LIMIT,
+  structured: SUCCESS_BODY_LIMIT,
+  embed: SUCCESS_BODY_LIMIT,
+  imageEmbed: SUCCESS_BODY_LIMIT,
+  rerank: SUCCESS_BODY_LIMIT,
+  generateImage: IMAGE_REPLY_BODY_LIMIT,
+} as const satisfies Record<Task, number>;
+
+const isTask = (api: CallApi): api is Task => TASK_APIS.includes(api);
+
+/** The most of a successful JSON reply a call reads whole: its task's limit, and `SUCCESS_BODY_LIMIT` for a chat api. */
+export function replyBodyLimitOf(api: CallApi): number {
+  return isTask(api) ? TASK_REPLY_LIMIT[api] : SUCCESS_BODY_LIMIT;
 }

@@ -4,7 +4,7 @@
 // Replay: a reasoning forwarded to the model raises the turn's `prompt_tokens` by the padded thinking's length; one the
 // route drops leaves the count where it was without the thinking.
 
-import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 /** The ids both routers measured to take a reasoning replay as `reasoning_content` text: each router states the replay
@@ -15,7 +15,7 @@ export const measuredNanoGptRows = [
   {
     match: {
       provider: NANOGPT_PROVIDER_ID,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       model: `^(${TEXT_REPLAY_MODELS})`,
     },
@@ -27,7 +27,7 @@ export const measuredNanoGptRows = [
   },
   // Grok calls tools in parallel here, but `parallel_tool_calls: false` never reaches it.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^x-ai/grok-4\\.7(?![0-9])" },
+    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^x-ai/grok-4\\.7(?![0-9])" },
     generation: { tools: { parallel: true, parallelControl: false } },
     evidence: {
       dated: "2026-12-06",
@@ -36,7 +36,7 @@ export const measuredNanoGptRows = [
   },
   // The list states `parallel_tool_calls: false` for Grok 4.3, but it calls tools in parallel and the switch reaches it.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^x-ai/grok-4\\.3(?![0-9])" },
+    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^x-ai/grok-4\\.3(?![0-9])" },
     generation: { tools: { parallel: true, parallelControl: true } },
     evidence: {
       dated: "2026-12-06",
@@ -45,7 +45,7 @@ export const measuredNanoGptRows = [
   },
   // The list states `structured_output: false`, but a strict json_schema turn came back as conforming JSON.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^qwen/qwen3\\.7-plus$" },
+    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^qwen/qwen3\\.7-plus$" },
     generation: { output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-12-06",
@@ -54,7 +54,7 @@ export const measuredNanoGptRows = [
   },
   // Kimi K2.7 Code reasons on a turn sent with effort none.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^moonshotai/kimi-k2\\.7-code(?![-.0-9a-z])" },
+    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^moonshotai/kimi-k2\\.7-code(?![-.0-9a-z])" },
     generation: { reasoning: { mandatory: true } },
     evidence: {
       dated: "2026-12-07",
@@ -63,7 +63,7 @@ export const measuredNanoGptRows = [
   },
   // The list omits `max` for Muse Spark 1.3, which takes it.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^meta/muse-spark-1\\.3$" },
+    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^meta/muse-spark-1\\.3$" },
     generation: { reasoning: { effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       dated: "2026-12-07",

@@ -38,6 +38,7 @@ import {
   DEFAULT_MODEL_KIND,
   routeTasks,
   taskDef,
+  WARNING_CODE,
   WIRE_DEFS,
 } from "@orb/contracts/inference";
 import { explainOf, restate, valuesOf } from "#capability";
@@ -398,7 +399,7 @@ async function resolveTaskFold<T extends Task>(
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({
-      code: "background_task_degraded",
+      code: WARNING_CODE.backgroundTaskDegraded,
       message: `"${args.task}" is a background task and connection "${connection.label}" does not allow background work`,
     });
   }
