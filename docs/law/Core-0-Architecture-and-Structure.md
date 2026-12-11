@@ -208,12 +208,12 @@ cross-feature op in its `contract`; the runtime op is wired at the composition r
 
 **`contract/` states its own types.** It imports types from lower layers and from other domains' doors, never from its own domain's implementation. Write an explicit interface, never `ReturnType<typeof …>` of an implementation.
 
-**Domains depend one way.** Each server domain sits in a tier: base, core, features or aggregators. Two edges between domains are lawful:
+**Domains depend one way.** Each server domain sits in a tier, lowest first: base, entities, rooms, features, room turns, host and aggregators (`docs/plans/package-and-domain-layering/design.md` holds the ruled table). Two edges between domains are lawful:
 
 - Use: a domain calls ops that a lower domain provides.
-- Implement: a domain fills a port that a lower domain declares, as regex fills chat's `ResolveRegexSources`.
+- Implement: a domain fills a port that another domain declares, either a lower domain's port, as regex fills chat's `ResolveRegexSources`, or a higher consumer's port, as plugin's reads and the workload contribution registry.
 
-An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type passed between server domains lives in a server ports tier, one file per lower domain, never in `@orb/contracts`, which keeps only the wire. The tier table and its checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
+An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type that two server domains read keeps its home in `@orb/contracts` beside the op (D367). A server ports tier that replaces that home is not yet built: `docs/work/5183-cross-domain-op-and-port-types-live-in.md`. The tier checks are not yet built either: `docs/plans/package-and-domain-layering/design.md`.
 
 **Feature-root files are locked** to `index.ts` / `service.ts` / `context.ts` / `guard.ts` /
 `teaching-contribution.ts` / `workload-contributions.ts` — the three root slots any domain may carry

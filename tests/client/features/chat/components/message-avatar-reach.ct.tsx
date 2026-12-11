@@ -183,6 +183,33 @@ for (const density of THEME_DENSITIES) {
   }
 }
 
+// The owner's ruled phone inset (UI-Theming-and-Content.md): rows and composer sit in 14px from the room pane's edge, not Moonlit's 8px, so the
+// avatar's 44px touch square clears the scroller's clip. It is the ruling's own number rather than a read of the tokens that compute it
+// (the pane's tight step plus the avatar reach), so a token edit cannot move it unnoticed.
+const RULED_PHONE_INSET_PX = 14;
+
+/** How far in from the room pane's start edge the first transcript row and the composer's track begin, in px. */
+function startInsets(): { readonly row: number; readonly composer: number } {
+  // The last composer track is the live one, as `roomEdges` reads it.
+  const edgeOf = (selector: string): number => [...document.querySelectorAll(selector)].at(-1)?.getBoundingClientRect().left ?? Number.NaN;
+  const pane = edgeOf('[data-slot="chat-room-surface"]');
+  return { row: edgeOf('[data-slot="message-row"]') - pane, composer: edgeOf('[data-track="composer"]') - pane };
+}
+
+for (const phone of PHONES) {
+  test.describe(`${phone.name} phone transcript inset`, () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: phone.viewport });
+
+    test("the rows and the composer sit in by the ruled inset", async ({ corpus, corpusMedia, mount, page }) => {
+      await using root = await createCorpusHarness();
+      const { chatId } = await prepareRoom({ corpus, corpusMedia, page }, root, { density: "comfortable" });
+      await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+      await page.locator('[data-track="composer"]').last().waitFor();
+      await expect.poll(() => page.evaluate(startInsets)).toEqual({ row: RULED_PHONE_INSET_PX, composer: RULED_PHONE_INSET_PX });
+    });
+  });
+}
+
 // A skin that paints no avatar (the stock document) has no reach to test.
 forEachNonEmpty(
   THEME_CHAT_STYLES.filter((style) => MESSAGE_ROW_SKINS[style].avatarTreatment("character") !== "none"),

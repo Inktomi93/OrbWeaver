@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Comment-stripped mirror of the tracked codebase, for review reading.
 
-Successor to tooling/src/review-mirror (deleted in 821e8f8dff under D333): the same
-git-truth inventory, the same drop lists, the same directive preservation, without
-ts-morph, the Verify framework or the evidence JSON. A hand-rolled scanner replaces
-the TS parser, so it is a reading mirror, not an evidence artifact: JSX text holding
-a bare `//` or an unpaired apostrophe can mis-scan its line, and a dirty tree is
-reported rather than refused.
+A developer reading tool retained by D333: nothing gates on it and it is not evidence.
+A hand-rolled scanner stands in for a TS parser, so JSX text holding a bare `//` or an
+unpaired apostrophe can mis-scan its line, and a dirty tree is reported rather than
+refused.
 
-Per the aa88e80658 ruling, ONLY JS/TS narration is stripped. Everything else is
-copied verbatim because its "comments" are structure, not narration: SQL migrations
+Only JS/TS narration is stripped. Everything else is copied verbatim because its
+"comments" are structure, not narration: SQL migrations
 (`--> statement-breakpoint` is a migrator directive), configs (a reviewer needs the
 real commented config), JSON/yaml/css/html. Even inside stripped files, suppression
 and gate-escape markers (biome-ignore, @ts-expect-error, @orb-*, terse-ok, SAFE:)
@@ -23,13 +21,14 @@ Reviewers write under the target's notes/ dir; the fresh-target rule makes a sec
 generation into the same directory refuse, protecting the round's findings. Knip and
 dependency-cruiser want a VCS context and the agent-scaffold folders, both deliberately
 absent from the copy — those gates run on the checkout; install and typecheck are the
-mirror-native gauntlet (verified equal to main's own error set, 2026-12-10).
+mirror-native gauntlet.
 
-Usage: scripts/review-mirror.py [target-dir]
+Usage: pnpm review-mirror [target-dir]
 The default target is /tmp/orbweaver-mirror-<UTC timestamp>; it must be absent or empty.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -38,24 +37,20 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-# Same inventory shape as the old generate.ts, minus its tracked-only rule: the ls-files
-# call below adds untracked-not-ignored files, because a dirty tree's modified sources
-# import their new siblings (an uncommitted index.ts importing ./turn-finish.ts broke
-# tc6's install and typecheck) and the mirror must build against what is ON DISK.
-# Minus these prefixes and extensions, minus symlinks and NUL-bearing files (copied
-# verbatim instead). Prose,
-# data corpora and archives drop; media, fonts and wasm STAY — knip counts them as package
-# entry files, and dropping the avatars reddened it with 21 "entry file not found" hints.
+# The ls-files call below adds untracked-not-ignored files, because a dirty tree's
+# modified sources import their new siblings and the mirror must build against what is
+# ON DISK. Minus these prefixes and extensions, minus symlinks and NUL-bearing files
+# (copied verbatim instead). Prose, data corpora and archives drop; media, fonts and wasm
+# STAY — knip counts them as package entry files.
 # The vendored devtools tree joins the drops on biome.json's own precedent (it excludes
-# exactly this path): minified blobs exceed the reviewer's whole context window in a
-# SINGLE file (478K tokens measured), and tokei's line view hides them — minification packs
-# the mass into few lines, so only the tokenizer sees the weight. vendor/ does NOT drop
+# exactly this path): a minified blob can exceed a reviewer's whole context window in a
+# single file, and a line count hides it. vendor/ does NOT drop
 # despite the same exclusion: pnpm-workspace.yaml pins three catalog deps at file:vendor/,
-# so the loader outranks the linter there. Patches stay too — hand-written diffs, ~0.9% of
-# the corpus, and the context for what they patch.
-# Drizzle's meta/ snapshot dirs drop too: generated per-step JSON diff bookkeeping
-# (22.4MB across both chains — ~6.3M tokens, 97% of packages/db) no reviewer reads.
-# The .sql chains STAY: 584KiB total, the only SQLite DDL in the corpus, and the chain
+# so the loader outranks the linter there. Patches stay too — hand-written diffs, and the
+# context for what they patch.
+# Drizzle's meta/ snapshot dirs drop too: generated JSON diff bookkeeping, most of
+# packages/db, that no reviewer reads.
+# The .sql chains STAY: the only SQLite DDL in the corpus, and the chain
 # reads top-to-bottom as current-state history. Nothing imports them in typespace —
 # runMigrations takes the folder as a runtime string — so typecheck is unaffected.
 DROP_PREFIX = (
@@ -76,7 +71,7 @@ DROP_EXT = {
 }
 CODE_EXT_RE = re.compile(r"\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$", re.IGNORECASE)
 # The only files whose comments are narration: JS/TS code minus configs and migrations
-# (VERBATIM_PATH_RE, aa88e80658). Every other extension — sql, json, yaml, css, html,
+# (VERBATIM_PATH_RE). Every other extension — sql, json, yaml, css, html,
 # sh, toml — is copied whole.
 STRIP_EXT = {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 VERBATIM_PATH_RE = re.compile(
@@ -84,13 +79,11 @@ VERBATIM_PATH_RE = re.compile(
     r"|(^|/)[^/]*\.config\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$"
 )
 
-# Load-bearing comments survive: lint/type suppressions, this repo's gate-escape grammar
+# Comments a tool reads survive: lint/type suppressions, this repo's gate-escape grammar
 # (@orb-*, @instrument-*, terse-ok, SAFE: ...), {@link X} doc references (tsc counts a
-# doc-link mention as a use — stripping one turned eight valid imports into TS6196
-# errors), the visibility tags the resolvers read (@internal/@public knip doors,
-# @server-only/@client-only seams), and triple-slash compiler directives (/// <reference>
-# loads sibling d.ts and vite/client ambients — eating one evaporated every plugin-sdk
-# global and reddened three programs). Comments narrate; these references carry meaning.
+# doc-link mention as a use), the visibility tags the resolvers read (@internal/@public
+# knip doors, @server-only/@client-only seams), and triple-slash compiler directives
+# (/// <reference> loads sibling d.ts and vite/client ambients).
 DIRECTIVE_RE = re.compile(
     r"\A///"
     r"|\b(biome-ignore|eslint-(?:disable|enable)|prettier-ignore|v8 ignore|c8 ignore"
@@ -154,12 +147,13 @@ def _scan_brace_expr(text, i):
         if c == "`":
             j = _scan_template(text, j)
             continue
-        if text[j + 1 : j + 2] == "/":
-            if c == "/":
+        if c == "/":
+            following = text[j + 1 : j + 2]
+            if following == "/":
                 k = text.find("\n", j)
                 j = n if k == -1 else k
                 continue
-            if c == "*":
+            if following == "*":
                 k = text.find("*/", j + 2)
                 j = n if k == -1 else k + 2
                 continue
@@ -305,15 +299,16 @@ def main():
     # files copy their on-disk version, so the untracked siblings they import must arrive
     # too, or the mirror typechecks against a tree that never existed. .gitignore already
     # drew the ignore line (node_modules, dist, reports stay out).
-    # A tracked file deleted in the worktree but not yet staged is still cached; the worktree wins, so it is left out.
-    deleted = set(git("ls-files", "-z", "--deleted").split("\0"))
-    inventory = [
+    listed = [
         p
         for p in git(
             "ls-files", "-z", "--cached", "--others", "--exclude-standard"
         ).split("\0")
-        if p and p not in deleted
+        if p
     ]
+    # An index entry deleted on disk has no content to mirror: the disk is the truth here.
+    inventory = [p for p in listed if os.path.lexists(REPO / p)]
+    deleted_on_disk = len(listed) - len(inventory)
     head = git("rev-parse", "--short", "HEAD").strip()
     status = [s for s in git("status", "--porcelain=v1", "-z").split("\0") if s]
     dirty = sum(1 for s in status if not s.startswith("??"))
@@ -359,9 +354,9 @@ def main():
     expected_code = [p for p in inventory if CODE_EXT_RE.search(p) and not _dropped(p)]
     missing = [p for p in expected_code if not (target / p).exists()]
 
-    # The repo's own formatter closes up the stripping holes. Two constraints learned the
-    # hard way: the repo's biome.json is copied INTO the target so discovery stays local,
-    # and biome runs with cwd=target — invoked from the repo root over /tmp paths its
+    # The repo's own formatter closes up the stripping holes. Two constraints: the repo's
+    # biome.json is copied INTO the target so discovery stays local, and biome runs with
+    # cwd=target — invoked from the repo root over /tmp paths its
     # gitignore walker panics ("path is expected to be under the root") mid-format.
     formatted = None
     biome = REPO / "node_modules" / ".bin" / "biome"
@@ -399,7 +394,7 @@ def main():
     print(f"target:  {target}")
     print(
         f"files:   {stripped + copied} mirrored ({stripped} stripped, {copied} verbatim), "
-        f"{dropped_files} dropped, {len(errors)} errors"
+        f"{dropped_files} dropped, {deleted_on_disk} deleted on disk, {len(errors)} errors"
     )
     print(
         f"proof:   {len(expected_code) - len(missing)}/{len(expected_code)} code files present"
