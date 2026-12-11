@@ -1,8 +1,8 @@
 // A library stored before generation identity narrowed to the space-defining features keeps its vectors: its generation
 // row carries the fingerprint hashed over every resolved feature, and search still serves from it. Boot re-indexes
 // nothing and rewrites the row to the narrowed fingerprint; so does the first embed that resolves the owner's target
-// before boot's scan reaches it, keeping the stored id. A fingerprint neither identity mints is a moved encoder, and
-// search refuses it as re-indexing.
+// before boot's scan reaches it, keeping the stored id. A fingerprint neither identity mints is a moved encoder: a
+// recall's search refuses it as re-indexing, and the person's search answers keyword matches as re-indexing.
 // @subject packages/server/src/primitives/embedding-generation/index.ts
 // @subject packages/server/src/domain/embeddings/verbs/stale-generation-owners.ts
 // @subject packages/server/src/domain/embeddings/persistence/generation.ts
@@ -169,11 +169,13 @@ test.for(STORED_BEFORE_NARROWING)(
   },
 );
 
-test("a library stored under a fingerprint neither identity mints is a moved encoder, and search refuses it as re-indexing", async () => {
+test("a library stored under a fingerprint neither identity mints is a moved encoder, and search answers it as re-indexing", async () => {
   await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
   const library = await indexedLibrary(root);
   await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
-  await expect(searchOf(root, library.ownerId)).rejects.toMatchObject({ code: SEARCH_SPACE_REINDEXING });
+  const recall = root.services.search.knn({ signal: new AbortController().signal, ownerId: library.ownerId, query: "orbital ledger", topN: 5 });
+  await expect(recall).rejects.toMatchObject({ code: SEARCH_SPACE_REINDEXING });
+  expect(await searchOf(root, library.ownerId)).toMatchObject({ retrieval: "keyword", cause: "reindexing" });
 });
 
 test("boot leaves a moved encoder's stored fingerprint as it was and re-indexes its owner", async () => {

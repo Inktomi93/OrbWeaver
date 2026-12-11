@@ -5,7 +5,7 @@ import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { acceptedFingerprints, isUnresolvableBinding, storedGenerationServes } from "#primitives/embedding-generation";
-import { SEARCH_NO_SPACE, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
+import { SEARCH_NO_SPACE, SEARCH_SPACE_INDEXING, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 import type { ActiveQuerySpace, QueryEmbedConnection, SearchContext } from "../contract/service.ts";
 import { readActiveGeneration, readGeneration } from "./active-space.ts";
 
@@ -56,11 +56,17 @@ export async function withActiveQuerySpace<T>(
   throw new SearchError(SEARCH_SPACE_REINDEXING, "your embedding index changed twice during this search — retry after re-indexing settles");
 }
 
+function movingRefusal(first: boolean, index: string): SearchError {
+  return first
+    ? new SearchError(SEARCH_SPACE_INDEXING, `your ${index} index is being built for the first time — retry when indexing finishes`)
+    : new SearchError(SEARCH_SPACE_REINDEXING, `your ${index} index is being rebuilt — retry after re-indexing settles`);
+}
+
 async function requireQuerySpace(ctx: SpaceContext, scope: SpaceQuery, task: EmbeddingTask): Promise<ActiveQuerySpace> {
   const { ownerId } = scope;
   const read = await readGeneration(ctx.db, ownerId, task);
   if (read.status === "moving") {
-    throw new SearchError(SEARCH_SPACE_REINDEXING, "your embedding index is being rebuilt — retry after re-indexing settles");
+    throw movingRefusal(read.first, "embedding");
   }
   if (read.status === "unrecorded") {
     const connection = await resolveConnection(ctx, scope, task);
@@ -98,7 +104,7 @@ async function requireImageQuerySpace(ctx: SpaceContext, scope: SpaceQuery): Pro
     return await requireQuerySpace(ctx, scope, "imageEmbed");
   }
   if (read.status === "moving") {
-    throw new SearchError(SEARCH_SPACE_REINDEXING, "your image embedding index is being rebuilt — retry after re-indexing settles");
+    throw movingRefusal(read.first, "image embedding");
   }
   const image = await resolveConnection(ctx, scope, "imageEmbed");
   if (image !== null && servesImageVectors(image.capability)) {

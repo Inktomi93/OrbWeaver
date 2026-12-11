@@ -90,6 +90,10 @@ Image indexing and captioning follow `EMBEDDABLE_ASSET_KINDS` in `packages/contr
 
 Automatic indexing reads effective configuration when scheduling work. Enabling indexing runs the existing catch-up path; disabling it prevents new automatic work. Seed a missing image-embedding binding through the existing local connection, preserving every existing binding, including explicit null opt-outs.
 
+## Search when semantic retrieval cannot serve
+
+The person's search answers keyword matches when semantic search cannot serve it, and the answer names the cause: a first index building, a re-index after a model change, a built-in model downloading, or the embedding model unavailable. The card targets answer from the lexical card index. A target with no keyword index refuses with the cause's reason. A chat turn's recall keeps its refusal and its degrade. The owner ruling and the cause map are in the header of `packages/server/src/domain/search/substrate/semantic-fallback.ts`.
+
 ## Derived retrieval and transcript sources
 
 Room-derived retrieval requires current host membership (D16/D20). Character ownership grants no room authority. Search applies this scope before ranking and collapse.

@@ -1,7 +1,9 @@
 // The active search space resolves an unrecorded owner's encoder through the owner's binding. A binding that cannot
-// resolve is the no-space refusal the retrieval degrade absorbs; any other failure of the lookup surfaces as itself and is
-// logged, never answered as that refusal.
+// resolve is the no-space refusal the retrieval degrade absorbs, and the person's search answers it with keyword matches
+// as the model unavailable; any other failure of the lookup surfaces as itself and is logged, never answered as that
+// refusal.
 // @subject packages/server/src/domain/search/persistence/space.ts
+// @subject packages/server/src/domain/search/substrate/semantic-fallback.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { connectionBindings } from "@orb/db";
@@ -31,8 +33,9 @@ test("an unbound encoder is the no-space refusal, and a failed binding lookup su
 
   // The control: the same wiring with no binding is the refusal the degrade answers with the ruled empty result.
   const unavailable = vi.fn();
-  expect(await withRetrievalDegrade(() => root.services.search.search(query), { empty: null, onIndexUnavailable: unavailable })).toBeNull();
+  expect(await withRetrievalDegrade(() => root.services.search.knn(query), { empty: null, onIndexUnavailable: unavailable })).toBeNull();
   expect(unavailable).toHaveBeenCalledOnce();
+  expect(await root.services.search.search(query)).toMatchObject({ retrieval: "keyword", cause: "unavailable" });
 
   await using _fault = await withheldTable(root.db, connectionBindings);
   const faultLogs = (): number =>
@@ -42,7 +45,7 @@ test("an unbound encoder is the no-space refusal, and a failed binding lookup su
       .filter((record) => record.level === "error" && record.err?.message.includes(MISSING_TABLE) === true).length;
   const logsBefore = faultLogs();
   const missed = vi.fn();
-  await expect(withRetrievalDegrade(() => root.services.search.search(query), { empty: null, onIndexUnavailable: missed })).rejects.toMatchObject({
+  await expect(withRetrievalDegrade(() => root.services.search.knn(query), { empty: null, onIndexUnavailable: missed })).rejects.toMatchObject({
     cause: expect.objectContaining({ message: expect.stringContaining(MISSING_TABLE) }),
   });
   expect(missed).not.toHaveBeenCalled();
@@ -74,14 +77,10 @@ test("an encoder row whose kind drifted after it was bound reads as no space, no
   // The declaration is re-read on every resolve, so a later edit can leave the bound row unable to serve the task.
   await root.services.connection.update({ principal, connectionId: encoder.id, patch: { declared: { kind: "generation" } } });
 
+  const query = { signal: new AbortController().signal, ownerId: root.ownerId, ...SEARCH_INPUT } as const;
   const unavailable = vi.fn();
-  const result = await withRetrievalDegrade(
-    () => root.services.search.search({ signal: new AbortController().signal, ownerId: root.ownerId, ...SEARCH_INPUT }),
-    {
-      empty: null,
-      onIndexUnavailable: unavailable,
-    },
-  );
+  const result = await withRetrievalDegrade(() => root.services.search.knn(query), { empty: null, onIndexUnavailable: unavailable });
   expect(result).toBeNull();
   expect(unavailable).toHaveBeenCalledOnce();
+  expect(await root.services.search.search(query)).toMatchObject({ retrieval: "keyword", cause: "unavailable" });
 });

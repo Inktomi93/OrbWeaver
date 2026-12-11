@@ -1,6 +1,7 @@
 // Immutable encoder generations and the authoritative per-owner migration target.
 
 import type { EmbeddingTask, GenerationReceipt, VectorScope } from "@orb/contracts/embeddings";
+import { INITIAL_TARGET_EPOCH } from "@orb/contracts/embeddings";
 import type { EmbedSpaceFacts, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { embedDimsOf, embedDtypeOf, embedSpaceFactsSchema, embedSpaceOf, spaceMoveOf } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
@@ -255,7 +256,7 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
     .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space, spaceFacts })
     .onConflictDoUpdate({ target: embedGenerations.id, set: { spaceFacts }, setWhere: isNull(embedGenerations.spaceFacts) });
   if (prior === undefined) {
-    await ctx.db.insert(embedGenerationTargets).values({ ownerId, task, generationId: id, epoch: 1 }).onConflictDoNothing();
+    await ctx.db.insert(embedGenerationTargets).values({ ownerId, task, generationId: id, epoch: INITIAL_TARGET_EPOCH }).onConflictDoNothing();
   } else if (moves) {
     // A new generation never shares the index with the old one: the switch purges the old vectors with it. So
     // prove the new space can be written first; a width the embedder does not make keeps the old index.

@@ -17,6 +17,10 @@ export interface MemoryEmbedSpace {
   readonly generationEpoch: number;
 }
 
+/** The epoch an owner's first target for a task starts at. Each move of the target adds one, so a target still at this
+ *  epoch is the owner's first index for the task. */
+export const INITIAL_TARGET_EPOCH = 1;
+
 export interface GenerationReceipt {
   readonly id: EmbedGenerationId;
   readonly task: EmbeddingTask;

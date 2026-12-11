@@ -2,8 +2,12 @@
 // Room-derived scans require current host membership in SQL before ranking (D16/D20).
 // Character-card and image scans retain their producer ownership rules.
 // Every scan here is the caller's own, on the caller's own encoder; no target runs on another account's index.
+// When semantic search cannot serve, the card targets answer keyword matches from the lexical card index, tagged with the
+// cause (`substrate/semantic-fallback.ts` holds the owner ruling). Targets with no keyword index refuse with the cause's
+// reason instead of faking hits.
 
-import type { DigestSourceHit, MemoryRetrievalMode, SearchScope, UnifiedSearchResult, UnifiedSearchRows } from "@orb/contracts/search";
+import type { DigestSourceHit, MemoryRetrievalMode, SearchScope, SearchTarget, UnifiedSearchResult, UnifiedSearchRows } from "@orb/contracts/search";
+import { KEYWORD_SEARCH_TARGETS, SEARCH_FALLBACK_REASONS } from "@orb/contracts/search";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { blockKeyStr } from "@orb/kit/recall";
 import { applyRerank } from "@orb/kit/rerank";
@@ -18,9 +22,14 @@ import { DISCOVER_SEGMENT_POOL_CAP, DISCOVER_SEGMENT_POOL_FACTOR, DISCOVER_SEGME
 import { compareCslsBy, cslsAdjust, relevanceOf } from "../substrate/csls.ts";
 import { SCOPE_INSTRUCTIONS } from "../substrate/instructions.ts";
 import { requireRerankerReady } from "../substrate/model-readiness.ts";
+import { fallbackCauseOf } from "../substrate/semantic-fallback.ts";
 
 /** Delegated retrieval retains producer scope; digest scopes share the current-host scan below. */
-type DelegateVerbs = Pick<SearchService, "knn" | "findCharacters" | "discover" | "corpus" | "images" | "documents">;
+type DelegateVerbs = Pick<SearchService, "knn" | "findCharacters" | "discover" | "corpus" | "images" | "documents" | "fields">;
+
+function keywordServed(over: SearchTarget): over is (typeof KEYWORD_SEARCH_TARGETS)[number] {
+  return KEYWORD_SEARCH_TARGETS.some((target) => target === over);
+}
 
 function assertNever(value: never): never {
   throw new SearchError(SEARCH_SCOPE_UNSUPPORTED, `unhandled search dispatch: ${String(value)}`);
@@ -201,7 +210,7 @@ export function createSearch(ctx: SearchContext, verbs: DelegateVerbs, coverage:
         return assertNever(over);
     }
   };
-  return async (params): Promise<UnifiedSearchResult> => {
+  const semantic = async (params: UnifiedSearchParams): Promise<UnifiedSearchResult> => {
     if (params.rerank === true) {
       await requireRerankerReady(ctx, { ownerId: params.ownerId, signal: params.signal });
     }
@@ -216,6 +225,24 @@ export function createSearch(ctx: SearchContext, verbs: DelegateVerbs, coverage:
         reranked: params.rerank === true,
       },
     };
+  };
+  return async (params): Promise<UnifiedSearchResult> => {
+    try {
+      return await semantic(params);
+    } catch (error) {
+      const cause = fallbackCauseOf(error);
+      if (cause === null) {
+        throw error;
+      }
+      if (!keywordServed(params.over)) {
+        // biome-ignore lint/style/useErrorCause: the cause is passed as the third argument; the rule only reads the second.
+        throw new SearchError(SEARCH_FALLBACK_REASONS[cause], `semantic search cannot serve the ${params.over} target and it has no keyword index`, {
+          cause: error,
+        });
+      }
+      const keyword = await verbs.fields({ ownerId: params.ownerId, query: params.query, topN: params.topN });
+      return { retrieval: "keyword", over: params.over, cause, hits: keyword.hits, coverage: keyword.coverage };
+    }
   };
 }
 

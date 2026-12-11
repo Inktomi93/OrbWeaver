@@ -80,6 +80,8 @@ export const OWNER_CSS_RENAMES: readonly OwnerCssRename[] = [
   // The paid settled-cost reveal is gone: the recorded cost is the one cost a message row shows.
   { kind: "slot", name: "message-metadata-cost", to: null },
   { kind: "slot", name: "message-metadata-cost-trigger", to: null },
+  // Every cause semantic search cannot serve shares one paused line; the download is `search-paused[data-cause="downloading"]`.
+  { kind: "slot", name: "search-model-downloading", to: null, see: "search-paused" },
   { kind: "token", name: "--breakpoint-shell-short", to: null },
   { kind: "token", name: "--stroke-width-icon-hairline", to: null },
   { kind: "token", name: "--height-picker-art-square", to: null },
