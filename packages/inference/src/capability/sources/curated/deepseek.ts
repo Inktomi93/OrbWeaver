@@ -7,6 +7,7 @@
 // members of the endpoint it was measured on, for every model. DeepSeek's four routes differ (docs/law/deepseek-api-surface.md).
 
 import type { PriceWeekday } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are documented as retired but still answer, served
@@ -160,7 +161,7 @@ export const deepseekRows = [
     match: {
       provider: "deepseek",
       model: DIRECT_MODELS,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
     },
     generation: {
@@ -199,7 +200,7 @@ export const deepseekRows = [
     match: {
       provider: "deepseek",
       model: DIRECT_MODELS,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "responses",
     },
     generation: {
@@ -232,7 +233,7 @@ export const deepseekRows = [
     match: {
       provider: "deepseek",
       model: DIRECT_MODELS,
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
       api: "anthropic-messages",
     },
     generation: {
@@ -264,7 +265,7 @@ export const deepseekRows = [
   },
   // ROUTE: token logprobs on the OpenAI-shaped routes, thinking on or off. The Messages route has no such field.
   {
-    match: { provider: "deepseek", model: DIRECT_MODELS, wire: "openai-compat" },
+    match: { provider: "deepseek", model: DIRECT_MODELS, wire: WIRE.openaiCompat },
     generation: { logprobs: { maxDepth: 20 } },
     evidence: {
       dated: "2026-12-06",

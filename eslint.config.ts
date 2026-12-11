@@ -2464,6 +2464,11 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: ["packages/contracts/src/inference/**/*.ts"],
       rules: { "orb/no-route-identity-branch": ["error", { scope: "inference" }] },
     },
+    // A closed inference vocabulary's member is spelled once, at its home; every other site imports it (Spine-TypeScript-and-Patterns §3).
+    {
+      files: ["packages/inference/src/**/*.ts", "packages/contracts/src/inference/**/*.ts"],
+      rules: { "orb/vocabulary-literal": "error" },
+    },
     // A server domain asks `@orb/inference` for a route fact and never re-decides one from who the route is.
     {
       files: ["packages/server/src/**/*.ts"],

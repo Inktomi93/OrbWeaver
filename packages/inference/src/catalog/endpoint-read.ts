@@ -3,7 +3,7 @@
 // does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
 import type { GenerationInputModality } from "@orb/contracts/inference";
-import { parseModalities } from "@orb/contracts/inference";
+import { parseModalities, WIRE } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { authHeaders, deadlineSignal, fetchJson, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
@@ -23,7 +23,7 @@ export function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
 export async function boundedRead(args: EndpointFetchArgs, read: Omit<FetchJsonArgs, "fetch" | "secrets" | "signal" | "wire">): Promise<unknown> {
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    return (await fetchJson({ ...read, wire: "openai-compat", fetch: args.fetch, secrets: args.secrets, signal: deadline.signal })).json;
+    return (await fetchJson({ ...read, wire: WIRE.openaiCompat, fetch: args.fetch, secrets: args.secrets, signal: deadline.signal })).json;
   } finally {
     deadline.dispose();
   }
@@ -76,7 +76,7 @@ export async function probeNative(args: EndpointFetchArgs, path: string, body: u
       body,
       secrets: args.secrets,
       signal: deadline.signal,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       label: `${args.modelInfoApi ?? "endpoint"} ${path}`,
       answerAnyStatus: true,
     });

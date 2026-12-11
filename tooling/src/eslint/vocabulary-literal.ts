@@ -1,0 +1,270 @@
+// A string literal that spells a member of a registered closed vocabulary, outside that vocabulary's home, imports the
+// member instead (Spine-TypeScript-and-Patterns §3: one importable tuple per axis). The checker decides, never the
+// text: a literal is that vocabulary's member only where its slot is typed by the vocabulary, that is where the type it
+// is assigned, passed, returned, defaulted to or compared with holds every member (sentinels of its own beside them
+// allowed), or two or more members and nothing else under an annotation written from the vocabulary. The same text in any
+// other slot (a log label, a header value, a field an SDK types) is another concept and passes. A property key, a type
+// position and a module specifier have no slot, so they pass: a total table keyed by the axis spells its keys, and
+// `tsc` checks them against the key union.
+//
+// TypeScript interns a union by its members, so a subset slot's type cannot tell a narrowed vocabulary from another
+// vocabulary spelled alike (`ImageSpelling` holds two of the dialect's members). The slot's declared annotation
+// decides: a subset slot is the vocabulary's when its annotation names a type holding every member, reads the member
+// map, or is the `typeof` of a constant built from it. A subset slot with no annotation the rule can reach (a field a
+// zod schema infers, a value control flow narrowed, a literal type spelled in place) shows no lineage, so it passes;
+// `tsc` holds its spelling to the subset.
+//
+// Each vocabulary is registered by its member map, an object whose properties name the members, at the one file that
+// declares it. A tuple-backed axis gets its member map beside the tuple at its home, checked total by
+// `MemberMap` from `@orb/kit/strings`.
+
+import type { RuleVisitor } from "@eslint/core";
+import type { TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import ts from "typescript";
+import { requireTypeServices } from "./checker.ts";
+import type { OrbRule, OrbRuleContext } from "./syntax.ts";
+import { posixPath } from "./syntax.ts";
+
+/** The registered vocabularies, each at the one file that declares its member map. */
+export const VOCABULARY_HOMES = [
+  { members: "WIRE", file: "/packages/contracts/src/inference/wires.ts" },
+  { members: "WARNING_CODE", file: "/packages/contracts/src/inference/warnings.ts" },
+  { members: "DIALECT", file: "/packages/contracts/src/inference/provider-schema.ts" },
+  { members: "RERANK_REQUEST", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "CHAT_BODY_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
+  { members: "CHAT_WIRE_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
+  { members: "OUTPUT_CAP_FIELD", file: "/packages/contracts/src/inference/features.ts" },
+] as const;
+
+interface Vocabulary {
+  readonly members: string;
+  readonly file: string;
+  /** Each member's value to its name in the member map. */
+  readonly names: ReadonlyMap<string, string>;
+  /** The member map's own symbol, which a subset tuple built from its members reads. */
+  readonly symbol: ts.Symbol;
+}
+
+const EQUALITY = new Set(["===", "!==", "==", "!="]);
+/** The operators whose right operand is a default for the left: its slot is the left operand's. */
+const DEFAULTING = new Set(["??", "||"]);
+// Past this many alias or `typeof` hops the walk stops: a subset names its vocabulary within a hop or two.
+const DERIVATION_DEPTH_MAX = 4;
+
+const vocabulariesByProgram = new WeakMap<ts.Program, readonly Vocabulary[]>();
+
+function isNullish(type: ts.Type): boolean {
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+  return (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
+}
+
+function targetOf(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+  return (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol);
+}
+
+// The member map's names by value, read from the declared type, so a value spelled through another constant or a
+// `satisfies` is read as the literal it holds.
+function vocabularies(program: ts.Program, checker: ts.TypeChecker): readonly Vocabulary[] {
+  const held = vocabulariesByProgram.get(program);
+  if (held !== undefined) {
+    return held;
+  }
+  const sources = program.getSourceFiles();
+  const found = VOCABULARY_HOMES.flatMap(({ members, file }) => {
+    const home = sources.find(({ fileName }) => posixPath(fileName).endsWith(file));
+    const declaration = home?.statements
+      .filter(ts.isVariableStatement)
+      .flatMap((statement) => statement.declarationList.declarations)
+      .find((candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === members);
+    const symbol = declaration === undefined ? undefined : checker.getSymbolAtLocation(declaration.name);
+    if (declaration === undefined || symbol === undefined) {
+      return [];
+    }
+    const names = new Map<string, string>();
+    for (const property of checker.getTypeAtLocation(declaration.name).getProperties()) {
+      const value = checker.getTypeOfSymbol(property);
+      if (value.isStringLiteral()) {
+        names.set(value.value, property.getName());
+      }
+    }
+    return [{ members, file, names, symbol }];
+  });
+  vocabulariesByProgram.set(program, found);
+  return found;
+}
+
+// The string-literal values a slot's type admits, nullish members set aside, or undefined when it admits any other
+// value (a plain `string`, a number, an object): such a slot is open and names no vocabulary.
+function literalValues(checker: ts.TypeChecker, slot: ts.Type): ReadonlySet<string> | undefined {
+  const resolved = slot.isTypeParameter() ? (checker.getBaseConstraintOfType(slot) ?? slot) : slot;
+  const parts = (resolved.isUnion() ? resolved.types : [resolved]).filter((part) => !isNullish(part));
+  if (parts.length === 0) {
+    return undefined;
+  }
+  const values = new Set<string>();
+  for (const part of parts) {
+    if (!part.isStringLiteral()) {
+      return undefined;
+    }
+    values.add(part.value);
+  }
+  return values;
+}
+
+const holdsEvery = (values: ReadonlySet<string> | undefined, vocabulary: Vocabulary): boolean =>
+  values !== undefined && [...vocabulary.names.keys()].every((member) => values.has(member));
+
+// Whether a declared annotation or initializer is written from the vocabulary: it names a type holding every member,
+// reads the member map (`[WARNING_CODE.x, WARNING_CODE.y] as const`), or reaches either through a type alias or the
+// `typeof` of a constant.
+function derivesFrom(checker: ts.TypeChecker, node: ts.Node, vocabulary: Vocabulary, depth: number): boolean {
+  if (ts.isTypeReferenceNode(node) && referenceDerives(checker, node, vocabulary, depth)) {
+    return true;
+  }
+  if (ts.isIdentifier(node)) {
+    const symbol = checker.getSymbolAtLocation(node);
+    if (symbol !== undefined && targetOf(checker, symbol) === vocabulary.symbol) {
+      return true;
+    }
+  }
+  if (ts.isTypeQueryNode(node) && depth < DERIVATION_DEPTH_MAX) {
+    return queryDerives(checker, node, vocabulary, depth);
+  }
+  return ts.forEachChild(node, (child) => derivesFrom(checker, child, vocabulary, depth)) === true;
+}
+
+// A type reference holding every member, or an alias whose declaration derives from the vocabulary.
+function referenceDerives(checker: ts.TypeChecker, node: ts.TypeReferenceNode, vocabulary: Vocabulary, depth: number): boolean {
+  if (holdsEvery(literalValues(checker, checker.getTypeFromTypeNode(node)), vocabulary)) {
+    return true;
+  }
+  const symbol = checker.getSymbolAtLocation(node.typeName);
+  const aliases = symbol === undefined || depth >= DERIVATION_DEPTH_MAX ? [] : (targetOf(checker, symbol).declarations ?? []);
+  return aliases.some((alias) => ts.isTypeAliasDeclaration(alias) && derivesFrom(checker, alias.type, vocabulary, depth + 1));
+}
+
+// The `typeof` of a constant whose initializer derives from the vocabulary.
+function queryDerives(checker: ts.TypeChecker, node: ts.TypeQueryNode, vocabulary: Vocabulary, depth: number): boolean {
+  const symbol = checker.getSymbolAtLocation(ts.isIdentifier(node.exprName) ? node.exprName : node.exprName.right);
+  const declaration = symbol === undefined ? undefined : targetOf(checker, symbol).valueDeclaration;
+  return (
+    declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    declaration.initializer !== undefined &&
+    derivesFrom(checker, declaration.initializer, vocabulary, depth + 1)
+  );
+}
+
+// The annotation a declaration states its type by, or undefined when it states none.
+function annotationOf(declaration: ts.Declaration | undefined): ts.TypeNode | undefined {
+  if (
+    declaration !== undefined &&
+    (ts.isVariableDeclaration(declaration) || ts.isParameter(declaration) || ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration))
+  ) {
+    return declaration.type;
+  }
+  return undefined;
+}
+
+interface Slot {
+  readonly type: ts.Type;
+  /** The annotations the slot is declared with: one per member of a union the slot's property belongs to. */
+  readonly annotations: readonly ts.TypeNode[];
+}
+
+// The annotations of a symbol's declarations. A property read off a union carries each member's declaration.
+const annotationsOf = (symbol: ts.Symbol | undefined): readonly ts.TypeNode[] =>
+  (symbol?.declarations ?? []).flatMap((declaration) => {
+    const annotation = annotationOf(declaration);
+    return annotation === undefined ? [] : [annotation];
+  });
+
+// A slot is typed by the vocabulary when it holds every member (sentinels of its own beside them allowed), or two or
+// more members and nothing else under an annotation written from the vocabulary. A slot of one member passes even then:
+// a generic instantiated at one member (`WireAddress<"agent-sdk">`) reaches an annotation that only mentions the
+// vocabulary (`api: ApiOf<W>`), and `tsc` holds the one spelling.
+function typedBy(checker: ts.TypeChecker, slot: Slot, vocabulary: Vocabulary, literal: string): boolean {
+  const values = literalValues(checker, slot.type);
+  if (values === undefined || holdsEvery(values, vocabulary)) {
+    return values !== undefined;
+  }
+  const subset = values.size > 1 && values.has(literal) && [...values].every((value) => vocabulary.names.has(value));
+  return subset && slot.annotations.some((annotation) => derivesFrom(checker, annotation, vocabulary, 0));
+}
+
+/** Refuses a literal spelling of a registered vocabulary member outside the vocabulary's home. */
+export const vocabularyLiteralRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    const filename = posixPath(context.filename);
+    const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
+    const active = vocabularies(program, checker).filter(({ file }) => !filename.endsWith(file));
+    if (active.length === 0) {
+      return {};
+    }
+    // The annotation a value is declared with: a name's declaration, or the property a member read reaches.
+    const declaredAnnotations = (node: TSESTree.Node): readonly ts.TypeNode[] => {
+      const tsNode = toTs.get(node);
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
+      return symbol === undefined ? [] : annotationsOf(targetOf(checker, symbol));
+    };
+    // The annotation the literal's contextual slot is declared with: a typed variable, an object property's signature,
+    // a parameter, a function's return type or a `satisfies` type.
+    const contextualAnnotations = (literal: ts.Expression): readonly ts.TypeNode[] => {
+      const { parent } = literal;
+      if ((ts.isVariableDeclaration(parent) || ts.isSatisfiesExpression(parent) || ts.isAsExpression(parent)) && parent.type !== undefined) {
+        return [parent.type];
+      }
+      if (ts.isPropertyAssignment(parent) && ts.isObjectLiteralExpression(parent.parent)) {
+        return annotationsOf(checker.getContextualType(parent.parent)?.getProperty(parent.name.getText()));
+      }
+      if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
+        const at = parent.arguments?.indexOf(literal) ?? -1;
+        return annotationsOf(checker.getResolvedSignature(parent)?.parameters[at]);
+      }
+      const returned = ts.isReturnStatement(parent) ? ts.findAncestor(parent, ts.isFunctionLike)?.type : undefined;
+      return returned === undefined ? [] : [returned];
+    };
+    // The slot the literal is held to: the other side of an equality, the switch's discriminant, the left operand it
+    // defaults, else its contextual type.
+    const slotOf = (node: TSESTree.Literal): Slot | undefined => {
+      const { parent } = node;
+      if (parent.type === AST_NODE_TYPES.BinaryExpression && EQUALITY.has(parent.operator)) {
+        const other = parent.left === node ? parent.right : parent.left;
+        return { type: checker.getTypeAtLocation(toTs.get(other)), annotations: declaredAnnotations(other) };
+      }
+      if (parent.type === AST_NODE_TYPES.SwitchCase && parent.test === node) {
+        const { discriminant } = parent.parent;
+        return { type: checker.getTypeAtLocation(toTs.get(discriminant)), annotations: declaredAnnotations(discriminant) };
+      }
+      if (parent.type === AST_NODE_TYPES.LogicalExpression && DEFAULTING.has(parent.operator) && parent.right === node) {
+        return { type: checker.getTypeAtLocation(toTs.get(parent.left)), annotations: declaredAnnotations(parent.left) };
+      }
+      const tsNode = toTs.get(node);
+      const type = checker.getContextualType(tsNode);
+      return type === undefined ? undefined : { type, annotations: contextualAnnotations(tsNode) };
+    };
+    return {
+      Literal: (node: TSESTree.Literal): void => {
+        const literal = node.value;
+        if (typeof literal !== "string") {
+          return;
+        }
+        const candidates = active.filter(({ names }) => names.has(literal));
+        if (candidates.length === 0) {
+          return;
+        }
+        const slot = slotOf(node);
+        const vocabulary = slot === undefined ? undefined : candidates.find((candidate) => typedBy(checker, slot, candidate, literal));
+        if (vocabulary !== undefined) {
+          context.report({
+            node,
+            message: `Import the vocabulary member ${vocabulary.members}.${vocabulary.names.get(literal) ?? literal} instead of spelling "${literal}" (Spine-TypeScript-and-Patterns §3).`,
+          });
+        }
+      },
+    };
+  },
+};

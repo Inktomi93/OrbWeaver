@@ -2,7 +2,7 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every Claude id, direct or under an `anthropic/` router prefix: the family rows match this alone.
@@ -203,7 +203,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: CLAUDE_FAMILY, wire: "anthropic-messages" },
+    match: { model: CLAUDE_FAMILY, wire: WIRE.anthropicMessages },
     generation: { turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true } },
     evidence: {
       dated: "2026-12-11",
@@ -231,7 +231,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: CLAUDE_FAMILY, provider: "anthropic", wire: "anthropic-messages" },
+    match: { model: CLAUDE_FAMILY, provider: "anthropic", wire: WIRE.anthropicMessages },
     generation: REQUEST_CACHE,
     evidence: {
       dated: "2026-10-05",
@@ -239,7 +239,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: CLAUDE_FAMILY, provider: OPENROUTER_PROVIDER_ID, wire: "openai-compat" },
+    match: { model: CLAUDE_FAMILY, provider: OPENROUTER_PROVIDER_ID, wire: WIRE.openaiCompat },
     generation: REQUEST_CACHE,
     evidence: {
       dated: "2026-10-05",
@@ -298,7 +298,7 @@ export const anthropicRows = [
   // The Messages API reads a PDF as a `document` block; the OpenAI-compatible surface refuses a file part, so only the
   // direct wire states it. Mythos Preview restates the base below.
   {
-    match: { model: CLAUDE_FAMILY, provider: "anthropic", wire: "anthropic-messages" },
+    match: { model: CLAUDE_FAMILY, provider: "anthropic", wire: WIRE.anthropicMessages },
     generation: { input: ["text", "image", "file"] },
     evidence: {
       dated: "2026-12-06",
@@ -325,7 +325,7 @@ export const anthropicRows = [
   {
     match: {
       model: CLAUDE_FAMILY,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
     },
     generation: {
       sampling: {
@@ -561,7 +561,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: SONNET_5_5, provider: "anthropic", wire: "anthropic-messages" },
+    match: { model: SONNET_5_5, provider: "anthropic", wire: WIRE.anthropicMessages },
     generation: { reasoning: { offMode: "between-tools", displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
       dated: "2026-11-09",
@@ -791,7 +791,7 @@ export const anthropicRows = [
     match: {
       model: "^claude-(fable-5([-.][12])?|mythos-5[-.][12]|opus-5[-.]5)$",
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: { reasoning: { displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
@@ -804,7 +804,7 @@ export const anthropicRows = [
     match: {
       model: "^(anthropic/)?claude[-/].*(opus-5([-.]5)?|fable-5[-.]2|mythos-5[-.]2)(?![-.]?[0-9])",
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: { fastMode: true },
     evidence: {
@@ -818,7 +818,7 @@ export const anthropicRows = [
     match: {
       model: "^claude-(?!(instant|[123])([-.].*)?$|(opus|sonnet)-4([-.][015])?$|haiku-4[-.]5$)",
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: { inferenceGeo: true },
     evidence: {
@@ -847,7 +847,7 @@ export const anthropicRows = [
   {
     match: {
       model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
-      wire: "agent-sdk",
+      wire: WIRE.agentSdk,
     },
     generation: {
       turns: {
@@ -864,7 +864,7 @@ export const anthropicRows = [
   {
     match: {
       model: SONNET_5_5,
-      wire: "agent-sdk",
+      wire: WIRE.agentSdk,
     },
     generation: {
       reasoning: {
@@ -880,7 +880,7 @@ export const anthropicRows = [
     match: {
       model: CLAUDE_FAMILY,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       sampling: {
@@ -898,7 +898,7 @@ export const anthropicRows = [
     match: {
       model: "^claude-mythos-5([-.][12])?$",
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       sampling: {
@@ -916,7 +916,7 @@ export const anthropicRows = [
     match: {
       model: CLAUDE_FAMILY,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       reasoning: {
@@ -931,7 +931,7 @@ export const anthropicRows = [
   {
     match: {
       model: CLAUDE_FAMILY,
-      wire: "agent-sdk",
+      wire: WIRE.agentSdk,
     },
     generation: {
       reasoning: {
@@ -947,7 +947,7 @@ export const anthropicRows = [
     match: {
       model: SYSTEM_ROW_MODELS,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       turns: {
@@ -963,7 +963,7 @@ export const anthropicRows = [
     match: {
       model: SYSTEM_ROW_MODELS,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       turns: {
@@ -998,7 +998,7 @@ export const anthropicRows = [
     match: {
       model: TAIL_SYSTEM_MODELS,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       turns: {
@@ -1045,7 +1045,7 @@ export const anthropicRows = [
     match: {
       model: PREFILL_MODELS,
       provider: "anthropic",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
     },
     generation: {
       turns: {
@@ -1075,7 +1075,7 @@ export const anthropicRows = [
   {
     match: {
       model: CLAUDE_FAMILY,
-      wire: "agent-sdk",
+      wire: WIRE.agentSdk,
     },
     generation: {
       sampling: {},
@@ -1091,7 +1091,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: HAIKU_5_5, provider: "anthropic", wire: "anthropic-messages" },
+    match: { model: HAIKU_5_5, provider: "anthropic", wire: WIRE.anthropicMessages },
     features: {
       pricing: {
         inputPerMTok: 0.1,
@@ -1110,7 +1110,7 @@ export const anthropicRows = [
   },
   ...FLAT_PRICES.map(
     ({ model, ...rates }): ShippedRowInput => ({
-      match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: "anthropic-messages" },
+      match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: WIRE.anthropicMessages },
       features: { pricing: rates },
       evidence: {
         dated: "2026-12-06",

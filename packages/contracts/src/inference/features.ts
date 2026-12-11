@@ -14,6 +14,7 @@
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { Branded } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
+import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capability/generation.ts";
@@ -334,6 +335,9 @@ export const IMAGE_ARMS = ["images-api", "chat-modalities"] as const;
  *  on gpt-5-mini) and every current OpenAI chat model takes the new word, so the `openai` row
  *  declares it and the body shaper renames. Absent ⇒ the SDK's spelling stands. */
 export const OUTPUT_CAP_FIELDS = ["max_tokens", "max_completion_tokens"] as const;
+type OutputCapField = (typeof OUTPUT_CAP_FIELDS)[number];
+/** Each output-cap spelling by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const OUTPUT_CAP_FIELD = { maxTokens: "max_tokens", maxCompletionTokens: "max_completion_tokens" } as const satisfies MemberMap<OutputCapField>;
 
 /** A server's native model-info API, read beside `/v1/models` for facts that list lacks: the window the
  *  server runs, an embedder's width, and what each model takes (tools, image input, its kind). `ollama` =
@@ -388,6 +392,11 @@ export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
  *  each document a string or `{ text, image }`, no instruction field). */
 export const RERANK_REQUESTS = ["score-params", "text-query-image-documents"] as const;
 export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
+/** Each rerank body by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const RERANK_REQUEST = {
+  scoreParams: "score-params",
+  textQueryImageDocuments: "text-query-image-documents",
+} as const satisfies MemberMap<RerankRequestShape>;
 
 /** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
  *  input; `embedding-items` = the OpenAI embeddings `input` array, one item per request, in the item form the model's

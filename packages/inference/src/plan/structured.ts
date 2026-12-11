@@ -5,7 +5,7 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WIRE_SUBSETS } from "@orb/contracts/inference";
+import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
@@ -49,7 +49,7 @@ function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: Resolved
   if (target.strictTools === "never") {
     if (tool.strict !== undefined) {
       downgrades.push({
-        code: "sdk_unsupported_tool",
+        code: WARNING_CODE.sdkUnsupportedTool,
         message: `tool "${tool.name}" asked for strict input mode: this endpoint's row declares no strict JSON support, so the flag was not sent`,
       });
     }
@@ -88,7 +88,7 @@ function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: Re
     return planned;
   }
   downgrades.push({
-    code: "sdk_unsupported_tool",
+    code: WARNING_CODE.sdkUnsupportedTool,
     message: `tool "${tool.name}" sent without strict input: ${refused.map(describeWireSchemaViolation).join("; ")}`,
   });
   const mode = toolModeOf(target, false);

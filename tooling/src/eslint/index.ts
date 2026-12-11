@@ -105,6 +105,7 @@ import { noSealedInternalsRule } from "./ui-sealed-internals.ts";
 import { darkVariantRule, noStaticStylePropRule, offTokenInlineStyleRule, themeOverrideRule } from "./ui-styles.ts";
 import { BRAND_MINT_HOMES, noUnsafeCastRule, UNSAFE_CAST_HOMES } from "./unsafe-cast.ts";
 import { viewerVisibilityParameterRule } from "./viewer-visibility.ts";
+import { vocabularyLiteralRule } from "./vocabulary-literal.ts";
 
 export type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
 export {
@@ -338,6 +339,7 @@ export function createOrbPlugin(options: {
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
       "no-route-identity-branch": routeIdentityRule,
+      "vocabulary-literal": vocabularyLiteralRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "wire-json-parsed-at-consumer": wireJsonRule,

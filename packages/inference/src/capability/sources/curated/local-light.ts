@@ -2,12 +2,12 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const localLightExecutionRows = [
   {
-    match: { model: ".*", wire: "local-light" },
+    match: { model: ".*", wire: WIRE.localLight },
     embedding: { localTextEncoding: LOCAL_TEXT_ENCODING },
     evidence: {
       dated: "2026-10-10",
@@ -20,7 +20,7 @@ export const localLightRows = [
   {
     match: {
       ids: [LOCAL_LIGHT_MODELS.encoder],
-      wire: "local-light",
+      wire: WIRE.localLight,
     },
     kind: "embedding",
     embedding: {

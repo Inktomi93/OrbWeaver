@@ -4,7 +4,7 @@
 // server is never given one server's extras. Body spellings live on the provider rows.
 
 import type { Range, SamplerSpellings } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -481,7 +481,7 @@ export const customEndpointRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat", api: CHAT_BODY },
+    match: { model: ANY_MODEL, origin: "authored", wire: WIRE.openaiCompat, api: CHAT_BODY },
     generation: { sampling: OPENAI_STANDARD_SAMPLING },
     evidence: {
       dated: "2026-12-07",

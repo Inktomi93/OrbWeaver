@@ -2,7 +2,7 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 // The current Gemini text model ids after `gemini-`, with the ids that serve one of them: the `-latest` aliases,
@@ -94,7 +94,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|${GEMMA_4_ID})$`, provider: "google", wire: "google-generative-ai" },
+    match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|${GEMMA_4_ID})$`, provider: "google", wire: WIRE.googleGenerativeAi },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
       dated: "2026-12-06",
@@ -131,7 +131,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY_COMPUTER_USE}`, wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY_COMPUTER_USE}`, wire: WIRE.googleGenerativeAi },
     generation: { input: ["text", "image", "video", "audio", "file"] },
     evidence: {
       dated: "2026-12-06",
@@ -160,7 +160,7 @@ export const googleRows = [
   // Native contents hold no system role, so every system row folds; adjacent same-role rows and a history that opens on
   // a model turn are served.
   {
-    match: { model: `^(models/)?${GEMINI_ID}`, provider: "google", wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}`, provider: "google", wire: WIRE.googleGenerativeAi },
     generation: { turns: { roleHandlingFloor: "semi-strict" } },
     evidence: {
       dated: "2026-12-07",
@@ -198,7 +198,7 @@ export const googleRows = [
   }),
   // The native wire hides the thought summary with `includeThoughts: false`; the model still thinks and bills it.
   {
-    match: { model: "^(google/|models/)?gemini-(2[-.]5|3|4)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-(2[-.]5|3|4)(?!.*(image|transcribe|tts|live))", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { displayModes: ["omitted"] } },
     evidence: {
       dated: "2026-12-08",
@@ -270,7 +270,7 @@ export const googleRows = [
   // function calling; aistudio.google.com/docs/robotics-overview) and Gemini 2.5 Computer Use (image and text in, text
   // out; aistudio.google.com/docs/models/gemini-2.5-computer-use-preview-10-2025) are chat models and stay listed.
   {
-    match: { model: "^(models/)?deep-research-", wire: "google-generative-ai" },
+    match: { model: "^(models/)?deep-research-", wire: WIRE.googleGenerativeAi },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -279,7 +279,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?antigravity-", wire: "google-generative-ai" },
+    match: { model: "^(models/)?antigravity-", wire: WIRE.googleGenerativeAi },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -288,7 +288,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-omni-", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-omni-", wire: WIRE.googleGenerativeAi },
     catalog: {
       unlisted: {
         reason: "api-not-on-wire",
@@ -297,7 +297,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-[0-9][-.0-9]*-transcribe(-live)?$", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-[0-9][-.0-9]*-transcribe(-live)?$", wire: WIRE.googleGenerativeAi },
     catalog: {
       unlisted: {
         reason: "input-no-task-sends",
@@ -308,7 +308,7 @@ export const googleRows = [
   // The list still names these with `generateContent`, but every call on them answers 404 "no longer available to new
   // users" with the replacement id in the message. Only the direct route: OpenRouter serves its own `google/` ids.
   {
-    match: { model: "^(models/)?gemini-(2[-.]5-(pro|flash|flash-lite)|4-argon)$", provider: "google", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-(2[-.]5-(pro|flash|flash-lite)|4-argon)$", provider: "google", wire: WIRE.googleGenerativeAi },
     catalog: {
       unlisted: {
         reason: "retired",
@@ -518,14 +518,14 @@ export const googleRows = [
     evidence: { dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: Gemini 3 and 2.5 Pro cannot disable thinking" },
   },
   {
-    match: { model: "^(google/|models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-3(?!.*-image)", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { mode: "effort", effortLevels: ["minimal", "low", "medium", "high"], replay: "signed" } },
     evidence: { dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: native Gemini 3 thinkingLevel" },
   },
   // Gemini 4 thinks on every turn and answers 400 to a level it lacks, so each model's levels are stated here. A turn
   // with no pick still names the default level, so `includeThoughts` rides and the thought summary shows.
   {
-    match: { model: "^(google/|models/)?gemini-4(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-4(?!.*(image|transcribe|tts|live))", wire: WIRE.googleGenerativeAi },
     generation: {
       reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "signed" },
     },
@@ -535,7 +535,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" } },
     evidence: {
       dated: "2026-12-06",
@@ -560,7 +560,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-(flash|flash-lite|pro)-latest$", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-(flash|flash-lite|pro)-latest$", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { replay: "signed" } },
     evidence: {
       dated: "2026-12-06",
@@ -579,13 +579,13 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-robotics-er-2(-preview)?$", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-robotics-er-2(-preview)?$", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { replay: "signed" } },
     evidence: { dated: "2026-12-06", cite: "Lane probe 2026-12-06: every gemini-robotics-er-2-preview reply part carries a thoughtSignature" },
   },
   // Gemma 4 thinks by default and takes only two thinking levels; a budget, and so an off turn, answers 400.
   {
-    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: WIRE.googleGenerativeAi },
     generation: {
       input: ["text", "image"],
       tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false },
@@ -649,7 +649,7 @@ export const googleRows = [
     },
   }),
   {
-    match: { model: "^(models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-3(?!.*-image)", wire: WIRE.googleGenerativeAi },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -663,7 +663,7 @@ export const googleRows = [
     match: {
       model:
         "^(models/)?gemini-(2[.]5([.-].*)?|3[.]1-(pro-preview|flash-image-preview|flash-lite-preview)|3-(flash-preview|pro-image-preview)|3[.]5-flash(-lite)?|3[.][678]-flash|4-(argon|carbon|hydrogen|neon)|nano-banana-2[.]1)$",
-      wire: "google-generative-ai",
+      wire: WIRE.googleGenerativeAi,
     },
     generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
     evidence: {
@@ -692,7 +692,7 @@ export const googleRows = [
   // Gemma 4 honours its samplers: temperature 0 with top-k 1 repeats one reply, temperature 2 does not. Neither route
   // takes a penalty, and the compatible layer also refuses seed and top-k. That layer honours a JSON schema too.
   {
-    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: WIRE.googleGenerativeAi },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-07",
@@ -805,7 +805,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-embedding-2(-preview)?$", wire: "openai-compat" },
+    match: { model: "^(google/|models/)?gemini-embedding-2(-preview)?$", wire: WIRE.openaiCompat },
     embedding: { input: ["text"] },
     evidence: {
       dated: "2026-09-30",
@@ -813,7 +813,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { budgetRange: { min: 1, max: 24_576 } } },
     evidence: {
       dated: "2026-09-30",
@@ -821,7 +821,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-2[-.]5-flash-lite$", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-2[-.]5-flash-lite$", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { budgetRange: { min: 512, max: 24_576 } } },
     evidence: {
       dated: "2026-09-30",
@@ -829,7 +829,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-2[-.]5-pro$", wire: "google-generative-ai" },
+    match: { model: "^(google/|models/)?gemini-2[-.]5-pro$", wire: WIRE.googleGenerativeAi },
     generation: { reasoning: { budgetRange: { min: 128, max: 32_768 } } },
     evidence: {
       dated: "2026-09-30",
@@ -864,7 +864,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-3[-.]1-pro-preview(-customtools)?$", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-3[-.]1-pro-preview(-customtools)?$", wire: WIRE.googleGenerativeAi },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
       dated: "2026-12-07",
@@ -872,7 +872,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY}`, wire: "google-generative-ai" },
+    match: { model: `^(models/)?${GEMINI_ID}${NOT_CHAT_ONLY}`, wire: WIRE.googleGenerativeAi },
     generation: { tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false } },
     evidence: {
       dated: "2026-10-05",
@@ -880,7 +880,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-(3[-.]1-pro-preview(-customtools)?|pro-latest)$", provider: "google", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-(3[-.]1-pro-preview(-customtools)?|pro-latest)$", provider: "google", wire: WIRE.googleGenerativeAi },
     features: {
       pricing: {
         inputPerMTok: 2,
@@ -896,7 +896,7 @@ export const googleRows = [
   },
   ...FLAT_PRICES.map(
     ({ model, aliases, ...rates }): ShippedRowInput => ({
-      match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
+      match: { model: pricedIds({ model, aliases }), provider: "google", wire: WIRE.googleGenerativeAi },
       features: { pricing: rates },
       evidence: {
         dated: "2026-12-06",
@@ -906,7 +906,7 @@ export const googleRows = [
   ),
   ...AUDIO_SPLIT_PRICES.map(
     ({ model, aliases, audio, ...rates }): ShippedRowInput => ({
-      match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
+      match: { model: pricedIds({ model, aliases }), provider: "google", wire: WIRE.googleGenerativeAi },
       features: { pricing: { ...rates, inputByModality: { audio } } },
       evidence: {
         dated: "2026-12-05",
@@ -915,7 +915,7 @@ export const googleRows = [
     }),
   ),
   {
-    match: { model: "^(models/)?gemini-(3[-.][5-8]-flash|flash-latest)$", provider: "google", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-(3[-.][5-8]-flash|flash-latest)$", provider: "google", wire: WIRE.googleGenerativeAi },
     features: {
       pricing: {
         inputPerMTok: 0.75,
@@ -931,7 +931,7 @@ export const googleRows = [
   },
   // An embedding has no output tokens, so its output rate is zero.
   {
-    match: { model: "^(models/)?gemini-embedding-001$", provider: "google", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-embedding-001$", provider: "google", wire: WIRE.googleGenerativeAi },
     features: { pricing: { inputPerMTok: 0.15, outputPerMTok: 0 } },
     evidence: {
       dated: "2026-12-06",
@@ -939,7 +939,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-embedding-2(-preview)?$", provider: "google", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-embedding-2(-preview)?$", provider: "google", wire: WIRE.googleGenerativeAi },
     features: {
       pricing: {
         inputPerMTok: 0.2,

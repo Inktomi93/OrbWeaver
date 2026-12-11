@@ -2,7 +2,7 @@
 // parsed once at module load in `providers.ts`. Most rows are `wire: openai-compat` plus a `features` block and need no
 // code: adding a provider is a row here, never a `Record` entry.
 
-import { DEFAULT_SLEEPING_KEY } from "./features.ts";
+import { DEFAULT_SLEEPING_KEY, OUTPUT_CAP_FIELD, RERANK_REQUEST } from "./features.ts";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   LITEROUTER_PROVIDER_ID,
@@ -12,8 +12,10 @@ import {
   VLLM_PROVIDER_ID,
 } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
+import { DIALECT } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
 import type { ServerDiagnostics } from "./wires.ts";
+import { WIRE } from "./wires.ts";
 
 // A shipped row states the protocol its server is probed by, never leaving it to the wires its routes speak.
 type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diagnostics: ServerDiagnostics } };
@@ -48,7 +50,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // route live in `curated/google.ts` (docs/law/model-matrix-google-gemini.md).
     routes: [
       {
-        wire: "google-generative-ai",
+        wire: WIRE.googleGenerativeAi,
         apis: ["google-generative-ai"],
         // The curated prices are the standard tier's (Flex bills at half of it, Priority above), so a turn another tier
         // served warns that its cost is recorded at the standard rate.
@@ -56,8 +58,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // https://aistudio.google.com/docs/openai: `POST /v1beta/openai/chat/completions` with a bearer key.
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         path: "/v1beta/openai",
         serves: TEXT_TASKS,
@@ -89,7 +91,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     features: {
       diagnostics: "openai",
       rerankPath: RERANK_PATH,
-      rerankRequest: "text-query-image-documents",
+      rerankRequest: RERANK_REQUEST.textQueryImageDocuments,
       // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
       catalogReader: "openrouter",
       // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
@@ -109,8 +111,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // GPT on Responses), and row order decides the rest.
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openrouter",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openrouter,
         apis: ["chat-completions"],
         // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
         // the same `{ results: [{ index, relevance_score }] }` shape vLLM does, but takes its own request body
@@ -135,8 +137,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // https://openrouter.ai/docs/api-reference/responses-api/overview: `POST /api/v1/responses`.
-        wire: "openai-compat",
-        dialect: "openrouter",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openrouter,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: {
@@ -156,7 +158,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // https://openrouter.ai/docs/api-reference/messages: `POST /api/v1/messages`, so the wire's `/v1/messages` dials
         // under the origin's `/api`.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         path: "/api",
         serves: TEXT_TASKS,
@@ -172,7 +174,7 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "anthropic",
     label: "Anthropic",
-    wire: "anthropic-messages",
+    wire: WIRE.anthropicMessages,
     auth: "apiKey",
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
@@ -192,7 +194,7 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "claude-sub",
     label: "Claude subscription",
-    wire: "agent-sdk",
+    wire: WIRE.agentSdk,
     auth: "oauthToken",
     apis: ["agent-sdk"],
     // Each utility call is its own Claude subprocess, so the fan-out stays below the wire default.
@@ -206,7 +208,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // request (D372).
     id: "claude-api",
     label: "Claude Agent SDK (API key)",
-    wire: "agent-sdk",
+    wire: WIRE.agentSdk,
     auth: "apiKey",
     apis: ["agent-sdk"],
     features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
@@ -233,14 +235,14 @@ export const BUILTIN_PROVIDER_ROWS = [
     // of reading as "this model cannot call tools".
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openai,
         apis: ["chat-completions"],
         serves: [...TEXT_TASKS, "embed", "generateImage"],
         features: {
           effort: "reasoning_effort",
           // gpt-5.x / o-series reject the SDK's `max_tokens`.
-          outputCapField: "max_completion_tokens",
+          outputCapField: OUTPUT_CAP_FIELD.maxCompletionTokens,
           images: "images-api",
           strictJson: "declared-only",
           structuredMode: "strict-compatible",
@@ -248,8 +250,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openai,
         apis: ["responses"],
         serves: TEXT_TASKS,
         // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT
@@ -266,8 +268,8 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: NANOGPT_PROVIDER_ID,
     label: "NanoGPT",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
+    wire: WIRE.openaiCompat,
+    dialect: DIALECT.openaiCompatible,
     auth: "apiKey",
     // The direct API host: the website host, nano-gpt.com, caps a request body near 4.5 MB and can list another
     // catalog during a rollout (NanoGPT's API Hosts page).
@@ -320,14 +322,14 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `x-api-key` and a bearer key answer on Messages and Gemini (`docs/law/literouter-api-surface.md`, Probe log).
     routes: [
       {
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: { listGated: true },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
         serves: [...TEXT_TASKS, "generateImage"],
@@ -338,15 +340,15 @@ export const BUILTIN_PROVIDER_ROWS = [
         },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: { listGated: true },
       },
       {
         // `POST /v1beta/models/{model}:generateContent`, under the origin.
-        wire: "google-generative-ai",
+        wire: WIRE.googleGenerativeAi,
         apis: ["google-generative-ai"],
         path: "/v1beta",
         serves: TEXT_TASKS,
@@ -378,8 +380,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `curated/deepseek.ts`, scoped by the same route members.
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         serves: TEXT_TASKS,
         features: {
@@ -405,8 +407,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         path: "/beta",
         serves: TEXT_TASKS,
@@ -425,8 +427,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: {
@@ -447,7 +449,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // `/anthropic/v1/messages` takes DeepSeek's own ids and a `claude-*` name alike, with `x-api-key` or a bearer;
         // `/beta/anthropic` is a 404, so this route is the plain base's alone.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         path: "/anthropic",
         serves: TEXT_TASKS,
@@ -487,8 +489,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // 19d5513c311412275c2e054e2ed4221a8f93c1a1).
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         features: {
           prefill: "continue-final-message",
@@ -507,8 +509,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         },
       },
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         // `/v1/responses` generates only; embeddings, rerank and images stay on the chat route's server endpoints.
         serves: TEXT_TASKS,
@@ -533,7 +535,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // enabled block's budget and a disabled block's off, so the protocol's own defaults hold but two. The chat request
         // it builds has no `continue_final_message`, so a trailing assistant row is answered, not continued; and nothing
         // refuses a forced choice beside manual thinking, as the vendor does.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: { prefill: "uncarried", forcedToolRefusedByManualThinking: false },
@@ -560,8 +562,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `POST /v1/messages` since 0.4.1 (https://lmstudio.ai/docs/developer/api-changelog).
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         features: {
           prefill: "none",
@@ -572,8 +574,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // https://lmstudio.ai/docs/developer/openai-compat/responses (LM Studio 0.3.29). The page names `reasoning.effort`
         // and no schema field, so a structured turn rides the tool carrier here.
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: { structuredCarrier: "none" },
@@ -583,7 +585,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // `output_config.format`, so a structured turn rides the tool carrier here, and no prefill, so a trailing assistant
         // row is not stated as continued. Its tools example sends `tool_choice: {"type": "any"}`, the one form it names; it
         // names no parallel switch and no `thinking` or effort field, so none is stated as reaching the model.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: { structuredCarrier: "none", prefill: "uncarried", toolChoiceForms: ["required"], parallelToolControl: "none", thinkingReads: [] },
@@ -610,8 +612,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // middleware into the one chat handler (ollama 5823000cfc7ce4f4d30b291503eeedd0441a9510).
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         features: {
           prefill: "none",
@@ -632,8 +634,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // `openai/responses.go` turns `reasoning.effort` into `think` and a `text.format` json_schema into the chat
         // request's grammar `format`, at the same revision.
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         // The responses request carries no `parallel_tool_calls` either (see the chat route above).
@@ -644,7 +646,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // `effort`, so a structured turn rides the tool carrier here. It parses `tool_choice` and never reads it, so no
         // forced form and no parallel switch reaches the model. An enabled block turns `think` on without its budget, a
         // disabled one turns it off, and with no block the effort becomes `think`.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: {
@@ -684,8 +686,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // (`server-chat.cpp`), so they reach the same template.
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         features: {
           prefill: "none",
@@ -701,8 +703,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `server-chat.cpp` maps `text.format` onto the chat body's `response_format`, so the grammar is the chat route's.
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: { structuredMode: "gbnf" },
@@ -712,7 +714,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here. It
         // maps `tool_choice` `auto` as itself and `any` and a named tool both to `required`, drops `none` and
         // `disable_parallel_tool_use`, and reads no disabled `thinking` block.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: {
@@ -745,8 +747,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `/v1/messages` (format 9, anthropic-messages) (koboldcpp 070417166e8aaf61eb3b9a73c84b3e7d0269e486, after v1.126.1).
     routes: [
       {
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["chat-completions"],
         features: {
           prefill: "none",
@@ -771,8 +773,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // `transform_genparams` rebuilds a Responses request as a chat one from `input`, `instructions`,
         // `max_output_tokens` and `tools` alone: `reasoning.effort` and `text.format` are not read.
-        wire: "openai-compat",
-        dialect: "openai-compatible",
+        wire: WIRE.openaiCompat,
+        dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: { effort: "none", structuredCarrier: "none" },
@@ -782,7 +784,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // `output_config` is read, so a structured turn rides the tool carrier here. Its `tool_choice` reaches the chat
         // path, where `filter_tools_for_tool_choice` honours `none` on every launch, while `required` and a named tool are
         // forced only without `--jinja`; `disable_parallel_tool_use` and `thinking` are not read.
-        wire: "anthropic-messages",
+        wire: WIRE.anthropicMessages,
         apis: ["anthropic-messages"],
         serves: TEXT_TASKS,
         features: {
@@ -801,8 +803,8 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: CUSTOM_OPENAI_PROVIDER_ID,
     label: "Custom OpenAI-compatible",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
+    wire: WIRE.openaiCompat,
+    dialect: DIALECT.openaiCompatible,
     auth: "endpoint",
     apis: ["chat-completions"],
     // An endpoint row bakes nothing beyond the OpenAI chat-completions standard: the protocol defaults hold until the
@@ -814,7 +816,7 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "local-light",
     label: "Built-in (this device)",
-    wire: "local-light",
+    wire: WIRE.localLight,
     auth: "none",
     apis: [],
     features: { diagnostics: "none" },

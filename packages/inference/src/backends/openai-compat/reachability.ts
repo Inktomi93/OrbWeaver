@@ -6,7 +6,7 @@
 // composer render) shares one probe.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
-import { DEFAULT_SLEEPING_KEY } from "@orb/contracts/inference";
+import { DEFAULT_SLEEPING_KEY, WIRE } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
@@ -65,7 +65,7 @@ async function readJson(
       headers: authHeaders(target.secret, target.headers),
       secrets: NO_PROVIDER_SECRETS,
       label,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       signal: read.signal,
     });
     return answer.json;

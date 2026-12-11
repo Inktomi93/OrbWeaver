@@ -19,12 +19,12 @@ import { modelKindSchema } from "../kinds.ts";
 import type { ProviderId } from "../provider-id.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
 import type { ConnectionRoute, Dialect, ProviderDef } from "../provider-schema.ts";
-import { connectionRouteSchema, routeIdentityIssues } from "../provider-schema.ts";
+import { connectionRouteSchema, DIALECT, routeIdentityIssues } from "../provider-schema.ts";
 import { BUILTIN_PROVIDERS } from "../providers.ts";
 import type { DeclaredRouteKey } from "../route-key.ts";
 import { declaredRouteKeySchema, sameDeclaredRoute } from "../route-key.ts";
 import type { CatalogReader, ServerDiagnostics, Wire } from "../wires.ts";
-import { WIRES } from "../wires.ts";
+import { WIRE, WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { capabilityEvidenceSchema, ROW_DERIVATIONS } from "./facts.ts";
 import { generationCapabilitySchema } from "./generation.ts";
@@ -411,9 +411,9 @@ export interface DeclaredProtocol {
 }
 
 export const DECLARED_PROTOCOLS = {
-  "chat-completions": { wire: "openai-compat", dialect: "openai-compatible", catalogReader: "openai-models", diagnostics: "openai" },
-  responses: { wire: "openai-compat", dialect: "openai-compatible", catalogReader: "openai-models", diagnostics: "openai" },
-  "anthropic-messages": { wire: "anthropic-messages", dialect: undefined, catalogReader: "anthropic", diagnostics: "anthropic" },
+  "chat-completions": { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, catalogReader: "openai-models", diagnostics: "openai" },
+  responses: { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, catalogReader: "openai-models", diagnostics: "openai" },
+  "anthropic-messages": { wire: WIRE.anthropicMessages, dialect: undefined, catalogReader: "anthropic", diagnostics: "anthropic" },
   "agent-sdk": null,
   "google-generative-ai": null,
 } as const satisfies Readonly<Record<ChatApi, DeclaredProtocol | null>>;

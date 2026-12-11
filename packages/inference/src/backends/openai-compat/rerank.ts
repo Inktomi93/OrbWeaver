@@ -14,6 +14,7 @@
 
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { RerankRequestShape, Task } from "@orb/contracts/inference";
+import { RERANK_REQUEST } from "@orb/contracts/inference";
 import type { RerankHit, RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument, RerankQuery } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
@@ -215,7 +216,7 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
   if (sides.queryText.trim().length === 0 && !multimodal) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the query has no text and the model scores text only` });
   }
-  const sideBody = await RERANK_BODIES[connection.features.rerankRequest ?? "score-params"]({
+  const sideBody = await RERANK_BODIES[connection.features.rerankRequest ?? RERANK_REQUEST.scoreParams]({
     req,
     docs,
     sides,
