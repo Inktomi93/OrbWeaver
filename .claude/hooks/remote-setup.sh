@@ -21,6 +21,12 @@ fi
 FAILED=()
 CI=1 pnpm install --frozen-lockfile >&2 || FAILED+=("pnpm install --frozen-lockfile")
 
+# The recon skill and the scout agent search code shape with ast-grep; the pin matches the owner's machine.
+AST_GREP_PACKAGE="@ast-grep/cli@0.51.3"
+if ! command -v ast-grep >/dev/null 2>&1; then
+  npm install --global --no-fund --no-audit "$AST_GREP_PACKAGE" >&2 || FAILED+=("npm install --global $AST_GREP_PACKAGE")
+fi
+
 NODE_BIN=$(readlink -f node_modules/.bin/node 2>/dev/null || true)
 if [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN" ] && [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   printf 'export PATH="%s:$PATH"\n' "$(dirname "$NODE_BIN")" >>"$CLAUDE_ENV_FILE"
