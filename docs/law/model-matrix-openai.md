@@ -203,3 +203,16 @@ The per-generation cache behaviour, minimum and lifetimes are in the "Prompt cac
 | `stop` | every reasoning id | 400 `unsupported_parameter` (PROBE) | not offered |
 | any Chat request | G13, G14, G17 | 404 (PROBE `chat-effort-bogus-gpt-5.3-codex`; `docs/law/openai-api-surface.md`) | Chat offered |
 | more than 128 tools | every id | 400 `array_above_max_length` (PROBE) | G16 only |
+
+## Efforts of o3-pro and the codex ids
+
+These ids sit outside the inventory groups above. Each is Responses only (DOCS `/models/<id>`: Chat Completions "Not supported"). The OpenRouter route reads the same level set from the measured row. The probe key's direct Responses calls to `gpt-5.1-codex` and `gpt-5.2-codex` at effort `low` answered 404 (`req_42e98c5681004644addee0524ae46a72`, `req_5a37860d7b434b9a9dee1cd811ce74b3`), and direct `o3-pro` was not probed, so every direct cell below is read from the tags named, never measured on the direct route.
+
+| Id | Efforts (tag) | Default | Off | Ours | State |
+| - | - | - | - | - | - |
+| `o3-pro` | `low`, `medium`, `high` (PROBE through OpenRouter: `xhigh` answers 400 `Supported values are: 'low', 'medium', and 'high'`, `gen-1796754136-v7oXB6jcGMyfVAOZxfci`) | not stated | none | curated row `:690-697` and the OpenRouter-measured row `packages/inference/src/capability/sources/measured/openrouter.ts`: `low`..`high`, `mandatory` | MATCH |
+| `gpt-5.1-codex`, `gpt-5.1-codex-mini` | `low`, `medium`, `high`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:1135`, `sdk:1160`) | `medium` (OpenRouter list) | none | curated row `:698-705`: `low`..`high`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed, so no row offers it. |
+| `gpt-5.1-codex-max` | `low`..`xhigh`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:2360`); the model page states no efforts | `medium` (OpenRouter list) | none | curated row `:706-713`: `low`..`xhigh`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed. |
+| `gpt-5.2-codex` | `low`, `medium`, `high`, `xhigh` (DOCS `/models/gpt-5.2-codex`, SDK `sdk:2385`, OpenRouter list) | `medium` (OpenRouter list) | none | curated row `:706-713` | MATCH |
+
+The OpenRouter list is the models list read through `reports/inference-reasoning-audit/2026-12-08-verified.md`, finding C5. `o1-pro` has no row, because no route that the probe key reaches serves it.

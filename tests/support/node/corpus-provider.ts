@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
+import type { TokenLogprob } from "@orb/contracts/chat";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -173,6 +174,9 @@ export interface CorpusProviderCompletion {
   readonly refusal?: number;
   /** The refusal body's `error.message`: the vendor's own words, for a case that classifies them. */
   readonly refusalMessage?: string;
+  /** The reply's tokens with their scores, streamed one chunk per token to a request that asked for `logprobs`; a request
+   *  that did not ask gets the plain `text`. Their concatenation is `text`. */
+  readonly scoredTokens?: readonly TokenLogprob[];
 }
 
 const requestSchema = z.object({
@@ -180,6 +184,7 @@ const requestSchema = z.object({
   input: z.union([z.string(), z.array(z.string())]).optional(),
   stream: z.boolean().optional(),
   n: z.int().positive().optional(),
+  logprobs: z.boolean().optional(),
   tools: z.array(z.object({ type: z.literal("function"), function: z.object({ name: z.string() }) })).optional(),
   ["response_format"]: z.object({ ["json_schema"]: z.object({ name: z.string() }).optional() }).optional(),
 });
@@ -290,6 +295,40 @@ function scriptedChunksOf(
   return completion === undefined && fields.response_format?.json_schema === undefined ? script.chatChunks : undefined;
 }
 
+/** One streamed choice per scored token: its text as the delta, its score and alternatives as the wire's `logprobs`. */
+function scoredChoices(text: string, scored: readonly TokenLogprob[]): string[] {
+  if (scored.map(({ token }) => token).join("") !== text) {
+    throw new Error("corpus scored tokens do not concatenate to the scripted completion text");
+  }
+  return scored.map(
+    ({ token, logprob, top }) =>
+      `{"delta":{"content":${JSON.stringify(token)}},"logprobs":{"content":[{"token":${JSON.stringify(token)},"logprob":${logprob},"top_logprobs":${JSON.stringify(top)}}]}}`,
+  );
+}
+
+/** The streamed choices of a reply: its tool calls beside the text, one per scored token (`scored` is set only for a request that
+ *  asked for `logprobs`), else its text pieces. */
+function streamedChoices(
+  text: string,
+  calls: CorpusProviderCompletion["toolCalls"],
+  scored: readonly TokenLogprob[] | undefined,
+  chunks: readonly string[] | undefined,
+): string[] {
+  if (calls.length > 0) {
+    const tools = calls.map((call, index) => ({
+      index,
+      id: `corpus-tool-call-${index}`,
+      type: "function",
+      function: { name: call.name, arguments: call.argumentsJson },
+    }));
+    return [`{"delta":{"content":${JSON.stringify(text)},"tool_calls":${JSON.stringify(tools)}}}`];
+  }
+  if (scored !== undefined) {
+    return scoredChoices(text, scored);
+  }
+  return (chunks ?? [text]).map((chunk) => `{"delta":{"content":${JSON.stringify(chunk)}}}`);
+}
+
 function chatReply(script: CorpusProviderScript, fields: ProviderRequest, requestBody: string): Response {
   const completion = script.completion?.(requestBody);
   if (completion?.refusal !== undefined) {
@@ -301,18 +340,9 @@ function chatReply(script: CorpusProviderScript, fields: ProviderRequest, reques
     const usage = completion?.usage ?? script.usage;
     // The terminal frame's reason: the script's own, or the shape the reply took.
     const finishReason = completion?.finishReason ?? (calls.length === 0 ? "stop" : "tool_calls");
-    const tools = calls.map((call, index) => ({
-      index,
-      id: `corpus-tool-call-${index}`,
-      type: "function",
-      function: { name: call.name, arguments: call.argumentsJson },
-    }));
     const scriptedChunks = scriptedChunksOf(script, completion, fields);
-    const deltas =
-      calls.length === 0
-        ? (scriptedChunks ?? [text]).map((chunk) => `{"content":${JSON.stringify(chunk)}}`)
-        : [`{"content":${JSON.stringify(text)},"tool_calls":${JSON.stringify(tools)}}`];
-    const frames = deltas.map((delta) => `data: {"choices":[{"delta":${delta}}]}\n\n`).join("");
+    const choices = streamedChoices(text, calls, fields.logprobs === true ? completion?.scoredTokens : undefined, scriptedChunks);
+    const frames = choices.map((choice) => `data: {"choices":[${choice}]}\n\n`).join("");
     const terminal = `${terminalSseLine({ finishReason, ...(usage === undefined ? {} : { usage }) })}\n\n`;
     return new Response(`${frames}${terminal}data: [DONE]\n\n`, {
       headers: { "content-type": "text/event-stream" },
