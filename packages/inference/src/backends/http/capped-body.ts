@@ -2,9 +2,9 @@
 // (`./sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
 // spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
 // text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
-// sliced to the display cap. A read the cap cut also drops the tail that can begin a credential spelling, so the cut never
-// leaves a half-present key for the scrub to miss. `scrubbedWireText` is the same pass without the decode, for the capture
-// that must keep the wire's own spelling.
+// sliced to the display cap. A read that ends early, cut by the cap or torn down, also drops the tail that can begin a
+// credential spelling, so an early end never leaves a half-present key for the scrub to miss. `scrubbedWireText` is the
+// same pass without the decode, for the capture that must keep the wire's own spelling.
 
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
@@ -15,7 +15,7 @@ import { ERROR_BODY_LIMIT } from "./wire-literals.ts";
 /** What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
  *  because the callers want opposite things from it: an error-body read rethrows (a truncated error body must never reach
  *  a classifier dressed as a complete one), while the reply tap keeps the partial bytes (its read runs on a floating
- *  promise where a throw would have nowhere to land). */
+ *  promise where a throw would have nowhere to land). `text` has had its possibly-cut credential tail dropped either way. */
 export interface CappedRead {
   readonly text: string;
   readonly tearDown: { readonly error: unknown } | null;
@@ -25,25 +25,27 @@ export interface CappedRead {
  *  in code units because that is the unit `String.includes` matches in, so a byte-counted read against a code-unit slice
  *  would reopen the straddle hole for any body with multi-byte content ahead of the credential.
  *
- *  A read the cap cut drops the tail that can begin a spelling of one of `secrets`: the cut leaves a credential half
- *  present, and the scrub that follows shortens the text ahead of it, which would slide that fragment into the shown
- *  window. A body that ended on its own keeps its tail, where a whole literal is scrubbed. */
+ *  Only a body that reached its own end keeps its tail, where a whole literal is scrubbed. Every other read, cut by the
+ *  cap or torn down by an abort, a reset or a stream error, drops the tail that can begin a spelling of one of `secrets`:
+ *  the early end leaves a credential half present, no literal matches the fragment, and the scrub that follows shortens
+ *  the text ahead of it, which would slide that fragment into the shown window. The drop keys on the one way a read ends
+ *  whole, so a new way to end early takes it too. */
 export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number, secrets: readonly string[] = []): Promise<CappedRead> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let out = "";
   let tearDown: { readonly error: unknown } | null = null;
-  let cut = false;
+  let whole = false;
   try {
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) {
         out += decoder.decode();
+        whole = true;
         break;
       }
       out += decoder.decode(chunk.value, { stream: true });
       if (out.length >= limit) {
-        cut = true;
         await reader.cancel();
         break;
       }
@@ -54,7 +56,7 @@ export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: 
     reader.releaseLock();
   }
   const text = out.slice(0, limit);
-  return { text: cut ? text.slice(0, text.length - secretSpellingTail(text, secrets)) : text, tearDown };
+  return { text: whole ? text : text.slice(0, text.length - secretSpellingTail(text, secrets)), tearDown };
 }
 
 /** The read bound of a body shown to a reader: the display cap plus the scrub's reach over the connection's credentials. */

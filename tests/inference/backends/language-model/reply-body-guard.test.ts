@@ -4,7 +4,8 @@
 // object under the connection's error path reaches the SDK as an OpenAI-shaped error, with the vendor's words and code, so
 // the SDK's error reading takes it. A reply that does not declare JSON passes through untouched. A failed reply's body reaches
 // the SDK cut at the error-body limit, after the connection's credential is scrubbed from the whole of it, so a key that
-// straddles the cut leaves neither half behind.
+// straddles the cut leaves neither half behind. The reply capture keeps a body that ended on its own whole, and drops the
+// half-present key a reply torn down mid-body leaves at its end.
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import { ProviderError } from "@orb/inference";
@@ -57,7 +58,7 @@ test("a reply that does not declare JSON is passed through as it came, and a par
 const SECRET = "straddle-secret-7f3a91c2d4e5";
 
 /** `wrapFetch` over a server that fails with `status` and `body`, on a connection holding {@link SECRET}. */
-async function failedWith(status: number, body: string): Promise<Response> {
+async function failedWith(status: number, body: ConstructorParameters<typeof Response>[0]): Promise<Response> {
   const provider = wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status, headers: { "content-type": "text/plain" } })),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
@@ -124,18 +125,14 @@ test.each([
   expect(text).not.toContain(fragment);
 });
 
-// The capture's `responseBody` is the literal wire text with the credential masked: a duplicate key, a number past double
-// precision and an escaped bidi control all stay as the server sent them.
-test.each([
-  { status: 500, kind: "failed" },
-  { status: 200, kind: "successful" },
-])("a $kind whole-JSON reply is captured as the wire spelled it, with only the credential masked", async ({ status }) => {
-  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
-  const wire = `{\n  "error": {"message": "bad \\u202eevil <b> ${SECRET}", "code": "first", "code": "second", "id": 12345678901234567890, "ratio": 1.50}\n}`;
-  const entries: Parameters<NonNullable<Parameters<typeof wrapFetch>[0]["capture"]>["sink"]>[0][] = [];
-  const provider = wrapFetch({
-    fetch: () => Promise.resolve(new Response(wire, { status, headers: JSON_HEADERS })),
-    secrets,
+type CaptureRow = Parameters<NonNullable<Parameters<typeof wrapFetch>[0]["capture"]>["sink"]>[0];
+
+/** `wrapFetch` with the reply capture on, over a server that answers `response`, on a connection holding {@link SECRET};
+ *  `entries` collects the ring rows the send emits. */
+function capturing(response: () => Response, entries: CaptureRow[]): ReturnType<typeof wrapFetch> {
+  return wrapFetch({
+    fetch: () => Promise.resolve(response()),
+    secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: "wire literal",
     responseMap: undefined,
     upstreamEcho: null,
@@ -151,8 +148,88 @@ test.each([
       reply: true,
     },
   });
-  await (await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).catch(() => null))?.text();
+}
+
+async function capturedReply(entries: readonly CaptureRow[]): Promise<string | undefined> {
   await expect.poll(() => entries.length).toBe(1);
   const entry: WireCapture = wireCaptureSchema.parse({ ...entries[0], at: 1 });
-  expect(entry.responseBody).toBe(wire.replaceAll(SECRET, secretSafeRedactionMarker(secrets)));
+  return entry.responseBody;
+}
+
+// The capture's `responseBody` is the literal wire text with the credential masked: a duplicate key, a number past double
+// precision and an escaped bidi control all stay as the server sent them.
+test.each([
+  { status: 500, kind: "failed" },
+  { status: 200, kind: "successful" },
+])("a $kind whole-JSON reply is captured as the wire spelled it, with only the credential masked", async ({ status }) => {
+  const wire = `{\n  "error": {"message": "bad \\u202eevil <b> ${SECRET}", "code": "first", "code": "second", "id": 12345678901234567890, "ratio": 1.50}\n}`;
+  const entries: CaptureRow[] = [];
+  const provider = capturing(() => new Response(wire, { status, headers: JSON_HEADERS }), entries);
+  await (await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).catch(() => null))?.text();
+  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
+  expect(await capturedReply(entries)).toBe(wire.replaceAll(SECRET, secretSafeRedactionMarker(secrets)));
+});
+
+const encoder = new TextEncoder();
+
+/** A reply body that yields `chunks` one read at a time, then ends, or errors with `tear` when one is given. It pulls only
+ *  when read, as a socket delivers: a source that pulled ahead would error before the last chunk reached a reader, and an
+ *  error discards a stream's unread queue. */
+function chunked(chunks: readonly (string | Uint8Array)[], tear?: unknown): ReadableStream<Uint8Array> {
+  let next = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const chunk = chunks[next];
+        next += 1;
+        if (chunk !== undefined) {
+          controller.enqueue(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+        } else if (tear === undefined) {
+          controller.close();
+        } else {
+          controller.error(tear);
+        }
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+// An echoing endpoint torn down mid-reply: the read ends with the key half present, so no whole literal is left for the
+// capture's scrub to match, and the fragment is real key material unless the reader drops it.
+const ECHO_HEAD = '{"echo":"auth ';
+const TORN_KEY_UNITS = 16;
+
+test.each([
+  { reason: "a socket reset", tear: new TypeError("terminated") },
+  { reason: "an abort", tear: new DOMException("This operation was aborted", "AbortError") },
+])("a reply torn down by $reason inside an echoed key is captured without the key's surviving prefix", async ({ tear }) => {
+  const entries: CaptureRow[] = [];
+  const provider = capturing(() => new Response(chunked([ECHO_HEAD, SECRET.slice(0, TORN_KEY_UNITS)], tear), { status: 200, headers: JSON_HEADERS }), entries);
+  const reply = await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
+  // The tap alone pulls the source until its row lands: an error discards a branch's unread queue, so a consumer that read
+  // ahead would tear the tap before it reads the key, and the case would pass without reaching the drop.
+  // The text ahead of the key is kept, so the drop removed the fragment and nothing else.
+  expect(await capturedReply(entries)).toBe(ECHO_HEAD);
+  // The SDK's branch sees the same tear the tap does.
+  await expect(reply.text()).rejects.toBe(tear);
+});
+
+// One read splits a two-byte character, which the reader decodes whole across reads, and the last read is a unit that can
+// open the key, which only a body cut short gives up.
+test("a reply that ends under the cap across several reads is captured whole, tail included", async () => {
+  const split = encoder.encode("é and ended on ");
+  const chunks = ["the model answered across reads: caf", split.subarray(0, 1), split.subarray(1), SECRET.slice(0, 1)];
+  const entries: CaptureRow[] = [];
+  const provider = capturing(() => new Response(chunked(chunks), { status: 200, headers: { "content-type": "text/plain" } }), entries);
+  await (await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) })).text();
+  expect(await capturedReply(entries)).toBe(`the model answered across reads: café and ended on ${SECRET.slice(0, 1)}`);
+});
+
+// A truncated error body must never reach the SDK's classifier dressed as a complete one, so the send fails with the tear.
+test("a failed reply torn down mid-body fails the send with the tear rather than handing the SDK a partial error body", async () => {
+  const tear = new TypeError("terminated");
+  await expect(failedWith(500, chunked(['{"error":{"message":"', SECRET.slice(0, TORN_KEY_UNITS)], tear))).rejects.toBe(tear);
+  // The control: the same reads, ended on their own, reach the SDK as the failed reply.
+  expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
 });
