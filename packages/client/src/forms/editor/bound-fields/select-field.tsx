@@ -7,6 +7,7 @@ import { Field } from "@orb/ui/field";
 import type { SelectItems, SelectOption } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import type { ReactElement, ReactNode } from "react";
+import { CLEAR_VALUE, clearItem } from "./clear-item.ts";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
 import { useBoundField } from "./use-bound-field.ts";
 
@@ -15,19 +16,17 @@ interface SelectFieldBase extends BoundFieldShellProps {
 }
 
 /** `clearLabel` names a first item that clears the field, as the value an unset field runs at ("Model default").
- *  Without it an optional field, once set, cannot be unset from the select. It takes a flat list only. */
+ *  Without it an optional field, once set, cannot be unset from the select. It takes a flat list only. An unset field
+ *  with a `placeholder` shows the placeholder, which is where a caller ghosts the value the unset field resolves to. */
 export type SelectFieldProps =
   | (SelectFieldBase & { readonly items: SelectItems; readonly clearLabel?: undefined })
   | (SelectFieldBase & { readonly items: readonly SelectOption[]; readonly clearLabel: string });
 
-// The clear item's value. It is never stored: picking it writes the field's absence.
-const CLEAR_VALUE = "__unset";
-
 export function SelectField(props: SelectFieldProps): ReactElement {
   const { field, fieldProps } = useBoundField<string | undefined>(props);
-  const items: SelectItems = props.clearLabel === undefined ? props.items : [{ value: CLEAR_VALUE, label: props.clearLabel }, ...props.items];
+  const items: SelectItems = props.clearLabel === undefined ? props.items : [clearItem(props.clearLabel), ...props.items];
   // Never `undefined`: Base UI reads an undefined value as uncontrolled and logs when the first pick turns it controlled.
-  const value = field.state.value ?? (props.clearLabel === undefined ? null : CLEAR_VALUE);
+  const value = field.state.value ?? (props.clearLabel === undefined || props.placeholder !== undefined ? null : CLEAR_VALUE);
   return (
     <Field {...fieldProps}>
       {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- association

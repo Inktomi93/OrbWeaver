@@ -4,7 +4,8 @@
 // Without a row here a router's turns fall to the floor's empty set and every sampler is dropped. Each knob is one the
 // provider's page names; a span the page does not state is the slider span the other curated rows use. Both routers
 // forward a sampler to the model they route to, so whether the model honours it is the upstream model's, not the
-// router's. The last rows state the token logprobs neither router returns.
+// router's. The first row states the reasoning display OpenRouter's chat route offers, whatever model it routes to.
+// The last rows state the token logprobs neither router returns.
 
 import type { Range, SamplingCapability } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
@@ -48,14 +49,15 @@ export const NANOGPT_SAMPLER_SPANS = {
 
 export const hostedRouterRows = [
   // OpenRouter's chat body asks a model not to return its reasoning text with `reasoning.exclude`; the model still
-  // reasons and bills it. Some upstreams return a short summary anyway (Grok streamed one under `exclude`), which is
-  // shown like any reasoning the turn returns. The Responses route ignores `exclude`, so the fact is the chat route's.
+  // reasons and bills it. Several upstreams ignore the field on a streamed turn, so the executor drops the reasoning a
+  // hidden display still receives (`roles/executor.ts`); this row only makes the mode offered and sends `exclude`. The
+  // Responses route ignores `exclude`, so the fact is the chat route's.
   {
     match: { model: ANY_MODEL, provider: OPENROUTER_PROVIDER_ID, api: "chat-completions" },
     generation: { reasoning: { displayModes: ["omitted"] } },
     evidence: {
-      dated: "2026-12-08",
-      cite: "openrouter.ai/docs/guides/best-practices/reasoning-tokens 'exclude: true - The model will still use reasoning, but it won't be returned in the response', Chat Completions only; probe gen-1796754314-DeYR61ZXK3eCUKTIt2hc (no reasoning text), Grok 4.7 streamed a 48-char reasoning.summary under exclude",
+      dated: "2026-12-10",
+      cite: "openrouter.ai/docs/guides/best-practices/reasoning-tokens 'exclude: true - The model will still use reasoning, but it won't be returned in the response', Chat Completions only; streamed probes 2026-12-10 at effort high: honoured by google/gemini-4-neon (gen-1796969235-wSsd7fUsUYjYpchuo8T2, 0 reasoning chars; control gen-1796969241-j4HKHEzzI60Pyp0PaCc3, 217), openai/gpt-6.1-sol (gen-1796969276-0QdGZaZARPyUMXW5k4z7, 0; control gen-1796969278-4qFWpeS7pktuqzBAhBRk, 372) and deepseek/deepseek-v4.1-flash (gen-1796969281-zVEgI5mgSk0kXB6VuU6P, 0; control gen-1796969282-YyJhM8BffkIhn24kqpVH, 316); ignored by anthropic/claude-opus-5.5 (gen-1796969246-DmaQ7po0U7X9b7XkHna4, 91), anthropic/claude-haiku-5.5 (gen-1796969249-RlHKIXdfcvIaOUcvIJud, 91), anthropic/claude-sonnet-4.6 (gen-1796969251-ye3INrpiT1L6h7TMWNBh, 432) and x-ai/grok-4.7 (gen-1796969260-fxlaqBpkQZeYyWdJqwKl, 85)",
     },
   },
   {

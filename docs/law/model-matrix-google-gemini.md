@@ -47,6 +47,7 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | `G.toolsCompat` | compat scopes, same pattern: `parallelControl: false`, `forcedChoiceWithNativeFormat: false`, `structured` with `json-object` |
 | `G.budget` | every route, `gemini-2[-.]5(?!.*(transcribe\|tts\|live))`: `reasoning.mode: "budget"`, `budgetRange` 1024 to 24576, signed replay |
 | `G.levels` | every route, `gemini-3(?!.*(transcribe\|tts\|live))`: `reasoning.mode: "effort"`, levels low and high, signed replay; later rows refine each id |
+| `G.levelsFull` | every route, `gemini-(3[-.][56]-flash\|3[-.]5-flash-lite\|3[-.]1-flash-lite(-preview)?\|3-flash-preview)`: effort levels `minimal` to `high`, so a route that lists no levels takes them as the vendor does |
 | `G.hideThoughts` | native wire, `gemini-(2[-.]5\|3\|4)(?!.*(image\|transcribe\|tts\|live))`: `displayModes: ["omitted"]`, spelled `includeThoughts: false` |
 | `G.budgetRange` | native wire, `gemini-2[-.]5-flash`, `-flash-lite` and `-pro`: `budgetRange` |
 | `G.mandatory` | every route, `gemini-(3[-.]\|2[-.]5-pro)(?!.*-image)`: `reasoning.mandatory` |

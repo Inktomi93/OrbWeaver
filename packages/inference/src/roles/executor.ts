@@ -17,6 +17,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
+import { HIDDEN_DISPLAY } from "../plan/reasoning.ts";
 import { withServerParamsOf } from "../plan/server-params.ts";
 import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
@@ -42,6 +43,29 @@ function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
     retryable: false,
     message: `this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
   });
+}
+
+// A hidden display is a promise to the user, and the wire's own hide (OpenRouter `reasoning.exclude`) is ignored by
+// some upstream models, so the executor holds it for every route: no reasoning delta leaves the turn and no reasoning
+// text is stored. A part that carries the vendor's replay provenance keeps it with its text blanked, because a tool loop
+// hands that provenance back; a bare text part has nothing to replay and goes.
+function hidingReasoning(req: ChatRequest): ChatRequest {
+  const { onDelta } = req;
+  if (req.params.thinkingDisplay !== HIDDEN_DISPLAY || onDelta === undefined) {
+    return req;
+  }
+  return { ...req, onDelta: (delta) => (delta.kind === "reasoning" ? undefined : onDelta(delta)) };
+}
+
+function withoutReasoningText(req: ChatRequest, result: ChatResult): ChatResult {
+  if (req.params.thinkingDisplay !== HIDDEN_DISPLAY) {
+    return result;
+  }
+  return {
+    ...result,
+    reasoning: "",
+    reasoningParts: result.reasoningParts?.flatMap((part) => (part.meta === undefined ? [] : [{ ...part, text: "" }])),
+  };
 }
 
 async function accounted<T>(accounting: EmbeddingAccounting, run: () => Promise<T>): Promise<T> {
@@ -168,7 +192,7 @@ export function createProviderExecutor(args: {
       // ceiling from a 400. The attachments are fitted to the chosen route, which can take less than the leading route
       // the caller admitted them for. The declared parameters join the extras first, so whichever route is chosen
       // carries them.
-      const req = fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked)));
+      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked))));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;
@@ -176,7 +200,7 @@ export function createProviderExecutor(args: {
       req.onRouteChosen?.(req.connection);
       // A document the server reads only by upload goes up here, on the resolved key, so a failed upload judges that
       // key as the turn's own call would.
-      return await execute(req, async (refreshed) => {
+      const result = await execute(req, async (refreshed) => {
         const sent = await args.documents.attach(refreshed);
         try {
           return await runTask({
@@ -204,6 +228,7 @@ export function createProviderExecutor(args: {
           });
         }
       });
+      return withoutReasoningText(req, result);
     },
     embed: (req): Promise<EmbedResult> =>
       execute(req, (refreshed) => {

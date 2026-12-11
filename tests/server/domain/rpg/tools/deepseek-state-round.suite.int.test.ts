@@ -343,6 +343,13 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   }
   // Positive control beside every round-wire absence: the narrative is the toolless dial.
   expect(narrative["tools"]).toBeUndefined();
+  // The retry is the structured vehicle: the changes field rides a response_format, and no tool round repeats.
+  const retry = bodies[2];
+  if (retry === undefined) {
+    throw new Error("the structured retry never dialed the provider");
+  }
+  expect(JSON.stringify(retry["response_format"])).toContain(RPG_STATE_CHANGES_FIELD);
+  expect(retry["tools"]).toBeUndefined();
   // The row claims no forced choice, so the round's `required` must NOT ride the wire as forced.
   // The round sends un-forced with thinking ON: `requiresReasoningOff` gates only the STRUCTURED plan's
   // vehicles (structured/plan.ts:195) and the vendor accepts tools+thinking (measured live 2026-11-16). The

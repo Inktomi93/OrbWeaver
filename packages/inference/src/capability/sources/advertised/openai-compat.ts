@@ -32,6 +32,12 @@ function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloo
   return entry.contextLength === null && entry.contextFloor !== undefined;
 }
 
+// A list that only says a model thinks names no mode: the `effort` it is given is a guess, so a lower tier's adaptive or
+// budget mode, which a model of that family really has, stays.
+function modeIsGuess(entry: Pick<EndpointModel, "thinks" | "thinking">): boolean {
+  return entry.thinking === undefined && entry.thinks === true;
+}
+
 // A stated output cap is reported; an unstated one is left to the floor, which the fold marks assumed. A stated
 // output kind (an image model's) replaces the floor's text. A list or server that states no schema output states
 // the empty set, so a family row's schema claim cannot outlive it; only a measured row outranks it.
@@ -134,7 +140,11 @@ export function advertisedFromOpenAiCompat(
     case "rerank":
       return { kind, patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
     case "generation":
-      return { kind, patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [LEAF_PICKS.window] : [] };
+      return {
+        kind,
+        patch: advertisedGeneration(entry, features),
+        guesses: [...(windowIsFloor(entry) ? [LEAF_PICKS.window] : []), ...(modeIsGuess(entry) ? [LEAF_PICKS.reasoningMode] : [])],
+      };
   }
 }
 

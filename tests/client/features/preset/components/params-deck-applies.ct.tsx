@@ -16,7 +16,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
-import { PRESET_EDITOR_VIEW_LABELS, PRESET_EFFORT_LABEL } from "#client/features/preset/lib/preset-names.ts";
+import { APP_DEFAULT_LABEL, MODEL_DEFAULT_LABEL, PRESET_EDITOR_VIEW_LABELS, PRESET_EFFORT_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -227,7 +227,7 @@ test("a model that takes its own earlier thinking back offers Reasoning carry, a
   await expect(carry).toHaveCount(0);
 });
 
-test("each reasoning picker goes back to the model default, which stores no value", async ({ mount, page }) => {
+test("each reasoning picker goes back to its default, which stores no value", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-default-key" });
@@ -238,9 +238,10 @@ test("each reasoning picker goes back to the model default, which stores no valu
   await openParams(page, mount, preset.id);
   const stored = async (): Promise<Record<string, unknown>> => (await caller.preset.get({ id: preset.id })).config.params;
   const pickers = [
-    { name: PRESET_EFFORT_LABEL, key: "effort", value: "high" },
-    { name: "Reasoning display", key: "thinkingDisplay", value: "Don't show reasoning" },
-    { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, key: "carryReasoning", value: "Conversation" },
+    { name: PRESET_EFFORT_LABEL, key: "effort", value: "high", clear: MODEL_DEFAULT_LABEL },
+    { name: "Reasoning display", key: "thinkingDisplay", value: "Don't show reasoning", clear: MODEL_DEFAULT_LABEL },
+    // Carry's default is the app's own rung, not a model's.
+    { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, key: "carryReasoning", value: "Conversation", clear: APP_DEFAULT_LABEL },
   ] as const;
   for (const picker of pickers) {
     const select = page.getByRole("combobox", { name: picker.name, exact: true });
@@ -248,9 +249,22 @@ test("each reasoning picker goes back to the model default, which stores no valu
     await page.getByRole("option", { name: picker.value, exact: true }).click();
     await expect.poll(async () => Object.keys(await stored()), picker.key).toContain(picker.key);
     await select.click();
-    await page.getByRole("option", { name: "Model default", exact: true }).click();
+    await page.getByRole("option", { name: picker.clear, exact: true }).click();
     await expect.poll(async () => Object.keys(await stored()), picker.key).not.toContain(picker.key);
   }
+});
+
+test("an unset display and carry select show the value they run at, not the clear item", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-ghost-key" });
+  const opus = await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: "Opus" });
+  const preset = await caller.preset.create({ name: "Ghosts", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  await caller.connection.setBinding({ task: "chat", connectionId: opus.id });
+  await openParams(page, mount, preset.id);
+  await expect(page.getByRole("combobox", { name: "Reasoning display", exact: true })).toHaveText("Show a summary");
+  await expect(page.getByRole("combobox", { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, exact: true })).toHaveText("Off");
 });
 
 test("the reasoning-display choices say what each shows, and a stored mode the model lacks shows as unavailable", async ({ mount, page }) => {

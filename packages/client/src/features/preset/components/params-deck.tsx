@@ -57,6 +57,7 @@ import { Fragment } from "react";
 import { EditorPage, QueryBoundary, SettingRowGroup, SettingTrackRow } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
+import { CLEAR_VALUE, clearItem } from "#forms/editor";
 import {
   budgetRangeFor,
   carries,
@@ -70,7 +71,7 @@ import {
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
-import { PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
+import { APP_DEFAULT_LABEL, MODEL_DEFAULT_LABEL, PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
 import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
@@ -349,10 +350,6 @@ function BudgetKnob({
   );
 }
 
-// The effort select's first item, which stores no level so the model runs at its own default.
-const EFFORT_MODEL_DEFAULT = "model-default";
-const MODEL_DEFAULT_LABEL = "Model default";
-
 /** Renders nothing when the descriptor lists no levels (an effort-mode model with an empty list). */
 function EffortField({
   levels,
@@ -366,7 +363,7 @@ function EffortField({
   if (levels.length === 0) {
     return null;
   }
-  const items: SelectItems = [{ value: EFFORT_MODEL_DEFAULT, label: MODEL_DEFAULT_LABEL }, ...levels.map((level) => ({ value: level, label: level }))];
+  const items: SelectItems = [clearItem(MODEL_DEFAULT_LABEL), ...levels.map((level) => ({ value: level, label: level }))];
   return (
     <SettingTrackRow>
       <Field label={PRESET_EFFORT_LABEL} name="reasoning-effort">
@@ -374,7 +371,7 @@ function EffortField({
           aria-label={PRESET_EFFORT_LABEL}
           items={items}
           onValueChange={(next): void => onChange(levels.find((level) => level === next))}
-          value={value ?? EFFORT_MODEL_DEFAULT}
+          value={value ?? CLEAR_VALUE}
         />
       </Field>
     </SettingTrackRow>
@@ -390,7 +387,7 @@ function CarryReasoningField({ form }: { readonly form: AppForm }): ReactElement
         {(field): ReactElement => (
           <field.SelectField
             hint="How much of the model's earlier thinking goes back with its next request. Tool chain keeps it through one turn's tool calls; Conversation also carries earlier turns'. It applies only while reasoning is on."
-            clearLabel={MODEL_DEFAULT_LABEL}
+            clearLabel={APP_DEFAULT_LABEL}
             items={CARRY_REASONING_ITEMS}
             label={ADJUSTED_KNOB_NAMES.carryReasoning.label}
             placeholder={carryReasoningLabel(CARRY_REASONING_DEFAULT)}
@@ -424,7 +421,7 @@ function ThinkingDisplayField({
             clearLabel={MODEL_DEFAULT_LABEL}
             items={thinkingDisplayItems(offered, field.state.value)}
             label="Reasoning display"
-            placeholder={resolved === undefined ? "Model default" : thinkingDisplayLabel(String(resolved))}
+            placeholder={resolved === undefined ? MODEL_DEFAULT_LABEL : thinkingDisplayLabel(String(resolved))}
           />
         )}
       </form.AppField>

@@ -15,7 +15,9 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { SettingRowGroup, SettingTrackRow } from "#components";
 import type { AppFormInstance } from "#forms/editor";
+import { CLEAR_VALUE, clearItem } from "#forms/editor";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
+import { MODEL_DEFAULT_LABEL } from "../lib/preset-names.ts";
 
 type AssemblyForm = AppFormInstance<PresetEditorValues>;
 
@@ -49,14 +51,11 @@ function floorConstrains(floor: RoleHandling | undefined): floor is RoleHandling
   return floor !== undefined && isStricterRoleHandling(floor, UNCONSTRAINED_FLOOR);
 }
 
-/** The Select's items: "Model default" (unset ⇒ the floor), then every user level this model can run. A
+/** The Select's items: the clear item (unset ⇒ the floor), then every user level this model can run. A
  *  pending capability read offers the whole user vocabulary. */
 function roleHandlingItems(floor: RoleHandling | undefined): SelectItems {
   const levels = floor === undefined ? USER_ROLE_HANDLING : userRoleHandlingOptions(floor);
-  return [
-    { value: "", label: "Model default" },
-    ...levels.map((value) => ({ value, label: ROLE_HANDLING_LABELS[value], description: ROLE_HANDLING_GLOSSES[value] })),
-  ];
+  return [clearItem(MODEL_DEFAULT_LABEL), ...levels.map((value) => ({ value, label: ROLE_HANDLING_LABELS[value], description: ROLE_HANDLING_GLOSSES[value] }))];
 }
 
 /** Shown when the pick is looser than a floor nobody measured: the turn sends it as chosen. */
@@ -100,7 +99,7 @@ export function MessageHandlingSection({ form, read }: { readonly form: Assembly
                   onValueChange={(next): void => {
                     form.setFieldValue("params.advanced.roleHandling", isUserRoleHandling(next) ? next : undefined);
                   }}
-                  value={roleHandling ?? ""}
+                  value={roleHandling ?? CLEAR_VALUE}
                 />
                 {floorConstrains(floor) ? (
                   <Row align="center" gap="field">
