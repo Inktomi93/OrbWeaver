@@ -9,6 +9,7 @@
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatTool, ChatToolDefinition, ChatToolExecution } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { MCP_NAMESPACE, PROMPT_BOUNDARY_SENTINEL, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
@@ -210,13 +211,15 @@ test("a terminal tool mounts the schema the structured plan sends, the wire subs
     inputSchema: { type: "object", properties: { title: { type: "string", maxLength: 40 } }, required: ["title"] },
   };
   const run = await runTurn({ request: { tools: { terminal: [bounded] } }, scenario: { probeMcp: true } });
-  const mounted = mountedTools
-    .parse(JSON.parse(run.turn.reply))
-    .flatMap(({ tools }) => tools)
-    .find((tool) => tool.name === bounded.name);
+  const title = present(
+    mountedTools
+      .parse(JSON.parse(run.turn.reply))
+      .flatMap(({ tools }) => tools)
+      .find((tool) => tool.name === bounded.name)?.inputSchema.properties["title"],
+  );
   // The Messages API grammar takes no string length bound, so the plan strips it; the property itself still rides.
-  expect(mounted?.inputSchema.properties["title"]).toMatchObject({ type: "string" });
-  expect(mounted?.inputSchema.properties["title"]).not.toHaveProperty("maxLength");
+  expect(title).toMatchObject({ type: "string" });
+  expect(title).not.toHaveProperty("maxLength");
 });
 
 test("a terminal surface with a tool the lifter cannot shape is not mounted at all, and the turn still runs", { tags: "slow" }, async () => {

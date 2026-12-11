@@ -56,12 +56,6 @@ type SuperviseDetached = (name: string, attrs: SpanAttrs, operation: () => unkno
 
 export type AddSpanEvent = (name: string, attrs: Readonly<Record<string, string | number | boolean>>) => void;
 
-export const ANTH_IMAGE_MEDIA_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
-export type AnthImageMediaType = (typeof ANTH_IMAGE_MEDIA_TYPES)[number];
-export type AnthImageBlock =
-  | { readonly type: "image"; readonly source: { readonly type: "base64"; readonly media_type: AnthImageMediaType; readonly data: string } }
-  | { readonly type: "image"; readonly source: { readonly type: "url"; readonly url: string } };
-
 /** The plugin install a manifest provider row comes from. An admin row names its admin at the store write. */
 export interface PluginRowSource {
   readonly plugin: PluginId;

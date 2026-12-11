@@ -69,7 +69,6 @@ import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
-import type { AnthImageBlock } from "./runtime.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
@@ -473,6 +472,14 @@ export interface ChatTurnTools {
    *  {@link ChatResult.toolCalls}. */
   readonly terminal?: readonly ChatTool[] | undefined;
 }
+
+/** The Messages API's own closed set of image media types. */
+export const ANTH_IMAGE_MEDIA_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+export type AnthImageMediaType = (typeof ANTH_IMAGE_MEDIA_TYPES)[number];
+/** A Messages API image content block, spelled structurally: the package depends on no Anthropic SDK. */
+export type AnthImageBlock =
+  | { readonly type: "image"; readonly source: { readonly type: "base64"; readonly ["media_type"]: AnthImageMediaType; readonly data: string } }
+  | { readonly type: "image"; readonly source: { readonly type: "url"; readonly url: string } };
 
 /** The content a seed frame may carry: the SDK's text and tool-exchange parts, which ride as STRUCTURE, and a user
  *  row's picture as the Anthropic image block the runtime records for a prompt image, so a reseeded history holds

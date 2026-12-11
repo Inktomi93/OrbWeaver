@@ -890,7 +890,8 @@ test("default native concurrent exit does not relabel an unrelated caller event 
     throw new Error("caller event failure lost its provider projection");
   }
   expect(child?.exitCode).toBe(7);
-  expect(observed.kind).toBe("server");
+  // The caller's own fault is not the child's exit, so it keeps the unclassified floor rather than a retryable server label.
+  expect({ kind: observed.kind, retryable: observed.retryable }).toEqual({ kind: "unknown", retryable: false });
   expect(observed.message).toBe(original.message);
   expect(observed.cause).toBeInstanceOf(Error);
   if (!(observed.cause instanceof Error)) {
