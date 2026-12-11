@@ -164,6 +164,16 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 
+/** A GET under the host pin whose answer the caller reads through a capped reader and judges by its own status rule
+ *  (server detection reads a 2xx as an identity and anything else as none). A rejected fetch propagates as thrown, so
+ *  the caller tells "nothing answered", and a fetch decorator's own refusal such as the proxy's not-loaded, from an
+ *  answer. */
+export async function pinnedGet(
+  args: Pick<FetchJsonArgs, "fetch" | "url" | "signal"> & { readonly headers: Readonly<Record<string, string>> },
+): Promise<Response> {
+  return await args.fetch(args.url, { headers: args.headers, redirect: "manual", signal: args.signal });
+}
+
 /** The header a bearer key rides on. */
 export const BEARER_HEADER = "authorization";
 

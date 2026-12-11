@@ -9,7 +9,7 @@
 
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { cachePolicyContextOf, providerLogger, refusalWords, resolvedScrubSet, responseReplaySupportedFor } from "#backends/http";
 import type { HostedTurn, WirePlan } from "#backends/language-model";
@@ -179,7 +179,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"]["chat-completions"]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.openaiCompat]["chat-completions"]),
   ];
   if (plan.toolResultErrorDropped) {
     warnings.push(TOOL_RESULT_ERROR_DROPPED);

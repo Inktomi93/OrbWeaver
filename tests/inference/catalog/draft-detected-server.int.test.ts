@@ -89,6 +89,9 @@ test("behind a model proxy a draft dials nothing through for a model the proxy h
   const picked = await caller.connection.draftCatalogModels({ providerId: CUSTOM_OPENAI_PROVIDER_ID, baseUrl: BASE_URL, model: MODEL });
   expect(picked.listed).toBe(true);
   expect(picked).not.toHaveProperty("detectedServer");
+  // The proxy's not-loaded refusal reaches the listing as itself: the probe's pinned GET hands a rejected fetch on
+  // unchanged, so the listing still tells "not loaded" from "nothing answered".
+  expect(picked).toMatchObject({ proxy: true, modelNotLoaded: true });
   // The positive control: the readiness check ran, and nothing was sent down the pass-through.
   expect(requests).toContain("/running");
   expect(requests.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
