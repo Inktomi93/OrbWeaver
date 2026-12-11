@@ -23,8 +23,8 @@ Both fail on main, so the side-generation sampling seal may no longer guard the 
 ## Done when
 
 - [ ] Both suites pass on main, the seal covers the current fold code with its planted literal refused, and the naming site is fixed or its exception recorded with the reason.
-- [ ] Every scope assertion in an enforcement-rule test names a file that exists (found from the code, never typed by hand), so a move fails loudly or still passes.
-- [ ] Every test that guards an enforcement rule's scope runs in the `repo-integrity` set in `lefthook.yml`, so a stale scope blocks the push.
+- [ ] The side-generation seal finds its files from the functions they declare, and every non-probe scope path in the level-scope suites goes through the tracked-file check, so a moved file fails loudly.
+- [ ] The scope suites this item touched run in the `repo-integrity` set in `lefthook.yml`. The five suites still on hand-typed paths move to 5277.
 
 ## Evidence
 
