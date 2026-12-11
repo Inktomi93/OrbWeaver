@@ -1,7 +1,7 @@
 // agent-sdk `provider.*` event lines over the shared `providerLogger` sink. Doctrine: logs are METADATA only —
 // never prompt/RP/system-prompt content. Bound ONCE per backend (`createAgentSdkLog`) — no global logger.
 
-import type { ProviderId, Wire } from "@orb/contracts/inference";
+import type { ProviderId } from "@orb/contracts/inference";
 import {
   PROVIDER_COMPACTION_EVENT,
   PROVIDER_DRIFT_EVENT,
@@ -17,11 +17,10 @@ import {
 } from "#backends/http";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import type { AgentSdkLog } from "./contract.ts";
-
-const WIRE = "agent-sdk" satisfies Wire;
+import { AGENT_SDK_WIRE } from "./contract.ts";
 
 export function createAgentSdkLog(log: InferenceLog, providerId: ProviderId): AgentSdkLog {
-  const base = providerLogger(log, WIRE, providerId);
+  const base = providerLogger(log, AGENT_SDK_WIRE, providerId);
   return {
     base,
     turn: (entry) => base.emit("info", PROVIDER_TURN_EVENT, { ...entry }),
@@ -39,8 +38,8 @@ export function createAgentSdkLog(log: InferenceLog, providerId: ProviderId): Ag
     leak: (entry) => base.emit("error", PROVIDER_LEAK_EVENT, { ...entry }),
     terminalTools: (entry) => base.emit(entry.mounted ? "debug" : "warn", PROVIDER_TERMINAL_TOOLS_EVENT, { ...entry }),
     compaction: (fields) => base.emit("warn", PROVIDER_COMPACTION_EVENT, fields),
-    info: (fields, message) => log.info({ wire: WIRE, providerId, ...fields }, message),
-    warn: (fields, message) => log.warn({ wire: WIRE, providerId, ...fields }, message),
-    debug: (fields, message) => log.debug({ wire: WIRE, providerId, ...fields }, message),
+    info: (fields, message) => log.info({ wire: AGENT_SDK_WIRE, providerId, ...fields }, message),
+    warn: (fields, message) => log.warn({ wire: AGENT_SDK_WIRE, providerId, ...fields }, message),
+    debug: (fields, message) => log.debug({ wire: AGENT_SDK_WIRE, providerId, ...fields }, message),
   };
 }

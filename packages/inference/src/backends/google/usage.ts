@@ -3,7 +3,7 @@
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { SharedV4ProviderMetadata } from "@ai-sdk/provider";
 import type { TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { modalitySchema } from "@orb/contracts/inference";
+import { modalitySchema, reasoningUsageOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -54,7 +54,7 @@ export function googleTokenUsageOf(raw: unknown): TokenUsage {
   return {
     tokensIn: prompt === undefined ? null : prompt + (toolPrompt ?? 0),
     tokensOut: candidates !== undefined && thoughts !== undefined ? candidates + thoughts : derivedOutput,
-    reasoningTokens: thoughts ?? null,
+    ...reasoningUsageOf(thoughts, "measured"),
     cacheReadTokens: usage?.cachedContentTokenCount ?? null,
     // GenerateContent reports implicit reads, not cache-creation billing. Explicit cache storage is a
     // separate endpoint and must not become an invented write charge on this generation.

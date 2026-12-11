@@ -43,6 +43,8 @@ export const sdkScriptedReplySchema = z.object({
   cost: z.number(),
   thinking: z.string().optional(),
   deltaThinking: z.string().optional(),
+  /** The runtime's own guess at the turn's thinking, written as its `thinking_tokens` frame. */
+  thinkingTokens: z.int().nonnegative().optional(),
 });
 export type SdkScriptedReply = z.infer<typeof sdkScriptedReplySchema>;
 
@@ -57,7 +59,7 @@ const sdkFramesSchema = z.object({
   interruptHold: z.literal(true).optional(),
   hang: z.boolean().optional(),
   delayMs: z.number().optional(),
-  /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */
+  /** Ask every in-process MCP server the turn mounted what it offers (each tool's name, description and input schema), and state the answer as the assistant's text. */
   probeMcp: z.boolean().optional(),
   /** With `probeMcp`, call these tools as the runtime does, and state each result as the assistant's text instead of the listing. */
   mcpCalls: z.array(z.object({ server: z.string(), tool: z.string(), arguments: z.record(z.string(), z.json()) })).optional(),
@@ -68,6 +70,8 @@ const sdkFramesSchema = z.object({
   /** With `reportImport`, the directory the query materialized for this spawn; the child reports the transcript it was seeded with. */
   runtime: z.string().optional(),
   reportImport: z.literal(true).optional(),
+  /** Report each user message the query sends on stdin, so a case reads the prompt the runtime received. */
+  reportPrompt: z.literal(true).optional(),
 });
 export type SdkFrames = z.infer<typeof sdkFramesSchema>;
 
@@ -94,14 +98,18 @@ export const turnReceiptSchema = z.object({
 });
 export const replyReceiptSchema = z.object({ text: z.string(), failed: z.boolean(), cost: z.number() });
 export const importReceiptSchema = z.object({ sessionId: z.uuid(), resume: z.uuid(), frames: z.array(z.json()) });
+/** One user message the query wrote to the runtime's stdin: the `MessageParam` it asks with. */
+export const promptReceiptSchema = z.object({ message: z.json() });
 export type TurnReceipt = z.infer<typeof turnReceiptSchema>;
 export type ReplyReceipt = z.infer<typeof replyReceiptSchema>;
 export type ImportReceipt = z.infer<typeof importReceiptSchema>;
+export type PromptReceipt = z.infer<typeof promptReceiptSchema>;
 
 const sdkReceiptSchema = z.discriminatedUnion("kind", [
   turnReceiptSchema.extend({ kind: z.literal("turn") }),
   replyReceiptSchema.extend({ kind: z.literal("reply") }),
   importReceiptSchema.extend({ kind: z.literal("import") }),
+  promptReceiptSchema.extend({ kind: z.literal("prompt") }),
 ]);
 export type SdkReceipt = z.infer<typeof sdkReceiptSchema>;
 

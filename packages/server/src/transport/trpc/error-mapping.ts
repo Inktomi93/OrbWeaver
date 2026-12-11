@@ -50,7 +50,7 @@
 // also carries an upstream 4xx body, and that is ACCEPTED on three stated assumptions:
 //   1. the surfaces that produce it are OWNER-SCOPED (a connection, its credential and its baseUrl are the
 //      caller's own; cross-tenant reach is held by the domain pre-gates),
-//   2. every upstream-derived message is `sanitizeApiError(redactSecretsFromText(…))` — true of
+//   2. every upstream-derived message is scrubbed then sanitized (`scrubbedText(…)`) — true of
 //      `providerErrorFromHttp` always, and of `fetchJson` only as of this commit. A THIRD upstream-prose
 //      path added without that composition re-opens this,
 //   3. the by-value scrub set is branded (`ProviderScrubSet`), so a credential-bearing boundary

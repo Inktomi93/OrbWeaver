@@ -27,6 +27,7 @@ function projectedCall(row: typeof imageryGenerations.$inferSelect, subjectHandl
       cacheReadTokens: row.cacheReadTokens,
       cacheWriteTokens: row.cacheWriteTokens,
       reasoningTokens: row.reasoningTokens,
+      reasoningTokenProvenance: row.reasoningTokenProvenance,
       costProvenance: row.costProvenance,
       costDetails: costDetailsSchema.nullable().catch(null).parse(row.costDetails),
       tokenDetails: tokenDetailsSchema.nullable().catch(null).parse(row.tokenDetails),

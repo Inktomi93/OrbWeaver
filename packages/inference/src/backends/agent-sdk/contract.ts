@@ -1,6 +1,6 @@
 import type { ApiKeySource } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
-import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel, Wire } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { everyMember } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
@@ -14,12 +14,14 @@ import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/b
 import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
 import type { ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
 import type { ProviderError, ProviderScrubSet } from "#src/contract/errors.ts";
-import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
+import type { ErrorClassification, ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
 import type { AgentSdkSessionId } from "#src/contract/identity.ts";
-import type { InferenceDeps, InferenceLog, SpawnIdentity } from "#src/contract/runtime.ts";
+import type { AddSpanEvent, InferenceDeps, InferenceLog, SpawnIdentity } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
-import type { PlannedResponseFormat } from "#src/contract/structured.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+
+/** The wire this backend serves, for its records and its side-generation chat turns. */
+export const AGENT_SDK_WIRE = "agent-sdk" satisfies Wire;
 
 /** Per-turn knobs written into the subprocess env. Boolean fields opt OUT with `=== false`, distinguishing
  *  "unset" from "explicitly off". */
@@ -62,6 +64,7 @@ export interface AgentSdkBackendDeps {
   readonly captureWire?: InferenceDeps["captureWire"];
   readonly captureWireScope?: WireCaptureScope | undefined;
   readonly imageToPng?: InferenceDeps["imageToPng"];
+  readonly addSpanEvent?: AddSpanEvent | undefined;
   /** The bounded-probe/watchdog timer seam; the root passes its unref'd scheduler. */
   readonly scheduleTimeout: AgentSdkDeps["scheduleTimeout"];
   readonly scheduleIdleTimeout: AgentSdkDeps["scheduleIdleTimeout"];
@@ -138,6 +141,8 @@ export interface AgentSdkDeps {
   readonly scheduleIdleTimeout: ScheduleOp;
   readonly captureWire?: WireCaptureSink | undefined;
   readonly captureWireScope?: WireCaptureScope | undefined;
+  /** The request span's event seam; absent ⇒ no span in scope. */
+  readonly addSpanEvent?: AddSpanEvent | undefined;
   /** The per-connection spawn env: the connection's token + the funder's runtime dir + the host baseline. */
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
 }
@@ -163,9 +168,11 @@ export interface TurnStreamContext {
   readonly resolvedContextWindow: number | null;
   readonly resolvedMaxOutputTokens: number | null;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
-  readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];
-  /** The planned payload when the request carried a `responseFormat` (`outputFormat: json_schema` mounted). */
-  readonly structured?: PlannedResponseFormat | undefined;
+  readonly safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"];
+  readonly failureClassOf: AgentSdkQueryLease["failureClassOf"];
+  /** True when the request carried a `responseFormat` (`outputFormat: json_schema` mounted): the reply is the
+   *  `structured_output` frame's payload, which the runner folds against its plan. */
+  readonly expectsStructured: boolean;
   /** True when the request's TERMINAL tools actually MOUNTED (D112). */
   readonly captureTerminalTools?: boolean | undefined;
   /** What the spawned runtime was told for effort (`ChatResult.appliedEffort`): `none` when thinking was disabled,
@@ -236,6 +243,8 @@ export interface AgentSdkQueryLease extends AsyncDisposable {
   readonly query: ReturnType<AgentSdkQuery>;
   readonly stderrTail: () => string;
   readonly safeErrorMessage: (error: unknown) => string;
+  /** How a failure the query raised that is no {@link ProviderError} classifies: a cancel, the child exiting, or the floor. */
+  readonly failureClassOf: (error: unknown) => ErrorClassification;
 }
 
 export interface AgentSdkExecution extends AgentSdkLifetime {

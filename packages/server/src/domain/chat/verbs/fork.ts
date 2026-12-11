@@ -265,6 +265,7 @@ function forkVariantValues(args: {
     // The reasoning-token count and the cost breakdown are economics figures beside `tokensOut`/`costUsd` — numbers,
     // no prose, the same member-readable readout.
     reasoningTokens: variant.reasoningTokens,
+    reasoningTokenProvenance: variant.reasoningTokenProvenance,
     costUsd: variant.costUsd,
     costProvenance: variant.costProvenance,
     costDetails: variant.costDetails,

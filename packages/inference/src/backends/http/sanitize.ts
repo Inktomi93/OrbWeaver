@@ -10,8 +10,8 @@
 // credential literal in half (`k<x>ey` becomes `k ey`, a key straddling the cap loses its tail), and a fragmented literal
 // matches neither its raw nor its JSON-escaped spelling, so the by-value scrub (`redactSecretsFromText`) never reaches the
 // remainder and the fragment rides `ProviderError.message` into the `securityEvent` and the credential audit row. Every
-// caller therefore spells it `sanitizeApiError(redactSecretsFromText(x, secrets))`, so the scrub reads intact text and the
-// cap applies to already-scrubbed bytes. The reverse composition is a leak. The scrub's redaction markers
+// caller therefore goes through `scrubbedText`, which scrubs intact text and caps already-scrubbed bytes. The reverse
+// composition is a leak. The scrub's redaction markers
 // (`█ ■ ◆ ● ¤ § ¶ ※`) are neither C0 controls nor markup, so `Bearer █` survives the whitespace collapse.
 // Decode before both: a JSON body's `\u` escapes are decoded first (`decodedJsonText`), and words pulled out of a parsed
 // body are scrubbed and sanitized after the parse.
@@ -42,7 +42,7 @@ import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
 import type { ScrubSource } from "#src/contract/http.ts";
-import { secretHeaderValues } from "./secret-scrub.ts";
+import { redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
 
 export const DEFAULT_SANITIZE_MAX_LEN = 500;
 
@@ -66,6 +66,12 @@ export function sanitizeApiError(raw: string, maxLen: number = DEFAULT_SANITIZE_
     cleaned = `${cleaned.slice(0, maxLen)}… [truncated]`;
   }
   return cleaned;
+}
+
+/** Upstream text as it may reach a log line, a span or a `ProviderError.message`: scrubbed of `secrets` on intact
+ *  text first, then sanitized (the order law in the file header). */
+export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: number = DEFAULT_SANITIZE_MAX_LEN): string {
+  return sanitizeApiError(redactSecretsFromText(raw, secrets), maxLen);
 }
 
 /**

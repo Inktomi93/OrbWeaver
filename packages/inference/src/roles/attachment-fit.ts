@@ -70,8 +70,9 @@ const CONVERTER_TAKES = {
   // `@ai-sdk/google` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
   // under its own media type.
   google: () => "carried",
-  // The runtime's prompt carries text and the turn's images (`promptImages`); the projection renders any other file
-  // part as its marker (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
+  // The runtime takes a user turn's pictures as image blocks, beside the prompt (`promptImages`) or in the session seed;
+  // the projection renders any other file part as its marker and names its kind on `withheldAttachments`
+  // (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
   "agent-runtime": (_type, kind) => (kind === "image" ? "carried" : "withheld"),
 } as const satisfies Readonly<Record<MediaConverter, (type: string, kind: HistoryMediaKind) => AttachmentVerdict>>;
 

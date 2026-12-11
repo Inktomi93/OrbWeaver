@@ -99,6 +99,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       captureWire: deps.captureWire,
       captureWireScope,
       imageToPng: deps.imageToPng,
+      addSpanEvent: deps.addSpanEvent,
       runSideGen: sideGen,
     });
   let cancelled = false;

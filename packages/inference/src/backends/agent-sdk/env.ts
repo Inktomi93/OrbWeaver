@@ -10,7 +10,7 @@
 
 import process from "node:process";
 import type { AgentSdkAuth, ProviderAuth, Wire } from "@orb/contracts/inference";
-import { isAgentSdkAuth } from "@orb/contracts/inference";
+import { isAgentSdkAuth, WIRE_DEFS } from "@orb/contracts/inference";
 import type { CLAUDE_RUNTIME_ENV_KNOBS, ClaudeIsolationPinKey } from "@orb/contracts/preset";
 import {
   ANTHROPIC_API_KEY_ENV,
@@ -189,15 +189,6 @@ const RUNTIME_SCOPES: Readonly<Record<AgentSdkAuth, (credentialId: UserCredentia
   apiKey: (credentialId) => ({ tool: "claude-api", credentialId }),
 };
 
-// The wires whose routes spawn Claude runtime children.
-const SPAWNS_CLAUDE: Readonly<Record<Wire, boolean>> = {
-  "agent-sdk": true,
-  "openai-compat": false,
-  "anthropic-messages": false,
-  "google-generative-ai": false,
-  "local-light": false,
-};
-
 /** The runtime directory scope a key's children run in, from the sign-in of the row it was saved for; `undefined` for a
  *  key whose children keep no runtime directory (a row with no agent-sdk route, or an auth the agent-sdk wire refuses).
  *  Any route counts, not the leading one: a row that also speaks agent-sdk spawns children on that route. A directory
@@ -206,7 +197,9 @@ export function claudeRuntimeScopeOf(
   signIn: { readonly routes: readonly { readonly wire: Wire }[]; readonly auth: ProviderAuth },
   credentialId: UserCredentialId,
 ): ClaudeRuntimeScope | undefined {
-  return signIn.routes.some((route) => SPAWNS_CLAUDE[route.wire]) && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
+  return signIn.routes.some((route) => WIRE_DEFS[route.wire].runtime === "subprocess") && isAgentSdkAuth(signIn.auth)
+    ? RUNTIME_SCOPES[signIn.auth](credentialId)
+    : undefined;
 }
 
 // What a sign-in with no saved secret tells its owner to supply.

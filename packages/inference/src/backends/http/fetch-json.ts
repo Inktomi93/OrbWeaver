@@ -31,7 +31,7 @@ import { classifyFailedAnswer, credentialDetail, refusalWords } from "./error-cl
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
+import { NO_PROVIDER_SECRETS, sanitizeApiError, scrubbedText } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
@@ -51,7 +51,7 @@ async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<
 // A keyed boundary never keeps the raw thrown object: a parse error quotes a slice of the reflected body, and a
 // transport error is the injected fetch's own text. The same rule `providerErrorFromHttp` states for the SDK path.
 function safeCause(secrets: ProviderScrubSet, cause: unknown): unknown {
-  return secrets === NO_PROVIDER_SECRETS ? cause : new Error(sanitizeApiError(redactSecretsFromText(errorMessage(cause), secrets)));
+  return secrets === NO_PROVIDER_SECRETS ? cause : new Error(scrubbedText(errorMessage(cause), secrets));
 }
 
 /** The URL a `fetch` input names, which a relative redirect resolves against. */

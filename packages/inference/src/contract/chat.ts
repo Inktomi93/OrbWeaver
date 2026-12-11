@@ -473,9 +473,18 @@ export interface ChatTurnTools {
   readonly terminal?: readonly ChatTool[] | undefined;
 }
 
-/** The content a seed frame may carry: the SDK's text and tool-exchange parts. Media is excluded (the agent-sdk seed
- *  has no image channel); the tool-exchange parts ride as STRUCTURE. */
-export type AgentSeedBlock = LanguageModelV4TextPart | LanguageModelV4ToolCallPart | LanguageModelV4ToolResultPart;
+/** The Messages API's own closed set of image media types. */
+export const ANTH_IMAGE_MEDIA_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+export type AnthImageMediaType = (typeof ANTH_IMAGE_MEDIA_TYPES)[number];
+/** A Messages API image content block, spelled structurally: the package depends on no Anthropic SDK. */
+export type AnthImageBlock =
+  | { readonly type: "image"; readonly source: { readonly type: "base64"; readonly ["media_type"]: AnthImageMediaType; readonly data: string } }
+  | { readonly type: "image"; readonly source: { readonly type: "url"; readonly url: string } };
+
+/** The content a seed frame may carry: the SDK's text and tool-exchange parts, which ride as STRUCTURE, and a user
+ *  row's picture as the Anthropic image block the runtime records for a prompt image, so a reseeded history holds
+ *  what a resumed one does. Any other media has no seed channel. */
+export type AgentSeedBlock = LanguageModelV4TextPart | LanguageModelV4ToolCallPart | LanguageModelV4ToolResultPart | AnthImageBlock;
 
 export interface AgentSeedTurn {
   readonly role: Exclude<MessageRole, "system">;
@@ -604,6 +613,9 @@ interface SessionArm {
   readonly prompt: string;
   /** Images on the prompt's user turn, as URLs or data URLs; they ride beside the prompt text. Absent ⇒ none. */
   readonly promptImages?: readonly string[] | undefined;
+  /** The attachment kinds the projection left as their marker because neither the prompt nor the seed has a block for
+   *  them; the runner reports each under its drop code, as {@link HistoryArm}'s field of the same name. Absent withheld none. */
+  readonly withheldAttachments?: readonly HistoryMediaKind[] | undefined;
   /** The system rows below the history (a depth-0 system injection the capability kept), lifted off the
    *  transcript. The runner delivers them beside the prompt through the `UserPromptSubmit` hook, their own
    *  position. Absent ⇒ none. */
@@ -756,19 +768,26 @@ const V4_FINISH_REASON = {
   other: "other",
 } as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
-// Anthropic's stop words, which a router may pass through on an OpenAI-compatible chat route (LiteRouter does for
-// Claude ids) where the SDK reads them as `other`. No wire uses these words for anything else.
-const PASSED_THROUGH_STOP_WORDS: Readonly<Partial<Record<string, NormalizedFinishReason>>> = {
+/** The Messages API's stop words, each as the reason a turn records: the one table the agent-sdk finish fold spreads
+ *  and a router's pass-through reads. */
+export const ANTHROPIC_STOP_WORDS = {
   ["end_turn"]: "stop",
   ["stop_sequence"]: "stop",
   ["max_tokens"]: "length",
+  ["model_context_window_exceeded"]: "length",
   ["tool_use"]: "tool",
   refusal: "filter",
-};
+  ["pause_turn"]: "other",
+} as const satisfies Readonly<Record<string, NormalizedFinishReason>>;
 
+function isAnthropicStopWord(raw: string): raw is keyof typeof ANTHROPIC_STOP_WORDS {
+  return Object.hasOwn(ANTHROPIC_STOP_WORDS, raw);
+}
+
+// A router may pass Anthropic's stop words through on an OpenAI-compatible chat route (LiteRouter does for Claude ids),
+// where the SDK reads them as `other`. No wire uses these words for anything else.
 export function finishReasonOfV4({ unified, raw }: LanguageModelV4FinishReason): NormalizedFinishReason {
-  const passedThrough = unified === "other" && raw !== undefined && Object.hasOwn(PASSED_THROUGH_STOP_WORDS, raw) ? PASSED_THROUGH_STOP_WORDS[raw] : undefined;
-  return passedThrough ?? V4_FINISH_REASON[unified];
+  return unified === "other" && raw !== undefined && isAnthropicStopWord(raw) ? ANTHROPIC_STOP_WORDS[raw] : V4_FINISH_REASON[unified];
 }
 
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the

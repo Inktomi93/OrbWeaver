@@ -15,7 +15,7 @@
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsTurnScopedSystem, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -397,7 +397,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     ...(iterated === null
       ? {}
       : {
-          tokenUsage: { ...iterated.tokenUsage, reasoningTokens: drain.usage?.outputTokens.reasoning ?? null },
+          tokenUsage: { ...iterated.tokenUsage, ...reasoningUsageOf(drain.usage?.outputTokens.reasoning, "measured") },
           estimatedCost: iterated.cost,
         }),
   });

@@ -129,6 +129,7 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       cacheReadTokens: result.usage.cacheReadTokens,
       cacheWriteTokens: result.usage.cacheWriteTokens,
       reasoningTokens: result.usage.reasoningTokens,
+      reasoningTokenProvenance: result.usage.reasoningTokenProvenance,
       contextWindow: result.usage.contextWindow,
       costUsd: result.usage.costUsd,
       costProvenance: result.usage.costProvenance,
