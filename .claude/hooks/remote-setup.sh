@@ -7,7 +7,8 @@
 #     every later Bash command. `pnpm runtime set node -g` is no use here: it resolves the newest 26.x from
 #     unofficial-builds.nodejs.org, which the cloud network refuses.
 #   - history: the pre-push showcase check runs `git describe --tags`, which finds nothing in a shallow clone.
-# stdout lands in the session's context, so it carries one line; the tool output goes to stderr.
+#   - search tools: ast-grep and CodeGraph at the versions cloud-pins.sh names, and a CodeGraph index.
+# stdout lands in the session's context, so it carries a few lines; the tool output goes to stderr.
 set -uo pipefail
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" || exit 0
@@ -21,10 +22,32 @@ fi
 FAILED=()
 CI=1 pnpm install --frozen-lockfile >&2 || FAILED+=("pnpm install --frozen-lockfile")
 
-# The recon skill and the scout agent search code shape with ast-grep; the pin matches the owner's machine.
-AST_GREP_PACKAGE="@ast-grep/cli@0.51.3"
-if ! command -v ast-grep >/dev/null 2>&1; then
+# The recon skill, the scout agent and the lanes search with ast-grep and CodeGraph.
+# shellcheck source=cloud-pins.sh
+source .claude/hooks/cloud-pins.sh
+command -v ast-grep >/dev/null 2>&1 ||
   npm install --global --no-fund --no-audit "$AST_GREP_PACKAGE" >&2 || FAILED+=("npm install --global $AST_GREP_PACKAGE")
+command -v codegraph >/dev/null 2>&1 ||
+  npm install --global --no-fund --no-audit "$CODEGRAPH_PACKAGE" >&2 || FAILED+=("npm install --global $CODEGRAPH_PACKAGE")
+
+# The index build takes about a minute and several GB on a large machine, so it runs detached and the session starts
+# at once; the MCP server picks the index up when it lands. This hook also runs on resume, compact and clear:
+#   - a finished index (the marker) is left to the server's own watcher; `codegraph sync` fails on the server's lock.
+#   - a build whose lock holder is alive is still running.
+#   - anything else is a build that died part way, and a partial database answers wrongly, so it is rebuilt.
+# CODEGRAPH_PPID_POLL_MS=0 stops codegraph's parent watchdog, which otherwise ends the build when this hook exits.
+INDEX_NOTE=""
+INDEX_DONE=.codegraph/cloud-index-complete
+INDEX_LOCK=.codegraph/codegraph.lock
+INDEX_LOG="${TMPDIR:-/tmp}/codegraph-index.log"
+if ! command -v codegraph >/dev/null 2>&1 || [ -f "$INDEX_DONE" ]; then
+  :
+elif [ -f "$INDEX_LOCK" ] && kill -0 "$(cat "$INDEX_LOCK")" 2>/dev/null; then
+  INDEX_NOTE="--- codegraph: the index is still building (log: $INDEX_LOG). Until it finishes, use rg and ast-grep."
+else
+  rm -rf .codegraph
+  CODEGRAPH_PPID_POLL_MS=0 nohup setsid sh -c 'codegraph init -y . && touch "$1"' sh "$INDEX_DONE" </dev/null >"$INDEX_LOG" 2>&1 &
+  INDEX_NOTE="--- codegraph: the index is building in the background (log: $INDEX_LOG). Until it finishes, use rg and ast-grep."
 fi
 
 NODE_BIN=$(readlink -f node_modules/.bin/node 2>/dev/null || true)
@@ -44,8 +67,9 @@ for tool in codegraph ast-grep; do
   command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool")
 done
 if [ "${#MISSING[@]}" -gt 0 ]; then
-  echo "--- not installed here: ${MISSING[*]}. Answer code questions with rg and the TypeScript tools; the codegraph MCP server cannot start."
+  echo "--- not installed here: ${MISSING[*]}. Answer code questions with rg and the TypeScript tools."
 fi
+[ -n "$INDEX_NOTE" ] && echo "$INDEX_NOTE"
 if [ "${#FAILED[@]}" -eq 0 ]; then
   echo "--- cloud setup: dependencies and git hooks installed, Node $("$NODE_BIN" -v) first on PATH, full history and tags fetched"
 else
