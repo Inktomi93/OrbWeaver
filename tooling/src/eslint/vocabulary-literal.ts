@@ -35,6 +35,9 @@ export const VOCABULARY_HOMES = [
   { members: "CHAT_BODY_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
   { members: "CHAT_WIRE_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
   { members: "OUTPUT_CAP_FIELD", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "EFFORT_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "THINKING_OFF_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "CHAT_DELTA_KEY", file: "/packages/contracts/src/inference/features.ts" },
 ] as const;
 
 interface Vocabulary {

@@ -3,6 +3,7 @@
 // no response replay, so its cache policy context says so.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { cachePolicyContextOf, providerLogger, resolvedScrubSet, typedTurnFailure } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
@@ -37,14 +38,14 @@ import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "
 import type { GoogleBackendDeps } from "./contract.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleProviderFor } from "./model.ts";
-import { GOOGLE_OPTION_KEY, GOOGLE_WIRE, googleAppliedEffort, googleOptions } from "./options.ts";
+import { GOOGLE_OPTION_KEY, googleAppliedEffort, googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleServedTierOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
 // One Gemini turn as compose plans it, beside the prompt layout its ask read.
 interface GoogleTurnPlan {
   readonly plan: WirePlan;
-  readonly composed: ComposedTurn<typeof GOOGLE_WIRE> | ComposeRefusal;
+  readonly composed: ComposedTurn<typeof WIRE.googleGenerativeAi> | ComposeRefusal;
 }
 
 /** Compose a Gemini turn without sending it. The runner sends this plan, and the route selector composes the same
@@ -64,7 +65,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
     preset: req.params.responseCache,
     request: req.responseCache,
   });
-  const composed = composeTurn(GOOGLE_WIRE, connection, generation, composeAskOf(req, plan, cache));
+  const composed = composeTurn(WIRE.googleGenerativeAi, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), composed };
 }
 
@@ -83,7 +84,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[GOOGLE_WIRE][GOOGLE_WIRE]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.googleGenerativeAi][WIRE.googleGenerativeAi]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const secrets = resolvedScrubSet(connection);
@@ -92,12 +93,12 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
   const nativeIdentity: { servedModel: string | null } = { servedModel: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
-  const attempt = { book: witnessBook(), logprobs: logprobTap(GOOGLE_WIRE, knobs.logprobs) };
+  const attempt = { book: witnessBook(), logprobs: logprobTap(WIRE.googleGenerativeAi, knobs.logprobs) };
   const options = googleOptions(req, composed, generation, warnings);
   const drain = await turn.typed(
     turn.retry((markCommitted) => {
       attempt.book = witnessBook();
-      attempt.logprobs = logprobTap(GOOGLE_WIRE, knobs.logprobs);
+      attempt.logprobs = logprobTap(WIRE.googleGenerativeAi, knobs.logprobs);
       const { book, logprobs } = attempt;
       const model = googleProviderFor({
         connection,

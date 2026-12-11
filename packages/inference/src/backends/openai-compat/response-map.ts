@@ -3,12 +3,12 @@
 // chunk schema. It runs after the wire capture's tap (`packages/inference/src/backends/language-model/fetch.ts`), so the
 // capture holds the bytes the server sent, and only on a 2xx: an error body reaches the SDK's own failed-response handler
 // as the server wrote it.
-//   • A declared-JSON 2xx that does not parse is a retryable `server` error, never an empty success.
+//   • A declared-JSON 2xx that does not parse is the final `notJsonReply`, never an empty success.
 
 import { isPlainObject } from "@orb/kit/guards";
-import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
+import { parseJsonText } from "@orb/kit/json";
+import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, notJsonReply, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
 import type { ResponseMap } from "#contract";
-import { ProviderError } from "#contract";
 import { CHAT_WIRE_KEY, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 
 /** What one reshape reads: the row's map and reasoning spellings, and the label a refusal names. */
@@ -184,27 +184,16 @@ function reshapedStream(body: ReadableStream<Uint8Array>, args: ReshapeArgs): Re
   });
 }
 
-function notJsonError(label: string, cause: unknown): ProviderError {
-  return new ProviderError({ kind: "server", retryable: true, message: `${label}: the endpoint declared a JSON body that did not parse`, cause });
-}
-
-function parseDeclaredJson(text: string, label: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw notJsonError(label, cause);
-  }
-}
-
 async function reshapedResponse(res: Response, args: ReshapeArgs): Promise<Response> {
   const contentType = (res.headers.get(CONTENT_TYPE) ?? "").toLowerCase();
   if (contentType.includes(EVENT_STREAM) && res.body !== null) {
     return new Response(reshapedStream(res.body, args), { status: res.status, statusText: res.statusText, headers: res.headers });
   }
   if (contentType.includes(JSON_CONTENT_TYPE)) {
-    // A declared-JSON 2xx that does not parse is a `server` error, never an empty success.
-    const text = await readSuccessBody(res, args.label);
-    const parsed = parseDeclaredJson(text, args.label);
+    const parsed = parseJsonText(await readSuccessBody(res, args.label));
+    if (parsed === undefined) {
+      throw notJsonReply(args.label, res.status);
+    }
     return new Response(JSON.stringify(reshapeEvent(parsed, args, false)), { status: res.status, statusText: res.statusText, headers: res.headers });
   }
   return res;

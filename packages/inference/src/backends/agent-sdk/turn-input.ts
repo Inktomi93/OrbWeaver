@@ -373,6 +373,11 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
   return createAgentToolServer({ name: MCP_NAMESPACE, version: MCP_SERVER_VERSION, tools });
 }
 
+// The input fields the request does not take by name: the connection is narrowed to the wire, the tools mount as servers,
+// the history becomes seed frames and a prompt, the route offer is the route selector's alone, and `reasoningTags` stays
+// behind.
+type SessionCopiedField = Exclude<keyof ChatTurnInput, "connection" | "tools" | "history" | "routeOffer" | "reasoningTags">;
+
 /**
  * The neutral turn → this backend's request arm. Trailing depth-0 system rows are lifted out of the transcript into
  * `tailSystem`, because the SDK delivers mid-conversation system authority through the `UserPromptSubmit` hook rather
@@ -388,19 +393,34 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
   const extract = extractTrailingSystemRows(floor.history);
   const offer = input.tools?.offer;
   const terminal = input.tools?.terminal;
-  return {
-    // The whole resolved connection rides the request: provider row, credential, folded features, extras and
-    // capability. The runtime picks the wire off it; nothing here re-derives a routing fact.
-    connection,
+  // One entry per input field the request carries, so a field added to the input fails `tsc` here until it is copied or
+  // named in `SessionCopiedField`'s exclusions, as the array wires' projection does (`roles/chat-request.ts`).
+  const copied: { readonly [K in SessionCopiedField]: AgentSdkChatRequest[K] } = {
     params: input.params,
     onObservedResult: input.onObservedResult,
     onRouteChosen: input.onRouteChosen,
     systemPrompt: input.systemPrompt,
-    ...(input.posture !== undefined ? { posture: input.posture } : {}),
-    ...(input.responseCache !== undefined ? { responseCache: input.responseCache } : {}),
-    ...(input.attachmentQuality !== undefined ? { attachmentQuality: input.attachmentQuality } : {}),
-    ...(input.cacheBreakpointDepth !== undefined ? { cacheBreakpointDepth: input.cacheBreakpointDepth } : {}),
-    ...(input.slopAllowNames !== undefined ? { slopAllowNames: input.slopAllowNames } : {}),
+    posture: input.posture,
+    responseCache: input.responseCache,
+    attachmentQuality: input.attachmentQuality,
+    cacheBreakpointDepth: input.cacheBreakpointDepth,
+    slopAllowNames: input.slopAllowNames,
+    // responseFormat rides the SDK's own outputFormat (json_schema) — never silently dropped.
+    responseFormat: input.responseFormat,
+    // The seed rides so the RUNNER names its drop (`prefill_reasoning_dropped`): the SDK prompt has no slot
+    // for a continuation row, but a stated seed must never vanish at this projection in silence.
+    prefillReasoning: input.prefillReasoning,
+    onEvent: input.onEvent,
+    chatId: input.chatId,
+    buddyStep: input.buddyStep,
+    onDelta: input.onDelta,
+    signal: input.signal,
+  };
+  return {
+    // The whole resolved connection rides the request: provider row, credential, folded features, extras and
+    // capability. The runtime picks the wire off it; nothing here re-derives a routing fact.
+    connection,
+    ...copied,
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
     ...(floor.warnings.length > 0 ? { roleFloor: floor.warnings } : {}),
     ...(offer !== undefined
@@ -410,19 +430,9 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
           ...(offer.afterRound === undefined ? {} : { toolRoundGate: offer.afterRound }),
         }
       : {}),
-    // responseFormat rides the SDK's own outputFormat (json_schema) — never silently dropped.
-    ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
     // The TERMINAL channel (D112): the runner mounts these as its own deny-on-use MCP server and hands the
     // co-emitted calls back on `result.toolCalls` — the SAME field the array wires report.
     ...(terminal !== undefined ? { terminalTools: terminal } : {}),
-    // The seed rides so the RUNNER names its drop (`prefill_reasoning_dropped`): the SDK prompt has no slot
-    // for a continuation row, but a stated seed must never vanish at this projection in silence.
-    ...(input.prefillReasoning !== undefined ? { prefillReasoning: input.prefillReasoning } : {}),
-    ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
-    chatId: input.chatId,
-    buddyStep: input.buddyStep,
-    onDelta: input.onDelta,
     ...sessionTranscriptOf(extract.rows),
-    signal: input.signal,
   };
 }

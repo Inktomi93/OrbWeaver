@@ -1,7 +1,7 @@
 // The Anthropic Models API (`GET /v1/models`): each row's window, output ceiling, thinking types, efforts, image input,
 // structured output and retirement, read for the advertised tier. Each row decodes alone; a field of the wrong shape
 // states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
-import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
+import type { ModelListing, ProviderId } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "#backends/anthropic-messages";
@@ -13,7 +13,6 @@ import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 
-const ANTHROPIC_WIRE: Wire = WIRE.anthropicMessages;
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
 const LIST_LABEL = "Anthropic models";
@@ -106,7 +105,7 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
   const listed = await readPagedList({
     dial,
     fetch: fetchImpl,
-    wire: ANTHROPIC_WIRE,
+    wire: WIRE.anthropicMessages,
     headers: headersOf(dial),
     envelope: listSchema,
     urlOf: (afterId) => {
@@ -137,7 +136,7 @@ export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fe
       ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
       ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
     }));
-    return listingOf(models, { route: { provider, wire: ANTHROPIC_WIRE }, label: dial.label, warn: dial.warn });
+    return listingOf(models, { route: { provider, wire: WIRE.anthropicMessages }, label: dial.label, warn: dial.warn });
   } catch (err) {
     // A catalog read failure is not a generation failure: the model pane reads `{ listed: false, reason }`, and an
     // explicit model still runs.

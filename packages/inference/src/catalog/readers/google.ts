@@ -1,6 +1,6 @@
 // Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
-import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelListing, ProviderId } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl } from "#backends/google";
@@ -11,8 +11,6 @@ import { refusedLimits, reportRefusedLimits, STATED_FLAG, STATED_LIMIT, STATED_N
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
-
-const GOOGLE_WIRE: Wire = WIRE.googleGenerativeAi;
 
 // The fields of one listed model this reader keeps.
 const modelRowSchema = z
@@ -53,7 +51,7 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
     return [];
   }
   const id = googleModelId(row.name);
-  const output = kind === "generation" ? curatedOutputModalities({ model: id, route: { provider, wire: GOOGLE_WIRE } }) : undefined;
+  const output = kind === "generation" ? curatedOutputModalities({ model: id, route: { provider, wire: WIRE.googleGenerativeAi } }) : undefined;
   return [
     {
       ...bareCatalogEntry({ id, name: row.displayName, contextLength: row.inputTokenLimit ?? null }),
@@ -74,7 +72,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
   const listed = await readPagedList({
     dial,
     fetch: fetchImpl,
-    wire: GOOGLE_WIRE,
+    wire: WIRE.googleGenerativeAi,
     headers: listHeaders(dial, { [KEY_HEADER]: dial.secret }),
     envelope: modelsSchema,
     urlOf: (pageToken) => {
@@ -96,7 +94,11 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
 export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
   // Discovery is optional: a failure is `{ listed: false, reason }` with the scrubbed reason, and an explicit model id still runs.
   try {
-    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), { route: { provider, wire: GOOGLE_WIRE }, label: dial.label, warn: dial.warn });
+    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), {
+      route: { provider, wire: WIRE.googleGenerativeAi },
+      label: dial.label,
+      warn: dial.warn,
+    });
   } catch (err) {
     return failedListing(err, dial.secrets);
   }

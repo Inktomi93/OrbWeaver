@@ -21,6 +21,7 @@ export {
   fetchJson,
   isRedirect,
   keyCheckUrl,
+  notJsonReply,
   openAiPath,
   redirectRefusal,
   requestUrlOf,

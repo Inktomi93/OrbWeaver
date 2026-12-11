@@ -11,7 +11,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
-import type { LocalLightDevice, LocalTextEncoding, RerankOnnx, Wire } from "@orb/contracts/inference";
+import type { LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
@@ -28,7 +28,6 @@ import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABO
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
-const LOCAL_LIGHT_WIRE = WIRE.localLight satisfies Wire;
 // Small on purpose — each ONNX session holds native (off-heap) memory.
 const MODEL_CACHE_CAP = 4;
 // The module loader caches the evaluated module, so a repeat call resolves the same namespace without a second load.
@@ -714,7 +713,7 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
           );
           if (encoded.windows > 1) {
             log.warn(
-              { provider: true, wire: LOCAL_LIGHT_WIRE, event: EMBED_WINDOWED_EVENT, model: modelId, index, chars: text.length, windows: encoded.windows },
+              { provider: true, wire: WIRE.localLight, event: EMBED_WINDOWED_EVENT, model: modelId, index, chars: text.length, windows: encoded.windows },
               EMBED_WINDOWED_EVENT,
             );
           }
@@ -766,7 +765,7 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
                 log.warn(
                   {
                     provider: true,
-                    wire: LOCAL_LIGHT_WIRE,
+                    wire: WIRE.localLight,
                     event: RERANK_CLAMPED_EVENT,
                     model: modelId,
                     side,
