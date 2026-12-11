@@ -1,6 +1,6 @@
 ---
 kind: bug
-status: open
+status: done
 updated: 2026-12-11
 priority: P3
 challenge: C
@@ -12,16 +12,16 @@ area: inference
 
 ## What
 
-`openai-compat/tokens.ts` forget takes the all-servers branch (undefined base url) by deleting held keys but calls `snapshotStore.deletePrefix` only when a prefix exists, while `contract.ts` promises forgetting happens "in memory and in the store". A probe with the real createTokenLexicon and a counting stub showed the word coming back undialled after forget(undefined) (store keys unchanged, refetch counted), with a control proving the baseUrl branch does reach the store. Latent: every current caller passes a concrete url.
+`openai-compat/tokens.ts` forget takes the all-servers branch (undefined base url) by deleting held keys but calls `snapshotStore.deletePrefix` only when a prefix exists, while `contract.ts` promises forgetting happens "in memory and in the store". A probe with the real createTokenLexicon and a counting stub showed the word coming back undialled after forget(undefined) (store keys unchanged, refetch counted), with a control proving the baseUrl branch does reach the store. Refuted at external validation: the one live undefined-passing caller — endpoint refresh — deletes the whole endpoint store prefix immediately before the call, so the effect cannot surface. See Evidence.
 
 ## Why
 
-A half-kept promise on a declared door; the first caller that passes undefined gets forgotten words resurrected from the store with no diagnostic.
+A half-kept promise on a declared door — except the composition that owns the door already pays the store half, so the promise holds in practice and fails only as documentation.
 
 ## Done when
 
-Either complete the store deletion for the undefined branch (`deletePrefix("")` if the port admits an empty prefix — verify SettingsKvPort semantics — else enumerate-and-delete), or narrow the contract doc to one server and say why. The probe becomes a planted test in both directions.
+Closed at validation: nothing to build. Optional residue if the owner wants it — one TSDoc line on contract.ts stating that the all-servers store half belongs to the caller's endpoint-prefix delete (the draft-13c class: a documentation imprecision, not a work item).
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Refuted at pin `1fb8518ad0` by `reports/code-reviewer/2026-12-10-blind-iter1-validate-board.md` §5226: `catalog-mirrors.ts:188-191` runs `deletePrefix(ENDPOINT_CATALOG_PREFIX)` before `forget(undefined)`, and every token key sits under that prefix (`catalog-keys.ts:59-66`). Composed probe through `catalogs.refresh`: before=1, after=0; hosted-provider control=1. The proposed `deletePrefix("")` throws (`kv.ts:18-21,38`) and `SnapshotStore` has no enumerate verb (`runtime.ts:298-304`). The lane's producer miss: `rg .forget(` judged argument TEXT and missed the `string | undefined` parameter (`catalog-mirrors.ts:175`).
