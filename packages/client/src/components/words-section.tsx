@@ -56,7 +56,7 @@ import { RowActionsMenu } from "./row-actions-menu.tsx";
 import { WordEffectControl } from "./word-effect-control.tsx";
 import { NewListDialog } from "./word-list-name-dialog.tsx";
 
-export interface WordsSectionProps {
+interface WordsSectionProps {
   /** Whether the Chat model takes word bias or banned phrases, so the attachment and the preset's own phrases apply. */
   readonly listsShown: boolean;
   /** Whether the Chat model takes a slop list. */

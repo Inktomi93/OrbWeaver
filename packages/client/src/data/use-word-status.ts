@@ -19,7 +19,7 @@ export interface WordListStatus {
   readonly common: WordRoute | undefined;
 }
 
-export type WordListStatusRead =
+type WordListStatusRead =
   | { readonly state: "pending" }
   | { readonly state: "failed"; readonly retry: () => void }
   | ({ readonly state: "ready" } & WordListStatus);

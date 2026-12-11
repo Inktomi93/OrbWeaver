@@ -1,7 +1,7 @@
 // A list's effect on one row: the slider in the scale's words, and the number for the exact value. The slider's drag is a
 // draft until it lets go, so one drag is one commit; the number commits as it is typed.
 
-import { WORD_EFFECT_MAX, WORD_EFFECT_MIN } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_MAX } from "@orb/contracts/word-lists";
 import { Row } from "@orb/ui/layout";
 import { NumberField } from "@orb/ui/number-field";
 import { Slider } from "@orb/ui/slider";
@@ -18,7 +18,7 @@ export function WordEffectControl({ value, onCommit }: { readonly value: number;
         label={WORD_EFFECT_NAME}
         marks={WORD_SCALE_MARKS}
         max={WORD_EFFECT_MAX}
-        min={WORD_EFFECT_MIN}
+        min={WORD_EFFECT_BAN}
         onValueChange={(next): void => setDraft(next)}
         onValueCommitted={(next): void => {
           setDraft(null);
@@ -30,7 +30,7 @@ export function WordEffectControl({ value, onCommit }: { readonly value: number;
       <NumberField
         aria-label={WORD_EFFECT_VALUE_NAME}
         max={WORD_EFFECT_MAX}
-        min={WORD_EFFECT_MIN}
+        min={WORD_EFFECT_BAN}
         onValueChange={(next): void => {
           if (next !== null) {
             onCommit(next);

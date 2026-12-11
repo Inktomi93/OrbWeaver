@@ -42,8 +42,8 @@ export interface ComboboxChipDetail {
   readonly description?: string;
 }
 
-/** The tones a chip takes: its own neutral fill, or a tone's tint for a chip whose value needs attention. */
-export type ComboboxChipTone = NonNullable<VariantProps<typeof comboboxVariants>["chipTone"]>;
+// The tones a chip takes: its own neutral fill, or a tone's tint for a chip whose value needs attention.
+type ComboboxChipTone = NonNullable<VariantProps<typeof comboboxVariants>["chipTone"]>;
 
 export interface ComboboxProps extends ComboboxPassthrough {
   /**

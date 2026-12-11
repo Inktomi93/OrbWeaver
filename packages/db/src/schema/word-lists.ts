@@ -20,7 +20,7 @@ export const wordLists = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: nulFreeText("name").notNull(),
-    // One value from `WORD_EFFECT_MIN` (a ban) to `WORD_EFFECT_MAX` (`@orb/contracts/word-lists`).
+    // One value from `WORD_EFFECT_BAN` to `WORD_EFFECT_MAX` (`@orb/contracts/word-lists`).
     effect: integer("effect").notNull(),
     entries: text("entries", { mode: "json" }).$type<readonly string[]>().notNull(),
     createdAt: stampColumn("created_at"),

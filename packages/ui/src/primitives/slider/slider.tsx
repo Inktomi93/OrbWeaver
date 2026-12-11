@@ -63,8 +63,8 @@ export interface SliderProps<Value extends number | readonly number[] = number>
   marks?: readonly SliderMark[];
 }
 
-/** One named stop under a slider's rail. */
-export interface SliderMark {
+// One named stop under a slider's rail.
+interface SliderMark {
   readonly value: number;
   readonly label: string;
 }

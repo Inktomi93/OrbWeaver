@@ -103,7 +103,7 @@ export { useSettingsViewerView, useViewerIsAdmin } from "./use-settings-viewer-v
 export { useStartChat } from "./use-start-chat.ts";
 export { useUploadAsset } from "./use-upload-asset.ts";
 export { useWarmSavedRosters } from "./use-warm-saved-rosters.ts";
-export type { WordListStatus, WordListStatusRead } from "./use-word-status.ts";
+export type { WordListStatus } from "./use-word-status.ts";
 export { listEntries, useWordStatus } from "./use-word-status.ts";
 export {
   useCreateWordList,

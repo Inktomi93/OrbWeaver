@@ -64,10 +64,9 @@ interface NativeEntry extends PhraseBanEntry {
   readonly bias: number;
 }
 
-/** Whether this row runs the native ban on a turn that asks nothing more of it: the row is unmetered and opts in, and its
- *  own server takes the continuation and the token-id bias. The status read asks this; a turn asks
- *  {@link nativeBanQualifies}. */
-export function nativeBanRowQualifies(connection: Resolved): boolean {
+// Whether this row runs the native ban on a turn that asks nothing more of it: the row is unmetered and opts in, and its
+// own server takes the continuation and the token-id bias. The status read asks this; a turn asks `nativeBanQualifies`.
+function nativeBanRowQualifies(connection: Resolved): boolean {
   // The opt-in is an own-server feature, so a metered row never carries it: the fold drops it with its warning. An
   // antislop proxy enforces the phrases itself.
   if (connection.features.phraseBan !== true || connection.features.antislop || !CONTINUING_PREFILLS[connection.features.prefill]) {
@@ -84,17 +83,15 @@ export function nativeBanRowQualifies(connection: Resolved): boolean {
   return tokenTargetOf(connection) !== null;
 }
 
-/**
- * Whether this turn runs the native ban: its row does ({@link nativeBanRowQualifies}), and the turn asks nothing a cut
- * would break (tools, a structured reply, token scores).
- */
-export function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
+// Whether this turn runs the native ban: its row does (`nativeBanRowQualifies`), and the turn asks nothing a cut would
+// break (tools, a structured reply, token scores).
+function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
   const asksMore = (req.tools?.length ?? 0) > 0 || req.responseFormat !== undefined || req.params.logprobs !== undefined;
   return !asksMore && nativeBanRowQualifies(req.connection);
 }
 
-/** The turn's phrases the native ban takes, and the params left for the server: the bans, and each pushed-down word. */
-export function nativeEntriesOf(params: UserIntent): { readonly entries: readonly NativeEntry[]; readonly params: UserIntent } {
+// The turn's phrases the native ban takes, and the params left for the server: the bans, and each pushed-down word.
+function nativeEntriesOf(params: UserIntent): { readonly entries: readonly NativeEntry[]; readonly params: UserIntent } {
   const entries: NativeEntry[] = (params.bannedStrings ?? []).map((phrase) => ({ phrase, soft: false, bias: WORD_EFFECT_BAN }));
   const bias: Record<string, number> = {};
   for (const [key, value] of Object.entries(params.logitBias ?? {})) {
@@ -218,8 +215,8 @@ function joinedResult(turn: BannedTurn, reply: string, end: { readonly at: numbe
   };
 }
 
-/** `run` with the native ban around it, on a turn {@link nativeBanQualifies} admits that lists a phrase; any other turn
- *  goes to `run` as it is. */
+/** `run` with the native ban around it, on a turn whose row qualifies and that lists a phrase; any other turn goes to
+ *  `run` as it is. */
 export function withNativePhraseBan(run: ChatCompletionsRunner): ChatCompletionsRunner {
   return async (req, deps) => {
     if (!nativeBanQualifies(req)) {

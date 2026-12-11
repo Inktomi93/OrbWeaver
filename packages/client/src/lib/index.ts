@@ -587,10 +587,8 @@ export {
 export type { WordScaleStep } from "./word-vocabulary.ts";
 export {
   presetUseText,
-  WORD_REASON_WORDS,
   WORD_ROUTE_WORDS,
   WORD_SCALE_MARKS,
-  WORD_SCALE_STEPS,
   WORD_SCALE_WORDS,
   wordEffectText,
   wordScaleStep,

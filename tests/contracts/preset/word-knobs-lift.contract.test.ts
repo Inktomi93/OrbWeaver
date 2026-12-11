@@ -3,7 +3,7 @@
 // at the ban end of the scale and a bias entry at its own value, so a preset keeps every phrase it held and states none
 // of them in the retired knobs. The write door refuses the retired knobs, so only the lift can carry them forward.
 import { DEFAULT_PROMPT_CONFIG, PROMPT_CONFIG_SCHEMA_VERSION, parsePromptConfig, promptConfigWriteSchema } from "@orb/contracts/preset";
-import { WORD_EFFECT_BAN, WORD_EFFECT_MAX, WORD_EFFECT_MIN, WORD_EXTRAS_MAX } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_MAX, WORD_EXTRAS_MAX } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 
 const V9 = 9;
@@ -39,7 +39,7 @@ test("a bias past the scale is held at its end and a fraction is rounded, and an
   expect(config.params).toStrictEqual({
     wordExtras: [
       { phrase: "up", effect: WORD_EFFECT_MAX },
-      { phrase: "down", effect: WORD_EFFECT_MIN },
+      { phrase: "down", effect: WORD_EFFECT_BAN },
       { phrase: "half", effect: 3 },
     ],
   });

@@ -6,10 +6,10 @@
 // - A route is never called a ban unless it bans: a push-down cut once and retried is "written less".
 
 import type { WordListPresetUse, WordListUse, WordRoute, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
-import { isBanEffect, WORD_EFFECT_MAX, WORD_EFFECT_MIN } from "@orb/contracts/word-lists";
+import { isBanEffect, WORD_EFFECT_BAN, WORD_EFFECT_MAX } from "@orb/contracts/word-lists";
 
-/** The scale's four words. */
-export const WORD_SCALE_STEPS = ["ban", "push", "none", "boost"] as const;
+// The scale's four words.
+const WORD_SCALE_STEPS = ["ban", "push", "none", "boost"] as const;
 export type WordScaleStep = (typeof WORD_SCALE_STEPS)[number];
 
 /** Each scale step's word. */
@@ -24,7 +24,7 @@ const PUSH_DOWN_MARK = -50;
 
 /** The slider's named stops, each at the value its word first applies to. */
 export const WORD_SCALE_MARKS = [
-  { value: WORD_EFFECT_MIN, label: WORD_SCALE_WORDS.ban },
+  { value: WORD_EFFECT_BAN, label: WORD_SCALE_WORDS.ban },
   { value: PUSH_DOWN_MARK, label: WORD_SCALE_WORDS.push },
   { value: 0, label: WORD_SCALE_WORDS.none },
   { value: WORD_EFFECT_MAX, label: WORD_SCALE_WORDS.boost },
@@ -64,8 +64,8 @@ export const WORD_ROUTE_WORDS = {
   unused: { count: "not used", line: "Not used." },
 } as const satisfies Record<WordRoute, RouteWords>;
 
-/** Why a phrase is not used. Total over the reasons, so a new one fails `tsc` until it has words. */
-export const WORD_REASON_WORDS = {
+// Why a phrase is not used. Total over the reasons, so a new one fails `tsc` until it has words.
+const WORD_REASON_WORDS = {
   metered: "this connection is a hosted service, and lists run only on your own server",
   "not-taken": "this model takes neither word bias nor banned phrases",
   "no-ban": "this server takes no banned phrases",

@@ -57,7 +57,6 @@ import type { WordEntry } from "../word-lists/index.ts";
 import {
   WORD_EFFECT_BAN,
   WORD_EFFECT_MAX,
-  WORD_EFFECT_MIN,
   WORD_LISTS_ATTACHED_MAX,
   WORD_PHRASE_MAX,
   wordEntrySchema,
@@ -3069,7 +3068,7 @@ function liftedExtra(phrase: unknown, effect: unknown): WordEntry | null {
   if (trimmed.length === 0 || trimmed.length > WORD_PHRASE_MAX) {
     return null;
   }
-  return { phrase: trimmed, effect: Math.round(Math.min(WORD_EFFECT_MAX, Math.max(WORD_EFFECT_MIN, effect))) };
+  return { phrase: trimmed, effect: Math.round(Math.min(WORD_EFFECT_MAX, Math.max(WORD_EFFECT_BAN, effect))) };
 }
 
 /** v9→v10: `params.bannedStrings` (each a ban) and `params.logitBias` (each its own value) move into

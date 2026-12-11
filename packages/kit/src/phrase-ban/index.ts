@@ -25,7 +25,7 @@ export interface PhraseBanEntry {
 }
 
 /** A listed phrase found in the text: `[start, end)` in the caller's offsets. */
-export interface PhraseMatch<E extends PhraseBanEntry> {
+interface PhraseMatch<E extends PhraseBanEntry> {
   readonly start: number;
   readonly end: number;
   readonly entry: E;
@@ -38,12 +38,12 @@ export interface PhraseCut<E extends PhraseBanEntry> {
   readonly match: PhraseMatch<E>;
 }
 
-/** Why a match was kept: it started in released text, its position or the reply ran out of cuts, or a soft entry was
- *  already pushed down there once. */
-export const PHRASE_KEEP_REASONS = ["released", "position-cap", "reply-cap", "soft-once"] as const;
+// Why a match was kept: it started in released text, its position or the reply ran out of cuts, or a soft entry was
+// already pushed down there once.
+const PHRASE_KEEP_REASONS = ["released", "position-cap", "reply-cap", "soft-once"] as const;
 export type PhraseKeepReason = (typeof PHRASE_KEEP_REASONS)[number];
 
-export interface PhraseCheck<E extends PhraseBanEntry> {
+interface PhraseCheck<E extends PhraseBanEntry> {
   /** The cut to make now, or `null`. */
   readonly cut: PhraseCut<E> | null;
   /** How much of the text may leave for the reader now. */

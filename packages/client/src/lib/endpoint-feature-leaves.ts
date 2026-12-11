@@ -124,7 +124,7 @@ export const FACT_GROUP_LABELS: Readonly<Record<FactGroup, { readonly label: str
 export const SAMPLER_ENVELOPE_NEEDS = "Needs a vLLM server running the roleplay logits processors. On a stock vLLM the extra samplers do nothing.";
 export const ANTISLOP_NEEDS =
   "Needs an antislop proxy in front of this server, or this server to be one. Without it banned phrases are not enforced, and nothing warns you.";
-export const PHRASE_BAN_NEEDS =
+const PHRASE_BAN_NEEDS =
   "Needs a server that continues a reply it is given, takes token bias and names a tokenize endpoint. Each cut asks the server again, so a reply with a banned phrase takes longer.";
 /** Why the antislop row points at the phrase form row. */
 const ANTISLOP_PHRASE_FORM_WHY = "How the phrases are spelled:";

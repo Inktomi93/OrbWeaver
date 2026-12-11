@@ -1,11 +1,12 @@
 // The phrase rules every write runs: a phrase is trimmed, kept once per `wordPhraseKey`, and a list never grows past
 // `WORD_LIST_ENTRIES_MAX`. The import formats read into the same rule.
 
-import type { ImportWordsResult, WordImportFormat, WordImportMode, WordImportSkip } from "@orb/contracts/word-lists";
+import type { ImportWordsResult, WordImportFormat, WordImportSkip } from "@orb/contracts/word-lists";
 import { WORD_LIST_ENTRIES_MAX, WORD_PHRASE_MAX, wordPhraseKey } from "@orb/contracts/word-lists";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { WordImportUnreadableError, WordListTooLargeError } from "../contract/errors.ts";
+import type { ImportTarget } from "../contract/params.ts";
 
 /** An antislop list entry whose text starts with this is a pattern, which a phrase list cannot hold. */
 const ANTISLOP_PATTERN_PREFIX = "re:";
@@ -103,13 +104,11 @@ const READERS: { readonly [F in WordImportFormat]: (text: string) => readonly Ca
 };
 
 /** What one import adds to a list: its entries after the import, how many phrases are new, and each skip counted. */
-export function importedEntries(args: {
-  readonly name: string;
-  readonly format: WordImportFormat;
-  readonly text: string;
-  readonly mode: WordImportMode;
-  readonly existing: readonly string[];
-}): { readonly entries: string[]; readonly added: number; readonly skipped: ImportWordsResult["skipped"] } {
+export function importedEntries(args: ImportTarget & { readonly name: string; readonly format: WordImportFormat; readonly text: string }): {
+  readonly entries: string[];
+  readonly added: number;
+  readonly skipped: ImportWordsResult["skipped"];
+} {
   const skipped = emptySkips();
   const phrases: string[] = [];
   for (const candidate of READERS[args.format](args.text)) {

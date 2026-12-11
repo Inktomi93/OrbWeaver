@@ -149,6 +149,7 @@ import { createSpendLedgerBackup, createStatsBatchWiring } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
 import { createToolUseTeachingContributions } from "#domain/tool-use";
+import type { WordListsAssemblyContext } from "#domain/word-lists";
 import { createWordListsService } from "#domain/word-lists";
 import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
 import { createWorkloadProgressBus } from "#domain/workloads";
@@ -745,14 +746,15 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   });
 
   // The Word lists library (D358): built before the runtime, whose turns read a preset's attached lists through it.
-  const wordLists = createWordListsService({
+  const wordListsCtx: WordListsAssemblyContext = {
     db,
     now,
     newWordListId: minter(ID_PREFIX.wordList, idSource),
     audit,
     presetsNamingList: createPresetsNamingWordList(db),
     renameInPresets: createRenameWordListInPresets(db),
-  });
+  };
+  const wordLists = createWordListsService(wordListsCtx);
   const runtime = await createInferenceRuntime({
     random: deps.random,
     ids: idSource,

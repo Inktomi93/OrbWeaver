@@ -8,11 +8,11 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { normalizePhrase } from "@orb/kit/phrase-ban";
 import { z } from "zod";
 
-/** The effect scale every server's `logit_bias` also uses: a positive value boosts, a negative one pushes down. */
-export const WORD_EFFECT_MIN = -100;
+/** The effect scale every server's `logit_bias` also uses runs from this ban, its bottom, to {@link WORD_EFFECT_MAX}: a
+ *  positive value boosts, a negative one pushes down, and the bottom bans, so the phrase is never kept where it can be
+ *  cut. */
+export const WORD_EFFECT_BAN = -100;
 export const WORD_EFFECT_MAX = 100;
-/** The bottom of the scale is a ban: the phrase is never kept where it can be cut. */
-export const WORD_EFFECT_BAN = WORD_EFFECT_MIN;
 /** A new list pushes its phrases down without banning them. */
 export const WORD_EFFECT_DEFAULT = -50;
 
@@ -32,7 +32,7 @@ export const NATIVE_BAN_LIMITS = { maxCuts: 16, maxCutsPerPosition: 4 } as const
 /** The import text one call takes, in characters. */
 export const WORD_IMPORT_TEXT_MAX = 2_000_000;
 
-export const wordEffectSchema = z.int().min(WORD_EFFECT_MIN).max(WORD_EFFECT_MAX);
+export const wordEffectSchema = z.int().min(WORD_EFFECT_BAN).max(WORD_EFFECT_MAX);
 export const wordPhraseSchema = z.string().trim().min(1).max(WORD_PHRASE_MAX);
 export const wordListNameSchema = z.string().trim().min(1).max(WORD_LIST_NAME_MAX);
 
@@ -89,12 +89,12 @@ export const renameWordListInputSchema = z.strictObject({
 
 export const wordListIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.wordList) });
 
-/** How a preset names a list: attached among its word lists, or as its slop list. */
-export const WORD_LIST_USES = ["attached", "slop"] as const;
+// How a preset names a list: attached among its word lists, or as its slop list.
+const WORD_LIST_USES = ["attached", "slop"] as const;
 export type WordListUse = (typeof WORD_LIST_USES)[number];
 
-/** One owned preset that names a list. */
-export const wordListPresetUseSchema = z.strictObject({
+// One owned preset that names a list.
+const wordListPresetUseSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.preset),
   name: z.string(),
   uses: z.array(z.enum(WORD_LIST_USES)).min(1),
@@ -177,18 +177,18 @@ export type ImportWordsPreview = z.infer<typeof importWordsPreviewSchema>;
 export const WORD_ROUTES = ["native-ban", "native-push", "proxy", "server-ban", "bias", "unused"] as const;
 export type WordRoute = (typeof WORD_ROUTES)[number];
 
-/** Why an entry takes the route it does where the route alone does not say: `metered` = a hosted service, which never
- *  uses the lists; `not-taken` = the model takes neither word bias nor banned phrases; `no-ban` = the server bans no
- *  phrases; `no-bias` = the server takes no word bias; `one-token-only` = the server bans a phrase by its tokens, so only
- *  a one-token phrase; `spaced-form` = the server would ban it only at the start of a line; `not-tokenized` = the
- *  server's tokenizer did not answer for it. */
-export const WORD_STATUS_REASONS = ["metered", "not-taken", "no-ban", "no-bias", "one-token-only", "spaced-form", "not-tokenized"] as const;
+// Why an entry takes the route it does where the route alone does not say: `metered` = a hosted service, which never
+// uses the lists; `not-taken` = the model takes neither word bias nor banned phrases; `no-ban` = the server bans no
+// phrases; `no-bias` = the server takes no word bias; `one-token-only` = the server bans a phrase by its tokens, so only
+// a one-token phrase; `spaced-form` = the server would ban it only at the start of a line; `not-tokenized` = the
+// server's tokenizer did not answer for it.
+const WORD_STATUS_REASONS = ["metered", "not-taken", "no-ban", "no-bias", "one-token-only", "spaced-form", "not-tokenized"] as const;
 export type WordStatusReason = (typeof WORD_STATUS_REASONS)[number];
 
 export const wordStatusInputSchema = z.strictObject({ entries: z.array(wordEntrySchema).max(WORD_STATUS_PHRASES_MAX) });
 
-/** One entry's route on the Chat connection; `reason` is set where the route is `unused`. */
-export const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), reason: z.enum(WORD_STATUS_REASONS).nullable() });
+// One entry's route on the Chat connection; `reason` is set where the route is `unused`.
+const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), reason: z.enum(WORD_STATUS_REASONS).nullable() });
 export type WordStatus = z.infer<typeof wordStatusSchema>;
 
 /** The status read: the owner's Chat connection by its label, or `null` when the Chat role has no model (and `entries`
