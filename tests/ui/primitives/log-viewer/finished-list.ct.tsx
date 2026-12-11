@@ -8,13 +8,27 @@ const STORY = "tests/ui/primitives/log-viewer/_finished-list-stories/FinishedLis
 const SHORT = 60;
 const LONG = 400;
 
-for (const count of [SHORT, LONG]) {
-  test(`a finished list of ${String(count)} entries opens at the first one`, async ({ mount, page }) => {
-    await mount<typeof FinishedListStory>(STORY, { count, nowrap: true });
-    await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText(`entry ${String(count - 1)} `, { exact: false })).not.toBeInViewport();
+test(`a finished list of ${String(LONG)} entries opens at the first one`, async ({ mount, page }) => {
+  await mount<typeof FinishedListStory>(STORY, { count: LONG, nowrap: true });
+  await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(`entry ${String(LONG - 1)} `, { exact: false })).not.toBeInViewport();
+});
+
+// Reduced motion makes the tail follow an instant jump, so the head case reads a settled position and not a race with a smooth scroll.
+test.describe("a plain list under reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("follows its tail by default, so opening at the head is the prop's doing", async ({ mount, page }) => {
+    await mount<typeof FinishedListStory>(STORY, { count: SHORT, nowrap: true, start: "tail" });
+    await expect(page.getByText(`entry ${String(SHORT - 1)} `, { exact: false })).toBeInViewport();
   });
-}
+
+  test(`a finished list of ${String(SHORT)} entries opens at the first one`, async ({ mount, page }) => {
+    await mount<typeof FinishedListStory>(STORY, { count: SHORT, nowrap: true });
+    await expect(page.getByText("entry 0 ", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText(`entry ${String(SHORT - 1)} `, { exact: false })).not.toBeInViewport();
+  });
+});
 
 test("a list told not to wrap keeps each entry on one line and scrolls sideways", async ({ mount, page }) => {
   await mount<typeof FinishedListStory>(STORY, { count: SHORT, nowrap: true });

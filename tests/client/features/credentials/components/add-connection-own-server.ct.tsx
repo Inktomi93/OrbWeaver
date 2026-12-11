@@ -6,9 +6,16 @@
 // else waits under the collapsed More, which opens itself when a field inside it is refused.
 
 import type { ConnectionRoute, DeclarableApi, DeclaredCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, DECLARED_PROTOCOLS, providerDisplayLabel, serverTypeRowOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  CONNECTION_OP_CODES,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  DECLARED_PROTOCOLS,
+  providerDisplayLabel,
+  serverTypeRowOf,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -27,6 +34,7 @@ import {
   PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
 } from "#client/features/credentials/lib/credentials-names.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
@@ -334,7 +342,7 @@ test("a list that detects the server as vLLM pre-selects it, with its protocols,
   // The editor, mounted on the saved connection, says the type was detected and names it. The limits prompt the save raises
   // is answered first.
   await page.getByRole("dialog").getByRole("button", { name: CONNECTION_LIMITS_KEEP_NAME, exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: DIALOG_VERBS.close, exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .locator('[data-slot="list-row-body"]')
@@ -404,6 +412,56 @@ for (const [name, lateAnswer] of [
   });
 }
 
+const REFUSAL_SENTENCE = "The scripted server refuses this address.";
+const OTHER_URL = "https://other.example.com/v1";
+
+for (const [name, moved] of [
+  ["says nothing about the address the draft has moved on to", true],
+  ["marks the address it was asked about", false],
+] as const) {
+  test(`an address refusal of the detection read ${name}`, async ({ mount, page }) => {
+    // A proxy's own list names no server, so picking a model asks the server again, which is the read held here.
+    await using root = await boxRoot(llamaSwapBox);
+    const caller = await root.internalCallerFor(root.ownerId);
+    const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === CUSTOM)?.provider;
+    if (provider === undefined) {
+      throw new Error(`The root offers no ${CUSTOM} provider`);
+    }
+    const hold = trpcHold<"connection.draftCatalogModels">();
+    const served = serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]);
+    const listed = served["connection.draftCatalogModels"];
+    await routeTrpc(page, {
+      ...served,
+      "connection.draftCatalogModels": (input) => {
+        if (input.model !== undefined) {
+          return hold;
+        }
+        return typeof listed === "function" ? listed(input) : listed;
+      },
+    });
+    await mount<typeof ConnectionsListStory>(STORY, {});
+    await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+    await page
+      .getByRole("option", { name: providerDisplayLabel(provider) })
+      .first()
+      .click();
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    await url.fill(BOX_URL);
+    await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
+    await hold.requested;
+    if (moved) {
+      await url.fill(OTHER_URL);
+    }
+    hold.release(trpcError({ code: "BAD_REQUEST", reason: CONNECTION_OP_CODES.baseUrlInvalid, message: REFUSAL_SENTENCE }));
+    // The refusal has reached the browser before the field is read, so a mark it was going to make has been made.
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    await expect(dialog.getByText(REFUSAL_SENTENCE, { exact: true })).toHaveCount(moved ? 0 : 1);
+  });
+}
+
 test("behind a proxy whose model is not loaded the dialog says why the server was not recognised", async ({ mount, page }) => {
   await using root = await boxRoot(twoLaneBox(Promise.resolve(), { upstream: 0 }));
   const dialog = await openCustomDraft(root, page, mount);
@@ -444,7 +502,7 @@ test("on a phone the dialog's close button never lies over a field the body scro
   await using root = await boxRoot(vllmBox);
   const dialog = await openCustomDraft(root, page, mount);
   await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
-  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const close = dialog.getByRole("button", { name: DIALOG_VERBS.close, exact: true });
   const serverType = dialog.getByRole("combobox", { name: OWN_SERVER_COPY.serverType, exact: true });
   // Scroll the field to the very top of the body, where the close button sits.
   await serverType.evaluate((node) => node.scrollIntoView({ block: "start" }));

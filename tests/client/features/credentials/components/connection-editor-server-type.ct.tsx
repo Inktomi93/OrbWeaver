@@ -12,6 +12,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import {
   BEHAVED_AS_LABELS,
@@ -98,8 +99,6 @@ function serverRow(id: string): NonNullable<ReturnType<typeof serverTypeRowOf>> 
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-const MIN_VALUE_FONT_PX = 13;
-
 test("detection pre-selects the picker, the user's pick wins, and nothing is written before Save", async ({ mount, page }) => {
   await using root = await boxRoot();
   const caller = await root.internalCallerFor(root.ownerId);
@@ -112,10 +111,20 @@ test("detection pre-selects the picker, the user's pick wins, and nothing is wri
   // Detection named vLLM, so the picker says so and the editor offers to state it.
   await expect(picker).toHaveText(providerDisplayLabel(vllm));
   await expect(editor.getByText(`${BEHAVED_AS_LABELS.detected}: ${providerDisplayLabel(vllm)}`, { exact: true })).toBeVisible();
-  // The guess and the provider value are not set smaller than the help text under them (the 10.5px micro step).
-  for (const slot of ["connection-editor-detected", "connection-editor-provider"]) {
-    const size = await editor.locator(`[data-slot="${slot}"]`).evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
-    expect(size, slot).toBeGreaterThanOrEqual(MIN_VALUE_FONT_PX);
+  // The guess is body type and the provider value label type, each the resolved token and not the 10.5px micro step.
+  for (const [slot, token] of [
+    ["connection-editor-detected", TOKENS["text.body"].cssVar],
+    ["connection-editor-provider", TOKENS["text.label"].cssVar],
+  ] as const) {
+    const sizes = await editor.locator(`[data-slot="${slot}"]`).evaluate((node, name) => {
+      const probe = document.createElement("span");
+      probe.style.fontSize = `var(${name})`;
+      node.append(probe);
+      const resolved = Number.parseFloat(getComputedStyle(probe).fontSize);
+      probe.remove();
+      return { painted: Number.parseFloat(getComputedStyle(node).fontSize), resolved };
+    }, token);
+    expect(sizes.painted, slot).toBe(sizes.resolved);
   }
   await expect(editor.getByText(serverTypeStartsLine("responses"), { exact: true })).toBeVisible();
   await expect(editor.getByText(serverTypeStartsLine("anthropic-messages"), { exact: true })).toBeVisible();

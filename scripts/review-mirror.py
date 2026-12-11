@@ -312,6 +312,8 @@ def main():
         ).split("\0")
         if p
     ]
+    # A tracked file deleted on disk and not yet staged is still in the index: the mirror carries what the disk holds, so it is absent.
+    inventory = [p for p in inventory if (REPO / p).exists() or (REPO / p).is_symlink()]
     head = git("rev-parse", "--short", "HEAD").strip()
     status = [s for s in git("status", "--porcelain=v1", "-z").split("\0") if s]
     dirty = sum(1 for s in status if not s.startswith("??"))

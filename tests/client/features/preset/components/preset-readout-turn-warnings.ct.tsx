@@ -3,7 +3,7 @@
 // thinking can fill the reply cap, and says nothing where the turn warns of nothing.
 
 import { AXIS_TRAIT_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
-import { COMPOSE_AXES, CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -81,22 +81,13 @@ test("a turn that warns of nothing shows no warning line beside its capability",
   await expect(page.locator(TURN_WARNING)).toHaveCount(0);
 });
 
-test("the readout names each carried axis's trait, and a quiet axis has no line", async ({ mount, page }) => {
+test("the readout names the one carried axis that has something to say, and a quiet axis has no line", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   const { axes } = await openReadout({ page, mount }, root, { effort: "high", temperature: 0.7 });
-  const lines = page.locator('[data-slot="capability-axis-carried"]');
-  const expected = COMPOSE_AXES.flatMap((axis) => {
-    const carriage = axes[axis];
-    if (carriage.status !== "carried") {
-      return [];
-    }
-    const trait: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
-    const words = trait[carriage.trait];
-    return words === null || words === undefined ? [] : [`${COMPOSE_AXIS_LABELS[axis]}: ${words}`];
-  });
-  // Positive control: this turn carries something worth saying, so the check compares real lines.
-  expect(expected.length).toBeGreaterThan(0);
-  await expect(lines).toHaveText(expected);
+  // The preset states a temperature, so sampling carries it as stated; reasoning carries its stock trait, which says nothing.
+  expect(axes.sampling).toMatchObject({ status: "carried", trait: "stated" });
+  expect(axes.reasoning.status).toBe("carried");
+  await expect(page.locator('[data-slot="capability-axis-carried"]')).toHaveText([`${COMPOSE_AXIS_LABELS.sampling}: ${AXIS_TRAIT_WORDS.sampling.stated}`]);
 });
 
 const UNSENT_LINE = '[data-slot="capability-unsent-samplers"]';
