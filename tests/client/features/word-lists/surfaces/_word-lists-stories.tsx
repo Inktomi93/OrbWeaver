@@ -9,7 +9,7 @@ import { Container, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { WordListContextBody } from "#client/features/word-lists/components/word-list-context-body.tsx";
+import { WordListAboutBody, WordListContextBody } from "#client/features/word-lists/components/word-list-context-body.tsx";
 
 function ConfigContent({ listId }: { readonly listId: WordListId | null }): ReactElement {
   useState(() => {
@@ -58,6 +58,19 @@ export function WordListContextStory({ listId }: { readonly listId: WordListId }
       <Container style={{ inlineSize: 360 }}>
         <QueryBoundary fallback={null} resetKeys={[]}>
           <WordListContextBody memberId={listId} />
+        </QueryBoundary>
+      </Container>
+    </CtClientProviders>
+  );
+}
+
+/** One list's About tab body, as the shell's context panel draws it for the open member. */
+export function WordListAboutStory({ listId }: { readonly listId: WordListId }): ReactElement {
+  return (
+    <CtClientProviders>
+      <Container style={{ inlineSize: 360 }}>
+        <QueryBoundary fallback={null} resetKeys={[]}>
+          <WordListAboutBody memberId={listId} />
         </QueryBoundary>
       </Container>
     </CtClientProviders>

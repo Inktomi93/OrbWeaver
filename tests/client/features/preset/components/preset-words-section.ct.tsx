@@ -4,6 +4,7 @@
 // own phrases show their effect and warn where a ban can wreck replies, a slop list the library lacks says so with the list one press away, and a metered
 // service keeps the section with one line saying none of it is used there.
 
+import { wordRiskLine } from "@orb/client/lib";
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
@@ -26,7 +27,6 @@ import {
   wordsListCreateName,
   wordsSlopMissingTitle,
 } from "#client/lib/word-lists-names.ts";
-import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
 import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
@@ -254,5 +254,28 @@ test.describe("risky phrases", () => {
     const ordinary = rows.filter({ hasText: OWN_PHRASE });
     await expect(ordinary).toContainText(wordEffectText(WORD_EFFECT_BAN));
     await expect(ordinary).not.toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+  });
+});
+
+test.describe("risky phrases at phone width", () => {
+  test.use({ viewport: { width: 430, height: 900 } });
+
+  test("the preset's own risky ban wraps its reason instead of cutting it off", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const preset = await caller.preset.create({
+      name: "Risky words",
+      kind: "generation",
+      config: { ...DEFAULT_PROMPT_CONFIG, params: { wordExtras: [{ phrase: RISKY_PHRASE, effect: WORD_EFFECT_BAN }] } },
+    });
+    const { local } = await seedConnections(caller);
+    await bindChat(caller, local);
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    const section = await openWords(page, mount, preset.id);
+
+    const reason = section.locator('[data-slot="list-row-content"]').filter({ hasText: RISKY_PHRASE }).locator('[data-slot="list-row-subtitle"]');
+    await expect(reason).toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+    const clippedAcross = await reason.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+    expect(clippedAcross).toBe(false);
   });
 });

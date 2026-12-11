@@ -5,6 +5,7 @@
 // shows what it will do before it writes, asking once more before a replace removes phrases. A risky phrase's row in a ban
 // list says why it can wreck replies.
 
+import { wordRiskLine } from "@orb/client/lib";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -40,8 +41,6 @@ import {
   WORD_SELECT_NAME,
   WORD_UNDO_NAME,
 } from "#client/lib/word-lists-names.ts";
-import type { WordRisk } from "#client/lib/word-risk.ts";
-import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { SelectionTitleStory, WordListsBusStory, WordListsStory } from "./_word-lists-stories.tsx";
 
@@ -68,7 +67,7 @@ const LIST = "Slop";
 const OTHER = "Keepers";
 const PHRASES = ["a testament to", "delve", "tapestry", "shivers down"] as const;
 // One phrase per risk, each told apart by its own risk alone.
-const RISKY: readonly { readonly phrase: string; readonly risk: WordRisk }[] = [
+const RISKY: readonly { readonly phrase: string; readonly risk: Parameters<typeof wordRiskLine>[0] }[] = [
   { phrase: "...", risk: "punctuation" },
   { phrase: "because", risk: "common" },
   { phrase: "zq", risk: "short" },
@@ -333,6 +332,24 @@ test("a ban row on a risky phrase says why it can wreck replies, and an ordinary
   const ordinary = rows.getByRole("listitem").filter({ hasText: "tapestry" });
   await expect(ordinary).toBeVisible();
   await expect(ordinary).not.toContainText("Risky");
+});
+
+test.describe("at phone width", () => {
+  test.use({ viewport: { width: 430, height: 900 } });
+
+  test("a risky phrase's reason wraps in its row instead of being cut off", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const list = await caller.wordLists.create({ name: LIST, effect: WORD_EFFECT_BAN, entries: RISKY.map(({ phrase }) => phrase) });
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    await mount<typeof WordListsStory>(STORY, { listId: list.id });
+
+    const rows = page.getByRole("list", { name: WORD_PHRASES_NAME, exact: true });
+    const reason = rows.getByRole("listitem").filter({ hasText: "because" }).locator('[data-slot="list-row-subtitle"]');
+    await expect(reason).toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+    const clippedAcross = await reason.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+    expect(clippedAcross).toBe(false);
+  });
 });
 
 test("an empty library offers the import beside the create, and the import that fills it finishes on its result", async ({ mount, page }) => {

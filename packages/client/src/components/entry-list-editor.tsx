@@ -122,6 +122,7 @@ export function EntryListEditor<TItem>({
               key={getKey === undefined ? index : getKey(item, index)}
               onClick={(): void => onEdit(index)}
               subtitle={getSubtitle(item, index)}
+              subtitleWrap={true}
               title={getTitle(item, index)}
             />
           ))

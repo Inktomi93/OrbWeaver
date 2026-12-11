@@ -6,7 +6,7 @@ import { WORD_LIST_NAME_MAX } from "@orb/contracts/word-lists";
 import type { CollectionContribution } from "#lib";
 import { WORD_LIST_IMPORT_NAME, WORD_LIST_NAME_FIELD_NAME, WORD_LIST_NEW_NAME, WORD_LISTS_EMPTY_TEXT } from "#lib";
 import { WordImportDialog } from "../components/word-import-dialog.tsx";
-import { WordListContextBody } from "../components/word-list-context-body.tsx";
+import { WordListAboutBody, WordListContextBody } from "../components/word-list-context-body.tsx";
 import { WordListRows } from "../components/word-list-rows.tsx";
 import {
   useCreateWordListMember,
@@ -33,6 +33,11 @@ export const wordListsCollection: CollectionContribution = {
   importFile: { label: WORD_LIST_IMPORT_NAME, accept: WORD_IMPORT_ACCEPT, useRun: useImportWordListFile, dialog: () => <WordImportDialog /> },
   list: (view) => <WordListRows view={view} />,
   detail: (view) => <WordListMemberSurface view={view} />,
-  // The pane answers what happens to this list: which presets use it, then what the Chat connection does with it.
-  context: { kind: "body", title: "Where it’s used", render: (view) => <WordListContextBody memberId={view.memberId} /> },
+  // Applies answers what happens to this list: which presets use it, then what the Chat connection does with it. About says what the list is.
+  context: {
+    kind: "body",
+    title: "Where it’s used",
+    render: (view) => <WordListContextBody memberId={view.memberId} />,
+    about: (view) => <WordListAboutBody memberId={view.memberId} />,
+  },
 };

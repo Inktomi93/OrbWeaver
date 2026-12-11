@@ -30,13 +30,13 @@ export const CORPUS_DISTILLED_CATALOG_NAME = "Distilled catalog";
 export const CORPUS_MODE_NAME = "Corpus mode";
 export const CORPUS_SEARCH_NAME = "Search your corpus";
 
-/** What a card search prints above the keyword matches it shows while semantic search cannot serve, for each cause. The
+/** What a card search prints above the text matches it shows while semantic search cannot serve, for each cause. The
  *  search asks again on its own and turns semantic when the cause clears. */
 export const CORPUS_KEYWORD_FALLBACK_TEXT = {
-  indexing: "Indexing — showing keyword matches for now.",
-  reindexing: "Re-indexing for your new embedding model — showing keyword matches for now.",
-  downloading: "Downloading the search model — showing keyword matches for now.",
-  unavailable: "The embedding model is unavailable — showing keyword matches for now.",
+  indexing: "Indexing. Showing text matches for now.",
+  reindexing: "Re-indexing for your new embedding model. Showing text matches for now.",
+  downloading: "Downloading the search model. Showing text matches for now.",
+  unavailable: "The embedding model is unavailable. Showing text matches for now.",
 } as const;
 
 /** What a target with no keyword index prints while semantic search cannot serve it, for each cause. Re-indexing reads the
@@ -50,7 +50,25 @@ export const CORPUS_SEMANTIC_PAUSED_TEXT = {
 /** What a meaning-search target prints when it answers nothing. */
 export const CORPUS_NO_RESULT_TEXT = "No result in this preview.";
 
-/** What the text target prints when no card wording matched `query`. */
+/** What the text target and the card fallback say of how far the text search looked. */
+export function corpusTextCoverageText(shown: number, matching: number, indexed: number): string {
+  return `Text search matches the words in your cards, with prefix and fuzzy matching. Showing ${shown} of ${matching} matching cards from ${indexed} indexed cards.`;
+}
+
+/** What the text target says of its reach when nothing matched. */
+export function corpusTextCoverageNoneText(indexed: number): string {
+  return `Text search looked through ${indexed} indexed cards.`;
+}
+
+/** What the text target says it does, under a query that matched nothing. */
+export const CORPUS_TEXT_NO_MATCH_HELP =
+  "Text search matches the words in your cards, with prefix and fuzzy matching. Check the spelling, or try Memories or Scenes. Those search by meaning.";
+
+/** What a meaning target says under a query that matched nothing. */
+export const CORPUS_MEANING_NO_MATCH_HELP =
+  "This target searches by meaning, not exact words. Try a fuller phrase, or another target: Text searches the words in your cards.";
+
+/** What the text target prints when no text matched `query`. */
 export function corpusLexicalNoMatchText(label: string, query: string): string {
   return `Nothing in your ${label.toLowerCase()} matched “${query}”.`;
 }

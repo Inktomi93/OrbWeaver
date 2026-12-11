@@ -192,7 +192,7 @@ export const SEARCH_PAUSED_COPY = {
   running: "Search is paused while your index rebuilds.",
   failed: "The last rebuild failed, so search is paused. Retry it under Jobs.",
   unknown: "Search is paused until your index is rebuilt.",
-  textInstead: "Search card text instead",
+  textInstead: "Search Text instead",
 } as const;
 type RebuildState = keyof typeof REBUILD_STATUS_COPY;
 

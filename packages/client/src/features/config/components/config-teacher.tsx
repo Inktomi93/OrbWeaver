@@ -149,6 +149,7 @@ export function TeacherAbout({ state }: TeacherProps): ReactElement {
   return (
     <ContextTabBody kind="blocks" data-slot="teacher-about">
       <Text>{teach.summary}</Text>
+      {state.member?.about?.()}
       {teach.value === null ? null : <TeacherValueBlock value={teach.value} />}
       {teach.affects.length === 0 ? null : (
         <KickerBlock kicker="Affects">

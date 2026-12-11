@@ -34,6 +34,7 @@
 
 import type { CatalogSettingRef, ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isPrimitive } from "@orb/kit/guards";
+import type { ReactNode } from "react";
 import type { ConfigLeafValue } from "#components";
 import { configLeafKey, useConfigLeaf, useConfigLeafReadings } from "#components";
 import { useSettingsViewerView } from "#data";
@@ -164,8 +165,10 @@ function readingLesson(
  *  `ConfigContextBody`'s three truths, re-homed): a `none` collection renders ITS copy, never a generic. */
 function memberArm(group: CollectionGroupDefinition, memberId: CollectionMemberId, title: string): ConfigContextState["member"] {
   const context = group.body.collection.context;
+  const about = context.kind === "body" ? context.about : undefined;
   return {
     title,
+    about: about === undefined ? null : (): ReactNode => about({ memberId }),
     body: (): ReturnType<typeof CollectionMemberContext> => <CollectionMemberContext context={context} icon={group.icon} memberId={memberId} />,
   };
 }

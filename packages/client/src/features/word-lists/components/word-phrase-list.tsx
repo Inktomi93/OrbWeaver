@@ -134,7 +134,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
     return (
       <VirtualList
         aria-label={WORD_PHRASES_NAME}
-        estimateSize={(): number => ESTIMATED_ROW_PX.subtitled}
+        estimateSize={(index): number => (risks.has(shown[index] ?? "") ? ESTIMATED_ROW_PX.entity : ESTIMATED_ROW_PX.subtitled)}
         fadeEdge={true}
         gapToken="tight"
         getItemKey={(phrase): string => phrase}
@@ -162,6 +162,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
             // A row is pressable only in bulk mode; out of it the row is not clickable, so this never runs.
             onClick={(): void => toggle(phrase)}
             subtitle={rowLine(phrase)}
+            subtitleWrap={true}
             title={phrase}
           />
         )}

@@ -147,12 +147,12 @@ export function wordRiskOf(phrase: string): WordRisk | null {
 
 /** Each risk as the reason a phrase can wreck replies. Total over the risks, so a new one fails `tsc` until it has words. */
 const WORD_RISK_WORDS = {
-  punctuation: "it is only punctuation, which nearly every reply needs",
+  punctuation: "it is only punctuation, so it can cut text a reply needs",
   common: "it is one of the most common English words, so nearly every reply holds it",
-  short: "it is so short that it turns up inside many other words",
+  short: "it is so short that it can match far more than you mean",
 } as const satisfies Record<WordRisk, string>;
 
-/** The warning a risky entry shows, naming why: "Risky as a ban: it is only punctuation, which nearly every reply needs." */
+/** The warning a risky entry shows, naming why: "Risky as a ban: it is only punctuation, so it can cut text a reply needs." */
 export function wordRiskLine(risk: WordRisk, effect: number): string {
   return `Risky as ${isBanEffect(effect) ? "a ban" : "a strong push-down"}: ${WORD_RISK_WORDS[risk]}.`;
 }

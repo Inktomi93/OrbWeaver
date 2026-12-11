@@ -18,11 +18,15 @@ import { collidingNameQualifiers, positionQualifier, REBUILD_JOBS_LABEL, SEARCH_
 import { openChatMoment, openConfigTo } from "#state";
 import {
   CORPUS_KEYWORD_FALLBACK_TEXT,
+  CORPUS_MEANING_NO_MATCH_HELP,
   CORPUS_NO_RESULT_TEXT,
   CORPUS_READ_LABELS,
   CORPUS_SEMANTIC_PAUSED_TEXT,
+  CORPUS_TEXT_NO_MATCH_HELP,
   corpusLexicalNoMatchText,
   corpusResultsStatusText,
+  corpusTextCoverageNoneText,
+  corpusTextCoverageText,
 } from "../lib/corpus-control-names.ts";
 import { chatSubtitle, groupByEvidence, snippetForDisplay } from "../lib/corpus-result-text.ts";
 import { CORPUS_IMAGE_LENS, CORPUS_SEARCH_TOP_N, CORPUS_SEMANTIC_RETRY_MS, isNearestOnly, resolveSearchTarget } from "../lib/corpus-search-targets.ts";
@@ -32,6 +36,11 @@ import { CorpusResultsList } from "./corpus-results-list.tsx";
 import { CorpusSearchDisclosure } from "./corpus-search-disclosure.tsx";
 
 type UnifiedResult = Exclude<inferOutput<Trpc["search"]["search"]>, KeywordSearchResult>;
+/** The text matches the fallback and the text target draw: the card rows with no semantic fields. */
+interface TextRows {
+  readonly over: "text";
+  readonly hits: FieldSearchResult["hits"];
+}
 type UnifiedOver = Extract<ReturnType<typeof resolveSearchTarget>, { kind: "unified" }>["over"];
 
 const SKELETON_ROW_COUNT = 5;
@@ -143,14 +152,17 @@ function UnifiedResultsRead({
   );
 
   if ("retrieval" in shown) {
-    return (
-      <>
+    return cardTextHits({
+      lead: (
         <Text data-slot="search-keyword-fallback" data-cause={shown.cause} role="status" voice="gloss">
           {KEYWORD_FALLBACK_TEXT[shown.cause]}
         </Text>
-        <CardTextHits result={shown} label={label} query={trimmed} retainFinderScroll={retainFinderScroll} />
-      </>
-    );
+      ),
+      result: shown,
+      label,
+      query: trimmed,
+      retainFinderScroll,
+    });
   }
 
   const resultCount = shown.hits.length + (shown.over === "discover" ? shown.standaloneSegments.length : 0);
@@ -171,12 +183,46 @@ function UnifiedResultsRead({
   const nearestOnly = isNearestOnly(over, relevances);
 
   return (
+    <ResultsView
+      note={null}
+      status={<ResultsStatus count={resultCount} label={label} nearestOnly={nearestOnly} />}
+      disclosure={<CorpusSearchDisclosure result={shown} />}
+      banner={nearestOnly ? <NearestOnlyBanner best={Math.max(...relevances)} /> : null}
+      label={label}
+      retainFinderScroll={retainFinderScroll}
+      data={shown}
+    />
+  );
+}
+
+/** One answer's frame: a note, the status, the disclosure, the banner, then the result list. The semantic answer and the
+ *  text fallback both draw it, each slot in its own place, so the flip from one to the other keeps the list and its rows
+ *  mounted and a keyboard user's place in them. */
+function ResultsView({
+  note,
+  status,
+  disclosure,
+  banner,
+  label,
+  retainFinderScroll,
+  data,
+}: {
+  readonly note: ReactElement | null;
+  readonly status: ReactElement;
+  readonly disclosure: ReactElement | null;
+  readonly banner: ReactElement | null;
+  readonly label: string;
+  readonly retainFinderScroll: boolean;
+  readonly data: UnifiedResult | TextRows;
+}): ReactElement {
+  return (
     <>
-      <ResultsStatus count={resultCount} label={label} nearestOnly={nearestOnly} />
-      <CorpusSearchDisclosure result={shown} />
-      {nearestOnly ? <NearestOnlyBanner best={Math.max(...relevances)} /> : null}
+      {note}
+      {status}
+      {disclosure}
+      {banner}
       <CorpusResultsList label={label} retainFinderScroll={retainFinderScroll}>
-        <ResultBranch data={shown} />
+        <ResultBranch data={data} />
       </CorpusResultsList>
     </>
   );
@@ -302,16 +348,20 @@ function FieldsResultsRead({
   const trpc = useTRPC();
   const trimmed = query.trim();
   const { data: hits } = useSuspenseQuery(trpc.search.fields.queryOptions({ query: trimmed, topN: CORPUS_SEARCH_TOP_N }));
-  return <CardTextHits result={hits} label={label} query={trimmed} retainFinderScroll={retainFinderScroll} />;
+  return cardTextHits({ lead: null, result: hits, label, query: trimmed, retainFinderScroll });
 }
 
-/** Card-wording matches from the lexical index: the text target's answer, and a card search's keyword fallback. */
-function CardTextHits({
+/** Text matches from the lexical index: the text target's answer, and a card search's fallback while semantic search cannot
+ *  serve. `lead` is the fallback's cause line. A plain function, not a component, so its frame is the semantic answer's
+ *  own `ResultsView` at the same place in the tree. */
+function cardTextHits({
+  lead,
   result: hits,
   label,
   query: trimmed,
   retainFinderScroll,
 }: {
+  readonly lead: ReactElement | null;
   readonly result: FieldSearchResult;
   readonly label: string;
   readonly query: string;
@@ -320,31 +370,31 @@ function CardTextHits({
   if (hits.hits.length === 0) {
     return (
       <>
-        <Text voice="gloss">
-          Text searched {hits.coverage.indexedCharacters} indexed cards. Request limit: {hits.coverage.requestLimit}.
-        </Text>
+        <Stack gap="field">
+          {lead}
+          <Text voice="gloss">{corpusTextCoverageNoneText(hits.coverage.indexedCharacters)}</Text>
+        </Stack>
         <NoMatches label={label} query={trimmed} lexical={true} />
       </>
     );
   }
-
+  // The lexical branch is never "nearest only": BM25 is an unbounded per-query score, not a similarity, so there is no
+  // band to compare it against (the same reason its rows print no percent).
   return (
-    <>
-      {/* The lexical branch is never "nearest only": BM25 is an unbounded per-query score, not a
-          similarity, so there is no band to compare it against (the same reason its rows print no percent). */}
-      <Text voice="gloss">
-        Text matches card wording with prefix and fuzzy matching. Showing {hits.hits.length} of {hits.coverage.matchingCharacters} matching cards from{" "}
-        {hits.coverage.indexedCharacters} indexed cards; request limit {hits.coverage.requestLimit}.
-      </Text>
-      <ResultsStatus count={hits.hits.length} label={label} nearestOnly={false} />
-      <CorpusResultsList label={label} retainFinderScroll={retainFinderScroll}>
-        {hits.hits.map((hit, index) => (
-          <Stack key={hit.characterId} role="listitem">
-            <CharacterHitRow characterId={hit.characterId} name={hit.name} avatarHash={hit.avatarHash} genre={null} tone={null} pitch={null} rank={index + 1} />
-          </Stack>
-        ))}
-      </CorpusResultsList>
-    </>
+    <ResultsView
+      note={
+        <Stack gap="field">
+          {lead}
+          <Text voice="gloss">{corpusTextCoverageText(hits.hits.length, hits.coverage.matchingCharacters, hits.coverage.indexedCharacters)}</Text>
+        </Stack>
+      }
+      status={<ResultsStatus count={hits.hits.length} label={label} nearestOnly={false} />}
+      disclosure={null}
+      banner={null}
+      label={label}
+      retainFinderScroll={retainFinderScroll}
+      data={{ over: "text", hits: hits.hits }}
+    />
   );
 }
 
@@ -354,22 +404,31 @@ function CardTextHits({
  *  words. The second line names the engine and the next thing to try. */
 function NoMatches({ label, query, lexical }: { readonly label: string; readonly query: string; readonly lexical: boolean }): ReactElement {
   const headline = lexical ? corpusLexicalNoMatchText(label, query) : CORPUS_NO_RESULT_TEXT;
+  const help = lexical ? CORPUS_TEXT_NO_MATCH_HELP : CORPUS_MEANING_NO_MATCH_HELP;
   return (
     <Stack align="center" padding="block" gap="field">
       <Icon icon={Search} size="lg" />
       <Text>{headline}</Text>
-      <Text voice="gloss">
-        {lexical
-          ? "Text searches card wording with prefix and fuzzy matching. Check the spelling, or try Memories or Scenes. Those search by meaning."
-          : "This target searches by meaning, not exact words. Try a fuller phrase, or another target: Text searches card wording."}
-      </Text>
+      <Text voice="gloss">{help}</Text>
     </Stack>
   );
 }
 
 /** One row per branch, discriminated on `over`. The corpus omnibox only asks for four targets; the wider
  *  union's remaining targets (entities/corpus/documents) are never requested here, so they fall to a note. */
-function ResultBranch({ data }: { readonly data: UnifiedResult }): ReactElement {
+function ResultBranch({ data }: { readonly data: UnifiedResult | TextRows }): ReactElement {
+  if (data.over === "text") {
+    // The same rows the characters arm draws, so the flip from the text fallback to semantic keeps every row mounted.
+    return (
+      <>
+        {data.hits.map((hit, index) => (
+          <Stack key={hit.characterId} role="listitem">
+            <CharacterHitRow characterId={hit.characterId} name={hit.name} avatarHash={hit.avatarHash} genre={null} tone={null} pitch={null} rank={index + 1} />
+          </Stack>
+        ))}
+      </>
+    );
+  }
   if (data.over === "characters") {
     return (
       <>
