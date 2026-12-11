@@ -86,18 +86,18 @@ function forcedRoundRequest(
   connection: TranscriptChatRequest["connection"],
   input: Omit<ForcedToolRoundInput, "chatId" | "connection"> & { readonly chatId?: ChatId | undefined },
 ): TranscriptChatRequest {
-  return {
+  // One entry per input field, so a field added to the round's input fails `tsc` here until the request carries it.
+  const copied: { readonly [K in Exclude<keyof ForcedToolRoundInput, "connection">]: TranscriptChatRequest[K] } = {
     onObservedResult: input.onObservedResult,
     chatId: input.chatId,
-    connection,
     // A value no offered route's model takes never reaches the round (D68).
     params: statedOnConnection(input.params, connection),
     systemPrompt: { static: input.systemPrompt, dynamic: "" },
     history: input.history,
     tools: input.tools,
-    toolChoice: FORCED_TOOL_CHOICE,
     signal: input.signal,
   };
+  return { ...copied, connection, toolChoice: FORCED_TOOL_CHOICE };
 }
 
 /** Project a forced tool round onto its connection's request arm. A connection that cannot carry one is refused:

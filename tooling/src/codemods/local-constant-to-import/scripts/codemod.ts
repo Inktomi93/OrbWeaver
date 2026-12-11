@@ -1,5 +1,6 @@
-// Replaces a file-local top-level constant with a binding from one shared home in the files a plan lists: the declaration goes
-// with the comment above it, each reference becomes the expression, and the binding is imported once.
+// Replaces a top-level constant with a binding from one shared home in the files a plan lists: a declaration goes with the
+// comment above it (its `export` too), a file that imports the constant drops that specifier, each reference becomes the
+// expression, and the binding is imported once, on the file's value import from that module when it has one.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
 import type TS from "codemod:ast-grep/langs/typescript";
@@ -10,7 +11,7 @@ import { join } from "path";
 const DEFAULT_PLAN_FILE = "codemod-local-constants.json";
 
 interface ConstantMove {
-  /** The local constant's name. */
+  /** The constant's name. */
   readonly name: string;
   /** What replaces each reference: the binding, or a member of it. */
   readonly expression: string;
@@ -22,10 +23,14 @@ interface ConstantMove {
   readonly files: readonly string[];
 }
 
-const TOP_LEVEL_CONST: RuleConfig<TS> = { rule: { kind: "lexical_declaration", inside: { kind: "program" } } };
+// A top-level declaration sits on the program, or on an export statement that does.
+const TOP_LEVEL_CONST: RuleConfig<TS> = {
+  rule: { kind: "lexical_declaration", any: [{ inside: { kind: "program" } }, { inside: { kind: "export_statement", inside: { kind: "program" } } }] },
+};
+const IMPORT_SPECIFIER: RuleConfig<TS> = { rule: { kind: "import_specifier" } };
 
-/** Every top-level declaration; the plan decides which files and names change. */
-export const getSelector: GetSelector<TS> = () => TOP_LEVEL_CONST;
+/** Every top-level declaration and import specifier; the plan decides which files and names change. */
+export const getSelector: GetSelector<TS> = () => ({ rule: { any: [TOP_LEVEL_CONST.rule, IMPORT_SPECIFIER.rule] } });
 
 function stringField(entry: object, key: string): string | undefined {
   const value: unknown = (entry as Record<string, unknown>)[key];
@@ -67,15 +72,17 @@ function declarationOf(rootNode: SgNode<TS>, declarations: readonly SgNode<TS>[]
   });
 }
 
-/** The comment lines that sit directly above the declaration, so the explanation leaves with the constant it explained. */
-function leadingComments(declaration: SgNode<TS>): readonly SgNode<TS>[] {
+/** The statement a declaration's deletion removes: its `export` statement when it is exported, else the declaration. */
+function statementOf(declaration: SgNode<TS>): SgNode<TS> {
+  const parent = declaration.parent();
+  return parent !== null && parent.kind() === "export_statement" ? parent : declaration;
+}
+
+/** The comment lines that sit directly above the statement, so the explanation leaves with the constant it explained. */
+function leadingComments(statement: SgNode<TS>): readonly SgNode<TS>[] {
   const comments: SgNode<TS>[] = [];
-  let expectedLine = declaration.range().start.line;
-  for (
-    let before = declaration.prev();
-    before !== null && before.kind() === "comment" && before.range().end.line === expectedLine - 1;
-    before = before.prev()
-  ) {
+  let expectedLine = statement.range().start.line;
+  for (let before = statement.prev(); before !== null && before.kind() === "comment" && before.range().end.line === expectedLine - 1; before = before.prev()) {
     comments.push(before);
     expectedLine = before.range().start.line;
   }
@@ -106,10 +113,11 @@ const BINDING_PARENTS: ReadonlySet<string> = new Set([
 
 const NAME_OCCURRENCE_KINDS = ["identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern"] as const;
 
-/** Whether the name appears outside the declaration as something a plain rename cannot reach: a parameter, a destructured or shorthand
- *  property, an import or export binding, a function name. The move skips such a file whole rather than guess which scope each use is in. */
-function isNameRebound(rootNode: SgNode<TS>, name: string, declaration: SgNode<TS>): boolean {
-  const inside = declaration.range();
+/** Whether the name appears outside the binding the move removes as something a plain rename cannot reach: a parameter, a destructured or
+ *  shorthand property, another import or export binding, a function name. The move skips such a file whole rather than guess which scope
+ *  each use is in. */
+function isNameRebound(rootNode: SgNode<TS>, name: string, removed: SgNode<TS>): boolean {
+  const inside = removed.range();
   return rootNode.findAll({ rule: { any: NAME_OCCURRENCE_KINDS.map((kind) => ({ kind, regex: `^${name}$` })) } }).some((occurrence) => {
     const at = occurrence.range().start.index;
     if (at >= inside.start.index && at < inside.end.index) {
@@ -121,30 +129,107 @@ function isNameRebound(rootNode: SgNode<TS>, name: string, declaration: SgNode<T
   });
 }
 
-function importsBinding(statements: readonly SgNode<TS>[], binding: string): boolean {
-  return statements.some((statement) =>
-    statement.findAll({ rule: { kind: "import_specifier" } }).some((specifier) => specifier.field("name")?.text() === binding),
-  );
+/** The specifier a file imports the name with under its own spelling, when the file imports the constant instead of declaring it. */
+function importedSpecifier(rootNode: SgNode<TS>, name: string): SgNode<TS> | undefined {
+  return rootNode.findAll(IMPORT_SPECIFIER).find((specifier) => specifier.field("name")?.text() === name && specifier.field("alias") === null);
 }
 
-/** The edit that imports each binding the file does not already have: after its last import, or above its first remaining statement when it has none. */
-function importEdit(rootNode: SgNode<TS>, needed: ReadonlyMap<string, ConstantMove>, removed: ReadonlySet<number>): Edit | undefined {
-  const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
-  const lines = [...needed.values()]
-    .filter((entry) => !importsBinding(statements, entry.binding))
-    .map((entry) => `import { ${entry.binding} } from "${entry.from}";`);
-  if (lines.length === 0) {
+/** The edit that drops a specifier: its whole import statement when it is the statement's only one, else the specifier from the list. */
+function specifierRemoval(specifier: SgNode<TS>, text: string): Edit | undefined {
+  const named = specifier.parent();
+  const statement = named?.parent()?.parent();
+  if (named === null || named.kind() !== "named_imports" || statement === null || statement === undefined || statement.kind() !== "import_statement") {
     return undefined;
   }
-  const last = statements.at(-1);
+  const kept = named.children().filter((child) => child.kind() === "import_specifier" && child.range().start.index !== specifier.range().start.index);
+  if (kept.length > 0) {
+    return named.replace(`{ ${kept.map((child) => child.text()).join(", ")} }`);
+  }
+  const end = statement.range().end.index;
+  return { startPos: statement.range().start.index, endPos: text.charAt(end) === "\n" ? end + 1 : end, insertedText: "" };
+}
+
+function importsBinding(statements: readonly SgNode<TS>[], binding: string): boolean {
+  return statements.some((statement) => statement.findAll(IMPORT_SPECIFIER).some((specifier) => specifier.field("name")?.text() === binding));
+}
+
+/** A value import of `from` the file already has, which takes a new binding on its own list; a type-only import cannot carry one. */
+function valueImportOf(statements: readonly SgNode<TS>[], from: string, edited: ReadonlySet<number>): SgNode<TS> | undefined {
+  return statements
+    .filter((statement) => !statement.text().startsWith("import type") && statement.field("source")?.text().slice(1, -1) === from)
+    .flatMap((statement) => statement.findAll({ rule: { kind: "named_imports" } }))
+    .find((named) => !edited.has(named.range().start.index));
+}
+
+/** The edits that import each binding the file does not already have: onto a value import of its module, else a new line after the last
+ *  import, or above the file's first remaining statement when it has none. */
+function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, ConstantMove>, removed: ReadonlySet<number>, edited: ReadonlySet<number>): Edit[] {
+  const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
+  const missing = [...needed.values()].filter((entry) => !importsBinding(statements, entry.binding));
+  const edits: Edit[] = [];
+  const lines: string[] = [];
+  for (const entry of missing) {
+    const named = valueImportOf(statements, entry.from, edited);
+    if (named === undefined) {
+      lines.push(`import { ${entry.binding} } from "${entry.from}";`);
+      continue;
+    }
+    const names = named
+      .children()
+      .filter((child) => child.kind() === "import_specifier")
+      .map((child) => child.text());
+    edits.push(named.replace(`{ ${[...names, entry.binding].join(", ")} }`));
+  }
+  if (lines.length === 0) {
+    return edits;
+  }
+  const last = statements.filter((statement) => !removed.has(statement.range().start.index)).at(-1);
   if (last !== undefined) {
     const at = last.range().end.index;
-    return { startPos: at, endPos: at, insertedText: lines.map((line) => `\n${line}`).join("") };
+    return [...edits, { startPos: at, endPos: at, insertedText: lines.map((line) => `\n${line}`).join("") }];
   }
   // A file with no import statement takes them above its first remaining statement, below any header comment.
   const first = rootNode.children().find((child) => child.kind() !== "comment" && !removed.has(child.range().start.index));
   const at = first?.range().start.index ?? 0;
-  return { startPos: at, endPos: at, insertedText: `${lines.join("\n")}\n\n` };
+  return [...edits, { startPos: at, endPos: at, insertedText: `${lines.join("\n")}\n\n` }];
+}
+
+/** The references a move rewrites: every identifier of the name outside the binding it removes. */
+function referenceEdits(rootNode: SgNode<TS>, move: ConstantMove, removed: SgNode<TS>): Edit[] {
+  const inside = removed.range();
+  return rootNode
+    .findAll({ rule: { kind: "identifier", regex: `^${move.name}$` } })
+    .filter((reference) => reference.range().start.index < inside.start.index || reference.range().start.index >= inside.end.index)
+    .map((reference) => reference.replace(move.expression));
+}
+
+// One move's edits in one file: the removal and the rewritten references, with the import statement or list they touch.
+interface MoveEdits {
+  readonly edits: readonly Edit[];
+  readonly removedAt: number;
+  readonly editedAt: number | undefined;
+}
+
+/** The edits for a file that declares the constant: its statement and comments go, its references are rewritten. */
+function declaredMove(rootNode: SgNode<TS>, declaration: SgNode<TS>, move: ConstantMove): MoveEdits | undefined {
+  const statement = statementOf(declaration);
+  if (isNameRebound(rootNode, move.name, statement)) {
+    return undefined;
+  }
+  const first = leadingComments(statement).at(-1) ?? statement;
+  const removal = { startPos: first.range().start.index, endPos: statement.range().end.index, insertedText: "" };
+  return { edits: [removal, ...referenceEdits(rootNode, move, statement)], removedAt: statement.range().start.index, editedAt: undefined };
+}
+
+/** The edits for a file that imports the constant: its specifier goes, its references are rewritten. */
+function importedMove(rootNode: SgNode<TS>, text: string, move: ConstantMove): MoveEdits | undefined {
+  const specifier = importedSpecifier(rootNode, move.name);
+  const removal = specifier === undefined ? undefined : specifierRemoval(specifier, text);
+  if (specifier === undefined || removal === undefined || isNameRebound(rootNode, move.name, specifier)) {
+    return undefined;
+  }
+  // A whole-statement removal also takes the statement out of the import list the binding may land on.
+  return { edits: [removal, ...referenceEdits(rootNode, move, specifier)], removedAt: removal.startPos, editedAt: specifier.parent()?.range().start.index };
 }
 
 const codemod: Codemod<TS> = (root, options) => {
@@ -154,33 +239,30 @@ const codemod: Codemod<TS> = (root, options) => {
     return Promise.resolve(null);
   }
   const rootNode = root.root();
+  const text = rootNode.text();
   const declarations = rootNode.findAll(TOP_LEVEL_CONST);
   const edits: Edit[] = [];
   const removed = new Set<number>();
+  const edited = new Set<number>();
   const needed = new Map<string, ConstantMove>();
   for (const move of moves) {
     const declaration = declarationOf(rootNode, declarations, move.name);
-    if (declaration === undefined || isNameRebound(rootNode, move.name, declaration)) {
+    const done = declaration === undefined ? importedMove(rootNode, text, move) : declaredMove(rootNode, declaration, move);
+    if (done === undefined) {
       continue;
     }
-    const inside = declaration.range();
-    removed.add(inside.start.index);
-    const first = leadingComments(declaration).at(-1) ?? declaration;
-    edits.push({ startPos: first.range().start.index, endPos: inside.end.index, insertedText: "" });
-    for (const reference of rootNode.findAll({ rule: { kind: "identifier", regex: `^${move.name}$` } })) {
-      const at = reference.range().start.index;
-      if (at < inside.start.index || at >= inside.end.index) {
-        edits.push(reference.replace(move.expression));
-      }
+    edits.push(...done.edits);
+    removed.add(done.removedAt);
+    if (done.editedAt !== undefined) {
+      edited.add(done.editedAt);
     }
     needed.set(move.binding, move);
   }
   if (edits.length === 0) {
     return Promise.resolve(null);
   }
-  const insert = importEdit(rootNode, needed, removed);
   // First, so an insertion at the start of a deleted statement's neighbour is applied before the deletion that ends there.
-  return Promise.resolve(rootNode.commitEdits(insert === undefined ? edits : [insert, ...edits]));
+  return Promise.resolve(rootNode.commitEdits([...importEdits(rootNode, needed, removed, edited), ...edits]));
 };
 
 export default codemod;

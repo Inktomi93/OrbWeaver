@@ -5,6 +5,7 @@
 import { APICallError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
 import { ProviderError as ProviderErrorClass } from "@orb/inference";
+import { errorChainMessages } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
@@ -68,13 +69,11 @@ test("a refusal's own words, not the whole JSON body, are the message", async ()
   expect(failure.message).not.toContain("padding");
 });
 
-test("a 2xx reply that is not JSON keeps no raw parse error that quotes the body, and the key is in neither", async () => {
+test("a 2xx reply that is not JSON is final, keeps no raw parse error that quotes the body, and the key is in neither", async () => {
   const failure = await failureOf(() => new Response(SECRET, { status: 200 }));
-  expect(failure.kind).toBe("server");
-  const chain: string[] = [];
-  for (let at: unknown = failure; at instanceof Error; at = at.cause) {
-    chain.push(at.message);
-  }
+  // The server accepted the request and may have billed it, so a retry would spend again.
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200 });
+  const chain = errorChainMessages(failure);
   expect(chain.join("\n")).not.toContain(SECRET);
 });
 
@@ -92,11 +91,8 @@ test("a 2xx reply that opens with a long key keeps no fragment of it down the ch
   if (!(failure instanceof ProviderErrorClass)) {
     throw new Error("the call was expected to fail with a ProviderError");
   }
-  expect(failure).toMatchObject({ kind: "server", apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
-  const chain: string[] = [];
-  for (let at: unknown = failure; at instanceof Error; at = at.cause) {
-    chain.push(at.message);
-  }
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
+  const chain = errorChainMessages(failure);
   expect(chain.filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
@@ -119,10 +115,7 @@ test("a keyed transport failure keeps its error class and system code down the c
   expect(inner).toBeInstanceOf(Error);
   expect(inner).toHaveProperty("code", "ECONNREFUSED");
   expect(inner).not.toHaveProperty("responseBody");
-  const chain: string[] = [];
-  for (let at: unknown = failure; at instanceof Error; at = at.cause) {
-    chain.push(at.message);
-  }
+  const chain = errorChainMessages(failure);
   expect(chain).toHaveLength(3);
   expect(chain.join("\n")).not.toContain(SECRET);
 });

@@ -1,4 +1,5 @@
-// The one capped reader of an HTTP body, and the one scrub every capped body takes. Scrub before you mangle
+// The capped text reader of an HTTP body, built on the one bounded drain (`packages/kit/src/bounded-read/index.ts`), and
+// the one scrub every capped body takes. Scrub before you mangle
 // (`./sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
 // spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
 // text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
@@ -6,6 +7,7 @@
 // credential spelling, so an early end never leaves a half-present key for the scrub to miss. `scrubbedWireText` is the
 // same pass without the decode, for the capture that must keep the wire's own spelling.
 
+import { readBounded } from "@orb/kit/bounded-read";
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
@@ -32,29 +34,14 @@ export interface CappedRead {
  *  the text ahead of it, which would slide that fragment into the shown window. The drop keys on the one way a read ends
  *  whole, so a new way to end early takes it too. */
 export async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number, secrets: readonly string[] = []): Promise<CappedRead> {
-  const reader = body.getReader();
   const decoder = new TextDecoder();
   let out = "";
-  let tearDown: { readonly error: unknown } | null = null;
-  let whole = false;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) {
-        out += decoder.decode();
-        whole = true;
-        break;
-      }
-      out += decoder.decode(chunk.value, { stream: true });
-      if (out.length >= limit) {
-        await reader.cancel();
-        break;
-      }
-    }
-  } catch (error) {
-    tearDown = { error };
-  } finally {
-    reader.releaseLock();
+  const { whole, tearDown } = await readBounded(body, limit, (chunk) => {
+    out += decoder.decode(chunk, { stream: true });
+    return out.length;
+  });
+  if (whole) {
+    out += decoder.decode();
   }
   const text = out.slice(0, limit);
   return { text: whole ? text : text.slice(0, text.length - secretSpellingTail(text, secrets)), tearDown };

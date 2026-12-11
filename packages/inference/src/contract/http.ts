@@ -16,12 +16,6 @@ export interface FlattenedAbort {
   readonly dispose: () => void;
 }
 
-/** A classified failure — the typed kind + whether a retry could plausibly succeed. */
-export interface ErrorClassification {
-  readonly kind: ProviderErrorKind;
-  readonly retryable: boolean;
-}
-
 /** Who answered a failed HTTP call, for {@link providerErrorFromHttp}: the scrub set of what the call carried, the wire
  *  whose structured key codes the body is read for, and the clock a rate limit's `retry-after` is read against. */
 export interface HttpAnswerContext {

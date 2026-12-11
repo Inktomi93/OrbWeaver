@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/language-model/fetch.ts
 // @subject packages/inference/src/backends/openai-compat/response-map.ts
-// A reply that declares itself JSON is read before the SDK sees it. One that does not parse is the endpoint's fault, a
-// retryable server error that keeps the parser's own failure, never an empty success. One that carries the vendor's own error
+// A reply that declares itself JSON is read before the SDK sees it. One that does not parse is a final failure that keeps
+// its status and none of the parser's quoting error, never an empty success. One that carries the vendor's own error
 // object under the connection's error path reaches the SDK as an OpenAI-shaped error, with the vendor's words and code, so
 // the SDK's error reading takes it. A declared-JSON reply past the success bound is refused before the SDK reads it, and
 // an event stream of any length passes unread. A reply that does not declare JSON passes through untouched. A failed reply's body reaches
@@ -12,7 +12,7 @@ import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import { ProviderError } from "@orb/inference";
 import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
-import { testModelId, testProviderId } from "@orb/testkit/iso";
+import { errorChainMessages, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
@@ -36,13 +36,16 @@ function send(body: string, headers: Record<string, string>): Promise<Response> 
   return provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }
 
-test("a declared-JSON 2xx that does not parse is a retryable server error holding the parser's failure", async () => {
-  const failure = await send("<html>bad gateway</html>", JSON_HEADERS).then(
+// The parser's own error quotes the body's opening characters, a cut of a key that matches no spelling the scrub knows.
+test("a declared-JSON 2xx that opens with a key is a final failure keeping its status, with no fragment of the key down the chain", async () => {
+  const key = "synthetic-long-connection-key-0123456789";
+  const failure = await send(`${key} is not a valid key`, JSON_HEADERS).then(
     () => null,
     (error: unknown) => error,
   );
   expect(failure).toBeInstanceOf(ProviderError);
-  expect(failure).toMatchObject({ kind: "server", retryable: true, cause: expect.any(SyntaxError) });
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
+  expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a 2xx carrying the vendor's error object reaches the SDK as an OpenAI-shaped error with the vendor's words and code", async () => {

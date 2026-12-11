@@ -27,7 +27,7 @@ import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
 import { overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
-import { classifyFailedAnswer, credentialDetail, refusalWords } from "./error-classify.ts";
+import { classifyFailedAnswer, classifyHttpStatus, credentialDetail, refusalWords } from "./error-classify.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { requestIdOf } from "./request-ids.ts";
@@ -93,13 +93,14 @@ function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: un
   return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: transport failure`, cause });
 }
 
-// No cause: the parser's error quotes the body's opening characters, which can be a cut of a credential that matches no
-// spelling the by-value scrub knows, and a logger folds a cause's message into its line.
-function notJsonError(args: FetchJsonArgs, status: number): ProviderError {
+/** A success whose body is not JSON, read as its status reads ({@link classifyHttpStatus}): the server accepted the
+ *  request, so the failure is final. It carries no cause, because the parser's error quotes the body's opening
+ *  characters, which can be a cut of a credential that matches no spelling the by-value scrub knows, and a logger folds a
+ *  cause's message into its line. */
+export function notJsonReply(label: string, status: number): ProviderError {
   return new ProviderError({
-    kind: "server",
-    retryable: true,
-    message: `${args.label}: the endpoint answered ${status} with a body that is not JSON`,
+    ...classifyHttpStatus(status),
+    message: `${label}: the endpoint answered ${status} with a body that is not JSON`,
     apiErrorStatus: status,
   });
 }
@@ -107,7 +108,7 @@ function notJsonError(args: FetchJsonArgs, status: number): ProviderError {
 function parseJson(args: FetchJsonArgs, status: number, text: string): unknown {
   const json = parseJsonText(text);
   if (json === undefined) {
-    throw notJsonError(args, status);
+    throw notJsonReply(args.label, status);
   }
   return json;
 }
@@ -121,8 +122,7 @@ async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<Provide
   const words = refusalWords(parseJsonText(raw), args.secrets) ?? text;
   const requestId = requestIdOf(headers);
   return new ProviderError({
-    kind: classified.kind,
-    retryable: classified.retryable,
+    ...classified,
     message: `${args.label}: HTTP ${res.status}${words.length > 0 ? ` — ${words}` : ""}`,
     apiErrorStatus: res.status,
     ...(requestId === undefined ? {} : { requestId }),
@@ -130,8 +130,8 @@ async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<Provide
   });
 }
 
-/** POST/GET JSON with the host pin and the capped, scrubbed error read. A 2xx whose body is not JSON is a
- *  `server` error (retryable) — never an empty success, one level up from the stream's own rule. */
+/** POST/GET JSON with the host pin and the capped, scrubbed error read. A 2xx whose body is not JSON is the final
+ *  {@link notJsonReply}, never an empty success. */
 export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   const method = args.method ?? "GET";
   const res = await args
@@ -162,6 +162,16 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   }
   const text = await readSuccessBody(res, args.label, args.successLimit);
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
+}
+
+/** A GET under the host pin whose answer the caller reads through a capped reader and judges by its own status rule
+ *  (server detection reads a 2xx as an identity and anything else as none). A rejected fetch propagates as thrown, so
+ *  the caller tells "nothing answered", and a fetch decorator's own refusal such as the proxy's not-loaded, from an
+ *  answer. */
+export async function pinnedGet(
+  args: Pick<FetchJsonArgs, "fetch" | "url" | "signal"> & { readonly headers: Readonly<Record<string, string>> },
+): Promise<Response> {
+  return await args.fetch(args.url, { headers: args.headers, redirect: "manual", signal: args.signal });
 }
 
 /** The header a bearer key rides on. */

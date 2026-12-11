@@ -3,7 +3,9 @@
 // text: a literal is that vocabulary's member only where its slot is typed by the vocabulary, that is where the type it
 // is assigned, passed, returned, defaulted to or compared with holds every member (sentinels of its own beside them
 // allowed), or two or more members and nothing else under an annotation written from the vocabulary. The same text in any
-// other slot (a log label, a header value, a field an SDK types) is another concept and passes. A property key, a type
+// other slot (a log label, a header value, a field an SDK types) is another concept and passes. A collection probe
+// (`has`, `get`, `delete`, `includes`, `indexOf`, `lastIndexOf`) is the collection's member slot, and an element-access
+// key is the slot of the keys its table names. A property key in an object literal, a type
 // position and a module specifier have no slot, so they pass: a total table keyed by the axis spells its keys, and
 // `tsc` checks them against the key union.
 //
@@ -23,6 +25,7 @@ import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
+import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
 
@@ -35,6 +38,9 @@ export const VOCABULARY_HOMES = [
   { members: "CHAT_BODY_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
   { members: "CHAT_WIRE_KEY", file: "/packages/inference/src/contract/wire-vocabulary.ts" },
   { members: "OUTPUT_CAP_FIELD", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "EFFORT_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "THINKING_OFF_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "CHAT_DELTA_KEY", file: "/packages/contracts/src/inference/features.ts" },
 ] as const;
 
 interface Vocabulary {
@@ -169,9 +175,38 @@ function annotationOf(declaration: ts.Declaration | undefined): ts.TypeNode | un
 }
 
 interface Slot {
-  readonly type: ts.Type;
+  /** The string literals the slot admits, or undefined when it admits any other value. */
+  readonly values: ReadonlySet<string> | undefined;
   /** The annotations the slot is declared with: one per member of a union the slot's property belongs to. */
   readonly annotations: readonly ts.TypeNode[];
+}
+
+// The collection reads whose first argument is probed against the receiver's members: a set or map key, an array element.
+// `reset.d.ts` widens their parameter to `string` (ts-reset), so the parameter names no slot; the receiver's member type does.
+const MEMBERSHIP_READS: ReadonlySet<string> = new Set(["has", "get", "delete", "includes", "indexOf", "lastIndexOf"]);
+const KEYED_COLLECTIONS: ReadonlySet<string> = new Set(["Map", "ReadonlyMap", "Set", "ReadonlySet", "WeakMap", "WeakSet"]);
+
+const isReference = (type: ts.Type): type is ts.TypeReference =>
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags and ObjectFlags are compiler-owned bitfields.
+  (type.flags & ts.TypeFlags.Object) !== 0 && ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+
+// The member type a collection probes: an array's element, a set's element or a map's key; undefined for anything else.
+function probedMemberType(checker: ts.TypeChecker, receiver: ts.Type): ts.Type | undefined {
+  const collection = checker.getNonNullableType(receiver);
+  if (checker.isArrayLikeType(collection)) {
+    return checker.getIndexTypeOfType(collection, ts.IndexKind.Number);
+  }
+  const name = collection.getSymbol()?.getName();
+  return name !== undefined && KEYED_COLLECTIONS.has(name) && isReference(collection) ? checker.getTypeArguments(collection)[0] : undefined;
+}
+
+// The keys an object's type names, or undefined when it takes any string key.
+function keysOf(checker: ts.TypeChecker, object: ts.Type): ReadonlySet<string> | undefined {
+  const table = checker.getNonNullableType(object);
+  if (checker.getIndexInfoOfType(table, ts.IndexKind.String) !== undefined || checker.isArrayLikeType(table)) {
+    return undefined;
+  }
+  return new Set(table.getProperties().map((property) => property.getName()));
 }
 
 // The annotations of a symbol's declarations. A property read off a union carries each member's declaration.
@@ -186,7 +221,7 @@ const annotationsOf = (symbol: ts.Symbol | undefined): readonly ts.TypeNode[] =>
 // a generic instantiated at one member (`WireAddress<"agent-sdk">`) reaches an annotation that only mentions the
 // vocabulary (`api: ApiOf<W>`), and `tsc` holds the one spelling.
 function typedBy(checker: ts.TypeChecker, slot: Slot, vocabulary: Vocabulary, literal: string): boolean {
-  const values = literalValues(checker, slot.type);
+  const { values } = slot;
   if (values === undefined || holdsEvery(values, vocabulary)) {
     return values !== undefined;
   }
@@ -227,24 +262,56 @@ export const vocabularyLiteralRule: OrbRule = {
       const returned = ts.isReturnStatement(parent) ? ts.findAncestor(parent, ts.isFunctionLike)?.type : undefined;
       return returned === undefined ? [] : [returned];
     };
-    // The slot the literal is held to: the other side of an equality, the switch's discriminant, the left operand it
-    // defaults, else its contextual type.
-    const slotOf = (node: TSESTree.Literal): Slot | undefined => {
+    const slotTyped = (type: ts.Type, annotations: readonly ts.TypeNode[]): Slot => ({ values: literalValues(checker, type), annotations });
+    const typeOf = (node: TSESTree.Node): ts.Type => checker.getTypeAtLocation(toTs.get(node));
+    // The collection a membership read probes with the literal (`seen.has("x")`, `listed.indexOf("x")`), or undefined.
+    const probedCollection = (node: TSESTree.Literal): TSESTree.Expression | undefined => {
+      const { parent } = node;
+      if (parent.type !== AST_NODE_TYPES.CallExpression || parent.arguments[0] !== node || parent.callee.type !== AST_NODE_TYPES.MemberExpression) {
+        return undefined;
+      }
+      const name = staticMemberName(parent.callee);
+      return typeof name === "string" && MEMBERSHIP_READS.has(name) ? parent.callee.object : undefined;
+    };
+    // The slot an operator holds the literal to: the other side of an equality, the switch's discriminant, or the left
+    // operand it defaults.
+    const operandSlot = (node: TSESTree.Literal): Slot | undefined => {
       const { parent } = node;
       if (parent.type === AST_NODE_TYPES.BinaryExpression && EQUALITY.has(parent.operator)) {
         const other = parent.left === node ? parent.right : parent.left;
-        return { type: checker.getTypeAtLocation(toTs.get(other)), annotations: declaredAnnotations(other) };
+        return slotTyped(typeOf(other), declaredAnnotations(other));
       }
       if (parent.type === AST_NODE_TYPES.SwitchCase && parent.test === node) {
         const { discriminant } = parent.parent;
-        return { type: checker.getTypeAtLocation(toTs.get(discriminant)), annotations: declaredAnnotations(discriminant) };
+        return slotTyped(typeOf(discriminant), declaredAnnotations(discriminant));
       }
       if (parent.type === AST_NODE_TYPES.LogicalExpression && DEFAULTING.has(parent.operator) && parent.right === node) {
-        return { type: checker.getTypeAtLocation(toTs.get(parent.left)), annotations: declaredAnnotations(parent.left) };
+        return slotTyped(typeOf(parent.left), declaredAnnotations(parent.left));
+      }
+      return undefined;
+    };
+    // The slot a read holds the literal to: the members of the collection it probes, or the keys of the table it indexes.
+    const readSlot = (node: TSESTree.Literal): Slot | undefined => {
+      const { parent } = node;
+      const collection = probedCollection(node);
+      const member = collection === undefined ? undefined : probedMemberType(checker, typeOf(collection));
+      if (collection !== undefined && member !== undefined) {
+        return slotTyped(member, declaredAnnotations(collection));
+      }
+      if (parent.type === AST_NODE_TYPES.MemberExpression && parent.computed && parent.property === node) {
+        return { values: keysOf(checker, typeOf(parent.object)), annotations: declaredAnnotations(parent.object) };
+      }
+      return undefined;
+    };
+    // The slot the literal is held to: an operator's, a read's, else its contextual type.
+    const slotOf = (node: TSESTree.Literal): Slot | undefined => {
+      const held = operandSlot(node) ?? readSlot(node);
+      if (held !== undefined) {
+        return held;
       }
       const tsNode = toTs.get(node);
       const type = checker.getContextualType(tsNode);
-      return type === undefined ? undefined : { type, annotations: contextualAnnotations(tsNode) };
+      return type === undefined ? undefined : slotTyped(type, contextualAnnotations(tsNode));
     };
     return {
       Literal: (node: TSESTree.Literal): void => {

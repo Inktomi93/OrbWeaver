@@ -21,7 +21,7 @@ import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capabili
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
-import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_HAS_VERBOSITY_FIELD, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
+import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE, WIRE_ADDS_THINKING_BUDGET, WIRE_HAS_VERBOSITY_FIELD, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -318,6 +318,8 @@ export const STRICT_JSON_MODES = ["default-on", "declared-only", "never"] as con
 
 /** How a generic effort level is spelled on this server's wire, if at all. */
 export const EFFORT_SPELLINGS = ["reasoning_effort", "none"] as const;
+/** Each effort spelling by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const EFFORT_SPELLING = { reasoningEffort: "reasoning_effort", none: "none" } as const satisfies MemberMap<(typeof EFFORT_SPELLINGS)[number]>;
 
 /** How a turn tells the server's chat template whether to think. `chat_template_kwargs` = `enable_thinking`
  *  in the template kwargs, `false` on a reasoning-off turn and `true` on a reasoning-on one (Qwen3-style
@@ -325,6 +327,43 @@ export const EFFORT_SPELLINGS = ["reasoning_effort", "none"] as const;
  *  switch, so a turn the template must not think on sends `reasoning_effort: "none"` even with the preset unset
  *  (Ollama, which reads it as `think: false`); `none` = no switch beyond the effort field. */
 export const THINKING_OFF_SPELLINGS = ["chat_template_kwargs", "reasoning_effort", "none"] as const;
+/** Each thinking-switch spelling by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const THINKING_OFF_SPELLING = {
+  chatTemplateKwargs: "chat_template_kwargs",
+  reasoningEffort: "reasoning_effort",
+  none: "none",
+} as const satisfies MemberMap<(typeof THINKING_OFF_SPELLINGS)[number]>;
+
+/** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to send:
+ *  the raw-chunk tap's verdict tables are keyed by it, and a built-in row's reasoning spellings are drawn from it. */
+export const CHAT_DELTA_KEYS = [
+  "role",
+  "content",
+  "reasoning_content",
+  "reasoning",
+  "tool_calls",
+  "refusal",
+  "reasoning_details",
+  "images",
+  "annotations",
+  "extra_content",
+  "index",
+] as const;
+export type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
+/** Each delta key by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const CHAT_DELTA_KEY = {
+  role: "role",
+  content: "content",
+  reasoningContent: "reasoning_content",
+  reasoning: "reasoning",
+  toolCalls: "tool_calls",
+  refusal: "refusal",
+  reasoningDetails: "reasoning_details",
+  images: "images",
+  annotations: "annotations",
+  extraContent: "extra_content",
+  index: "index",
+} as const satisfies MemberMap<ChatDeltaKey>;
 
 /** Which image-generation arm the server exposes: the images API (`imageModel(id)` against
  *  `/v1/images/generations` + `/edits`) or chat-with-image-output (`modalities: ["text","image"]`). */
@@ -807,9 +846,9 @@ const OPENAI_SHAPED_DEFAULTS = {
   // A Responses input with nothing stored on the vendor's side has no way to name a server tool's item, and a
   // Chat Completions body has no slot for one.
   providerItemReplay: "none",
-  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["openai-compat"],
-  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["openai-compat"],
-  verbosityField: WIRE_HAS_VERBOSITY_FIELD["openai-compat"],
+  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.openaiCompat],
+  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.openaiCompat],
+  verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.openaiCompat],
   mergesExtras: true,
   contextCompression: false,
   forcedToolRefusedByManualThinking: false,
@@ -847,9 +886,9 @@ const ANTHROPIC_SHAPED_DEFAULTS = {
   forcedToolNeedsReasoningOff: false,
   nativeFormatRefusedByPrefill: true,
   prefillRefusedWhileThinking: true,
-  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["anthropic-messages"],
-  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["anthropic-messages"],
-  verbosityField: WIRE_HAS_VERBOSITY_FIELD["anthropic-messages"],
+  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.anthropicMessages],
+  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.anthropicMessages],
+  verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.anthropicMessages],
 } as const satisfies RouteFeatureDefaults;
 
 /** The fallback each chat protocol gives a route that states nothing: the fold's lowest layer, under every route
@@ -872,9 +911,9 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     samplerCarriage: "options-with-top-k",
     parallelToolControl: "parallel-only",
     providerItemReplay: "verbatim",
-    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["google-generative-ai"],
-    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["google-generative-ai"],
-    verbosityField: WIRE_HAS_VERBOSITY_FIELD["google-generative-ai"],
+    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.googleGenerativeAi],
+    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.googleGenerativeAi],
+    verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.googleGenerativeAi],
   },
   // The SDK owns the prompt and mounts tools as a server it drives, validates `outputFormat` itself, and exposes no
   // sampler or parallel-tool control.
@@ -892,9 +931,9 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     forcedToolNeedsReasoningOff: false,
     nativeFormatRefusedByPrefill: false,
     prefillRefusedWhileThinking: false,
-    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["agent-sdk"],
-    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["agent-sdk"],
-    verbosityField: WIRE_HAS_VERBOSITY_FIELD["agent-sdk"],
+    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.agentSdk],
+    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.agentSdk],
+    verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.agentSdk],
   },
 };
 

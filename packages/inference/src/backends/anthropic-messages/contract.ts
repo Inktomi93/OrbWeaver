@@ -1,5 +1,4 @@
-import type { BuddyStepRef, CachePolicy, ChatApi, ModelListing, ProviderId, ResolvedWarning, TokenPricing, Wire } from "@orb/contracts/inference";
-import { WIRE } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, ChatApi, ModelListing, ProviderId, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
 import type { ChatId, IdSource, InferenceTurnId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -11,9 +10,6 @@ import type { WitnessLog } from "#src/contract/http.ts";
 import type { ResolvedOn } from "#src/contract/resolved.ts";
 import type { AddSpanEvent, EndpointModel, InferenceDeps, InferenceLog } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
-
-/** The wire id this backend serves; the chat api it speaks is the same string. */
-export const ANTHROPIC_WIRE = WIRE.anthropicMessages satisfies Wire;
 
 export interface AnthropicChatDeps {
   readonly scheduleTimeout: ScheduleOp;

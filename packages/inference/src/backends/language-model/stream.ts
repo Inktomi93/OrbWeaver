@@ -32,7 +32,7 @@ import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { classifyHttpStatus } from "#backends/http";
 import type { CutToolCall, DrainCallbacks, StreamDrain, WitnessBook, WitnessKind } from "#backends/wire";
-import type { GeneratedImage, ToolCallInput } from "#contract";
+import type { GeneratedImage, ProviderErrorClass, ToolCallInput } from "#contract";
 import { mediaKindOfType, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -383,15 +383,30 @@ function recordToolInput(acc: Accumulator, part: PartOfRole<"recorded">): void {
 // still open in its flush, so a start with no end is a provider contract violation and the turn fails closed instead of
 // committing the prose around it. A delta is itself a promise of a block, the way a tool-input delta is a promise of a
 // call, so it opens the channel too.
-function trackChannel(acc: Accumulator, part: LanguageModelV4StreamPart): void {
-  if (part.type === "text-start" || part.type === "text-delta") {
-    acc.openTextBlocks.add(part.id);
-  } else if (part.type === "text-end") {
-    acc.openTextBlocks.delete(part.id);
-  } else if (part.type === "reasoning-start" || part.type === "reasoning-delta") {
-    acc.openReasoningBlocks.add(part.id);
-  } else if (part.type === "reasoning-end") {
-    acc.openReasoningBlocks.delete(part.id);
+function trackChannel(acc: Accumulator, part: PartOfRole<"content">): void {
+  switch (part.type) {
+    case "text-start":
+    case "text-delta":
+      acc.openTextBlocks.add(part.id);
+      return;
+    case "text-end":
+      acc.openTextBlocks.delete(part.id);
+      return;
+    case "reasoning-start":
+    case "reasoning-delta":
+      acc.openReasoningBlocks.add(part.id);
+      return;
+    case "reasoning-end":
+      acc.openReasoningBlocks.delete(part.id);
+      return;
+    // Whole parts: no block opens before them or stays open after them.
+    case "tool-call":
+    case "file":
+    case "source":
+    case "tool-result":
+      return;
+    default:
+      assertNever(part, "trackChannel");
   }
 }
 
@@ -539,8 +554,8 @@ function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError 
   const words = callbacks.errorWords?.(error);
   const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
   const status = errorPartStatusSchema.safeParse(error).data?.status;
-  const table = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status);
-  const classified = table.kind === "auth_failed" ? { kind: "invalid" as const, retryable: false } : table;
+  const table: ProviderErrorClass = status === undefined ? { kind: "server", retryable: true } : classifyHttpStatus(status);
+  const classified: ProviderErrorClass = table.kind === "auth_failed" ? { kind: "invalid", retryable: false } : table;
   return new ProviderError({
     ...classified,
     message: `${callbacks.label}: ${message}`,

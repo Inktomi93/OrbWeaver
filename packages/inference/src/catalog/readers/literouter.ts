@@ -10,6 +10,7 @@ import { reportUnknownModalities, STATED_FLAG, STATED_LIMIT, STATED_TEXT, stated
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
+import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 
 // The served window per `variant`, from LiteRouter's Model naming page (docs.literouter.com/model-naming): the
 // native window for `full-context`, `metered:full-context` and `payg`; an approximate input budget for the named
@@ -91,7 +92,7 @@ function literouterServedApis(row: LiteRouterRow): ChatApi[] {
 // The reasoning status of a model whose thinking the reply shows.
 const REASONING_SUPPORTED = "supported";
 // The request field that carries an effort word, as `supported_parameters` names it.
-const EFFORT_PARAMETER = "reasoning_effort";
+const EFFORT_PARAMETER = CHAT_BODY_KEY.reasoningEffort;
 // The effort words a `supported` row takes. Live, every word from `minimal` to `max` answered with visible thinking and
 // `none` turned it off on a Claude and a DeepSeek id, but no reply showed a deeper level for a higher word, so only the
 // words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`).

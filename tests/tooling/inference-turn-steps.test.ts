@@ -13,6 +13,7 @@ import {
   TASK_STEP_TABLE,
   TASK_STEPS,
   TASK_WHOLE_PATH_STEPS,
+  TASK_WIRING_FILES,
   TURN_RUNNER_FILES,
   TURN_STEP_TABLE,
   TURN_STEPS,
@@ -115,17 +116,81 @@ test.for(TASK_CELLS)("$path answers $step as its file bears out", ({ path, step,
   ]).toStrictEqual([]);
 });
 
-// A `try` whose `catch` calls one of the helpers, or a `.catch` whose handler does.
+// Whether every way out of a catch body throws one of the helpers' answers: it ends in a throw, returns nothing, and each
+// throw it makes (outside a nested function) throws a helper's call. A catch that rethrows the raw error on one branch
+// holds nothing on that branch.
+function exitsThrough(body: ts.Block, helpers: readonly string[]): boolean {
+  const throws: ts.ThrowStatement[] = [];
+  const returns: ts.ReturnStatement[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) {
+      return;
+    }
+    if (ts.isThrowStatement(node)) {
+      throws.push(node);
+    } else if (ts.isReturnStatement(node)) {
+      returns.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  const thrownByHelper = (thrown: ts.ThrowStatement): boolean => {
+    const value = ts.isAwaitExpression(thrown.expression) ? thrown.expression.expression : thrown.expression;
+    return ts.isCallExpression(value) && helpers.some((helper) => calleeName(value) === helper);
+  };
+  const last = body.statements.at(-1);
+  return returns.length === 0 && last !== undefined && ts.isThrowStatement(last) && throws.every(thrownByHelper);
+}
+
+const calleeName = (call: ts.CallExpression): string | undefined => {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) {
+    return callee.text;
+  }
+  return ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+};
+
+// A `try` whose `catch` exits through one of the helpers, or a `.catch` whose handler does.
 function catchesWith(node: ts.Node, helpers: readonly string[]): boolean {
   if (ts.isTryStatement(node)) {
-    const caught = node.catchClause === undefined ? new Set<string>() : calledNames(node.catchClause);
-    return helpers.some((helper) => caught.has(helper));
+    return node.catchClause !== undefined && exitsThrough(node.catchClause.block, helpers);
   }
   if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "catch") {
-    const caught = new Set(node.arguments.flatMap((argument) => [...calledNames(argument)]));
-    return helpers.some((helper) => caught.has(helper));
+    const [handler] = node.arguments;
+    return (
+      handler !== undefined &&
+      (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) &&
+      ts.isBlock(handler.body) &&
+      exitsThrough(handler.body, helpers)
+    );
   }
   return false;
+}
+
+// The call a `return` hands on: a call returned in place, or the call a constant of the function holds, so a promise
+// started earlier and returned later (`const sent = send(); … return sent;`) is judged as the call it is.
+function returnedCall(fn: ts.Node, returned: ts.Expression): ts.CallExpression | undefined {
+  if (ts.isCallExpression(returned)) {
+    return returned;
+  }
+  if (!ts.isIdentifier(returned)) {
+    return undefined;
+  }
+  let held: ts.CallExpression | undefined;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === returned.text &&
+      node.initializer !== undefined &&
+      ts.isCallExpression(node.initializer)
+    ) {
+      held = node.initializer;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(fn);
+  return held;
 }
 
 // Each await, and each returned call, a function makes outside a catch that calls one of the helpers, unless it runs a
@@ -148,27 +213,84 @@ function unheldAwaits(declared: ReadonlyMap<string, ts.Node>, name: string, help
     }
     findings.push(`${name} awaits ${operand.getText().slice(0, 80)} outside a catch that calls ${helpers.join(", ")}`);
   };
+  // The guarded block of a holding try is held; its catch and finally are not.
+  const unguardedOf = (child: ts.TryStatement): readonly ts.Node[] => [child.catchClause, child.finallyBlock].filter((part) => part !== undefined);
   const visit = (child: ts.Node): void => {
     if (ts.isTryStatement(child) && catchesWith(child, helpers)) {
-      // The guarded block is held; its catch and finally are not.
-      for (const unguarded of [child.catchClause, child.finallyBlock]) {
-        if (unguarded !== undefined) {
-          ts.forEachChild(unguarded, visit);
-        }
+      for (const unguarded of unguardedOf(child)) {
+        ts.forEachChild(unguarded, visit);
       }
+      return;
+    }
+    const returned = ts.isReturnStatement(child) && child.expression !== undefined ? returnedCall(node, child.expression) : undefined;
+    if (returned !== undefined) {
+      judge(returned);
       return;
     }
     if (ts.isAwaitExpression(child)) {
       judge(child.expression);
-    } else if (ts.isReturnStatement(child) && child.expression !== undefined && ts.isCallExpression(child.expression)) {
-      judge(child.expression);
-      return;
     }
     ts.forEachChild(child, visit);
   };
   visit(node);
   return findings;
 }
+
+// The whole-path check over a probe source of one entry, `run`, with the provider error wrap as the step.
+const WRAP_HELPERS: readonly string[] = TASK_STEPS.providerErrorWrap;
+const wholePathFindings = (source: string): readonly string[] =>
+  unheldAwaits(topLevelDeclarations(ts.createSourceFile("probe.ts", source, ts.ScriptTarget.Latest, true)), "run", WRAP_HELPERS, new Set());
+
+// The send is no function of the probe file, so the check judges it as a call it cannot follow.
+
+test.for([
+  [
+    "a catch that rethrows the raw error on one branch",
+    "async function run(): Promise<number> {\n  try {\n    return await send();\n  } catch (err) {\n    if (err instanceof ProviderError) {\n      throw providerErrorOf(err);\n    }\n    throw err;\n  }\n}",
+  ],
+  [
+    "a catch that swallows the error",
+    "async function run(): Promise<number> {\n  try {\n    return await send();\n  } catch (err) {\n    providerErrorOf(err);\n    return 0;\n  }\n}",
+  ],
+  ["a promise started in a constant and returned later", "function run(): Promise<number> {\n  const sent = send();\n  return sent;\n}"],
+  [
+    "a .catch whose handler rethrows the raw error",
+    "function run(): Promise<number> {\n  return send().catch((err: unknown) => {\n    providerErrorOf(err);\n    throw err;\n  });\n}",
+  ],
+] as const)("the whole-path check refuses %s", ([, source]) => {
+  expect(wholePathFindings(source)).not.toStrictEqual([]);
+});
+
+test.for([
+  [
+    "a catch that throws only the wrapped error",
+    "async function run(): Promise<number> {\n  try {\n    return await send();\n  } catch (err) {\n    throw providerErrorOf(err);\n  }\n}",
+  ],
+  [
+    "a .catch whose handler throws the wrapped error",
+    "function run(): Promise<number> {\n  return send().catch((err: unknown) => {\n    throw providerErrorOf(err);\n  });\n}",
+  ],
+] as const)("the whole-path check admits %s", ([, source]) => {
+  expect(wholePathFindings(source)).toStrictEqual([]);
+});
+
+// Each task path's entries are what its wire's backend wiring runs: called there, or handed on through its exports.
+test.for(Object.keys(TASK_PATHS) as TaskPath[])("%s is run by its wire's backend wiring", (path) => {
+  const wiring = Object.entries(TASK_WIRING_FILES).find(([wire]) => path.startsWith(`${wire}/`));
+  expect(wiring, `${path} names a sending wire`).toBeDefined();
+  const file = parsed(wiring?.[1] ?? "");
+  const exported = new Set(
+    file.statements
+      .filter(ts.isExportDeclaration)
+      .flatMap((statement) =>
+        statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause)
+          ? statement.exportClause.elements.map((element) => element.name.text)
+          : [],
+      ),
+  );
+  const wired = new Set([...calledNames(file), ...exported]);
+  expect(TASK_PATHS[path].entries.filter((entry) => !wired.has(entry))).toStrictEqual([]);
+});
 
 // What is wrong with a cited site: it is not reached from the entries, or it calls none of the step's helpers.
 function citedSiteFindings(declared: ReadonlyMap<string, ts.Node>, reached: ReadonlySet<string>, at: string, helpers: readonly string[]): string[] {

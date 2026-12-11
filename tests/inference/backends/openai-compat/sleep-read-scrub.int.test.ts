@@ -5,6 +5,7 @@
 // cause, and no message down the chain may spell the key.
 import { declaredCapabilitySchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { errorChainMessages } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -12,15 +13,6 @@ import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runt
 const ENGINE_ROOT = "http://box.local";
 const ASLEEP_PATH = "/is_sleeping";
 const WAKE_PATH = "/wake_up";
-
-// Every message down an error's cause chain.
-function chainMessages(error: unknown): string[] {
-  const messages: string[] = [];
-  for (let link = error; link instanceof Error; link = link.cause) {
-    messages.push(link.message);
-  }
-  return messages;
-}
 
 /** A 401 that echoes the key, whose headers, read once the whole body is read, cancel `task`: the door words its refusal
  *  from the body and then reads the headers, so the cancel lands on the worded refusal and not on the read. */
@@ -77,7 +69,7 @@ test("a sleep read whose 401 echoes the key back leaves no copy of the key down 
   );
 
   expect(requested).toEqual([ASLEEP_PATH]);
-  const messages = chainMessages(error);
+  const messages = errorChainMessages(error);
   // The positive control: the chain holds the sleep read's own refusal, so the scrub is judged on the text that echoed.
   expect(messages.some((message) => message.includes(`HTTP ${HTTP_STATUS.unauthorized}`))).toBe(true);
   expect(messages.filter((message) => message.includes(RUNTIME_KEY))).toEqual([]);

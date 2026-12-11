@@ -5,7 +5,7 @@
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
+import { contextLimitSource, outputCeilingOf, WIRE } from "@orb/contracts/inference";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { emitTurnSpanEvents, isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
@@ -169,7 +169,7 @@ function requestWarnings(req: AgentSdkChatRequest, generationWarnings: readonly 
     ...generationWarnings,
     ...ownServerRefusals(req.connection),
     ...parallelToolWarnings(req),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.agentSdk]["agent-sdk"]),
     ...(req.roleFloor ?? []),
     ...(plan?.downgrades ?? []),
   ];
