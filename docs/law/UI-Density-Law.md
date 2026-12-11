@@ -53,7 +53,7 @@ Every prop that pads an inline side at `block` and `section` holds against the v
 
 ### 2.3 Type — the closed `voice` axis
 
-The seven type sizes are correct and are NOT re-derived (D4 — no measured defect, and a re-derivation churns every surface).
+The type sizes are correct and are NOT re-derived (D4 — no measured defect, and a re-derivation churns every surface).
 
 Every authored font size is a `--text-*` step. The root font size is `calc(100% * var(--appearance-font-scale))`, so each rem step follows the user's font-scale setting; a raw length, a keyword, a percentage or a viewport unit does not. Two exceptions: the Avatar fallback's initials (`text.art-initial`), which their container sizes, and reading prose, which multiplies a `--text-*` step by its `--appearance-reading-*-scale`. The Stylelint `font-size` allow-list, the ESLint arbitrary-text pattern and `RAW_FONT_SIZE_SYNTAX` in `eslint.config.ts`, and `tests/client/features/app-shell/type-ramp-census.suite.ct.tsx` check this rule; `orb/font-scale-on-root` keeps the root scaler on `:root` alone, and `orb/no-arbitrary-apply` refuses an arbitrary value through `@apply`.
 
@@ -257,7 +257,7 @@ A sweep stage that converts call sites ends with a `ux-reviewer` pass against th
 | D8 | two tiers, or a third `gallery` tier for library grids | TWO — library grids map cleanly onto `form` |
 | D9 | keep the user-pref `data-density="comfortable\|compact"` axis alongside tiers | KEEP, orthogonal |
 | D10 | the exact instrument paddings in §3.1 are taste-level | ship the table; tune from a `ux-reviewer` pass, never in the abstract |
-| D11 | preset editor's compressed type ramp (10.5/13/15/16px, ratio 1.524:1) — accept and record, or widen a step | ACCEPT AND RECORD — a dense `form` may run a compressed size ramp (≥1.5:1 across its body sizes) when grouping is carried by the `kicker` voice + `Section` rules, not by size. Measured on the preset editor (`e51663b49`): `13px/500` ×28 (control labels), `15px/400` ×12 (body), `13px/400` ×5, `10.5px/600` ×5 (kickers), `16px/600` ×1 (the h2); the kicker's discriminating class string is the `kicker` entry in `packages/ui/src/primitives/text/variants.ts` (`font-sans text-micro leading-micro tracking-micro font-semibold uppercase text-muted-foreground`). Keep the page font-size census as descriptive evidence. Judge hierarchy through semantic roles, governed voices and rendered review. |
+| D11 | preset editor's compressed type ramp (10.5/13/15/16px, ratio 1.524:1) — accept and record, or widen a step | ACCEPT AND RECORD — a dense `form` may run a compressed size ramp (≥1.5:1 across its body sizes) when grouping is carried by the `kicker` voice + `Section` rules, not by size. The ramp's four steps are the ratified type-token values in `packages/ui/src/tokens/tokens.json`, and each voice's step-and-weight recipe is its entry in `packages/ui/src/primitives/text/variants.ts` — the tuple is the truth, never a doc copy; the census that originally measured this surface pinned a commit no ref carries, so re-measure the rendered preset page before quoting counts. Judge hierarchy through semantic roles, governed voices and rendered review. |
 
 ## 8. Platform and system rulings
 

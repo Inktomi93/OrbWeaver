@@ -908,8 +908,8 @@ function createAddCharacterToChat(
  *  — the same stamp the host-handoff character-drop uses), then emits chatUpdated. IDEMPOTENT: an absent or
  *  already-left character is a no-op (the `kick`/`addCharacterToChat` idiom — never a coded refusal). leftSeq is
  *  the WITNESSING boundary (D55): from the stamp the pruned character stops witnessing this chat's canon — the
- *  intended semantic for a cast member peeled out of a scene fork (a doorway for the parked rpg plan
- *  scene-cast prune, D58, not a live consumer today). */
+ *  intended semantic for a character peeled out of a scene fork (a doorway for the parked rpg plan's
+ *  scene prune, D58, not a live consumer today). */
 function createRemoveCharacterFromChat(ctx: ChatContext, emit: EmitChatEvent, claimChat: ClaimChatOp): ChatService["removeCharacterFromChat"] {
   return async ({ principal, chatId, characterId }: RemoveCharacterFromChatParams): Promise<void> => {
     const { admission } = await requireHost(ctx, principal, chatId);

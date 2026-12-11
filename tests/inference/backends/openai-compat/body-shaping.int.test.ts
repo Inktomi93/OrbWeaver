@@ -731,6 +731,21 @@ test("the provider.cache receipt fires on placement, not dialect: a plain openai
   expect(cache["breakpointsPlaced"], "the receipt counts the breakpoint the placer wrote").toBe(1);
 });
 
+// The gate's other side: the same row with no depth request places no breakpoint, and the zero-placement
+// turn logs no cache receipt — placement, never dialect.
+test("the provider.cache receipt stays silent on a zero-placement turn", async () => {
+  const history: ChatHistoryMessage[] = [
+    { role: "user", content: [{ type: "text", text: "One." }] },
+    { role: "assistant", content: [{ type: "text", text: "Two." }] },
+    { role: "user", content: [{ type: "text", text: "Three." }] },
+  ];
+  const sent = await send({ capability: OPENAI_SPELLING, promptCache: { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h" } }, { history });
+  expect(
+    sent.receipts.some((line) => line.includes(`"event":"${PROVIDER_CACHE_EVENT}"`)),
+    "no placement, no receipt",
+  ).toBe(false);
+});
+
 test("same-role rows fold into one message of parts on a block-end-preserving prefix, each marker on its own part, and stay separate elsewhere", async () => {
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },

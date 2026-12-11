@@ -424,7 +424,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     usage: turn.usage,
     warnings,
     ...(knobs.verbosity !== undefined ? { sentVerbosity: knobs.verbosity } : {}),
-    cache: { breakpointsPlaced, breakpointOffsets: placed.historyDepths },
+    ...(breakpointsPlaced > 0 ? { cache: { breakpointsPlaced, breakpointOffsets: placed.historyDepths } } : {}),
   });
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,

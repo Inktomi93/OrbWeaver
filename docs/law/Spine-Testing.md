@@ -50,7 +50,7 @@ Runtime and compiler ownership are separate. A `.dom.test.ts` has DOM declaratio
 tests/
 ├── support/                    the @orb/testkit package; no source mirror
 │   ├── iso/                    platform-independent seams: frozen clock, seeded ids
-│   ├── node/                   the vitest, helpers, composed, ct and tooling doors; fixtures, factories/, db and Node drivers
+│   ├── node/                   the Node-world doors — tests/support/package.json's exports map IS the door list; fixtures, factories/, db and Node drivers
 │   └── browser/                browser helpers, the CT door and providers
 ├── <package>/                  mirror packages/<package>/src directories for registered workspaces
 ├── tooling/                    mirror tooling/src directories where a tool home exists

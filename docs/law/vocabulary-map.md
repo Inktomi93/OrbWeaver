@@ -99,8 +99,9 @@ migration with no read-compat shim (`packages/server/src/entry/boot/migrate-hand
 Re-derive it before trusting it — it is a census, not a memory:
 `/usr/bin/grep -rn --exclude-dir=node_modules -iE 'cast[A-Z]|\bcast\b' packages/server/src/domain/chat packages/contracts/src/chat packages/client/src/features/chat`.
 Exclude the false stems (below) from what it prints. Also not a row: `castId` coercions and
-type-cast prose, an archaeology comment quoting an old symbol name, and the rpg register's own `cast`
-(`rpgCastSlug`, the seeder's `{kind:"cast"}` actor ref). Everything else the census prints is a row.
+type-cast prose, SQL `cast(...)` key ordering, an archaeology comment quoting an old symbol name, and the rpg register's own `cast`
+(its scene extras are `npc`-spelled — `rpgNpcSlug`, `{kind:"npc"}` — and out-of-scope `domain/rpg` keeps
+the `castHasNoSheet` op-code). Everything else the census prints is a row.
 
 ## The regex register
 

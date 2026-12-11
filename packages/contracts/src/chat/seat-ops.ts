@@ -1,4 +1,4 @@
-// The host-gated roster ops other domains drive by injection (saved rosters, rpg scene casting). The chat
+// The host-gated roster ops other domains drive by injection (saved rosters, rpg scene seating). The chat
 // service implements them and gates each on host authority. Their params stay beside them (D367).
 
 import type { CharacterId, ChatParticipantId } from "@orb/kit/ids";

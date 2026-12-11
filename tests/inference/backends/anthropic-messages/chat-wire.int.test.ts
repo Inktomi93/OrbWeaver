@@ -1102,6 +1102,11 @@ test("request-wide automatic caching sends one top-level cache control in place 
   expect(marked.sent.body["system"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
 });
 
+test("a zero-placement turn logs no provider.cache receipt — the gate is placement, never the wire", async () => {
+  const zero = await drive({ model: "claude-opus-5-5", reply: textReply, promptCache: { ...SHIPPED_PROMPT_CACHE, enabled: false } });
+  expect(cacheReceipt(zero.receipts), "prompt cache off places no breakpoint, so the receipt stays silent").toBeUndefined();
+});
+
 test("a turn-scoped system cue on a model that takes the row but states no clear-at is sent without clear_at and warned as demoted", async () => {
   // A connection that states the row for a model whose curated rows state no clear-at.
   const { sent, turn } = await drive({

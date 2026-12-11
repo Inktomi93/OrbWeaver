@@ -9,7 +9,7 @@ updated: 2026-10-17
 This is the motion law (D66). How motion is built in this app: **CSS
 / Tailwind keyed off Base UI data-attributes and CSS vars, on three INTERACTION duration tokens
 (`fast`/`base`/`layout`) plus continuous/ambient tokens (`shimmer`/`breathe`/`precip`/`transit`/`ambient`)
-and one interaction easing curve** — never a React animation hook, never a second interaction curve. Continuous loops are a separate class with their own curve (`--ease-spinner`, the WebWeave loop). §1 is the Base UI
+plus two one-shot named-animation tokens (`glide`, `swap-deadline`) and one interaction easing curve** — never a React animation hook, never a second interaction curve. Continuous loops are a separate class with their own curve (`--ease-spinner`, the WebWeave loop). §1 is the Base UI
 mechanics an agent needs to add motion; §2 the taxonomy → token map; §3 the house principles
 (numbering is stable — code cites `guide §3.7`/`§3.9`); §4 the motion inventory (what's built,
 where, and what was deliberately left out).
@@ -298,7 +298,8 @@ in order.
    360ms layout-scale). Do NOT add a 4th interaction duration token or a 2nd interaction easing curve.
    The continuous/ambient tokens (`--motion-shimmer`/`breathe`/`precip`/`transit`/`ambient`)
    serve loops and environmental effects — a separate class, never a substitute for the
-   three-tier interaction taxonomy.
+   three-tier interaction taxonomy. `glide` and `swap-deadline` are a SECOND separate class: one-shot
+   named animations (`orb.purpose: "one named animation"`), likewise never substitutes.
 
 6. **Spring vs. tween — springs for gesture-driven/interruptible, tweens for programmatic.**
    A finger-dragged drawer settles with a spring; a click-opened menu is pure tween (a spring
@@ -524,7 +525,8 @@ per-block `dir` wrapper and drops to a new line).
 - Don't invent a 4th interaction duration token or a 2nd interaction easing curve without a category that
   genuinely doesn't fit `fast`/`base`/`layout` + `ease-out-expo`. The existing 3-tier interaction
   system covers the full taxonomy in §2; continuous/ambient tokens (`shimmer`/`breathe`/`precip`/
-  `transit`/`ambient`) serve loops and environmental effects and are a separate class.
+  `transit`/`ambient`) serve loops and environmental effects and are a separate class; `glide` and
+  `swap-deadline` are one-shot named animations — a second separate class.
 - Do not drive the streamed-word fade from the DOM with a `MutationObserver` and the Web
   Animations API. React replaces word nodes during markdown repair, dialogue re-splitting and
   re-blocking, and a replaced node loses its running animation. The reveal-time CSS anchor in

@@ -35,7 +35,7 @@ A backend sends the plan from `packages/inference/src/plan/structured.ts` and sp
 - A summarize or structured item is a chat turn with the `side-gen` posture (`packages/inference/src/roles/side-gen.ts`). Fix side-generation behavior in the wire's chat path or the funnel (`packages/inference/src/plan/request.ts`), never beside them, so chat and side generation cannot drift.
 - Wire vocabulary differs per backend. Read each backend's own wire key or schema; never assume one backend's field name holds for another.
 - Audit a vendor SDK's own default retry config, not only the wrapper code (`packages/inference/src/backends/http/retry.ts`). An unset retry config can leave a silent long-running retry loop active.
-- `packages/inference/src/backends/openai-compat/body.ts`: scrub secret literals from a response you display from a user-controlled endpoint, not just the outbound request; test against an endpoint that echoes its input.
+- `packages/inference/src/backends/openai-compat/diagnostics.ts`: scrub secret literals from a response you display from a user-controlled endpoint, not just the outbound request; test against an endpoint that echoes its input.
 
 ## `backends/agent-sdk/`
 
@@ -43,5 +43,5 @@ A backend sends the plan from `packages/inference/src/plan/structured.ts` and sp
 - `tokensIn` is the whole prompt of the turn. On agent-sdk read tokens from the result `usage`: `modelUsage` continues from the session's saved totals on a resumed or forked turn.
 - A context cap plus `disableAutoCompact` forces `is_error`.
 - The `outputFormat` schema comes from the structured plan (`sdkOutputFormatOf` in `runner.ts`), never a local scrub. The plan refuses what the Anthropic grammar cannot carry, such as `oneOf`, before the spawn.
-- Tool wire is sequential-only.
+- Tool-wire parallelism is a per-connection fact: agent-sdk alone declares `parallelToolControl: "none"` (`packages/contracts/src/inference/features.ts:855-862` — the SDK mounts tools as a server it drives); the other defaults go on the wire (same file :781 `field-where-honoured`, :822 `field`, :850 `parallel-only`), `PARALLEL_CONTROL` in `packages/inference/src/plan/tools.ts` models the vocabulary whole, and the router suite pins parallel calls riding (`tests/inference/resolve/router-model-facts.int.test.ts:287-292`).
 - `terminal-tools.ts`: mount terminal tools through MCP and reach `hook_stopped` with `PreToolUse` `continue: false`. Never use `defer`; it is solo-only. `maxTurns` floors at 2 on a terminal turn.

@@ -2,11 +2,11 @@
 // and the reference check over every governed doc, and the writing charter alone over the instruction
 // files. The minting verbs run the docs composition over the files they are about to write
 // (`pendingDocProblems`), so a mint refuses what the check would red.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { referenceProblems } from "../../floor/prose/prose-references.ts";
-import { glossaryWords, proseFindings } from "../../floor/prose/prose-rules.ts";
+import { glossaryWords, lineCount, proseFindings } from "../../floor/prose/prose-rules.ts";
 import type { DocEdit, GovernedDoc } from "../contract/types.ts";
 import { allItems } from "../lib/generated.ts";
 import { docProblems } from "../lib/rules.ts";
@@ -15,6 +15,53 @@ import { commitOnMain, historicForeignHolders, instructionPaths, readDoc, readDo
 refuseDirectInvocation(import.meta.url, "pnpm doc <verb>");
 
 const ALWAYS_ON_FILE = "AGENTS.md";
+// writing.md: always-on text "stays under 200 lines" — strictly fewer; the boundary rode 199→200→206
+// unnoticed while the checker stayed unwired, so the cap is exclusive and wired.
+const ALWAYS_ON_LINE_CAP = 199;
+/** The opening "---" of a front-matter block; the closing-delimiter search starts past it. */
+const FRONT_MATTER_OPEN_END = 3;
+
+/** Always-on files: AGENTS.md plus every rule without `paths:` frontmatter (none today; the rule text governs the set). */
+function alwaysOnFiles(repoRoot: string): readonly string[] {
+  const files = [ALWAYS_ON_FILE];
+  const rulesRel = join(".claude", "rules");
+  const rulesDir = join(repoRoot, ".claude", "rules");
+  if (!existsSync(rulesDir)) {
+    return files;
+  }
+  for (const name of readdirSync(rulesDir)) {
+    if (!name.endsWith(".md")) {
+      continue;
+    }
+    const rel = join(rulesRel, name);
+    const source = readDoc(rel, repoRoot).source;
+    if (!source.startsWith("---")) {
+      files.push(rel);
+      continue;
+    }
+    const close = source.indexOf("\n---", FRONT_MATTER_OPEN_END);
+    const frontMatter = close === -1 ? source : source.slice(0, close);
+    if (!/^paths:/mu.test(frontMatter)) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
+
+function alwaysOnLineProblems(repoRoot: string): readonly string[] {
+  const problems: string[] = [];
+  for (const rel of alwaysOnFiles(repoRoot)) {
+    // A planted or partial tree may hold no always-on file; allowedWords() sets the precedent — missing reads empty.
+    if (!existsSync(join(repoRoot, rel))) {
+      continue;
+    }
+    const lines = lineCount(readDoc(rel, repoRoot).source);
+    if (lines > ALWAYS_ON_LINE_CAP) {
+      problems.push(`${rel}: ${String(lines)} lines exceeds the under-200 always-on cap — split it`);
+    }
+  }
+  return problems;
+}
 
 function allowedWords(repoRoot: string): ReadonlySet<string> {
   const glossary = join(repoRoot, ALWAYS_ON_FILE);
@@ -37,7 +84,12 @@ function instructionProblems(repoRoot: string): readonly string[] {
 /** Every finding over the governed docs tree and the instruction files, as operator-readable lines. Empty = clean. */
 export function docLayerProblems(repoRoot = root): readonly string[] {
   const tree = readDocTree(repoRoot);
-  return [...docProblems(tree, historicForeignHolders(repoRoot)), ...textProblems(tree.docs, repoRoot), ...instructionProblems(repoRoot)];
+  return [
+    ...docProblems(tree, historicForeignHolders(repoRoot)),
+    ...textProblems(tree.docs, repoRoot),
+    ...instructionProblems(repoRoot),
+    ...alwaysOnLineProblems(repoRoot),
+  ];
 }
 
 /** The findings the check would report on `pending` once written (and `removed` once gone): the tree

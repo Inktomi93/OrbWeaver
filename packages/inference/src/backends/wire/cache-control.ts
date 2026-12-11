@@ -174,7 +174,7 @@ const NO_CACHE_MARKERS: CacheMarkerPlacement = { patches: new Map(), historyDept
 export function placeExplicitCacheMarkers(args: {
   readonly plan: ExplicitCachePlan | null;
   readonly rows: readonly CacheMarkerRow[];
-  /** The static system half, trimmed — the cached prefix's first bytes and the floor's head start. */
+  /** The static system half, trimmed. It caches as its own block only when the plan's first row IS exactly this text and clears systemMinTokens; a joined instruction with dynamic content warns instead. */
   readonly staticSystem: string;
   readonly systemMinTokens?: number | undefined;
   readonly generation: GenerationCapability;

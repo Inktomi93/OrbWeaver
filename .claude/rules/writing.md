@@ -16,7 +16,7 @@ Keep owner-voice sections in the owner's own words. Do not rewrite them into pla
 
 1. No history. No dates, incident stories, issue or PR numbers, `used to`, `retired`, `was believed`.
    Git holds history.
-2. No counts. Do not write how many rules, files, tests, lessons, or workers exist. Point at the file
+2. No counts. Do not write how many rules, files, tests, lessons, workers, gates, docs or documents exist. Point at the file
    that owns the value.
 3. Lean. Plain, short sentences. Say it once. No all-caps emphasis, no stacked clauses, no self-praise.
    When in doubt, cut.

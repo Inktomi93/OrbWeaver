@@ -11,7 +11,7 @@
 // a cold cache degrades to null rather than blocking the transcript.
 //
 // THE CHARACTERS' NAMES ARE THE TOPBAR TITLE'S, NOT THIS STRIP'S, AT EVERY POINTER. The room header leads with the
-// participants' names, so this row prints only the faces (names stay `sr-only` for assistive tech) — the cast is
+// participants' names, so this row prints only the faces (names stay `sr-only` for assistive tech) — the characters are
 // named once on screen. The human chips below keep their names: the header does not carry them.
 //
 // #511 — ON A PHONE IT IS AN AVATAR STACK: THE NAMES GO `sr-only` AT A COARSE POINTER. Measured on the
@@ -44,7 +44,7 @@
 // which is exactly when the reader is deciding whether the room is worth their thumb. A short room moves the strip into
 // the transcript's scroll content instead (`chat-room-surface.tsx`): it opens with the strip off screen, so no tall strip
 // stands at first paint, and the strip scrolls with the rows, so it can never be left over the reading. That copy is hidden
-// from assistive tech: the copy above the transcript stays in the tree in every regime, so the cast is heard once, before
+// from assistive tech: the copy above the transcript stays in the tree in every regime, so the characters are heard once, before
 // the log.
 //
 // #490 — THE STRIP IS READ-ONLY AGAIN, WHICH IS WHAT THE PARAGRAPH ABOVE ALWAYS SAID. A host-only
@@ -134,7 +134,7 @@ function CharacterBarStrip({
           <Avatar size="sm" fallbackDelay={0} hueSeed={member.hueSeed} {...(member.avatarHash === null ? {} : { src: blobUrl(member.avatarHash) })}>
             {initialsFor(member.displayName)}
           </Avatar>
-          {/* `sr-only` at every pointer: the topbar title names the cast on screen, and the name keeps its
+          {/* `sr-only` at every pointer: the topbar title names the characters on screen, and the name keeps its
               place in the accessibility tree. */}
           <Text as="span" className="sr-only" ink={member.disabled ? "muted" : undefined} voice="label">
             {member.displayName}

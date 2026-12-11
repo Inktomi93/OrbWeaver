@@ -136,7 +136,7 @@ On DISPLAY a substituted name or persona text is data, never markup. The names p
   AND the null-stamp fallback for history rows (a greeting / AI line / legacy row — ruling A: the anchor is a
   chat invariant, so the model and every human agree; never the per-viewer active persona).
 - **activePersona** — the anchor human's current seat persona on every turn but impersonate; the presser's
-  on an impersonate draft (D122; `voicePersonaFor` in `packages/server/src/entry/compose/chat.ts` — never `personaIds[0]`).
+  on an impersonate draft (D122; `voicePersonaFor` in `packages/server/src/domain/chat/assembly/turn-personas.ts` — never `personaIds[0]`).
   Prompt-config-section `{{user}}` only. Every other present human's persona rides the people block
   (`ctx.people`) under its own heading.
 - **row `personaId`** — the per-message author stamp. HISTORY/message `{{user}}` when set. Changed ONLY by
@@ -153,7 +153,7 @@ multi-character room (== `{{group}}`), the one character in solo. Gated on the S
 - `{ kind: "human" }` carries the user and the persona on their seat, which may be null. `activePersona` is that persona, or the kit floor when the seat holds none. This case never falls back to the chat anchor.
 - `{ kind: "none" }` means no human drives the turn: a deferred drain, an automation turn, a preview or a host read. `activePersona` is the chat anchor.
 - Every caller states its case. Do not add an absent case. A fallback such as the first present human changes when someone joins, and a host read could show one member's persona to another.
-- `activePersonaIdFor` (`packages/server/src/entry/compose/chat.ts`) is the one dispatch.
+- `activePersonaIdFor` is the one dispatch, defined at `packages/server/src/domain/chat/assembly/turn-personas.ts` and wired at the composition root through the `createTurnPersonaResolver` factory.
 
 ## 4b. The author name on a user history row
 

@@ -200,7 +200,9 @@ export interface TokenLexicon {
     signal: AbortSignal,
     gate?: () => Promise<string | undefined>,
   ) => Promise<readonly WordTokens[]>;
-  /** Forget one server's lookups (or every server's), in memory and in the store. */
+  /** Forget one server's lookups in memory and in the store; with no base URL, every server's in
+   *  memory only: the store enumerates nothing and refuses an empty prefix, so the all-servers
+   *  store half belongs to the caller, which deletes the endpoint catalog prefix first. */
   readonly forget: (baseUrl: string | undefined) => Promise<void>;
 }
 

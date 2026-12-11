@@ -18,6 +18,11 @@
       "name": "orb-board",
       "source": "./plugins/orb-board",
       "description": "Work board tools and a /board pane over the pnpm doc CLI"
+    },
+    {
+      "name": "orb-guard",
+      "source": "./plugins/orb-guard",
+      "description": "Shell guard: refuses wait loops, destructive git and unfloored tools, and names the right form"
     }
   ]
 }

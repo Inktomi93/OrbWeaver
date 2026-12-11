@@ -5,9 +5,10 @@
 
 import type { ChatWarning } from "@orb/contracts/chat";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import type { ProviderId } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
-import { ID_PREFIX } from "@orb/kit/ids";
+import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
 import { AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";
 import { pixelContrast, seedShellState } from "@orb/testkit/browser/spec";
@@ -78,7 +79,7 @@ for (const theme of ["dark", "light"] as const) {
             turnId,
             intent: "send",
             api: null,
-            provider: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
+            provider: castId<ProviderId>("anthropic"),
             model: `${MODEL}-${String(index)}`,
             speakerCharacterId: null,
             targetMessageId: null,

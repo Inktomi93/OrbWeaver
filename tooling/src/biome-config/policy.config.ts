@@ -185,9 +185,9 @@ export const BIOME_POLICY = {
       "!tooling/src/codemods/*/tests*",
       // Upstream build output, rebuilt by scripts/build-quickjs-wasm.sh rather than edited.
       "!vendor/quickjs-emscripten",
-      // The OpenCode guard's hooks are a vendored copy of the Claude mod's rule modules (CI cannot read ~/.claude).
-      // The plugin's own suite and tsc check them; this repo's house style is not applied to the copy.
-      "!.opencode/plugins/orb-guard/hooks",
+      // The shell guard's hooks are written against the Claude mod engine's API, not this repo's house style. The
+      // `.opencode/plugins/orb-guard/tests/guard.test.ts` runs the shared rule modules.
+      "!.claude/marketplace/plugins/orb-guard/hooks",
       "!**/node_modules",
       "!**/.git",
       "!**/reports",

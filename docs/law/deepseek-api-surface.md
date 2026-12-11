@@ -482,7 +482,7 @@ These endpoints share the key and the base. No route or capability row reads the
 | Fetch | `POST /v1/tools/fetch` |
 | Balance | `GET /user/balance` |
 
-## Shared SDK transport (@ai-sdk/openai, pinned in `package.json`)
+## Shared SDK transport (@ai-sdk/openai, versioned in the workspace catalog — `pnpm-workspace.yaml`)
 
 The `/responses` runner drives the vendor through the shared OpenAI responses model class. These are that
 class's standing behaviors for ids outside its own catalog — they decide what the vendor ever sees.

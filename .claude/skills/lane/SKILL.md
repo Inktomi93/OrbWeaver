@@ -88,7 +88,7 @@ When a finding collides with a recorded ruling, keep the old mechanism and satis
 - When you fix a defect, search for its class. Fix every instance, or list the ones you left.
 - Rerun a test that scans the tracked tree after you commit its own file, on a clean `git status`. An untracked test file is not in the set it scans.
 
-Six proofs bind every red. Each earned its place in the 2026-12-10 build reviews, which is where its example comes from:
+Six proofs bind every red. Each earned its place in a build review, which is where its example comes from:
 
 1. **Break production, not the test's own setup.** The red proof breaks package source, never a field, stub or override the test itself planted. Report the broken `path:line`, the test and the failing line. Deleting the test's own override proves only that the test leaned on it — 5203's wire-trace case.
 2. **Every case must be able to fail.** At least one case gives a different result with the feature switched off. finished-list.ct.tsx's 60-entry case passed with the feature disabled; a case that cannot fail is decoration.
