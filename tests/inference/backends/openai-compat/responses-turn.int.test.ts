@@ -25,7 +25,12 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
+import {
+  PROVIDER_CACHE_EVENT,
+  PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT,
+  PROVIDER_CAPABILITY_EVENT,
+  PROVIDER_SAMPLING_EVENT,
+} from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -285,6 +290,11 @@ test("a Responses route that places no cache marker sends the system halves as o
   expect(JSON.stringify(system[0])).toContain(`${SYSTEM_TEXT}\\n\\nIt is dusk.`);
   expect(JSON.stringify(sent.body)).not.toContain("prompt_cache_breakpoint");
   expect(nonEmpty(sent.receipts).some((line) => line.includes(PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT))).toBe(false);
+  // The receipt's own gate: this route places no marker, so its zero-placement turn logs no cache receipt.
+  expect(
+    nonEmpty(sent.receipts).some((line) => line.includes(`"event":"${PROVIDER_CACHE_EVENT}"`)),
+    "no placement, no receipt",
+  ).toBe(false);
 });
 
 test("Claude's raw reasoning frames on OpenRouter's Responses route fold onto reasoning deltas, beside its upstream echo frame", async () => {

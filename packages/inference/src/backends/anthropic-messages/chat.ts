@@ -507,7 +507,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     log,
     turnId,
   });
-  // One number, both surfaces: the log record and the span events must report the same placement fact.
+  // One number, two gates: both surfaces report THIS computed placement fact — the span always (its absence
+  // would read as a turn that never tried to cache), the log only where the placer wrote something.
   const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
@@ -520,10 +521,14 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     requestedParams: { ...req.params },
     usage: turn.usage,
     warnings,
-    cache: {
-      breakpointsPlaced,
-      breakpointOffsets: cache.written.historyDepths,
-    },
+    ...(breakpointsPlaced > 0
+      ? {
+          cache: {
+            breakpointsPlaced,
+            breakpointOffsets: cache.written.historyDepths,
+          },
+        }
+      : {}),
   });
   raiseThinkingDrops(log, drain, turnId, connection.model);
   // The turn's own timeline. The records above are the LOG surface; these three are the TRACE surface,
