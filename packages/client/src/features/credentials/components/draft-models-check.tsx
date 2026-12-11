@@ -22,13 +22,14 @@ import type { DeclaredCapability, ModelListing, ProviderDef, ProviderId } from "
 import type { UserCredentialId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import type { Invalidation, Trpc } from "#data";
 import { trpcErrorReason } from "#lib";
 import { useDraftCatalogModels } from "../hooks/use-connections-mutations.ts";
 import { draftKeyOf, NO_DETECTION, URL_REFUSAL_CODES } from "../lib/add-connection-form-model.ts";
-import { LIST_MODELS_NAME } from "../lib/credentials-names.ts";
+import { LIST_MODELS_NAME, LIST_MODELS_NEEDS_URL } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelListSource } from "../lib/model-picker-model.ts";
 import { parseHeaders } from "../lib/pasted-fields.ts";
 import type { ModelPickerProps } from "./model-picker.tsx";
@@ -112,6 +113,7 @@ export function DraftModelsCheck({
   // An endpoint needs its URL (its key is optional); a hosted list needs the key it is read under.
   const ready = !credentialUnavailable && (baseUrl === null ? Object.keys(auth).length > 0 : baseUrl.trim() !== "");
 
+  const needsUrlId = useId();
   const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
   // What a detection answer is about: the address, headers, key and the model picked. Not the server type the draft holds.
@@ -197,11 +199,24 @@ export function DraftModelsCheck({
   if (hosted) {
     return null;
   }
+  const needsUrl = !(ready || credentialUnavailable);
   return (
     <Row align="center" gap="field">
-      <Button disabled={!ready} variant="outline" loading={list.isPending} onClick={(): void => runCheck(forDraft)} size="sm">
+      <Button
+        disabled={!ready}
+        variant="outline"
+        loading={list.isPending}
+        onClick={(): void => runCheck(forDraft)}
+        size="sm"
+        {...(needsUrl ? { "aria-describedby": needsUrlId } : {})}
+      >
         {LIST_MODELS_NAME}
       </Button>
+      {needsUrl ? (
+        <Text id={needsUrlId} voice="gloss">
+          {LIST_MODELS_NEEDS_URL}
+        </Text>
+      ) : null}
     </Row>
   );
 }

@@ -16,6 +16,7 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
   MODEL_SEARCH_PLACEHOLDER,
+  SAVED_KEY_FIELD_NAME,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import { CONCEAL_SECRET_NAME, REVEAL_SECRET_NAME } from "#client/forms/editor/bound-fields/secret-field-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
@@ -24,7 +25,6 @@ const STORY = "tests/client/features/credentials/components/_connections-list-st
 const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "credentials.list", "credentials.storageStatus"] as const;
 const ADD = { name: ADD_CONNECTION_NAME, exact: true } as const;
 const PASTED_KEY = "synthetic-pasted-key";
-const SAVED_KEY_FIELD_NAME = "Saved key";
 const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 // Long enough that a request the dialog was going to send has been sent.
 const SETTLE_WINDOW_MS = 1200;

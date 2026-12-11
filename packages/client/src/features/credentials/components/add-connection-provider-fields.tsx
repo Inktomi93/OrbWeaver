@@ -15,7 +15,6 @@ import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { MutedLine } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { touchedFieldError } from "#forms/editor";
 import { connectionHost, DIALOG_VERBS } from "#lib";
@@ -47,6 +46,7 @@ import {
   keyUncheckedNotice,
   OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
+  SAVED_KEY_FIELD_NAME,
   SETUP_TOKEN_FIELD_NAME,
 } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
@@ -133,7 +133,6 @@ export function ProviderFields({
   onAdmitted,
   backgroundNote,
 }: ProviderFieldsProps): ReactElement {
-  const providerLabel = providerDisplayLabel(provider);
   const liveKey = form.state.values.key;
   // The key a hosted list is read under is the one the user committed: a paste (a change of more than a
   // character at once, which a keystroke never is, and an autofill is) or leaving the field. One being typed is
@@ -163,7 +162,7 @@ export function ProviderFields({
           {(field): ReactElement => (
             <field.TextField
               label="Server URL"
-              description={`The OpenAI-compatible base URL your ${providerLabel} server answers on. Ollama usually listens on port 11434, LM Studio on 1234, vLLM on 8000. We add /v1 unless the URL already names a version, like /v1 or /v4.`}
+              description={`Your server's base URL. Ollama usually listens on port 11434, LM Studio on 1234, vLLM on 8000. We add /v1 unless the URL already names a version, like /v1 or /v4.`}
               placeholder={exampleBaseUrl(provider.id) ?? "http://host:port"}
               autoComplete="off"
             />
@@ -379,46 +378,44 @@ function KeyField({
         {(field): ReactElement => {
           const credentialId = field.state.value;
           const unavailable = credentialId !== null && !available.some((row) => row.id === credentialId);
-          const selectedMetadata =
-            credentials.find((row) => row.id === credentialId && row.provider === provider.id) ??
-            (lastChoice?.id === credentialId && lastChoice.provider === provider.id ? lastChoice : null);
-          const unavailableLabel = unavailableKeyLabel(selectedMetadata);
+          const unavailableLabel = unavailableKeyLabel(chosenKeyMetadata(credentials, lastChoice, provider, credentialId));
           return (
             <>
-              <Select
-                label="Saved key"
-                aria-label="Saved key"
-                placeholder="Paste a new key"
-                value={field.state.value}
-                {...(unavailable ? { "aria-describedby": unavailableId } : {})}
-                onValueChange={(id, details): void => {
-                  // The vendor's implicit no-choice reset is not the explicit "Paste a new key" option.
-                  if (id === null) {
-                    details.cancel();
-                    return;
-                  }
-                  const selected = available.find((row) => row.id === id);
-                  if (id !== "" && selected === undefined) {
-                    return;
-                  }
-                  form.resetField("key");
-                  form.resetField("model");
-                  setLastChoice(selected ?? null);
-                  field.handleChange(selected?.id ?? null);
-                }}
-                items={[
-                  { label: "Paste a new key", value: "" },
-                  ...available.map((row) => ({ label: row.label ?? UNNAMED_KEY_LABEL, value: row.id })),
-                  ...(unavailable ? [{ label: unavailableLabel, value: credentialId, disabled: true, description: SAVED_KEY_UNAVAILABLE }] : []),
-                ]}
-              />
+              {available.length > 0 || unavailable ? (
+                <Select
+                  label={SAVED_KEY_FIELD_NAME}
+                  aria-label={SAVED_KEY_FIELD_NAME}
+                  placeholder="Paste a new key"
+                  value={field.state.value}
+                  {...(unavailable ? { "aria-describedby": unavailableId } : {})}
+                  onValueChange={(id, details): void => {
+                    // The vendor's implicit no-choice reset is not the explicit "Paste a new key" option.
+                    if (id === null) {
+                      details.cancel();
+                      return;
+                    }
+                    const selected = available.find((row) => row.id === id);
+                    if (id !== "" && selected === undefined) {
+                      return;
+                    }
+                    form.resetField("key");
+                    form.resetField("model");
+                    setLastChoice(selected ?? null);
+                    field.handleChange(selected?.id ?? null);
+                  }}
+                  items={[
+                    { label: "Paste a new key", value: "" },
+                    ...available.map((row) => ({ label: row.label ?? UNNAMED_KEY_LABEL, value: row.id })),
+                    ...(unavailable ? [{ label: unavailableLabel, value: credentialId, disabled: true, description: SAVED_KEY_UNAVAILABLE }] : []),
+                  ]}
+                />
+              ) : null}
               {unavailable ? (
                 <Text id={unavailableId} role="status" voice="gloss">
                   {SAVED_KEY_UNAVAILABLE}
                 </Text>
               ) : null}
               <CredentialRefusal error={touchedFieldError(field.state.meta)} />
-              {available.length === 0 && !unavailable ? <MutedLine>No active saved keys for this provider. Paste a new key below.</MutedLine> : null}
             </>
           );
         }}
@@ -457,6 +454,19 @@ function CredentialRefusal({ error }: { readonly error: string | null }): ReactE
     <Text role="alert" tone="destructive" voice="gloss">
       {error}
     </Text>
+  );
+}
+
+/** The saved key the form holds a choice of, read from the live list or, once it left the list, from the last choice made. */
+function chosenKeyMetadata(
+  credentials: readonly CredentialView[],
+  lastChoice: CredentialView | null,
+  provider: ProviderDef,
+  credentialId: CredentialView["id"] | null,
+): CredentialView | null {
+  return (
+    credentials.find((row) => row.id === credentialId && row.provider === provider.id) ??
+    (lastChoice?.id === credentialId && lastChoice.provider === provider.id ? lastChoice : null)
   );
 }
 

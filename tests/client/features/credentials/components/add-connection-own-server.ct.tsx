@@ -29,10 +29,12 @@ import {
   CONNECTION_LIMITS_KEEP_NAME,
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
+  LIST_MODELS_NEEDS_URL,
   MODEL_FIELD_NAME,
   OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
+  SAVED_KEY_FIELD_NAME,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
@@ -461,6 +463,31 @@ for (const [name, moved] of [
     await expect(dialog.getByText(REFUSAL_SENTENCE, { exact: true })).toHaveCount(moved ? 0 : 1);
   });
 }
+
+test("a Custom draft with no saved key asks for the key once, and List models says what it waits for until the address is typed", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === CUSTOM)?.provider;
+  if (provider === undefined) {
+    throw new Error(`The root offers no ${CUSTOM} provider`);
+  }
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+  await page
+    .getByRole("option", { name: providerDisplayLabel(provider) })
+    .first()
+    .click();
+  // Positive control: the key field is drawn, so the missing choice of a saved key is the form's own.
+  await expect(dialog.getByLabel(/^API key/u)).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: SAVED_KEY_FIELD_NAME, exact: true })).toHaveCount(0);
+  const list = dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true });
+  await expect(list).toHaveAccessibleDescription(LIST_MODELS_NEEDS_URL);
+  await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(BOX_URL);
+  await expect(list).not.toHaveAccessibleDescription(LIST_MODELS_NEEDS_URL);
+});
 
 test("behind a proxy whose model is not loaded the dialog says why the server was not recognised", async ({ mount, page }) => {
   await using root = await boxRoot(twoLaneBox(Promise.resolve(), { upstream: 0 }));
