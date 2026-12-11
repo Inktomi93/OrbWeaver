@@ -34,6 +34,8 @@ export interface EntryListEditorProps<TItem> {
   readonly editIndex: number | null;
   /** Render the editor dialog for the given index (called only when `editIndex` is non-null). */
   readonly renderEditor: (index: number) => ReactNode;
+  /** Row verbs beside Remove, such as a menu of where the entry can move. */
+  readonly getRowActions?: (item: TItem, index: number) => ReactNode;
 }
 
 /** The editable entry list + its per-index editor dialog. Generic over the row item type. */
@@ -51,6 +53,7 @@ export function EntryListEditor<TItem>({
   onEdit,
   editIndex,
   renderEditor,
+  getRowActions,
 }: EntryListEditorProps<TItem>): ReactElement {
   const [removal, setRemoval] = useState<{ readonly items: readonly TItem[]; readonly index: number | null; readonly invalidated: boolean }>({
     items,
@@ -92,6 +95,7 @@ export function EntryListEditor<TItem>({
             <ListRow
               actions={
                 <Row align="center" gap="field">
+                  {getRowActions?.(item, index)}
                   {/* NAMED BY THE ROW IT KILLS: six rows each offering an unqualified "Remove" gave a
                       screen-reader user six identical buttons for six different scripts. */}
                   <Button

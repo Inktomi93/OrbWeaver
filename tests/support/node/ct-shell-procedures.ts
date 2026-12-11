@@ -53,6 +53,7 @@ export const SECTION_PROCEDURES = [
   "regex.listScripts",
   "regex.listUnattached",
   "worldInfo.countBooks",
+  "wordLists.list",
   "stats.freshness",
   "stats.byModel",
   "stats.embeddingCalls",

@@ -32,7 +32,7 @@ import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { OPEN_CONNECTIONS_NAME } from "#client/features/chat/lib/send-failure-copy.ts";
 import { OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME, turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
-import { PRESET_BANNED_PHRASE_NOUN, PRESET_EDITOR_VIEW_LABELS, sequenceAddName } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
 import { FACT_GROUP_LABELS } from "#client/lib/endpoint-feature-leaves.ts";
 import { ALERTS_REGION_NAME, TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
@@ -82,6 +82,8 @@ const PRESET_PROCEDURES = [
   "preset.list",
   "preset.resolveEffective",
   "preset.listUsage",
+  "wordLists.list",
+  "wordLists.status",
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
@@ -386,7 +388,7 @@ test("a stop list clipped to the model's ceiling raises a notice that states the
   await expect(clipped).toContainText(String(CLIPPED_STOPS.sentCount));
 });
 
-test("a partial banned-phrase drop the server cannot ban as written opens Params on the Banned phrases knob, and one its tokenizer could not check offers the connection", async ({
+test("a partial banned-phrase drop the server cannot ban as written opens Params on the Words section, and one its tokenizer could not check offers the connection", async ({
   corpus,
   mount,
   page,
@@ -397,7 +399,7 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   const room = { root, chatId };
   const preset = await host.preset.create({ name: "Phrase default", kind: "generation" });
   await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
-  // A vLLM server states the phrase ban, so the preset's Params draws the Banned phrases knob under it.
+  // A vLLM server states the phrase ban, so the preset's Params draws the Words section under it.
   const server = await host.connection.create({
     providerId: VLLM_PROVIDER_ID,
     credentialId: null,
@@ -433,8 +435,8 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   await expect(sequence).toBeVisible();
   await sequence.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
   await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
-  // The door lands on the knob that holds the phrases: its add box takes focus.
-  await expect(page.getByRole("textbox", { name: sequenceAddName(PRESET_BANNED_PHRASE_NOUN), exact: true })).toBeFocused();
+  // The door lands on the section that holds the phrases: the Words section takes focus.
+  await expect(page.locator('[data-slot="preset-words"] div[tabindex="-1"]')).toBeFocused();
 });
 
 // A preset's Max context past the model's window runs at the window, and the room says both figures. The notice and its

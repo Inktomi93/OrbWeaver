@@ -2,7 +2,7 @@
 // beside the endpoint facts, so neither a turn nor a restart asks twice. Ordinary tokenize failures drop the
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
-import type { BannedPhraseCause } from "@orb/contracts/chat";
+import type { KnobDropCause } from "@orb/contracts/chat";
 import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { WordStatusReason } from "@orb/contracts/word-lists";
@@ -244,7 +244,7 @@ const SPACED_FORM_SKIPPED =
 // Why one phrase cannot ride: the server's tokenizer could not answer for it, or the server cannot ban it as a sequence.
 interface PhraseVerdict {
   readonly reason: string;
-  readonly cause: BannedPhraseCause;
+  readonly cause: KnobDropCause;
 }
 
 // Why each phrase cannot ride, keyed by phrase; a phrase absent from the map rides.
@@ -306,7 +306,7 @@ const PHRASE_VERDICTS: Readonly<Record<NonNullable<EndpointFeatures["bannedStrin
 
 // The one cause a turn's banned-phrase warning carries: `tokenizer` only when no dropped phrase failed on the
 // server's own rule, since a rule the user can reword around is the more useful thing to say.
-function dropCause(verdicts: PhraseVerdicts): BannedPhraseCause {
+function dropCause(verdicts: PhraseVerdicts): KnobDropCause {
   return [...verdicts.values()].some((verdict) => verdict.cause === "sequence") ? "sequence" : "tokenizer";
 }
 

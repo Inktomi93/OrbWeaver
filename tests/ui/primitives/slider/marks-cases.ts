@@ -4,3 +4,6 @@ export const SCALE_MARKS = [
   { value: 0, label: "No effect" },
   { value: 100, label: "Boost" },
 ] as const;
+
+/** The story slider's own name: a primitive case, not any product control. */
+export const SCALE_NAME = "Marked scale";

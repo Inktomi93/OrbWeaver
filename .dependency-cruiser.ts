@@ -790,6 +790,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/lib/macro-diagnostic-names.ts":
     "MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS and macroLineWords: the slot, the severity words and the line words of a macro diagnostic, which the macro field and drawer suites read",
   "packages/client/src/lib/dialog-verbs.ts": "DIALOG_VERBS: the exit and commit words every dialog prints, which the surface walk drivers locate controls by",
+  "packages/client/src/lib/word-lists-names.ts":
+    "WORD_LISTS_EMPTY_TEXT and its siblings: the Word lists library, member editor, import dialog and preset Words section names",
+  "packages/client/src/lib/word-vocabulary.ts":
+    "wordEffectText and WORD_ROUTE_WORDS: the words a list's effect and an entry's route print, which the library and Words section cases read",
   "packages/client/src/routes/route-pending-names.ts":
     "ROUTE_PENDING_NAME: the router's pending mark, which a slow-guard case reads to prove the window is open",
   "packages/client/src/components/shared-control-names.ts":
@@ -1706,6 +1710,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/chat/components/_add-member-popover-stories.tsx": {
     "packages/client/src/features/chat/components/add-member-popover.tsx":
       "AddMemberPopover: the Members tab's Add a character door, which only the roster tab renders and no door forwards",
+  },
+  "tests/client/features/word-lists/surfaces/_word-lists-stories.tsx": {
+    "packages/client/src/features/word-lists/components/word-list-context-body.tsx":
+      "WordListContextBody: a list's context pane, which only the shell's context panel renders and no door forwards",
   },
   "tests/client/features/rpg/components/_npc-card-stories.tsx": {
     "packages/client/src/features/rpg/components/tracker-blocks/npc-card-slots.tsx":

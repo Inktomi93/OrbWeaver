@@ -20,6 +20,8 @@ const PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
   "connection.tokenizeWords",
 ] as const;
 // A provider whose server orders its sampler stages, so the deck shows the list.

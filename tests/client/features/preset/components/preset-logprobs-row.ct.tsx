@@ -9,7 +9,8 @@ import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { PRESET_BANNED_PHRASES_LABEL, PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
+import { WORDS_ATTACH_NAME } from "#client/lib/word-lists-names.ts";
 import type { GuessedLimitsPresetStory } from "./_guessed-limits-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_guessed-limits-stories/GuessedLimitsPresetStory";
@@ -23,6 +24,8 @@ const PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 const LOCAL_ORIGIN = "http://127.0.0.1:8000";
 const LOGPROBS_LABEL = ADJUSTED_KNOB_NAMES.logprobs.label;
@@ -93,7 +96,7 @@ test("a route that returns no logprobs omits the row, though the preset stores a
   await mount<typeof GuessedLimitsPresetStory>(STORY, { presetId: preset.id });
   await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();
 
-  // The positive control: the deck is up and offers this connection's banned phrases, so the missing row is the route's.
-  await expect(page.getByRole("group", { name: PRESET_BANNED_PHRASES_LABEL, exact: true })).toBeVisible();
+  // The positive control: the deck is up and offers this connection's word lists, so the missing row is the route's.
+  await expect(page.getByRole("combobox", { name: WORDS_ATTACH_NAME, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: LOGPROBS_LABEL, exact: true })).toHaveCount(0);
 });

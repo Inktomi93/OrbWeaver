@@ -4,8 +4,9 @@
 import { DEFAULT_PROMPT_CONFIG, PROMPT_CONFIG_SCHEMA_VERSION, parsePromptConfig, rolePresetParamsOf } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 
-// The version a blob carries while its quality dial is still stored; the fold past it is what the cases lift across.
-const STORED_WITH_QUALITY = PROMPT_CONFIG_SCHEMA_VERSION - 1;
+// The last version that stored the quality dial: the v8 to v9 lift retired it, and every later lift runs after it. A historic
+// version is a fixed number, never one counted back from the current version, which moves.
+const STORED_WITH_QUALITY = 8;
 
 function storedWithQuality(params: Record<string, unknown>): unknown {
   return { ...DEFAULT_PROMPT_CONFIG, schemaVersion: STORED_WITH_QUALITY, params };

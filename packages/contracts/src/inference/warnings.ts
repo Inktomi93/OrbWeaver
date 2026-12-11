@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ADJUSTED_KNOBS, BANNED_PHRASE_CAUSES } from "../chat/adjusted-knobs.ts";
+import { ADJUSTED_KNOBS, KNOB_DROP_CAUSES } from "../chat/adjusted-knobs.ts";
 import { chatApiSchema } from "./apis.ts";
 import { effortLevelSchema } from "./capability/generation.ts";
 import type { OwnServerFeature } from "./features.ts";
@@ -184,8 +184,8 @@ export const resolvedWarningSchema = z.strictObject({
   appliedEffort: effortLevelSchema.optional(),
   /** A list knob some of whose entries rode: how many were dropped and how many were sent. Absent ⇒ the whole knob dropped. */
   partial: z.strictObject({ dropped: z.int().positive(), sent: z.int().positive() }).optional(),
-  /** Why the banned phrases did not ride, when the user can act on it ({@link BANNED_PHRASE_CAUSES}). */
-  cause: z.enum(BANNED_PHRASE_CAUSES).optional(),
+  /** Why the banned phrases did not ride, when the user can act on it ({@link KNOB_DROP_CAUSES}). */
+  cause: z.enum(KNOB_DROP_CAUSES).optional(),
   /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
   autoApi: chatApiSchema.optional(),
   /** The setting a conflict kept, beside the `knob` it dropped ({@link WARNING_CODE.samplingKnobConflict}). */

@@ -3,7 +3,7 @@
 // Each case reads the notice for a warning and compares it with another notice or with the input; the preview cases check the tense and the data a sentence carries, never its wording.
 
 import { resolvedWarningText } from "@orb/client/lib";
-import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";
+import type { AdjustedKnob, ChatWarning, KnobDropCause, PlainChatWarningCode } from "@orb/contracts/chat";
 import {
   ADJUSTED_KNOB_NAMES,
   ADJUSTED_KNOBS,
@@ -25,7 +25,7 @@ const KNOB_DROPPED = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.sa
 const dropped = (knob: AdjustedKnob): ChatWarning => ({ ...KNOB_DROPPED, knob });
 const TOP_K = dropped("topK");
 const MIN_P = dropped("minP");
-const phrases = (cause: BannedPhraseCause | undefined, counts?: { readonly dropped: number; readonly sent: number }): ChatWarning => ({
+const phrases = (cause: KnobDropCause | undefined, counts?: { readonly dropped: number; readonly sent: number }): ChatWarning => ({
   ...KNOB_DROPPED,
   knob: "bannedStrings",
   ...(cause === undefined ? {} : { cause }),
@@ -64,7 +64,7 @@ test("a dropped knob's title agrees with the number of its name, for every knob"
 });
 
 test("a partial drop says how many were dropped and how many were sent, so each count changes the notice", () => {
-  const partial = (counts: { readonly dropped: number; readonly sent: number }, cause: BannedPhraseCause = "sequence"): ReturnType<typeof warningNotice> =>
+  const partial = (counts: { readonly dropped: number; readonly sent: number }, cause: KnobDropCause = "sequence"): ReturnType<typeof warningNotice> =>
     warningNotice(phrases(cause, counts));
   const base = partial({ dropped: 2, sent: 3 });
   expect(base.title).toContain("2");

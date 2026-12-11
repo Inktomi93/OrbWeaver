@@ -115,7 +115,7 @@ function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: r
   for (const name of wordLists) {
     const list = byName.get(name);
     if (list === undefined) {
-      warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", message: missingList(name) });
+      warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", cause: "missing-list", message: missingList(name) });
       continue;
     }
     for (const phrase of list.entries) {
@@ -137,7 +137,7 @@ function addSlop({ ranking, byName, row, warnings }: Expansion, knobs: WordKnobs
   }
   const list = byName.get(slopName);
   if (list === undefined) {
-    warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", message: missingList(slopName) });
+    warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "missing-list", message: missingList(slopName) });
     return undefined;
   }
   for (const phrase of list.entries) {

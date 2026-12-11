@@ -46,6 +46,8 @@ const PROCEDURES = [
   "preset.resolveEffective",
   "connection.resolveChatCapability",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
   "connection.update",
   "connection.embedSpaceChangePreview",
 ] as const;

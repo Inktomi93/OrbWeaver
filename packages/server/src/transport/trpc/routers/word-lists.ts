@@ -78,8 +78,8 @@ export const wordListsRouter = t.router({
   previewImport: authedProcedure
     .output(importWordsPreviewSchema)
     .input(strictTwin(importWordsInputSchema))
-    // A mutation for its transport only: the file text is too large for a query string. It writes nothing.
-    .mutation(({ ctx, input }) => ctx.services.wordLists.previewImport({ principal: ctx.auth, input })),
+    // A read: the client sends every query as POST (`methodOverride`), so the file text never rides a query string.
+    .query(({ ctx, input }) => ctx.services.wordLists.previewImport({ principal: ctx.auth, input })),
 
   // What a turn on the caller's Chat connection does with each entry: the status pane reads the open list in pages.
   status: authedProcedure

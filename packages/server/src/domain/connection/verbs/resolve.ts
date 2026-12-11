@@ -120,7 +120,7 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
       resolved = await resolveChatTarget(ctx, { principal: params.principal, signal: params.signal });
     } catch (error) {
       if (error instanceof RoleModelUnsetError) {
-        return { connection: null, antislop: false, entries: [] };
+        return { connection: null, metered: false, antislop: false, entries: [] };
       }
       throw error;
     }
@@ -130,7 +130,7 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
       throw new ConnectionNotFoundError(resolved.connectionId);
     }
     const entries = await ctx.runtime.catalogs.wordStatus(resolved, params.entries, params.signal);
-    return { connection: row.label, antislop: resolved.features.antislop, entries: [...entries] };
+    return { connection: row.label, metered: resolved.provider.metered, antislop: resolved.features.antislop, entries: [...entries] };
   };
 }
 

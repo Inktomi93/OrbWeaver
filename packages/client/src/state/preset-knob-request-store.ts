@@ -4,9 +4,9 @@
 
 import { createGatedStore } from "./create-gated-store.ts";
 
-/** The knobs a door can land on: the banned phrase list, whose rewording is the way out of a partial drop, and the Max
- *  context tokens row, whose number a clamped window names. */
-export type PresetKnobTarget = "bannedStrings" | "maxContextTokens";
+/** The knobs a door can land on: the preset's Words section, where a banned phrase is reworded and a missing word list is
+ *  re-picked, and the Max context tokens row, whose number a clamped window names. */
+export type PresetKnobTarget = "wordLists" | "maxContextTokens";
 
 interface PresetKnobRequestState {
   readonly requested: PresetKnobTarget | null;

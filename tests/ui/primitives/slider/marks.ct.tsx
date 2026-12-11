@@ -3,7 +3,7 @@
 
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { SliderMarksStory } from "./_marks-stories.tsx";
-import { SCALE_MARKS } from "./marks-cases.ts";
+import { SCALE_MARKS, SCALE_NAME } from "./marks-cases.ts";
 
 const STORY = "tests/ui/primitives/slider/_marks-stories/SliderMarksStory";
 // Sub-pixel layout rounding between two boxes laid out by the same engine.
@@ -14,7 +14,7 @@ test("each stop sits under its value, the end stops inside the rail, and only th
   const marks = component.locator('[data-slot="slider-mark"]');
   await expect(marks).toHaveText(SCALE_MARKS.map(({ label }) => label));
   await expect(component.locator('[data-slot="slider-marks"]')).toHaveAttribute("aria-hidden", "true");
-  await expect(component.getByRole("slider", { name: "Effect" })).toHaveAttribute("aria-valuetext", "No effect");
+  await expect(component.getByRole("slider", { name: SCALE_NAME, exact: true })).toHaveAttribute("aria-valuetext", "No effect");
 
   const thumb = await component.locator('[data-slot="slider-thumb"]').boundingBox();
   const control = await component.locator('[data-slot="slider-control"]').boundingBox();

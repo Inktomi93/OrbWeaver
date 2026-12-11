@@ -190,9 +190,11 @@ export const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.en
 export type WordStatus = z.infer<typeof wordStatusSchema>;
 
 /** The status read: the owner's Chat connection by its label, or `null` when the Chat role has no model (and `entries`
- *  is empty); whether that row is an antislop proxy, which uses its own slop list; and each entry's route. */
+ *  is empty); whether that row is a metered service, which never uses the lists; whether it is an antislop proxy, which
+ *  uses its own slop list; and each entry's route. */
 export const wordStatusResultSchema = z.strictObject({
   connection: z.string().nullable(),
+  metered: z.boolean(),
   antislop: z.boolean(),
   entries: z.array(wordStatusSchema),
 });

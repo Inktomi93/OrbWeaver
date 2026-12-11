@@ -52,7 +52,7 @@ async function tokenize(request: Request): Promise<Response> {
     : Response.json({ tokens: ids, ["token_strs"]: toyPieces(text) });
 }
 
-async function statusOn(spec: StatusSpec): Promise<{ readonly connection: string | null; readonly entries: readonly WordStatus[] }> {
+async function statusOn(spec: StatusSpec): Promise<{ readonly connection: string | null; readonly metered: boolean; readonly entries: readonly WordStatus[] }> {
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
       const request = new Request(input, init);
@@ -74,7 +74,7 @@ async function statusOn(spec: StatusSpec): Promise<{ readonly connection: string
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
   const read = await caller.wordLists.status({ entries: [...(spec.entries ?? ENTRIES)] });
-  return { connection: read.connection, entries: read.entries };
+  return { connection: read.connection, metered: read.metered, entries: read.entries };
 }
 
 const routed = (phrase: string, route: Exclude<WordStatus["route"], "unused">): WordStatus => ({ phrase, route, reason: null });
@@ -86,6 +86,7 @@ test("on a row that opts into the native ban, a ban is cut, a push-down is cut o
     declaredFeatures: { phraseBan: true, tokenizeApi: "llama-cpp", bannedStringsSpelling: "logit-bias-ban" },
   });
   expect(read.connection).toEqual(expect.any(String));
+  expect(read.metered).toBe(false);
   expect(read.entries).toEqual([routed(ONE_TOKEN, "native-ban"), routed(PHRASE, "native-ban"), routed(SOFT, "native-push"), routed(BOOST, "bias")]);
 });
 
@@ -108,9 +109,10 @@ test("a word bias the server's tokenizer cannot answer is not used, and the word
 
 test("a metered row uses none of the lists, and an owner with no Chat model reads no connection", async () => {
   const metered = await statusOn({ providerId: "openrouter", declaredFeatures: { phraseBan: true } });
+  expect(metered.metered).toBe(true);
   expect(metered.entries).toEqual(ENTRIES.map(({ phrase }) => unused(phrase, "metered")));
 
   await using root = await createRuntimeRoot({ providerFetch: async () => new Response("not found", { status: 404 }) });
   const caller = await root.internalCallerFor(root.ownerId);
-  expect(await caller.wordLists.status({ entries: [...ENTRIES] })).toEqual({ connection: null, antislop: false, entries: [] });
+  expect(await caller.wordLists.status({ entries: [...ENTRIES] })).toEqual({ connection: null, metered: false, antislop: false, entries: [] });
 });
