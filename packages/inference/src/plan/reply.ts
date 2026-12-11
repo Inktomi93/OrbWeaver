@@ -175,7 +175,7 @@ function fixCasing(schema: unknown, value: unknown, root: unknown): unknown {
 
 /** A parsed reply normalized against its planned format: enum casing restored, then the null at every reshaped path
  *  dropped. Returns the same object when nothing changed. */
-export function normalizeStructuredValue(value: unknown, format: Pick<PlannedResponseFormat, "schema" | "reshapedPaths">): unknown {
+function normalizeStructuredValue(value: unknown, format: Pick<PlannedResponseFormat, "schema" | "reshapedPaths">): unknown {
   const cased = fixCasing(format.schema, value, format.schema);
   return format.reshapedPaths.reduce((current, path) => dropAt(current, segmentsOf(path)), cased);
 }

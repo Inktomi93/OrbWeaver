@@ -33,7 +33,7 @@ import { emitTurnReceipts } from "./result.ts";
 import { drainStream } from "./stream.ts";
 
 /** The runtime a hosted turn runs on. */
-export interface HostedTurnDeps {
+interface HostedTurnDeps {
   readonly now: Clock;
   readonly scheduleTimeout: ScheduleOp;
   readonly random: RandomSource;
@@ -53,7 +53,7 @@ export interface HostedTurnArgs {
 }
 
 /** What the answering attempt's response headers established. */
-export interface TurnResponse {
+interface TurnResponse {
   readonly rateLimit: RateLimitSnapshot | null;
   readonly requestIds: RequestIds | null;
   readonly responseCache: ResponseCache | undefined;
@@ -64,10 +64,10 @@ type StreamCall = Pick<LanguageModelV4StreamResult, "stream" | "response">;
 
 /** The drain callbacks a wire supplies: its raw-frame tap, its claimed text, its reasoning metadata witness and its
  *  error-frame reader. The delta, image and part callbacks are the choreography's. */
-export type WireDrainCallbacks = Pick<DrainCallbacks, "onRaw" | "claimsText" | "onReasoningMetadata" | "errorWords">;
+type WireDrainCallbacks = Pick<DrainCallbacks, "onRaw" | "claimsText" | "onReasoningMetadata" | "errorWords">;
 
 /** The turn's end as the wire folded it. */
-export interface TurnFinish {
+interface TurnFinish {
   /** The result the wire folded from its drain, before any refusal event or structured reshaping. */
   readonly folded: FinishedChatResult;
   readonly structured: StructuredPlan;
