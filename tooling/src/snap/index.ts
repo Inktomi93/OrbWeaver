@@ -120,6 +120,7 @@ export {
   stageKeeperLogPath,
   stageOwnerKey,
   stageRowBaseUrl,
+  stageToolLockPath,
   urlTargetsStageBand,
 } from "./lib/stage-plan.ts";
 // THE boot-dead latch: which stage row this run bound and whether this run BOOTED it — the one fence

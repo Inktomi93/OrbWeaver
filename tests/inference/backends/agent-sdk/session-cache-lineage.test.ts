@@ -1,7 +1,11 @@
 // @subject packages/inference/src/backends/agent-sdk/session/store.ts
+// @subject packages/inference/src/backends/agent-sdk/session/frames.ts
 // The fork-or-reseed rule over a chat that opens with the character's greeting: a transcript that shares nothing with the
 // recorded one past the session-only user stub is rewritten under the recorded id, and one that shares the greeting forks.
+// The store one turn's runtime reads: seeded frames carry the envelope the runtime writes on its own main chain, the
+// cache pin lands on that turn's session alone, and a delete reaches the cache's store.
 
+import type { AgentSdkSessionId } from "@orb/inference";
 import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
@@ -139,4 +143,62 @@ test("a regenerate rewinds, a slid window reseeds and a new chat seeds with the 
 
   const other = await cache.ensureSeededSession(makeChatId(), CONNECTION, [turn("user", "another chat"), turn("assistant", "ok")]);
   expect(await typesOf(other.sessionId)).toEqual(["user", "assistant"]);
+});
+
+const PROJECT_KEY = "orbweaver";
+const CACHE_CONTROL = "cache_control";
+// A transcript of the runtime's own subagent, which lives under its own subpath of the session.
+const SUBAGENT_SUBPATH = "subagents/agent-1";
+
+// Seed one chat and return the key of the session it made.
+async function seeded(cache: SessionCache, seed: readonly AgentSeedTurn[]): Promise<{ readonly projectKey: string; readonly sessionId: AgentSdkSessionId }> {
+  const { sessionId } = await cache.ensureSeededSession(makeChatId(), CONNECTION, seed);
+  if (sessionId === null) {
+    throw new Error("the seed made no session");
+  }
+  return { projectKey: PROJECT_KEY, sessionId };
+}
+
+test("every seeded frame carries the main-chain envelope the runtime writes for its own turns", async () => {
+  const cache = new SessionCache(log);
+  const key = await seeded(cache, [
+    turn("user", "hi"),
+    { role: "system", content: [{ type: "text", text: "The lamp is low." }] },
+    turn("assistant", "hello"),
+    turn("user", "Any ships?"),
+  ]);
+  const frames = (await cache.turnStore(key.sessionId, undefined, EPHEMERAL_DIRECTIVE).store.load(key)) ?? [];
+  expect(frames.map((frame) => frame.type)).toEqual(["user", "attachment", "assistant", "user"]);
+  for (const frame of frames) {
+    expect(frame).toMatchObject({ isSidechain: RECORDED_ENVELOPE.isSidechain, userType: RECORDED_ENVELOPE.userType });
+  }
+});
+
+test("the cache pin lands on the turn's own main transcript, never on another session or a subagent transcript", async () => {
+  const cache = new SessionCache(log);
+  const pinned: AgentSeedTurn[] = [turn("user", "hi"), { ...turn("assistant", "hello"), cachePin: true }, turn("user", "Any ships?")];
+  const own = await seeded(cache, pinned);
+  const other = await seeded(cache, [turn("user", "another chat"), turn("assistant", "ok"), turn("user", "and?")]);
+  const view = cache.turnStore(own.sessionId, pinned, EPHEMERAL_DIRECTIVE);
+  expect(view.marked()).toBe(false);
+  await view.store.append({ ...own, subpath: SUBAGENT_SUBPATH }, ranTurn("Look outside.", "Fog."));
+
+  expect(JSON.stringify(await view.store.load(other))).not.toContain(CACHE_CONTROL);
+  expect(JSON.stringify(await view.store.load({ ...own, subpath: SUBAGENT_SUBPATH }))).not.toContain(CACHE_CONTROL);
+  expect(view.marked()).toBe(false);
+  // Positive control: the same view pins the turn's own transcript.
+  expect(JSON.stringify(await view.store.load(own))).toContain(CACHE_CONTROL);
+  expect(view.marked()).toBe(true);
+});
+
+test("a delete through the store a turn's runtime reads removes the session from the cache's store", async () => {
+  const cache = new SessionCache(log);
+  const key = await seeded(cache, [turn("user", "hi"), turn("assistant", "hello")]);
+  const { delete: remove } = cache.turnStore(key.sessionId, undefined, EPHEMERAL_DIRECTIVE).store;
+  if (remove === undefined) {
+    throw new Error("the turn's store offers the runtime no delete");
+  }
+  expect(await cache.store.load(key)).toHaveLength(2);
+  await remove(key);
+  expect(await cache.store.load(key)).toBeNull();
 });

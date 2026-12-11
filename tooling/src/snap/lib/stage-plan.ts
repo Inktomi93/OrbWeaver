@@ -42,6 +42,12 @@ export function stageKeeperLogPath(home: string, band: number): string {
   return join(home, STAGE_ROOT_REL, `keeper-band${band}.log`);
 }
 
+/** The lock directory a tool holds on one band for a run that must not overlap another run of that tool there. It
+ *  sits under the shared marker root, so every checkout that reuses the band finds the same lock. */
+export function stageToolLockPath(home: string, band: number, tool: string): string {
+  return join(home, STAGE_ROOT_REL, `${tool}-band${band}.lock`);
+}
+
 /** The bounded REAP LEDGER: the last few teardowns with the ARM that fired. A reaped band leaves
  *  no row, so without this "band 3 is free" and "band 3 was reaped 40 s ago" read identically. */
 export const REAPS_REL = join(STAGE_ROOT_REL, "reaps.json");

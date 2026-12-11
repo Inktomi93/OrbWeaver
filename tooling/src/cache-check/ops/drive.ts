@@ -1,10 +1,11 @@
 // One room on the stage: create its characters and chat, write the shared prefix once, run each case's steps
 // through orb's real chat verbs, and read each provider call's usage off the assistant rows the verbs return.
-// It registers every row it creates for removal.
+// It registers every row it creates for removal, and the run releases those rows on a stop signal too.
 import { errorMessage } from "@orb/kit/error-message";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { OrbApi } from "../../floor/http/stage-trpc.ts";
+import { childExitCode } from "../../floor/process/proc-signals.ts";
 import type { EditStep, Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
 import { isTurnStep, judgedReplies, plannedReplies } from "../contract/plan.ts";
 import type { CallUsage, CaseRun, RoomCaseResult, RoomResult } from "../contract/types.ts";
@@ -37,6 +38,99 @@ export class ProbeRows {
       }
     }
     return failures;
+  }
+}
+
+/** The stops a run answers: Ctrl-C and a supervisor's stop. */
+const STOP_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+type StopListener = (signal: NodeJS.Signals) => void;
+
+/** How a run hears a stop and ends its process: `process` in the tool, a recorder in a test. */
+export interface StopHost {
+  readonly on: (signal: NodeJS.Signals, listener: StopListener) => void;
+  readonly off: (signal: NodeJS.Signals, listener: StopListener) => void;
+  readonly exit: (code: number) => void;
+}
+
+/**
+ * Every probe row set a run holds open. The first SIGINT or SIGTERM releases each open set, newest first, waits for a
+ * release already under way, reports every failed undo and exits with the shell's code for the signal; a second stop
+ * exits at once. Without this a Ctrl-C would leave the stage holding the probe key, the probe connection as the chat
+ * binding and the raised turn cap.
+ */
+export class ProbeRun implements Disposable {
+  readonly #open: ProbeRows[] = [];
+  readonly #releasing = new Set<Promise<readonly string[]>>();
+  readonly #host: StopHost;
+  readonly #report: (leftover: string) => void;
+  #stopping = false;
+
+  constructor(host: StopHost, report: (leftover: string) => void) {
+    this.#host = host;
+    this.#report = report;
+    for (const signal of STOP_SIGNALS) {
+      host.on(signal, this.#onStop);
+    }
+  }
+
+  /** A row set the stop handler releases until {@link ProbeRun.close} has released it. */
+  open(): ProbeRows {
+    const rows = new ProbeRows();
+    this.#open.push(rows);
+    return rows;
+  }
+
+  /** Release one set; return its failed undos. */
+  async close(rows: ProbeRows): Promise<readonly string[]> {
+    const pending = rows.release();
+    this.#releasing.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.#releasing.delete(pending);
+      this.#open.splice(this.#open.indexOf(rows), 1);
+    }
+  }
+
+  readonly #onStop = (signal: NodeJS.Signals): void => {
+    const code = childExitCode({ code: null, signal, error: undefined });
+    if (this.#stopping) {
+      this.#host.exit(code);
+      return;
+    }
+    this.#stopping = true;
+    // The handler replaced the default stop, so every path out of the release must still end the process.
+    this.#releaseAll().then(
+      (leftovers) => {
+        for (const leftover of leftovers) {
+          this.#report(leftover);
+        }
+        this.#host.exit(code);
+      },
+      (error: unknown) => {
+        this.#report(errorMessage(error));
+        this.#host.exit(code);
+      },
+    );
+  };
+
+  async #releaseAll(): Promise<readonly string[]> {
+    const inFlight = [...this.#releasing];
+    const leftovers: string[] = [];
+    for (const rows of this.#open.toReversed()) {
+      leftovers.push(...(await rows.release()));
+    }
+    for (const failures of await Promise.all(inFlight)) {
+      leftovers.push(...failures);
+    }
+    return leftovers;
+  }
+
+  [Symbol.dispose](): void {
+    for (const signal of STOP_SIGNALS) {
+      this.#host.off(signal, this.#onStop);
+    }
   }
 }
 

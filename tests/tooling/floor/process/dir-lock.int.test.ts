@@ -7,7 +7,7 @@ import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
 import { processStartTicks } from "@orb/tooling/floor/host/platform";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
-import { DirLockTimeoutError, withDirLock } from "../../../../tooling/src/floor/process/dir-lock.ts";
+import { DirLockTimeoutError, holdDirLock, withDirLock } from "../../../../tooling/src/floor/process/dir-lock.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const DEAD_PID = 2_147_483_647;
@@ -58,6 +58,18 @@ test("a running holder's lock is not broken, and a recorded start time that diff
   const recycled = join(scratch, "recycled.lock");
   plantLock(recycled, `${process.pid} ${ticks}0`);
   expect(withDirLock(recycled, "the probe lock", () => "entered", scaledBudget(5000))).toBe("entered");
+});
+
+test("a held lock refuses a second holder across awaits until it is disposed, then admits one", async ({ scratch }) => {
+  const lock = join(scratch, "held.lock");
+  {
+    using _held = holdDirLock(lock, "the probe lock", 0);
+    await Promise.resolve();
+    expect(() => holdDirLock(lock, "the probe lock", 0)).toThrow(DirLockTimeoutError);
+  }
+  expect(existsSync(lock)).toBe(false);
+  using _next = holdDirLock(lock, "the probe lock", 0);
+  expect(readFileSync(join(lock, "pid"), "utf8").trim().split(/\s+/u)[0]).toBe(String(process.pid));
 });
 
 test("an ownerless lock directory is broken only once it has aged", ({ scratch }) => {
