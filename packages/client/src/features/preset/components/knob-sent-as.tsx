@@ -1,8 +1,8 @@
 // A sampler slider's server line: how the Chat connection's server takes the knob. It names the key the value rides
 // under and the connection, offers the "whole context" value where the server spells one, and lets the user change the
 // key or the server's range in place. That change is a fact about the server, so it is saved on the connection, named
-// by the connection's label, and the preset stays as it was (`docs/plans/custom-endpoints/design.md`, the
-// connection/preset split).
+// by the connection's label, and the preset stays as it was (`docs/law/inference-model-facts-detail.md`,
+// standard 4, the connection/preset split).
 //
 // The line is one cell in the knob grid's rail column, placed like `KnobRow`'s own gloss, so it reads as the row's.
 

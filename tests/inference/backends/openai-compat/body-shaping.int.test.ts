@@ -154,7 +154,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
 });
 
 // An undetected Custom endpoint is an unknown server: it gets the OpenAI chat standard and nothing one server adds
-// (docs/plans/custom-endpoints/design.md, Unbake Custom). The vLLM row is the control that the same preset does carry
+// (docs/law/inference-model-facts-detail.md, standard 3). The vLLM row is the control that the same preset does carry
 // those keys where the server is known to read them.
 test("an undetected Custom endpoint sends the OpenAI standard knobs and none of vLLM's", async () => {
   // States the thinking switch and nothing about sampling, so the sampler set each row folds is what the turn reads.

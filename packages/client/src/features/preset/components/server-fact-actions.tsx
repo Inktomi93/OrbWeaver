@@ -1,7 +1,7 @@
 // The Params view's two actions for the Chat connection's own server: turn on a sampler the server takes that the
 // connection does not list yet, and add a parameter of the server's own. Both are facts about the server, so both are
-// saved on the connection and named by its label, never stored in the preset (`docs/plans/custom-endpoints/design.md`,
-// the connection/preset split). A hosted vendor's samplers and fields are the vendor's, so the actions show only on a
+// saved on the connection and named by its label, never stored in the preset (`docs/law/inference-model-facts-detail.md`,
+// standard 4, the connection/preset split). A hosted vendor's samplers and fields are the vendor's, so the actions show only on a
 // connection to the user's own server, which is the one kind of row that holds a base URL.
 //
 // A turned-on sampler is stated in the connection's sampler set, whole, from the set it reads now; a range sampler takes

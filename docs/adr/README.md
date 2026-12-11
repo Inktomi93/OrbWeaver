@@ -320,3 +320,4 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D371 | [A familiar's build starts without a plan gate](0371-a-familiar-s-build-starts-without-a-plan-gate.md) | active |
 | D372 | [The agent-sdk wire takes an API-key provider row](0372-agent-sdk-wire-takes-an-api-key-provider-row.md) | active |
 | D373 | [A turn carries stored reasoning back by one resolution with named steps](0373-stored-reasoning-carry-steps.md) | active |
+| D374 | [A Custom endpoint is a server the user declares, in the same shape as a built-in row](0374-a-custom-endpoint-is-fully-user-declared.md) | active |
