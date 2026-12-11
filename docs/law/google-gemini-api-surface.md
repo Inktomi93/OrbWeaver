@@ -461,5 +461,5 @@ These are the package's standing behaviors on the generate route. They decide wh
 - Usage: input is `promptTokenCount + toolUsePromptTokenCount`, cache read is `cachedContentTokenCount`, output is `candidatesTokenCount + thoughtsTokenCount`; cache write is undefined. The raw object stays on `usage.raw`.
 - A part carrying a key outside the package's cascade is skipped with no stream part. `packages/inference/src/backends/google/frames.ts` witnesses those parts.
 - Provider options it exposes and our transport does not place: `serviceTier`, `continuationToken`, `labels`, `retrievalConfig`, `structuredOutputs`, `responseModalities` beyond images. `packages/inference/src/backends/google/options.ts` holds the placed list.
-- `serviceTier` is sent as the body field; `x-gemini-service-tier` is not read.
+- `serviceTier` is sent as a body field; the package reads the `x-gemini-service-tier` reply header only as a fallback where the reply body states no tier. Our fold places the field and reads no such header.
 - Embedding: `maxEmbeddingsPerCall` is `100`; one input calls `embedContent`, several call `batchEmbedContents`; `taskType` and `outputDimensionality` ride the top level.
