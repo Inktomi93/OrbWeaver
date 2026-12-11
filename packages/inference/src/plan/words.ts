@@ -8,7 +8,8 @@
 // - A list the library does not hold under the attached name is a named drop, never a silent one.
 // - The slop list rides by name on an antislop proxy (D359), which holds its own copy. Anywhere else its phrases are
 //   pushed down at its effect, never banned, and only on a turn that states the names to leave alone, as on the proxy.
-// - A phrase that contains a name the turn states (the room's characters and the user) never rides.
+// - The names the turn states (the room's characters and the user) are an allow list: an entry that is one of them, by
+//   `wordPhraseKey`, never rides. An entry that only holds a name inside it does ("always" for a character named Al).
 // - On a model that takes neither word bias nor banned phrases, the lists and the extras are hidden controls, and a
 //   hidden stored value leaves the turn as if unset (D68). A slop list the row cannot take keeps riding by name, so the
 //   route's planner names its drop as it always has.
@@ -75,15 +76,15 @@ function slopEffect(effect: number): number {
 // The entries a turn rides, one per phrase key, in the order the rules rank them.
 class EntryRanking {
   readonly entries = new Map<string, WordEntry>();
-  readonly #nameKeys: readonly string[];
+  readonly #nameKeys: ReadonlySet<string>;
 
   constructor(names: readonly string[] | undefined) {
-    this.#nameKeys = (names ?? []).map(wordPhraseKey).filter((key) => key.length > 0);
+    this.#nameKeys = new Set((names ?? []).map(wordPhraseKey));
   }
 
   add(entry: WordEntry): void {
     const key = wordPhraseKey(entry.phrase);
-    if (key.length === 0 || this.#nameKeys.some((name) => key.includes(name))) {
+    if (key.length === 0 || this.#nameKeys.has(key)) {
       return;
     }
     const held = this.entries.get(key);

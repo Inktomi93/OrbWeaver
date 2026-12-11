@@ -126,10 +126,15 @@ async function requestTokens(send: TokenizeSend, target: TokenTarget, text: stri
   }
 }
 
-/** The endpoint count plan's measurement on this connection. Chat text is private turn data; the persistent logit-bias
- *  lexicon must never retain it, so this asks uncached. */
+/** How many tokens `text` is on the server. Chat text is private turn data; the persistent logit-bias lexicon must never
+ *  retain it, so this asks uncached. */
+export async function countTokens(send: TokenizeSend, target: TokenTarget, text: string, signal: AbortSignal): Promise<number> {
+  return (await requestTokens(send, target, text, signal)).ids.length;
+}
+
+/** The endpoint count plan's measurement on this connection. */
 export function measureTokensFor(send: TokenizeSend, connection: Resolved): MeasureTokens {
-  return async (endpoint, text, signal) => (await requestTokens(send, tokenTargetAt(endpoint, connection), text, signal)).ids.length;
+  return async (endpoint, text, signal) => await countTokens(send, tokenTargetAt(endpoint, connection), text, signal);
 }
 
 export function createTokenLexicon(deps: TokenizeSend & { readonly snapshotStore: SnapshotStore }): TokenLexicon {

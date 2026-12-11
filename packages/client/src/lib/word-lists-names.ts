@@ -68,6 +68,14 @@ export const WORDS_ATTACH_HINT = "Lists from your Word lists library, each at it
 export const WORDS_ATTACH_EMPTY = "No word lists yet. Make one in Settings, Word lists.";
 export const WORDS_OPEN_LIBRARY_NAME = "Open Word lists";
 export const WORDS_MISSING_NOTE = "not in your library";
+/** The Words section's note on a slop list the library does not hold, off an antislop proxy. */
+export function wordsSlopMissingTitle(name: string): string {
+  return `No list named ${name} in your library`;
+}
+export const WORDS_SLOP_MISSING_BODY = "Nothing is pushed down until the library holds this list. Create it, then add its phrases or import a list file.";
+export function wordsSlopCreateName(name: string): string {
+  return `Create ${name}`;
+}
 export const WORDS_SLOP_NAME = ADJUSTED_KNOB_NAMES.slopList.label;
 export const WORDS_SLOP_NONE = "None";
 export const WORDS_SLOP_HINT = "One list the model is never banned from but pushed down from, and only in a chat that states character or persona names.";

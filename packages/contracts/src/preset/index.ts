@@ -58,7 +58,6 @@ import {
   WORD_EFFECT_BAN,
   WORD_EFFECT_MAX,
   WORD_EFFECT_MIN,
-  WORD_EXTRAS_MAX,
   WORD_LISTS_ATTACHED_MAX,
   WORD_PHRASE_MAX,
   wordEntrySchema,
@@ -714,8 +713,9 @@ export const userIntentSchema = z.strictObject({
   bannedStrings: z.array(z.string().min(1)).min(1).optional(),
   // The Word lists library lists this preset attaches, by name (D358). Inference expands them on every turn.
   wordLists: z.array(wordListNameSchema).max(WORD_LISTS_ATTACHED_MAX).optional(),
-  // The phrases this preset carries itself, each with its own effect.
-  wordExtras: z.array(wordEntrySchema).max(WORD_EXTRAS_MAX).optional(),
+  // The phrases this preset carries itself, each with its own effect. Uncapped here: the v9 lift keeps every phrase the
+  // retired knobs held, and the editor stops adding at `WORD_EXTRAS_MAX`.
+  wordExtras: z.array(wordEntrySchema).optional(),
   // Keep the model from ending its reply (llama.cpp and vLLM `ignore_eos`, KoboldCpp `ban_eos_token`).
   banEos: z.boolean().optional(),
   // The stage order to run; a stage it leaves out runs after it, in the server's own order (D295).
@@ -3094,7 +3094,7 @@ function liftWordKnobs(params: unknown): unknown {
       byKey.set(wordPhraseKey(extra.phrase), extra);
     }
   }
-  const wordExtras = [...byKey.values()].slice(0, WORD_EXTRAS_MAX);
+  const wordExtras = [...byKey.values()];
   return wordExtras.length === 0 ? rest : { ...rest, wordExtras };
 }
 

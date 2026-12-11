@@ -1,7 +1,8 @@
 // @subject packages/client/src/components/words-section.tsx
 // The preset deck's Words section on a real Chat connection: an attached list shows its effect, a name the library no longer
 // holds says so in its own text and danger tone, typed text never attaches a list, a suggestion does and saves, the preset's
-// own phrases show their effect, and a metered service keeps the section with one line saying none of it is used there.
+// own phrases show their effect, a slop list the library lacks says so with the list one press away, and a metered
+// service keeps the section with one line saying none of it is used there.
 
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
@@ -15,7 +16,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
-import { WORDS_EXTRAS_ADD_NAME, WORDS_METERED_NOTE, WORDS_MISSING_NOTE } from "#client/lib/word-lists-names.ts";
+import { WORDS_EXTRAS_ADD_NAME, WORDS_METERED_NOTE, WORDS_MISSING_NOTE, wordsSlopCreateName, wordsSlopMissingTitle } from "#client/lib/word-lists-names.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
@@ -31,6 +32,7 @@ const PROCEDURES = [
   "connection.list",
   "wordLists.list",
   "wordLists.status",
+  "wordLists.create",
 ] as const;
 const WIDTH = 1280;
 const PUSHED = -40;
@@ -125,6 +127,29 @@ test.describe("desktop", () => {
     await input.press("Enter");
     await expect(chip(section, OFFERED)).toBeVisible();
     await expect.poll(async () => (await caller.preset.get({ id: presetId })).config.params.wordLists).toEqual([HELD, GONE, OFFERED]);
+  });
+
+  test("a slop list the library lacks says so off a proxy, and its create action makes the list under that name", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const slopName = "flashnext";
+    const preset = await caller.preset.create({
+      name: "Slop by name",
+      kind: "generation",
+      config: { ...DEFAULT_PROMPT_CONFIG, params: { slopList: slopName } },
+    });
+    const { local } = await seedConnections(caller);
+    await bindChat(caller, local);
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    const section = await openWords(page, mount, preset.id);
+
+    const note = section.getByText(wordsSlopMissingTitle(slopName), { exact: true });
+    await expect(note).toBeVisible();
+    await section.getByRole("button", { name: wordsSlopCreateName(slopName), exact: true }).click();
+    await expect.poll(async () => (await caller.wordLists.list()).map((list) => list.name)).toEqual([slopName]);
+    await expect(note).toHaveCount(0);
+    // The preset still names the list; nothing was renamed or dropped to make the note go.
+    expect((await caller.preset.get({ id: preset.id })).config.params.slopList).toBe(slopName);
   });
 
   test("on a metered service the section stays and one line says none of it is used there", async ({ mount, page }) => {

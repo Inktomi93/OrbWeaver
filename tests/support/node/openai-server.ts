@@ -26,6 +26,11 @@ export interface OpenAiReply {
   /** The request field the error names as refused (`error.param`); absent unless scripted. */
   readonly param?: string;
   readonly content?: string;
+  /** A streamed reply sent as these pieces, one content chunk each, the next only once the reader has taken the last, as
+   *  a server streams tokens; their join is the content. A request aborted mid-stream errors the body as a fetch does. */
+  readonly pieces?: readonly string[];
+  /** Reasoning streamed before the reply, one `reasoning_content` chunk per piece. */
+  readonly reasoning?: readonly string[];
   readonly finish?: string;
   /** The vendor's per-generation model-mix fingerprint; absent unless scripted, so a fixture cannot invent one. */
   readonly fingerprint?: string;
@@ -92,6 +97,39 @@ function usageFrame(tokens: NonNullable<OpenAiReply["usage"]>): Record<string, u
   };
 }
 
+// The frames as a body the reader pulls one at a time. An abort of the request errors the body, as a fetch's does, so a
+// reader that cancels mid-reply sees the same failure it would on the wire.
+function framedStream(frames: readonly string[], signal: AbortSignal): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let next = 0;
+  // An abort after the last frame finds the body already closed, which a fetch leaves as it is.
+  let closed = false;
+  return new ReadableStream<Uint8Array>({
+    start(controller): void {
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (!closed) {
+            closed = true;
+            controller.error(signal.reason);
+          }
+        },
+        { once: true },
+      );
+    },
+    pull(controller): void {
+      const frame = frames[next];
+      next += 1;
+      if (frame === undefined) {
+        closed = true;
+        controller.close();
+        return;
+      }
+      controller.enqueue(encoder.encode(frame));
+    },
+  });
+}
+
 /** Answer exactly `requests` chat calls from `reply`, streaming or not as the request asks; a further call throws and a call never made fails disposal. */
 export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<string, JsonValue>) => OpenAiReply, requests = 1): OpenAiServer {
   using construction = new DisposableStack();
@@ -114,15 +152,20 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
     if (answer.error !== undefined) {
       return Promise.resolve(errorAnswer(answer, answer.error));
     }
-    const content = answer.content ?? "ok";
+    const content = answer.pieces?.join("") ?? answer.content ?? "ok";
     const finish = answer.finish ?? "stop";
     const tokens = answer.usage ?? DEFAULT_USAGE;
     const total = { ...usageFrame(tokens), ["total_tokens"]: tokens.prompt + tokens.completion };
     if (body["stream"] === true) {
-      const text =
-        chunk({ index: 0, delta: { role: "assistant", content }, ["finish_reason"]: null }, undefined, answer) +
-        chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer);
-      return Promise.resolve(new Response(`${text}data: [DONE]\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } }));
+      const frames = [
+        ...(answer.reasoning ?? []).map((piece) => chunk({ index: 0, delta: { ["reasoning_content"]: piece }, ["finish_reason"]: null }, undefined, answer)),
+        ...(answer.pieces ?? [content]).map((piece) =>
+          chunk({ index: 0, delta: { role: "assistant", content: piece }, ["finish_reason"]: null }, undefined, answer),
+        ),
+        chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer),
+        "data: [DONE]\n\n",
+      ];
+      return Promise.resolve(new Response(framedStream(frames, request.signal), { status: 200, headers: { "content-type": "text/event-stream" } }));
     }
     const completion = {
       id: "gen-openai",

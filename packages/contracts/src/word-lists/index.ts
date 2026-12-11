@@ -5,6 +5,7 @@
 
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { normalizePhrase } from "@orb/kit/phrase-ban";
 import { z } from "zod";
 
 /** The effect scale every server's `logit_bias` also uses: a positive value boosts, a negative one pushes down. */
@@ -18,7 +19,8 @@ export const WORD_EFFECT_DEFAULT = -50;
 export const WORD_LIST_NAME_MAX = 80;
 export const WORD_PHRASE_MAX = 200;
 export const WORD_LIST_ENTRIES_MAX = 10_000;
-/** The inline extras a preset keeps beside its attached lists. */
+/** The inline extras the editor adds beside a preset's attached lists; a long list belongs in the library. A preset lifted
+ *  from the retired per-preset knobs keeps every entry it had, past this. */
 export const WORD_EXTRAS_MAX = 1000;
 /** The lists one preset attaches. */
 export const WORD_LISTS_ATTACHED_MAX = 32;
@@ -43,10 +45,10 @@ export function isBanEffect(effect: number): boolean {
   return effect <= WORD_EFFECT_BAN;
 }
 
-/** The key two phrases are the same entry under: case-insensitive, whitespace runs as one space. Duplicates in one list
- *  and the merge rule of an import compare by it. */
+/** The key two phrases are the same entry under: the phrase ban's own normal form, so two phrases the ban reads as one are
+ *  one entry. Duplicates in one list, the merge rule of an import and a turn's allowed names compare by it. */
 export function wordPhraseKey(phrase: string): string {
-  return phrase.trim().replace(/\s+/gu, " ").toLowerCase();
+  return normalizePhrase(phrase);
 }
 
 /** A library list as every reader sees it. */
