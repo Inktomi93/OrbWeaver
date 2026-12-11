@@ -300,7 +300,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   };
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
-    const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined, knobs.logprobs);
+    const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined, knobs.reasoningMode, knobs.logprobs);
     // Per attempt: a redial must not inherit the first attempt's words.
     const tap = responsesTap();
     attempt.tap = tap;

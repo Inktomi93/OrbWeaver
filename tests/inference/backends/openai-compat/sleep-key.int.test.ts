@@ -4,7 +4,7 @@
 // on the strength of vLLM's spelling. A server read asleep is woken once and the task then runs.
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { DEFAULT_SLEEPING_KEY, declaredCapabilitySchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -67,10 +67,10 @@ test("a pair that declares a sleeping key reads the reply under that key and wak
 });
 
 test("a declared key is the only key read: vLLM's own spellings beside it read awake, and the task runs with no wake", async () => {
-  expect(await pathsSeenWhenCheckAnswers({ ["is_sleeping"]: true, sleeping: true }, DECLARED_KEY)).toStrictEqual([CHECK_PATH, RERANK_PATH]);
+  expect(await pathsSeenWhenCheckAnswers({ [DEFAULT_SLEEPING_KEY]: true, sleeping: true }, DECLARED_KEY)).toStrictEqual([CHECK_PATH, RERANK_PATH]);
 });
 
 test("a pair that declares no key reads vLLM's `is_sleeping` and no other key", async () => {
-  expect(await pathsSeenWhenCheckAnswers({ ["is_sleeping"]: true }, undefined)).toContain(WAKE_PATH);
+  expect(await pathsSeenWhenCheckAnswers({ [DEFAULT_SLEEPING_KEY]: true }, undefined)).toContain(WAKE_PATH);
   expect(await pathsSeenWhenCheckAnswers({ sleeping: true }, undefined)).toStrictEqual([CHECK_PATH, RERANK_PATH]);
 });

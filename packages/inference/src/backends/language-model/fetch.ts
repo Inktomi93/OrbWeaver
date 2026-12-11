@@ -58,6 +58,8 @@ import type { WrapFetchArgs } from "./contract.ts";
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
 const REASONING_CONTENT_KEY = "reasoning_content";
 const REFUSAL_KEY = "refusal";
+const SYSTEM_FINGERPRINT_KEY = "system_fingerprint";
+const PROMPT_TOKENS_DETAILS_PATH = "usage.prompt_tokens_details";
 
 // Every path present — `Required<ResponseMap>` keeps `| undefined` under `exactOptionalPropertyTypes`.
 type FullResponseMap = { readonly [K in keyof ResponseMap]-?: string };
@@ -124,7 +126,14 @@ function reshapedUsage(raw: unknown, map: FullResponseMap): Record<string, unkno
   if (typeof promptTokens !== "number" && typeof completionTokens !== "number") {
     return {};
   }
-  return { usage: { prompt_tokens: numberOrNull(promptTokens), completion_tokens: numberOrNull(completionTokens) } };
+  const details = readPath(raw, PROMPT_TOKENS_DETAILS_PATH);
+  return {
+    usage: {
+      prompt_tokens: numberOrNull(promptTokens),
+      completion_tokens: numberOrNull(completionTokens),
+      ...(isPlainObject(details) ? { ["prompt_tokens_details"]: details } : {}),
+    },
+  };
 }
 
 function reshapedError(raw: unknown, map: FullResponseMap): Record<string, unknown> {
@@ -149,13 +158,18 @@ function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Reco
   };
 }
 
+// The cached-token detail, the served model id and the system fingerprint have no map path: a reply that carries them
+// carries them under the OpenAI spelling, so the rebuild keeps them from there and the cache-read count, the served-model
+// and the fingerprint readouts survive a map that renames one other path.
 // Re-spell one raw event (a stream chunk or the whole body) onto the OpenAI shape the SDK's schema reads,
 // through the user's dot paths. `delta` vs `message` follows the map in use.
 function reshape(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
   const finishReason = readPath(raw, map.finishReasonPath);
-  const id = isPlainObject(raw) && typeof raw["id"] === "string" ? { id: raw["id"] } : {};
+  const carried = isPlainObject(raw) ? raw : {};
   return {
-    ...id,
+    ...(typeof carried["id"] === "string" ? { id: carried["id"] } : {}),
+    ...(typeof carried["model"] === "string" ? { model: carried["model"] } : {}),
+    ...(typeof carried[SYSTEM_FINGERPRINT_KEY] === "string" ? { [SYSTEM_FINGERPRINT_KEY]: carried[SYSTEM_FINGERPRINT_KEY] } : {}),
     choices: [{ [stream ? "delta" : "message"]: reshapedSlot(raw, map, stream), finish_reason: typeof finishReason === "string" ? finishReason : null }],
     ...reshapedUsage(raw, map),
     ...reshapedError(raw, map),

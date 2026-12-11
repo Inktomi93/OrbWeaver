@@ -774,7 +774,10 @@ function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
     ...templateSwitches(args),
     nativeThink: nativeThinkOf(args),
   };
-  return { spelling, trait: templateOff || args.templateThinking === false ? "off" : wordTrait(word, args.resolved) };
+  // A turn the template must not think on reads off only where the wire carries an off: a row with no template switch
+  // sends nothing, so the model reasons at its own default.
+  const offSent = templateOff || spelling.templateKwargs[ENABLE_THINKING_KWARG] === false || spelling.budgetOff !== undefined;
+  return { spelling, trait: offSent ? "off" : wordTrait(word, args.resolved) };
 }
 
 // The template switches a compatible turn writes, beside the user's own body and never over a key it decides.
@@ -903,7 +906,15 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   } else {
     thinking = { type: "enabled", ...displayPart };
   }
-  const spelling: AgentSdkReasoningSpelling = { channel, thinking, effort: agentSdkEffortOf(resolved.effort), disableThinking: false };
+  const effort = agentSdkEffortOf(resolved.effort);
+  if (effort !== undefined && effort !== resolved.effort && args.effortAsked) {
+    args.warnings.push({
+      code: WARNING_CODE.effortClamped,
+      message: `turn effort "${String(resolved.effort)}" sent as "${effort}": the Agent SDK has no ${String(resolved.effort)} effort`,
+      appliedEffort: effort,
+    });
+  }
+  const spelling: AgentSdkReasoningSpelling = { channel, thinking, effort, disableThinking: false };
   return { spelling, trait: traitOf(resolved) };
 }
 

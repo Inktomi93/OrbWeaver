@@ -19,5 +19,5 @@ test("a result and an assistant frame without a session id finish the turn on th
 test("an init frame without a session id is refused before any turn is reduced", { tags: "slow" }, async () => {
   const { error } = await failedTurn({ scenario: { omitSessionIdOn: ["system"] } });
   expect(error.message).toContain(initFrameMissingMessage("session_id"));
-  expect(error.kind).toBe("server");
+  expect({ kind: error.kind, retryable: error.retryable }).toEqual({ kind: "invalid", retryable: false });
 });

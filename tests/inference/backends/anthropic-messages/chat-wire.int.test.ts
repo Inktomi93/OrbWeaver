@@ -383,7 +383,7 @@ test("a turn's cache writes are priced at the rate of the retention its marks we
   expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.0051, 12) });
 });
 
-type BilledUsage = Pick<NonNullable<Parameters<typeof messageStart>[1]>, "speed" | "inferenceGeo">;
+type BilledUsage = Pick<NonNullable<Parameters<typeof messageStart>[1]>, "speed" | "inferenceGeo" | "serviceTier">;
 
 test("a turn the service ran in fast mode or pinned to the US pays that rate, and a standard turn the base rate", async () => {
   // The same counts each time: 1,000 uncached input, 100 cache-read and 200 output tokens, the usage the service
@@ -403,6 +403,24 @@ test("a turn the service ran in fast mode or pinned to the US pays that rate, an
   expect(await costOf("claude-haiku-5-5", { inferenceGeo: "us" })).toBeCloseTo((1.1 * (1000 * 0.1 + 100 * 0.01 + 200 * 0.5)) / 1e6, 12);
   // Fast and the US stack: the region's factor applies to the fast rates.
   expect(await costOf("claude-opus-5-5", { speed: "fast", inferenceGeo: "us" })).toBeCloseTo((1.1 * (1000 * 8 + 100 * 0.4 + 200 * 40)) / 1e6, 12);
+});
+
+test("a turn the reply says a priced tier served notes the standard-rate cost with that tier, and a standard or unnamed tier says nothing", async () => {
+  const noteOf = async (serviceTier: BilledUsage["serviceTier"]): Promise<readonly unknown[]> => {
+    const { turn } = await drive({
+      model: "claude-opus-5-5",
+      reply: (model) => [
+        messageStart(model, { input: 10, ...(serviceTier === undefined ? {} : { serviceTier }) }),
+        ...textBlock(0, "ok"),
+        ...messageEnd({ stopReason: "end_turn", outputTokens: 3 }),
+      ],
+    });
+    return turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.serviceTierPricedStandard ? [event.value] : []));
+  };
+  expect(await noteOf("priority")).toEqual(["priority"]);
+  expect(await noteOf("batch")).toEqual(["batch"]);
+  expect(await noteOf("standard")).toEqual([]);
+  expect(await noteOf(undefined)).toEqual([]);
 });
 
 test("a connection's fast-mode extra rides only to a model that runs fast mode, and drops loudly elsewhere", async () => {

@@ -250,6 +250,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.adaptiveBudgetDropped,
   WARNING_CODE.displayDropped,
   WARNING_CODE.verbosityDropped,
+  WARNING_CODE.reasoningModeDropped,
   WARNING_CODE.dynamicContextDemoted,
   WARNING_CODE.reasoningMandatoryClamp,
   WARNING_CODE.reasoningBudgetClamped,

@@ -43,7 +43,7 @@
 // (`--width-label-col`), and the two tokens are deliberately different widths (see their descriptions).
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
+import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode, ReasoningExecutionMode } from "@orb/contracts/inference";
 import type { ControlsCarriage } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -65,6 +65,7 @@ import {
   effortLevelsFor,
   knobSpecialOf,
   pageStep,
+  reasoningModesFor,
   samplerStagesFor,
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
@@ -72,7 +73,14 @@ import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { APP_DEFAULT_LABEL, MODEL_DEFAULT_LABEL, PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
-import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
+import {
+  CARRY_REASONING_ITEMS,
+  carryReasoningLabel,
+  reasoningModeItems,
+  reasoningModeLabel,
+  thinkingDisplayItems,
+  thinkingDisplayLabel,
+} from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
@@ -259,15 +267,16 @@ function ReasoningCluster({
   const switchable = carries(controls, "reasoning");
   const effort = effortLevelsFor(controls);
   const display = displayModesFor(controls) ?? [];
+  const modes = reasoningModesFor(controls) ?? [];
   const seedable = carries(controls, "reasoningSeed");
   const carriable = carries(controls, "carryReasoning");
   const budget = budgetRangeFor(controls);
-  if (!switchable && effort === undefined && display.length === 0 && !carriable && !seedable && budget === undefined) {
+  if (!switchable && effort === undefined && display.length === 0 && modes.length === 0 && !carriable && !seedable && budget === undefined) {
     return null;
   }
   return (
     <Section kicker="Reasoning">
-      {switchable || effort !== undefined || display.length > 0 || carriable ? (
+      {switchable || effort !== undefined || display.length > 0 || modes.length > 0 || carriable ? (
         <SettingRowGroup>
           <form.AppField name="params.effort">
             {(field): ReactElement => {
@@ -294,6 +303,7 @@ function ReasoningCluster({
             }}
           </form.AppField>
           {display.length === 0 ? null : <ThinkingDisplayField effective={effective} form={form} offered={display} />}
+          {modes.length === 0 ? null : <ReasoningModeField effective={effective} form={form} offered={modes} />}
           {carriable ? <CarryReasoningField form={form} /> : null}
         </SettingRowGroup>
       ) : null}
@@ -391,6 +401,37 @@ function CarryReasoningField({ form }: { readonly form: AppForm }): ReactElement
             items={CARRY_REASONING_ITEMS}
             label={ADJUSTED_KNOB_NAMES.carryReasoning.label}
             placeholder={carryReasoningLabel(CARRY_REASONING_DEFAULT)}
+          />
+        )}
+      </form.AppField>
+    </SettingTrackRow>
+  );
+}
+
+/** `params.reasoningMode` — how the model executes the turn's reasoning on a route that states the modes (the
+ *  Responses body's `reasoning.mode`). Unset GHOSTS the funnel's own resolved mode, and with no reading it says
+ *  "model default" instead of inventing one. */
+function ReasoningModeField({
+  form,
+  effective,
+  offered,
+}: {
+  readonly form: AppForm;
+  readonly effective: EffectiveProfileRow | undefined;
+  /** The execution modes the route states; only those are choices. */
+  readonly offered: readonly ReasoningExecutionMode[];
+}): ReactElement {
+  const resolved = effective?.knobs["reasoningMode"]?.value;
+  return (
+    <SettingTrackRow>
+      <form.AppField name="params.reasoningMode">
+        {(field): ReactElement => (
+          <field.SelectField
+            hint="How the model works through a hard problem. Pro spends more model work before it answers, which costs more tokens and takes longer."
+            clearLabel={MODEL_DEFAULT_LABEL}
+            items={reasoningModeItems(offered, field.state.value)}
+            label="Reasoning mode"
+            placeholder={resolved === undefined ? MODEL_DEFAULT_LABEL : reasoningModeLabel(String(resolved))}
           />
         )}
       </form.AppField>

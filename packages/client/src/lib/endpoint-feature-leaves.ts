@@ -347,7 +347,15 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     { keys: ["responseReplay"], name: "complete-response replay", edit: { kind: "enum", options: RESPONSE_REPLAYS }, unset: "not set: no replay" },
   ],
   creditsPath: [{ keys: ["creditsPath"], name: "credits path", edit: { kind: "text" }, unset: "not set: no credit read" }],
-  creditsReply: [{ keys: ["creditsReply"], name: "credits reply shape", edit: { kind: "enum", options: CREDITS_REPLIES }, unset: "not set: no credit read" }],
+  creditsReply: [
+    {
+      keys: ["creditsReply"],
+      name: "OpenRouter's balance format",
+      edit: { kind: "enum", options: CREDITS_REPLIES },
+      unset: "not set: no credit read",
+      needs: "Read only when a credits path is also set.",
+    },
+  ],
   // A fact of the provider row: which refusals the server spells is the server software's, never a connection's.
   errorSpellings: [{ keys: ["errorSpellings"], name: "error spellings read", edit: { kind: "list" }, rowOnly: true }],
   upstreamEcho: [{ keys: ["upstreamEcho"], name: "upstream body echo", edit: { kind: "enum", options: UPSTREAM_ECHOES }, unset: "not set: no echo" }],

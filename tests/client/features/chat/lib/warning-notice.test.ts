@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/chat/lib/warning-notice.ts
 // What a dropped-setting notice follows: the cause the server raised, the knob's own number, and the counts it was given.
-// Each case reads the notice for a warning and compares it with another notice or with the input, never with spelled copy.
+// Each case reads the notice for a warning and compares it with another notice or with the input; the preview cases spell the sentences they pin.
 
 import { resolvedWarningText } from "@orb/client/lib";
 import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";
@@ -204,9 +204,55 @@ test("a conflict between two settings names both, and the one that was kept", ()
   expect(notice.title).toContain("Top-P");
   expect(notice.title).toContain("Temperature");
   expect(notice.description).toContain("Temperature was kept");
+  // The readout previews a turn not yet sent, so it says which one is kept, not which one was.
   expect(resolvedWarningText({ code: WARNING_CODE.samplingKnobConflict, message: "x", knob: "topP", keptKnob: "temperature" })).toContain(
-    "Temperature was kept",
+    "Temperature is kept",
   );
+});
+
+// A word the toast uses for what a turn already did. A preview of a turn not yet sent must not use one.
+const PAST_TENSE = /\b(was|were|wasn't|weren't|did|didn't|couldn't|had|hadn't|reasoned|continued|wrote|chose|changed|became|went out|sent as)\b/u;
+
+// The classes a resolver can raise: the compatibility class is chat's own sentence for an SDK code, so a preview never meets it.
+const PREVIEWED: Readonly<Record<Extract<(typeof PROVIDER_ADJUSTMENT_KINDS)[number], ResolvedWarning["code"]>, ResolvedWarning>> = {
+  [WARNING_CODE.samplingKnobDropped]: { code: WARNING_CODE.samplingKnobDropped, message: "x", knob: "topK" },
+  [WARNING_CODE.samplingKnobConflict]: { code: WARNING_CODE.samplingKnobConflict, message: "x", knob: "topP", keptKnob: "temperature" },
+  [WARNING_CODE.samplingKnobClamped]: { code: WARNING_CODE.samplingKnobClamped, message: "x", knob: "temperature", value: 2 },
+  [WARNING_CODE.effortDropped]: { code: WARNING_CODE.effortDropped, message: "x" },
+  [WARNING_CODE.effortClamped]: { code: WARNING_CODE.effortClamped, message: "x", appliedEffort: "low" },
+  [WARNING_CODE.adaptiveBudgetDropped]: { code: WARNING_CODE.adaptiveBudgetDropped, message: "x" },
+  [WARNING_CODE.displayDropped]: { code: WARNING_CODE.displayDropped, message: "x" },
+  [WARNING_CODE.verbosityDropped]: { code: WARNING_CODE.verbosityDropped, message: "x" },
+  [WARNING_CODE.reasoningModeDropped]: { code: WARNING_CODE.reasoningModeDropped, message: "x" },
+  [WARNING_CODE.dynamicContextDemoted]: { code: WARNING_CODE.dynamicContextDemoted, message: "x" },
+  [WARNING_CODE.reasoningMandatoryClamp]: { code: WARNING_CODE.reasoningMandatoryClamp, message: "x", appliedEffort: "high" },
+  [WARNING_CODE.reasoningBudgetClamped]: { code: WARNING_CODE.reasoningBudgetClamped, message: "x", appliedBudget: 4096 },
+  [WARNING_CODE.effortMayFillOutputCap]: { code: WARNING_CODE.effortMayFillOutputCap, message: "x" },
+  [WARNING_CODE.contextWindowClamped]: { code: WARNING_CODE.contextWindowClamped, message: "x", askedWindow: 5_000_000, appliedWindow: 200_000 },
+  [WARNING_CODE.toolResultErrorDropped]: { code: WARNING_CODE.toolResultErrorDropped, message: "x" },
+  [WARNING_CODE.reasoningDroppedForPrefill]: { code: WARNING_CODE.reasoningDroppedForPrefill, message: "x" },
+  [WARNING_CODE.prefillReasoningDropped]: { code: WARNING_CODE.prefillReasoningDropped, message: "x" },
+  [WARNING_CODE.prefillSuppressedByTools]: { code: WARNING_CODE.prefillSuppressedByTools, message: "x" },
+  [WARNING_CODE.prefillContinuationLost]: { code: WARNING_CODE.prefillContinuationLost, message: "x" },
+  [WARNING_CODE.toolChoiceDowngraded]: { code: WARNING_CODE.toolChoiceDowngraded, message: "x" },
+  [WARNING_CODE.carryReasoningDowngraded]: { code: WARNING_CODE.carryReasoningDowngraded, message: "x" },
+  [WARNING_CODE.cacheControlAdjusted]: { code: WARNING_CODE.cacheControlAdjusted, message: "x" },
+  [WARNING_CODE.pinnedRouteFellBack]: { code: WARNING_CODE.pinnedRouteFellBack, message: "x" },
+  [WARNING_CODE.toolCallCutByOutputCap]: { code: WARNING_CODE.toolCallCutByOutputCap, message: "x" },
+  [WARNING_CODE.rowReattachSkipped]: { code: WARNING_CODE.rowReattachSkipped, message: "x" },
+  [WARNING_CODE.historyReshapedForRoleFloor]: { code: WARNING_CODE.historyReshapedForRoleFloor, message: "x" },
+};
+
+test("the readout words every settings class as a turn not yet sent, with no verb of the toast's past tense", () => {
+  const toastWordsAPast = PROVIDER_ADJUSTMENT_KINDS.filter((kind) => {
+    const { description, title } = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: kind });
+    return PAST_TENSE.test(`${title} ${description}`);
+  });
+  // Positive control: the toast does speak in the past for these classes, so the pattern can see what it forbids.
+  expect(toastWordsAPast.length).toBeGreaterThan(0);
+  for (const warning of Object.values(PREVIEWED)) {
+    expect(resolvedWarningText(warning), warning.code).not.toMatch(PAST_TENSE);
+  }
 });
 
 test("no two fixed notices share a title", () => {
@@ -243,14 +289,14 @@ test("a grouped turn counts a clamped setting as changed, not as one the reply d
   expect(turnDropsNotice([drop, clamp]).title).toBe("This reply dropped 1 setting and changed 1 other");
 });
 
-test("the readout words a clamp as the toast does, and leaves a warning the room has no copy for as the resolver wrote it", () => {
+test("the readout words a clamp in the present tense, and leaves a warning the room has no copy for as the resolver wrote it", () => {
   const clamped: ResolvedWarning = {
     code: WARNING_CODE.effortClamped,
     message: 'effort "minimal" sent as "low": model lists low, medium, high',
     appliedEffort: "low",
   };
   const text = resolvedWarningText(clamped);
-  expect(text).toContain("Reasoning effort sent as low");
+  expect(text).toContain("reasons at low");
   expect(text).not.toContain("model lists");
   const record: ResolvedWarning = { code: WARNING_CODE.backgroundTaskDegraded, message: "background work was skipped" };
   expect(resolvedWarningText(record)).toBe("background work was skipped");

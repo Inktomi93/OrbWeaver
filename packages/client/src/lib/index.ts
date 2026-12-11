@@ -82,7 +82,6 @@ export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
 export {
   AXIS_REFUSAL_WORDS,
   AXIS_TRAIT_WORDS,
-  CANDIDATE_TAG_WORDS,
   COMPOSE_AXIS_LABELS,
   CONFLICT_ROW_WORDS,
   unsentSamplersLine,
@@ -133,7 +132,7 @@ export {
   utilityReadsImages,
 } from "./connection-roles.ts";
 export { CONSOLE_STYLES } from "./console-styles.ts";
-export { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
+export { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "./context-names.ts";
 export {
   CONTEXT_SHEET_BACK_NAME,
   contentRegionName,

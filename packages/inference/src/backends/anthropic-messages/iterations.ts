@@ -6,10 +6,11 @@
 // rows that do have one.
 
 import type { AnthropicUsageIteration } from "@ai-sdk/anthropic";
-import type { BilledAs, CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
+import type { BilledAs, CostUsage, PromptCacheTtl, ResolvedWarning, TokenPricing, TokenUsage } from "@orb/contracts/inference";
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { StreamDrain } from "#backends/wire";
+import { servedTierWarning } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { sameModel } from "#identity";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -64,6 +65,16 @@ export function billedAsOf(raw: unknown): BilledAs {
   }
   const region = parsed.data["inference_geo"];
   return { ...(parsed.data.speed === FAST_SPEED ? { fast: true } : {}), ...(region === undefined ? {} : { region }) };
+}
+
+const STANDARD_TIER = "standard";
+const servedTierSchema = z.looseObject({ ["service_tier"]: z.string().min(1).optional().catch(undefined) });
+
+/** The note a turn carries when the reply names a tier other than Standard: no route price carries a tier, so the cost
+ *  is recorded at the Standard rate. `null` on a Standard turn and on a reply that names none. */
+export function servedTierNote(raw: unknown, connection: Pick<Resolved, "route">): ResolvedWarning | null {
+  const tier = servedTierSchema.safeParse(raw).data?.["service_tier"];
+  return servedTierWarning(tier, STANDARD_TIER, connection);
 }
 
 function costOfIterations(

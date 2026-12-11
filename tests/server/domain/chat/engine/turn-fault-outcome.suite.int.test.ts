@@ -228,21 +228,21 @@ test("the outcome row is a passenger: the public service rethrows the actual obs
   expect(await outcomes(fixture.h)).toHaveLength(1);
 });
 
-test("a completed native turn keeps raw warning code and operator prose while its room warning is revoiced", async () => {
+test("a completed native turn keeps the raw warning code and the effort the clamp applied while its room warning is revoiced", async () => {
   await withHttpRoom(false, async (h, routed) => {
     expect((await routed()).aborted).toBe(false);
-    // The operator prose names the move ("sent as"); the outcome keeps it and the room never carries it.
-    const raw = "sent as";
+    // The request states "high" and the model lists only "low": the outcome keeps the raw clamp code, and the room's
+    // revoiced warning carries the effort the clamp applied as its structured detail, never the operator prose.
     expect(await outcomes(h)).toEqual([
       expect.objectContaining({
         disposition: "completed",
-        warnings: expect.arrayContaining([{ code: WARNING_CODE.effortClamped, message: expect.stringContaining(raw) }]),
+        warnings: expect.arrayContaining([expect.objectContaining({ code: WARNING_CODE.effortClamped })]),
       }),
     ]);
     const warnings = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).flatMap(({ event }) =>
       event.type === "warning" ? [event] : [],
     );
-    expect(warnings).toContainEqual(expect.objectContaining({ code: SETTINGS_ADJUSTED_CODE }));
-    expect(JSON.stringify(warnings)).not.toContain(raw);
+    expect(warnings).toContainEqual(expect.objectContaining({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.effortClamped, appliedEffort: "low" }));
+    expect(JSON.stringify(warnings)).not.toContain("sent as");
   });
 });

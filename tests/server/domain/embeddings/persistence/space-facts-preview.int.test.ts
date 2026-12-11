@@ -13,7 +13,9 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  plantFactlessEmbedGenerations,
   seedCorpusConnections,
+  seedEmbeddingConnection,
 } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
 
@@ -78,4 +80,60 @@ test("a change to a leaf of the encoder's capability, with the model untouched, 
   expect(moved).toEqual({ name: embedLeafLabel("dtype"), before: null, after: "q8", reason: embedLeafReason("dtype") });
   // The model did not move, so the model fact is not named.
   expect(preview.spaceMove.moved.map((fact) => fact.name)).not.toContain("model");
+});
+
+function corpusResponder(): ReturnType<typeof createCorpusProviderExecution> {
+  return createCorpusProviderExecution({
+    modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: new Map(),
+    images: [],
+    completion: () => {
+      throw new Error("an embedder change preview must not request a model reply");
+    },
+  });
+}
+
+test("re-binding to a second connection with the same model and endpoint moves the library but names no fact", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
+  const principal = await root.principalFor(root.ownerId);
+  await seedCorpusConnections(root, principal);
+  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  // A second row over the same provider, model, endpoint and declaration: only its id differs.
+  const twin = await seedEmbeddingConnection(root, principal, { model: CORPUS_EMBED_MODEL });
+  const preview = await root.services.connection.previewEmbedSpaceChange({
+    principal,
+    change: { kind: "bind", task: "embed", connectionId: twin.id },
+    signal: new AbortController().signal,
+  });
+  // The move identity holds the connection row the recorded facts omit, so the move is real but names no fact. The
+  // confirm turns this shape into "another connection, or its settings changed", which
+  // `tests/client/lib/embedder-rebuild.test.ts` pins.
+  expect(preview.reindex).toBe(true);
+  expect(preview.spaceMove).toEqual({ recorded: true, moved: [] });
+});
+
+test("a generation minted before facts were kept gains them on the next resolve, so a later move names the change", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
+  const principal = await root.principalFor(root.ownerId);
+  const seeded = await seedCorpusConnections(root, principal);
+  const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await plantFactlessEmbedGenerations(root, root.ownerId);
+  const factsOf = async (): Promise<unknown> => {
+    const [row] = await root.db.select({ facts: embedGenerations.spaceFacts }).from(embedGenerations).where(eq(embedGenerations.id, generation.id));
+    return row?.facts;
+  };
+  expect(await factsOf()).toBeNull();
+  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  expect(await factsOf()).toMatchObject({ model: CORPUS_EMBED_MODEL });
+  const preview = await root.services.connection.previewEmbedSpaceChange({
+    principal,
+    change: { kind: "update", connectionId: seeded.embed.id, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL } },
+    signal: new AbortController().signal,
+  });
+  expect(preview.spaceMove).toEqual({
+    recorded: true,
+    moved: [expect.objectContaining({ name: "model", before: CORPUS_EMBED_MODEL, after: CORPUS_ALTERNATE_EMBED_MODEL })],
+  });
 });
