@@ -216,7 +216,8 @@ async function movingSpace(root: ServerTestHarness): Promise<SearchSpaceLifecycl
   const text = await seedEmbeddingGenerationRows(root, [principal.userId, "embed"]);
   const image = await seedEmbeddingGenerationRows(root, [principal.userId, "imageEmbed", "embed"]);
   const moving = await caller.search.spaceStatus();
-  const refused = await searchRefusal(caller.search.search({ query: "moving ledger", topN: 5, over: "entities", scope: { kind: "owner" } }));
+  // The card targets answer keyword matches while the space builds; a target with no keyword index refuses with the cause.
+  const refused = await searchRefusal(caller.search.search({ query: "moving ledger", topN: 5, over: "digests", scope: { kind: "owner" } }));
   const callsBeforeEmpty = await root.db.select().from(embeddingCalls).where(eq(embeddingCalls.ownerId, principal.userId)).orderBy(embeddingCalls.id);
   const emptyDocuments = await caller.search.search({ query: "bankless ledger", topN: 5, over: "documents", scope: { kind: "owner" } });
   const callsAfterEmpty = await root.db.select().from(embeddingCalls).where(eq(embeddingCalls.ownerId, principal.userId)).orderBy(embeddingCalls.id);

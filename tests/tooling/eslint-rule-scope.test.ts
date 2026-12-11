@@ -5,6 +5,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { ESLint } from "eslint";
 import { beforeAll } from "vitest";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
@@ -29,7 +30,7 @@ const DEBUG = "packages/server/src/foundation/observability/debug";
 // [rule, path, level]: each exempt home sits beside a neighbour in its own folder that the rule still reaches.
 test.for([
   ["orb/scrubber-home", `${SUBSTRATE}/member-visibility.ts`, "off"],
-  ["orb/scrubber-home", `${SUBSTRATE}/member-card.ts`, "error"],
+  ["orb/scrubber-home", `${SUBSTRATE}/participant-name.ts`, "error"],
   ["orb/scrubber-home", "packages/kit/src/content/probe.ts", "error"],
   ["orb/external-id-subject-binds", USERS, "off"],
   ["orb/external-id-subject-binds", PROVISION, "off"],
@@ -152,7 +153,7 @@ test.for([
   ["orb/no-spread-corpus-capture", "tests/support/node/corpus-read-responder.int.test.ts", "off"],
   ["orb/no-spread-corpus-capture", "tests/support/node/probe.int.test.ts", "error"],
 ] as const satisfies readonly (readonly [string, string, Level])[])("%s at %s is %s", async ([rule, path, level]) => {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   expect(levelOf(config.rules[rule]) ?? LEVEL.off).toBe(LEVEL[level]);
 });
 
@@ -168,7 +169,7 @@ test.for([
   ["no-restricted-syntax", "tests/e2e/support/probe.spec.ts", "A hand-written role selector", true],
   ["no-restricted-syntax", "tests/support/node/probe.ts", "A hand-written role selector", false],
 ] as const)("%s at %s carries %s: %s", async ([rule, path, option, carried]) => {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   expect(JSON.stringify(config.rules[rule] ?? null).includes(option)).toBe(carried);
 });
 

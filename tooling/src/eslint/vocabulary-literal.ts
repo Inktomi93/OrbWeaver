@@ -5,7 +5,7 @@
 // allowed), or two or more members and nothing else under an annotation written from the vocabulary. The same text in any
 // other slot (a log label, a header value, a field an SDK types) is another concept and passes. A collection probe
 // (`has`, `get`, `delete`, `includes`, `indexOf`, `lastIndexOf`) is the collection's member slot, and an element-access
-// key is the slot of the keys its table names. A property key in an object literal, a type
+// key or the left operand of `in` is the slot of the keys its table names. A property key in an object literal, a type
 // position and a module specifier have no slot, so they pass: a total table keyed by the axis spells its keys, and
 // `tsc` checks them against the key union.
 //
@@ -290,7 +290,8 @@ export const vocabularyLiteralRule: OrbRule = {
       }
       return undefined;
     };
-    // The slot a read holds the literal to: the members of the collection it probes, or the keys of the table it indexes.
+    // The slot a read holds the literal to: the members of the collection it probes, or the keys of the table it indexes
+    // or tests with `in`.
     const readSlot = (node: TSESTree.Literal): Slot | undefined => {
       const { parent } = node;
       const collection = probedCollection(node);
@@ -300,6 +301,9 @@ export const vocabularyLiteralRule: OrbRule = {
       }
       if (parent.type === AST_NODE_TYPES.MemberExpression && parent.computed && parent.property === node) {
         return { values: keysOf(checker, typeOf(parent.object)), annotations: declaredAnnotations(parent.object) };
+      }
+      if (parent.type === AST_NODE_TYPES.BinaryExpression && parent.operator === "in" && parent.left === node) {
+        return { values: keysOf(checker, typeOf(parent.right)), annotations: declaredAnnotations(parent.right) };
       }
       return undefined;
     };

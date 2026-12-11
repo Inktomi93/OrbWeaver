@@ -193,8 +193,13 @@ const PROBES: Readonly<Record<ChatRequestField, Probe>> = {
   tools: has(TOOL_NAME),
   toolChoice: ({ bodies }) => someObject(bodies, (object) => TOOL_CHOICE_KEYS.some((key) => key in object)),
   responseFormat: ({ bodies, capture }) => JSON.stringify(bodies).includes(FORMAT_FIELD) || capture["structuredOutput"] === true,
-  cacheBreakpointDepth: ({ bodies }) =>
-    someObject(bodies, (object) => typeof object["text"] === "string" && object["text"].startsWith(HISTORY_PREFIX) && CACHE_KEYS.some((key) => key in object)),
+  cacheBreakpointDepth: ({ bodies, capture }) =>
+    someObject(
+      bodies,
+      (object) => typeof object["text"] === "string" && object["text"].startsWith(HISTORY_PREFIX) && CACHE_KEYS.some((key) => key in object),
+    ) ||
+    // The Agent SDK has no provider body here: its capture names where the depth pinned the seed or the prompt.
+    someObject(capture["cachePin"], (pin) => (pin["seedTurn"] ?? null) !== null || (pin["promptLength"] ?? null) !== null),
   prefillReasoning: has(PREFILL_MARK),
   slopAllowNames: has(NAME_MARK),
   prompt: ({ capture }) => typeof capture["prompt"] === "string" && capture["prompt"].includes(PROMPT_MARK),

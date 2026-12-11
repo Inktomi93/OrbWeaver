@@ -7,6 +7,11 @@ const DEFAULT_CPU_PERCENT = 50;
 export const localLightCpuPercentSchema = z.int().min(1).max(LOCAL_LIGHT_CPU_PERCENT_FULL).default(DEFAULT_CPU_PERCENT);
 export type LocalLightCpuPercent = z.infer<typeof localLightCpuPercentSchema>;
 
+/** Whether the local-light worker pool keeps a dedicated query worker beside the shared one. `off` runs every call on
+ *  the shared worker and saves the query worker's copy of the encoder. */
+export const localLightQueryWorkerSchema = z.enum(["on", "off"]).default("on");
+export type LocalLightQueryWorker = z.infer<typeof localLightQueryWorkerSchema>;
+
 /** The execution devices the local-light kernel takes. The kernel's own device union is checked against this list in
  *  `packages/inference/src/backends/local-light/model-cache.ts`, so a device the kernel adds fails `tsc` there. */
 export const LOCAL_LIGHT_DEVICES = ["auto", "gpu", "cpu", "wasm", "webgpu", "cuda", "coreml", "dml", "webnn", "webnn-npu", "webnn-gpu", "webnn-cpu"] as const;

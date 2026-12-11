@@ -30,8 +30,22 @@ export const CORPUS_DISTILLED_CATALOG_NAME = "Distilled catalog";
 export const CORPUS_MODE_NAME = "Corpus mode";
 export const CORPUS_SEARCH_NAME = "Search your corpus";
 
-/** What a search prints while its built-in model downloads on first use; the search asks again on its own. */
-export const CORPUS_MODEL_DOWNLOADING_TEXT = "Downloading the search model. Search runs when it finishes.";
+/** What a card search prints above the keyword matches it shows while semantic search cannot serve, for each cause. The
+ *  search asks again on its own and turns semantic when the cause clears. */
+export const CORPUS_KEYWORD_FALLBACK_TEXT = {
+  indexing: "Indexing — showing keyword matches for now.",
+  reindexing: "Re-indexing for your new embedding model — showing keyword matches for now.",
+  downloading: "Downloading the search model — showing keyword matches for now.",
+  unavailable: "The embedding model is unavailable — showing keyword matches for now.",
+} as const;
+
+/** What a target with no keyword index prints while semantic search cannot serve it, for each cause. Re-indexing reads the
+ *  rebuild's own state instead (`SEARCH_PAUSED_COPY`). The search asks again on its own. */
+export const CORPUS_SEMANTIC_PAUSED_TEXT = {
+  indexing: "Indexing your library. Search by meaning starts when it finishes.",
+  downloading: "Downloading the search model. Search runs when it finishes.",
+  unavailable: "The embedding model is unavailable, so search by meaning is paused.",
+} as const;
 
 /** What a meaning-search target prints when it answers nothing. */
 export const CORPUS_NO_RESULT_TEXT = "No result in this preview.";

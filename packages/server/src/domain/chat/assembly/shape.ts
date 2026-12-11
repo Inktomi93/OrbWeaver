@@ -85,6 +85,10 @@ interface WireRow {
   messageId?: MessageId | undefined;
   /** A system cue that clears at the next user message (`clearAt`); set only on a `system` row. */
   turnScoped?: true;
+  /** This turn's own user-role cue, which no later turn holds: the cache depth skips it (`turnCue` on the history
+   *  row), so a committed user row followed only by the cue stays pinnable. A replayed cue is history and stays
+   *  unflagged. */
+  turnCue?: true;
 }
 
 type GroupOutput = GroupConfig["output"];
@@ -378,7 +382,8 @@ function deliverSystemRows(rows: readonly WireRow[], opts: DeliveryOptions): Del
     return { entries, cue: null };
   }
   const cue: DeliveredCue = { text, role: cueRoleAt(lastDelivered?.row.role, systemCue) };
-  const tail: DeliveryEntry = { row: cueRow(cue), origin: null };
+  const cueWire = cueRow(cue);
+  const tail: DeliveryEntry = { row: cueWire.role === "user" ? { ...cueWire, turnCue: true } : cueWire, origin: null };
   const keptTrailing = trailingReason === undefined ? trailing[0] : undefined;
   const at = keptTrailing === undefined ? entries.length : entries.indexOf(keptTrailing);
   return { entries: [...entries.slice(0, at), tail, ...entries.slice(at)], cue };
@@ -410,7 +415,10 @@ function stableRows(
  * `delivered` is the final delivered history with each row's stability (a merged row is stable only when every
  * row in it is).
  */
-function computeHistoryBreakpoint(delivered: readonly { readonly role: MessageRole; readonly stable: boolean }[], hasStablePrefix: boolean): BreakpointOutcome {
+function computeHistoryBreakpoint(
+  delivered: readonly { readonly role: MessageRole; readonly stable: boolean; readonly turnCue?: true | undefined }[],
+  hasStablePrefix: boolean,
+): BreakpointOutcome {
   if (!hasStablePrefix) {
     return NO_STABLE_PREFIX;
   }
@@ -629,7 +637,7 @@ export function shape(input: ShapeInput): ShapeOutput {
     }),
   );
   const breakpoint = computeHistoryBreakpoint(
-    history.map((row, index) => ({ role: row.role, stable: historyStable[index] === true })),
+    history.map((row, index) => ({ role: row.role, stable: historyStable[index] === true, ...(row.turnCue === true ? { turnCue: true } : {}) })),
     stableCount >= 1,
   );
 

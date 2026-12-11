@@ -79,11 +79,15 @@ export const WARNING_CODE = {
   // elsewhere, prefill is off for it, the user owns the `messages` array, or the route models no continue.
   // The seed is dropped; the home is the aggregated per-turn notice.
   prefillReasoningDropped: "prefill_reasoning_dropped",
-  // An authored tail-prefill row (assistant@depth-0) stood down because the turn carries tools: "continue this
-  // row" and "stop and emit a call" are incompatible instructions at one turn end, and the tools win (a turn
-  // end carrying both is refused outright). The row still rides, normalized to a plain message; the
-  // CONTINUATION intent drops, and the author who configured the prefill is told rather than left guessing.
+  // A stamped continue row (the Continue verb's trailing assistant row) stood down because the turn carries tools:
+  // "continue this row" and "stop and emit a call" are incompatible instructions at one turn end, and the tools win
+  // (a turn end carrying both is refused outright). The row rides as a plain message and the model writes a new reply.
   prefillSuppressedByTools: "prefill_suppressed_by_tools",
+  // The same stand-down for an authored tail prefill (an assistant injection at depth 0, such as a preset's) on a turn
+  // the user did not ask to continue. The row still rides, normalized to a plain message; the CONTINUATION intent
+  // drops, and the author who configured the prefill is told rather than left guessing. Its own code, because the
+  // Continue notice names an action this turn never took.
+  tailPrefillSuppressedByTools: "tail_prefill_suppressed_by_tools",
   // A turn ended on an assistant row the route cannot continue (the Responses API, a model that takes no prefill, a row
   // that names no continue stamp): the row rode as a plain message, so the model answered it as a fresh reply instead
   // of continuing it.

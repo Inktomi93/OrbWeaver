@@ -860,6 +860,24 @@ export const anthropicRows = [
       cite: "docs/law/model-matrix-anthropic.md, Turn order and roles: wire-tested, only Opus 4.8 on the anthropic-cli shape; the tail row rides the hook (obeyed 2/2). Floor slotted so the level keeps it (docs/law/model-matrix-anthropic.md, Turn order and roles)",
     },
   },
+  // The Claude runtime replays a seeded transcript attachment as its own mid-conversation `system` message, so a history
+  // system row rides natively here too, in the slot the Messages API takes (after a user turn) and nowhere else.
+  {
+    match: {
+      model: SYSTEM_ROW_MODELS,
+      wire: WIRE.agentSdk,
+    },
+    generation: {
+      turns: {
+        historySystemRows: true,
+        roleHandlingFloor: "slotted",
+      },
+    },
+    evidence: {
+      dated: "2026-12-11",
+      cite: 'SDK 0.3.306 runtime behind a capture proxy with the production child env (env.ts ISOLATION_PINS) and a neutral cwd: an `attachment` transcript entry with `rendered` and `renderedRole: "system"`, chained by parentUuid after a user entry, is sent as a `{role: "system"}` message at that position, its text inside a `<system-reminder>` wrapper the runtime always adds, and adjacent system attachments merge into one message joined by a blank line; chained after an assistant entry it is moved to the tail. Live direct, the slot rule on the same models: a system row after a user turn 200 on claude-sonnet-5-5 (req_011ChvRut6JW7KWVUmckF1aH) and claude-opus-5-5 (req_011ChvRv4NBz6rvDyxxfDa2H), after an assistant turn 400 \'role system must follow a user message\' (req_011ChvRuwFouCdRseZPRM4eT, req_011ChvRv74fVf81r76PSCDtV); a system row below a cached 9,683-token prefix read all of it (req_011ChvRv1NcEUWydsmUpo7vg, req_011ChvRvA318GTGANsLqLfWn).',
+    },
+  },
   // The Claude runtime cannot spell Sonnet 5.5's off: an off turn there clamps up instead of sending `disabled`.
   {
     match: {

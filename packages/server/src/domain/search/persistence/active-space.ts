@@ -1,7 +1,9 @@
 // Read the immutable active encoder generation for one owner and logical task.
+// A moving read says whether it is the owner's first build: its target has never moved, so no earlier index exists to
+// replace.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import { VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
+import { INITIAL_TARGET_EPOCH, VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
 import type { ReadOnlyDb } from "@orb/db";
 import { embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
 import type { EmbedGenerationId, UserConnectionId, UserId } from "@orb/kit/ids";
@@ -17,7 +19,7 @@ interface ActiveGenerationRow {
 
 type GenerationRead =
   | { readonly status: "unrecorded" }
-  | { readonly status: "moving" }
+  | { readonly status: "moving"; readonly first: boolean }
   | { readonly status: "ready"; readonly generation: ActiveGenerationRow };
 
 export async function readGeneration(db: ReadOnlyDb, ownerId: UserId, task: EmbeddingTask): Promise<GenerationRead> {
@@ -32,7 +34,7 @@ export async function readGeneration(db: ReadOnlyDb, ownerId: UserId, task: Embe
   let selected = id;
   if (selected === null || selected === undefined || ids.some((candidate) => candidate !== selected)) {
     if (relevant.some((row) => row.generationId !== null || row.candidateGenerationId !== null)) {
-      return { status: "moving" };
+      return await moving(db, ownerId, task);
     }
     const target = await db
       .select({ generationId: embedGenerationTargets.generationId })
@@ -41,7 +43,7 @@ export async function readGeneration(db: ReadOnlyDb, ownerId: UserId, task: Embe
       .limit(1);
     selected = target[0]?.generationId;
     if (selected !== undefined) {
-      return { status: "moving" };
+      return await moving(db, ownerId, task);
     }
   }
   if (selected === undefined) {
@@ -59,7 +61,16 @@ export async function readGeneration(db: ReadOnlyDb, ownerId: UserId, task: Embe
     .where(and(eq(embedGenerations.id, selected), eq(embedGenerations.ownerId, ownerId)))
     .limit(1);
   const generation = rows[0];
-  return generation === undefined ? { status: "moving" } : { status: "ready", generation };
+  return generation === undefined ? await moving(db, ownerId, task) : { status: "ready", generation };
+}
+
+async function moving(db: ReadOnlyDb, ownerId: UserId, task: EmbeddingTask): Promise<GenerationRead> {
+  const target = await db
+    .select({ epoch: embedGenerationTargets.epoch })
+    .from(embedGenerationTargets)
+    .where(and(eq(embedGenerationTargets.ownerId, ownerId), eq(embedGenerationTargets.task, task)))
+    .limit(1);
+  return { status: "moving", first: (target[0]?.epoch ?? INITIAL_TARGET_EPOCH) === INITIAL_TARGET_EPOCH };
 }
 
 export async function readActiveGeneration(db: ReadOnlyDb, ownerId: UserId, task: EmbeddingTask): Promise<ActiveGenerationRow | null> {

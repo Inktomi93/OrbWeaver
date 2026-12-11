@@ -7,7 +7,7 @@ export { prepareBootOwner } from "./boot-owner.ts";
 export { settleBootSecrets } from "./boot-secrets.ts";
 export { composeBootDisclaimer } from "./disclaimer.ts";
 export { healLegacyBackgroundPinsOnBoot } from "./heal-legacy-background-pins.ts";
-export { planLocalLightPrefetch } from "./local-light-prefetch.ts";
+export { planLocalLightPrefetch, warmLocalLightTargets } from "./local-light-prefetch.ts";
 export { runBootMigrations, runBuddyBootMigrations } from "./migrate.ts";
 export { migrateDataLayout } from "./migrate-data-layout.ts";
 export { migrateHandoffOfferVocabOnBoot } from "./migrate-handoff-offer-vocab.ts";

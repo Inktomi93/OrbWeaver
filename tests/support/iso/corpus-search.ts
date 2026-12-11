@@ -129,7 +129,10 @@ export const corpusSearchSchema = z
       new Set(rooms.map((room) => room.id)).size === requiredRooms.size &&
       rooms.every((room) => requiredRooms.has(room.id) && room.viewerUserId === viewerUserId && room.viewerIsHost) &&
       rooms.some((room) => room.id === ids.chatId && room.viewerOwnedCharacterIds.includes(ids.povId)) &&
-      searches.every((output, index) => output.over === expected[index]?.over && output.coverage.requestLimit === SEARCH_LIMIT && !output.coverage.reranked)
+      searches.every(
+        (output, index) =>
+          !("retrieval" in output) && output.over === expected[index]?.over && output.coverage.requestLimit === SEARCH_LIMIT && !output.coverage.reranked,
+      )
     );
   }, "Corpus search viewer or retrieval cohort mismatch");
 

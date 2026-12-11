@@ -17,7 +17,7 @@ import {
   OWNER_HANDLES_KEY,
   shareRelayKindSchema,
 } from "@orb/contracts/identity";
-import { localLightCpuPercentSchema, localLightDeviceSchema } from "@orb/contracts/inference";
+import { localLightCpuPercentSchema, localLightDeviceSchema, localLightQueryWorkerSchema } from "@orb/contracts/inference";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import { LOG_LEVELS } from "@orb/contracts/settings";
@@ -348,6 +348,10 @@ const envObjectSchema = z
     // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,
     // packages/server/src/entry/boot/local-light-prefetch.ts).
     LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("off"),
+    // `on` keeps a dedicated query worker beside the shared local-light worker, so a search's query embed never waits for an
+    // indexing call to finish. It holds a second copy of the encoder in memory (packages/inference/src/backends/local-light/worker-cache.ts
+    // states the measured cost). `off` runs every call on the shared worker, for a host that cannot spare the memory.
+    LOCAL_LIGHT_QUERY_WORKER: localLightQueryWorkerSchema,
     // The ONNX weight quantization the local-light EMBED/imageEmbed encoder loads (jinaai/jina-clip-v2).
     // Owner ruling: the default is `q8`, not fp32. The published artifact sizes the
     // prefetch lane measured:

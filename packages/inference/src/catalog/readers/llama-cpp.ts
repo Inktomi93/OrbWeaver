@@ -153,23 +153,27 @@ async function llamaCppEmbedLimit(args: EndpointFetchArgs, model: string, window
 // model's prefill. A kind probe the server did not answer leaves the model unprobed, so the next warm asks again.
 async function llamaCppModelFacts(args: EndpointFetchArgs, row: Pick<EndpointModel, "id" | "contextLength">): Promise<Partial<EndpointModel>> {
   const kind = await nativeRead(args, () => llamaCppKind(args));
-  if (kind === null) {
-    return {};
+  switch (kind) {
+    case null:
+      return {};
+    case "embedding": {
+      const window = listedWindow(row);
+      const embedInputTokens = window === undefined ? null : await nativeRead(args, () => llamaCppEmbedLimit(args, row.id, window));
+      return {
+        kind,
+        embeddingDims: (await nativeRead(args, () => measuredWidth(args, row.id))) ?? undefined,
+        embedInputTokens: embedInputTokens ?? undefined,
+        probed: true,
+      };
+    }
+    case "generation":
+      return { kind, prefill: (await nativeRead(args, () => llamaCppPrefill(args))) ?? undefined, toolChoice: LLAMA_CPP_TOOL_CHOICE, probed: true };
+    case "rerank":
+    case undefined:
+      return { kind, probed: true };
+    default:
+      return kind satisfies never;
   }
-  if (kind === "embedding") {
-    const window = listedWindow(row);
-    const embedInputTokens = window === undefined ? null : await nativeRead(args, () => llamaCppEmbedLimit(args, row.id, window));
-    return {
-      kind,
-      embeddingDims: (await nativeRead(args, () => measuredWidth(args, row.id))) ?? undefined,
-      embedInputTokens: embedInputTokens ?? undefined,
-      probed: true,
-    };
-  }
-  if (kind === "generation") {
-    return { kind, prefill: (await nativeRead(args, () => llamaCppPrefill(args))) ?? undefined, toolChoice: LLAMA_CPP_TOOL_CHOICE, probed: true };
-  }
-  return { kind, probed: true };
 }
 
 // A probed row's facts: the loaded model's own on a single-model server. A router describes no single model, and

@@ -33,6 +33,10 @@ export interface LocalLightReadinessHandle {
   readonly check: (target: LocalLightPrefetchTarget) => Promise<LocalLightReadiness>;
   /** Start a model's load if none has run and wait for it, download included; a failed load rejects with its error. */
   readonly ready: (target: LocalLightPrefetchTarget) => Promise<void>;
+  /** Load a model whose files a finished load left whole on disk into every worker that serves it, and wait for that.
+   *  Starts nothing for a model that is not on disk, so a warm-up never downloads, and never rejects: a failed load is
+   *  the next model call's to meet. */
+  readonly warm: (target: LocalLightPrefetchTarget) => Promise<void>;
 }
 
 export interface LocalLightLifetime {

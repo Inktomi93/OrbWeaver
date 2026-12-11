@@ -85,7 +85,11 @@ function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog):
 }
 
 export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: AgentSdkDeps, log: AgentSdkLog, signal: AbortSignal): Promise<AgentSdkModel[]> {
-  await using lease = deps.execution.open(connection, { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection)) }, signal);
+  await using lease = deps.execution.open(
+    connection,
+    { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection), deps.spawnCwd()) },
+    signal,
+  );
   const stream = lease.query;
   try {
     const models = await withTimeout(stream.supportedModels(), deps, DISCOVERY_TIMEOUT_MS, DISCOVERY_STEP).catch(async (err: unknown) => {
@@ -164,7 +168,7 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
     {
       prompt: VERIFY_PROMPT,
       options: {
-        ...disciplineOptions(deps.childEnv(connection)),
+        ...disciplineOptions(deps.childEnv(connection), deps.spawnCwd()),
         model: connection.model,
         maxTurns: 1,
       },

@@ -4,11 +4,12 @@ import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { beforeAll } from "vitest";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const CHANNEL = "orb/session-channel-boundary";
 const WINDOW = "orb/windowed-infinite-query";
-const FEATURE = "packages/client/src/features/chat/lib/sync.ts";
+const FEATURE = "packages/client/src/features/chat/lib/sync-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -37,7 +38,7 @@ async function findings(rule: string, source: string, path = FEATURE): Promise<r
 }
 
 async function inScope(rule: string, path: string): Promise<boolean> {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   return levelOf(config.rules[rule]) === 2;
 }
 
@@ -118,5 +119,5 @@ test("the window rule passes a comment and a read of the name", async () => {
 
 test("the window rule judges client source only", async () => {
   expect(await inScope(WINDOW, FEATURE)).toBe(true);
-  expect(await inScope(WINDOW, "packages/server/src/domain/chat/verbs/list.ts")).toBe(false);
+  expect(await inScope(WINDOW, "packages/server/src/domain/chat/verbs/list-probe.ts")).toBe(false);
 });

@@ -1,5 +1,5 @@
 // The probe plan's shapes: a character card, a room, and the steps one case runs. The data is lib/fixture.ts.
-import type { GroupConfigInput, OpeningPolicy } from "@orb/contracts/chat";
+import type { ChatInjectionInput, GroupConfigInput, OpeningPolicy } from "@orb/contracts/chat";
 import type { CacheCase } from "./types.ts";
 
 /** One probe character. `key` names it inside a run; the stored handle adds the run tag. */
@@ -29,17 +29,29 @@ export interface RoomSpec {
 export const MEASURES = ["none", "last", "all"] as const;
 export type Measure = (typeof MEASURES)[number];
 
-/** One step: a send (with the reply count a group round must produce), a continue, an in-chat note, a user row
- *  committed without a reply, or an unmeasured generate that answers it. */
+/** The voice an in-chat note speaks in. */
+export type NoteRole = ChatInjectionInput["role"];
+
+/** One step: a send (with the reply count a group round must produce), a continue, a swipe of the last reply (with
+ *  steer text when `guidance` is set), an in-chat note, the removal of every note the room set, a user row committed
+ *  without a reply, a generate that answers the history as it stands, an edit of the user row `userRowsBack` rows
+ *  above the newest, or the deletion of the last user row and every reply after it. */
 export type ProbeStep =
   | { readonly kind: "send"; readonly content: string; readonly measure: Measure; readonly speakers?: number }
   | { readonly kind: "continue"; readonly measure: Measure }
-  | { readonly kind: "note"; readonly depth: number; readonly content: string }
+  | { readonly kind: "swipe"; readonly measure: Measure; readonly guidance?: string }
+  | { readonly kind: "note"; readonly depth: number; readonly role: NoteRole; readonly content: string }
+  | { readonly kind: "clear-notes" }
   | { readonly kind: "commit"; readonly content: string }
-  | { readonly kind: "generate"; readonly measure: Extract<Measure, "none" | "last"> };
+  | { readonly kind: "generate"; readonly measure: Extract<Measure, "none" | "last"> }
+  | { readonly kind: "edit"; readonly userRowsBack: number; readonly content: string }
+  | { readonly kind: "delete-last-exchange" };
 
 /** The steps that drive a turn and so produce replies. */
-export type TurnStep = Extract<ProbeStep, { kind: "send" | "continue" | "generate" }>;
+export type TurnStep = Extract<ProbeStep, { kind: "send" | "continue" | "swipe" | "generate" }>;
+
+/** The steps that change the chat without a provider call. */
+export type EditStep = Exclude<ProbeStep, TurnStep>;
 
 /** The replies a turn step is planned to produce; a generate answers with at least this many. */
 export function plannedReplies(step: TurnStep): number {

@@ -96,6 +96,15 @@ test.for([
     "a body drained through one side of a tee",
     "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const pair = res.body?.tee();\n  return pair?.[0].getReader();\n};",
   ],
+  [
+    "a body drained through a destructured side of a tee",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  if (res.body === null) {\n    return undefined;\n  }\n  const [, theirs] = res.body.tee();\n  return theirs.getReader();\n};",
+  ],
+  [
+    "a body destructured from the reply and drained",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body } = res;\n  return body?.getReader();\n};",
+  ],
+  ["a body piped into a sink", "export const f = (sink: WritableStream<Uint8Array>): Promise<void> | undefined => res.body?.pipeTo(sink);"],
 ] as const)("%s on a fetch Response is refused", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(1);
   expect(await findings(CATALOG, READ_RULE, body)).toBe(1);
@@ -108,6 +117,10 @@ test.for([
   ["a Request's own body stream", "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => request.body?.getReader();"],
   ["a reply body handed on, not drained", "export const f = (): Response => new Response(res.body?.pipeThrough(new TextDecoderStream()), res);"],
   ["a reply body cancelled", "export const f = (): Promise<void> | undefined => res.body?.cancel();"],
+  [
+    "a Request's body destructured and drained",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body } = request;\n  return body?.getReader();\n};",
+  ],
 ] as const)("%s is no fetch reply read and passes", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(0);
 });
@@ -132,6 +145,14 @@ test.for([
   [
     "an injected fetch run through Reflect.apply",
     'export const f = (): Promise<Response> => Reflect.apply(deps.fetch, undefined, ["http://box.local/v1/models"]);',
+  ],
+  [
+    "an injected fetch narrowed to a URL",
+    'declare const narrow: { readonly post: (url: URL, init: RequestInit) => Promise<Response> };\nexport const f = (): Promise<Response> => narrow.post(new URL("http://box.local/wake"), { method: "POST" });',
+  ],
+  [
+    "an injected fetch narrowed to a Request",
+    'declare const narrow: { readonly post: (request: Request) => Promise<Response> };\nexport const f = (): Promise<Response> => narrow.post(new Request("http://box.local/wake"));',
   ],
 ] as const)("%s called in a backend is refused", async ([, body]) => {
   expect(await findings(BACKEND, SEND_RULE, body)).toBe(1);
@@ -172,6 +193,18 @@ test.for([
   ],
   ["an error rebuilt from a concatenation with scrubbed text", 'export const f = (text: string): Error => new Error("probe: " + scrubbedText(text, secrets));'],
   ["a cause built from a template over text", `export const f = (text: string): object => ({ cause: new Error(\`failed: ${substitution("text")}\`) });`],
+  [
+    "an error rebuilt from a template around scrubbed text held in a constant",
+    `export const f = (text: string): Error => {\n  const safe = scrubbedText(text, secrets);\n  return new Error(\`probe: ${substitution("safe")}\`);\n};`,
+  ],
+  [
+    "an error rebuilt from a lease's safe message held in a constant",
+    "export const f = (): Error => {\n  const safe = lease.safeErrorMessage(thrown);\n  return new Error(safe);\n};",
+  ],
+  [
+    "a cause that is scrubbed text held in a constant",
+    "export const f = (text: string): object => {\n  const safe = scrubbedText(text, secrets);\n  return { cause: safe };\n};",
+  ],
 ] as const)("%s is refused", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(1);
   expect(await findings(CATALOG, SCRUB_RULE, body)).toBe(1);
@@ -184,6 +217,14 @@ test.for([
   ["an error from a fixed message", 'export const f = (): Error => new Error("the worker exited");'],
   ["a cause of fixed text where nothing was thrown", 'export const f = (): Error => new Error("probe failed", { cause: new Error("no reply arrived") });'],
   ["a cause of a fixed template", 'export const f = (): Error => new Error("probe failed", { cause: new Error(`no reply arrived`) });'],
+  [
+    "an error from a template around a constant that holds no scrubbed text",
+    `export const f = (): Error => {\n  const where = "probe";\n  return new Error(\`${substitution("where")} failed\`);\n};`,
+  ],
+  [
+    "an error from a template over a field that shares the scrubbed constant's name",
+    `export const f = (reply: { readonly safe: string }): Error => {\n  const safe = scrubbedText("x", secrets);\n  return new Error(\`${substitution("reply.safe")} failed\`, { cause: safe === "" ? undefined : thrown });\n};`,
+  ],
 ] as const)("%s passes", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(0);
 });

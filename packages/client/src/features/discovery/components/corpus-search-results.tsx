@@ -1,7 +1,8 @@
 // The Corpus omnibox dispatches typed search results into readable artifact destinations.
 // Disclosure comes from the response metadata; repeated prose retains every source occurrence.
 
-import { SEARCH_MODEL_DOWNLOADING, SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
+import type { FieldSearchResult, KeywordSearchResult, SearchFallbackCause } from "@orb/contracts/search";
+import { SEARCH_FALLBACK_CAUSES, SEARCH_FALLBACK_REASONS } from "@orb/contracts/search";
 import { Button } from "@orb/ui/button";
 import { Icon, Search } from "@orb/ui/icons";
 import { Row, Stack } from "@orb/ui/layout";
@@ -16,24 +17,34 @@ import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data"
 import { collidingNameQualifiers, positionQualifier, REBUILD_JOBS_LABEL, SEARCH_PAUSED_COPY, trpcErrorReason } from "#lib";
 import { openChatMoment, openConfigTo } from "#state";
 import {
-  CORPUS_MODEL_DOWNLOADING_TEXT,
+  CORPUS_KEYWORD_FALLBACK_TEXT,
   CORPUS_NO_RESULT_TEXT,
   CORPUS_READ_LABELS,
+  CORPUS_SEMANTIC_PAUSED_TEXT,
   corpusLexicalNoMatchText,
   corpusResultsStatusText,
 } from "../lib/corpus-control-names.ts";
 import { chatSubtitle, groupByEvidence, snippetForDisplay } from "../lib/corpus-result-text.ts";
-import { CORPUS_IMAGE_LENS, CORPUS_MODEL_DOWNLOAD_RETRY_MS, CORPUS_SEARCH_TOP_N, isNearestOnly, resolveSearchTarget } from "../lib/corpus-search-targets.ts";
+import { CORPUS_IMAGE_LENS, CORPUS_SEARCH_TOP_N, CORPUS_SEMANTIC_RETRY_MS, isNearestOnly, resolveSearchTarget } from "../lib/corpus-search-targets.ts";
 import { percent } from "../lib/corpus-vocabulary.ts";
 import { CharacterHitRow, DigestHitRow, DiscoverHitRow, ImageHitRow } from "./corpus-hit-rows.tsx";
 import { CorpusResultsList } from "./corpus-results-list.tsx";
 import { CorpusSearchDisclosure } from "./corpus-search-disclosure.tsx";
 
-type UnifiedResult = inferOutput<Trpc["search"]["search"]>;
+type UnifiedResult = Exclude<inferOutput<Trpc["search"]["search"]>, KeywordSearchResult>;
 type UnifiedOver = Extract<ReturnType<typeof resolveSearchTarget>, { kind: "unified" }>["over"];
 
 const SKELETON_ROW_COUNT = 5;
+
+const KEYWORD_FALLBACK_TEXT: Readonly<Record<SearchFallbackCause, string>> = CORPUS_KEYWORD_FALLBACK_TEXT;
+const SEMANTIC_PAUSED_TEXT: Readonly<Record<Exclude<SearchFallbackCause, "reindexing">, string>> = CORPUS_SEMANTIC_PAUSED_TEXT;
+
 const UNCREDITED_PASSAGES_LABEL = "Transcript passages without character credit";
+
+/** The fallback cause a refusal reason names, or `null` for any other refusal. */
+function fallbackCauseOf(reason: string | null): SearchFallbackCause | null {
+  return SEARCH_FALLBACK_CAUSES.find((cause) => SEARCH_FALLBACK_REASONS[cause] === reason) ?? null;
+}
 
 export interface CorpusSearchResultsProps {
   readonly query: string;
@@ -88,12 +99,9 @@ function UnifiedResults({
     <QueryBoundary
       fallback={<SkeletonRows count={SKELETON_ROW_COUNT} shape="avatar-row" />}
       renderError={(error, retry): ReactElement => {
-        const reason = trpcErrorReason(error);
-        if (reason === SEARCH_SPACE_REINDEXING) {
-          return <SearchPaused over={over} onTextInstead={onTextInstead} />;
-        }
-        if (reason === SEARCH_MODEL_DOWNLOADING) {
-          return <ModelDownloading retry={retry} />;
+        const cause = fallbackCauseOf(trpcErrorReason(error));
+        if (cause !== null) {
+          return <SearchPaused cause={cause} over={over} onTextInstead={onTextInstead} retry={retry} />;
         }
         return <QueryErrorState label={CORPUS_READ_LABELS.search} onRetry={retry} />;
       }}
@@ -120,15 +128,30 @@ function UnifiedResultsRead({
   const trpc = useTRPC();
   const trimmed = query.trim();
   const { data: shown } = useSuspenseQuery(
-    trpc.search.search.queryOptions({
-      query: trimmed,
-      topN: CORPUS_SEARCH_TOP_N,
-      over,
-      scope: { kind: "owner" },
-      ...(rerank ? { rerank } : {}),
-      ...(over === "images" ? { lens: CORPUS_IMAGE_LENS } : {}),
-    }),
+    trpc.search.search.queryOptions(
+      {
+        query: trimmed,
+        topN: CORPUS_SEARCH_TOP_N,
+        over,
+        scope: { kind: "owner" },
+        ...(rerank ? { rerank } : {}),
+        ...(over === "images" ? { lens: CORPUS_IMAGE_LENS } : {}),
+      },
+      // Keyword matches stand in until semantic search can serve; asking again turns the list semantic with no reload.
+      { refetchInterval: (read) => (read.state.data !== undefined && "retrieval" in read.state.data ? CORPUS_SEMANTIC_RETRY_MS : false) },
+    ),
   );
+
+  if ("retrieval" in shown) {
+    return (
+      <>
+        <Text data-slot="search-keyword-fallback" data-cause={shown.cause} role="status" voice="gloss">
+          {KEYWORD_FALLBACK_TEXT[shown.cause]}
+        </Text>
+        <CardTextHits result={shown} label={label} query={trimmed} retainFinderScroll={retainFinderScroll} />
+      </>
+    );
+  }
 
   const resultCount = shown.hits.length + (shown.over === "discover" ? shown.standaloneSegments.length : 0);
   if (resultCount === 0) {
@@ -159,33 +182,38 @@ function UnifiedResultsRead({
   );
 }
 
-// The server answers a search at once while its built-in model downloads, so this asks again on a timer.
-function ModelDownloading({ retry }: { readonly retry: () => void }): ReactElement {
+/** A target with no keyword index refuses while semantic search cannot serve it: say why, and offer the ways on: an
+ *  index's jobs while one builds, and the text search, which does not wait on the index. The server answers at once, so
+ *  this asks again on a timer until the search is semantic. */
+function SearchPaused({
+  cause,
+  over,
+  onTextInstead,
+  retry,
+}: {
+  readonly cause: SearchFallbackCause;
+  readonly over: UnifiedOver;
+  readonly onTextInstead: (() => void) | undefined;
+  readonly retry: () => void;
+}): ReactElement {
+  const trpc = useTRPC();
+  const building = cause === "indexing" || cause === "reindexing";
+  const rebuild = useEmbedderRebuild(trpc, cause === "reindexing", over === "images" ? "imageEmbed" : "embed");
   useEffect(() => {
-    const timer = globalThis.setTimeout(retry, CORPUS_MODEL_DOWNLOAD_RETRY_MS);
+    const timer = globalThis.setTimeout(retry, CORPUS_SEMANTIC_RETRY_MS);
     return (): void => globalThis.clearTimeout(timer);
   }, [retry]);
   return (
-    <Text data-slot="search-model-downloading" role="status" voice="gloss">
-      {CORPUS_MODEL_DOWNLOADING_TEXT}
-    </Text>
-  );
-}
-
-/** Vector search refuses while the owner's index moves to a new embedder: say so, say whether the rebuild is running
- *  or failed, and offer the two ways on: the rebuild's jobs, and the text search, which does not wait on the index. */
-function SearchPaused({ over, onTextInstead }: { readonly over: UnifiedOver; readonly onTextInstead: (() => void) | undefined }): ReactElement {
-  const trpc = useTRPC();
-  const rebuild = useEmbedderRebuild(trpc, true, over === "images" ? "imageEmbed" : "embed");
-  return (
-    <Stack data-slot="search-paused" data-rebuild={rebuild ?? "unknown"} gap="field">
+    <Stack data-slot="search-paused" data-cause={cause} data-rebuild={cause === "reindexing" ? (rebuild ?? "unknown") : undefined} gap="field">
       <Text role="status" voice="gloss">
-        {SEARCH_PAUSED_COPY[rebuild ?? "unknown"]}
+        {cause === "reindexing" ? SEARCH_PAUSED_COPY[rebuild ?? "unknown"] : SEMANTIC_PAUSED_TEXT[cause]}
       </Text>
       <Row wrap={true} gap="field">
-        <Button variant="outline" onClick={(): void => openConfigTo("workloads", "jobs")} size="sm" type="button">
-          {REBUILD_JOBS_LABEL}
-        </Button>
+        {building ? (
+          <Button variant="outline" onClick={(): void => openConfigTo("workloads", "jobs")} size="sm" type="button">
+            {REBUILD_JOBS_LABEL}
+          </Button>
+        ) : null}
         {onTextInstead === undefined ? null : (
           <Button variant="ghost" onClick={onTextInstead} size="sm" type="button">
             {SEARCH_PAUSED_COPY.textInstead}
@@ -274,7 +302,21 @@ function FieldsResultsRead({
   const trpc = useTRPC();
   const trimmed = query.trim();
   const { data: hits } = useSuspenseQuery(trpc.search.fields.queryOptions({ query: trimmed, topN: CORPUS_SEARCH_TOP_N }));
+  return <CardTextHits result={hits} label={label} query={trimmed} retainFinderScroll={retainFinderScroll} />;
+}
 
+/** Card-wording matches from the lexical index: the text target's answer, and a card search's keyword fallback. */
+function CardTextHits({
+  result: hits,
+  label,
+  query: trimmed,
+  retainFinderScroll,
+}: {
+  readonly result: FieldSearchResult;
+  readonly label: string;
+  readonly query: string;
+  readonly retainFinderScroll: boolean;
+}): ReactElement {
   if (hits.hits.length === 0) {
     return (
       <>

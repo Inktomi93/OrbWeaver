@@ -1,12 +1,7 @@
 // One probe connection per route. Sonnet-5 everywhere: it is priced below Opus and its cache minimum
 // is well under the fixture's prefix. Keys are the main `.env`'s `*_PROBE_KEY` family.
-import type { CacheCase, CacheRoute, RouteRefusal, RouteSpec } from "../contract/types.ts";
+import type { CacheRoute, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { CACHE_ROUTES } from "../contract/types.ts";
-
-// On agent-sdk, a turn that does not extend the stored transcript forks a fresh session, and a fork reads no
-// sibling fork's cache. The owner pinned agent-sdk caching, so the route is opt-in and these cases are known.
-const AGENT_SDK_FORK_CAUSE = "item 0150: a turn that does not extend the stored transcript forks a fresh session";
-const AGENT_SDK_FORKING_CASES: readonly CacheCase[] = ["deep-note", "group", "narrator", "continue"];
 
 /** A route with no credential: a required one cannot measure (ERROR), an optional one is SKIPPED. */
 export function missingCredential(spec: RouteSpec): RouteRefusal {
@@ -15,22 +10,36 @@ export function missingCredential(spec: RouteSpec): RouteRefusal {
 }
 
 export const ROUTE_SPECS: Readonly<Record<CacheRoute, RouteSpec>> = {
-  direct: { providerId: "anthropic", model: "claude-sonnet-5", credentialEnv: "ANTHROPIC_PROBE_KEY", required: true, runByDefault: true, knownFailures: {} },
+  direct: {
+    providerId: "anthropic",
+    model: "claude-sonnet-5",
+    credentialEnv: "ANTHROPIC_PROBE_KEY",
+    required: true,
+    runByDefault: true,
+    warmUp: false,
+    knownFailures: {},
+  },
   openrouter: {
     providerId: "openrouter",
     model: "anthropic/claude-sonnet-5",
     credentialEnv: "OPENROUTER_PROBE_KEY",
     required: true,
     runByDefault: true,
+    warmUp: false,
     knownFailures: {},
   },
+  // The API-key row of the agent-sdk wire: the same bundled runtime and request shape as the subscription row, billed
+  // to the probe key instead of the owner's subscription. Opt-in, because each turn spawns the runtime.
   "agent-sdk": {
-    providerId: "claude-sub",
+    providerId: "claude-api",
     model: "claude-sonnet-5",
-    credentialEnv: "CLAUDE_SUB_PROBE_TOKEN",
-    required: false,
+    credentialEnv: "ANTHROPIC_PROBE_KEY",
+    required: true,
     runByDefault: false,
-    knownFailures: Object.fromEntries(AGENT_SDK_FORKING_CASES.map((c) => [c, AGENT_SDK_FORK_CAUSE])),
+    // The runtime adds its context reminder after the first prompt of a model's first turn in a process, and every later
+    // seed carries it right after its first frame; the first fork after a boot pays that move once.
+    warmUp: true,
+    knownFailures: {},
   },
 };
 

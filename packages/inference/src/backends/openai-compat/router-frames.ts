@@ -282,17 +282,41 @@ function finishFrames(state: StreamState, part: Extract<LanguageModelV4StreamPar
 // What one part becomes. Only a raw chunk, a reasoning end, a tool call and the finish change; every other part
 // passes as it came.
 function framesOf(state: StreamState, part: LanguageModelV4StreamPart): LanguageModelV4StreamPart[] {
-  if (part.type === "raw") {
-    return [part, ...rawFrames(state, part.rawValue)];
+  switch (part.type) {
+    case "raw":
+      return [part, ...rawFrames(state, part.rawValue)];
+    case "finish":
+      return finishFrames(state, part);
+    case "reasoning-end":
+    case "tool-call": {
+      if (state.details.length === 0) {
+        return [part];
+      }
+      state.carried = state.carried || part.type === "reasoning-end";
+      return [{ ...part, providerMetadata: withRouterBag(part.providerMetadata, detailsBag(state.details)) }];
+    }
+    case "stream-start":
+    case "response-metadata":
+    case "text-start":
+    case "text-delta":
+    case "text-end":
+    case "reasoning-start":
+    case "reasoning-delta":
+    case "reasoning-file":
+    case "tool-input-start":
+    case "tool-input-delta":
+    case "tool-input-end":
+    case "tool-result":
+    case "tool-approval-request":
+    case "file":
+    case "source":
+    case "custom":
+    case "ping":
+    case "error":
+      return [part];
+    default:
+      return part satisfies never;
   }
-  if (part.type === "finish") {
-    return finishFrames(state, part);
-  }
-  if ((part.type !== "reasoning-end" && part.type !== "tool-call") || state.details.length === 0) {
-    return [part];
-  }
-  state.carried = state.carried || part.type === "reasoning-end";
-  return [{ ...part, providerMetadata: withRouterBag(part.providerMetadata, detailsBag(state.details)) }];
 }
 
 // The stream with the router's frames turned into parts.

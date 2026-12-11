@@ -1,7 +1,9 @@
 // A search whose active generation's connection is deleted between the generation read and the connection resolve answers the
 // re-indexing refusal, and the retrieval degrade turns that refusal into the ruled empty result plus one index-unavailable report.
+// The person's search answers the same race with keyword matches flagged as re-indexing.
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/search/substrate/retrieval-degrade.ts
+// @subject packages/server/src/domain/search/substrate/semantic-fallback.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
@@ -89,7 +91,7 @@ test("an active generation whose connection is deleted mid-search is the re-inde
   const degraded = withRetrievalDegrade(
     async () => {
       try {
-        return await root.services.search.search(query);
+        return await root.services.search.knn(query);
       } catch (error) {
         refusal = error;
         throw error;
@@ -108,6 +110,22 @@ test("an active generation whose connection is deleted mid-search is the re-inde
   expect(await degraded).toBeNull();
   expect(refusal).toMatchObject({ code: SEARCH_SPACE_REINDEXING });
   expect(unavailable).toHaveBeenCalledOnce();
+});
+
+test("the person's search over an active generation whose connection is deleted mid-search answers keyword matches as re-indexing", async () => {
+  using held = await freshHeldDb();
+  await using root = await createServerHarness({ db: held.db, providerFetch: corpusProvider().execute });
+  const { principal, embed, query, gate } = await readyGeneration(held, root);
+  const answer = root.services.search.search(query);
+  try {
+    await gate.reached;
+    gate.disarm();
+    await root.services.connection.remove({ principal, connectionId: embed.id });
+  } finally {
+    gate.release();
+  }
+
+  expect(await answer).toMatchObject({ retrieval: "keyword", over: "entities", cause: "reindexing" });
 });
 
 test("an active generation whose connection read fails for any other reason surfaces as itself and is not reported as unavailable", async () => {

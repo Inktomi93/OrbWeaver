@@ -160,7 +160,8 @@ test("a recovered turn keeps the first pass's notice that its tail prefill was s
   } finally {
     unsubscribe();
   }
-  expect(adjustments).toContain(WARNING_CODE.prefillSuppressedByTools);
+  expect(adjustments).toContain(WARNING_CODE.tailPrefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
   // A degrade both passes raised is one notice, not two.
   expect(new Set(adjustments).size).toBe(adjustments.length);
 });

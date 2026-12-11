@@ -28,16 +28,25 @@ const variableNamed = (scope: TSESLint.Scope.Scope | null, name: string): TSESLi
 
 const STABLE_DECLARATION_KINDS = new Set(["const", "let"]);
 
-export function constantInitializer(context: OrbRuleContext, identifier: TSESTree.Identifier): TSESTree.Expression | undefined {
+/** A name bound once and never written again: the declarator's binding (the name itself, or the array or object
+ *  pattern that holds it) and the initializer the binding reads from. */
+export interface StableBinding {
+  readonly id: TSESTree.BindingName;
+  readonly init: TSESTree.Expression;
+}
+
+export function stableBinding(context: OrbRuleContext, identifier: TSESTree.Identifier): StableBinding | undefined {
   const variable = variableNamed(context.sourceCode.getScope(identifier), identifier.name);
   const definition = variable?.defs.at(0);
   const declared =
-    variable?.defs.length === 1 &&
-    definition?.type === TSESLint.Scope.DefinitionType.Variable &&
-    STABLE_DECLARATION_KINDS.has(definition.parent.kind) &&
-    definition.node.id.type === AST_NODE_TYPES.Identifier;
+    variable?.defs.length === 1 && definition?.type === TSESLint.Scope.DefinitionType.Variable && STABLE_DECLARATION_KINDS.has(definition.parent.kind);
   const unwritten = declared && variable.references.every((reference) => !reference.isWrite() || reference.init === true);
-  return unwritten && definition.node.init ? definition.node.init : undefined;
+  return unwritten && definition.node.init ? { id: definition.node.id, init: definition.node.init } : undefined;
+}
+
+export function constantInitializer(context: OrbRuleContext, identifier: TSESTree.Identifier): TSESTree.Expression | undefined {
+  const binding = stableBinding(context, identifier);
+  return binding?.id.type === AST_NODE_TYPES.Identifier ? binding.init : undefined;
 }
 
 const SIGNED = new Map([

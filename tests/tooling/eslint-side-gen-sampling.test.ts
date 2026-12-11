@@ -4,10 +4,11 @@ import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { beforeAll } from "vitest";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { declaringFile, scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const RULE = "orb/no-hardcoded-side-gen-sampling";
-const VERB = "packages/server/src/domain/chat/verbs/thing.ts";
+const VERB = "packages/server/src/domain/chat/verbs/probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -35,7 +36,7 @@ async function findings(source: string, path = VERB): Promise<readonly string[]>
 }
 
 async function inScope(path: string): Promise<boolean> {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   return levelOf(config.rules[RULE]) === 2;
 }
 
@@ -71,30 +72,33 @@ test.for([
   expect(await findings(source)).toEqual([]);
 });
 
-test("the seal binds the callers and the code that folds the request, never infra, the wire or curated data", async () => {
+const INFERENCE = "packages/inference/src";
+// The code that folds and builds a side-generation request, found by what it declares: the sampling ladder, the role
+// client that mints the side-gen chat request, and the chat planner both chat and side generation run through.
+const FOLD = [
+  ["the sampling ladder", declaringFile("resolveSideGenSampling", INFERENCE)],
+  ["the role client", declaringFile("sideGenChatRequest", INFERENCE)],
+  ["the chat planner", declaringFile("resolveChat", INFERENCE)],
+] as const;
+const CURATED = declaringFile("localServerRows", `${INFERENCE}/capability/sources/curated`);
+
+test("the seal binds the callers and the code that folds the request, never infra, the wire, curated data or tests", async () => {
   expect(await inScope(VERB)).toBe(true);
-  expect(await inScope("packages/server/src/entry/compose/thing.ts")).toBe(true);
-  expect(await inScope("packages/inference/src/funnel/resolve-side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference/src/roles/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference/src/resolve/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference/src/roles/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference/src/plan/request.ts")).toBe(true);
-  expect(await inScope("packages/server/src/infra/providers/backends/wire.ts")).toBe(false);
-  expect(await inScope("packages/inference/src/backends/openai-compat/chat.ts")).toBe(false);
-  expect(await inScope("packages/inference/src/capability/sources/curated/local-servers.ts")).toBe(false);
-  expect(await inScope("packages/server/src/domain/chat/verbs/posture.test.ts")).toBe(false);
+  expect(await inScope("packages/server/src/entry/compose/probe.ts")).toBe(true);
+  for (const [, path] of FOLD) {
+    expect(await inScope(path), path).toBe(true);
+  }
+  expect(await inScope(declaringFile("runOpenAiCompatChatTurn", INFERENCE))).toBe(false);
+  expect(await inScope(CURATED)).toBe(false);
+  expect(await inScope("packages/server/src/infra/probe.ts")).toBe(false);
+  expect(await inScope("packages/server/src/domain/chat/verbs/probe.test.ts")).toBe(false);
 });
 
-test.for([
-  ["the funnel's fold", "packages/inference/src/funnel/resolve-side-gen.ts"],
-  ["the rebuilt side-gen fold", "packages/inference/src/resolve/side-gen.ts"],
-  ["the rebuilt role client", "packages/inference/src/roles/side-gen.ts"],
-  ["the rebuilt request planner", "packages/inference/src/plan/request.ts"],
-] as const)("a planted literal in %s is refused", async ([, path]) => {
+test.for(FOLD)("a planted literal in %s is refused", async ([, path]) => {
   expect(await findings("export const opts = { temperature: 0.3 };\n", path)).toHaveLength(1);
 });
 
 test("a curated row's stated sampling default is not refused", async () => {
   const row = "export const row = { sampling: { temperature: 1, topP: 1 } };\n";
-  expect(await findings(row, "packages/inference/src/capability/sources/curated/local-servers.ts")).toEqual([]);
+  expect(await findings(row, CURATED)).toEqual([]);
 });

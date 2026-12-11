@@ -6,7 +6,7 @@ import { judgedReplies, plannedReplies } from "../../../../tooling/src/cache-che
 
 // How many judged calls a step contributes: the same reading ops/drive.ts applies to the replies a turn returns.
 function measuredCalls(step: ProbeStep): number {
-  if (step.kind !== "send" && step.kind !== "continue" && step.kind !== "generate") {
+  if (step.kind !== "send" && step.kind !== "continue" && step.kind !== "swipe" && step.kind !== "generate") {
     return 0;
   }
   return judgedReplies(step.measure, plannedReplies(step));
@@ -58,4 +58,14 @@ test("the deep-note plan sets its note before any judged turn", () => {
   const firstJudged = steps.findIndex((step) => measuredCalls(step) > 0);
   expect(note).toBeGreaterThan(-1);
   expect(note).toBeLessThan(firstJudged);
+});
+
+test("every note case removes its note after its judged sends, so the next case meets none", () => {
+  const noteCases = CACHE_CASES.filter((name) => name.startsWith("note-"));
+  expect(noteCases).toHaveLength(9);
+  for (const name of noteCases) {
+    const kinds = CASE_PLANS[name].steps.map((step) => step.kind);
+    expect(kinds.at(0)).toBe("note");
+    expect(kinds.at(-1)).toBe("clear-notes");
+  }
 });

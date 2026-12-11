@@ -94,7 +94,7 @@ function foldSystemRows(rows: readonly ChatHistoryMessage[], facts: SystemRowFac
 // A row whose fields beside its role and content belong to it alone. Absent fields are spelled `undefined` by some
 // producers, which is no field.
 function isPlainRow(row: ChatHistoryMessage): boolean {
-  if (row.providerOptions !== undefined || row.wireMeta !== undefined || row.toolExchange === true) {
+  if (row.providerOptions !== undefined || row.wireMeta !== undefined || row.toolExchange === true || row.turnCue === true) {
     return false;
   }
   // A tool row's parts are tool results, which no part check admits.

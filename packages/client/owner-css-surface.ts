@@ -809,7 +809,7 @@ export const OWNER_CSS_SLOTS = [
   "scroll-area-thumb-horizontal",
   "scroll-area-thumb-vertical",
   "scroll-area-viewport",
-  "search-model-downloading",
+  "search-keyword-fallback",
   "search-nearest-only",
   "search-paused",
   "segment",

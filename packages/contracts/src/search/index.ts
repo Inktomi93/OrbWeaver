@@ -253,7 +253,29 @@ interface SearchCoverage {
   readonly reranked: boolean;
 }
 
-export type UnifiedSearchResult = UnifiedSearchRows & { readonly coverage: SearchCoverage };
+/** Why semantic search could not serve: the owner's first index is building, the index is moving to a new embedding
+ *  model, a built-in model is downloading, or the embedding model failed or is not bound. */
+export const SEARCH_FALLBACK_CAUSES = ["indexing", "reindexing", "downloading", "unavailable"] as const;
+export type SearchFallbackCause = (typeof SEARCH_FALLBACK_CAUSES)[number];
+
+/** The unified search targets whose hits are cards, so the lexical card index can answer them. */
+export const KEYWORD_SEARCH_TARGETS = ["entities", "characters"] as const satisfies readonly SearchTarget[];
+type KeywordSearchTarget = (typeof KEYWORD_SEARCH_TARGETS)[number];
+
+/** A unified search answered from the lexical card index because semantic search could not serve. Partial by design:
+ *  `cause` tells the reader why, and the next search after the cause clears is semantic again. */
+export interface KeywordSearchResult {
+  readonly retrieval: "keyword";
+  readonly over: KeywordSearchTarget;
+  readonly cause: SearchFallbackCause;
+  readonly hits: readonly FieldSearchHit[];
+  readonly coverage: FieldSearchResult["coverage"];
+}
+
+/** A semantic answer carries no `retrieval` key, so its wire shape is the one the published corpus captured. */
+type SemanticSearchResult = UnifiedSearchRows & { readonly coverage: SearchCoverage; readonly retrieval?: never };
+
+export type UnifiedSearchResult = SemanticSearchResult | KeywordSearchResult;
 
 export type UnifiedSearchRows =
   | { readonly over: "entities"; readonly hits: readonly SearchHit[] }
@@ -389,26 +411,56 @@ const unifiedSearchRowsSchema = z.discriminatedUnion("over", [
 
 const [entitiesRows, charactersRows, discoverRows, digestRows, corpusRows, imageRows, documentRows] = unifiedSearchRowsSchema.options;
 const searchCoverageFields = { coverage: searchCoverageSchema };
-export const unifiedSearchResultSchema: z.ZodType<UnifiedSearchResult> = z.discriminatedUnion("over", [
-  entitiesRows.extend(searchCoverageFields),
-  charactersRows.extend(searchCoverageFields),
-  discoverRows.extend(searchCoverageFields),
-  digestRows.extend(searchCoverageFields),
-  corpusRows.extend(searchCoverageFields),
-  imageRows.extend(searchCoverageFields),
-  documentRows.extend(searchCoverageFields),
+// The retrieval-surface axis the unified `search()` dispatches over — one member per underlying verb.
+//  A new member fails `tsc` at the `UnifiedSearchResult` union + the exhaustive dispatch (no inline
+//  re-declaration; `SEARCH_TARGETS` is the one home).
+const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
+export type SearchTarget = (typeof SEARCH_TARGETS)[number];
+
+const keywordSearchResultSchema = z.strictObject({
+  retrieval: z.literal("keyword"),
+  over: z.enum(KEYWORD_SEARCH_TARGETS),
+  cause: z.enum(SEARCH_FALLBACK_CAUSES),
+  hits: fieldSearchResultSchema.shape.hits,
+  coverage: fieldSearchResultSchema.shape.coverage,
+}) satisfies z.ZodType<KeywordSearchResult>;
+export const unifiedSearchResultSchema: z.ZodType<UnifiedSearchResult> = z.union([
+  keywordSearchResultSchema,
+  z.discriminatedUnion("over", [
+    entitiesRows.extend(searchCoverageFields),
+    charactersRows.extend(searchCoverageFields),
+    discoverRows.extend(searchCoverageFields),
+    digestRows.extend(searchCoverageFields),
+    corpusRows.extend(searchCoverageFields),
+    imageRows.extend(searchCoverageFields),
+    documentRows.extend(searchCoverageFields),
+  ]),
 ]);
 
-/** Whether the owner's search is paused for an embedding rebuild: a target moved and its scopes have not all
- *  completed on the new generation, so vector search refuses as re-indexing. `embed` and `imageEmbed` say which
- *  target is moving; `paused` is either. */
+/** Whether the owner's vector search is paused for an embedding build: a target moved and its scopes have not all
+ *  completed on the new generation, so vector retrieval cannot serve. `embed` and `imageEmbed` say which target is
+ *  moving; `paused` is either. */
 export const searchSpaceStatusSchema = z.strictObject({ paused: z.boolean(), embed: z.boolean(), imageEmbed: z.boolean() });
+
+/** The refusal reason a vector search answers while the owner's first index builds. */
+export const SEARCH_SPACE_INDEXING = "search_space_indexing";
 
 /** The refusal reason a vector search answers while the owner's index is moving to a new embedder. */
 export const SEARCH_SPACE_REINDEXING = "search_space_reindexing";
 
 /** The refusal reason a vector search answers while a built-in model it needs is still downloading. */
 export const SEARCH_MODEL_DOWNLOADING = "search_model_downloading";
+
+/** The refusal reason a vector search answers when the embedding model failed or no embedding model is bound. */
+export const SEARCH_MODEL_UNAVAILABLE = "search_model_unavailable";
+
+/** The refusal a unified search target with no keyword index answers for each fallback cause. */
+export const SEARCH_FALLBACK_REASONS = {
+  indexing: SEARCH_SPACE_INDEXING,
+  reindexing: SEARCH_SPACE_REINDEXING,
+  downloading: SEARCH_MODEL_DOWNLOADING,
+  unavailable: SEARCH_MODEL_UNAVAILABLE,
+} as const satisfies Record<SearchFallbackCause, string>;
 export type SearchSpaceStatus = z.infer<typeof searchSpaceStatusSchema>;
 
 export interface CorpusParams {
@@ -441,12 +493,6 @@ export type SearchScope =
   | { readonly kind: "owner" }
   | { readonly kind: "chat"; readonly chatId: ChatId }
   | { readonly kind: "character"; readonly characterId: CharacterId };
-
-// The retrieval-surface axis the unified `search()` dispatches over — one member per underlying verb.
-//  A new member fails `tsc` at the `UnifiedSearchResult` union + the exhaustive dispatch (no inline
-//  re-declaration; `SEARCH_TARGETS` is the one home).
-const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
-export type SearchTarget = (typeof SEARCH_TARGETS)[number];
 
 const searchScopeInputSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("owner") }),

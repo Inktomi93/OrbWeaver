@@ -80,6 +80,8 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
       return "Thinking you write rides only a reply you leave half-finished, so on this turn it isn't sent.";
     case "prefill_suppressed_by_tools":
       return `A reply the model continues can't also call a tool, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
+    case "tail_prefill_suppressed_by_tools":
+      return "A reply the model continues can't also call a tool, so the assistant prefill at the end of your prompt goes as a finished message and the model writes a new reply.";
     case "prefill_continuation_lost":
       return `This connection can't continue a reply, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
     case "tool_choice_downgraded":
@@ -370,6 +372,12 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
       return {
         description: `This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. So ${CHAT_CONTINUE_REPLY_NAME} sent the text as a finished message, and the model wrote a new reply.`,
         title: "Tools were on, so the reply wasn't continued",
+      };
+    case "tail_prefill_suppressed_by_tools":
+      return {
+        description:
+          "This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. So the assistant prefill at the end of your prompt was sent as a finished message, and the model wrote a new reply.",
+        title: "Tools were on, so the reply didn't start from your prefill",
       };
     case "prefill_continuation_lost":
       return {

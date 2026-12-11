@@ -7,10 +7,10 @@ import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
 import { scaledBudget } from "./_load-budget.ts";
+import { trackedFile } from "./_source-homes.ts";
 
 const CONFIG_REL = "biome.json";
 const NORMAL_FILE = "packages/client/src/__naming-convention-control.ts";
-const KEY_OVERRIDE_FILE = "packages/inference/src/backends/agent-sdk/session/frames.ts";
 const RULE_CATEGORY = "lint/style/useNamingConvention";
 const BIOME_EXIT_CLEAN = 0;
 const BIOME_EXIT_DIAGNOSTICS = 1;
@@ -49,6 +49,28 @@ interface BiomeReport {
 function isPathKeyRow(row: Convention): boolean {
   return row.selector?.kind === "objectLiteralProperty" || (row.selector?.kind === "typeProperty" && row.selector.modifiers === undefined);
 }
+
+const SNAKE = "snake_case";
+const allowsSnake = (rows: readonly Convention[], kind: string): boolean =>
+  rows.some((row) => row.selector?.kind === kind && row.selector.modifiers === undefined && row.formats?.includes(SNAKE) === true);
+
+// A real file whose override lets both snake wire keys through, an object literal's and a type's, read from the config so
+// a file that leaves the override (or the tree) moves the probe with it instead of planting into the wrong scope.
+function keyOverrideFile(): string {
+  const config = JSON.parse(readFileSync(join(import.meta.dirname, "../..", CONFIG_REL), "utf8")) as BiomeConfig;
+  const override = (config.overrides ?? []).find((row) => {
+    const rule = row.linter?.rules?.style?.useNamingConvention;
+    const rows = typeof rule === "object" ? (rule.options?.conventions ?? []) : [];
+    return allowsSnake(rows, "objectLiteralProperty") && allowsSnake(rows, "typeProperty");
+  });
+  const [file] = override?.includes ?? [];
+  if (file === undefined) {
+    throw new Error("no naming override lets both snake object-literal and type keys through");
+  }
+  return trackedFile(file);
+}
+
+const KEY_OVERRIDE_FILE = keyOverrideFile();
 
 function plant(root: string, rel: string, content: string): void {
   const abs = join(root, rel);

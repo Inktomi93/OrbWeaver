@@ -57,6 +57,7 @@ export interface AgentSdkBackendDeps {
   readonly log: InferenceDeps["log"];
   readonly env: InferenceDeps["env"];
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
+  readonly agentSdkCwd: InferenceDeps["agentSdkCwd"];
   readonly agentSdk: InferenceDeps["agentSdk"];
   readonly captureWire?: InferenceDeps["captureWire"];
   readonly captureWireScope?: WireCaptureScope | undefined;
@@ -116,6 +117,8 @@ export interface AgentSdkLog {
 
 /** Subset of SDK `Options` the firewall base (`disciplineOptions`) pins; spread into `query` options. */
 export interface DisciplineOptions {
+  /** The empty directory the runtime starts in, never the server's own (`InferenceDeps.agentSdkCwd`). */
+  readonly cwd: string;
   /** Removes the host "cowork" bundle that `tools:[]` alone doesn't — see `packages/inference/src/backends/agent-sdk/translate.ts`. */
   readonly disallowedTools: string[];
   readonly tools: string[];
@@ -142,6 +145,8 @@ export interface AgentSdkDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   /** The per-connection spawn env: the connection's token + the funder's runtime dir + the host baseline. */
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
+  /** The directory every spawn starts in. */
+  readonly spawnCwd: AgentSdkBackendDeps["agentSdkCwd"];
 }
 
 /** `consumeTurnStream` parameter shape. */

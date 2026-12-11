@@ -76,7 +76,11 @@ chunk via the injected `embeddingsStore` op, and the physical insert lives in
 
 `LOCAL_LIGHT_CPU_PERCENT` controls the local-light worker's native thread budget, leaving the server's CPU allocation unchanged. The default lives in `localLightCpuPercentSchema` in `packages/contracts/src/inference/local-light-config.ts`. `LOCAL_LIGHT_CPU_COUNT` and `LOCAL_LIGHT_CGROUP_ROOT` replace the CPUs and the cgroup tree the budget reads; unset, it reads the host. `LOCAL_LIGHT_DEVICE` names the execution device and defaults to the CPU.
 
-The budget applies to allocated CPUs, bounded by affinity and visible quotas. Threads round down, with a minimum of one. Model calls run sequentially; idle native pools do not spin. This is not a CPU-time quota: tokenization and auxiliary work can use additional CPU. Changing this budget leaves encoder fingerprints unchanged.
+The budget applies to allocated CPUs, bounded by affinity and visible quotas. Threads round down, with a minimum of one. Model calls run sequentially on each worker; idle native pools do not spin. This is not a CPU-time quota: tokenization and auxiliary work can use additional CPU. Changing this budget leaves encoder fingerprints unchanged.
+
+Interactive query embeds take priority over indexing embeds. A native call that has started always finishes; it is never interrupted. `LOCAL_LIGHT_QUERY_WORKER=on`, the default, runs query embeds on a dedicated query worker that holds its own copy of the encoder, so a query never waits for an indexing call. `off` runs every call on the shared worker, where a query runs ahead of queued indexing batches but after the active call. The memory cost and the owner ruling are in the header of `packages/inference/src/backends/local-light/worker-cache.ts`.
+
+A newly bound embed space and, with `LOCAL_LIGHT_PREFETCH=off`, the boot load into memory the search models whose weights a finished load left on disk. This warm-up downloads nothing.
 
 ## Seed vectors and live indexing
 
@@ -85,6 +89,10 @@ Default-content vectors enter through the injected lookup in `embeddings.store`.
 Image indexing and captioning follow `EMBEDDABLE_ASSET_KINDS` in `packages/contracts/src/assets/index.ts`. Events and sweeps share preparation and coalesce work before captioning or embedding. Reclaim disallowed image vectors without deleting the original assets.
 
 Automatic indexing reads effective configuration when scheduling work. Enabling indexing runs the existing catch-up path; disabling it prevents new automatic work. Seed a missing image-embedding binding through the existing local connection, preserving every existing binding, including explicit null opt-outs.
+
+## Search when semantic retrieval cannot serve
+
+The person's search answers keyword matches when semantic search cannot serve it, and the answer names the cause: a first index building, a re-index after a model change, a built-in model downloading, or the embedding model unavailable. The card targets answer from the lexical card index. A target with no keyword index refuses with the cause's reason. A chat turn's recall keeps its refusal and its degrade. The owner ruling and the cause map are in the header of `packages/server/src/domain/search/substrate/semantic-fallback.ts`.
 
 ## Derived retrieval and transcript sources
 

@@ -43,9 +43,9 @@ export const CORPUS_TARGET_REST_HINTS: Record<CorpusSearchTargetId, string> = {
 /** How many hits the omnibox pulls per query — a bounded preview, not the whole ranked pool. */
 export const CORPUS_SEARCH_TOP_N = 20;
 
-/** How long a search answered with a downloading model waits before it asks again. The server answers at once, so the
- *  client polls. */
-export const CORPUS_MODEL_DOWNLOAD_RETRY_MS = 5000;
+/** How long a search that semantic search could not serve waits before it asks again. The server answers at once with
+ *  keyword matches or the cause, so the client polls until the answer is semantic. */
+export const CORPUS_SEMANTIC_RETRY_MS = 5000;
 
 /** The unified targets — the ones whose hits carry a `relevance` (the lexical `fields` target's BM25 score
  *  is not a similarity, so it has no honest band and never gets the banner). */

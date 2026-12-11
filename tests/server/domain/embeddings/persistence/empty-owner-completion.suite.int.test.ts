@@ -327,8 +327,9 @@ test("an atomic empty-owner receipt leaves no candidate for a later scope after 
     expect((await owner.caller.search.spaceStatus()).embed).toBe(true);
     await expect.poll(async () => (await owner.caller.workloads.get({ id: job.id })).status).toBe("failed");
     expect(await owner.caller.workloads.get({ id: job.id })).toMatchObject({ error: "empty owner memory scope or target changed before completion" });
-    await expect(owner.caller.search.search({ query: "orbital ledger", over: "entities", scope: { kind: "owner" }, topN: 5 })).rejects.toMatchObject({
-      cause: { code: "search_space_reindexing" },
+    expect(await owner.caller.search.search({ query: "orbital ledger", over: "entities", scope: { kind: "owner" }, topN: 5 })).toMatchObject({
+      retrieval: "keyword",
+      cause: "indexing",
     });
     expect(await root.db.select().from(chatSegments).where(eq(chatSegments.chatId, room.chat.id))).toEqual([]);
     expect(await root.db.select().from(chatDigests).where(eq(chatDigests.chatId, room.chat.id))).toEqual([]);
