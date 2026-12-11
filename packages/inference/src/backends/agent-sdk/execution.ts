@@ -3,7 +3,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
-import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError, scrubbedText } from "#backends/http";
+import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "#backends/http";
 import { ProviderError } from "#contract";
 import type { ErrorClassification } from "#src/contract/http.ts";
 import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./contract.ts";
@@ -123,7 +123,7 @@ class OwnedQuery {
                 this.deps.native?.onNativeProcessCreated?.(child);
               },
               onNativeProcessCleanupError: (error: unknown): void => {
-                this.recordFailure(new Error(this.safeErrorMessage(error)));
+                this.recordFailure(this.safeCause(error));
               },
             }
           : { spawnClaudeCodeProcess: this.spawn(spawn) }),
@@ -134,6 +134,7 @@ class OwnedQuery {
         signal: this.controller.signal,
         stderrTail: (): string => this.stderr.tail(),
         safeErrorMessage: (error: unknown): string => this.safeErrorMessage(error),
+        safeCause: (error: unknown): Error => this.safeCause(error),
         failureClassOf: (error: unknown): ErrorClassification => this.failureClassOf(error),
         [Symbol.asyncDispose]: (): Promise<void> => this.close(),
       };
@@ -156,7 +157,7 @@ class OwnedQuery {
       const decoder = new StringDecoder("utf8");
       child.stderr.on("data", (chunk: Buffer) => this.stderr.append(decoder.write(chunk)));
       child.stderr.on("error", (error: Error) => {
-        this.recordFailure(new Error(scrubbedText(error.message, this.secrets)));
+        this.recordFailure(scrubbedError(error, this.secrets));
       });
       child.stderr.once("close", () => {
         this.stderr.append(decoder.end());
@@ -188,8 +189,11 @@ class OwnedQuery {
     if (error instanceof ProviderError) {
       return error;
     }
-    const safe = this.safeErrorMessage(error);
-    return new ProviderError({ ...this.failureClassOf(error), message: safe, cause: new Error(safe) });
+    return new ProviderError({ ...this.failureClassOf(error), message: this.safeErrorMessage(error), cause: this.safeCause(error) });
+  }
+
+  private safeCause(error: unknown): Error {
+    return scrubbedError(error, this.secrets, this.safeErrorMessage(error));
   }
 
   private safeErrorMessage(error: unknown): string {
@@ -213,7 +217,7 @@ class OwnedQuery {
       this.query?.close();
       await this.query?.return(undefined);
     } catch (error) {
-      this.recordFailure(new Error(this.safeErrorMessage(error)));
+      this.recordFailure(this.safeCause(error));
     } finally {
       await Promise.all(this.children);
       this.stderr.end();

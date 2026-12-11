@@ -31,7 +31,7 @@ import { classifyFailedAnswer, credentialDetail, refusalWords } from "./error-cl
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { NO_PROVIDER_SECRETS, sanitizeApiError, scrubbedText } from "./sanitize.ts";
+import { sanitizeApiError, scrubbedCause } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
@@ -46,12 +46,6 @@ async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<
   const raw = await readCapped(res, overreadLimit(secrets), secrets);
   // `raw` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
   return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), raw };
-}
-
-// A keyed boundary never keeps the raw thrown object: a parse error quotes a slice of the reflected body, and a
-// transport error is the injected fetch's own text. The same rule `providerErrorFromHttp` states for the SDK path.
-function safeCause(secrets: ProviderScrubSet, cause: unknown): unknown {
-  return secrets === NO_PROVIDER_SECRETS ? cause : new Error(scrubbedText(errorMessage(cause), secrets));
 }
 
 /** The URL a `fetch` input names, which a relative redirect resolves against. */
@@ -105,7 +99,7 @@ function notJsonError(args: FetchJsonArgs, status: number, cause: unknown): Prov
     retryable: true,
     message: `${args.label}: the endpoint answered ${status} with a body that is not JSON`,
     apiErrorStatus: status,
-    cause: safeCause(args.secrets, cause),
+    cause: scrubbedCause(cause, args.secrets),
   });
 }
 
@@ -150,7 +144,8 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
       signal: args.signal,
     })
     .catch((cause: unknown) => {
-      throw transportError(args, safeCause(args.secrets, cause));
+      // A keyed boundary never keeps the raw thrown object: a transport error is the injected fetch's own text.
+      throw transportError(args, scrubbedCause(cause, args.secrets));
     });
   if (isRedirect(res)) {
     if (args.answerAnyStatus === true) {

@@ -19,7 +19,7 @@ import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, scrubbedText } from "./sanitize.ts";
+import { decodedJsonText, resolvedScrubSet, scrubbedCause, scrubbedText } from "./sanitize.ts";
 
 // Transport-name patterns on the hot error-classification path.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
@@ -578,12 +578,12 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   const safe = words ?? scrubbedText(errorMessage(error), secrets);
   // A credential-bearing boundary never retains the raw thrown object: SDK and fetch errors can carry reflected bodies,
   // headers and nested causes as enumerable fields that a later logger serializes. It keeps the classified status and the
-  // sanitized message, with a safe cause in place of that graph.
+  // sanitized message, with `scrubbedCause`'s rebuild in place of that graph.
   //
   // The test is the caller's declared nature, not `secrets.length`: a keyed path can hold an empty set (a no-auth custom
   // endpoint whose `includeBody` carries key-in-body auth), and it must still be guarded. Only the explicit keyless
   // constant licenses retaining the raw graph.
-  const cause = secrets === NO_PROVIDER_SECRETS ? error : new Error(safe);
+  const cause = scrubbedCause(error, secrets);
   return new ProviderError({
     kind,
     retryable,

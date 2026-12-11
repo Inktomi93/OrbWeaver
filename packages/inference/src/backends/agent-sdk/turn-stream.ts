@@ -388,7 +388,7 @@ class TurnAccumulator {
       message: safe,
       model: this.ctx.model,
       ...(sessionId !== undefined ? { sessionId } : {}),
-      cause: new Error(safe),
+      cause: this.ctx.safeCause(error),
     });
   }
 }

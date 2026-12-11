@@ -78,6 +78,33 @@ test("a 2xx reply that is not JSON keeps no raw parse error that quotes the body
   expect(chain.join("\n")).not.toContain(SECRET);
 });
 
+test("a keyed transport failure keeps its error class and system code down the cause chain, and drops the key and every other field", async () => {
+  const refused = Object.assign(new Error(`connect ECONNREFUSED for ${SECRET}`), { code: "ECONNREFUSED", responseBody: SECRET });
+  const failure = await fetchJson({
+    fetch: () => Promise.reject(new TypeError(`fetch failed with ${SECRET}`, { cause: refused })),
+    url: "http://models.example.test/v1/models",
+    signal: new AbortController().signal,
+    secrets: SECRETS,
+    label: "models",
+    wire: "openai-compat",
+  }).catch((error: unknown) => error);
+  if (!(failure instanceof ProviderErrorClass)) {
+    throw new Error("the call was expected to fail with a ProviderError");
+  }
+  // The probe reads its verdict off these: a programming error's class ends the chain, a transport refusal carries a code.
+  expect(failure.cause).toBeInstanceOf(TypeError);
+  const inner = failure.cause instanceof Error ? failure.cause.cause : undefined;
+  expect(inner).toBeInstanceOf(Error);
+  expect(inner).toHaveProperty("code", "ECONNREFUSED");
+  expect(inner).not.toHaveProperty("responseBody");
+  const chain: string[] = [];
+  for (let at: unknown = failure; at instanceof Error; at = at.cause) {
+    chain.push(at.message);
+  }
+  expect(chain).toHaveLength(3);
+  expect(chain.join("\n")).not.toContain(SECRET);
+});
+
 test("a 2xx body that never ends is refused as a final server error and its stream is cancelled, not drained", async () => {
   const ChunkChars = 1_048_576;
   const MaxChunks = 128;

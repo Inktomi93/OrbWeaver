@@ -169,6 +169,7 @@ export interface TurnStreamContext {
   readonly resolvedMaxOutputTokens: number | null;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
   readonly safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"];
+  readonly safeCause: AgentSdkQueryLease["safeCause"];
   readonly failureClassOf: AgentSdkQueryLease["failureClassOf"];
   /** True when the request carried a `responseFormat` (`outputFormat: json_schema` mounted): the reply is the
    *  `structured_output` frame's payload, which the runner folds against its plan. */
@@ -243,6 +244,8 @@ export interface AgentSdkQueryLease extends AsyncDisposable {
   readonly query: ReturnType<AgentSdkQuery>;
   readonly stderrTail: () => string;
   readonly safeErrorMessage: (error: unknown) => string;
+  /** A failure as a `cause` may keep it: `scrubbedError` over this spawn's credential literals, worded as {@link AgentSdkQueryLease.safeErrorMessage}. */
+  readonly safeCause: (error: unknown) => Error;
   /** How a failure the query raised that is no {@link ProviderError} classifies: a cancel, the child exiting, or the floor. */
   readonly failureClassOf: (error: unknown) => ErrorClassification;
 }

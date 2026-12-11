@@ -65,7 +65,7 @@ function queryError(err: unknown, lease: AgentSdkQueryLease, operation: string):
   const safe = lease.safeErrorMessage(err);
   const { kind, retryable } = lease.failureClassOf(err);
   const message = kind === "aborted" ? `agent-sdk ${operation} was cancelled` : `agent-sdk ${operation} failed: ${safe}`;
-  return new ProviderError({ kind, retryable, message, cause: new Error(safe) });
+  return new ProviderError({ kind, retryable, message, cause: lease.safeCause(err) });
 }
 
 // The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI
@@ -98,7 +98,7 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
     try {
       await withTimeout(stream.interrupt(), deps, INTERRUPT_TIMEOUT_MS, TEARDOWN_STEP);
     } catch (err) {
-      log.warn({ err: new Error(lease.safeErrorMessage(err)) }, TEARDOWN_INCOMPLETE_MESSAGE);
+      log.warn({ err: lease.safeCause(err) }, TEARDOWN_INCOMPLETE_MESSAGE);
     }
   }
 }
