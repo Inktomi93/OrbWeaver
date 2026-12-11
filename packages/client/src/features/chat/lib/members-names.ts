@@ -13,7 +13,7 @@ export const CHAT_ADD_CHARACTER_PLACEHOLDER = "Search characters…";
 /** A character row's menu item that opens the member card viewer. */
 export const MEMBER_VIEW_CHARACTER_NAME = "View character";
 
-/** A cast row's accessible name: the character, then its state. */
+/** A character row's accessible name: the character, then its state. */
 export function memberCharacterRowName(name: string, muted: boolean): string {
   return `${name}: character${muted ? ", muted" : ""}`;
 }

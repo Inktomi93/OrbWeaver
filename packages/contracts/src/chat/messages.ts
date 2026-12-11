@@ -940,7 +940,7 @@ export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
 });
 
 /** A slot a host may re-voice onto another character: an ordinary assistant reply. A user line and an agent's reply
- *  cannot carry a character stamp (`messages_attribution_shape`). A narrator row voices the whole cast, so one
+ *  cannot carry a character stamp (`messages_attribution_shape`). A narrator row voices every character, so one
  *  character's stamp would mislabel it, and a comment is not prompt canon. */
 export function isReattributableReply(view: Pick<MessageView, "role" | "kind" | "authorUserId">): boolean {
   return view.role === "assistant" && view.kind === "standard" && view.authorUserId === null;

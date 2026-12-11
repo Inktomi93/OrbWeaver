@@ -174,8 +174,8 @@ export function RoomRecallChip(): ReactElement | null {
   return <ChatRecallIndicator chatId={chatId} viewerIsHost={viewerIsHost} />;
 }
 
-/** The lead character's face, for a ONE-character room. A group room's faces live in the cast row under the
- *  topbar (one home for the cast), so the header carries only the names there. */
+/** The lead character's face, for a ONE-character room. A group room's faces live in the character bar under the
+ *  topbar (their one home), so the header carries only the names there. */
 function CharacterAvatars({ characters }: { readonly characters: readonly CharacterParticipant[] }): ReactElement | null {
   const lead = characters[0];
   if (characters.length !== 1 || lead === undefined) {

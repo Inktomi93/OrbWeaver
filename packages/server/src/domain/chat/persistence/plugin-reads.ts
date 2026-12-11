@@ -72,7 +72,7 @@ export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameter
  * membership verdict that admits `listMessages` admits this.
  *
  * PRESENT CHARACTER SEATS ONLY: `kind = 'character'` (human seats are participants, not characters — the ST
- * `getCharacters` surface is the character cast) and `left_seq IS NULL` (a departed seat is not present roster).
+ * `getCharacters` surface exposes this same set) and `left_seq IS NULL` (a departed seat is not present roster).
  * `avatarAssetId` crosses as inert text a guest may hand to an `image` node or `assets.read`.
  */
 export async function loadPluginCharacters(db: Db, chatId: ChatId): Promise<readonly PluginCharacterView[]> {

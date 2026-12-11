@@ -24,4 +24,4 @@ Either rename the surviving sites or extend the exclusion sentence with a stated
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Renamed every surviving present-tense `cast` use in the census scope to the character family, including the four mentions of the parked D58 scene prune's locally minted `scene-cast` name — a word that appears nowhere else in the tree. Repaired the census's own exclusion sentence: both rpg tokens it cited had been replaced by the npc rename wave, so it now cites the live spellings (`rpgNpcSlug`, `{kind:"npc"}`, the `castHasNoSheet` op-code) and names SQL `cast(...)` key ordering as a non-row. Reran the census command over the three scoped dirs: every printed hit classifies under a stated exclusion — type-cast prose, `castId` coercions, SQL casts, archaeology quotes — and the residual set is empty, so the section's Empty verdict holds.

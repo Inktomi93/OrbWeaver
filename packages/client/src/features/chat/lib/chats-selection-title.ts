@@ -31,7 +31,7 @@ export function useChatsSelectionTitle(): ScreenTitle | null {
     if (data === undefined) {
       return null;
     }
-    // The user's own room name leads when there is one, so same-cast rooms read apart; participants otherwise.
+    // The user's own room name leads when there is one, so rooms sharing characters read apart; participants otherwise.
     return {
       name: chatRoomTitle(
         data.title,
