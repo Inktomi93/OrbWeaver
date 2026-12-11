@@ -7,7 +7,7 @@
 // `markTerminal` overwrites `updatedAt`, the lease column, with the reap instant. So the message carries both
 // the caller's `reason` and the lease age OBSERVED before that overwrite. A single shared sentence (what
 // shipped before) makes a respawn kill and a genuine grace-window expiry indistinguishable on the row forever
-// — which is exactly what a forensics lane had to work around for the 08-22 long-pass deaths. The sentences
+// — which is exactly what a forensics lane had to work around for earlier long-pass deaths. The sentences
 // themselves live in `reap-record.ts`, shared with the boot reclaim (the OTHER writer of `worker_died`), so
 // the two paths cannot drift into one wording; this sweep declares `heartbeat_stale`.
 //

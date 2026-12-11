@@ -132,6 +132,7 @@ seal the libs they name to the dir in the seal column. Package resolution protec
 | `echarts` + `echarts-for-react` | `charts/` (D52) | — |
 | `minisearch` | `primitives/macro-textarea/` + `fuzzy-search/` | two sanctioned homes (the lib's second is the generic browse-search hook) |
 | `zod` | `content/theme-scope/` clamp (§7) | isomorphic-pure; already a kit dep |
+| `ajv` + `ajv-formats` | `token-contract.ts` (package root, Node-only door) | DTCG source validation — pinned schemas reject invalid token data before Style Dictionary emits (§4) |
 | **dev** `style-dictionary` (v5, ESM/async) + `tailwindcss` + `tsx` + `@types/react`(-dom) | token codegen (§4) + typecheck | — |
 
 **DROPPED at D54 (do not re-add without a ledger decision):** `sonner` (→ Base UI Toast), `vaul`
@@ -163,7 +164,7 @@ Node token-authoring homes and type-only reexports follow [Spine-TypeScript §7.
     `tests/client/features/app-shell/touch-target-floor.suite.ct.tsx`. `data-density="compact"` tightens orthogonally to pointer. Avatar/switch
     display sizes are pointer-INDEPENDENT (never narrow — §13.9 D62 delta).
   - **container breakpoints** — `--container-cq-<rem>`, one step per container width in use (§3 — container queries use named tokens).
-  - **font rendering** — one rule on `:root` in `packages/ui/src/styles/globals.css`: `-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none;` (owner ruling). Grayscale antialiasing keeps macOS text thin on the dark themes; no synthesised bold or italic stands in for a face Geist does not ship. Chromium on Linux renders no smoothing difference, so the visible effect is macOS-only.
+  - **font rendering** — one rule on `:root` in `packages/ui/src/styles/primitives.css`: `-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none;` (owner ruling). Grayscale antialiasing keeps macOS text thin on the dark themes; no synthesised bold or italic stands in for a face Geist does not ship. Chromium on Linux renders no smoothing difference, so the visible effect is macOS-only.
   - **type** — the Geist scale (display/headline/title/body/label/mono per the seed table);
     **radius** (`base/control/card/full`); **z** scale; **motion** (`--motion-fast/base/layout` +
     `--ease-out-expo`, reduced-motion floor unlayered in globals.css per D43 §11.4e).

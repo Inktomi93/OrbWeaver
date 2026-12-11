@@ -240,7 +240,7 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | qwen4-max | schema | unstated; curated schema stands | schema | `json_object` and strict `json_schema` (qwen-so) | MATCH |
 | qwen3.8-flash | schema | schema | schema | `json_object` and `json_schema` | MATCH |
 | qwen3.8-27b | schema | schema | schema | `json_object` only on the Alibaba host; the Alibaba upstream lists no `structured_outputs` | OR routes schema away from Alibaba; MATCH per route |
-| qwen4-35b-a3b | schema | schema | false; curated schema stands | `json_object` only on the Alibaba host | NG WRONG: our reader ignores the list's false (P2, unprobed: NG answered 503) |
+| qwen4-35b-a3b | schema | schema | false; curated schema stands | `json_object` only on the Alibaba host | NG RIGHT: the reader keeps the list's stated false (`packages/inference/src/catalog/readers/nanogpt.ts:238`); the fold settles which tier stands (P2, unprobed: NG answered 503) |
 | qwen3.7-plus | schema | - | false; curated schema stands | `json_schema` supported | NG ≠ author; PROBE: NG `json_schema` answers 200 with conforming JSON; ours MATCH author |
 | kimi-k3.1-pro | schema | schema | schema | `json_object` and `json_schema` (kimi) | MATCH |
 | kimi-k3 | schema | unstated | schema | as above | LR ≠ author; PROBE: LR `json_schema` answers 200 with conforming JSON; ours MISSING on LR: no schema vehicle (P2) |

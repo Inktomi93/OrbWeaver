@@ -428,7 +428,7 @@ Per 1M tokens in USD, paid tier. Batch and Flex are half of Standard; Priority i
 
 - Base `https://generativelanguage.googleapis.com/v1beta/openai/`, serving chat completions, embeddings, images, videos and the model list. Docs \[/docs/openai]
 - `reasoning_effort` maps to `thinking_level` on Gemini 4 and 3 and to a budget on Gemini 2.5. `xhigh` maps to `xhigh` on `gemini-4-neon` and `gemini-4-hydrogen` only. `none` disables thinking on 2.5 only. Gemini fields ride `extra_body.google` (for example `thinking_config`, `cached_content`).
-- The shipped `google` provider row does not use this layer. Curated rows in `packages/inference/src/capability/sources/curated/google.ts` describe it for a user's `custom-openai` row pointed at it.
+- The shipped `google` provider row uses this layer through its compat route (`path: /v1beta/openai`, second entry in `packages/contracts/src/inference/builtin-providers.ts`). The layer is reached two ways — that route and a user's `custom-openai` row pointed at it; curated rows in `packages/inference/src/capability/sources/curated/google.ts` describe both scopes, and each compat fact holds on both.
 
 ## Endpoints not modelled
 

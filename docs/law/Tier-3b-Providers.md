@@ -63,7 +63,9 @@ rg -n '"@orb/inference/' packages tooling tests scripts   # => 0 hits (control: 
 rg -c '"@orb/contracts/' packages                          #     pattern on contracts hits many)
 
 # 2. The browser never imports it (node-only: subprocess, ONNX runtime, guarded fetch).
-rg -n '@orb/inference' packages/client packages/ui      # => 0 hits
+#    Quoted so a comment naming the module cannot print: the bare name has exactly one comment
+#    carrier today (features/preset/lib/capability-panel-model.ts:3); the quoted form is zero.
+rg -n '"@orb/inference' packages/client packages/ui     # => 0 hits
 
 # 3. The cake direction and the browser fence are the tier-3 backstop.
 pnpm depcruise                                          # rules: inference-cake, client-cake, ui-cake

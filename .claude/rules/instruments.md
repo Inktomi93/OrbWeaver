@@ -46,8 +46,9 @@ that identity; await child exit instead of polling `kill(pid, 0)`.
 
 `--eval` and `page.evaluate` argument rules live in `snap-driving` and `.claude/rules/browser-tests.md`; this
 file does not restate them. Write help prose in `tooling/src/snap/contract/help.ts` with single
-quotes, never backticks (a backtick ends the template literal at runtime); a flag summary must not
-contain `|`.
+quotes, never an UNESCAPED backtick (a raw backtick ends the template literal at runtime); the `|`
+conventions split by surface — a generated flag summary escapes every pipe (`P0\|P1`, rendered by
+flag-grammar), hand-written help lines use plain `|` as alternation inside angle brackets.
 
 ## Contrast and accessible-name probes
 

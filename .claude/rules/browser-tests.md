@@ -47,8 +47,11 @@ Run `pnpm test:ct:webkit <paths>` for the platform suites (`platform-*.suite.ct.
 ## Layout and viewport
 
 - Mount at the narrowest real production width, in a fixed-width, overflow-visible host.
-- `shell.css` switches to the mobile shell under 48rem (768px). Shoot desktop screenshots at 768px or
-  wider, or mount narrow components in a fixed-width container instead of a narrow viewport.
+- The mobile shell engages under 48rem (768px): the `shell-mobile`/`shell-desktop` variants (token
+  `breakpoint.shell`, emitted in `theme.css`) drive it from client styles and the panel-mode logic; the
+  `shell.css` regions adapt BELOW that with container queries, not viewport media queries. Shoot desktop
+  screenshots at 768px or wider, or mount narrow components in a fixed-width container instead of a
+  narrow viewport.
 - `snap --viewport` emulates size only, with a fine pointer. A tap-target or hit-zone claim needs real
   coarse-pointer touch emulation.
 

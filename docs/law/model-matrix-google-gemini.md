@@ -26,7 +26,7 @@ OpenRouter and the other routers serve Gemini too; their matrix belongs to the r
 | LIST | live `GET /v1beta/models` |
 | PROBE | live call with the operator key; small bodies, newest generation only |
 
-Ours reads `googleRows` in `packages/inference/src/capability/sources/curated/google.ts` (G below), `advertisedFromGoogle` in `packages/inference/src/capability/sources/advertised/google.ts` (ADV) and `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` (FLOOR). The advertised tier outranks the curated tier in the fold (`LADDER_PLACES` in `packages/inference/src/capability/synthesize.ts`). A cite names an entry by the leaf it states and the head of its `match.model`; "Row cites" maps each cite to its entry.
+Ours reads `googleRows` in `packages/inference/src/capability/sources/curated/google.ts` (G below), `advertisedFromGoogle` in `packages/inference/src/capability/sources/advertised/google.ts` (ADV) and `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` (FLOOR). The advertised tier outranks the curated tier in the fold (`FOLD_ORDER` over `EVIDENCE_TIERS` in `packages/inference/src/capability/synthesize.ts` + `packages/contracts/src/inference/evidence.ts`). A cite names an entry by the leaf it states and the head of its `match.model`; "Row cites" maps each cite to its entry.
 
 - MATCH: we state the vendor's value.
 - MISSING: no row states it, so the floor or an unrelated family row applies.

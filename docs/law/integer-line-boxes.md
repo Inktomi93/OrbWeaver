@@ -23,10 +23,10 @@ font size in the approved type hierarchy (24/20/16/15/13/10.5px) moves for this 
 Every multiplier that touches a line box, re-derived from the tree:
 
 1. **`--appearance-font-scale`** — `packages/ui/src/styles/primitives.css` `:root { font-size: calc(100% *
-   var(--appearance-font-scale)) }`, a registered number from the client appearance channel; a continuous slider, min 0.8 / max 1.5 / step 0.05
-   (`packages/client/src/features/app-shell/lib/appearance-bounds.ts:24-26`, contract clamp
-   `packages/contracts/src/settings/appearance.ts:31-33`), tested at scales {1, 1.25}
-   (`appearance-carrier-manifest.ts:104`). 12 of its 15 stops produce a non-integer root
+   var(--appearance-font-scale)) }`, a registered number from the client appearance channel; a continuous slider, min 0.8 / max 1.5 (`FONT_SCALE`, `packages/kit/src/font-scale/index.ts:7`) / step 0.05
+   (`packages/client/src/features/app-shell/lib/appearance-bounds.ts:19`, contract clamp
+   `packages/contracts/src/settings/appearance.ts:154`), tested at scales {1, 1.25}
+   (`tests/tooling/floor/appearance/appearance.test.ts:67-69`). 12 of its 15 stops produce a non-integer root
    (16×0.85 = 13.6px), so it stays continuous and needs the `round()` guard (§3b).
 2. **Density** — spacing only (`tiers.css` density blocks map the four `--spacing-*` vars); density
    never touches type. No constraint.

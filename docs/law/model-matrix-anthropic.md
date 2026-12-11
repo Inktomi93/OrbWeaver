@@ -137,7 +137,7 @@ Ours, every route: `replay: "signed"` and `displayModes: ["summarized", "omitted
 | Route | Vendor | Ours | Mark |
 | - | - | - | - |
 | OpenRouter, Fable, Mythos, Opus 5.5, Sonnet 5.5 | `reasoning.mandatory: true`, efforts low to max with xhigh (LIST) | advertised `mandatory`; measured `mode: "adaptive"` (`packages/inference/src/capability/sources/measured/openrouter.ts:53-70`); Sonnet 5.5 `mandatory` (`packages/inference/src/capability/sources/measured/openrouter.ts:73-90`) | MATCH |
-| OpenRouter, Haiku 5.5 | `mandatory: false`, efforts low to max plus `none`, default medium (LIST) | advertised `mode: "effort"`, not adaptive: the measured adaptive row's pattern omits `haiku-5.5` | MATCH on/off and ladder; mode spelled `effort` |
+| OpenRouter, Haiku 5.5 | `mandatory: false`, efforts low to max plus `none`, default medium (LIST) | advertised spells `mode: "effort"`, but the measured adaptive row matches `haiku-5.5` ids (`packages/inference/src/capability/sources/measured/openrouter.ts:64`; the probe log below records it answering 200 at adaptive, 2026-12-06), and the fold resolves haiku ADAPTIVE — measured outranks advertised (`packages/inference/src/capability/synthesize.ts:35-37`); the dedicated haiku row states tools only | MATCH on/off and ladder; mode resolves adaptive, diverging from the advertised spelling |
 | OpenRouter, Opus 4.8, Opus 4.7 | `default_enabled: false` (LIST) | advertised `defaultEnabled: false` | MATCH |
 | Agent SDK | the daemon row's `supportsAdaptiveThinking` and `effortLevels` | `packages/inference/src/capability/sources/advertised/agent-sdk.ts`; Sonnet 5.5 `mandatory` because the runtime cannot send `between_tools` (`anthropic.ts:600-616`) | MATCH |
 | Compat | `adaptive` answers 400; 5.x models think by default; the reply carries no thinking (DOCS \[/cli-sdks-libraries/libraries/openai-sdk]) | nothing route-specific | not checked: no built-in route uses it |
@@ -190,7 +190,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS \[/build-with-claude/thinking, /api/messages/create]) | the Mythos direct-wire row in `anthropic.ts`: `stop` only; the probe key answers 404, so the row is curated | MATCH |
 | Every model, API version `2026-10-21` | `temperature`, `top_p` and `top_k` answer 400 | we pin `2023-06-01` | MATCH for the pinned version |
 
-- OpenRouter states sampler names, not ranges. Its list carries `temperature`, `top_p` and `top_k` only for Sonnet 4.6, Opus 4.6, Opus 4.5 and Haiku 4.5. The advertised tier gives `temperature` the range 0 to 2 (`TEMP_RANGE`, `packages/inference/src/capability/sources/advertised/openrouter.ts`), wider than the vendor's 0 to 1. Not probed. LIST (OpenRouter)
+- OpenRouter states sampler names, not ranges. Its list carries `temperature`, `top_p` and `top_k` only for Sonnet 4.6, Opus 4.6, Opus 4.5 and Haiku 4.5. The advertised tier gives `temperature` the range 0 to 2 (`TEMP_RANGE`, `packages/inference/src/capability/sources/advertised/shared.ts:10`), wider than the vendor's 0 to 1. Not probed. LIST (OpenRouter)
 - OpenRouter Opus 5 and Opus 4.8 list no sampler and strip them upstream with no warning; ours `sampling: {}` (`packages/inference/src/capability/sources/measured/openrouter.ts:17-48`). MATCH
 - Compat takes `temperature` 0 to 1 and `top_p`, and ignores the penalties, `seed` and `logit_bias`. Ours `anthropic.ts:162-180`. MATCH
 - The Agent SDK runtime exposes no sampler; ours `sampling: {}` (`anthropic.ts:806-824`). MATCH
