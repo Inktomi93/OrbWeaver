@@ -332,28 +332,7 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
     "cheap",
   );
   // The capability half: a row that continues a trailing assistant and carries mid-conversation system rows.
-  const prefillRow = await game.root.services.connection.create({
-    principal: game.owner,
-    providerId: CUSTOM_OPENAI_PROVIDER_ID,
-    credentialId: null,
-    baseUrl: CORPUS_PROVIDER_ENDPOINT,
-    model: CORPUS_TEXT_MODEL,
-    declared: {
-      kind: "generation",
-      generation: {
-        input: ["text"],
-        context: { window: 32_000 },
-        tools: { parallel: true, silencesProse: false },
-        turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
-      },
-      server: { detectServer: false },
-      routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
-      ],
-    },
-  });
-  await game.caller.connection.setBinding({ task: "chat", connectionId: prefillRow.id });
+  await bindPrefillRefusedBesideTools(game);
   const tailOpen = "The keeper's hand stops halfway to the bell.";
   await game.root.services.chat.setChatInjection({
     principal: game.owner,
@@ -383,6 +362,33 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
   const plainMessages = inputMessages((await wireOf(plain, () => send(plain))).bodies[0]);
   expect(JSON.stringify(plainMessages.at(-1))).toContain(stateOpening);
 });
+
+/** Binds the room's chat task to a custom row that takes tools and continues a trailing assistant row, on routes
+ *  that state no `prefillWithTools`, so they keep the OpenAI-shaped default: the stamp is refused beside tools. */
+async function bindPrefillRefusedBesideTools(h: ChatRoot): Promise<void> {
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: true, silencesProse: false },
+        turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
+      },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      ],
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+}
 
 // The other half of the prefill verdict: on a route whose `prefillWithTools` is `refused` (the OpenAI-shaped
 // default), TOOLS stand a tail prefill down — the route answers `prefillFitFor` with not-honored and the notice.
@@ -504,6 +510,36 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
   } finally {
     cheapUnsubscribe();
   }
+});
+
+// A Continue whose tools stand its row down is told so with the Continue's own notice: the row rides unstamped, the
+// model writes a new reply, and the user learns why. No authored prefill is involved, so nothing else would say it.
+test("a folded Continue that carries tools stands its row down and raises the Continue's notice", async () => {
+  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods."), (): Response => turnRpgReply("He rings it twice.")]);
+  await bindPrefillRefusedBesideTools(game);
+  const sent = await game.root.services.chat.send({ principal: game.owner, chatId: game.chatId, content: "hi" });
+  await game.root.settleBackground();
+  const reply = sent.messages.findLast((message) => message.role === "assistant");
+  if (reply === undefined) {
+    throw new Error("the send wrote no reply to continue");
+  }
+  const adjustments: string[] = [];
+  const unsubscribe = game.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+    if (event.type === "warning" && event.chatId === game.chatId && event.code === SETTINGS_ADJUSTED_CODE) {
+      adjustments.push(event.adjustment);
+    }
+  });
+  try {
+    const { bodies } = await wireOf(game, () => game.root.services.chat.continueTurn({ principal: game.owner, chatId: game.chatId, messageId: reply.id }));
+    await game.root.settleBackground();
+    // The tools rode the Continue's request, and its trailing row went unstamped.
+    expect(Array.isArray(toolsOf(bodies[0]))).toBe(true);
+    expect(JSON.stringify(inputMessages(bodies[0]))).not.toContain('"prefix":true');
+  } finally {
+    unsubscribe();
+  }
+  expect(adjustments).toContain(WARNING_CODE.prefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
 });
 
 // The stand-down is the route's answer, not a rule of its own: a custom row that declares its route honors a

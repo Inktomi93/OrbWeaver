@@ -8,7 +8,7 @@
 //     branded ids, enum literals, plain scalars, and `MessageView` — credentials/secrets/baseUrls are
 //     TYPE-LEVEL UNREPRESENTABLE (no member declares a field to carry one).
 
-import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WordListId, WorldEntryId } from "@orb/kit/ids";
 import type { ImageAspectRatio } from "#imagery";
 import type { ChatApi, EffortLevel, ModelDelta, OwnServerFeature, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
@@ -346,6 +346,8 @@ export interface ChatSettingsAdjustedWarning {
   sentCount?: number | undefined;
   /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
   cause?: KnobDropCause | undefined;
+  /** The library list that held a ban skipped as a name in the room (`name-in-room`), by id: the host's client names it. */
+  wordListId?: WordListId | undefined;
   /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
   autoApi?: ChatApi | undefined;
   /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
@@ -758,6 +760,9 @@ export type ChatBusEvent =
       sentCount?: number | undefined;
       /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
       cause?: KnobDropCause | undefined;
+      /** The library list that held a ban skipped as a name in the room: an id, never the list's name, which is the
+       *  host's free text. The host's client names it from its own library; a member's names nothing. */
+      wordListId?: WordListId | undefined;
       /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
       autoApi?: ChatApi | undefined;
       /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */

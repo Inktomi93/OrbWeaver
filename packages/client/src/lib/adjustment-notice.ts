@@ -7,11 +7,23 @@ import type { AdjustedKnob, ChatSettingsAdjustedWarning, KnobDropCause } from "@
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
+import type { WordListId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
 import { CHAT_CONTINUE_REPLY_NAME } from "./chat-continue-names.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "./context-names.ts";
+import { RESPONSE_PREFILL_NAME } from "./injection-copy.ts";
 import type { NotifyNotice } from "./notify.ts";
 import { CHAT_API_LABELS } from "./provider-labels.ts";
+
+/** Who reads a room's notice: the host, whose preset and library the turn ran, or a member, who can change neither and
+ *  so gets no editing advice. `wordLists` names the host's library lists by id; a member's is empty. */
+export interface NoticeReader {
+  readonly host: boolean;
+  readonly wordLists: ReadonlyMap<WordListId, string>;
+}
+
+/** The host with no library read: a notice that names no list reads the same for every host. */
+export const HOST_READER: NoticeReader = { host: true, wordLists: new Map<WordListId, string>() };
 
 /** The notice a pinned Protocol raises when it gave up a setting that another Protocol of the connection would have kept. */
 const PINNED_ROUTE_FELL_BACK_TITLE = "Another protocol could send this turn whole";
@@ -81,7 +93,7 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
     case "prefill_suppressed_by_tools":
       return `A reply the model continues can't also call a tool, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
     case "tail_prefill_suppressed_by_tools":
-      return "A reply the model continues can't also call a tool, so the assistant prefill at the end of your prompt goes as a finished message and the model writes a new reply.";
+      return `A reply can't start from a ${RESPONSE_PREFILL_NAME} while tools are offered, so the one at the end of the prompt goes as an ordinary message and the model writes its own reply.`;
     case "prefill_continuation_lost":
       return `This connection can't continue a reply, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
     case "tool_choice_downgraded":
@@ -280,7 +292,7 @@ function knobConflictNotice({ knob, keptKnob }: ChatSettingsAdjustedWarning): No
  *
  *  Exhaustive by `assertNever` like its parent: a new `PROVIDER_ADJUSTMENT_KINDS` member fails `tsc` here
  *  until it is given copy, which is the whole point of surfacing the classes as data rather than as prose. */
-export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
+export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning, reader: NoticeReader = HOST_READER): NotifyNotice {
   const kind = warning.adjustment;
   switch (kind) {
     case "cache_control_adjusted":
@@ -289,7 +301,7 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
         description: "This connection couldn't apply all your requested cache controls. Check its cache settings; provider-managed caching may still run.",
       };
     case "sampling_knob_dropped":
-      return knobDroppedNotice(warning);
+      return knobDroppedNotice(warning, reader);
     case "sampling_knob_conflict":
       return knobConflictNotice(warning);
     case "sampling_knob_clamped": {
@@ -374,11 +386,7 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
         title: "Tools were on, so the reply wasn't continued",
       };
     case "tail_prefill_suppressed_by_tools":
-      return {
-        description:
-          "This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. So the assistant prefill at the end of your prompt was sent as a finished message, and the model wrote a new reply.",
-        title: "Tools were on, so the reply didn't start from your prefill",
-      };
+      return tailPrefillNotice(reader);
     case "prefill_continuation_lost":
       return {
         description: `So ${CHAT_CONTINUE_REPLY_NAME} sent the text as a finished message, and the model wrote a new reply.`,
@@ -433,7 +441,19 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
   }
 }
 
-function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
+// A plain send that offered tools stood the prompt's tail prefill down. Tools are only offered, so the copy claims no
+// tool ran, and it never speaks of continuing: that is the Continue notice's. The prompt is the host's, so only the
+// host is told how to keep the prefill.
+function tailPrefillNotice(reader: NoticeReader): NotifyNotice {
+  const whose = reader.host ? "Your" : "The host's";
+  const fix = reader.host ? ` To use the ${RESPONSE_PREFILL_NAME}, turn this chat's tools off. To stop this notice, remove the ${RESPONSE_PREFILL_NAME}.` : "";
+  return {
+    description: `${whose} prompt ends with a ${RESPONSE_PREFILL_NAME}, and a reply can't start from one while tools are offered. So it was sent as an ordinary message, and the model wrote its own reply.${fix}`,
+    title: `Tools were on, so the reply didn't start from the ${RESPONSE_PREFILL_NAME}`,
+  };
+}
+
+function knobDroppedNotice(warning: ChatSettingsAdjustedWarning, reader: NoticeReader): NotifyNotice {
   // NO FALLBACK LABEL: `knob` is absent only if a producer ever raises this class without saying which
   // setting it dropped, and naming an arbitrary knob there would be a lie about the user's own settings.
   const knob = warning.knob;
@@ -447,7 +467,7 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
     return retries;
   }
   if (warning.cause === "name-in-room") {
-    return nameInRoomNotice(knob);
+    return nameInRoomNotice(knob, warning.wordListId === undefined ? undefined : reader.wordLists.get(warning.wordListId), reader.host);
   }
   return {
     description: samplingDropDescription(knob, warning.cause),
@@ -571,14 +591,23 @@ function banHome(knob: AdjustedKnob | undefined): string {
   return knob === "wordLists" ? "a word list the preset attaches" : "the preset's own phrases";
 }
 
-/** A ban the user set was skipped because its phrase is the name of someone in this chat: names are never banned
- *  (D358), so the ban gives way rather than cut a name out of every reply. The phrase and the list's name are the host's,
- *  so the room hears only where the ban lives. */
-function nameInRoomNotice(knob: AdjustedKnob | undefined): NotifyNotice {
+/** A ban the host set was skipped because its phrase is the name of someone in this chat: names are never banned
+ *  (D358), so the ban gives way rather than cut a name out of every reply. The title names where the ban lives: the
+ *  list by its name when the host's library holds it, else a word list, or the preset's own phrases. Only the host can
+ *  remove the ban, so only the host is told where. `listName` is the host's own library name, never a bus field. */
+function nameInRoomNotice(knob: AdjustedKnob | undefined, listName: string | undefined, host: boolean): NotifyNotice {
+  const { where, remove } = knob === "wordLists" ? listBanHome(listName) : { where: "the preset's own phrases", remove: "the preset's Words section" };
   return {
-    description: `A banned phrase in ${banHome(knob)} is the name of someone in this chat. Names are never banned, so that ban was skipped for this reply. To keep the ban, reword the phrase in the preset's Words section or the list.`,
-    title: "A ban was skipped: it names someone here",
+    description: `Names of the people in this chat are never banned, so that ban was skipped for this reply.${host ? ` If you don't need it, remove it from ${remove}.` : ""}`,
+    title: `A ban in ${where} was skipped: it names someone here`,
   };
+}
+
+// A library list by its name, or unnamed where the reader's library does not hold it.
+function listBanHome(listName: string | undefined): { readonly where: string; readonly remove: string } {
+  return listName === undefined
+    ? { where: "a word list", remove: "its list in your Word lists library" }
+    : { where: `the list "${listName}"`, remove: `"${listName}" in your Word lists library` };
 }
 
 /** Every banned phrase went unsent: the server's own rule, its tokenizer, or a connection that states no phrase ban. */

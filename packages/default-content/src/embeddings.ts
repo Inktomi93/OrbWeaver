@@ -9,5 +9,5 @@ const vectors = data.filter((row): row is SeedVector => SEED_VECTOR_KINDS.includ
 /** A byte or embedding-space change misses the seed cache and uses normal inference. */
 export function findSeedEmbedding(hash: string, space: string, kind: string): SeedEmbeddingResult | null {
   const row = vectors.find((entry) => entry.hash === hash && entry.model === space && entry.kind === kind);
-  return row === undefined ? null : { model: row.model, vector: Float32Array.from(row.vector) };
+  return row === undefined ? null : { model: row.model, vector: Float32Array.from(row.vector), textEncodingVersion: row.textEncodingVersion };
 }

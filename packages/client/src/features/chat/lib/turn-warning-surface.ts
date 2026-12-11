@@ -12,14 +12,18 @@
 // default preset, which only the host's client can read, so a member's pair carries no preset and a member's notice has
 // no Params door. The room bus names the turn's provider and model and no connection row, so two rows on one provider
 // and model are one connection here.
+//
+// A ban skipped as a name in the room names its library list by id, so for the host the surface reads the host's own
+// library before it speaks, and the notice names the list. A member's notice names no list and gives no editing advice:
+// the preset and the library are the host's. Only the notice's words wait on that read; the cadence has already decided.
 
 import type { AdjustedKnob, ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { RegexScriptRow } from "@orb/contracts/regex";
-import type { ChatId, PresetId, RegexScriptId } from "@orb/kit/ids";
+import type { ChatId, PresetId, RegexScriptId, WordListId } from "@orb/kit/ids";
 import type { ChatBusDeps } from "#data";
-import type { NotifyAction, NotifyNotice } from "#lib";
+import type { NoticeReader, NotifyAction, NotifyNotice } from "#lib";
 import { isStopRowShown, noteServerStoppedScript } from "#lib";
 import type { PresetKnobTarget } from "#state";
 import { createTurnWarningCadence } from "./turn-warning-cadence.ts";
@@ -46,6 +50,10 @@ export interface WarningSurfaceDeps {
   readonly openParams: (presetId: PresetId, knob?: PresetKnobTarget) => NotifyAction;
   /** The host's own script with this id, or `null` when the library does not hold it or cannot be read. */
   readonly scriptOf: (scriptId: RegexScriptId) => Promise<Pick<RegexScriptRow, "id" | "name" | "findRegex"> | null>;
+  /** Whether this viewer hosts the room, and so owns the preset and the word lists its turns run. */
+  readonly viewerIsHost: (chatId: ChatId) => boolean;
+  /** The viewer's own word lists by id, empty when the library cannot be read. */
+  readonly wordListNames: () => Promise<ReadonlyMap<WordListId, string>>;
 }
 
 // Joins the preset and connection into the cadence's pair key; no id, provider or model holds a NUL.
@@ -80,13 +88,28 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
     warnings.some((warning) => warning.code === OWN_SERVER_FEATURES_IGNORED_CODE) ? (deps.openOwnServerOptions(chatId) ?? deps.openConnections) : undefined;
   // A tokenizer that could not answer is the connection's to fix, for the host and a member alike.
   const tokenizerDoor = (warnings: readonly ChatWarning[]): NotifyAction | undefined => (warnings.some(isUnansweredPhrases) ? deps.openConnections : undefined);
-  const raise = (notice: NotifyNotice, warnings: readonly ChatWarning[], chatId: ChatId): void => {
+  const say = (notice: NotifyNotice, warnings: readonly ChatWarning[], chatId: ChatId): void => {
     const action =
       ownServerDoor(warnings, chatId) ??
       warnings.map((warning) => actionFor.get(warning.code)).find((found) => found !== undefined) ??
       tokenizerDoor(warnings) ??
       paramsDoor(warnings, chatId);
     deps.warn(action === undefined ? notice : { ...notice, action });
+  };
+  // Words the reader's own library names wait on its read; every other notice is said at once.
+  const raise = (noticeFor: (reader: NoticeReader) => NotifyNotice, warnings: readonly ChatWarning[], chatId: ChatId): void => {
+    const host = deps.viewerIsHost(chatId);
+    if (!(host && warnings.some(namesWordList))) {
+      say(noticeFor({ host, wordLists: new Map<WordListId, string>() }), warnings, chatId);
+      return;
+    }
+    // `wordListNames` settles to an empty map on a failed read, so a rejection here is this module's own defect.
+    deps
+      .wordListNames()
+      .then((wordLists) => {
+        say(noticeFor({ host, wordLists }), warnings, chatId);
+      })
+      .catch(globalThis.reportError);
   };
   // Each skipped script's latest report this session, by id, in the order first reported.
   const skipped = new Map<RegexScriptId, { readonly name: string | null } & Pick<ChatRegexNotAppliedWarning, "cause" | "pass">>();
@@ -131,12 +154,12 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
         raiseSkipped(now).catch(globalThis.reportError);
         return;
       }
-      raise(warningNotice(now), [now], chatId);
+      raise((reader) => warningNotice(now, reader), [now], chatId);
     },
     onTurnSettled: (chatId): void => {
       const drops = cadence.turnSettled(chatId);
       if (drops !== null) {
-        raise(turnDropsNotice(drops), drops, chatId);
+        raise((reader) => turnDropsNotice(drops, reader), drops, chatId);
       }
     },
   };
@@ -150,7 +173,7 @@ const MAX_CONTEXT_KNOB = "maxContextTokens" satisfies PresetKnobTarget;
  *  reworded and a list the library does not hold is re-picked, both in the Words section, and a Max context past the
  *  model's window is lowered. */
 function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
-  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptPhrase(warning)) {
+  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptPhrase(warning) || isNameInRoom(warning)) {
     return WORDS_TARGET;
   }
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.contextWindowClamped ? MAX_CONTEXT_KNOB : undefined;
@@ -164,6 +187,16 @@ function isUnbannablePhrases(warning: ChatWarning): boolean {
 /** A word list or slop list the preset names and the library does not hold. */
 function isMissingList(warning: ChatWarning): boolean {
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "missing-list";
+}
+
+/** A ban skipped because it names someone in the room: the preset's Words section holds it or the list it attaches. */
+function isNameInRoom(warning: ChatWarning): boolean {
+  return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "name-in-room";
+}
+
+/** A warning that names a word list by id, which only the reader's library can name. */
+function namesWordList(warning: ChatWarning): boolean {
+  return warning.code === SETTINGS_ADJUSTED_CODE && warning.wordListId !== undefined;
 }
 
 /** Banned phrases the server's tokenizer could not check: the connection's tokenize endpoint is what to fix. */

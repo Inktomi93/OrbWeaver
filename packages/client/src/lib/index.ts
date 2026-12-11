@@ -5,7 +5,8 @@ export { APPEARANCE_ATTRIBUTE_PREFIX, APPEARANCE_CHANNEL_ROWS } from "@orb/kit/a
 // `cn` is @orb/ui's, re-exported here for client callers (docs/law/UI-Architecture-and-Layout.md, lib/ entry).
 export { cn } from "@orb/ui/lib";
 export { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "./account-field-names.ts";
-export { partialDropOf, resolvedWarningText, sentClause, settingsAdjustedNotice } from "./adjustment-notice.ts";
+export type { NoticeReader } from "./adjustment-notice.ts";
+export { HOST_READER, partialDropOf, resolvedWarningText, sentClause, settingsAdjustedNotice } from "./adjustment-notice.ts";
 export { AppFailureSurface } from "./app-failure-surface.tsx";
 export { APP_READY_ATTR } from "./app-ready-attribute.ts";
 export { APPEARANCE_OWNER_KEYS, appearanceDependenciesSet, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
@@ -283,6 +284,7 @@ export {
   NEEDS_CONTINUATION,
   OFFER_CHOICES_ONE_SHOT,
   REGENERATE_PLAIN_HELPER,
+  RESPONSE_PREFILL_NAME,
   RESPONSE_SPEAKER_CUE,
   ROOM_PICTURES_NOTE,
   ROOM_READ_FAILED_CAUSE,

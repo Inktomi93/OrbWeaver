@@ -71,22 +71,23 @@ function assertSpace(model: string, dim: number, vector: Float32Array): void {
   }
 }
 
-/** A precomputed vector for these bytes, only when it is as wide as the generation. The seeds are made at the
- *  encoder's native width and the space tag carries no width, so a declared narrower width must embed live. */
+/** A precomputed vector for these bytes, only when it is as wide as the generation and, for text, made under the
+ *  encoder's own text encoding. The seeds are made at the encoder's native width and the space tag carries neither
+ *  the width nor the windowing recipe, so a declared narrower width or another recipe must embed live. */
 function seedFor(
   ctx: EmbeddingsContext,
   { hash, kind, generation }: { readonly hash: string; readonly kind: "card-text" | "image-raw"; readonly generation: PinnedGeneration },
 ): { readonly model: string; readonly vector: Float32Array<ArrayBuffer> } | null {
-  // Packaged card vectors predate lossless native windows and carry no recipe provenance.
-  if (
-    kind === "card-text" &&
-    generation.connection.capability.kind === "embedding" &&
-    generation.connection.capability.embedding.localTextEncoding !== undefined
-  ) {
+  const seeded = ctx.precomputedEmbedding?.(hash, generation.space, kind, generation.connection) ?? null;
+  if (seeded === null || seeded.vector.length !== generation.dims) {
     return null;
   }
-  const seeded = ctx.precomputedEmbedding?.(hash, generation.space, kind, generation.connection) ?? null;
-  return seeded !== null && seeded.vector.length === generation.dims ? seeded : null;
+  if (kind === "image-raw") {
+    return seeded;
+  }
+  const capability = generation.connection.capability;
+  const encoding = capability.kind === "embedding" ? capability.embedding.localTextEncoding : undefined;
+  return seeded.textEncodingVersion === (encoding?.version ?? null) ? seeded : null;
 }
 
 /** card-text → `character_embeddings` (hash-gated; the staleness gate short-circuits before the embed —

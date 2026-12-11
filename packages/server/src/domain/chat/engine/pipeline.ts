@@ -756,9 +756,12 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
  *  pipeline and the turn's compose agree. Both tool channels count: `attachedToolNames` (the executed set) and
  *  `terminalTools` (the folded set, attached `tool_choice:"auto"`).
  *
- *  The verdict's loud half: an authored tail prefill (an assistant injection at depth 0) that only the tools stood
- *  down carries the route's warning, so it never vanishes silently. A model that cannot continue at all stays quiet;
- *  the tools changed nothing there. */
+ *  The verdict's loud half: a continuation that only the tools stood down carries the route's warning, so it never
+ *  vanishes silently. A Continue raises the route's own drop, which names that action; any other turn whose authored
+ *  tail prefill (an assistant injection at depth 0) was stood down raises the prefill's drop, which names no action
+ *  the user did not take. The stand-down happens here, before compose, so compose's `prefill-stamp-with-tools` row
+ *  never sees a chat turn's stamp and cannot raise the Continue's drop itself. A model that cannot continue at all stays
+ *  quiet; the tools changed nothing there. */
 function prefillVerdictOf(
   args: RunTurnPipelineArgs,
   inChatInjections: readonly ChatInjection[],
@@ -767,11 +770,14 @@ function prefillVerdictOf(
     return { honored: false, warning: null };
   }
   const fit = prefillFitFor(args.connection, { tools: turnCarriesTools(args) ? "offered" : "absent" });
+  if (fit.warning === undefined) {
+    return { honored: fit.honored, warning: null };
+  }
+  if (args.kind === "continue") {
+    return { honored: fit.honored, warning: fit.warning };
+  }
   const authoredTail = inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0);
-  // The route's drop, told as the authored prefill's: the route names the Continue verb's stamped row, an action this
-  // turn may never have taken.
-  const warning = authoredTail && fit.warning !== undefined ? { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message } : null;
-  return { honored: fit.honored, warning };
+  return { honored: fit.honored, warning: authoredTail ? { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message } : null };
 }
 
 /** The preset's authored chain of thought (`reasoningSeed`) rides the turn WHOLESALE: the transports own every
