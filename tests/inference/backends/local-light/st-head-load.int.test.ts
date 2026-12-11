@@ -41,7 +41,8 @@ export const fetch = () => Promise.reject(new Error("the scripted kernel never f
 `;
 }
 
-test("a reranker whose head files are not JSON fails the rerank as the typed head error naming the file", async () => {
+/** Rerank on the built-in reranker with `files` seeded into its model cache at the row's own revision; returns the failure. */
+async function rerankFailureWith(files: Readonly<Record<string, string | Uint8Array>>): Promise<ProviderError> {
   await using construction = new AsyncDisposableStack();
   const directory = await ownedTempDir(construction, "orb-st-head-");
   const kernelPath = join(directory, "kernel.mjs");
@@ -59,9 +60,11 @@ test("a reranker whose head files are not JSON fails the rerank as the typed hea
   if (revision === undefined) {
     throw new Error("the built-in reranker row states no revision");
   }
-  const poolingPath = join(root.modelCacheDir, connection.model, revision, POOLING_FILE);
-  await mkdir(dirname(poolingPath), { recursive: true });
-  await writeFile(poolingPath, NOT_JSON);
+  for (const [file, content] of Object.entries(files)) {
+    const path = join(root.modelCacheDir, connection.model, revision, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+  }
   const failure = await root.app.runtime.executor
     .rerank({ signal: new AbortController().signal, connection, query: "q", documents: [{ id: "doc-0", text: "d" }] })
     .then(
@@ -71,5 +74,32 @@ test("a reranker whose head files are not JSON fails the rerank as the typed hea
   if (!(failure instanceof ProviderError)) {
     throw new Error(`the rerank did not fail as a ProviderError: ${String(failure)}`);
   }
+  return failure;
+}
+
+test("a reranker whose head files are not JSON fails the rerank as the typed head error naming the file", async () => {
+  const failure = await rerankFailureWith({ [POOLING_FILE]: NOT_JSON });
   expect(failure.message).toContain(POOLING_FILE);
+});
+
+// A safetensors file is an 8-byte little-endian header length, then that many bytes of JSON, then the tensor data.
+function safetensorsWithHeader(header: string): Uint8Array {
+  const text = new TextEncoder().encode(header);
+  const bytes = new Uint8Array(8 + text.length);
+  new DataView(bytes.buffer).setBigUint64(0, BigInt(text.length), true);
+  bytes.set(text, 8);
+  return bytes;
+}
+
+test("a reranker whose safetensors header is not JSON fails the rerank as the typed head error", async () => {
+  const dense = JSON.stringify({ ["in_features"]: 2, ["out_features"]: 2, ["activation_function"]: "torch.nn.modules.linear.Identity" });
+  const failure = await rerankFailureWith({
+    [POOLING_FILE]: JSON.stringify({ ["pooling_mode"]: "cls" }),
+    "2_Dense/config.json": dense,
+    "4_Dense/config.json": dense,
+    "2_Dense/model.safetensors": safetensorsWithHeader(NOT_JSON),
+    "3_LayerNorm/model.safetensors": safetensorsWithHeader(NOT_JSON),
+    "4_Dense/model.safetensors": safetensorsWithHeader(NOT_JSON),
+  });
+  expect(failure.message).toContain("safetensors header");
 });

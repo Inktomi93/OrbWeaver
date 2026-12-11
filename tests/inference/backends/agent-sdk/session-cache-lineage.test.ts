@@ -14,12 +14,22 @@ const CONNECTION = createSeededIds(FIXTURE_ID_CURSOR).typeId("user_connection");
 
 const turn = (role: AgentSeedTurn["role"], value: string): AgentSeedTurn => ({ role, content: [{ type: "text", text: value }] });
 
-test("a greeting-first chat whose transcript diverges entirely is reseeded under the recorded id, and one that keeps the greeting forks", async () => {
+test("a greeting-first chat whose transcript diverges entirely is reseeded under the recorded id", async () => {
   const cache = new SessionCache(log);
   const first = await cache.ensureSeededSession(CHAT, CONNECTION, [turn("assistant", "greeting"), turn("user", "hi"), turn("assistant", "hello")]);
   expect(first.disposition).toBe("seeded");
   const slid = await cache.ensureSeededSession(CHAT, CONNECTION, [turn("assistant", "another greeting"), turn("user", "yo")]);
   expect(slid).toEqual({ sessionId: first.sessionId, disposition: "reseeded" });
-  const swiped = await cache.ensureSeededSession(CHAT, CONNECTION, [turn("assistant", "another greeting"), turn("user", "yo"), turn("assistant", "edited")]);
-  expect(swiped.disposition).not.toBe("reseeded");
+});
+
+test("a greeting-first chat that keeps its greeting and user turn forks to a new lineage, and swiping back re-adopts the first", async () => {
+  const cache = new SessionCache(log);
+  const greeting = turn("assistant", "greeting");
+  const first = await cache.ensureSeededSession(CHAT, CONNECTION, [greeting, turn("user", "hi"), turn("assistant", "hello")]);
+  expect(first.disposition).toBe("seeded");
+  const swiped = await cache.ensureSeededSession(CHAT, CONNECTION, [greeting, turn("user", "hi"), turn("assistant", "another take")]);
+  expect(swiped.disposition).toBe("forked");
+  expect(swiped.sessionId).not.toBe(first.sessionId);
+  const back = await cache.ensureSeededSession(CHAT, CONNECTION, [greeting, turn("user", "hi"), turn("assistant", "hello")]);
+  expect(back).toEqual({ sessionId: first.sessionId, disposition: "readopted" });
 });
