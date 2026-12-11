@@ -39,7 +39,6 @@ import {
   sdkWarnings,
   standardSampling,
   toChatResult,
-  unsentVerbosity,
   withMessageOptions,
 } from "#backends/language-model";
 import type { DrainCallbacks, StreamDrain, WitnessBook } from "#backends/wire";
@@ -170,7 +169,6 @@ function anthropicOptions(
   const { toolCache } = model;
   const { knobs, structured: plan } = turn;
   const { thinking, effort } = turn.reasoning.spelling;
-  warnings.push(...unsentVerbosity(knobs, ANTHROPIC_WIRE));
   const modelled = {
     ...(model.automaticCache === null ? {} : ({ cacheControl: { ...model.automaticCache.directive } } satisfies Partial<AnthropicLanguageModelOptions>)),
     // `sendReasoning` is deliberately NOT spelled: the SDK's request builder defaults it to true

@@ -2,7 +2,7 @@ import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
-import { plannedOptions, standardSampling, unsentVerbosity } from "#backends/language-model";
+import { plannedOptions, standardSampling } from "#backends/language-model";
 import { effortWordOf } from "#backends/wire";
 import type { GoogleChatRequest } from "#contract";
 import { historyCarriesImage, ProviderError } from "#contract";
@@ -96,7 +96,6 @@ export function googleOptions(
   validateCachedContent(req, extras);
   const { knobs } = turn;
   const { thinkingConfig } = turn.reasoning.spelling;
-  warnings.push(...unsentVerbosity(knobs, GOOGLE_WIRE));
   return {
     ...standardSampling(
       spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,

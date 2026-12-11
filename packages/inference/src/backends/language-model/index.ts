@@ -3,7 +3,7 @@
 
 export type { WirePlan, WrapFetchArgs } from "./contract.ts";
 export { captureOf, wrapFetch } from "./fetch.ts";
-export { plannedOptions, standardSampling, unsentVerbosity } from "./options.ts";
+export { plannedOptions, standardSampling } from "./options.ts";
 export {
   buildWirePlan,
   priorReplyMediaWithheld,
