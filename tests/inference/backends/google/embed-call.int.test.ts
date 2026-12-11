@@ -6,6 +6,7 @@
 // wrong width, is refused rather than stored in the wrong place or the wrong space. Entry: the executor's `embed` and
 // `imageEmbed`, Google's host scripted.
 // Model ids: gemini-embedding-001 stays beside gemini-embedding-2, because the two answer with different usage and width and the case reads both.
+import { ProviderError } from "@orb/inference";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -170,6 +171,20 @@ test("an image URL with no image extension is refused before any call", async ()
   );
   expect(error).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("typed image URL") });
   expect(sent, "the refusal is decided before Google is called").toEqual([]);
+});
+
+test("image bytes the image transform cannot decode leave as a typed provider error before any call, and a decodable image is a positive control", async () => {
+  const sent: Sent[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: embedHost(sent, { width: FULL_WIDTH }) });
+  const connection = await wireConnection(root, { task: "imageEmbed", providerId: "google", model: IMAGE_MODEL });
+  const signal = new AbortController().signal;
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.imageEmbed({ signal, connection, input: { kind: "image", input: new TextEncoder().encode("not an image") } }),
+  );
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(sent, "the refusal is decided before Google is called").toEqual([]);
+  const decoded = await root.app.runtime.executor.imageEmbed({ signal, connection, input: { kind: "image", input: PNG_DATA_URL } });
+  expect(decoded.vectors).toHaveLength(1);
 });
 
 test("a text query on the multimodal model is sent in the model's retrieval scaffold", async () => {

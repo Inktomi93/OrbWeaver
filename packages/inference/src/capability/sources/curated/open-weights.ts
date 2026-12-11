@@ -21,7 +21,7 @@ export const openWeightRows = [
     },
     evidence: {
       dated: "2026-12-06",
-      cite: "huggingface.co/moonshotai/Kimi-K2-Instruct docs/tool_call_guidance.md (tool calling on vLLM and the vendor API); platform.moonshot.ai/docs/guide/kimi-k3-tool-calling-best-practice; docs.vllm.ai/en/latest/features/tool_calling `kimi_k2` parser, moonshotai/Kimi-K2-Instruct",
+      cite: "https://huggingface.co/moonshotai/Kimi-K2-Instruct/blob/main/docs/tool_call_guidance.md (tool calling on vLLM and the vendor API); platform.moonshot.ai/docs/guide/kimi-k3-tool-calling-best-practice; docs.vllm.ai/en/latest/features/tool_calling `kimi_k2` parser, moonshotai/Kimi-K2-Instruct",
     },
   },
   // A named tool under thinking is a 400. K2.6 thinks by default and turns it off with `thinking.type: disabled`, a
@@ -172,7 +172,7 @@ export const openWeightRows = [
     },
     evidence: {
       dated: "2026-12-06",
-      cite: "platform.minimax.io/docs/guides text-m2-function-call (tool use with interleaved thinking); huggingface.co/MiniMaxAI/MiniMax-M2 docs/vllm_deploy_guide.md and recipes.vllm.ai MiniMax-M2: --enable-auto-tool-choice --tool-call-parser minimax_m2",
+      cite: "platform.minimax.io/docs/guides text-m2-function-call (tool use with interleaved thinking); https://huggingface.co/MiniMaxAI/MiniMax-M2/blob/main/docs/vllm_deploy_guide.md and recipes.vllm.ai MiniMax-M2: --enable-auto-tool-choice --tool-call-parser minimax_m2",
     },
   },
   {

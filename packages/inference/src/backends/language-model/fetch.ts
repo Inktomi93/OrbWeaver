@@ -5,6 +5,9 @@
 //   • Error bodies are read capped at `ERROR_BODY_LIMIT` with `reader.cancel()` past it, then handed to the SDK as a
 //     re-framed `Response` so its own failed-response handler classifies the scrubbed text. The read over-reads by
 //     `secretScrubReach`, decodes, scrubs and only then slices (`backends/http/capped-body.ts`).
+//   • A successful reply that declares JSON is read whole at `SUCCESS_BODY_LIMIT` before the SDK sees it, since the SDK's
+//     own JSON handler reads to its far larger download bound; a body past the limit is refused. The gate is the declared
+//     content type, as `ollama-native.ts` and `response-map.ts` read it, so an event or NDJSON stream passes unread.
 //   • Wire-capture bodies are secret-scrubbed by value before the ring (`transport.includeBody` can carry key-in-body
 //     auth), and the entry is emitted after the attempt so the response headers ride with it. The capture lives here
 //     rather than at the `doStream` result because the bytes this file holds are the final ones, after
@@ -27,10 +30,13 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import {
+  CONTENT_TYPE,
   isRedirect,
+  JSON_CONTENT_TYPE,
   overreadLimit,
   readCapped,
   readCappedStream,
+  readSuccessBody,
   redactSecretsFromText,
   redirectRefusal,
   requestUrlOf,
@@ -253,6 +259,14 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     if (!taps) {
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
     }
-    return await translated(args, tapped);
+    return await translated(args, await boundedSuccess(args, tapped));
   };
+}
+
+// The reply as the SDK may read it: a declared-JSON body bounded, a stream untouched.
+async function boundedSuccess(args: WrapFetchArgs, res: Response): Promise<Response> {
+  if (!(res.headers.get(CONTENT_TYPE) ?? "").toLowerCase().includes(JSON_CONTENT_TYPE)) {
+    return res;
+  }
+  return new Response(await readSuccessBody(res, args.label), { status: res.status, statusText: res.statusText, headers: res.headers });
 }
