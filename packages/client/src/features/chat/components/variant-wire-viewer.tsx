@@ -74,6 +74,8 @@ export interface VariantWireViewerProps {
   readonly variantId: MessageVariantId;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Open scrolled to the phrase ban's cuts, for the door that is the count of them. */
+  readonly revealCuts?: boolean;
 }
 
 /** The transport-mapped domain NOT_FOUND — a deleted slot, or a variant that is not this chat's (the
@@ -179,12 +181,16 @@ function LogprobsSection({ logprobs }: { readonly logprobs: VariantWireView["log
 
 /** Each listed phrase the native phrase ban cut from this reply, in cut order, with why. The room sees only the count on
  *  the message; the phrases are the host's preset and library text. Absent when the ban cut nothing. */
-function WordCutsSection({ cuts }: { readonly cuts: VariantWireView["wordCuts"] }): ReactElement | null {
+function WordCutsSection({ cuts, reveal }: { readonly cuts: VariantWireView["wordCuts"]; readonly reveal: boolean }): ReactElement | null {
   if (cuts === null || cuts.length === 0) {
     return null;
   }
   return (
-    <Section data-slot="wire-word-cuts" heading={<Text voice="kicker">{wireWordCutsHeading(cuts.length)}</Text>}>
+    <Section
+      data-slot="wire-word-cuts"
+      ref={reveal ? (node): void => node?.scrollIntoView({ block: "start" }) : undefined}
+      heading={<Text voice="kicker">{wireWordCutsHeading(cuts.length)}</Text>}
+    >
       <Stack gap="field">
         <Text voice="gloss">{WIRE_WORD_CUTS_GLOSS}</Text>
         <LogViewer lines={cuts.map(wordCutLine)} maxHeight="scrollSm" what={WIRE_WORD_CUTS_WHAT} />
@@ -195,14 +201,14 @@ function WordCutsSection({ cuts }: { readonly cuts: VariantWireView["wordCuts"] 
 
 /** The three FREEZE-PROVENANCE arms, rendered whether or not a prompt was captured (the greeting-swipe case
  *  carries freezes with a null prompt — see this file's header), then the phrase ban's cuts. */
-function WireProvenance({ wire }: { readonly wire: VariantWireView }): ReactElement {
+function WireProvenance({ wire, revealCuts }: { readonly wire: VariantWireView; readonly revealCuts: boolean }): ReactElement {
   const { macroDraws, macroFreezes, rawContent, logprobs, wordCuts } = wire;
   return (
     <>
       <MacroDrawsSection draws={macroDraws} />
       <MacroFreezesSection freezes={macroFreezes} />
       <LogprobsSection logprobs={logprobs} />
-      <WordCutsSection cuts={wordCuts} />
+      <WordCutsSection cuts={wordCuts} reveal={revealCuts} />
       {rawContent === null ? null : (
         <WireSlabSection
           slab={{
@@ -219,14 +225,14 @@ function WireProvenance({ wire }: { readonly wire: VariantWireView }): ReactElem
 
 /** The resolved body: the two prompt halves + the injections + the recorded knobs, then the freeze
  *  provenance (which is content-plane, so it outlives a null prompt). */
-function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
+function WireBody({ wire, revealCuts }: { readonly wire: VariantWireView; readonly revealCuts: boolean }): ReactElement {
   const { prompt, params } = wire;
   if (prompt === null) {
     return (
       <Stack gap="section">
         {/* action={null}: the RAWVIEW inspector's statement of FACT that a variant captured no prompt (an authored, imported or seeded row never ran one; raw provider bytes are not stored at all). There is no next step the host could take, and the dialog's own Close is the only affordance. Ends if captured-prompt backfill ever becomes possible for an existing row. */}
         <EmptyState action={null} icon={<Icon icon={ScrollText} size="lg" />} title={WIRE_NO_PROMPT_TITLE} description={WIRE_NO_PROMPT_DESCRIPTION} />
-        <WireProvenance wire={wire} />
+        <WireProvenance revealCuts={revealCuts} wire={wire} />
       </Stack>
     );
   }
@@ -239,12 +245,12 @@ function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
       {prompt.sendHistory ? null : <Text voice="gloss">History was DISABLED for this turn. The model saw no transcript.</Text>}
       <WireViewer view={wireViewOfVariant({ prompt, params })} />
       <MacroSliceDetail macros={wire.macros ?? undefined} />
-      <WireProvenance wire={wire} />
+      <WireProvenance revealCuts={revealCuts} wire={wire} />
     </Stack>
   );
 }
 
-export function VariantWireViewer({ chatId, variantId, open, onOpenChange }: VariantWireViewerProps): ReactElement {
+export function VariantWireViewer({ chatId, variantId, open, onOpenChange, revealCuts = false }: VariantWireViewerProps): ReactElement {
   return (
     <ViewerDialog title={WIRE_VIEWER_TITLE} size="lg" popupProps={{ "data-testid": testId("variantWireViewer") }} open={open} onOpenChange={onOpenChange}>
       {/* The read exists only while the dialog is open, so it is never eager per row. A NOT_FOUND is an answer (the typed gone
@@ -267,15 +273,23 @@ export function VariantWireViewer({ chatId, variantId, open, onOpenChange }: Var
             )
           }
         >
-          <LoadedWire chatId={chatId} variantId={variantId} />
+          <LoadedWire chatId={chatId} revealCuts={revealCuts} variantId={variantId} />
         </QueryBoundary>
       ) : null}
     </ViewerDialog>
   );
 }
 
-function LoadedWire({ chatId, variantId }: { readonly chatId: ChatId; readonly variantId: MessageVariantId }): ReactElement {
+function LoadedWire({
+  chatId,
+  variantId,
+  revealCuts,
+}: {
+  readonly chatId: ChatId;
+  readonly variantId: MessageVariantId;
+  readonly revealCuts: boolean;
+}): ReactElement {
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(trpc.chat.getVariantWire.queryOptions({ chatId, variantId }));
-  return <WireBody wire={data} />;
+  return <WireBody revealCuts={revealCuts} wire={data} />;
 }

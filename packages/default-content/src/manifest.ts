@@ -30,7 +30,8 @@ function campaign(slug: string, name: string, description: string, handles: read
   return { ...roster(slug, name, description, handles), startsGame: true };
 }
 
-/** The effects the shipped slop phrases' weights map to: multipliers from 1/32 to about 1/2. */
+/** The effects the shipped slop phrases' weights map to: multipliers from 1/32 to about 1/2. Each list holds different
+ *  phrases, so the three are one set. Their names count "N of 3" in push-down order so the library sorts them that way. */
 const SLOP_EFFECTS = { strong: -3, medium: -2, mild: -1 } as const;
 
 /** One shipped Word list at one effect: the source's phrases whose weight maps to `effect` (`word-lists.ts`). */
@@ -60,7 +61,7 @@ export const SEED_MANIFEST: readonly SeedManifestItem[] = [
     "An RPG campaign: you and a sellsword knight take the contract on the Ashen Spire, and its undying queen is expecting you.",
     ["sabine", "morgatha"],
   ),
-  wordList("antislop-sampler-strong", "Slop phrases: strong", SLOP_EFFECTS.strong),
-  wordList("antislop-sampler-medium", "Slop phrases: medium", SLOP_EFFECTS.medium),
-  wordList("antislop-sampler-mild", "Slop phrases: mild", SLOP_EFFECTS.mild),
+  wordList("antislop-sampler-strong", "Slop 1 of 3: the most overused phrases, pushed down hardest", SLOP_EFFECTS.strong),
+  wordList("antislop-sampler-medium", "Slop 2 of 3: often overused phrases, pushed down firmly", SLOP_EFFECTS.medium),
+  wordList("antislop-sampler-mild", "Slop 3 of 3: less overused phrases, pushed down lightly", SLOP_EFFECTS.mild),
 ];

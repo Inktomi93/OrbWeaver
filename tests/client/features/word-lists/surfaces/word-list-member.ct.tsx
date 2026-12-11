@@ -335,6 +335,24 @@ test("a ban row on a risky phrase says why it can wreck replies, and an ordinary
   await expect(ordinary).not.toContainText("Risky");
 });
 
+test.describe("at phone width", () => {
+  test.use({ viewport: { width: 430, height: 900 } });
+
+  test("a risky phrase's reason wraps in its row instead of being cut off", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const list = await caller.wordLists.create({ name: LIST, effect: WORD_EFFECT_BAN, entries: RISKY.map(({ phrase }) => phrase) });
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    await mount<typeof WordListsStory>(STORY, { listId: list.id });
+
+    const rows = page.getByRole("list", { name: WORD_PHRASES_NAME, exact: true });
+    const reason = rows.getByRole("listitem").filter({ hasText: "because" }).locator('[data-slot="list-row-subtitle"]');
+    await expect(reason).toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+    const clippedAcross = await reason.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+    expect(clippedAcross).toBe(false);
+  });
+});
+
 test("an empty library offers the import beside the create, and the import that fills it finishes on its result", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   await using cleanup = new AsyncDisposableStack();

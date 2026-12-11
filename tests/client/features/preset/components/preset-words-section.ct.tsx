@@ -256,3 +256,26 @@ test.describe("risky phrases", () => {
     await expect(ordinary).not.toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
   });
 });
+
+test.describe("risky phrases at phone width", () => {
+  test.use({ viewport: { width: 430, height: 900 } });
+
+  test("the preset's own risky ban wraps its reason instead of cutting it off", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const preset = await caller.preset.create({
+      name: "Risky words",
+      kind: "generation",
+      config: { ...DEFAULT_PROMPT_CONFIG, params: { wordExtras: [{ phrase: RISKY_PHRASE, effect: WORD_EFFECT_BAN }] } },
+    });
+    const { local } = await seedConnections(caller);
+    await bindChat(caller, local);
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    const section = await openWords(page, mount, preset.id);
+
+    const reason = section.locator('[data-slot="list-row-content"]').filter({ hasText: RISKY_PHRASE }).locator('[data-slot="list-row-subtitle"]');
+    await expect(reason).toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+    const clippedAcross = await reason.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+    expect(clippedAcross).toBe(false);
+  });
+});

@@ -1,8 +1,9 @@
-// The Word lists member's CONTEXT: what happens to this list. First the presets that name it, so a rename or a delete is
-// never a surprise; then what the Chat connection does with its phrases, led by counts, each count with a door that
-// filters the phrase list to it. The unused count says why under each reason it holds, so a reason every phrase shares is
-// still said once here; a row's own line appears only where it differs from the rest. No reason lives in a tooltip or a
-// colour. The heading names the connection as the Connections list does.
+// The Word lists member's CONTEXT. The Applies tab answers what happens to this list: first the presets that name it, so a
+// rename or a delete is never a surprise; then what the Chat connection does with its phrases, led by counts, each count with
+// a door that filters the phrase list to it. The unused count says why under each reason it holds, so a reason every phrase
+// shares is still said once here; a row's own line appears only where it differs from the rest. No reason lives in a tooltip
+// or a colour. The heading names the connection as the Connections list does. The About tab says what the list is: the
+// phrases that can wreck replies, and a shipped list's source.
 
 import type { WordListSource, WordListView, WordRoute } from "@orb/contracts/word-lists";
 import { WORD_ROUTES } from "@orb/contracts/word-lists";
@@ -11,7 +12,8 @@ import { Button } from "@orb/ui/button";
 import { CopyButton } from "@orb/ui/copy-button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { ExternalLink, Icon, Type } from "@orb/ui/icons";
-import { Row, Section, Stack } from "@orb/ui/layout";
+import { InlineAction } from "@orb/ui/inline-action";
+import { BulletList, Row, Section, Stack } from "@orb/ui/layout";
 import { Skeleton } from "@orb/ui/skeleton";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -40,6 +42,7 @@ import {
   wordUnusedLine,
 } from "#lib";
 import { filterWordListToRoute, openConfigTo } from "#state";
+import { openableSourceHref } from "../lib/word-source-href.ts";
 import { WordListUsedBy } from "./word-list-usage.tsx";
 
 export function WordListContextBody({ memberId }: { readonly memberId: string }): ReactElement {
@@ -69,10 +72,27 @@ function WordListContextPanel({ id }: { readonly id: WordListId }): ReactElement
   return (
     <ContextTabBody data-slot="word-list-context-body">
       <WordListUsedBy presets={usage.presets} />
-      <WordListRisks list={list} />
       <WordListConnectionStatus list={list} usedAsSlop={usedAsSlop} />
-      {list.source === null ? null : <WordListSourceSection source={list.source} />}
     </ContextTabBody>
+  );
+}
+
+/** The About tab's list-specific part: what in this list can wreck replies, and where a shipped list came from. */
+export function WordListAboutBody({ memberId }: { readonly memberId: string }): ReactElement | null {
+  const trpc = useTRPC();
+  const { data: lists } = useSuspenseQuery(trpc.wordLists.list.queryOptions());
+  const summary = lists.find((row) => row.id === memberId);
+  return summary === undefined ? null : <WordListAboutPanel id={summary.id} />;
+}
+
+function WordListAboutPanel({ id }: { readonly id: WordListId }): ReactElement {
+  const trpc = useTRPC();
+  const { data: list } = useSuspenseQuery(trpc.wordLists.get.queryOptions({ id }));
+  return (
+    <Stack data-slot="word-list-about-body" gap="field">
+      <WordListRisks list={list} />
+      {list.source === null ? null : <WordListSourceSection source={list.source} />}
+    </Stack>
   );
 }
 
@@ -84,26 +104,40 @@ function WordListRisks({ list }: { readonly list: WordListView }): ReactElement 
   }
   return (
     <Section data-slot="word-list-risks" kicker={wordRiskHeading(risky.length)}>
-      <Stack gap="tight">
+      <BulletList>
         {risky.map(({ phrase, risk }) => (
-          <Text key={phrase}>{`“${phrase}”. ${wordRiskLine(risk, list.effect)}`}</Text>
+          <li key={phrase}>
+            <Text as="span" voice="label">{`“${phrase}”`}</Text> <Text as="span">{wordRiskLine(risk, list.effect)}</Text>
+          </li>
         ))}
-      </Stack>
+      </BulletList>
     </Section>
   );
 }
 
+// The address opens in a new tab with no referrer, as the framed-link confirm opens a link.
+function openSource(href: string): void {
+  window.open(href, "_blank", "noreferrer");
+}
+
 /** A shipped list names the work it came from and its licence, so its terms travel with it. */
 function WordListSourceSection({ source }: { readonly source: WordListSource }): ReactElement {
+  const href = openableSourceHref(source.url);
   return (
     <Section data-slot="word-list-source" kicker={WORD_SOURCE_KICKER}>
       <Stack gap="tight">
         <Text>{wordSourceLine(source)}</Text>
         <Text>{wordLicenceLine(source.licence)}</Text>
-        <CopyButton fieldName={WORD_SOURCE_URL_FIELD_NAME} layout="inline" quiet={true} text={source.url} variant="ghost" what={WORD_SOURCE_URL_FIELD_NAME}>
-          <Text ink="muted" voice="code" wrap="anywhere">
-            {source.url}
-          </Text>
+        <CopyButton fieldName={WORD_SOURCE_URL_FIELD_NAME} quiet={true} text={source.url} variant="ghost" what={WORD_SOURCE_URL_FIELD_NAME}>
+          {href === null ? (
+            <Text ink="muted" voice="code" wrap="anywhere">
+              {source.url}
+            </Text>
+          ) : (
+            <InlineAction onClick={(): void => openSource(href)} step="label" type="button" variant="link" whitespace="normal">
+              {source.url}
+            </InlineAction>
+          )}
         </CopyButton>
       </Stack>
     </Section>

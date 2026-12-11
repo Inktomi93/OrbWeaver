@@ -106,11 +106,20 @@ test("an encoder outage shows keyword matches as the model unavailable, then tur
   await expect(line).toHaveText(CORPUS_KEYWORD_FALLBACK_TEXT.unavailable);
   await expect(component.getByRole("listitem").first()).toBeVisible();
   await expect(component.getByText(CORPUS_SEARCH_DISCLOSURE_NAME)).toHaveCount(0);
+  // The cause line and the coverage gloss are two separate blocks, not one run of fine print.
+  const noteGap = await line.evaluate((node) =>
+    node.nextElementSibling === null ? -1 : node.nextElementSibling.getBoundingClientRect().top - node.getBoundingClientRect().bottom,
+  );
+  expect(noteGap).toBeGreaterThan(0);
+  // The result list is the same node across the flip, so a keyboard user's place in it survives.
+  const results = component.getByRole("list", { name: /^Search results/u });
+  await results.evaluate((node) => node.setAttribute("data-kept-across-flip", ""));
 
   box.failEmbeds(false);
   await page.clock.fastForward(CORPUS_SEMANTIC_RETRY_MS);
   await expect(component.getByText(CORPUS_SEARCH_DISCLOSURE_NAME)).toBeVisible();
   await expect(component.locator(FALLBACK)).toHaveCount(0);
+  await expect(results).toHaveAttribute("data-kept-across-flip", "");
 });
 
 test("a switch to a second embedding model shows keyword matches as re-indexing", async ({ mount, page, corpus }) => {

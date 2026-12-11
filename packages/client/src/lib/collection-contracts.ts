@@ -184,6 +184,9 @@ type CollectionContext =
        *  P3). Same discipline as `ContextEmptyArm`'s no-default rule, one tier down. */
       readonly title: string;
       readonly render: (view: CollectionDetailView) => ReactNode;
+      /** What the open member IS (its provenance, the warnings about its own contents), drawn on the About tab under the
+       *  group's line. `render` answers where the member is used and stays under the arm's title. */
+      readonly about?: (view: CollectionDetailView) => ReactNode;
     }
   | { readonly kind: "none"; readonly title: string; readonly description: string };
 

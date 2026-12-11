@@ -475,7 +475,7 @@ export function MessageRow({
             {/* #106 — the two chrome bands BELOW the bubble. Unlike the name row they are outside any
                 bubble fill in EVERY mode, so their scrim is mode-independent (the skin's `chromeBacking`
                 is not consulted here). Both self-gate on `data-has-bg-image`: no wallpaper, no chip. */}
-            {editing ? null : <MessageMetadataRow message={message} numberSeated={numberSeated} visibility={metadataVisibility} />}
+            {editing ? null : <MessageMetadataRow message={message} numberSeated={numberSeated} viewerIsHost={viewerIsHost} visibility={metadataVisibility} />}
             {swipeBelow}
             {/* `empty:hidden` on the footer is LOAD-BEARING, caught on a live drive: a contribution can be
                 REGISTERED and still render nothing (TurnToolCallsDisclosure returns null for a turn with no

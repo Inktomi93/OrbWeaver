@@ -1,8 +1,8 @@
 // @subject packages/client/src/features/word-lists/components/word-list-context-body.tsx
 // The Word lists member's context pane body, on a fresh database (the committed corpus predates the library): it names the
 // presets that use the list first, then what the Chat connection does with its phrases, led by counts under the
-// connection's own name, and with no Chat model it says so with a door to Model roles instead of counting. A ban or strong
-// push-down lists the phrases that can wreck replies, each with why.
+// connection's own name, and with no Chat model it says so with a door to Model roles instead of counting. The About body of a ban or strong
+// push-down lists the phrases that can wreck replies, each with why, and a shipped list names its source with an address that opens it.
 
 import { connectionSummary, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -17,9 +17,10 @@ import { WORD_NO_CHAT_CONNECTION, wordLicenceLine, wordSourceLine } from "#clien
 import type { WordRisk } from "#client/lib/word-risk.ts";
 import { wordRiskHeading, wordRiskLine } from "#client/lib/word-risk.ts";
 import { wordUnusedLine } from "#client/lib/word-vocabulary.ts";
-import type { WordListContextStory } from "./_word-lists-stories.tsx";
+import type { WordListAboutStory, WordListContextStory } from "./_word-lists-stories.tsx";
 
 const STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/WordListContextStory";
+const ABOUT_STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/WordListAboutStory";
 const PROCEDURES = [...SECTION_PROCEDURES, "wordLists.list", "wordLists.get", "wordLists.usage", "wordLists.status", "preset.list"] as const;
 const PRESET = "Uses slop (main)";
 const LIST = "Slop";
@@ -80,18 +81,19 @@ test("the pane lists each phrase that can wreck replies at the list's ban with w
   const banned = await caller.wordLists.create({ name: "Bans", effect: WORD_EFFECT_BAN, entries });
   const mild = await caller.wordLists.create({ name: "Mild", effect: -1, entries });
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
-  const view = await mount<typeof WordListContextStory>(STORY, { listId: mild.id });
+  const view = await mount<typeof WordListAboutStory>(ABOUT_STORY, { listId: banned.id });
   const risks = page.locator('[data-slot="word-list-risks"]');
-  // The mild list's pane is drawn, in the same render as its risks would be, and a push-down that mild risks nothing.
-  await expect(page.locator('[data-slot="word-list-context-body"]')).toBeVisible();
-  await expect(risks).toHaveCount(0);
-
-  await view.update({ listId: banned.id });
   await expect(risks).toContainText(wordRiskHeading(RISKY.length));
+  // Each risky phrase is one list item that leads with the phrase.
+  await expect(risks.getByRole("listitem")).toHaveCount(RISKY.length);
   for (const { phrase, risk } of RISKY) {
-    await expect(risks).toContainText(`“${phrase}”. ${wordRiskLine(risk, WORD_EFFECT_BAN)}`);
+    await expect(risks.getByRole("listitem").filter({ hasText: `“${phrase}”` })).toContainText(wordRiskLine(risk, WORD_EFFECT_BAN));
   }
   await expect(risks).not.toContainText("tapestry");
+
+  // A push-down that mild risks nothing: the same pane, switched to the mild list, shows no risks.
+  await view.update({ listId: mild.id });
+  await expect(risks).toHaveCount(0);
 });
 
 test("a shipped list names its source and licence, and a list the user made names none", async ({ mount, page }) => {
@@ -103,13 +105,26 @@ test("a shipped list names its source and licence, and a list the user made name
     throw new Error("the owner's seed landed no shipped list");
   }
 
-  const view = await mount<typeof WordListContextStory>(STORY, { listId: shipped.id });
+  const view = await mount<typeof WordListAboutStory>(ABOUT_STORY, { listId: shipped.id });
   const source = page.locator('[data-slot="word-list-source"]');
   await expect(source).toContainText(wordSourceLine(shipped.source));
   await expect(source).toContainText(wordLicenceLine("Apache-2.0"));
-  await expect(source).toContainText("https://github.com/sam-paech/antislop-sampler");
+  // The address opens the source in a new tab, and it wraps whole inside the pane instead of clipping.
+  const address = source.getByRole("button", { name: shipped.source.url, exact: true });
+  // The browser's window.open is the external edge: the case records what the press asks it to open and where.
+  await page.evaluate(() => {
+    const asked: [string, string][] = [];
+    Reflect.set(globalThis, "askedToOpen", asked);
+    globalThis.open = (url, _target, features): null => {
+      asked.push([String(url), features ?? ""]);
+      return null;
+    };
+  });
+  await address.click();
+  await expect.poll(() => page.evaluate<unknown>(() => Reflect.get(globalThis, "askedToOpen"))).toEqual([[shipped.source.url, "noreferrer"]]);
+  const clipped = await source.locator('[data-slot="copy-button-subject"]').evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+  expect(clipped).toBe(false);
   await view.update({ listId });
-  await expect(page.locator('[data-slot="word-list-used-by"]')).toContainText(`${PRESET} – attached`);
   await expect(source).toHaveCount(0);
 });
 
@@ -120,4 +135,40 @@ test("with no Chat model the pane says so and opens Model roles instead of count
   await expect(page.getByText(WORD_NO_CHAT_CONNECTION, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: MODEL_ROLES_OPEN_NAME })).toBeVisible();
   await expect(page.locator('[data-slot="word-list-connection-status"]')).toHaveCount(0);
+});
+
+test("a source address that is not a plain web address shows as text with no Open", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const principal = await root.principalFor(root.ownerId);
+  const source = { name: "restored", author: "Someone", licence: "MIT" } as const;
+  const odd = [
+    { name: "Scripted", url: "javascript:alert(1)" },
+    { name: "Credentialed", url: "https://bank.example@elsewhere.test/page" },
+    { name: "Plain", url: "https://example.test/list" },
+  ] as const;
+  const ids = new Map<string, WordListId>();
+  for (const { name, url } of odd) {
+    const made = await root.services.wordLists.create({ principal, name, effect: -1, entries: ["delve"], source: { ...source, url } });
+    ids.set(name, made.id);
+  }
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  const scripted = ids.get("Scripted");
+  const credentialed = ids.get("Credentialed");
+  const plain = ids.get("Plain");
+  if (scripted === undefined || credentialed === undefined || plain === undefined) {
+    throw new Error("the lists were not created");
+  }
+  const view = await mount<typeof WordListAboutStory>(ABOUT_STORY, { listId: plain });
+  const source_ = page.locator('[data-slot="word-list-source"]');
+  // The control: a plain https address is offered to open.
+  await expect(source_.getByRole("button", { name: "https://example.test/list", exact: true })).toBeVisible();
+  for (const { id, url } of [
+    { id: scripted, url: "javascript:alert(1)" },
+    { id: credentialed, url: "https://bank.example@elsewhere.test/page" },
+  ]) {
+    await view.update({ listId: id });
+    await expect(source_.getByText(url, { exact: true })).toBeVisible();
+    await expect(source_.getByRole("button", { name: url, exact: true })).toHaveCount(0);
+  }
 });

@@ -92,6 +92,12 @@ test("a list the user already holds under a shipped name is left as it is, the r
   expect((await restarted.services.wordLists.list({ principal: owner })).length).toBe(SHIPPED.length);
 });
 
+test("the shipped lists sort strongest push-down first, so the library lists the set in order", () => {
+  const byName = SHIPPED.toSorted((left, right) => left.name.localeCompare(right.name));
+  expect(byName.map((item) => item.effect)).toEqual(SHIPPED.map((item) => item.effect).toSorted((left, right) => left - right));
+  expect(new Set(SHIPPED.map((item) => item.effect)).size).toBe(SHIPPED.length);
+});
+
 test("only sources with a stated licence ship, each with its licence and notice beside it", async () => {
   expect(await readdir(SOURCE_ROOT)).toEqual(["antislop-sampler"]);
   expect((await readdir(join(SOURCE_ROOT, "antislop-sampler"))).toSorted()).toEqual([

@@ -400,7 +400,7 @@ export type ConfigTeacherTabId = (typeof CONFIG_TEACHER_TAB_IDS)[number];
  *  group active and nothing open — the section's `empty` arm renders. */
 export interface ConfigContextState {
   readonly teach: ConfigTeachView;
-  readonly member: { readonly title: string; readonly body: () => ReactNode } | null;
+  readonly member: { readonly title: string; readonly body: () => ReactNode; readonly about: (() => ReactNode) | null } | null;
   /** THE AT-REST BODY (#926): the settings currently in the reader's viewport. Non-empty ⇒ About renders
    *  the ROSTER; EMPTY ⇒ About renders `teach` — which is every drilled state (a focused row's own lesson),
    *  every open member, and the honest fallback for a section that renders no leaf rows at all (a jobs

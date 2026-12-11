@@ -6,10 +6,11 @@
 import type { MessageView } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
 import { CopyButton } from "@orb/ui/copy-button";
+import { InlineAction } from "@orb/ui/inline-action";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
 import { costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
@@ -23,6 +24,7 @@ import {
   messageWordCutsLabel,
 } from "../lib/message-readout-names.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
+import { VariantWireViewer } from "./variant-wire-viewer.tsx";
 
 export type MessageMetadataVisibility = Pick<
   AppearanceSettings,
@@ -34,6 +36,8 @@ export interface MessageMetadataRowProps {
   readonly visibility: MessageMetadataVisibility;
   /** The skin seats the message number beside the portrait, so the row leaves it out. */
   readonly numberSeated?: boolean;
+  /** The host's count of cuts opens the record of what the reply sent, where the phrases are; a member reads only the count. */
+  readonly viewerIsHost?: boolean | undefined;
 }
 
 /** The message timestamp as quiet inline micro-mono text (D66 P5) — rendered beside the speaker name in
@@ -173,7 +177,8 @@ function costData(message: MessageView): readonly ReactElement[] {
 /** The opt-in per-message metadata row. Renders nothing when every gated datum is absent (a draft
  *  greeting row, or every toggle off) — never an empty `<Row>` shell. Timestamps are handled by
  *  `MessageTimestamp` in the name row, not here. */
-export function MessageMetadataRow({ message, visibility, numberSeated = false }: MessageMetadataRowProps): ReactElement | null {
+export function MessageMetadataRow({ message, visibility, numberSeated = false, viewerIsHost = false }: MessageMetadataRowProps): ReactElement | null {
+  const [cutsOpen, setCutsOpen] = useState(false);
   const items: ReactElement[] = [];
 
   // Essential provenance on every chat style, never gated by a metadata toggle: without it a reply cut mid-sentence reads as a failure.
@@ -197,7 +202,17 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
   // Essential provenance too: without it a reply the phrase ban reshaped reads like any other, so the ban looks idle.
   const cutLabel = messageWordCutsLabel(message.wordCuts);
   if (cutLabel !== null) {
-    items.push(<Fragment key="word-cuts">{metadatum("message-metadata-word-cuts", cutLabel)}</Fragment>);
+    items.push(
+      <Fragment key="word-cuts">
+        {viewerIsHost ? (
+          <InlineAction data-slot="message-metadata-word-cuts" onClick={(): void => setCutsOpen(true)} step="label" type="button" variant="link">
+            {cutLabel}
+          </InlineAction>
+        ) : (
+          metadatum("message-metadata-word-cuts", cutLabel)
+        )}
+      </Fragment>,
+    );
   }
 
   if (visibility.showTokenCount) {
@@ -229,6 +244,9 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
     // A datum wraps whole: no glyph sits between them, because a separator at a wrap would end one line or start the next.
     <Row gap="row" align="center" data-slot="message-metadata-row" plate="chrome" wrap={true}>
       {items}
+      {cutsOpen ? (
+        <VariantWireViewer chatId={message.chatId} onOpenChange={setCutsOpen} open={cutsOpen} revealCuts={true} variantId={message.selectedVariantId} />
+      ) : null}
     </Row>
   );
 }

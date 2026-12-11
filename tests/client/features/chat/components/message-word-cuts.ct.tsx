@@ -50,6 +50,7 @@ const TRANSCRIPT_PROCEDURES = [
   "chat.listMessages",
   "chat.listReactions",
   "chat.listMessageVariants",
+  "chat.getVariantWire",
   "chat.previewContextFit",
   "plugin.list",
   "plugin.listDisplayTransforms",
@@ -171,4 +172,29 @@ test("the host's record of what a cut reply sent names each cut phrase and why",
   const section = dialog.locator('[data-slot="wire-word-cuts"]');
   await expect(section).toContainText(wireWordCutsHeading(1));
   await expect(section).toContainText(wordCutLine(CUT));
+});
+
+test("the host's count on a cut reply opens the record of what it sent, at the cut phrases", async ({ mount, page }) => {
+  const chats: RecordedRequest[] = [];
+  using server = openAiServer(chats, inOrder(), REPLIES.length);
+  await using stack = new AsyncDisposableStack();
+  const room = await cutRoom(stack, server, chats);
+  await routeAuthConfig(page, await (await room.h.root.http.request("/api/auth/config")).text());
+  await routeTrpc(page, serveCorpusProcedures(room.h.caller, TRANSCRIPT_PROCEDURES));
+  await mount<typeof RoomTranscriptStory>(TRANSCRIPT_STORY, {
+    chatId: room.chatId,
+    width: 960,
+    height: 900,
+    appearance: appearanceSettingsSchema.parse({}),
+    startTurnLabel: "Start a turn",
+  });
+
+  const cutRow = page.locator(`[data-message-id="${room.cutId}"]`);
+  await cutRow.getByRole("button", { name: present(messageWordCutsLabel({ ban: 1, push: 0 })), exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(WIRE_VIEWER_TITLE);
+  // The cuts are the first thing in view, not below the whole prompt.
+  const section = dialog.locator('[data-slot="wire-word-cuts"]');
+  await expect(section).toContainText(wordCutLine(CUT));
+  await expect(section).toBeInViewport({ ratio: 1 });
 });
