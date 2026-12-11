@@ -330,11 +330,25 @@ test("a finished turn that reports neither a stop reason nor a terminal reason r
   expect(empty.finishReason).toBeNull();
 });
 
-test("an init frame with no key source is refused before the turn reads anything else", { tags: "slow" }, async () => {
-  const { apiKeySource: _dropped, ...withoutSource } = INIT;
-  await expect(runTurn([withoutSource, assistant(), result({ subtype: "success", result: "scripted reply" })])).rejects.toThrow(
-    initFrameMissingMessage("apiKeySource"),
+async function refusalOf(frames: readonly Frame[]): Promise<ProviderError> {
+  const error = await runTurn(frames).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
   );
+  if (!(error instanceof ProviderError)) {
+    throw new Error(`the turn did not fail as a ProviderError: ${String(error)}`);
+  }
+  return error;
+}
+
+test("an init frame with no key source is refused as malformed before the turn reads anything else", { tags: "slow" }, async () => {
+  const { apiKeySource: _dropped, ...withoutSource } = INIT;
+  const error = await refusalOf([withoutSource, assistant(), result({ subtype: "success", result: "scripted reply" })]);
+  expect({ kind: error.kind, retryable: error.retryable, message: error.message }).toEqual({
+    kind: "invalid",
+    retryable: false,
+    message: initFrameMissingMessage("apiKeySource"),
+  });
   // The control: the same frames with the key source stated run the turn.
   await expect(runTurn([INIT, assistant(), result({ subtype: "success", result: "scripted reply" })])).resolves.toMatchObject({ reply: "scripted reply" });
 });

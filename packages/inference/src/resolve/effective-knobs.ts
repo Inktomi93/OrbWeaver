@@ -114,6 +114,8 @@ function probeOf(knob: EffectiveKnob, params: UserIntent, capability: Generation
       return { explicit: params.maxOutputTokens, resolved: resolved.maxOutputTokens, floor: DEFAULT_MAX_OUTPUT_TOKENS };
     case "verbosity":
       return { explicit: params.verbosity, resolved: resolved.verbosity };
+    case "reasoningMode":
+      return { explicit: params.reasoningMode, resolved: resolved.reasoningMode };
     // Only the image ask is a knob: `text` is what every reply already is, so a stored `text` resolves to nothing.
     case "replyMedia":
       return {

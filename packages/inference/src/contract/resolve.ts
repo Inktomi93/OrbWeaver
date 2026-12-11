@@ -8,6 +8,7 @@ import type {
   EmbedInputType,
   GenerationRead,
   ReasoningDisplayMode,
+  ReasoningExecutionMode,
   ReasoningMode,
   ReasoningOffMode,
   ResolvedWarning,
@@ -84,6 +85,9 @@ export interface ResolvedChatKnobs {
    *  own default (OpenRouter's mandatory-reasoning replay): room for that reasoning where the posture grows the cap. */
   readonly replayMaxOutputTokens?: number | undefined;
   readonly verbosity?: Verbosity | undefined;
+  /** How the turn executes its reasoning on a route that states the modes (`reasoning.executionModes`): the Responses
+   *  body's `reasoning.mode`. Absent ⇒ no mode rides and the model runs its own default. */
+  readonly reasoningMode?: ReasoningExecutionMode | undefined;
   /** Ask the wire for each reply token's logprob with this many alternatives: the preset asked and the route returns
    *  them (`generation.logprobs`), at a depth within the route's. Absent ⇒ no ask rides. */
   readonly logprobs?: number | undefined;

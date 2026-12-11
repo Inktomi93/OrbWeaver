@@ -11,7 +11,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedChatRow } from "@orb/testkit/node/rows";
+import { seedChatRow, seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 const MIGRATION = "0061_preset-quality-folded";
@@ -72,27 +72,59 @@ test("a recorded quality folds into the effort and temperature it supplied, only
 });
 
 test("the presets table rebuild keeps every row and its columns", async () => {
+  const ids = createIdSource(createSeededIds().next);
   await using before = await migrationsBefore(MIGRATION);
   using chain = ownDb(await createDb(":memory:"));
   await runMigrations(chain.db, before.path);
+  // The owner FK must point at a real user, and both the owner and the stamps are what the rebuild moves.
+  const owner = await seedPriorUser(chain.db, ids);
+  const presetA = ids.typeId(ID_PREFIX.preset);
+  const presetB = ids.typeId(ID_PREFIX.preset);
+  const updated = STAMP + 60_000;
   await chain.db.run(
-    sql`insert into presets (id, owner_id, name, kind, config, schema_version, forked_from, created_at, updated_at) values ('preset_a', null, 'A', 'generation', '{"quality":"deep"}', 8, null, ${STAMP}, ${STAMP})`,
+    sql`insert into presets (id, owner_id, name, kind, config, schema_version, forked_from, created_at, updated_at) values (${presetA}, ${owner.id}, 'A', 'assistant', '{"quality":"deep"}', 8, null, ${STAMP}, ${updated})`,
   );
   await chain.db.run(
-    sql`insert into presets (id, owner_id, name, kind, config, schema_version, forked_from, created_at, updated_at) values ('preset_b', null, 'B', 'generation', '{}', 8, 'preset_a', ${STAMP}, ${STAMP})`,
+    sql`insert into presets (id, owner_id, name, kind, config, schema_version, forked_from, created_at, updated_at) values (${presetB}, ${owner.id}, 'B', 'roleplay', '{}', 8, ${presetA}, ${STAMP}, ${updated})`,
   );
 
   await runMigrations(chain.db, SHIPPED_MIGRATIONS);
 
   const rows = await chain.db.all<{
     readonly id: string;
+    readonly ownerId: string | null;
     readonly name: string;
+    readonly kind: string;
     readonly config: string;
     readonly schemaVersion: number;
     readonly forkedFrom: string | null;
-  }>(sql`select id, name, config, schema_version as schemaVersion, forked_from as forkedFrom from presets order by id`);
+    readonly createdAt: number;
+    readonly updatedAt: number;
+  }>(
+    sql`select id, owner_id as ownerId, name, kind, config, schema_version as schemaVersion, forked_from as forkedFrom, created_at as createdAt, updated_at as updatedAt from presets order by id`,
+  );
   expect(rows).toEqual([
-    { id: "preset_a", name: "A", config: '{"quality":"deep"}', schemaVersion: 8, forkedFrom: null },
-    { id: "preset_b", name: "B", config: "{}", schemaVersion: 8, forkedFrom: "preset_a" },
+    {
+      id: presetA,
+      ownerId: owner.id,
+      name: "A",
+      kind: "assistant",
+      config: '{"quality":"deep"}',
+      schemaVersion: 8,
+      forkedFrom: null,
+      createdAt: STAMP,
+      updatedAt: updated,
+    },
+    {
+      id: presetB,
+      ownerId: owner.id,
+      name: "B",
+      kind: "roleplay",
+      config: "{}",
+      schemaVersion: 8,
+      forkedFrom: presetA,
+      createdAt: STAMP,
+      updatedAt: updated,
+    },
   ]);
 });

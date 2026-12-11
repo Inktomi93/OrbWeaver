@@ -2,7 +2,7 @@
 // refused the axis, or a route with no chat api. Total records over the contracts tuples, so a new axis, row or refusal
 // code fails `tsc` until it has words. The chat failure line and the preset readout both read them.
 
-import type { AxisRefusalCode, AxisTraits, CandidateTag, ComposeAxis, ConflictRowId } from "@orb/contracts/inference";
+import type { AxisRefusalCode, AxisTraits, ComposeAxis, ConflictRowId } from "@orb/contracts/inference";
 
 /** What each conflict row asks of a turn that the route cannot give, as the clause after "can't send this turn:". */
 export const CONFLICT_ROW_WORDS: Readonly<Record<ConflictRowId, string>> = {
@@ -64,11 +64,10 @@ export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<Ax
   cache: { none: null, markers: "cache markers are placed in the prompt", "automatic-request": "the whole request asks for caching" },
 };
 
-/** Why a carried axis took the candidate it did: a fallback is the route's answer when it could not carry what the preset asked. */
-export const CANDIDATE_TAG_WORDS: Readonly<Record<CandidateTag, string | null>> = {
-  demanded: null,
-  fallback: "a fallback, because the route can't carry what the preset asked",
-};
+/** The readout's line for a carried axis: its name, then what the wire is told. */
+export function axisCarriedLine(axis: ComposeAxis, words: string): string {
+  return `${COMPOSE_AXIS_LABELS[axis]}: ${words}`;
+}
 
 /** The readout's line for the samplers a preset sets that this route drops: they are the preset's own values, named as such. */
 export function unsentSamplersLine(labels: readonly string[]): string {

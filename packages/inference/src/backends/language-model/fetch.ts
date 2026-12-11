@@ -51,6 +51,7 @@ import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
 import type { CallApi } from "#src/contract/http.ts";
+import { SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { WrapFetchArgs } from "./contract.ts";
 
 // The echo read's bound: one SSE line, the same number the stream reader refuses past. The reply tap's display cap
@@ -58,6 +59,7 @@ import type { WrapFetchArgs } from "./contract.ts";
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
 const REASONING_CONTENT_KEY = "reasoning_content";
 const REFUSAL_KEY = "refusal";
+const USAGE_KEY = "usage";
 
 // Every path present — `Required<ResponseMap>` keeps `| undefined` under `exactOptionalPropertyTypes`.
 type FullResponseMap = { readonly [K in keyof ResponseMap]-?: string };
@@ -118,13 +120,23 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
+// The two token totals come from the user's paths; every other field the reply's `usage` carries rides through under its
+// OpenAI spelling, because the usage readers look for them there: the cached and cache-written tokens, the reasoning
+// tokens, and a router's reported cost with its split.
 function reshapedUsage(raw: unknown, map: FullResponseMap): Record<string, unknown> {
   const promptTokens = readPath(raw, map.promptTokensPath);
   const completionTokens = readPath(raw, map.completionTokensPath);
   if (typeof promptTokens !== "number" && typeof completionTokens !== "number") {
     return {};
   }
-  return { usage: { prompt_tokens: numberOrNull(promptTokens), completion_tokens: numberOrNull(completionTokens) } };
+  const carried = readPath(raw, USAGE_KEY);
+  return {
+    [USAGE_KEY]: {
+      ...(isPlainObject(carried) ? carried : {}),
+      prompt_tokens: numberOrNull(promptTokens),
+      completion_tokens: numberOrNull(completionTokens),
+    },
+  };
 }
 
 function reshapedError(raw: unknown, map: FullResponseMap): Record<string, unknown> {
@@ -149,13 +161,18 @@ function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Reco
   };
 }
 
+// The usage details, the served model id and the system fingerprint have no map path: a reply that carries them
+// carries them under the OpenAI spelling, so the rebuild keeps them from there and the cache, reasoning, cost, served-model
+// and fingerprint readouts survive a map that renames one other path.
 // Re-spell one raw event (a stream chunk or the whole body) onto the OpenAI shape the SDK's schema reads,
 // through the user's dot paths. `delta` vs `message` follows the map in use.
 function reshape(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
   const finishReason = readPath(raw, map.finishReasonPath);
-  const id = isPlainObject(raw) && typeof raw["id"] === "string" ? { id: raw["id"] } : {};
+  const carried = isPlainObject(raw) ? raw : {};
   return {
-    ...id,
+    ...(typeof carried["id"] === "string" ? { id: carried["id"] } : {}),
+    ...(typeof carried["model"] === "string" ? { model: carried["model"] } : {}),
+    ...(typeof carried[SYSTEM_FINGERPRINT_WIRE_KEY] === "string" ? { [SYSTEM_FINGERPRINT_WIRE_KEY]: carried[SYSTEM_FINGERPRINT_WIRE_KEY] } : {}),
     choices: [{ [stream ? "delta" : "message"]: reshapedSlot(raw, map, stream), finish_reason: typeof finishReason === "string" ? finishReason : null }],
     ...reshapedUsage(raw, map),
     ...reshapedError(raw, map),

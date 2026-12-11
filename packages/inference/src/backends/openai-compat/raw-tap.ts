@@ -39,6 +39,7 @@ import { foldUnnamedFields, foldWitnesses, hasOutcome, witnessBook, witnessUnnam
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { ReadVerdict } from "#src/contract/wire-vocabulary.ts";
+import { SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import {
   isModelledResponsesFrame,
@@ -49,7 +50,7 @@ import {
 } from "./responses-dialect.ts";
 import { unreadRouterMembers } from "./router-frames.ts";
 import { SERVICE_TIER_KEY } from "./service-tier.ts";
-import { SYSTEM_FINGERPRINT_WIRE_KEY, systemFingerprintBag } from "./system-fingerprint.ts";
+import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
 const REFUSAL_KEY = "refusal";

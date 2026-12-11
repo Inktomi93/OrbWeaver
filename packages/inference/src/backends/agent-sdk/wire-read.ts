@@ -4,13 +4,22 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import { generationUsageLegSchema, generationUsageSchema } from "@orb/contracts/inference";
 import { z } from "zod";
-import { compactionTriggerSchema, compactResultSchema, ProviderError, rateLimitStatusSchema, sdkActivityStatusSchema } from "#contract";
+import {
+  agentSdkSessionIdSchema,
+  compactionTriggerSchema,
+  compactResultSchema,
+  ProviderError,
+  rateLimitStatusSchema,
+  sdkActivityStatusSchema,
+} from "#contract";
 import { assertInitFrameShape } from "./verify.ts";
 import { MALFORMED_EXTERNAL_MESSAGE } from "./wire-read-copy.ts";
 
 const tokenCount = generationUsageSchema.options[0].shape.tokensIn.unwrap();
 const cost = generationUsageSchema.options[0].shape.costUsd;
-const headerSchema = z.object({ type: z.string(), subtype: z.string().optional(), session_id: z.string().optional() }).strip();
+const headerSchema = z
+  .object({ type: z.string(), subtype: z.string().optional(), session_id: z.union([z.literal(""), agentSdkSessionIdSchema]).optional() })
+  .strip();
 const blockHeaderSchema = z.object({ type: z.string() }).strip();
 const textBlockSchema = z.object({ text: z.string() }).strip();
 const thinkingBlockSchema = z.object({ thinking: z.string() }).strip();

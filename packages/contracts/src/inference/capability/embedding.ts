@@ -111,7 +111,7 @@ export interface EmbedSpaceScope {
  *  generation identity of the tasks it names; the rest say how much a call may carry, so a cold catalogue flips them
  *  without moving a vector. A new leaf fails `tsc` until it states its role and reason. */
 const EMBED_LEAF_DEFINES_SPACE = {
-  dims: { label: "vector width", via: "every-task", reason: "the width every vector is written at, and the `dimensions` a request asks for" },
+  dims: { label: "vector width", via: "every-task", reason: "the width every vector is written at, and the dimensions a request asks for" },
   mrl: { label: "width cutting", via: "every-task", reason: "whether a longer vector is cut to the width or the width is refused" },
   maxInputTokens: { label: "input limit", via: [], reason: "how much text one call may carry; no input it admits changes its vector" },
   maxBatchInputs: { label: "batch size", via: [], reason: "how many inputs one request carries; a split batch changes no vector" },
@@ -122,13 +122,14 @@ const EMBED_LEAF_DEFINES_SPACE = {
   localTextEncoding: { label: "local text encoding", via: "every-task", reason: "the local encoder's window and pooling recipe over a text" },
   promptScaffold: { label: "input wrapping", via: "every-task", reason: "the conversation text wrapped around an input before the encoder reads it" },
   retrievalTaskType: { label: "retrieval task type", via: "every-task", reason: "the retrieval task type a native call is asked for, which steers the vector" },
-  takesInputType: { label: "input type field", via: "every-task", reason: "whether the request names an `input_type`, which steers the vector" },
-  inputTypes: { label: "input type words", via: "every-task", reason: "the words the request's `input_type` takes for each side of a retrieval" },
+  takesInputType: { label: "input type field", via: "every-task", reason: "whether the request names an input type, which steers the vector" },
+  inputTypes: { label: "input type words", via: "every-task", reason: "the words the request's input type takes for each side of a retrieval" },
   imageItem: {
     label: "image item form",
     via: ["imageEmbed"],
     imageRoute: "embedding-items",
-    reason: "the form of an image item in the embeddings `input` array, which the encoder reads; a text embed sends none and `vllm-messages` sends a chat body",
+    reason:
+      "the form of an image item in the embeddings input array, which the encoder reads; a text embed sends none and a chat-message image route sends a chat body",
   },
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 

@@ -23,6 +23,60 @@ const server: typeof fetch = (input, init) => {
   );
 };
 
+// The older `-pro` ids keep their mode fixed, so the row states no choice on them.
+const FIXED_PRO_MODEL = "gpt-6.2-sol-pro";
+
+test("the Responses route states the reasoning execution modes on a plain id, and no route states them on a -pro id", async () => {
+  const catalog: typeof fetch = (input, init) => {
+    const { hostname, pathname } = new URL(new Request(input, init).url);
+    return Promise.resolve(
+      hostname === "api.openai.com" && pathname.endsWith("/models")
+        ? Response.json({
+            object: "list",
+            data: [MODEL, FIXED_PRO_MODEL].map((id) => ({ id, object: "model", ["owned_by"]: "openai" })),
+          })
+        : new Response("not found", { status: 404 }),
+    );
+  };
+  await using root = await createServerHarness({ startJobs: false, providerFetch: catalog, secretBoxKey: SECRET_BOX_TEST_KEY });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
+  const principal = await root.principalFor(root.ownerId);
+  const modesOn = async (model: string, api: "chat-completions" | "responses"): Promise<readonly string[] | undefined> => {
+    const connection = await caller.connection.create({
+      providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
+      credentialId: credential.id,
+      baseUrl: null,
+      model,
+      api,
+    });
+    const resolved = await root.app.runtime.resolve({
+      reach: "full",
+      principal,
+      task: "chat",
+      connectionId: connection.id,
+      signal: new AbortController().signal,
+    });
+    const { capability } = resolved.resolved;
+    return capability.kind === "generation" ? capability.generation.reasoning.executionModes : undefined;
+  };
+  expect(await modesOn(MODEL, "responses"), "the Responses body's reasoning.mode choices").toEqual(["standard", "pro"]);
+  // The fact's attempt is the curated row, not a guess from the server's catalog.
+  const connection = await caller.connection.create({
+    providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
+    credentialId: credential.id,
+    baseUrl: null,
+    model: MODEL,
+    api: "responses",
+  });
+  const explanation = await root.services.connection.explain({ principal, connectionId: connection.id, task: "chat", signal: new AbortController().signal });
+  const modes = leafAt(requireGenerationRead(explanation).leaves, ["reasoning", "executionModes"]);
+  expect(modes?.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "curated", value: ["standard", "pro"] });
+  // Controls: Chat Completions has no `reasoning.mode`, and the `-pro` id is served with its mode already.
+  expect(await modesOn(MODEL, "chat-completions")).toBeUndefined();
+  expect(await modesOn(FIXED_PRO_MODEL, "responses")).toBeUndefined();
+});
+
 test("a 6.2 tool task resolves on the Responses route, which states tools with the vendor's cite", async () => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: server, secretBoxKey: SECRET_BOX_TEST_KEY });
   const caller = await root.internalCallerFor(root.ownerId);

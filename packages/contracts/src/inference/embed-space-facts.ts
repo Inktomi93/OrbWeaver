@@ -3,6 +3,7 @@
 // credential, transport headers, the full URL) are never recorded: an endpoint is its origin only.
 
 import { z } from "zod";
+import { ENCODER_IDENTITY_NO_API } from "./apis.ts";
 import { embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
 
 /** Each fact by name, its value spelled as text. */
@@ -46,6 +47,12 @@ function describeFact(fact: string): { readonly name: string; readonly reason: s
   return identity === undefined ? { name: fact, reason: UNLISTED_REASON } : { name: identity.label, reason: identity.reason };
 }
 
+// A route with no chat protocol is recorded as the sentinel, and a generation that recorded no protocol holds no value: one
+// state, so neither reads as a change to the other.
+function comparable(fact: string, value: string | null): string | null {
+  return fact === "api" && value === ENCODER_IDENTITY_NO_API ? null : value;
+}
+
 /** The facts that differ between the earlier generation's and the proposed one's, in the proposed order then the dropped. */
 export function spaceMoveOf(prior: EmbedSpaceFacts | null, next: EmbedSpaceFacts): SpaceMove {
   if (prior === null) {
@@ -53,8 +60,8 @@ export function spaceMoveOf(prior: EmbedSpaceFacts | null, next: EmbedSpaceFacts
   }
   const names = [...new Set([...Object.keys(next), ...Object.keys(prior)])];
   const moved = names.flatMap((fact) => {
-    const before = Object.hasOwn(prior, fact) ? (prior[fact] ?? null) : null;
-    const after = Object.hasOwn(next, fact) ? (next[fact] ?? null) : null;
+    const before = comparable(fact, Object.hasOwn(prior, fact) ? (prior[fact] ?? null) : null);
+    const after = comparable(fact, Object.hasOwn(next, fact) ? (next[fact] ?? null) : null);
     return before === after ? [] : [{ ...describeFact(fact), before, after }];
   });
   return { recorded: true, moved };

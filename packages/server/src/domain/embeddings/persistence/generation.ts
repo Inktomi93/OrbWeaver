@@ -10,7 +10,7 @@ import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { nonBlankLiteral } from "@orb/kit/strings";
 import type { SQL } from "drizzle-orm";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { StoredGeneration } from "#primitives/embedding-generation";
 import { connectionFingerprint, generationIdOf, spaceFactsRecordOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
@@ -247,20 +247,13 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
   const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: true });
   const moves = movesTarget(prior, id);
   const fingerprint = vectorSpaceFingerprint(connection, via);
+  const spaceFacts = spaceFactsRecordOf(connection, via);
+  // The id is content-addressed over the connection's space-defining inputs, so a row already there that records no facts
+  // (minted before they were kept) is this same encoder: it gains today's facts, and a later move can name what changed.
   await ctx.db
     .insert(embedGenerations)
-    .values({
-      id,
-      ownerId,
-      task,
-      via,
-      connectionId: connection.connectionId,
-      connectionRef: connection.connectionId,
-      fingerprint,
-      space,
-      spaceFacts: spaceFactsRecordOf(connection, via),
-    })
-    .onConflictDoNothing();
+    .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space, spaceFacts })
+    .onConflictDoUpdate({ target: embedGenerations.id, set: { spaceFacts }, setWhere: isNull(embedGenerations.spaceFacts) });
   if (prior === undefined) {
     await ctx.db.insert(embedGenerationTargets).values({ ownerId, task, generationId: id, epoch: 1 }).onConflictDoNothing();
   } else if (moves) {

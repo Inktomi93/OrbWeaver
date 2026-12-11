@@ -90,8 +90,13 @@ export const API_KEY_OPTIONAL_FIELD_NAME = `${API_KEY_FIELD_NAME} (optional)`;
 /** The key field of a provider signed in by setup token. */
 export const SETUP_TOKEN_FIELD_NAME = "Setup token";
 
+/** The add dialog's choice among the provider's saved keys, drawn only when one exists. */
+export const SAVED_KEY_FIELD_NAME = "Saved key";
+
 /** The add dialog's button that reads a draft's model list. */
 export const LIST_MODELS_NAME = "List models";
+/** Why that button is off while the draft has no address yet; it reads as the button's description. */
+export const LIST_MODELS_NEEDS_URL = "Enter the server URL to list its models.";
 
 /** The first-model step's commit button. */
 export const FIRST_MODEL_FINISH_NAME = "Finish";
@@ -512,17 +517,21 @@ export const OWN_SERVER_COPY = {
   replacesOwn: "The protocols you set on this connection are replaced by the ones this server type answers.",
 } as const;
 
+/** The Server URL field's help in the add dialog: the usual ports of the local servers and when `/v1` is added. */
+export const SERVER_URL_HELP =
+  "Your server's base URL. Ollama usually listens on port 11434, LM Studio on 1234, vLLM on 8000. We add /v1 unless the URL already names a version, like /v1 or /v4.";
+
 /** What the connection editor's "What is it?" section says around the shared picker. */
 export const SERVER_TYPE_EDITOR_COPY = {
   hint: "Picks the protocols, samplers and spellings this kind of server uses. Detection pre-selects it; your pick wins.",
-  changesTitle: "Saving this changes",
+  changesTitle: "If you save:",
   keeps: "Your declared facts, samplers, parameters and the statements for routes that stay are kept as they are.",
   save: "Save server type",
   cancel: "Keep it as it is",
 } as const;
 
 /** What the editor prints before the server it reads facts from: the user's own pick, or the guess detection made. */
-export const BEHAVED_AS_LABELS = { picked: "Picked", detected: "Detected" } as const satisfies Record<BehavedAs["source"], string>;
+export const BEHAVED_AS_LABELS = { picked: "Your choice", detected: "Detected" } as const satisfies Record<BehavedAs["source"], string>;
 
 /** The Protocol pin, in the add dialog and the connection editor alike: which of the server's protocols the connection speaks. */
 export const PROTOCOL_PIN_COPY = {
@@ -535,12 +544,12 @@ export const SERVER_TYPE_FOCUS_PATH = "server-type";
 
 /** One protocol the picked server starts to answer. */
 export function serverTypeStartsLine(api: DeclarableApi): string {
-  return `Starts answering ${CHAT_API_LABELS[api]}.`;
+  return `Starts using the ${CHAT_API_LABELS[api]} protocol.`;
 }
 
 /** One protocol the picked server stops answering. */
 export function serverTypeStopsLine(api: DeclarableApi): string {
-  return `Stops answering ${CHAT_API_LABELS[api]}.`;
+  return `Stops using the ${CHAT_API_LABELS[api]} protocol.`;
 }
 
 /** One protocol that stays answered on a different path (`""` is the base URL as typed). */

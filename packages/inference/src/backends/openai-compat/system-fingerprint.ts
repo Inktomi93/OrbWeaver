@@ -12,11 +12,10 @@
 
 import type { MetadataExtractor } from "@ai-sdk/openai-compatible";
 import type { SharedV4ProviderMetadata } from "@ai-sdk/provider";
-import { SYSTEM_FINGERPRINT_BAG_FIELD } from "#src/contract/wire-vocabulary.ts";
+import { SYSTEM_FINGERPRINT_BAG_FIELD, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 
-/** The one wire spelling this hook reads. `@ai-sdk/openai`'s chat and responses routes model no such field at all
- *  and the OpenRouter provider builds its bag from its own whitelist, so the compatible chat route is its one home. */
-export const SYSTEM_FINGERPRINT_WIRE_KEY = "system_fingerprint";
+// The compatible chat route is this hook's one home: `@ai-sdk/openai`'s chat and responses routes model no such field at
+// all and the OpenRouter provider builds its bag from its own whitelist.
 
 // A fingerprint off one raw body. An empty string or a non-string is the field's ABSENCE spelled another way, so
 // it records nothing rather than a value a reader would compare against a real fingerprint.

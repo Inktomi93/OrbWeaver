@@ -5255,6 +5255,7 @@
             "effort": { "status": "refused", "code": "model-unstated" },
             "thinkingBudgetTokens": { "status": "refused", "code": "model-unstated" },
             "thinkingDisplay": { "status": "refused", "code": "model-unstated" },
+            "reasoningMode": { "status": "refused", "code": "model-unstated" },
             "carryReasoning": { "status": "refused", "code": "model-unstated" },
             "reasoningSeed": { "status": "refused", "code": "model-unstated" },
             "providerContextCompression": { "status": "refused", "code": "model-unstated" },
@@ -8027,7 +8028,11 @@
             "docsUrl": "https://aistudio.google.com/docs",
             "features": { "catalogReader": "google", "diagnostics": "google" },
             "routes": [
-              { "wire": "google-generative-ai", "apis": ["google-generative-ai"], "features": { "structuredMode": "gemini-schema" } },
+              {
+                "wire": "google-generative-ai",
+                "apis": ["google-generative-ai"],
+                "features": { "structuredMode": "gemini-schema", "serviceTierStandard": "standard" }
+              },
               {
                 "wire": "openai-compat",
                 "dialect": "openai-compatible",
@@ -8113,7 +8118,11 @@
             "docsUrl": "https://platform.claude.com/docs/en/home",
             "features": { "catalogReader": "anthropic", "diagnostics": "anthropic" },
             "routes": [
-              { "wire": "anthropic-messages", "apis": ["anthropic-messages"], "features": { "structuredMode": "anthropic-format", "toolInputExamples": true } }
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "features": { "structuredMode": "anthropic-format", "serviceTierStandard": "standard", "toolInputExamples": true }
+              }
             ]
           },
           "available": true

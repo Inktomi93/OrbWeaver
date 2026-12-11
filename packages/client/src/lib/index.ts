@@ -82,7 +82,7 @@ export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
 export {
   AXIS_REFUSAL_WORDS,
   AXIS_TRAIT_WORDS,
-  CANDIDATE_TAG_WORDS,
+  axisCarriedLine,
   COMPOSE_AXIS_LABELS,
   CONFLICT_ROW_WORDS,
   unsentSamplersLine,

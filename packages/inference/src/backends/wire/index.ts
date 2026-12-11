@@ -36,6 +36,7 @@ export { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf
 export { applyIncludeExclude } from "./openai-body.ts";
 export { ownServerRefusals } from "./own-server-refusals.ts";
 export { agentSdkVariantMetadata, prefixBindingDropsOf, systemFingerprintOf, variantProviderMetadataOf } from "./provider-metadata.ts";
+export { servedTierWarning } from "./served-tier.ts";
 export type { CutToolCall, DrainCallbacks, MeasuredCost, StreamDrain } from "./turn-report.ts";
 export type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
 export { createWitnessLog, foldWitnesses, hasOutcome, refuseWitnessedCut, unmodelledWarnings, witnessBook } from "./unmodelled-witness.ts";

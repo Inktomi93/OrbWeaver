@@ -17,9 +17,10 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/provider";
 
-import type { CachePolicy, Dialect, NativeChatApi, ProviderId, Task } from "@orb/contracts/inference";
+import type { CachePolicy, Dialect, NativeChatApi, ProviderId, ReasoningExecutionMode, Task } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
+import { isPlainObject } from "@orb/kit/guards";
 import { wrapLanguageModel } from "ai";
 import {
   authHeaders,
@@ -301,20 +302,35 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *
  *  `reasoningEffort` closes one SDK gap at the body seam: the responses converter gates its whole `reasoning` arm on
  *  its own model catalog (`getOpenAILanguageModelCapabilities`), so for every off-catalog id an options-level
- *  `reasoning` is silently dropped from the body. The shapeBody hook writes the field the SDK should have written, only
- *  when the SDK's own body carries no `reasoning` arm, so a catalog model that spelled its own is never touched, and the
- *  capture sees the final bytes.
+ *  `reasoning` is silently dropped from the body. The shapeBody hook writes the field the SDK should have written, merging
+ *  into any `reasoning` arm the body already carries, so a catalog model's own fields survive and the capture sees the
+ *  final bytes. `reasoningMode` extends the same seam: the converter writes `mode` only from a providerOptions key that
+ *  is itself catalog-gated, so the mode a curated row states is merged into the arm here.
  *
  *  The logprob ask rides the same seam: its `include` member joins the SDK's own list (the encrypted-reasoning one)
  *  rather than replacing it, which a flat `extraBody` key would. */
-export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffortLevel | undefined, logprobs: number | undefined): LanguageModelV4 {
+export function responsesModelFor(
+  call: ModelCall,
+  reasoningEffort: IntentEffortLevel | undefined,
+  reasoningMode: ReasoningExecutionMode | undefined,
+  logprobs: number | undefined,
+): LanguageModelV4 {
   const foldsRawReasoning = call.connection.features.responsesReasoningStream === "text";
   const args = shapeArgs(call);
+  const reasoningPatch = {
+    ...(reasoningEffort !== undefined ? { effort: reasoningEffort } : {}),
+    ...(reasoningMode !== undefined ? { mode: reasoningMode } : {}),
+  };
   // The shape-agnostic row-body rules (`extras`, `includeBody`/`excludeBody`) carry on this route too —
   // everything else in `shapeOutboundBody` is chat-body shaped and would corrupt a Responses body.
   const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => {
     const shaped = withResponsesLogprobs(applyRowExtras({ ...body, ...(call.extraBody ?? {}) }, args), logprobs);
-    return reasoningEffort === undefined || shaped["reasoning"] !== undefined ? shaped : { ...shaped, reasoning: { effort: reasoningEffort } };
+    const current = shaped["reasoning"];
+    // A caller's own `reasoning` body wins whole, as it does for every other knob this seam writes.
+    if (Object.keys(reasoningPatch).length === 0 || userOwnedBodyKeys(call.connection).has("reasoning") || (current !== undefined && !isPlainObject(current))) {
+      return shaped;
+    }
+    return { ...shaped, reasoning: { ...(current ?? {}), ...reasoningPatch } };
   };
   const rowHeaders = authHeaders(call.connection.credential.secret, call.connection.transport?.headers);
   return createOpenAI({

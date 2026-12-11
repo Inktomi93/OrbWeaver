@@ -84,6 +84,10 @@ export interface ModelPickerProps {
   /** Whether the search box takes the caret once the list lands. On in a dialog, whose step is the pick;
    *  off in the editor, where the list is one field among several. @defaultValue true */
   readonly focusOnList?: boolean;
+  /** Whether the list is sized to its rows up to the `scrollLg` cap, as the character picker's is, instead of the fixed
+   *  box a dialog keeps. The editor sets it: the list is one field among several, and an empty panel pushes the rest of the
+   *  form off the screen. @defaultValue false */
+  readonly fitsRows?: boolean;
 }
 
 export function ModelPicker(props: ModelPickerProps): ReactElement {
@@ -128,7 +132,7 @@ function useSearchCaret(searchRef: RefObject<HTMLInputElement | null>, listReady
 /** The searchable list. `models: null` is the loading arm: the same frame with skeleton rows in it, so the
  *  dialog does not jump when the catalog lands. `gap` says which kinds of model the list answered without. */
 function ListedPicker(props: ModelPickerProps & { readonly models: readonly ModelCatalogEntry[] | null; readonly gap: string | null }): ReactElement {
-  const { value, onValueChange, typedAllowed, listOwner, error, recentKey, models, focusOnList = true } = props;
+  const { value, onValueChange, typedAllowed, listOwner, error, recentKey, models, focusOnList = true, fitsRows = false } = props;
   const labelId = useId();
   const errorId = useId();
   // cmdk labels its input with the root's `label` through `aria-labelledby`, which outranks the input's own
@@ -215,7 +219,11 @@ function ListedPicker(props: ModelPickerProps & { readonly models: readonly Mode
           value={term}
         />
         <ModelChips chips={chips} offered={view.offeredChips} onChipsChange={setChips} />
-        <CommandList label={`Models on ${listOwner}`} listSize="grow" onPointerMove={onPointerMove}>
+        <CommandList
+          label={`Models on ${listOwner}`}
+          onPointerMove={onPointerMove}
+          {...(fitsRows ? ({ maxHeight: "scrollLg" } as const) : ({ listSize: "grow" } as const))}
+        >
           {models === null ? (
             <CommandLoading label={`Loading ${listOwner} models…`}>
               <Stack data-slot="model-picker-skeleton" gap="field" padding="row">

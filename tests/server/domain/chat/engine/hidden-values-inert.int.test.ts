@@ -71,6 +71,7 @@ const HIDDEN: Readonly<Record<CapabilityKnob, UserIntent>> = {
   effort: { effort: "high" },
   thinkingBudgetTokens: { thinkingBudgetTokens: 1000 },
   thinkingDisplay: { thinkingDisplay: "summarized" },
+  reasoningMode: { reasoningMode: "pro" },
   reasoningSeed: { reasoningSeed: HIDDEN_SEED },
   verbosity: { verbosity: "low" },
   logprobs: { logprobs: 2 },

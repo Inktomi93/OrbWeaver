@@ -2,7 +2,13 @@
 // The resume gate compares a stored session with the seed run by run: consecutive same-role rows are one run on both sides,
 // so a split a role floor keeps apart still matches, while an edit to any row inside a run, or a seed that grew, does not.
 import { expect, test } from "@orb/testkit/node";
-import { buildSeedFrames, isBranchDivergence, sessionContainsSeedPrefix, sessionMatchesSeed } from "#inference/backends/agent-sdk/session/frames.ts";
+import {
+  buildSeedFrames,
+  isBranchDivergence,
+  sessionContainsSeedPrefix,
+  sessionMatchesSeed,
+  toSeedTurns,
+} from "#inference/backends/agent-sdk/session/frames.ts";
 import type { AgentSeedTurn } from "#inference/contract/chat.ts";
 import { AGENT_PROMPT_TAIL_JOINER } from "#inference/contract/chat.ts";
 import { agentSdkSessionIdSchema } from "#inference/contract/identity.ts";
@@ -31,8 +37,8 @@ test("an edit to the first row of a run, or to a later run, is a divergence that
   expect(sessionMatchesSeed(stored, seed)).toBe(false);
   expect(sessionContainsSeedPrefix(stored, seed)).toBe(false);
   // The opening user run is still shared, so this is a branch and not an unrelated transcript.
-  expect(isBranchDivergence(stored, seed)).toBe(true);
-  expect(isBranchDivergence(stored, [user("other"), assistant("one")])).toBe(false);
+  expect(isBranchDivergence(stored, seed, false)).toBe(true);
+  expect(isBranchDivergence(stored, [user("other"), assistant("one")], false)).toBe(false);
 });
 
 test("a user run of several rows is one prompt joined the way the turn sends it, and an empty row adds no separator", () => {
@@ -56,4 +62,16 @@ test("trailing whitespace the session's mirrored frame keeps does not make the r
   const stored = storedFrom([user("hi"), assistant("reply \n")]);
   expect(sessionMatchesSeed(stored, [user("hi"), assistant("reply")])).toBe(true);
   expect(sessionMatchesSeed(stored, [user("hi"), assistant("reply!")])).toBe(false);
+});
+
+// A chat that opens with the character's greeting gets a session-only user stub in front of both sides; the stub is the
+// same on every such chat, so it is not a lead the two transcripts share.
+test("two greeting-first transcripts that share nothing past the stub are not a branch, and one that shares the greeting is", () => {
+  const stored = storedFrom(toSeedTurns([assistant("greeting"), user("hi"), assistant("hello")]));
+  const unrelated = toSeedTurns([assistant("another greeting"), user("yo")]);
+  expect(isBranchDivergence(stored, unrelated, true)).toBe(false);
+  const edited = toSeedTurns([assistant("greeting"), user("hi"), assistant("edited")]);
+  expect(isBranchDivergence(stored, edited, true)).toBe(true);
+  // A user-first chat keeps its lead: its first run is a real turn.
+  expect(isBranchDivergence(storedFrom([user("hi"), assistant("a")]), [user("hi"), assistant("b")], false)).toBe(true);
 });
