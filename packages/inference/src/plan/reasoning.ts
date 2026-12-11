@@ -207,7 +207,10 @@ function resolveDisplay(
     return;
   }
   if (modes?.includes(wanted) !== true) {
-    warnings.push({ code: "display_dropped", message: `thinkingDisplay "${wanted}" ignored: model does not support it` });
+    // The hide is honoured on every route by the executor's drop, so it is never reported as ignored.
+    if (wanted !== HIDDEN_DISPLAY) {
+      warnings.push({ code: "display_dropped", message: `thinkingDisplay "${wanted}" ignored: model does not support it` });
+    }
     return;
   }
   return wanted;
@@ -728,7 +731,8 @@ function dropEffort(args: SpellArgs, message: string): void {
   }
 }
 
-// The hidden display, which OpenRouter's chat block spells as `exclude` and Google's config as no thoughts. The
+// The hidden display, which OpenRouter's chat block spells as `exclude` and Google's config as no thoughts, and which
+// every route honours by the executor's drop of returned reasoning (`roles/executor.ts`). The
 // capability states it only on the routes that honour it (a curated row per route), so this reads the resolved display.
 export const HIDDEN_DISPLAY = "omitted" satisfies UserIntent["thinkingDisplay"];
 
@@ -738,7 +742,8 @@ function hidesReasoning(args: SpellArgs): boolean {
 
 // A resolved display the channel has no field for is dropped by name, where the caller chose one.
 function dropDisplay(args: SpellArgs): void {
-  if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined) {
+  // The hide needs no field: the executor drops the reasoning a route returns (`roles/executor.ts`).
+  if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined && args.resolved.display !== HIDDEN_DISPLAY) {
     args.warnings.push({ code: "display_dropped", message: DISPLAY_UNSENT });
   }
 }
