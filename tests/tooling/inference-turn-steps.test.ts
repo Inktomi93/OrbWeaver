@@ -167,25 +167,38 @@ function catchesWith(node: ts.Node, helpers: readonly string[]): boolean {
   return false;
 }
 
-// The call a `return` hands on: a call returned in place, or the call a constant of the function holds, so a promise
-// started earlier and returned later (`const sent = send(); … return sent;`) is judged as the call it is.
-function returnedCall(fn: ts.Node, returned: ts.Expression): ts.CallExpression | undefined {
-  if (ts.isCallExpression(returned)) {
-    return returned;
+// The calls a `return` hands on: a call returned in place, each branch of a returned ternary, through parentheses and
+// type assertions, or the calls a name of the function is declared with or assigned, so a promise started earlier and
+// returned later (`const sent = send(); … return sent;`, `let sent; sent = send(); return sent;`) is judged as the call
+// it is.
+const isWrapped = (node: ts.Expression): node is ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.NonNullExpression =>
+  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node);
+
+function returnedCalls(fn: ts.Node, returned: ts.Expression): readonly ts.CallExpression[] {
+  let value = returned;
+  while (isWrapped(value)) {
+    value = value.expression;
   }
-  if (!ts.isIdentifier(returned)) {
-    return undefined;
+  if (ts.isCallExpression(value)) {
+    return [value];
   }
-  let held: ts.CallExpression | undefined;
+  if (ts.isConditionalExpression(value)) {
+    return [...returnedCalls(fn, value.whenTrue), ...returnedCalls(fn, value.whenFalse)];
+  }
+  if (!ts.isIdentifier(value)) {
+    return [];
+  }
+  const held: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === returned.text &&
-      node.initializer !== undefined &&
-      ts.isCallExpression(node.initializer)
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === value.text && node.initializer !== undefined) {
+      held.push(...returnedCalls(fn, node.initializer));
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left) &&
+      node.left.text === value.text
     ) {
-      held = node.initializer;
+      held.push(...returnedCalls(fn, node.right));
     }
     ts.forEachChild(node, visit);
   };
@@ -222,9 +235,9 @@ function unheldAwaits(declared: ReadonlyMap<string, ts.Node>, name: string, help
       }
       return;
     }
-    const returned = ts.isReturnStatement(child) && child.expression !== undefined ? returnedCall(node, child.expression) : undefined;
-    if (returned !== undefined) {
-      judge(returned);
+    const returned = ts.isReturnStatement(child) && child.expression !== undefined ? returnedCalls(node, child.expression) : [];
+    returned.forEach(judge);
+    if (returned.length > 0) {
       return;
     }
     if (ts.isAwaitExpression(child)) {
@@ -253,6 +266,12 @@ test.for([
     "async function run(): Promise<number> {\n  try {\n    return await send();\n  } catch (err) {\n    providerErrorOf(err);\n    return 0;\n  }\n}",
   ],
   ["a promise started in a constant and returned later", "function run(): Promise<number> {\n  const sent = send();\n  return sent;\n}"],
+  ["a promise assigned to a let and returned later", "function run(): Promise<number> {\n  let sent: Promise<number>;\n  sent = send();\n  return sent;\n}"],
+  ["a returned ternary of sends", "function run(flag: boolean): Promise<number> {\n  return flag ? send() : sendOther();\n}"],
+  [
+    "a returned ternary whose second send is unheld",
+    "function run(flag: boolean): Promise<number> {\n  return flag ? held() : sendOther();\n}\nfunction held(): Promise<number> {\n  return send().catch((err: unknown) => {\n    throw providerErrorOf(err);\n  });\n}",
+  ],
   [
     "a .catch whose handler rethrows the raw error",
     "function run(): Promise<number> {\n  return send().catch((err: unknown) => {\n    providerErrorOf(err);\n    throw err;\n  });\n}",
@@ -269,6 +288,10 @@ test.for([
   [
     "a .catch whose handler throws the wrapped error",
     "function run(): Promise<number> {\n  return send().catch((err: unknown) => {\n    throw providerErrorOf(err);\n  });\n}",
+  ],
+  [
+    "a returned ternary whose every send is held",
+    "function run(flag: boolean): Promise<number> {\n  return flag ? held() : held();\n}\nfunction held(): Promise<number> {\n  return send().catch((err: unknown) => {\n    throw providerErrorOf(err);\n  });\n}",
   ],
 ] as const)("the whole-path check admits %s", ([, source]) => {
   expect(wholePathFindings(source)).toStrictEqual([]);

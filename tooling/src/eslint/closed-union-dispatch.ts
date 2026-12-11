@@ -1,6 +1,7 @@
 // An if/else-if chain that dispatches on a closed literal union ends in a never sink, so a new member fails `tsc` at the
 // chain instead of falling into whichever branch came last (Spine-TypeScript-and-Patterns §3). The switch form is held by
-// `@typescript-eslint/switch-exhaustiveness-check`; this rule holds the chain form.
+// `@typescript-eslint/switch-exhaustiveness-check`; this rule holds the chain forms: an if/else-if chain, a ternary chain
+// and a run of else-less `if` statements that each return or throw.
 //
 // A chain is judged when it has two or more tests and every test is an equality of one subject with a single literal
 // value, or a disjunction of such equalities (`mode === "effort" || mode === "none"`). The literal side is read by its
@@ -9,7 +10,9 @@
 //
 // The sink is the chain's final `else`, holding a statement whose expression is a call to a function whose first
 // parameter is typed `never` (`assertNever`) or an expression that `satisfies never`. A chain with no final `else` has no
-// sink: a new member silently runs no branch.
+// sink: a new member silently runs no branch. A ternary chain's sink is its final alternate. A run of early returns is
+// the longest run of consecutive statements over one subject; its sink is the statement right after the run, and a run
+// that ends its block has none.
 //
 // A chain that mixes in a test of anything else is not judged: its final `else` is reached by values the subject's
 // narrowing never sees, so no sink could compile there.
@@ -41,7 +44,15 @@ function closedMembers(type: ts.Type): readonly ts.Type[] | undefined {
   return members.every(isUnit) ? members : undefined;
 }
 
-/** Refuses an if/else-if chain over a closed literal union of three or more members that does not end in a never sink. */
+interface Dispatch {
+  readonly shape: string;
+  readonly head: TSESTree.Node;
+  readonly subject: TSESTree.Expression;
+  readonly sunk: boolean;
+  readonly fix: string;
+}
+
+/** Refuses an if/else-if chain, ternary chain or run of early returns over a closed literal union of three or more members that does not end in a never sink. */
 export const closedUnionDispatchRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -111,6 +122,75 @@ export const closedUnionDispatchRule: OrbRule = {
       return (last.type === AST_NODE_TYPES.BlockStatement ? last.body : [last]).some(isSinkStatement);
     };
 
+    // The one subject every test compares with a literal, or undefined when the tests are too few, test anything else
+    // or compare different subjects.
+    const sharedSubject = (tests: readonly TSESTree.Expression[]): TSESTree.Expression | undefined => {
+      if (tests.length < CHAIN_MIN_TESTS) {
+        return undefined;
+      }
+      const subjects = tests.map(subjectsOf);
+      const [first] = subjects[0] ?? [];
+      if (first === undefined || subjects.some((list) => list === undefined || list.some((subject) => textOf(subject) !== textOf(first)))) {
+        return undefined;
+      }
+      return first;
+    };
+
+    const judge = ({ shape, head, subject, sunk, fix }: Dispatch): void => {
+      const members = closedMembers(typeOf(subject));
+      if (members === undefined || members.length < CLOSED_UNION_MIN_MEMBERS || sunk) {
+        return;
+      }
+      context.report({
+        node: head,
+        message: `This ${shape} dispatches on \`${textOf(subject)}\`, a closed union of ${String(members.length)} members (${members.map((member) => checker.typeToString(member)).join(" | ")}). Dispatch with a switch that gives every member its case and ends in a default holding assertNever(...) or \`satisfies never\` (or ${fix}), so a new member fails tsc here instead of running a default branch.`,
+      });
+    };
+
+    // An else-less `if` whose consequent always leaves the function: a return or a throw, alone or last in its block.
+    const earlyExitTest = (statement: TSESTree.Statement | undefined): TSESTree.Expression | undefined => {
+      if (statement?.type !== AST_NODE_TYPES.IfStatement || statement.alternate !== null) {
+        return undefined;
+      }
+      const { consequent } = statement;
+      const last = consequent.type === AST_NODE_TYPES.BlockStatement ? consequent.body.at(-1) : consequent;
+      return last?.type === AST_NODE_TYPES.ReturnStatement || last?.type === AST_NODE_TYPES.ThrowStatement ? statement.test : undefined;
+    };
+
+    // The text of the one subject a test compares with literals, or undefined when it tests anything else.
+    const subjectKey = (test: TSESTree.Expression | undefined): string | undefined => {
+      const keys = new Set((test === undefined ? undefined : subjectsOf(test))?.map(textOf));
+      const [only] = keys;
+      return keys.size === 1 ? only : undefined;
+    };
+
+    // Each maximal run of early exits over one subject; the statement after the run is its sink, and a run that ends the
+    // list has none.
+    const judgeEarlyExits = (statements: readonly TSESTree.Statement[]): void => {
+      let start = 0;
+      while (start < statements.length) {
+        const key = subjectKey(earlyExitTest(statements[start]));
+        let end = start + 1;
+        while (key !== undefined && end < statements.length && subjectKey(earlyExitTest(statements[end])) === key) {
+          end += 1;
+        }
+        const run = statements.slice(start, end).flatMap((statement) => earlyExitTest(statement) ?? []);
+        const subject = sharedSubject(run);
+        const [head] = run;
+        if (head !== undefined && subject !== undefined) {
+          const after = statements[end];
+          judge({
+            shape: "run of early returns",
+            head,
+            subject,
+            sunk: after !== undefined && isSinkStatement(after),
+            fix: "put such a statement right after the run",
+          });
+        }
+        start = end;
+      }
+    };
+
     return {
       "IfStatement[alternate.type='IfStatement']"(head: TSESTree.IfStatement): void {
         if (head.parent.type === AST_NODE_TYPES.IfStatement && head.parent.alternate === head) {
@@ -122,22 +202,32 @@ export const closedUnionDispatchRule: OrbRule = {
           last = last.alternate;
           tests.push(last.test);
         }
-        if (tests.length < CHAIN_MIN_TESTS) {
+        const subject = sharedSubject(tests);
+        if (subject !== undefined) {
+          judge({ shape: "chain", head, subject, sunk: endsInSink(last.alternate), fix: "end this chain in such an else" });
+        }
+      },
+      "ConditionalExpression[alternate.type='ConditionalExpression']"(head: TSESTree.ConditionalExpression): void {
+        if (head.parent.type === AST_NODE_TYPES.ConditionalExpression && head.parent.alternate === head) {
           return;
         }
-        const subjects = tests.map(subjectsOf);
-        const [first] = subjects[0] ?? [];
-        if (first === undefined || subjects.some((list) => list === undefined || list.some((subject) => textOf(subject) !== textOf(first)))) {
-          return;
+        const tests: TSESTree.Expression[] = [head.test];
+        let last: TSESTree.ConditionalExpression = head;
+        while (last.alternate.type === AST_NODE_TYPES.ConditionalExpression) {
+          last = last.alternate;
+          tests.push(last.test);
         }
-        const members = closedMembers(typeOf(first));
-        if (members === undefined || members.length < CLOSED_UNION_MIN_MEMBERS || endsInSink(last.alternate)) {
-          return;
+        const subject = sharedSubject(tests);
+        if (subject !== undefined) {
+          judge({ shape: "ternary chain", head, subject, sunk: isSinkExpression(last.alternate), fix: "end this chain in such an alternate" });
         }
-        context.report({
-          node: head,
-          message: `This chain dispatches on \`${textOf(first)}\`, a closed union of ${String(members.length)} members (${members.map((member) => checker.typeToString(member)).join(" | ")}). Dispatch with a switch that gives every member its case and ends in a default holding assertNever(...) or \`satisfies never\` (or end this chain in such an else), so a new member fails tsc here instead of running a default branch.`,
-        });
+      },
+      // Only a function body can return, so a block or a switch clause holds every run of early returns.
+      BlockStatement: (block: TSESTree.BlockStatement): void => {
+        judgeEarlyExits(block.body);
+      },
+      SwitchCase: (clause: TSESTree.SwitchCase): void => {
+        judgeEarlyExits(clause.consequent);
       },
     };
   },

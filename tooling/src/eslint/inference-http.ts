@@ -12,18 +12,19 @@
 // the host, caps the error body and captures the wire. A library transport typed looser than `typeof fetch`, such as
 // transformers.js's `env.fetch`, is not seen as a fetch; its body reads are still judged.
 //
-// A body drain is judged where the expression drained is the reply's body, directly or through a `pipeThrough`, a `tee`
-// or a constant. A body handed to a function as a plain stream (the SSE and NDJSON line readers) is that reader's to
-// bound, by its own line limit; the rule cannot follow a parameter.
+// A body drain (`getReader`, `pipeTo`, `for await`, `Array.fromAsync`) is judged where the expression drained is the
+// reply's body, directly or through a `pipeThrough`, a `tee`, a constant, or a destructured binding (`const { body } =
+// res`, `const [ours, theirs] = res.body.tee()`). A body handed to a function as a plain stream (the SSE and NDJSON line
+// readers) is that reader's to bound, by its own line limit; the rule cannot follow a parameter.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
-import { constantInitializer, STATIC_CONST_DEPTH, staticMemberName, unwrapTsValue } from "./static-values.ts";
+import { STATIC_CONST_DEPTH, stableBinding, staticKeyName, staticMemberName, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
-import { alternation } from "./syntax.ts";
+import { alternation, restrictionRule } from "./syntax.ts";
 
 /** Every `Response` method that reads the whole body with no bound. */
 const WHOLE_BODY_READS: ReadonlySet<string> = new Set(["text", "json", "arrayBuffer", "blob", "bytes", "formData"]);
@@ -41,15 +42,25 @@ interface DoorTypes {
   readonly checker: ts.TypeChecker;
   readonly response: ts.Type;
   readonly fetch: ts.Type;
+  /** The request inputs `fetch` takes first: a string, a `URL` or a `Request`. */
+  readonly inputs: readonly ts.Type[];
 }
 
 function doorTypes(checker: ts.TypeChecker): DoorTypes {
-  const response = checker.resolveName("Response", undefined, ts.SymbolFlags.Type, false);
-  const fetch = checker.resolveName("fetch", undefined, ts.SymbolFlags.Value, false);
-  if (response === undefined || fetch === undefined) {
-    throw new Error("the inference HTTP guards need the global Response and fetch declarations in the program");
-  }
-  return { checker, response: checker.getDeclaredTypeOfSymbol(response), fetch: checker.getTypeOfSymbol(fetch) };
+  const global = (name: string, meaning: ts.SymbolFlags): ts.Symbol => {
+    const symbol = checker.resolveName(name, undefined, meaning, false);
+    if (symbol === undefined) {
+      throw new Error(`the inference HTTP guards need the global ${name} declaration in the program`);
+    }
+    return symbol;
+  };
+  const declared = (name: string): ts.Type => checker.getDeclaredTypeOfSymbol(global(name, ts.SymbolFlags.Type));
+  return {
+    checker,
+    response: declared("Response"),
+    fetch: checker.getTypeOfSymbol(global("fetch", ts.SymbolFlags.Value)),
+    inputs: [checker.getStringType(), declared("URL"), declared("Request")],
+  };
 }
 
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
@@ -74,17 +85,18 @@ function isFetch(types: DoorTypes, type: ts.Type): boolean {
   return type.getCallSignatures().some((signature) => answersResponse(types, signature));
 }
 
-// A sender: a fetch, or a fetch narrowed to fewer inputs (`(url: string, init: RequestInit) => Promise<Response>`), which
-// `fetch` is assignable to and which takes a URL first. A zero-argument thunk takes no URL, so it is no sender; the fetch
-// it calls is judged in its own body.
+// A sender: a fetch, or a fetch narrowed to fewer inputs (`(url: string, init: RequestInit) => Promise<Response>`, or a
+// `URL` or a `Request` first), which `fetch` is assignable to and which takes one of fetch's request inputs first. A
+// zero-argument thunk takes no input, so it is no sender; the fetch it calls is judged in its own body.
 function isSender(types: DoorTypes, type: ts.Type): boolean {
   const { checker } = types;
   if (!(typed(type) && checker.isTypeAssignableTo(types.fetch, type))) {
     return false;
   }
   return type.getCallSignatures().some((signature) => {
-    const [url] = signature.getParameters();
-    return url !== undefined && checker.isTypeAssignableTo(checker.getStringType(), checker.getTypeOfSymbol(url)) && answersResponse(types, signature);
+    const [input] = signature.getParameters();
+    const accepted = input === undefined ? undefined : checker.getTypeOfSymbol(input);
+    return accepted !== undefined && types.inputs.some((each) => checker.isTypeAssignableTo(each, accepted)) && answersResponse(types, signature);
   });
 }
 
@@ -95,27 +107,50 @@ const REFLECT = "Reflect";
 
 /** The stream calls that hand a body on as another stream; draining what they answer drains the reply. */
 const STREAM_HAND_ONS: ReadonlySet<string> = new Set(["pipeThrough", "tee"]);
-/** The stream method that opens a drain of the body. */
-const STREAM_DRAIN = "getReader";
+/** The stream methods that drain the body: a reader, or a pipe into a sink. */
+const STREAM_DRAINS: ReadonlySet<string> = new Set(["getReader", "pipeTo"]);
+const BODY = "body";
 const ARRAY_FROM_ASYNC = { object: "Array", method: "fromAsync" } as const;
 
 /** Refuses a whole-body read (`.text()`, `.json()`, `.arrayBuffer()`, `.blob()`, `.bytes()`, `.formData()`) of a fetch
- *  `Response`, and a drain of its body stream (`getReader()`, `for await`, `Array.fromAsync`), directly or through a
- *  `pipeThrough`, a `tee` or a constant that holds one. */
+ *  `Response`, and a drain of its body stream (`getReader()`, `pipeTo()`, `for await`, `Array.fromAsync`), directly or
+ *  through a `pipeThrough`, a `tee`, a constant that holds one or a binding destructured from one. */
 export const unboundedReplyReadRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
     const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = doorTypes(checker);
+    const isReply = (value: TSESTree.Node): boolean => isResponse(types, checker.getTypeAtLocation(toTs.get(value)));
     const isBodyOfReply = (value: TSESTree.Node): boolean =>
-      value.type === AST_NODE_TYPES.MemberExpression &&
-      staticMemberName(value) === "body" &&
-      isResponse(types, checker.getTypeAtLocation(toTs.get(value.object)));
-    // The stream a value was handed on from: a constant's initializer, a `pipeThrough` or `tee` receiver, or the tee
-    // pair a computed element reads.
+      value.type === AST_NODE_TYPES.MemberExpression && staticMemberName(value) === BODY && isReply(value.object);
+    // A name destructured as `body` from a reply (`const { body } = res`).
+    const isBodyBoundFromReply = (value: TSESTree.Node): boolean => {
+      if (value.type !== AST_NODE_TYPES.Identifier) {
+        return false;
+      }
+      const binding = stableBinding(context, value);
+      return (
+        binding?.id.type === AST_NODE_TYPES.ObjectPattern &&
+        binding.id.properties.some(
+          (property) =>
+            property.type === AST_NODE_TYPES.Property &&
+            property.value.type === AST_NODE_TYPES.Identifier &&
+            property.value.name === value.name &&
+            staticKeyName(context, property) === BODY,
+        ) &&
+        isReply(binding.init)
+      );
+    };
+    // A constant's initializer, or the tee pair an array pattern takes a side of.
+    const heldOrTeeSide = (value: TSESTree.Identifier): TSESTree.Node | undefined => {
+      const binding = stableBinding(context, value);
+      return binding?.id.type === AST_NODE_TYPES.Identifier || binding?.id.type === AST_NODE_TYPES.ArrayPattern ? binding.init : undefined;
+    };
+    // The stream a value was handed on from: a constant's initializer, the tee pair an array pattern takes a side of, a
+    // `pipeThrough` or `tee` receiver, or the tee pair a computed element reads.
     const handedOnFrom = (value: TSESTree.Node): TSESTree.Node | undefined => {
       if (value.type === AST_NODE_TYPES.Identifier) {
-        return constantInitializer(context, value);
+        return heldOrTeeSide(value);
       }
       if (value.type === AST_NODE_TYPES.CallExpression && value.callee.type === AST_NODE_TYPES.MemberExpression) {
         const name = staticMemberName(value.callee);
@@ -126,7 +161,7 @@ export const unboundedReplyReadRule: OrbRule = {
     // Whether a stream expression is a fetch reply's body: `res.body`, or a stream handed on from one.
     const isReplyBody = (node: TSESTree.Node, depth = 0): boolean => {
       const value = unwrapTsValue(node.type === AST_NODE_TYPES.ChainExpression ? node.expression : node);
-      if (isBodyOfReply(value)) {
+      if (isBodyOfReply(value) || isBodyBoundFromReply(value)) {
         return true;
       }
       const from = depth < STATIC_CONST_DEPTH ? handedOnFrom(value) : undefined;
@@ -140,7 +175,7 @@ export const unboundedReplyReadRule: OrbRule = {
         const name = staticMemberName(member);
         if (typeof name === "string" && WHOLE_BODY_READS.has(name) && isResponse(types, checker.getTypeAtLocation(toTs.get(member.object)))) {
           report(member);
-        } else if (name === STREAM_DRAIN && isReplyBody(member.object)) {
+        } else if (typeof name === "string" && STREAM_DRAINS.has(name) && isReplyBody(member.object)) {
           report(member);
         }
       },
@@ -208,38 +243,76 @@ export const rawInjectedFetchRule: OrbRule = {
   },
 };
 
-const SCRUB_CALLS = alternation(["scrubbedText", "sanitizeApiError", "redactSecretsFromText"]);
+const SCRUB_NAMES: readonly string[] = ["scrubbedText", "sanitizeApiError", "redactSecretsFromText"];
+const SAFE_MESSAGE = "safeErrorMessage";
+const SCRUB_CALLS = alternation(SCRUB_NAMES);
 // A call that answers scrubbed text: a shared scrub, or a lease's safe message.
-const SCRUBBED_TEXT = `:matches([callee.name=${SCRUB_CALLS}], [callee.property.name='safeErrorMessage'])`;
+const SCRUBBED_TEXT = `:matches([callee.name=${SCRUB_CALLS}], [callee.property.name='${SAFE_MESSAGE}'])`;
 const BUILT_IN_ERRORS = alternation(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError"]);
 const SCRUB_MESSAGE =
   "Scrub provider text with scrubbedText and keep a cause with scrubbedCause or scrubbedError (packages/inference/src/backends/http/sanitize.ts): a hand-built scrub can run in the leaking order, and a cause rebuilt from text drops the error class and the system code the probe health reader needs.";
 
-/** The hand-built scrubs `orb/no-hand-built-scrub` refuses outside `sanitize.ts`, the shapes the shared helpers replace. */
-export const HAND_BUILT_SCRUB_RESTRICTIONS = [
+// The hand-built scrubs the selectors see in place, the shapes the shared helpers replace.
+const HAND_BUILT_SCRUB_SELECTORS = [
+  // The pair `scrubbedText` composes, written out by hand.
+  { selector: "CallExpression[callee.name='sanitizeApiError'] > CallExpression.arguments[callee.name='redactSecretsFromText']", message: SCRUB_MESSAGE },
+  // A cause built fresh from text, which keeps no class and no system code of the thrown value. A cause of fixed text
+  // (a literal, or a template with no substitution) stands where nothing was thrown, so it loses nothing.
   {
-    id: "no-hand-built-scrub",
-    selectors: [
-      // The pair `scrubbedText` composes, written out by hand.
-      { selector: "CallExpression[callee.name='sanitizeApiError'] > CallExpression.arguments[callee.name='redactSecretsFromText']", message: SCRUB_MESSAGE },
-      // A cause built fresh from text, which keeps no class and no system code of the thrown value. A cause of fixed text
-      // (a literal, or a template with no substitution) stands where nothing was thrown, so it loses nothing.
-      {
-        selector: `Property[key.name='cause'] > NewExpression.value[callee.name=${BUILT_IN_ERRORS}]:not([arguments.0.type='Literal'], [arguments.0.type='TemplateLiteral'][arguments.0.expressions.length=0])`,
-        message: SCRUB_MESSAGE,
-      },
-      // A cause that is scrubbed text, not an error.
-      { selector: `Property[key.name='cause'] > CallExpression.value[callee.name=${SCRUB_CALLS}]`, message: SCRUB_MESSAGE },
-      // An error rebuilt from scrubbed text, wherever it then goes (a cause, a recorded failure, a log field): the text as
-      // the message, or composed into it (a template, a concatenation).
-      {
-        selector: `NewExpression[callee.name=${BUILT_IN_ERRORS}] > CallExpression.arguments:first-child${SCRUBBED_TEXT}`,
-        message: SCRUB_MESSAGE,
-      },
-      {
-        selector: `NewExpression[callee.name=${BUILT_IN_ERRORS}] > *.arguments:first-child CallExpression${SCRUBBED_TEXT}`,
-        message: SCRUB_MESSAGE,
-      },
-    ],
+    selector: `Property[key.name='cause'] > NewExpression.value[callee.name=${BUILT_IN_ERRORS}]:not([arguments.0.type='Literal'], [arguments.0.type='TemplateLiteral'][arguments.0.expressions.length=0])`,
+    message: SCRUB_MESSAGE,
+  },
+  // A cause that is scrubbed text, not an error.
+  { selector: `Property[key.name='cause'] > CallExpression.value[callee.name=${SCRUB_CALLS}]`, message: SCRUB_MESSAGE },
+  // An error rebuilt from scrubbed text, wherever it then goes (a cause, a recorded failure, a log field): the text as
+  // the message, or composed into it (a template, a concatenation).
+  {
+    selector: `NewExpression[callee.name=${BUILT_IN_ERRORS}] > CallExpression.arguments:first-child${SCRUBBED_TEXT}`,
+    message: SCRUB_MESSAGE,
+  },
+  {
+    selector: `NewExpression[callee.name=${BUILT_IN_ERRORS}] > *.arguments:first-child CallExpression${SCRUBBED_TEXT}`,
+    message: SCRUB_MESSAGE,
   },
 ];
+
+// The names that may hold scrubbed text held in a constant: a cause, an error's message, or a name composed into one.
+// A member's property name and an object key name no binding, so the scope never resolves them.
+const HELD_TEXT_SELECTORS = [
+  "Property[key.name='cause'] > Identifier.value",
+  `NewExpression[callee.name=${BUILT_IN_ERRORS}] > Identifier.arguments:first-child`,
+  `NewExpression[callee.name=${BUILT_IN_ERRORS}] > *.arguments:first-child Identifier:not(MemberExpression[computed=false] > Identifier.property, Property > Identifier.key)`,
+];
+
+/** Refuses outside `sanitize.ts` the hand-built scrubs the shared helpers replace: the scrub pair written out, a cause
+ *  rebuilt from text or that is scrubbed text, and an error rebuilt from scrubbed text, in place or held in a constant. */
+export const handBuiltScrubRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    const inPlace = restrictionRule({ selectors: HAND_BUILT_SCRUB_SELECTORS }).create(context);
+    // A call that answers scrubbed text, reached through the constants that hold it.
+    const holdsScrubbedText = (identifier: TSESTree.Identifier, depth = 0): boolean => {
+      const held = stableBinding(context, identifier);
+      if (held?.id.type !== AST_NODE_TYPES.Identifier || depth >= STATIC_CONST_DEPTH) {
+        return false;
+      }
+      const value = unwrapTsValue(held.init.type === AST_NODE_TYPES.AwaitExpression ? held.init.argument : held.init);
+      if (value.type === AST_NODE_TYPES.Identifier) {
+        return holdsScrubbedText(value, depth + 1);
+      }
+      if (value.type !== AST_NODE_TYPES.CallExpression) {
+        return false;
+      }
+      const { callee } = value;
+      return callee.type === AST_NODE_TYPES.Identifier
+        ? SCRUB_NAMES.includes(callee.name)
+        : callee.type === AST_NODE_TYPES.MemberExpression && staticMemberName(callee) === SAFE_MESSAGE;
+    };
+    const judgeHeld = (identifier: TSESTree.Identifier): void => {
+      if (holdsScrubbedText(identifier)) {
+        context.report({ node: identifier, message: SCRUB_MESSAGE });
+      }
+    };
+    return { ...inPlace, ...Object.fromEntries(HELD_TEXT_SELECTORS.map((selector) => [selector, judgeHeld])) };
+  },
+};

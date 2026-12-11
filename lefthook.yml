@@ -87,7 +87,7 @@ pre-push:
       run: pnpm typecheck
     # Fast tests that hold repository facts true: law, rule and comment citations, the doc check, the container
     # security config, the workflow and Dependabot agreements, the ESLint parts' agreement with CI and coverage of the
-    # tree, the feature class-name lint's reading of the ui recipes, and the inference area table's agreement with the tree, and the dependency-cruiser config's paths naming tracked files, and each table a FROZEN marker declares holding its pinned digest, and the inference runners' and task paths' step tables agreeing with their files.
+    # tree, the feature class-name lint's reading of the ui recipes, and the inference area table's agreement with the tree, and the dependency-cruiser config's paths naming tracked files, and each table a FROZEN marker declares holding its pinned digest, and the inference runners' and task paths' step tables agreeing with their files, and each lint rule's scope naming files the tree still holds.
     # The other tooling tests stay hand-run.
     repo-integrity:
       priority: 8
@@ -111,3 +111,8 @@ pre-push:
         tests/tooling/native-config-paths.test.ts
         tests/tooling/frozen-tables.repo.int.test.ts
         tests/tooling/inference-turn-steps.test.ts
+        tests/tooling/eslint-rule-scope.test.ts
+        tests/tooling/eslint-side-gen-sampling.test.ts
+        tests/tooling/eslint-client-channel-window.test.ts
+        tests/tooling/eslint-client-dom-locks.test.ts
+        tests/tooling/biome-naming-convention.int.test.ts

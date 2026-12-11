@@ -85,6 +85,16 @@ test.for([
     "a chain whose else only logs",
     'if (mode === "none") {\n  run("a");\n} else if (mode === "effort") {\n  run("b");\n} else if (mode === "budget") {\n  run("c");\n} else {\n  run("never");\n}',
   ],
+  ["a ternary chain whose last alternate is a default value", 'export const label = mode === "none" ? "a" : mode === "effort" ? "b" : "c";'],
+  ["a ternary chain over an object's discriminant", 'export const label = turn.kind === "chat" ? "a" : turn.kind === "embed" ? "b" : "c";'],
+  [
+    "a run of early returns that falls through to a default return",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (mode === "effort") {\n    return "b";\n  }\n  return "c";\n}',
+  ],
+  [
+    "a run of early returns that covers every member and falls off the end",
+    'export function f(): void {\n  if (mode === "none") {\n    run("a");\n    return;\n  }\n  if (mode === "effort") return;\n  if (mode === "budget") {\n    throw new Error("budget");\n  }\n}',
+  ],
 ] as const)("refuses %s", async ([, body]) => {
   expect(await findings(PROBE, body)).toBe(1);
 });
@@ -104,6 +114,30 @@ test.for([
   [
     "a chain over an open string",
     'declare const text: string;\nif (text === "a") {\n  run("a");\n} else if (text === "b") {\n  run("b");\n} else {\n  run("c");\n}',
+  ],
+  [
+    "a ternary chain ending in assertNever",
+    'export const label = mode === "none" ? "a" : mode === "effort" ? "b" : mode === "budget" ? "c" : assertNever(mode, "probe");',
+  ],
+  [
+    "a ternary chain ending in satisfies never",
+    'export const label = mode === "none" ? "a" : mode === "effort" || mode === "budget" ? "b" : (mode satisfies never);',
+  ],
+  ["a single ternary", 'export const label = mode === "none" ? "a" : "b";'],
+  ["a ternary chain over a two-member union", 'export const label = pair === "on" ? "a" : pair === "off" ? "b" : "c";'],
+  ["a ternary chain that also tests something else", 'export const label = mode === "none" ? "a" : flag ? "b" : "c";'],
+  [
+    "a run of early returns ending in assertNever",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (mode === "effort" || mode === "budget") {\n    return "b";\n  }\n  return assertNever(mode, "probe");\n}',
+  ],
+  ["a lone early return before a default", 'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  return "b";\n}'],
+  [
+    "early returns on different subjects",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (turn.kind === "chat") {\n    return "b";\n  }\n  return "c";\n}',
+  ],
+  [
+    "a run of tests that do not return",
+    'export function f(): string {\n  if (mode === "none") {\n    run("a");\n  }\n  if (mode === "effort") {\n    run("b");\n  }\n  return "c";\n}',
   ],
 ] as const)("passes %s", async ([, body]) => {
   expect(await findings(PROBE, body)).toBe(0);

@@ -298,28 +298,32 @@ function embedByKind(
   input: ImageEmbedInput,
   completion: LocalEmbeddingCompletion,
 ): Promise<(Float32Array<ArrayBuffer> | null)[]> {
-  if (input.kind === "image") {
-    return embedImageSide(cache, modelId, input.input, completion);
+  switch (input.kind) {
+    case "image":
+      return embedImageSide(cache, modelId, input.input, completion);
+    case "text":
+      return embedTextSide(cache, modelId, input.input, completion);
+    case "multimodal": {
+      if (input.allowTextFallback === true) {
+        const pairs = Array.isArray(input.input) ? input.input : [input.input];
+        return embedTextSide(
+          cache,
+          modelId,
+          pairs.map((pair) => pair.text),
+          completion,
+        );
+      }
+      return Promise.reject(
+        new ProviderError({
+          kind: "invalid",
+          retryable: false,
+          message: 'local-light jina-clip does not support joint image+text PAIR embedding; use kind "image" or "text", or a natively-multimodal endpoint',
+        }),
+      );
+    }
+    default:
+      return input satisfies never;
   }
-  if (input.kind === "text") {
-    return embedTextSide(cache, modelId, input.input, completion);
-  }
-  if (input.allowTextFallback === true) {
-    const pairs = Array.isArray(input.input) ? input.input : [input.input];
-    return embedTextSide(
-      cache,
-      modelId,
-      pairs.map((pair) => pair.text),
-      completion,
-    );
-  }
-  return Promise.reject(
-    new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: 'local-light jina-clip does not support joint image+text PAIR embedding; use kind "image" or "text", or a natively-multimodal endpoint',
-    }),
-  );
 }
 
 /** One text that is not blank, embedded alone into the image space through the clip text tower. */
