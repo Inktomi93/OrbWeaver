@@ -768,7 +768,10 @@ function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
     ...templateSwitches(args),
     nativeThink: nativeThinkOf(args),
   };
-  return { spelling, trait: templateOff || args.templateThinking === false ? "off" : wordTrait(word, args.resolved) };
+  // A turn the template must not think on reads off only where the wire carries an off: a row with no template switch
+  // sends nothing, so the model reasons at its own default.
+  const offSent = templateOff || spelling.templateKwargs[ENABLE_THINKING_KWARG] === false || spelling.budgetOff !== undefined;
+  return { spelling, trait: offSent ? "off" : wordTrait(word, args.resolved) };
 }
 
 // The template switches a compatible turn writes, beside the user's own body and never over a key it decides.

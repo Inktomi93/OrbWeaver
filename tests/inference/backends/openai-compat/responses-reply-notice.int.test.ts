@@ -3,6 +3,7 @@
 // is the model's own words and stays one.
 // @subject packages/inference/src/backends/openai-compat/responses.ts
 // @subject packages/inference/src/backends/openai-compat/server-refusals.ts
+import type { ErrorSpelling } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
@@ -10,7 +11,10 @@ import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-// The two opening lines the `literouter-memory-notice` spelling matches (docs/law/literouter-api-surface.md).
+// Typed against the production union, so a renamed spelling fails `tsc` here.
+const MEMORY_NOTICE_SPELLING: ErrorSpelling = "literouter-memory-notice";
+
+// The two opening lines the memory-notice spelling matches (docs/law/literouter-api-surface.md).
 const NOTICE =
   "**Chat memory setup required for this model**\n\n[LiteRouter] Please log in to your LiteRouter dashboard, open Model settings > Context trimming, set System prompt and Chat history above 1, then try again.";
 
@@ -67,7 +71,7 @@ async function turnOrRefusal(fetchImpl: typeof fetch): Promise<ChatResult | Prov
 test("the setup notice a LiteRouter row sends as a /responses reply with no usage is a refusal naming the spelling", async () => {
   const outcome = await turnOrRefusal(repliesWith(NOTICE));
   expect(outcome).toBeInstanceOf(ProviderError);
-  expect(outcome).toMatchObject({ kind: "invalid", retryable: false, detail: "literouter-memory-notice" });
+  expect(outcome).toMatchObject({ kind: "invalid", retryable: false, detail: MEMORY_NOTICE_SPELLING });
 });
 
 test("the same words with usage reported, or a reply that only mentions the notice, stay the model's reply", async () => {

@@ -24,9 +24,9 @@ import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.t
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 
-function propose<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof planReasoning<A>> {
+function propose<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent, terminalToolsAttached = false): ReturnType<typeof planReasoning<A>> {
   const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", route: route.connection });
-  return planReasoning(api, route.connection, route.generation, { params, posture: "chat", terminalToolsAttached: false, knobs });
+  return planReasoning(api, route.connection, route.generation, { params, posture: "chat", terminalToolsAttached, knobs });
 }
 
 /** The candidates of a route that carries its channel; a refusal fails the case with its reasons. */
@@ -34,21 +34,22 @@ function plan<A extends ChatApi>(
   api: A,
   route: PlanRoute,
   params: UserIntent,
+  terminalToolsAttached = false,
 ): readonly {
   readonly tag: string;
   readonly option: ReasoningOption<A>;
   readonly trait: ReasoningTrait;
   readonly warnings: readonly { readonly code: string }[];
 }[] {
-  const proposal = propose(api, route, params);
+  const proposal = propose(api, route, params, terminalToolsAttached);
   if (!proposal.ok) {
     throw new Error(`the reasoning planner refused: ${proposal.reasons.join("; ")}`);
   }
   return proposal.candidates;
 }
 
-function first<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof plan<A>>[number] {
-  const [candidate] = plan(api, route, params);
+function first<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent, terminalToolsAttached = false): ReturnType<typeof plan<A>>[number] {
+  const [candidate] = plan(api, route, params, terminalToolsAttached);
   if (candidate === undefined) {
     throw new Error("the reasoning planner proposed no candidate");
   }
@@ -554,4 +555,12 @@ test("a model that is off by default, switched on with no effort set, turns the 
   // Control: a model that thinks by default leaves its own switch alone on an unset turn.
   const onByDefault = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: { ...EFFORT_REASONING, defaultEnabled: true } } });
   expect(first("chat-completions", onByDefault, {}).option.spelling).toMatchObject({ templateKwargs: {} });
+});
+
+test("a terminal-tools turn on a row with no template switch reads unsent, because its wire carries no off", async () => {
+  await using root = await createRuntimeRoot();
+  const row = await planRoute(root, { providerId: OPENAI_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING } });
+  const turn = first("chat-completions", row, {}, true);
+  expect(turn.option.spelling).toMatchObject({ channel: "effort-word", word: undefined, templateOff: false, templateKwargs: {}, budgetOff: undefined });
+  expect(turn.trait).toBe("unsent");
 });

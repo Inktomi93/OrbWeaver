@@ -1,7 +1,7 @@
 // The route selector over the product of offered routes and request shapes: every turn on a shipped multi-route row
-// is carried by a route that keeps every axis where one does (the first on the model's native api, else the first in
-// row order), else by the first route on which it composes, or it is refused naming every route in row order. The
-// routes are the resolver's own, so the row's order and each route's folded facts are production's.
+// is carried by a route that keeps every axis where one does, else by a route on which it composes, or it is refused
+// naming every route in row order. The routes are the resolver's own, so the row's order and each route's folded facts
+// are production's.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, DeclaredCapability } from "@orb/contracts/inference";
 import {
@@ -20,7 +20,7 @@ import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.t
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import type { OfferedRoute } from "#inference/contract/resolved.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
-import { composeTurn, givenUpSignature } from "#inference/plan/compose.ts";
+import { composeTurn } from "#inference/plan/compose.ts";
 import type { RouteChoice } from "#inference/route/select.ts";
 import { chooseRoute, routeRefusalError } from "#inference/route/select.ts";
 import { ANSWER_FORMAT, askOf, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
@@ -129,24 +129,9 @@ function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boo
   return composed.ok && (composed.fallbacks.length > 0 || composed.warnings.some((warning) => VALUE_DROPS.includes(warning.code)));
 }
 
-/** Where no route carries the turn whole: when every route that composed gave up the identical set the first native one
- *  of them wins, else the first that composed. */
-function gaveUpPick(routes: readonly Route[], composed: readonly (ComposedTurn<ChatApi> | ComposeRefusal)[]): number {
-  const composedAt = composed.flatMap((turn, at) => (turn.ok ? [{ at, key: givenUpSignature(turn) }] : []));
-  const [first] = composedAt;
-  const tied = first !== undefined && composedAt.every(({ key }) => key === first.key);
-  const native = tied ? composedAt.find(({ at }) => routes[at] !== undefined && onNativeApi(routes[at])) : undefined;
-  return native?.at ?? first?.at ?? -1;
-}
-
-/** Does the route speak the api its model states as native? */
-function onNativeApi(route: Route): boolean {
-  return route.capability.kind === "generation" && route.capability.generation.nativeApi === route.api;
-}
-
-/** The selector's invariant for one turn: among the routes that compose with every axis demanded it chose the first on
- *  the model's native api, else the first; with none, the first that composes at all; a refusal lists every route in
- *  row order and its error names each one. */
+/** The selector's invariant for one turn: it never chooses a route that refuses the turn, never takes a fallback where a
+ *  route keeps every axis, and a refusal lists every route in row order with its error naming each one. Which whole route
+ *  wins, and how a tie among routes that give up the same set breaks, are stated outcomes in `native-wire-route.int.test.ts`. */
 function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shape, choice: RouteChoice<Route>): Checked {
   const composed = routes.map((route) => composedOn(connection, route, shape));
   const outcomes = composed.map((turn) => turn.ok);
@@ -164,18 +149,13 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
     };
   }
   const index = routes.indexOf(choice.route);
-  const whole = composed.map((turn) => turn.ok && !givesSomethingUp(turn));
-  const nativeWhole = whole.findIndex((carries, at) => carries && routes[at] !== undefined && onNativeApi(routes[at]));
-  const preferred = nativeWhole === -1 ? whole.indexOf(true) : nativeWhole;
   return {
     outcome: index === 0 ? "first-route" : "later-route",
     broken: [
       ...(outcomes[index] === true ? [] : ["chose a route that refuses the turn"]),
-      ...(preferred !== -1 && index !== preferred ? ["passed over the whole route the ranking prefers"] : []),
       ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
         ? ["took a fallback where a route keeps every axis"]
         : []),
-      ...(givesSomethingUp(choice.composed) && index !== gaveUpPick(routes, composed) ? ["did not take the route the give-up ranking picks"] : []),
     ],
   };
 }

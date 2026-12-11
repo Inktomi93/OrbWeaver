@@ -3,14 +3,24 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import ts from "typescript";
 import type { TurnRunner, TurnStep } from "../../tooling/src/eslint/inference-turn-steps.ts";
 import { TURN_RUNNER_FILES, TURN_STEP_TABLE, TURN_STEPS } from "../../tooling/src/eslint/inference-turn-steps.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const MIN_REASON_LENGTH = 30;
 
-function calls(source: string, helper: string): boolean {
-  return new RegExp(`\\b${helper}\\(`, "u").test(source);
+/** The names a file calls, read from its syntax tree so a call inside a comment or a string is not one. */
+function calledNames(source: string): ReadonlySet<string> {
+  const names = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      names.add(node.expression.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("runner.ts", source, ts.ScriptTarget.Latest, true));
+  return names;
 }
 
 const CELLS = (Object.keys(TURN_RUNNER_FILES) as TurnRunner[]).flatMap((runner) =>
@@ -19,7 +29,8 @@ const CELLS = (Object.keys(TURN_RUNNER_FILES) as TurnRunner[]).flatMap((runner) 
 
 test.for(CELLS)("$runner answers $step as the file bears out", ({ runner, step, answer }) => {
   const source = readFileSync(join(ROOT, TURN_RUNNER_FILES[runner]), "utf8");
-  const called = TURN_STEPS[step].some((helper) => calls(source, helper));
+  const names = calledNames(source);
+  const called = TURN_STEPS[step].some((helper) => names.has(helper));
   expect(
     called,
     `${runner} answers ${step} with ${JSON.stringify(answer)}, and its file calls ${called ? "one of" : "none of"} ${TURN_STEPS[step].join(", ")}`,
