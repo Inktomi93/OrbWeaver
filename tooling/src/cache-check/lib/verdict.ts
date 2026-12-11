@@ -134,6 +134,17 @@ export function formatOutcome(outcome: CaseOutcome): readonly string[] {
 const USD_DIGITS = 4;
 
 /** A route's spend line: the provider-reported cost summed, and how many replies reported one. */
+/** Why a route's warm-up turn is outside the verdict; printed on its line. */
+export const WARM_UP_REASON = "excluded: the route's first turn after a boot moves the runtime's context reminder once";
+
+/** The warm-up turn's line: its own read over its whole prompt, outside every judged sequence. */
+export function formatWarmUp(route: CacheRoute, call: CallUsage): string {
+  const prompt = call.promptTokens ?? 0;
+  const read = call.readTokens ?? 0;
+  const ratio = prompt === 0 ? 0 : read / prompt;
+  return `${"WARMUP".padEnd(VERDICT_WIDTH)} ${route.padEnd(ROUTE_WIDTH)} read=${read} prompt=${prompt} ratio=${ratio.toFixed(RATIO_DIGITS)} ${WARM_UP_REASON}`;
+}
+
 export function formatSpend(route: CacheRoute, replyCosts: readonly (number | null)[]): string {
   const priced = replyCosts.filter((cost): cost is number => cost !== null);
   const usd = priced.reduce((sum, cost) => sum + cost, 0);

@@ -93,6 +93,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       log: deps.log,
       env: deps.env,
       userRuntimeDir: deps.userRuntimeDir,
+      agentSdkCwd: deps.agentSdkCwd,
       agentSdk: deps.agentSdk,
       scheduleTimeout: deps.scheduleTimeoutUnref,
       scheduleIdleTimeout: deps.scheduleTimeout,

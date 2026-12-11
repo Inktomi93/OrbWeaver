@@ -573,7 +573,7 @@ function rowCostText(row: ChatHistoryMessage): string {
 }
 
 /** What a shaped row states besides its role and parts. */
-type RowFacts = Pick<ChatHistoryMessage, "name" | "wireMeta" | "toolExchange">;
+type RowFacts = Pick<ChatHistoryMessage, "name" | "wireMeta" | "toolExchange" | "turnCue">;
 
 function isUserPart(part: AssistantContentPart): part is UserContentPart {
   return part.type === "text" || part.type === "file";
@@ -957,22 +957,34 @@ export async function buildWireHistory(
               env.reasoningReplay,
             )
           : signedParts;
-      const facts: RowFacts = {
-        ...(h.name === undefined ? {} : { name: h.name }),
-        ...(h.turnScoped === true ? { wireMeta: TURN_SCOPED } : {}),
-      };
+      const facts = shapedRowFacts(h);
       const row = historyRow(h.role, parts, facts);
-      const attachmentCost = rowAttachmentTokens(parts);
-      const costRow: WireRow["costRow"] = {
-        role: h.role,
-        content: wireCostText(parts),
-        ...(h.name === undefined ? {} : { name: h.name }),
-        messageId: h.messageId,
-        ...(attachmentCost === 0 ? {} : { attachmentTokens: attachmentCost }),
-      };
-      return withToolReplay({ wire: { row, costRow, droppedKinds }, converted: { role: h.role, facts, parts } }, h, env, source);
+      return withToolReplay({ wire: { row, costRow: costRowOf(h, parts), droppedKinds }, converted: { role: h.role, facts, parts } }, h, env, source);
     }),
   );
+}
+
+// What a shaped row states besides its role and parts: its wire name, a system cue's clear point, and the turn's own
+// cue, which the cache depth skips.
+function shapedRowFacts(h: ShapedHistoryRow): RowFacts {
+  return {
+    ...(h.name === undefined ? {} : { name: h.name }),
+    ...(h.turnScoped === true ? { wireMeta: TURN_SCOPED } : {}),
+    ...(h.turnCue === true ? { turnCue: true } : {}),
+  };
+}
+
+// The row the fit prices: the wire text, the canon identity, and the cue flag the breakpoint shift counts with.
+function costRowOf(h: ShapedHistoryRow, parts: readonly AssistantContentPart[]): WireRow["costRow"] {
+  const attachmentCost = rowAttachmentTokens(parts);
+  return {
+    role: h.role,
+    content: wireCostText(parts),
+    ...(h.name === undefined ? {} : { name: h.name }),
+    messageId: h.messageId,
+    ...(h.turnCue === true ? { turnCue: true } : {}),
+    ...(attachmentCost === 0 ? {} : { attachmentTokens: attachmentCost }),
+  };
 }
 
 /** A converted row that carries NOTHING for the provider: one empty text part, which is what

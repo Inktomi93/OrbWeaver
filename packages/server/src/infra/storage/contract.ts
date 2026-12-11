@@ -10,6 +10,8 @@ export interface UserRuntimeDirs {
   /** Remove one scope's directory: the owner's subscription directory once no subscription key of theirs remains, or one
    *  API key's when that key is replaced or deleted (D372). */
   readonly remove: (ownerId: UserId, scope: ClaudeRuntimeScope) => void;
+  /** The empty working directory every agent-sdk spawn starts in (created on first read, 0700). */
+  readonly spawnCwd: InferenceDeps["agentSdkCwd"];
 }
 
 export interface PutResult {

@@ -416,6 +416,9 @@ export interface InferenceDeps {
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;
+  /** The empty directory an agent-sdk spawn starts in: the runtime reports its working directory and repository state
+   *  to the model, so it must never be the server's own. */
+  readonly agentSdkCwd: () => string;
   readonly localLight?: (LocalLightWorkerOptions & { readonly cache?: LocalLightModelCache | undefined }) | undefined;
   readonly sdkFetch: typeof fetch;
   readonly random: RandomSource;

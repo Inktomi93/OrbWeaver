@@ -95,6 +95,11 @@ interface HistoryRowFacts {
    *  because the depth was computed over it. Producers that materialize a row after the depth are computed set
    *  this; everyone else leaves it unset and the row counts. */
   readonly toolExchange?: boolean | undefined;
+  /** The turn's own cue: the user row the assembly writes after the history for this turn alone (a group round's
+   *  speaker cue, a continuation cue). The next turn never holds it, so the depth axis treats it as transparent and
+   *  the row above it stays pinnable even where both are user rows; the role floor keeps it a row of its own for the
+   *  same reason. */
+  readonly turnCue?: true | undefined;
 }
 
 /** One assembled history turn: the SDK message the wires send, plus the row facts. */
@@ -487,8 +492,13 @@ export type AnthImageBlock =
 export type AgentSeedBlock = LanguageModelV4TextPart | LanguageModelV4ToolCallPart | LanguageModelV4ToolResultPart | AnthImageBlock;
 
 export interface AgentSeedTurn {
-  readonly role: Exclude<MessageRole, "system">;
+  /** A `system` turn is a system row the role floor kept in a legal slot (after a user turn); it seeds as a transcript
+   *  attachment the runtime replays as its own mid-conversation `system` message. */
+  readonly role: MessageRole;
   readonly content: readonly AgentSeedBlock[];
+  /** The turn the request's cache depth pins. It is a fact of this request, never of the transcript: the comparators
+   *  and the lineage id read role and content only, and the frame takes the marker when the runtime loads it. */
+  readonly cachePin?: true | undefined;
 }
 
 /** How a multi-row prompt tail joins into the one `prompt` string an agent-sdk turn sends. */
@@ -589,7 +599,7 @@ interface HistoryArm {
   readonly documentsNeedKey?: true | undefined;
   /** The assembly's rolling-history cache depth (`computeHistoryBreakpoint`, in ROLE SWITCHES from the end);
    *  the backend's placer turns it into the `d`/`d+2` breakpoint pair when the capability says
-   *  `explicitPromptCache`. Absent ⇒ only the static system block (and any `wireMeta.cacheBreakpoint`) caches. */
+   *  `explicitPromptCache`. Absent ⇒ only the static system block caches. */
   readonly cacheBreakpointDepth?: number | undefined;
   /** The preset's inline-reasoning tag pair (`reasoningParse`), present only when the user has AUTO-PARSE
    *  ON. The openai-compat transport turns an XML-shaped pair into `extractReasoningMiddleware` so the split
@@ -634,9 +644,13 @@ interface SessionArm {
   /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
    *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
   readonly prefillReasoning?: string | undefined;
-  /** These ride ONLY so the runner names their drop (`packages/inference/src/backends/wire/chat-request-witness.ts`): the runtime places
-   *  its own cache markers and carries no slop list for the names to be exempted from. */
+  /** The history cache depth, which the projection has already resolved onto {@link AgentSeedTurn.cachePin} or
+   *  {@link SessionArm.promptPinnedLength}; it rides so the witness states it carried. */
   readonly cacheBreakpointDepth?: number | undefined;
+  /** How many leading characters of `prompt` the cache depth pins: the pinned row ends inside the prompt's own user
+   *  run, ahead of rows the next turn will not hold (the turn's cue). Absent ⇒ the pin, if any, is on a seed turn. */
+  readonly promptPinnedLength?: number | undefined;
+  /** Rides ONLY so the runner names its drop: the runtime carries no slop list for the names to be exempted from. */
   readonly slopAllowNames?: readonly string[] | undefined;
   /** What the role-floor step changed in the history this request seeds from; the runner reports it beside its other
    *  warnings. Absent ⇒ the history passed untouched. */

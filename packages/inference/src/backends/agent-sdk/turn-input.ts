@@ -10,7 +10,7 @@
 
 import { mintToolCallId } from "@orb/contracts/chat";
 import { isPlainObject } from "@orb/kit/guards";
-import { anthImageBlockOf } from "#backends/wire";
+import { anthImageBlockOf, rowIndexAtCacheDepth } from "#backends/wire";
 import type {
   AgentSdkChatRequest,
   AgentSeedBlock,
@@ -161,7 +161,7 @@ const AGENT_ROW_LABELS: Record<ChatHistoryMessage["role"], string> = AGENT_ROW_L
 const AGENT_SEED_FRAMES: Record<ChatHistoryMessage["role"], { readonly frame: AgentSeedTurn["role"]; readonly announce: boolean }> = {
   user: { frame: "user", announce: false },
   assistant: { frame: "assistant", announce: false },
-  system: { frame: "user", announce: true },
+  system: { frame: "system", announce: false },
   tool: { frame: "user", announce: true },
 };
 
@@ -188,24 +188,54 @@ function splitAgentHistory(history: readonly ChatHistoryMessage[]): {
   readonly seed: readonly AgentSeedTurn[];
   readonly prompt: string;
   readonly promptImages: readonly string[];
+  /** The rows the seed holds: the first `seedRows` rows of the history. */
+  readonly seedRows: number;
 } {
   let tailStart = history.length;
   while (tailStart > 0 && history[tailStart - 1]?.role === "user") {
     tailStart -= 1;
   }
-  const tailRows = history.slice(tailStart);
-  const tail = tailRows
-    .map((m) => agentRowText(m, m.role === "system" ? undefined : renderedParts(m)))
-    .filter((t) => t.length > 0)
-    .join(AGENT_PROMPT_TAIL_JOINER);
+  const tail = tailText(history.slice(tailStart));
   // An empty tail means the trailing user run said nothing (or there was none): the whole history seeds and the
   // stub is the query. Never a blank prompt, and never a bare tool row promoted to one. A picture in a tail that said
   // nothing rides its seed frame.
   if (tail.length === 0) {
-    return { seed: seedTurnsFor(history), prompt: AGENT_CONTINUATION_PROMPT_STUB, promptImages: [] };
+    return { seed: seedTurnsFor(history), prompt: AGENT_CONTINUATION_PROMPT_STUB, promptImages: [], seedRows: history.length };
   }
-  const promptImages = tailRows.flatMap((m) => (m.role === "system" ? [] : m.content.flatMap((part) => riddenImage(m.role, part)?.url ?? [])));
-  return { seed: seedTurnsFor(history.slice(0, tailStart)), prompt: tail, promptImages };
+  const promptImages = history.slice(tailStart).flatMap((m) => (m.role === "system" ? [] : m.content.flatMap((part) => riddenImage(m.role, part)?.url ?? [])));
+  return { seed: seedTurnsFor(history.slice(0, tailStart)), prompt: tail, promptImages, seedRows: tailStart };
+}
+
+// The prompt text a run of trailing user rows joins into; a row that renders to nothing adds no joiner.
+function tailText(rows: readonly ChatHistoryMessage[]): string {
+  return rows
+    .map((m) => agentRowText(m, m.role === "system" ? undefined : renderedParts(m)))
+    .filter((t) => t.length > 0)
+    .join(AGENT_PROMPT_TAIL_JOINER);
+}
+
+// Where the request's cache depth lands on this backend's transcript: the seed turn its row became, or how much of the
+// prompt the rows up to it make. The depth counts over the floored rows with the counter every placer uses, so it names
+// the row the chat assembly pinned. A depth on the prompt's last row pins nothing of ours: the runtime marks the last
+// message itself. A row that renders to nothing has no frame to pin.
+function cachePinOf(
+  rows: readonly ChatHistoryMessage[],
+  split: ReturnType<typeof splitAgentHistory>,
+  depth: number | undefined,
+): Pick<AgentSdkChatRequest, "seed" | "promptPinnedLength"> {
+  const at = depth === undefined ? undefined : rowIndexAtCacheDepth(rows, depth);
+  if (at === undefined) {
+    return { seed: split.seed };
+  }
+  if (at >= split.seedRows) {
+    const pinned = tailText(rows.slice(split.seedRows, at + 1)).length;
+    return pinned > 0 && pinned < split.prompt.length ? { seed: split.seed, promptPinnedLength: pinned } : { seed: split.seed };
+  }
+  const through = seedTurnsFor(rows.slice(0, at + 1)).length;
+  if (through === 0 || through === seedTurnsFor(rows.slice(0, at)).length) {
+    return { seed: split.seed };
+  }
+  return { seed: split.seed.map((turn, index) => (index === through - 1 ? { ...turn, cachePin: true } : turn)) };
 }
 
 // The tool-call ids whose exchange may ride the seed structurally: both halves present and adjacent, a `tool-call` part
@@ -333,11 +363,15 @@ function foldToolRun(rows: readonly ChatHistoryMessage[], start: number, paired:
 }
 
 // The history as the session arm carries it: the seed, the prompt and its pictures, and the media kinds left as markers.
-function sessionTranscriptOf(rows: readonly ChatHistoryMessage[]): Pick<AgentSdkChatRequest, "seed" | "prompt" | "promptImages" | "withheldAttachments"> {
-  const { seed, prompt, promptImages } = splitAgentHistory(rows);
+function sessionTranscriptOf(
+  rows: readonly ChatHistoryMessage[],
+  depth: number | undefined,
+): Pick<AgentSdkChatRequest, "seed" | "prompt" | "promptImages" | "withheldAttachments" | "promptPinnedLength"> {
+  const split = splitAgentHistory(rows);
+  const { prompt, promptImages } = split;
   const withheld = withheldKinds(rows);
   return {
-    seed,
+    ...cachePinOf(rows, split, depth),
     prompt,
     ...(promptImages.length > 0 ? { promptImages } : {}),
     ...(withheld.length > 0 ? { withheldAttachments: withheld } : {}),
@@ -422,7 +456,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput, connection: AgentSdk
     chatId: input.chatId,
     buddyStep: input.buddyStep,
     onDelta: input.onDelta,
-    ...sessionTranscriptOf(extract.rows),
+    ...sessionTranscriptOf(extract.rows, input.cacheBreakpointDepth),
     signal: input.signal,
   };
 }

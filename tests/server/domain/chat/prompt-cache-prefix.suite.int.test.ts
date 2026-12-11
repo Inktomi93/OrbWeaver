@@ -8,6 +8,7 @@ import { DEFAULT_MARKER_TEMPLATES, DEFAULT_PROMPT_CONFIG, promptSectionIdSchema 
 import { resolveProseText } from "@orb/contracts/prose";
 import type { JsonValue } from "@orb/kit/json";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -656,4 +657,57 @@ test("an actual imported ST lorebook brackets the per-turn section at before-cha
   expect(system.indexOf("BEFORE LORE")).toBeGreaterThanOrEqual(0);
   expect(system.match(/BEFORE LORE/gu)).toHaveLength(1);
   expect(system.match(/AFTER LORE/gu)).toHaveLength(1);
+});
+
+// The committed line a round-boundary generate answers, long enough to be worth a breakpoint of its own.
+const COMMITTED_LINE = `The harbor bell rings twice. ${"Fog rolls over the numbered piers and the lamps hiss. ".repeat(64)}`;
+
+// The native content blocks a request marks, in order, each as its own text.
+function markedBlocks(body: JsonValue): string[] {
+  return inputMessages(body).flatMap((row) => {
+    const content = row !== null && typeof row === "object" && !Array.isArray(row) ? row["content"] : null;
+    return Array.isArray(content)
+      ? content.flatMap((block) =>
+          block !== null && typeof block === "object" && !Array.isArray(block) && block["cache_control"] !== undefined ? [nativeText(block)] : [],
+        )
+      : [];
+  });
+}
+
+test("a round-boundary generate pins the committed line above the speaker's cue, and the next call reads through it", async () => {
+  await using h = await personaRoom(["Wren answers.", "Ansel answers.", "Mira answers."], {
+    characters: ["Mira", "Wren", "Ansel"].map((name) =>
+      createCharacterSchema.parse({ handle: name.toLowerCase(), name, description: `${name} keeps the harbor.\n${CACHE_CARD}` }),
+    ),
+    group: { policy: "list", output: "per-speaker", allowSelfResponses: false },
+  });
+  await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: COMMITTED_LINE, timeZone: UTC_TIME_ZONE });
+  const { bodies } = await wireOf(
+    h,
+    async () => {
+      await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+      await send(h, h.owner, "Hello, all of you.");
+    },
+    MESSAGES_PATH,
+  );
+  // The send's round runs two speakers; the first of them is the call across the round boundary.
+  expect(bodies).toHaveLength(3);
+  const [generated, next] = bodies;
+  const generatedRows = inputMessages(generated ?? null);
+  // The generate's newest history marker sits on the committed line itself: not on the greeting above it, and not on
+  // the speaker's cue the request ends with, which no later call holds.
+  expect(
+    markedBlocks(generated ?? null)
+      .at(-1)
+      ?.trim(),
+  ).toBe(COMMITTED_LINE.trim());
+  const pinRow = lastMarkedRow(generatedRows);
+  expect(messageText(generatedRows.at(-1) ?? null).endsWith(COMMITTED_LINE.trim())).toBe(false);
+  // The next call holds every row through that pin byte for byte, so its read covers the committed line.
+  expect(
+    inputMessages(next ?? null)
+      .slice(0, pinRow)
+      .map(withoutCacheDirective),
+  ).toEqual(generatedRows.slice(0, pinRow).map(withoutCacheDirective));
+  expect(messageText(inputMessages(next ?? null)[pinRow] ?? null)).toContain(COMMITTED_LINE.trim());
 });

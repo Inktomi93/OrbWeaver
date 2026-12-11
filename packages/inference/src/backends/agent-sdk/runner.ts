@@ -2,7 +2,7 @@
 // capture of the query input and the turn's log and span records. The message stream it reads reduces in
 // `packages/inference/src/backends/agent-sdk/turn-stream.ts`.
 
-import type { HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallback, Options, SDKMessage, SDKUserMessage, SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
@@ -24,7 +24,8 @@ import type {
 import { generationReadOf, ProviderError, postureFactsOf, postureOfRequest } from "#contract";
 import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import type { AnthropicCacheDirective, NormalizeImageBytes } from "#src/contract/wire.ts";
+import { EPHEMERAL } from "#src/contract/wire.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { planParallelControl } from "#src/plan/tools.ts";
@@ -138,17 +139,35 @@ function mergeMountedOptions(...fragments: readonly Partial<MountedOptions>[]): 
   return merged;
 }
 
-type UserContentBlock = { readonly type: "text"; readonly text: string } | AnthImageBlock;
+type UserContentBlock = { readonly type: "text"; readonly text: string; readonly ["cache_control"]?: typeof RUNTIME_CACHE_DIRECTIVE } | AnthImageBlock;
 
-// The query prompt: a plain string, or, when images ride the user turn, the SDK's streaming-input form (one full
-// `MessageParam`) so the model receives real image blocks.
+// The one breakpoint this backend places beside the runtime's own: the runtime marks two system blocks and the last
+// message, and the Messages API takes four. It carries the runtime's lifetime, because a longer-lived breakpoint after
+// the runtime's shorter-lived system markers is refused.
+const RUNTIME_CACHE_DIRECTIVE = { type: EPHEMERAL } as const satisfies AnthropicCacheDirective;
+
+// The prompt's text blocks: one, or two split where the cache depth pins the prompt, the first marked. The blocks
+// join to the prompt's own text, so the transcript the runtime records reads the same either way.
+function promptTextBlocks(req: AgentSdkChatRequest): readonly UserContentBlock[] {
+  const at = req.promptPinnedLength;
+  if (at === undefined) {
+    return [{ type: TEXT_BLOCK, text: req.prompt }];
+  }
+  return [
+    { type: TEXT_BLOCK, text: req.prompt.slice(0, at), cache_control: RUNTIME_CACHE_DIRECTIVE },
+    { type: TEXT_BLOCK, text: req.prompt.slice(at) },
+  ];
+}
+
+// The query prompt: a plain string, or, when images ride the user turn or the cache depth pins part of the prompt, the
+// SDK's streaming-input form (one full `MessageParam`) so the model receives real image blocks and the marked block.
 async function queryPromptOf(req: AgentSdkChatRequest, normalize: NormalizeImageBytes): Promise<string | AsyncIterable<SDKUserMessage>> {
   const images = req.promptImages ?? [];
-  if (images.length === 0) {
+  if (images.length === 0 && req.promptPinnedLength === undefined) {
     return req.prompt;
   }
   const blocks = await Promise.all(images.map((image) => toAnthImageBlock(image, normalize)));
-  const content: UserContentBlock[] = [{ type: TEXT_BLOCK, text: req.prompt }, ...blocks];
+  const content: UserContentBlock[] = [...promptTextBlocks(req), ...blocks];
   const message: SDKUserMessage = { type: USER_ROLE, message: { role: USER_ROLE, content }, parent_tool_use_id: null };
   return (async function* single(): AsyncIterable<SDKUserMessage> {
     await Promise.resolve();
@@ -202,13 +221,14 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   using abort = turnAbortOf(req, deps.scheduleIdleTimeout);
   const chatId = req.chatId;
   const terminal = terminalToolOptions(structured.plan?.tools ?? [], turnId, log);
+  const turnSessions = turnSessionStore(req, sessions, resume);
   captureAgentSdkWire(req, deps, { systemPrompt, dynamicHook, resume, gen, turnId, terminalMounted: terminal !== null });
   await using lease = deps.execution.open(
     connection,
     {
       prompt: await queryPromptOf(req, deps.normalizeImageBytes),
       options: {
-        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides)),
+        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps.spawnCwd()),
         ...gen.options,
         ...mergeMountedOptions(dynamicHook, chatToolOptions(req, turnId, log), terminal ?? {}),
         ...structured.options,
@@ -216,7 +236,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
         model: connection.model,
         maxTurns: chatMaxTurns(req),
         // A chatless turn is never resumed, so its transcript stays out of the session store.
-        ...(chatId !== undefined ? { sessionStore: sessions.store } : {}),
+        ...(chatId !== undefined ? { sessionStore: turnSessions.store } : {}),
         ...(resume !== undefined ? { resume } : {}),
         ...(systemPrompt !== undefined ? { systemPrompt } : {}),
         title: sdkChatTitle(chatId),
@@ -277,16 +297,39 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     usage: result.usage,
     warnings,
   });
-  emitAgentSdkSpanEvents(deps, { turnId, model: connection.model, startedAt, turn: result });
+  emitAgentSdkSpanEvents(deps, { turnId, model: connection.model, startedAt, turn: result, breakpointsPlaced: turnSessions.breakpoints() });
   return appendWarnings(result, warnings, deps.now(), req.onEvent);
 }
 
+// The store this turn's runtime reads: on a resumed or seeded session, the view that pins the seed turn the cache
+// depth names and drops any breakpoint an earlier prompt left in the transcript. `breakpoints` counts this backend's
+// markers once the runtime has loaded the transcript: the seed pin that landed, and the prompt pin.
+function turnSessionStore(
+  req: AgentSdkChatRequest,
+  sessions: SessionCache,
+  resume: AgentSdkSessionId | undefined,
+): { readonly store: SessionStore; readonly breakpoints: () => number } {
+  const prompt = req.promptPinnedLength === undefined ? 0 : 1;
+  if (resume === undefined) {
+    return { store: sessions.store, breakpoints: (): number => prompt };
+  }
+  const view = sessions.turnStore(resume, req.seed, RUNTIME_CACHE_DIRECTIVE, req.connection.model);
+  return { store: view.store, breakpoints: (): number => prompt + (view.marked() ? 1 : 0) };
+}
+
 // The turn's trace events through the shared emitter. The runtime reports its own time to first token, so the first
-// delta is placed that far after the turn's start; it places its own cache markers, so no breakpoint is ours to count.
-// A turn whose runtime named no stop or terminal word has no finish to report.
+// delta is placed that far after the turn's start. The runtime places its own cache markers; the breakpoints counted
+// are this backend's, the history pin at the request's depth. A turn whose runtime named no stop or terminal word has
+// no finish to report.
 function emitAgentSdkSpanEvents(
   deps: Pick<AgentSdkDeps, "addSpanEvent">,
-  args: { readonly turnId: InferenceTurnId; readonly model: ModelId; readonly startedAt: number; readonly turn: ChatResult },
+  args: {
+    readonly turnId: InferenceTurnId;
+    readonly model: ModelId;
+    readonly startedAt: number;
+    readonly turn: ChatResult;
+    readonly breakpointsPlaced: number;
+  },
 ): void {
   const { turn } = args;
   if (!isFinished(turn)) {
@@ -299,7 +342,7 @@ function emitAgentSdkSpanEvents(
     startedAt: args.startedAt,
     firstDeltaAt: turn.ttftMs === null ? undefined : args.startedAt + turn.ttftMs,
     turn,
-    cache: { breakpointsPlaced: 0, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
+    cache: { breakpointsPlaced: args.breakpointsPlaced, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
   });
 }
 
@@ -393,6 +436,12 @@ function captureAgentSdkWire(
       hookContext: ctx.dynamicHook.hooks === undefined || req.tailSystem === undefined ? null : hookContextOf(req.tailSystem),
       model: req.connection.model,
       resumed: ctx.resume !== undefined,
+      // Where the request's cache depth landed: the seed turn the session view marks, or how much of the prompt the
+      // leading marked block holds. Both null when the depth pins nothing of ours.
+      cachePin: {
+        seedTurn: req.seed === undefined ? null : nullIfAbsent(req.seed.findIndex((turn) => turn.cachePin === true)),
+        promptLength: req.promptPinnedLength ?? null,
+      },
       maxTokens: ctx.gen.envOverrides.maxOutputTokens ?? null,
       maxContextTokens: ctx.gen.envOverrides.maxContextTokens ?? null,
       disableAutoCompact: ctx.gen.envOverrides.disableAutoCompact ?? false,
@@ -403,6 +452,10 @@ function captureAgentSdkWire(
       terminalToolsMounted: ctx.terminalMounted,
     },
   });
+}
+
+function nullIfAbsent(index: number): number | null {
+  return index === -1 ? null : index;
 }
 
 // The system-region halves join the system prompt, where the prompt order put them; the system rows below the
@@ -429,7 +482,7 @@ async function resolveResumeId(req: AgentSdkChatRequest, sessions: SessionCache)
     return { resume: undefined, disposition: "fresh" };
   }
   if (req.seed !== undefined) {
-    const decision = await sessions.ensureSeededSession(req.chatId, req.connection.connectionId, req.seed);
+    const decision = await sessions.ensureSeededSession(req.chatId, req.connection.connectionId, req.seed, req.connection.model);
     return decision.sessionId === null
       ? { resume: undefined, disposition: decision.disposition }
       : { resume: decision.sessionId, disposition: decision.disposition };

@@ -37,7 +37,7 @@ export function mcpToolPrefix(namespace: string): string {
 }
 
 // The env-free discipline shape shared by `disciplineOptions` and the model-discovery spawn.
-function firewallBase(): Omit<DisciplineOptions, "env"> {
+function firewallBase(): Omit<DisciplineOptions, "env" | "cwd"> {
   return {
     disallowedTools: [...COWORK_DENYLIST],
     tools: [],
@@ -47,8 +47,8 @@ function firewallBase(): Omit<DisciplineOptions, "env"> {
   };
 }
 
-export function disciplineOptions(env: Record<string, string | undefined>): DisciplineOptions {
-  return { ...firewallBase(), env };
+export function disciplineOptions(env: Record<string, string | undefined>, cwd: string): DisciplineOptions {
+  return { ...firewallBase(), env, cwd };
 }
 
 /** The text the tail-system hook injects for this context, or `null` when it mounts no hook. The one

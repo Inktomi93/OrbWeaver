@@ -116,27 +116,27 @@ function pushHistoryRow(builder: PlanBuilder, row: ChatHistoryMessage, options: 
           pushRow(
             builder,
             { role: "tool", content: [part], ...withOptions(row.providerOptions) },
-            { role: "tool", toolExchange: row.toolExchange === true, text },
+            { role: "tool", toolExchange: row.toolExchange === true, turnCue: false, text },
           );
         }
       }
       return;
     case "system":
       if (text.trim().length > 0) {
-        pushRow(builder, { role: "system", content: text, ...withOptions(options) }, { role: "system", toolExchange: false, text });
+        pushRow(builder, { role: "system", content: text, ...withOptions(options) }, { role: "system", toolExchange: false, turnCue: false, text });
       }
       return;
     case "assistant": {
       const message = assistantMessage(row, options, builder.includeAssistantMedia);
       if (message !== null) {
-        pushRow(builder, message, { role: "assistant", toolExchange: row.toolExchange === true, text }, row);
+        pushRow(builder, message, { role: "assistant", toolExchange: row.toolExchange === true, turnCue: false, text }, row);
       }
       return;
     }
     case "user": {
       const message = userMessage(row, options);
       if (message !== null) {
-        pushRow(builder, message, { role: "user", toolExchange: false, text }, row);
+        pushRow(builder, message, { role: "user", toolExchange: false, turnCue: row.turnCue === true, text }, row);
       }
       return;
     }
@@ -159,12 +159,12 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
   const split = args.splitSystem === true && staticText.length > 0 && dynamicText.length > 0;
   const leading = split ? staticText : joinSystemPrompt(args.systemPrompt);
   if (leading.length > 0) {
-    pushRow(builder, { role: "system", content: leading }, { role: "system", toolExchange: false, text: leading });
+    pushRow(builder, { role: "system", content: leading }, { role: "system", toolExchange: false, turnCue: false, text: leading });
   }
   // The dynamic half deliberately carries no cache marker: it changes between steps, and folding it into the cached static
   // half would invalidate that half.
   if (split) {
-    pushRow(builder, { role: "system", content: dynamicText }, { role: "system", toolExchange: false, text: dynamicText });
+    pushRow(builder, { role: "system", content: dynamicText }, { role: "system", toolExchange: false, turnCue: false, text: dynamicText });
   }
   for (const row of args.history) {
     pushHistoryRow(builder, row, rowMessageOptions(row.providerOptions, args.rowOptions?.(row)));

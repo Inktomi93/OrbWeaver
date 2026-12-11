@@ -1,7 +1,7 @@
 // The probe fixture: the cards, the rooms, and one step plan per case. Pure data; ops/drive.ts runs it.
 // The prefix lives in one long user line in history and the cards stay short, so a call that reads only the
 // system block reads almost nothing. Cases that share a room share one chat, so the prefix is written once.
-import type { CardSpec, CasePlan, ProbeStep, RoomKind, RoomRun, RoomSpec } from "../contract/plan.ts";
+import type { CardSpec, CasePlan, NoteRole, ProbeStep, RoomKind, RoomRun, RoomSpec } from "../contract/plan.ts";
 import { ROOM_KINDS } from "../contract/plan.ts";
 import type { CacheCase } from "../contract/types.ts";
 import { FLOOR_CALIBRATION } from "./verdict.ts";
@@ -87,6 +87,22 @@ const ROUND_SPEAKERS = 2;
 const setup = (content: string): ProbeStep => ({ kind: "send", content, measure: "none" });
 const measured = (content: string): ProbeStep => ({ kind: "send", content, measure: "all" });
 
+// The steer text a guided swipe adds to the prompt it regenerates from.
+const SWIPE_GUIDANCE = "Answer about the fog this time.";
+
+// One note of `role` at `depth`, held across two judged sends and removed after them, so the next case meets no note.
+function notePlan(role: NoteRole, depth: number): CasePlan {
+  return {
+    room: "solo",
+    steps: [
+      { kind: "note", depth, role, content: `A ${role} note at depth ${depth}: the lamp is low on oil.` },
+      measured("Is the lamp still burning?"),
+      measured("What about the bell?"),
+      { kind: "clear-notes" },
+    ],
+  };
+}
+
 /** One plan per case. Each plan runs after its room's prefix steps and sets up whatever else it needs itself. */
 export const CASE_PLANS: Readonly<Record<CacheCase, CasePlan>> = {
   solo: { room: "solo", steps: [measured("Any ships tonight?"), measured("Tell me about the fog.")] },
@@ -97,7 +113,7 @@ export const CASE_PLANS: Readonly<Record<CacheCase, CasePlan>> = {
     steps: [
       setup("Any wind tonight?"),
       setup("Where is the ferry?"),
-      { kind: "note", depth: AUTHOR_NOTE_DEPTH, content: AUTHOR_NOTE },
+      { kind: "note", depth: AUTHOR_NOTE_DEPTH, role: "system", content: AUTHOR_NOTE },
       measured("Do you ever sleep?"),
       measured("Should I leave?"),
     ],
@@ -110,10 +126,55 @@ export const CASE_PLANS: Readonly<Record<CacheCase, CasePlan>> = {
     ],
   },
   narrator: { room: "narrator", steps: [measured("What happens next?"), measured("And after that?")] },
+  swipe: { room: "solo", steps: [measured("Is the tide high?"), { kind: "swipe", measure: "all" }] },
+  "guided-swipe": { room: "solo", steps: [measured("Who rang the bell?"), { kind: "swipe", measure: "all", guidance: SWIPE_GUIDANCE }] },
+  // The edit lands on the user row above the last exchange, below the long line, and the generate answers the
+  // history as edited: a branch whose prefix down to the edited row is shared.
+  "edit-earlier": {
+    room: "solo",
+    steps: [
+      setup("Is the ferry late?"),
+      measured("Did it bring mail?"),
+      { kind: "edit", userRowsBack: 1, content: "Is the ferry early?" },
+      { kind: "generate", measure: "last" },
+    ],
+  },
+  "delete-last": {
+    room: "solo",
+    steps: [setup("Any fish today?"), measured("Any gulls?"), { kind: "delete-last-exchange" }, { kind: "generate", measure: "last" }],
+  },
+  "note-system-0": notePlan("system", 0),
+  "note-system-1": notePlan("system", 1),
+  "note-system-2": notePlan("system", 2),
+  "note-user-0": notePlan("user", 0),
+  "note-user-1": notePlan("user", 1),
+  "note-user-2": notePlan("user", 2),
+  "note-assistant-0": notePlan("assistant", 0),
+  "note-assistant-1": notePlan("assistant", 1),
+  "note-assistant-2": notePlan("assistant", 2),
 };
 
 // The order cases run in. The deep note stays in the chat once set, so it runs after the other solo-room cases.
-const RUN_ORDER: readonly CacheCase[] = ["solo", "continue", "deep-note", "group", "narrator"];
+const RUN_ORDER: readonly CacheCase[] = [
+  "solo",
+  "continue",
+  "swipe",
+  "guided-swipe",
+  "edit-earlier",
+  "delete-last",
+  "note-system-0",
+  "note-system-1",
+  "note-system-2",
+  "note-user-0",
+  "note-user-1",
+  "note-user-2",
+  "note-assistant-0",
+  "note-assistant-1",
+  "note-assistant-2",
+  "deep-note",
+  "group",
+  "narrator",
+];
 
 /** Group the selected cases by room, one chat per room, each room's cases in run order. */
 export function roomRuns(cases: readonly CacheCase[]): readonly RoomRun[] {

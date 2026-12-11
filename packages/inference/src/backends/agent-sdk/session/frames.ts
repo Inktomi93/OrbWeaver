@@ -10,6 +10,7 @@ import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock, AgentSeedTurn, AnthImageBlock } from "#contract";
 import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
+import type { AnthropicCacheDirective } from "#src/contract/wire.ts";
 import { EMPTY_TOOL_RESULT_COPY, GREETING_USER_COPY } from "../seed-copy.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must
@@ -115,37 +116,92 @@ function buildFrame(args: FrameArgs): SessionStoreEntry {
   const uuid = deterministicId(`${sessionId}:frame:${index}`);
   const timestamp = new Date(SEED_TS_BASE_MS + index * SEED_TS_STEP_MS).toISOString();
   const content = toSdkBlocks(turn.content);
-  if (turn.role === "user") {
-    return {
-      type: "user",
-      uuid,
-      parentUuid,
-      promptId: deterministicId(`${sessionId}:prompt:${index}`),
-      timestamp,
-      ...common,
-      message: { role: "user", content },
-    };
+  switch (turn.role) {
+    case "user":
+      return {
+        type: "user",
+        uuid,
+        parentUuid,
+        promptId: deterministicId(`${sessionId}:prompt:${index}`),
+        timestamp,
+        ...common,
+        message: { role: "user", content },
+      };
+    case "assistant":
+      return {
+        type: "assistant",
+        uuid,
+        parentUuid,
+        requestId: `req_seed_${index}`,
+        timestamp,
+        ...common,
+        message: {
+          role: "assistant",
+          model: SEED_MODEL,
+          id: `msg_seed_${index}`,
+          type: "message",
+          content,
+          stop_reason: "end_turn",
+        },
+      };
+    case "system": {
+      // The runtime replays a rendered attachment as its own `system` message where the chain places it, inside a
+      // `<system-reminder>` wrapper it always adds. The role floor kept this row only after a user turn: in any other
+      // slot the runtime moves the message to the tail, and the Messages API refuses it there.
+      const text = seedTurnText(turn);
+      return {
+        type: "attachment",
+        uuid,
+        parentUuid,
+        timestamp,
+        ...common,
+        attachment: { type: ORB_NOTE_ATTACHMENT, text },
+        rendered: [{ content: text }],
+        renderedRole: RENDERED_SYSTEM_ROLE,
+      };
+    }
+    default: {
+      const exhausted: never = turn.role;
+      throw new Error(`unhandled seed role ${JSON.stringify(exhausted)}`);
+    }
   }
-  return {
-    type: "assistant",
-    uuid,
-    parentUuid,
-    requestId: `req_seed_${index}`,
-    timestamp,
-    ...common,
-    message: {
-      role: "assistant",
-      model: SEED_MODEL,
-      id: `msg_seed_${index}`,
-      type: "message",
-      content,
-      stop_reason: "end_turn",
-    },
-  };
 }
 
 // sessionId must be a valid uuidv4 — the SDK rejects arbitrary resume ids.
-export function buildSeedFrames(canon: readonly AgentSeedTurn[], sessionId: AgentSdkSessionId): SessionStoreEntry[] {
+/** The attachment kind an Orbweaver-authored system row rides as; every other rendered attachment is the runtime's own. */
+export const ORB_NOTE_ATTACHMENT = "orbweaver_note";
+// The role the runtime replays a rendered attachment in as its own mid-conversation system message.
+const RENDERED_SYSTEM_ROLE = "system";
+
+/**
+ * The runtime's own whole context attachments in `entries`: the environment, model and date reminders it renders as a
+ * system message. An update that carries only `changes` is left out: it amends a whole entry and means nothing alone.
+ */
+export function runtimeContextOf(entries: readonly SessionStoreEntry[]): SessionStoreEntry[] {
+  return entries.filter((entry) => {
+    const attachment = entry["attachment"];
+    return (
+      entry.type === "attachment" &&
+      entry["renderedRole"] === RENDERED_SYSTEM_ROLE &&
+      Array.isArray(entry["rendered"]) &&
+      isPlainObject(attachment) &&
+      attachment["type"] !== ORB_NOTE_ATTACHMENT &&
+      !("changes" in attachment)
+    );
+  });
+}
+
+/**
+ * The transcript a seed becomes: one frame per turn, and `context` (the runtime's own context attachments, from
+ * {@link runtimeContextOf}) chained right after the first frame. The runtime appends those reminders to a session that
+ * lacks them, after the newest prompt, below every cache marker; a seed that already holds them at one fixed position
+ * keeps them inside every cached prefix, and the runtime sends no second copy while its snapshot is unchanged.
+ */
+export function buildSeedFrames(
+  canon: readonly AgentSeedTurn[],
+  sessionId: AgentSdkSessionId,
+  context: readonly SessionStoreEntry[] = [],
+): SessionStoreEntry[] {
   const common = {
     isSidechain: false,
     cwd: SEED_CWD,
@@ -159,6 +215,13 @@ export function buildSeedFrames(canon: readonly AgentSeedTurn[], sessionId: Agen
     const frame = buildFrame({ turn, index, sessionId, parentUuid, common });
     frames.push(frame);
     parentUuid = typeof frame.uuid === "string" ? frame.uuid : null;
+    if (index === 0) {
+      context.forEach((entry, at) => {
+        const uuid = deterministicId(`${sessionId}:context:${at}`);
+        frames.push({ ...entry, uuid, parentUuid, sessionId, ...(frame.timestamp === undefined ? {} : { timestamp: frame.timestamp }) });
+        parentUuid = uuid;
+      });
+    }
   });
   return frames;
 }
@@ -198,6 +261,10 @@ function blockText(block: z.infer<typeof frameBlockSchema>): string {
   return block.type === "image" ? IMAGE_MARK : "";
 }
 
+// The attachment an Orbweaver system row seeds as: its text is the seed turn's own projection, so both sides of a
+// comparator read the same bytes.
+const orbNoteSchema = z.object({ type: z.literal(ORB_NOTE_ATTACHMENT), text: z.string() }).strip();
+
 // A frame whose message does not parse projects to nothing, as a frame with no content does.
 function frameText(entry: SessionStoreEntry): string {
   const parsed = frameMessageSchema.safeParse(entry["message"]);
@@ -215,7 +282,7 @@ function seedTurnText(turn: AgentSeedTurn): string {
 }
 
 interface TranscriptRun {
-  readonly role: Exclude<MessageRole, "system">;
+  readonly role: MessageRole;
   readonly text: string;
 }
 
@@ -237,7 +304,7 @@ function foldRuns(rows: readonly TranscriptRun[]): TranscriptRun[] {
     role,
     text: parts
       .filter((part) => part.length > 0)
-      .join(role === "user" ? AGENT_PROMPT_TAIL_JOINER : "")
+      .join(role === "assistant" ? "" : AGENT_PROMPT_TAIL_JOINER)
       .trim(),
   }));
 }
@@ -246,8 +313,14 @@ function seedRuns(seed: readonly AgentSeedTurn[]): TranscriptRun[] {
   return foldRuns(seed.map((turn) => ({ role: turn.role, text: seedTurnText(turn) })));
 }
 
+// A transcript entry as the comparators read it. An Orbweaver note is a `system` run, so an edited note re-seeds; the
+// runtime's own attachments (its context reminders) are not the chat's and stay out.
 function entryRow(entry: SessionStoreEntry): TranscriptRun | null {
   const kind = entry.type;
+  if (kind === "attachment") {
+    const note = orbNoteSchema.safeParse(entry["attachment"]);
+    return note.success ? { role: "system", text: note.data.text.trim() } : null;
+  }
   if (kind !== "user" && kind !== "assistant") {
     return null;
   }
@@ -274,6 +347,85 @@ function sharedLeadingRuns(entries: readonly SessionStoreEntry[], seed: readonly
     shared += 1;
   }
   return { shared, stored: stored.length, seeded: seeded.length };
+}
+
+/** The seed run the request's pinned turn closes (`toSeedTurns`'s turns), or null when no turn is pinned. The pinned
+ *  turn is the newest row of its role group, so it is the last turn of its run. */
+export function pinnedRunOf(seed: readonly AgentSeedTurn[]): number | null {
+  const at = seed.findIndex((turn) => turn.cachePin === true);
+  return at === -1 ? null : seedRuns(seed.slice(0, at + 1)).length - 1;
+}
+
+// The wire key a caller's breakpoint rides on a Messages content block. The runtime sends a block's key as written and
+// never caps the request's count, so the transcript must hold none but this turn's.
+const CACHE_CONTROL_KEY = "cache_control";
+// The block kinds the Messages API takes a breakpoint on; a thinking block takes none.
+const MARKABLE_BLOCKS: ReadonlySet<string> = new Set(["text", "image", "document", "tool_use", "tool_result"]);
+
+// The message with every block's breakpoint removed, and with `directive` on its last markable block when one is given.
+// A string body is one text block on the wire, so a marked one is spelled as that block.
+function markedMessage(message: unknown, directive: AnthropicCacheDirective | null): { readonly message: unknown; readonly marked: boolean } {
+  if (!isPlainObject(message)) {
+    return { message, marked: false };
+  }
+  const content = message["content"];
+  if (typeof content === "string") {
+    return directive === null || content.length === 0
+      ? { message, marked: false }
+      : { message: { ...message, content: [{ type: "text", text: content, [CACHE_CONTROL_KEY]: directive }] }, marked: true };
+  }
+  if (!Array.isArray(content)) {
+    return { message, marked: false };
+  }
+  const blocks = content.map((block: unknown) => (isPlainObject(block) && CACHE_CONTROL_KEY in block ? withoutKey(block, CACHE_CONTROL_KEY) : block));
+  const at =
+    directive === null ? -1 : blocks.findLastIndex((block) => isPlainObject(block) && typeof block["type"] === "string" && MARKABLE_BLOCKS.has(block["type"]));
+  const last = blocks[at];
+  if (at === -1 || !isPlainObject(last)) {
+    return { message: { ...message, content: blocks }, marked: false };
+  }
+  return { message: { ...message, content: blocks.with(at, { ...last, [CACHE_CONTROL_KEY]: directive }) }, marked: true };
+}
+
+function withoutKey(block: Record<string, unknown>, key: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(block).filter(([name]) => name !== key));
+}
+
+/**
+ * The stored transcript as one turn's runtime loads it: every breakpoint a prior turn's prompt left in a frame removed,
+ * and `directive` on the last markable block of seed run `run`, when one is given. The stored rows are never changed.
+ * `marked` says whether the pin landed.
+ */
+export function withCachePin(
+  entries: readonly SessionStoreEntry[],
+  pin: { readonly run: number; readonly directive: AnthropicCacheDirective } | null,
+): { readonly entries: SessionStoreEntry[]; readonly marked: boolean } {
+  let run = -1;
+  let role: string | null = null;
+  let last = -1;
+  entries.forEach((entry, index) => {
+    const row = entryRow(entry);
+    if (row === null) {
+      return;
+    }
+    if (row.role !== role) {
+      run += 1;
+      role = row.role;
+    }
+    if (pin !== null && run === pin.run && markedMessage(entry["message"], pin.directive).marked) {
+      last = index;
+    }
+  });
+  let marked = false;
+  const out = entries.map((entry, index) => {
+    if (!("message" in entry)) {
+      return entry;
+    }
+    const next = markedMessage(entry["message"], index === last && pin !== null ? pin.directive : null);
+    marked ||= next.marked;
+    return { ...entry, message: next.message };
+  });
+  return { entries: out, marked };
 }
 
 // The resume gate: exact match required — a session holding MORE than the seed (e.g. a swipe's rejected reply) must NOT be resumed.

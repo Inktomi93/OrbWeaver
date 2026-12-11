@@ -32,6 +32,7 @@ const CHAT_REQUEST_PLUMBING = {
     "the attachment kinds the executor took out for the chosen route, or the session projection left as markers, which `requestFieldWarnings` reports by kind",
   documentsNeedKey: "a PDF the executor left out because an upload needs a saved key, which `requestFieldWarnings` reports under its own code",
   roleFloor: "the role-floor step's warning on the history an Agent SDK turn seeds from, which the runner reports beside its own",
+  promptPinnedLength: "where the Agent SDK projection resolved `cacheBreakpointDepth` inside the prompt; the prompt's own text is unchanged",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 
@@ -152,8 +153,9 @@ export const CHAT_REQUEST_WITNESS = {
       responseCache: "dropped: the runtime's query options name no response cache (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `Options`)",
       attachmentQuality:
         "dropped: the runtime sends the Messages image block, which has no detail level (https://platform.claude.com/docs/en/api/messages, ImageBlockParam)",
-      cacheBreakpointDepth:
-        "dropped: the runtime places its own prompt-cache markers, and its query options name no history breakpoint (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `Options`)",
+      // The projection pins the seed frame or the prompt block at the depth (`agent-sdk/turn-input.ts`), and the
+      // runtime sends a caller's `cache_control` on a block as written.
+      cacheBreakpointDepth: "carried",
       prefillReasoning:
         "dropped: the runtime owns the prompt, and its query input has no continuation row (`@anthropic-ai/claude-agent-sdk@0.3.306` sdk.d.ts `query`)",
       slopAllowNames:
@@ -181,6 +183,7 @@ const HISTORY_MESSAGE_PLUMBING = {
   role: "the row's speaker role, which the route's message shape carries",
   content: "the row's parts, whose drops the converters name per part",
   toolExchange: "a within-turn tool exchange marker the cache-depth axis reads; nothing on the wire",
+  turnCue: "the turn's own cue marker the cache-depth axis and the role floor read; nothing on the wire",
   providerOptions: "the SDK message's own provider options, which the hosted routes' converters read",
 } as const satisfies Partial<Record<HistoryMessageKey, string>>;
 
