@@ -41,7 +41,7 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
     case "sampling_knob_dropped": {
       const partial = partialDropOf(warning);
       if (partial !== undefined) {
-        return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this server takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
+        return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
       }
       return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob)}`;
     }

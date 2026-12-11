@@ -8,6 +8,7 @@ import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { groupThousands } from "@orb/kit/strings";
 import { AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";
 import { pixelContrast, seedShellState } from "@orb/testkit/browser/spec";
 import {
@@ -42,7 +43,7 @@ const CONTEXT_CLAMPED: ChatWarning = {
   appliedWindow: APPLIED_WINDOW,
 };
 // The numbers a clamp notice states, in the order a reader takes them: what was asked, then what the model's window allowed.
-const CLAMP_FACT = `from ${ASKED_WINDOW.toLocaleString("en-US")} to ${APPLIED_WINDOW.toLocaleString("en-US")}`;
+const CLAMP_FACT = `from ${groupThousands(ASKED_WINDOW)} to ${groupThousands(APPLIED_WINDOW)}`;
 const TIER_PRICED: ChatWarning = { code: WARNING_CODE.serviceTierPricedStandard };
 const LIGHT_THEME_NAME = "Light";
 // What each notice must tell the reader, stated here and not read back from the mapper that words it.
