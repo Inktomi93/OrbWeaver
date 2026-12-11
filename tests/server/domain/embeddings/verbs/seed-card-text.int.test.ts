@@ -5,7 +5,6 @@
 // composed root runs the production seeders and indexer over a scripted local-light model edge.
 import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
-import { buildCardEmbedText, DEFAULT_CHARACTER_CARDS } from "@orb/server/domain/character";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -46,16 +45,8 @@ test("a sign-up's shipped cards take their packaged vectors on the built-in enco
   await root.settleBackground();
   const shipped = (await root.services.character.list({ principal: owner })).items;
   expect(shipped.length, "the premise: the seed made the shipped cards").toBeGreaterThan(0);
-  const shippedTexts = DEFAULT_CHARACTER_CARDS.map((card) =>
-    buildCardEmbedText({
-      name: card.input.name,
-      description: card.input.description,
-      personality: card.input.personality ?? null,
-      scenario: card.input.scenario ?? null,
-      greetings: card.input.greetings ?? [],
-    }),
-  );
-  expect(encoded.filter((text) => shippedTexts.includes(text))).toEqual([]);
+  // A card's embed text carries its name, so no encoded text may name a shipped card.
+  expect(encoded.filter((text) => shipped.some((card) => text.includes(card.name)))).toEqual([]);
   expect(encoded, "the premise: the encoder reached the model once, for its width").toHaveLength(1);
 
   const edited = present(shipped[0]);

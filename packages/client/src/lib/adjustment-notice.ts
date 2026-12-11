@@ -446,7 +446,7 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning, rea
 // host is told how to keep the prefill.
 function tailPrefillNotice(reader: NoticeReader): NotifyNotice {
   const whose = reader.host ? "Your" : "The host's";
-  const fix = reader.host ? ` To keep it, turn this chat's tools off, or remove the ${RESPONSE_PREFILL_NAME}.` : "";
+  const fix = reader.host ? ` To use the ${RESPONSE_PREFILL_NAME}, turn this chat's tools off. To stop this notice, remove the ${RESPONSE_PREFILL_NAME}.` : "";
   return {
     description: `${whose} prompt ends with a ${RESPONSE_PREFILL_NAME}, and a reply can't start from one while tools are offered. So it was sent as an ordinary message, and the model wrote its own reply.${fix}`,
     title: `Tools were on, so the reply didn't start from the ${RESPONSE_PREFILL_NAME}`,
