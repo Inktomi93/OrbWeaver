@@ -171,8 +171,9 @@ export const ORB_NOTE_ATTACHMENT = "orbweaver_note";
 // The role the runtime replays a rendered attachment in as its own mid-conversation system message.
 const RENDERED_SYSTEM_ROLE = "system";
 
-/** The runtime's context attachment kinds a seed may carry: the host-level environment, model and date reminders. Any
- *  other kind the runtime writes, or may write later, stays in its own session. */
+/** The runtime's host-context attachment kinds: the environment, model and date reminders. A seed may carry them, and
+ *  the spawn plugin (`../runtime-plugin.ts`) leaves them out of every request. Any other kind the runtime writes, or may
+ *  write later, stays in its own session. */
 export const RUNTIME_CONTEXT_KINDS = ["environment", "model", "date"] as const;
 export type RuntimeContextKind = (typeof RUNTIME_CONTEXT_KINDS)[number];
 
@@ -182,8 +183,17 @@ export interface RuntimeContextEntry {
   readonly entry: SessionStoreEntry;
 }
 
-// A whole entry has no `changes` key; an update that amends one does.
-const runtimeContextSchema = z.object({ type: z.enum(RUNTIME_CONTEXT_KINDS), changes: z.never().optional() }).strip();
+// The runtime's transcript entry for one whole context attachment it replays from its stored render as a system
+// message. A whole attachment has no `changes` key; an update that amends one does. An entry the runtime could not
+// render carries no `rendered`, and one it renders in the user role says so: neither replays as a system message.
+const runtimeContextEntrySchema = z
+  .object({
+    type: z.literal("attachment"),
+    renderedRole: z.literal(RENDERED_SYSTEM_ROLE),
+    rendered: z.array(z.looseObject({})),
+    attachment: z.object({ type: z.enum(RUNTIME_CONTEXT_KINDS), changes: z.never().optional() }).strip(),
+  })
+  .strip();
 
 /**
  * The runtime's own whole context attachments in `entries`, of the kinds {@link RUNTIME_CONTEXT_KINDS} names, that it
@@ -192,11 +202,8 @@ const runtimeContextSchema = z.object({ type: z.enum(RUNTIME_CONTEXT_KINDS), cha
  */
 export function runtimeContextOf(entries: readonly SessionStoreEntry[]): RuntimeContextEntry[] {
   return entries.flatMap((entry) => {
-    if (entry.type !== "attachment" || entry["renderedRole"] !== RENDERED_SYSTEM_ROLE || !Array.isArray(entry["rendered"])) {
-      return [];
-    }
-    const attachment = runtimeContextSchema.safeParse(entry["attachment"]);
-    return attachment.success ? [{ kind: attachment.data.type, entry }] : [];
+    const parsed = runtimeContextEntrySchema.safeParse(entry);
+    return parsed.success ? [{ kind: parsed.data.attachment.type, entry }] : [];
   });
 }
 

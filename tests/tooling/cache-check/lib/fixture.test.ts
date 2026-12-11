@@ -1,15 +1,12 @@
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { CacheCase, CasePlan, ProbeStep } from "@orb/tooling/cache-check";
-import { CACHE_CASES, CASE_PLANS, ROOM_KINDS, ROOMS, roomRuns } from "@orb/tooling/cache-check";
-import { judgedReplies, plannedReplies } from "../../../../tooling/src/cache-check/contract/plan.ts";
+import { CACHE_CASES, CASE_PLANS, ROOM_KINDS, ROOMS, roomRuns, routeTurnRequests } from "@orb/tooling/cache-check";
+import { isTurnStep, judgedReplies, plannedReplies } from "../../../../tooling/src/cache-check/contract/plan.ts";
 
 // How many judged calls a step contributes: the same reading ops/drive.ts applies to the replies a turn returns.
 function measuredCalls(step: ProbeStep): number {
-  if (step.kind !== "send" && step.kind !== "continue" && step.kind !== "swipe" && step.kind !== "generate") {
-    return 0;
-  }
-  return judgedReplies(step.measure, plannedReplies(step));
+  return isTurnStep(step) ? judgedReplies(step.measure, plannedReplies(step)) : 0;
 }
 
 test.each([
@@ -68,4 +65,13 @@ test("every note case removes its note after its judged sends, so the next case 
     expect(kinds.at(0)).toBe("note");
     expect(kinds.at(-1)).toBe("clear-notes");
   }
+});
+
+test("a route's turn requests count each turn verb call once: the warm-up, each room's prefix generate and every turn step", () => {
+  // Solo: the prefix generate and two sends; a three-speaker round is still one send.
+  expect(routeTurnRequests(["solo"], false)).toBe(3);
+  expect(routeTurnRequests(["solo"], true)).toBe(4);
+  expect(routeTurnRequests(["group"], false)).toBe(3);
+  // Two cases in one room share its prefix.
+  expect(routeTurnRequests(["solo", "swipe"], false)).toBe(5);
 });

@@ -228,7 +228,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     {
       prompt: await queryPromptOf(req, deps.normalizeImageBytes),
       options: {
-        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps.spawnCwd()),
+        ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps),
         ...gen.options,
         ...mergeMountedOptions(dynamicHook, chatToolOptions(req, turnId, log), terminal ?? {}),
         ...structured.options,

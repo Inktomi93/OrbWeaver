@@ -22,7 +22,7 @@ export type {
 } from "./contract/types.ts";
 export { CACHE_CASES, CACHE_ROUTES, CASE_VERDICTS } from "./contract/types.ts";
 export { parseCacheCheckArgs } from "./lib/argv.ts";
-export { CASE_PLANS, ROOMS, roomRuns } from "./lib/fixture.ts";
+export { CASE_PLANS, ROOMS, roomRuns, routeTurnRequests } from "./lib/fixture.ts";
 export { missingCredential, ROUTE_SPECS } from "./lib/routes.ts";
 export { CACHE_READ_FLOOR, exitFor, FLOOR_CALIBRATION, formatOutcome, formatSpend, judgeCase, runVerdict, tally } from "./lib/verdict.ts";
 export { runCacheCheck } from "./ops/run.ts";

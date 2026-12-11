@@ -154,6 +154,7 @@ export type { SdkPolicyRoom, SdkPolicyRoomOptions, SdkScriptRoom, SdkScriptRoomO
 export { readDebugOutcomes, SDK_ROOM_CREDENTIAL, SDK_ROOM_MARKER, SDK_ROOM_MODEL, SDK_ROOM_REPLY, sdkRoom } from "./sdk-room.ts";
 export { SDK_STATS_CACHE_1H, SDK_STATS_REPLY, SDK_STATS_THINKING } from "./sdk-scenario.ts";
 export { scriptedSdkSpawner } from "./sdk-spawner.ts";
+export { serveSdkWireProxy } from "./sdk-wire-proxy.ts";
 export type {
   NativeServerHarnessOptions,
   NativeServerTestHarness,

@@ -337,9 +337,6 @@ export class SessionCache {
   private readonly context = new Map<UserConnectionId, Map<string, Map<RuntimeContextKind, SessionStoreEntry>>>();
 
   private learnContext(scope: ContextScope, entries: readonly RuntimeContextEntry[]): void {
-    if (entries.length === 0) {
-      return;
-    }
     const models = this.context.get(scope.connectionId) ?? new Map<string, Map<RuntimeContextKind, SessionStoreEntry>>();
     const known = models.get(scope.model) ?? new Map<RuntimeContextKind, SessionStoreEntry>();
     for (const { kind, entry } of entries) {

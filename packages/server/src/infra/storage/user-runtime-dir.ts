@@ -5,14 +5,19 @@
 // directory under `claude-api/`, because the runtime writes that key's organization caches there (D372). Every segment
 // rides the CAS's own path-segment rule.
 //
-// Every agent-sdk spawn starts in `<USER_RUNTIME_DIR>/spawn-cwd`, an empty directory the server owns: the runtime tells
-// the model its working directory and whether it is a git repository or worktree, so a spawn in the server's own cwd
-// would hand a roleplay model the install path and repository state. One fixed path keeps that reminder's bytes stable
-// across turns, so it caches. The segment cannot collide with an owner's: a TypeID never holds a hyphen.
+// Every agent-sdk spawn starts in `<USER_RUNTIME_DIR>/spawn-cwd`, an empty directory the server owns, so the runtime
+// never reads or writes the install's own tree, and one fixed path keeps the context it records the same across turns.
+// The segments cannot collide with an owner's: a TypeID never holds a hyphen.
+//
+// Every spawn also loads the plugin in `<USER_RUNTIME_DIR>/agent-sdk-plugin` (`AGENT_SDK_PLUGIN_FILES`), which keeps
+// the runtime's host-context reminders (working directory, repository and worktree state, platform, shell, OS, model
+// id, date) out of every request on every install kind. The files are written once per process, so a server start
+// replaces whatever an older version left there.
 
-import { mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import type { ClaudeRuntimeScope } from "@orb/inference";
+import { AGENT_SDK_PLUGIN_FILES } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { UserRuntimeDirs } from "./contract.ts";
 
@@ -20,6 +25,17 @@ import type { UserRuntimeDirs } from "./contract.ts";
  *  a path is built. */
 const PATH_SEGMENT = /^[a-z0-9_]+$/;
 const SPAWN_CWD_SEGMENT = "spawn-cwd";
+const SPAWN_PLUGIN_SEGMENT = "agent-sdk-plugin";
+const PRIVATE_DIR_MODE = 0o700;
+const PRIVATE_FILE_MODE = 0o600;
+
+function writeSpawnPlugin(dir: string): void {
+  for (const file of AGENT_SDK_PLUGIN_FILES) {
+    const path = join(dir, ...file.path);
+    mkdirSync(dirname(path), { recursive: true, mode: PRIVATE_DIR_MODE });
+    writeFileSync(path, file.text, { mode: PRIVATE_FILE_MODE });
+  }
+}
 
 function assertSegment(segment: string): string {
   if (!PATH_SEGMENT.test(segment)) {
@@ -44,10 +60,11 @@ function scopeSegments(scope: ClaudeRuntimeScope): readonly string[] {
 export function createUserRuntimeDirs(root: string): UserRuntimeDirs {
   const base = resolve(root);
   const pathOf = (ownerId: UserId, scope: ClaudeRuntimeScope): string => join(base, assertSegment(ownerId), ...scopeSegments(scope));
+  let pluginDir: string | undefined;
   return {
     dirFor: (ownerId, scope): string => {
       const dir = pathOf(ownerId, scope);
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
       return dir;
     },
     remove: (ownerId, scope): void => {
@@ -55,8 +72,16 @@ export function createUserRuntimeDirs(root: string): UserRuntimeDirs {
     },
     spawnCwd: (): string => {
       const dir = join(base, SPAWN_CWD_SEGMENT);
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
       return dir;
+    },
+    spawnPlugin: (): string => {
+      if (pluginDir === undefined) {
+        const dir = join(base, SPAWN_PLUGIN_SEGMENT);
+        writeSpawnPlugin(dir);
+        pluginDir = dir;
+      }
+      return pluginDir;
     },
   };
 }

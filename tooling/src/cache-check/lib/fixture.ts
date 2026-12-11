@@ -2,7 +2,7 @@
 // The prefix lives in one long user line in history and the cards stay short, so a call that reads only the
 // system block reads almost nothing. Cases that share a room share one chat, so the prefix is written once.
 import type { CardSpec, CasePlan, NoteRole, ProbeStep, RoomKind, RoomRun, RoomSpec } from "../contract/plan.ts";
-import { ROOM_KINDS } from "../contract/plan.ts";
+import { isTurnStep, ROOM_KINDS } from "../contract/plan.ts";
 import type { CacheCase } from "../contract/types.ts";
 import { FLOOR_CALIBRATION } from "./verdict.ts";
 
@@ -182,4 +182,17 @@ export function roomRuns(cases: readonly CacheCase[]): readonly RoomRun[] {
     const inRoom = RUN_ORDER.filter((c) => cases.includes(c) && CASE_PLANS[c].room === room);
     return inRoom.length > 0 ? [{ room, cases: inRoom }] : [];
   });
+}
+
+/** The warm-up: one short send in a chat of its own, on the route's model. */
+export const WARM_UP_STEPS: readonly ProbeStep[] = [{ kind: "send", content: "Hello.", measure: "all" }];
+
+/** The turn requests one route makes for `cases`: its warm-up when it runs one, then each room's prefix and every
+ *  case's steps. Each is one call to a turn verb, whatever number of replies it produces. */
+export function routeTurnRequests(cases: readonly CacheCase[], warmUp: boolean): number {
+  const steps = [
+    ...(warmUp ? WARM_UP_STEPS : []),
+    ...roomRuns(cases).flatMap((run) => [...ROOMS[run.room].prefixSteps, ...run.cases.flatMap((c) => CASE_PLANS[c].steps)]),
+  ];
+  return steps.filter(isTurnStep).length;
 }

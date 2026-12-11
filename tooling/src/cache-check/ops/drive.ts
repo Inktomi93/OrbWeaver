@@ -6,9 +6,9 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { OrbApi } from "../../floor/http/stage-trpc.ts";
 import type { EditStep, Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
-import { judgedReplies, plannedReplies } from "../contract/plan.ts";
+import { isTurnStep, judgedReplies, plannedReplies } from "../contract/plan.ts";
 import type { CallUsage, CaseRun, RoomCaseResult, RoomResult } from "../contract/types.ts";
-import { CASE_PLANS, ROOMS } from "../lib/fixture.ts";
+import { CASE_PLANS, ROOMS, WARM_UP_STEPS } from "../lib/fixture.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm cache:check");
 
@@ -141,10 +141,6 @@ async function runEdit(api: OrbApi, room: RoomChat, step: EditStep): Promise<voi
   }
 }
 
-function isTurnStep(step: ProbeStep): step is TurnStep {
-  return step.kind === "send" || step.kind === "continue" || step.kind === "swipe" || step.kind === "generate";
-}
-
 async function runStep(api: OrbApi, room: RoomChat, step: ProbeStep): Promise<CaseRun> {
   if (!isTurnStep(step)) {
     await runEdit(api, room, step);
@@ -203,13 +199,10 @@ async function openRoom(api: OrbApi, roomRun: RoomRun, probe: { readonly tag: st
   return chatId;
 }
 
-// The warm-up turn: one short send in a chat of its own, on the route's model.
-const WARM_UP_STEP: ProbeStep = { kind: "send", content: "Hello.", measure: "all" };
-
 /** One unjudged turn in a solo chat of its own, before the route's first room: its usage, and its reply's cost. */
 export async function runWarmUp(api: OrbApi, probe: { readonly tag: string; readonly rows: ProbeRows }): Promise<CaseRun> {
   const room = { chatId: await openRoom(api, { room: "solo", cases: [] }, probe), notes: [] };
-  return await runSteps(api, room, [WARM_UP_STEP]);
+  return await runSteps(api, room, WARM_UP_STEPS);
 }
 
 /** Run a room's cases in one chat on the currently bound chat connection, after writing its prefix once. Every

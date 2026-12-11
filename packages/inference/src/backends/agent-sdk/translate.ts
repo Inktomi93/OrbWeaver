@@ -14,8 +14,10 @@ import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { planSampling, spellSampling } from "#src/plan/sampling.ts";
 import { agentSdkTurn } from "#src/plan/turns.ts";
-import type { ClaudeRuntimeOverrides, DisciplineOptions } from "./contract.ts";
+import type { AgentSdkDeps, ClaudeRuntimeOverrides, DisciplineOptions } from "./contract.ts";
 
+// The SDK's one plugin source: a directory on this host.
+const PLUGIN_SOURCE = "local";
 // tools:[] alone does NOT remove the cowork bundle (leaks in regardless of env/settingSources); disallowedTools does.
 const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;
 
@@ -36,8 +38,8 @@ export function mcpToolPrefix(namespace: string): string {
   return `mcp__${namespace}__`;
 }
 
-// The env-free discipline shape shared by `disciplineOptions` and the model-discovery spawn.
-function firewallBase(): Omit<DisciplineOptions, "env" | "cwd"> {
+// The env-free discipline shape every spawn shares.
+function firewallBase(): Omit<DisciplineOptions, "env" | "cwd" | "plugins"> {
   return {
     disallowedTools: [...COWORK_DENYLIST],
     tools: [],
@@ -47,8 +49,9 @@ function firewallBase(): Omit<DisciplineOptions, "env" | "cwd"> {
   };
 }
 
-export function disciplineOptions(env: Record<string, string | undefined>, cwd: string): DisciplineOptions {
-  return { ...firewallBase(), env, cwd };
+/** The firewall base over one connection's child env, started in the spawn directory and loading the spawn plugin. */
+export function disciplineOptions(env: Record<string, string | undefined>, spawn: Pick<AgentSdkDeps, "spawnCwd" | "spawnPlugin">): DisciplineOptions {
+  return { ...firewallBase(), env, cwd: spawn.spawnCwd(), plugins: [{ type: PLUGIN_SOURCE, path: spawn.spawnPlugin() }] };
 }
 
 /** The text the tail-system hook injects for this context, or `null` when it mounts no hook. The one

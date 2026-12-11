@@ -4,7 +4,7 @@
 // runtime rejects the key, so a dead key never reads as a product failure. It spends a fraction of a cent.
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
-import type { ProviderErrorKind, toChatRequest } from "@orb/inference";
+import type { ChatHistoryMessage, ProviderErrorKind, toChatRequest } from "@orb/inference";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -22,12 +22,22 @@ export const LIVE_AGENT_SDK_TIMEOUT_MS = 120_000;
 
 type Skip = (note?: string) => never;
 
-/** One live sign-in check and one chat turn on an API-key agent-sdk connection, under `rootFor`'s runtime. */
+/** The model a live turn runs on and the history it answers. */
+export interface LiveAsk {
+  readonly model: string;
+  readonly history: ChatHistoryMessage[];
+}
+
+const SIGN_IN_ASK: LiveAsk = { model: MODEL, history: [{ role: "user", content: [{ type: "text", text: "Reply with the single word OK." }] }] };
+
+/** One live sign-in check and one chat turn on an API-key agent-sdk connection, under `rootFor`'s runtime; returns the
+ *  turn's reply. */
 export async function liveApiKeyTurn(
   rootFor: (options: ServerHarnessOptions) => Promise<ServerTestHarness>,
   chatRequest: typeof toChatRequest,
   skip: Skip,
-): Promise<void> {
+  ask: LiveAsk = SIGN_IN_ASK,
+): Promise<string> {
   if (KEY === null) {
     return skip(NO_KEY_REASON);
   }
@@ -45,7 +55,7 @@ export async function liveApiKeyTurn(
       providerId: row.id,
       credentialId: credential.id,
       baseUrl: null,
-      model: MODEL,
+      model: ask.model,
       allowBackground: true,
       declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text"] } }),
     });
@@ -74,10 +84,11 @@ export async function liveApiKeyTurn(
         connection: resolvedFor(resolved, "chat"),
         params: {},
         systemPrompt: { static: "", dynamic: "" },
-        history: [{ role: "user", content: [{ type: "text", text: "Reply with the single word OK." }] }],
+        history: ask.history,
       }),
     );
     expect(turn.reply.trim().length).toBeGreaterThan(0);
     expect(turn.usage.tokensOut).toBeGreaterThan(0);
+    return turn.reply;
   }
 }

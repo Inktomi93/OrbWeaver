@@ -1,0 +1,117 @@
+// @subject packages/inference/src/backends/agent-sdk/runtime-plugin.ts
+// What the real bundled runtime sends the model, read off its HTTP wire on loopback. On its own the runtime adds a
+// reminder to every turn that names the server's platform, shell, OS version, working directory, repository and
+// worktree state, the model id and the date. The spawn plugin leaves those reminders out, while the prompt, a history
+// system row seeded as a transcript attachment and the hook that carries the tail system rows still arrive.
+//
+// The root's data directory sits inside a git worktree, as a source install launched from a clone does, and the turns
+// cover a fresh seed, a resume and a second chat seeded with the context the first one taught.
+import { execFile } from "node:child_process";
+import { release } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { promisify } from "node:util";
+import type { ChatHistoryMessage } from "@orb/inference";
+import { toChatRequest } from "@orb/inference";
+import { builtinAgentSdkRow } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import { seedRecallRoom, serveSdkWireProxy } from "@orb/testkit/node/composed";
+import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { z } from "zod";
+import { conformanceRoot } from "../../conformance/runtime.fixtures.ts";
+import { wireConnection } from "../../roles/runtime.fixtures.ts";
+
+const run = promisify(execFile);
+
+// A model the curated facts let carry a history system row where it sits and a tail one beside the prompt on this wire.
+const MODEL = "claude-opus-4-8";
+const NOTE = "The lamp is low on oil.";
+const TAIL = "Keep the reply to one line.";
+const PROMPT = "Any ships tonight?";
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/u;
+
+const textBlockSchema = z.looseObject({ type: z.string(), text: z.string().optional() });
+const bodySchema = z.looseObject({
+  system: z.array(textBlockSchema),
+  messages: z.array(z.looseObject({ role: z.string(), content: z.union([z.string(), z.array(textBlockSchema)]) })),
+});
+
+interface SentMessage {
+  readonly role: string;
+  readonly text: string;
+}
+
+// Every message the model received, with its text joined, and the system prompt as its own first entry.
+function sentMessages(body: unknown): SentMessage[] {
+  const parsed = bodySchema.parse(body);
+  const textOf = (content: string | readonly z.infer<typeof textBlockSchema>[]): string =>
+    typeof content === "string" ? content : content.map((block) => block.text ?? "").join("\n");
+  return [{ role: "system-prompt", text: textOf(parsed.system) }, ...parsed.messages.map((message) => ({ role: message.role, text: textOf(message.content) }))];
+}
+
+const userRow = (text: string): ChatHistoryMessage => ({ role: "user", content: [{ type: "text", text }] });
+const assistantRow = (text: string): ChatHistoryMessage => ({ role: "assistant", content: [{ type: "text", text }] });
+
+// A git repository with one linked worktree, the shape a clone with a lane checkout has.
+async function gitWorktree(owner: AsyncDisposableStack): Promise<{ readonly repository: string; readonly worktree: string }> {
+  const repository = await ownedTempDir(owner, "orb-host-context-repo-");
+  const worktree = join(repository, "lane");
+  const git = (args: readonly string[]): Promise<unknown> =>
+    run("git", ["-C", repository, "-c", "user.name=fixture", "-c", "user.email=fixture@localhost", ...args]);
+  await git(["init", "-q"]);
+  await git(["commit", "-q", "--allow-empty", "-m", "fixture"]);
+  await git(["worktree", "add", "-q", worktree]);
+  return { repository, worktree };
+}
+
+test("the runtime's requests carry no host fact, and the prompt, a seeded system row and the hook context still arrive", { tags: "slow" }, async () => {
+  await using lifetime = new AsyncDisposableStack();
+  const { repository, worktree } = await gitWorktree(lifetime);
+  const home = await ownedTempDir(lifetime, "orb-host-context-home-");
+  await using proxy = await serveSdkWireProxy();
+  await using root = await conformanceRoot({
+    // An empty native block runs the SDK's own query and spawn: the real bundled runtime, nothing scripted.
+    sdkNative: {},
+    temporaryParentDir: worktree,
+    hostEnv: { ...proxy.hostEnv, ["HOME"]: home },
+  });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const row = builtinAgentSdkRow("apiKey");
+  const connection = await wireConnection(root, { task: "chat", providerId: row.id, model: MODEL, api: "agent-sdk" });
+  const history = (opening: string): ChatHistoryMessage[] => [userRow(opening), { role: "system", content: NOTE }, assistantRow("Welcome."), userRow(PROMPT)];
+  const turn = (rows: readonly ChatHistoryMessage[]): Promise<unknown> =>
+    root.app.runtime.executor.runChatTurn(
+      toChatRequest({
+        history: [...rows, { role: "system", content: TAIL }],
+        params: {},
+        systemPrompt: { static: "You are Mira.", dynamic: "" },
+        connection,
+        chatId,
+        signal: new AbortController().signal,
+      }),
+    );
+  // A fresh seed, its resume, then a history that shares nothing with it, which reseeds with the context the first
+  // two turns taught.
+  await turn(history("Hello."));
+  await turn([...history("Hello."), assistantRow("None."), userRow(PROMPT)]);
+  await turn(history("Good evening."));
+
+  const sent = proxy.bodies.filter((body) => bodySchema.safeParse(body).success && z.looseObject({ model: z.literal(MODEL) }).safeParse(body).success);
+  expect(sent).toHaveLength(3);
+  for (const body of sent) {
+    const messages = sentMessages(body);
+    const text = messages.map((message) => message.text).join("\n");
+    // The request is whole: the seeded row as the runtime's own system message, then the prompt and the hook's context
+    // last, with nothing after them.
+    expect(messages).toContainEqual({ role: "system", text: NOTE });
+    expect(messages.slice(-2)).toEqual([
+      { role: "user", text: PROMPT },
+      { role: "system", text: expect.stringContaining(TAIL) },
+    ]);
+    // No host fact rides along.
+    for (const fact of [repository, worktree, home, release(), process.platform, MODEL, "git", "worktree"]) {
+      expect(text).not.toContain(fact);
+    }
+    expect(text).not.toMatch(ISO_DATE);
+  }
+});

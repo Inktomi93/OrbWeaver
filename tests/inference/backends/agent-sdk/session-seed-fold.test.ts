@@ -12,10 +12,13 @@ import {
   toSeedTurns,
   withCachePin,
 } from "#inference/backends/agent-sdk/session/frames.ts";
+import type { SessionCache } from "#inference/backends/agent-sdk/session/store.ts";
 import type { AgentSeedTurn } from "#inference/contract/chat.ts";
 import { AGENT_PROMPT_TAIL_JOINER } from "#inference/contract/chat.ts";
 import { agentSdkSessionIdSchema } from "#inference/contract/identity.ts";
-import { EPHEMERAL } from "#inference/contract/wire.ts";
+
+// The directive every Anthropic breakpoint carries, checked against the turn store's own parameter type.
+const EPHEMERAL_DIRECTIVE = { type: "ephemeral" } as const satisfies Parameters<SessionCache["turnStore"]>[2];
 
 const CACHE_CONTROL = "cache_control";
 const messageSchema = z.looseObject({ role: z.string(), content: z.unknown() });
@@ -83,7 +86,7 @@ test("two greeting-first transcripts that share nothing past the stub are not a 
 });
 
 test("a loaded transcript drops every breakpoint an earlier prompt persisted and carries this turn's pin on its run alone", () => {
-  const directive = { type: EPHEMERAL } as const;
+  const directive = EPHEMERAL_DIRECTIVE;
   const seed = [user("hi"), assistant("one"), assistant("two"), { ...user("next"), cachePin: true as const }, assistant("last")];
   const stored = storedFrom(seed).map((entry) => {
     const message = messageSchema.parse(entry["message"]);

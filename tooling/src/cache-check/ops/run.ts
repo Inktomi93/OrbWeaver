@@ -1,6 +1,7 @@
 // The run: boot the stage, then for each route bind one probe connection as the chat connection, run every
 // selected case on it, print one line per case, and restore the binding and remove every probe row.
 import { cacheMinTokensOf } from "@orb/contracts/inference";
+import { clampRateLimit } from "@orb/contracts/settings";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { warn } from "../../floor/cli/log.ts";
@@ -12,7 +13,7 @@ import { printVerdict } from "../../floor/verdict/evidence.ts";
 import type { RoomRun } from "../contract/plan.ts";
 import type { CacheCase, CacheRoute, CaseOutcome, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { parseCacheCheckArgs } from "../lib/argv.ts";
-import { REPLY_MAX_TOKENS, roomRuns } from "../lib/fixture.ts";
+import { REPLY_MAX_TOKENS, roomRuns, routeTurnRequests } from "../lib/fixture.ts";
 import { missingCredential, ROUTE_SPECS } from "../lib/routes.ts";
 import { CACHE_READ_FLOOR, formatOutcome, formatSpend, formatWarmUp, judgeCase, runVerdict } from "../lib/verdict.ts";
 import { PROBE_PREFIX, ProbeRows, runRoom, runWarmUp } from "./drive.ts";
@@ -145,6 +146,27 @@ async function runRoute(
   return outcomes;
 }
 
+/** Raise the stage's per-user ai-turn cap by every turn request the run makes, so no case trips the stage's own rate
+ *  limit, and register the restore of the stored cap override. The stage is the only deployment this touches: the
+ *  cap is its own app setting, written through its admin verb, and the run's probe user is its only user. The added
+ *  headroom covers turns an earlier run left inside the current window. */
+async function raiseTurnCap(api: OrbApi, turns: number, rows: ProbeRows): Promise<void> {
+  const { resolved, overrides } = await api.settings.getAppSettingsWithOverrides.query();
+  const stored = overrides.rateLimits ?? null;
+  const raised = clampRateLimit(resolved.rateLimits.aiTurn + turns);
+  if (raised === null) {
+    return;
+  }
+  await api.settings.updateAppSettings.mutate({ partial: { rateLimits: { ...stored, aiTurn: raised } } });
+  // The settings merge recurses into the cap object, so the restore clears it whole, then writes back what was stored.
+  rows.add(async () => {
+    await api.settings.updateAppSettings.mutate({ partial: { rateLimits: null } });
+    if (stored !== null) {
+      await api.settings.updateAppSettings.mutate({ partial: { rateLimits: stored } });
+    }
+  });
+}
+
 /** The whole check. Returns the house exit: 0 every judged case passed, 1 a case failed, 2 a case or the stage
  *  could not measure (or probe rows were left behind), 3 misuse. */
 export async function runCacheCheck(argv: readonly string[]): Promise<number> {
@@ -154,8 +176,15 @@ export async function runCacheCheck(argv: readonly string[]): Promise<number> {
   const runId = Date.now().toString(RUN_ID_RADIX);
   const leftovers: string[] = [];
   const outcomes: CaseOutcome[] = [];
-  for (const route of options.routes) {
-    outcomes.push(...(await runRoute(api, route, options.cases, { runId, mainEnv, leftovers })));
+  const stageRows = new ProbeRows();
+  try {
+    const turns = options.routes.reduce((sum, route) => sum + routeTurnRequests(options.cases, ROUTE_SPECS[route].warmUp), 0);
+    await raiseTurnCap(api, turns, stageRows);
+    for (const route of options.routes) {
+      outcomes.push(...(await runRoute(api, route, options.cases, { runId, mainEnv, leftovers })));
+    }
+  } finally {
+    leftovers.push(...(await stageRows.release()));
   }
   for (const leftover of leftovers) {
     warn(`[${TOOL}] probe row not removed: ${leftover}`);

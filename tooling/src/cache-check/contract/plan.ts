@@ -50,6 +50,10 @@ export type ProbeStep =
 /** The steps that drive a turn and so produce replies. */
 export type TurnStep = Extract<ProbeStep, { kind: "send" | "continue" | "swipe" | "generate" }>;
 
+export function isTurnStep(step: ProbeStep): step is TurnStep {
+  return step.kind === "send" || step.kind === "continue" || step.kind === "swipe" || step.kind === "generate";
+}
+
 /** The steps that change the chat without a provider call. */
 export type EditStep = Exclude<ProbeStep, TurnStep>;
 
