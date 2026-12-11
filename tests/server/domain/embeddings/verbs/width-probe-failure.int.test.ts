@@ -1,6 +1,6 @@
 // A re-point whose new image encoder answers the width probe with no vector is refused, and the failure leaves one
-// warning record that names its lens and model: the probe's empty answer is logged where it is thrown, not again by
-// whoever catches it.
+// warning record that names the model: the inference backend refuses the empty answer before the probe reads a vector,
+// and the re-point logs that refusal once.
 // @subject packages/server/src/domain/embeddings/persistence/generation.ts
 // @subject packages/server/src/domain/embeddings/substrate/embed-failure.ts
 // @subject packages/server/src/domain/embeddings/verbs/sync-target-generations.ts

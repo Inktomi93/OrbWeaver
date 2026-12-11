@@ -56,6 +56,15 @@ const embeddingResponseSchema = z
   })
   .strip();
 
+/** The refusal of a reply that holds a different number of vectors than the inputs it answers. */
+export function embeddingCountRefusal(label: string, expected: number, got: number): ProviderError {
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `${label}: embedding count does not match the inputs — expected ${expected}, got ${got}`,
+  });
+}
+
 interface KeptInput {
   readonly index: number;
   readonly prompt: string;
@@ -185,11 +194,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
     const observation = batchObservationOf(req, result, batch.length, run.now());
     ledgerSlot?.record(observation);
     if (result.embeddings.length !== batch.length) {
-      throw new ProviderError({
-        kind: "invalid",
-        retryable: false,
-        message: `${label}: embedding count does not match the inputs — expected ${batch.length}, got ${result.embeddings.length}`,
-      });
+      throw embeddingCountRefusal(label, batch.length, result.embeddings.length);
     }
     for (const [j, vec] of result.embeddings.entries()) {
       const slot = batch[j];

@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-12-07
+updated: 2026-12-10
 ---
 
 # OpenRouter serves chat completions, Responses and Messages, and auto prefers the model's native api (amends D174)
@@ -15,7 +15,7 @@ A live run of turns that sends one `session_id` and no `provider.order` stayed o
 ## Decision
 
 - The OpenRouter row lists three routes in this order: chat completions, Responses and Messages (`packages/contracts/src/inference/builtin-providers.ts`). Messages dials the wire's `/v1/messages` under the origin's `/api`.
-- Among the routes that carry a turn whole, auto sends it on the model's native api, a curated fact (`generation.nativeApi`): Claude on Messages, GPT on Responses (`packages/inference/src/route/select.ts`). Row order decides the rest, so a model with no native route offered, and a turn only one route carries whole, ride as before. A system row a route folds into user text weighs nothing in that choice.
+- Among the routes that carry a turn whole, auto sends it on the model's native api, a curated fact (`generation.nativeApi`): Claude on Messages, GPT on Responses (`packages/inference/src/route/select.ts`). When no route carries the turn whole, the routes that composed it compare by what they give up: the one that gives up less wins, and among routes that give up the same values and sent effort levels the native api wins (`givenUpSignature` and `bestGaveUp` in `packages/inference/src/route/select.ts`). Row order decides the rest, so a model with no native route offered, a turn only one route carries whole, and routes that give up different values ride as before. A system row a route folds into user text weighs nothing in that choice.
 - The measured mandatory row for Sonnet 5.5 stays scoped to the chat completions route as a clamp (`packages/inference/src/capability/sources/measured/openrouter.ts`). An auto Claude turn rides Messages, so a reasoning-off turn reaches between_tools there; a connection pinned to chat completions keeps the clamp.
 - Each route states `upstreamRouting: "openrouter-provider"`. One writer sends the chat id as `session_id` on every route that states it, so OpenRouter's sticky routing keeps a conversation on one upstream (`packages/inference/src/backends/wire/upstream-routing.ts`). No upstream is pinned. The user's own `provider` key, stated or excluded, goes out as written, and a session or cache key the user names replaces the chat's.
 - The user's extras, the `models` fallback among them, merge into the body on every route.

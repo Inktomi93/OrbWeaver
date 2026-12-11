@@ -3,9 +3,10 @@
 // row's verdict, the data-URL shape and the content-filter finish.
 
 import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
-import type { BeltOwnedBodyKey, PlannedBodyKey } from "@orb/contracts/inference";
-import { OUTPUT_CAP_FIELDS } from "@orb/contracts/inference";
+import type { BeltOwnedBodyKey, OUTPUT_CAP_FIELDS, PlannedBodyKey } from "@orb/contracts/inference";
 import { z } from "zod";
+
+type OutputCapField = (typeof OUTPUT_CAP_FIELDS)[number];
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
@@ -42,9 +43,12 @@ export const CHAT_BODY_KEY = {
   reasoningEffort: "reasoning_effort",
 } as const satisfies Readonly<Record<string, BeltOwnedBodyKey | PlannedBodyKey>>;
 
-/** The two spellings of the output cap an openai-compatible chat body takes, read off the tuple the row's `outputCapField`
- *  is typed by (the legacy spelling first); the row picks between them. */
-export const OUTPUT_CAP_BODY_KEY = { maxTokens: OUTPUT_CAP_FIELDS[0], maxCompletionTokens: OUTPUT_CAP_FIELDS[1] } as const;
+/** The two spellings of the output cap an openai-compatible chat body takes, each named by its own spelling and checked
+ *  against the tuple the row's `outputCapField` is typed by; the row picks between them. */
+export const OUTPUT_CAP_BODY_KEY = {
+  maxTokens: "max_tokens" satisfies OutputCapField,
+  maxCompletionTokens: "max_completion_tokens" satisfies OutputCapField,
+} as const;
 
 /** The content-part types of an openai-compatible chat body. A part of the type `imageUrl` also names its payload under
  *  the same key (`image_url: { url }`). */

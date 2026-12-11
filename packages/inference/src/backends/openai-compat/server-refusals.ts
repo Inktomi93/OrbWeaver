@@ -49,7 +49,7 @@ interface ErrorWordsRefusal {
   // Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools.
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
   // The connection fact the refusal names, which a stricter statement on the connection fixes.
-  readonly fact?: "roles" | "tools-off";
+  readonly fact?: Extract<ServerFactFix["kind"], "roles" | "tools-off">;
 }
 
 interface ReplyNoticeRefusal {

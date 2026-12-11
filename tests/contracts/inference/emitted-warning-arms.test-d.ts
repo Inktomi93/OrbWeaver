@@ -27,3 +27,8 @@ type CodesWithDifferentDetails<Left, Right> = {
 test("the emitted-warning schema carries the details each resolved warning code carries", () => {
   expectTypeOf<CodesWithDifferentDetails<z.output<typeof emittedWarningSchema>, ResolvedWarning>>().toBeNever();
 });
+
+// A code with no detail fields carries `never` on both sides of the comparison above, so a missing branch for it reads as equal.
+test("the emitted-warning schema has a branch for every warning code", () => {
+  expectTypeOf<Exclude<WarningCode, z.output<typeof emittedWarningSchema>["code"]>>().toBeNever();
+});

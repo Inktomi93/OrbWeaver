@@ -129,14 +129,19 @@ function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boo
   return composed.ok && (composed.fallbacks.length > 0 || composed.warnings.some((warning) => VALUE_DROPS.includes(warning.code)));
 }
 
-/** Where no route carries the turn whole: when every route that composed gave up the identical set the first native one
- *  of them wins, else the first that composed. */
-function gaveUpPick(routes: readonly Route[], composed: readonly (ComposedTurn<ChatApi> | ComposeRefusal)[]): number {
+/** What a pick among routes that all gave something up must satisfy. The routes that composed either all gave up the
+ *  identical set, where a native route among them is chosen over the order, or they differ, where nothing composed
+ *  earlier is passed over. */
+function giveUpPickBroken(routes: readonly Route[], composed: readonly (ComposedTurn<ChatApi> | ComposeRefusal)[], index: number): readonly string[] {
   const composedAt = composed.flatMap((turn, at) => (turn.ok ? [{ at, key: givenUpSignature(turn) }] : []));
   const [first] = composedAt;
   const tied = first !== undefined && composedAt.every(({ key }) => key === first.key);
-  const native = tied ? composedAt.find(({ at }) => routes[at] !== undefined && onNativeApi(routes[at])) : undefined;
-  return native?.at ?? first?.at ?? -1;
+  const nativeTied = tied && composedAt.some(({ at }) => routes[at] !== undefined && onNativeApi(routes[at]));
+  const chosen = routes[index];
+  if (nativeTied) {
+    return chosen !== undefined && onNativeApi(chosen) ? [] : ["passed over the native route of routes that gave up the same"];
+  }
+  return composedAt.some(({ at }) => at < index) ? ["passed over an earlier route that composed"] : [];
 }
 
 /** Does the route speak the api its model states as native? */
@@ -175,7 +180,7 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
       ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
         ? ["took a fallback where a route keeps every axis"]
         : []),
-      ...(givesSomethingUp(choice.composed) && index !== gaveUpPick(routes, composed) ? ["did not take the route the give-up ranking picks"] : []),
+      ...(givesSomethingUp(choice.composed) ? giveUpPickBroken(routes, composed, index) : []),
     ],
   };
 }
