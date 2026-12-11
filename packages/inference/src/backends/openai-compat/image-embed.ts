@@ -92,16 +92,22 @@ async function toContents(
   normalize: NormalizeImageBytes,
   clamp: (text: string, index: number) => string,
 ): Promise<(string | ChatContentPart[] | null)[]> {
-  if (input.kind === "text") {
-    const texts = Array.isArray(input.input) ? input.input : [input.input];
-    return texts.map((text, index) => (text.trim().length > 0 ? clamp(text, index) : null));
+  switch (input.kind) {
+    case "text": {
+      const texts = Array.isArray(input.input) ? input.input : [input.input];
+      return texts.map((text, index) => (text.trim().length > 0 ? clamp(text, index) : null));
+    }
+    case "image": {
+      const images = Array.isArray(input.input) ? input.input : [input.input];
+      return await Promise.all(images.map(async (image) => [imageUrlPart(await toImageUrl(image, normalize))]));
+    }
+    case "multimodal": {
+      const pairs = Array.isArray(input.input) ? input.input : [input.input];
+      return await Promise.all(pairs.map(async (pair, index) => await pairParts({ ...pair, text: clamp(pair.text, index) }, normalize)));
+    }
+    default:
+      return input satisfies never;
   }
-  if (input.kind === "image") {
-    const images = Array.isArray(input.input) ? input.input : [input.input];
-    return await Promise.all(images.map(async (image) => [imageUrlPart(await toImageUrl(image, normalize))]));
-  }
-  const pairs = Array.isArray(input.input) ? input.input : [input.input];
-  return await Promise.all(pairs.map(async (pair, index) => await pairParts({ ...pair, text: clamp(pair.text, index) }, normalize)));
 }
 
 // The chat-shaped embed body, keyed by the chat body keys so a misspelled key fails `tsc`.

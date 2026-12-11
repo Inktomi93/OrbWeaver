@@ -11,6 +11,7 @@ import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { beforeAll } from "vitest";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 import { programForSource } from "./_typescript-program.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -313,7 +314,7 @@ test.for(CASES)("%s: %s", { timeout: 120_000 }, async ([rule, , source, path, co
 });
 
 test("the locks judge the client only, and the render read lock also judges @orb/ui", { timeout: 120_000 }, async () => {
-  const severity = async (rule: string, path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, path))).rules[rule]);
+  const severity = async (rule: string, path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, scopePath(path)))).rules[rule]);
   for (const rule of [STYLE, LOOKUP, CLASS_LIST, SEALED]) {
     expect(await severity(rule, UI), rule).toBeUndefined();
   }

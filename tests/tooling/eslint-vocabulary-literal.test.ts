@@ -147,6 +147,12 @@ test.for([
     "WIRE.agentSdk",
     "agent-sdk",
   ],
+  [
+    "a wire tested with in against a total wire table",
+    'declare const table: Readonly<Record<Wire, number>>;\nexport const b = "local-light" in table;',
+    "WIRE.localLight",
+    "local-light",
+  ],
 ] as const)("refuses %s", async ([, body, member, literal]) => {
   expect(await findings(PROBE, body)).toEqual([refusal(member, literal)]);
 });
@@ -178,6 +184,10 @@ test.for([
   ["a body key in an untyped body", 'export const body: Record<string, unknown> = { ["reasoning_content"]: "" };'],
   ["the same text probed in a set of strings", 'declare const names: ReadonlySet<string>;\nexport const b = names.has("agent-sdk");'],
   ["the same text as the key of a string-keyed table", 'declare const byName: Readonly<Record<string, number>>;\nexport const n = byName["agent-sdk"];'],
+  [
+    "the same text tested with in against a string-keyed table",
+    'declare const byName: Readonly<Record<string, number>>;\nexport const b = "agent-sdk" in byName;',
+  ],
 ] as const)("passes %s", async ([, body]) => {
   expect(await findings(PROBE, body)).toEqual([]);
 });

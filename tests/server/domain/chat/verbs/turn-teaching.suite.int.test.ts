@@ -387,7 +387,8 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
 // The other half of the prefill verdict: on a route whose `prefillWithTools` is `refused` (the OpenAI-shaped
 // default), TOOLS stand a tail prefill down — the route answers `prefillFitFor` with not-honored and the notice.
 // The authored row still rides, normalized to a plain message; the CONTINUATION intent drops, and the author is
-// told — the same no-silent-vanish ruling as `prefill_reasoning_dropped`.
+// told — the same no-silent-vanish ruling as `prefill_reasoning_dropped`. A plain send is no Continue, so the notice is
+// the authored prefill's own and never the Continue verb's.
 test("a folded turn that carries tools stands the tail prefill down and says so", async () => {
   // Folded mode: the terminal state tools ride the narrator request, which is the suppression condition.
   await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
@@ -436,7 +437,8 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
   } finally {
     unsubscribe();
   }
-  expect(adjustments).toContain(WARNING_CODE.prefillSuppressedByTools);
+  expect(adjustments).toContain(WARNING_CODE.tailPrefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
 
   // Positive control: the SAME room in cheap mode honors the prefill (the case above) and carries no notice —
   // the suppression is made of tools on the turn, not of the game mode's name.
@@ -497,7 +499,7 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
     const rows = JSON.stringify(inputMessages(bodies[0]));
     expect(rows).toContain("SEED-MARKER the sky is blue, so the answer is short.");
     expect(rows).toContain('"prefix":true');
-    expect(cheapAdjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
+    expect(cheapAdjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
   } finally {
     cheapUnsubscribe();
   }
@@ -550,7 +552,7 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
   } finally {
     unsubscribe();
   }
-  expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
 });
 
 /** Binds the room's chat task to a custom row whose model states a tool capability and whose route declares no tool

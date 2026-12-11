@@ -72,10 +72,7 @@ const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 // One seed block in the SDK's own spelling. The Anthropic vocabulary (`tool_use` / `tool_result`, `input`,
 // `tool_use_id`) is minted here and nowhere else; the contract's `AgentSeedBlock` stays in the transcript's vocabulary.
 //
-// An if-chain, not a `switch` (biome's type service calls every case of a switch over a derived union unreachable),
-// closed by the tool-result arm's parameter type: after the earlier returns `block` narrows to exactly
-// `toSdkToolResult`'s member, so a new `AgentSeedBlock` member fails `tsc` at that call. An image block is already in
-// the SDK's spelling.
+// An image block is already in the SDK's spelling.
 //
 // `input` must be a JSON object on the wire. A call whose arguments did not parse to one never reaches here: the
 // pairing seam in `../turn-input.ts` refuses it with its `tool_result` half. If one did, an empty input keeps the pair
@@ -83,19 +80,20 @@ const EMPTY_TOOL_RESULT = EMPTY_TOOL_RESULT_COPY;
 // that lineage. Narrowed by a guard, not a schema: a zod object or record copies the value and drops an own `__proto__`
 // key, so the wire would no longer carry what the model sent.
 function toSdkBlock(block: AgentSeedBlock): SdkSeedBlock {
-  if (block.type === "text") {
-    return { type: "text", text: block.text };
+  switch (block.type) {
+    case "text":
+      return { type: "text", text: block.text };
+    case "image":
+      return block;
+    case "tool-call":
+      return { type: "tool_use", id: block.toolCallId, name: block.toolName, input: isPlainObject(block.input) ? block.input : {} };
+    case "tool-result":
+      return toSdkToolResult(block);
+    default:
+      return block satisfies never;
   }
-  if (block.type === "image") {
-    return block;
-  }
-  if (block.type === "tool-call") {
-    return { type: "tool_use", id: block.toolCallId, name: block.toolName, input: isPlainObject(block.input) ? block.input : {} };
-  }
-  return toSdkToolResult(block);
 }
 
-// The tool-result arm, typed on its member: this parameter IS the exhaustiveness pin (see `toSdkBlock`).
 function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>): SdkSeedBlock {
   const content = toolResultText(block);
   return {

@@ -595,18 +595,17 @@ export function requirementMet(capability: Capability, requires: CapabilityRequi
   return missing.length === 0 ? { ok: true } : { ok: false, missing };
 }
 
-// An if-chain with a BARE tail, not a `switch` and not a third `if`: biome cannot narrow a cross-module
-// discriminated union inside a switch (every arm reads unreachable) and eslint refuses a third `if` on an
-// already-narrowed remainder (`@typescript-eslint/no-unnecessary-condition`). Exhaustiveness is still compile-time: a fourth kind widens the tail's
-// `capability` and `.rerank` stops existing on it, which is a tsc error at this line.
 function missingClauses(capability: Capability, requires: CapabilityRequirement): readonly RequirementClause[] {
-  if (capability.kind === "generation") {
-    return missingForGeneration(capability.generation, requires);
+  switch (capability.kind) {
+    case "generation":
+      return missingForGeneration(capability.generation, requires);
+    case "embedding":
+      return missingForVectors(capability.embedding, requires);
+    case "rerank":
+      return missingForVectors(capability.rerank, requires);
+    default:
+      return capability satisfies never;
   }
-  if (capability.kind === "embedding") {
-    return missingForVectors(capability.embedding, requires);
-  }
-  return missingForVectors(capability.rerank, requires);
 }
 
 function missingModalities(have: readonly Modality[], want: readonly Modality[] | undefined, side: "input" | "output"): RequirementClause[] {

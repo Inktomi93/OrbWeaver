@@ -84,11 +84,15 @@ function controlOnRoute(knob: CapabilityKnob, axes: RouteAxes): ControlCarriage 
   const carrier = carrierOf(knob);
   if (carrier !== "capability") {
     const { status } = report[carrier];
-    if (status === "refused") {
-      return { status: "refused", code: "axis-refused" };
-    }
-    if (status === "blocked") {
-      return { status: "refused", code: "axis-blocked" };
+    switch (status) {
+      case "refused":
+        return { status: "refused", code: "axis-refused" };
+      case "blocked":
+        return { status: "refused", code: "axis-blocked" };
+      case "carried":
+        break;
+      default:
+        return status satisfies never;
     }
   }
   if (isSamplerControl(knob) && !samplerRides(report, knob)) {

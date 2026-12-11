@@ -690,6 +690,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.pinnedRouteFellBack]: null,
   [WARNING_CODE.reasoningDroppedForPrefill]: null,
   [WARNING_CODE.prefillSuppressedByTools]: null,
+  [WARNING_CODE.tailPrefillSuppressedByTools]: null,
   [WARNING_CODE.prefillContinuationLost]: null,
   [WARNING_CODE.declaredOverridesMeasured]: null,
   [WARNING_CODE.backgroundTaskDegraded]: null,

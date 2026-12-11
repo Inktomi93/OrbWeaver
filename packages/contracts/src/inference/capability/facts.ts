@@ -227,20 +227,26 @@ function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonl
     const optional = field instanceof z.ZodOptional;
     const inner = unwrapped(field);
     const mode = granularityOf(block, keys);
-    if (mode === "perCell") {
-      if (!(inner instanceof z.ZodObject)) {
-        throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per cell, and its schema is not an object`);
+    switch (mode) {
+      case "perCell": {
+        if (!(inner instanceof z.ZodObject)) {
+          throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per cell, and its schema is not an object`);
+        }
+        return [key, specOf(block, inner, keys)];
       }
-      return [key, specOf(block, inner, keys)];
-    }
-    if (mode === "perMember") {
-      const options = closedSetOf(inner);
-      if (options === undefined) {
-        throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per member, and its schema is not a closed set`);
+      case "perMember": {
+        const options = closedSetOf(inner);
+        if (options === undefined) {
+          throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per member, and its schema is not a closed set`);
+        }
+        return [key, { node: "members", keys, options }];
       }
-      return [key, { node: "members", keys, options }];
+      case "atomic":
+      case "fieldMerged":
+        return [key, { node: "fact", keys, schema: inner, required: !optional, merge: mode === "fieldMerged" }];
+      default:
+        return mode satisfies never;
     }
-    return [key, { node: "fact", keys, schema: inner, required: !optional, merge: mode === "fieldMerged" }];
   });
   return { node: "cells", keys: prefix, children };
 }

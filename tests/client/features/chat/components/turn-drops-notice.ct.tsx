@@ -6,7 +6,7 @@
 // door opens the host's chat connection on its own-server options, and a stored row that names no feature names them all.
 // The turns arrive over the room's scripted socket as the server sends them.
 
-import { CHAT_API_LABELS, factRowId, MAX_CONTEXT_NAME } from "@orb/client/lib";
+import { CHAT_API_LABELS, CHAT_CONTINUE_REPLY_NAME, factRowId, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
@@ -494,6 +494,8 @@ const CLAMPED: ChatWarning = {
 };
 const PREFILL_BY_TOOLS: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillSuppressedByTools };
 const PREFILL_LOST: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillContinuationLost };
+// A plain send whose tools stood the preset's tail prefill down: the server raises this code, never the Continue one.
+const TAIL_PREFILL_BY_TOOLS: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.tailPrefillSuppressedByTools };
 const CLAMP_VIEWPORTS = [
   { label: "desktop", viewport: { width: 1280, height: 1000 }, touch: false },
   { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
@@ -581,6 +583,36 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
       expect(box).not.toBeNull();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
     });
+  });
+}
+
+// Tools stand a continuation down on two turns: a Continue, whose notice names that action, and a plain send that ended
+// on the preset's own prefill, whose notice must name no action the user never took.
+const TOOLS_ON_TURNS = [
+  { turn: "a Continue with tools on", drop: PREFILL_BY_TOOLS, namesContinue: true },
+  { turn: "a plain send with tools on and a preset prefill", drop: TAIL_PREFILL_BY_TOOLS, namesContinue: false },
+] as const;
+
+for (const { turn, drop, namesContinue } of TOOLS_ON_TURNS) {
+  test(`the tools-on notice after ${turn} names Continue only when the turn was one`, async ({ corpus, mount, page }) => {
+    await using root = await createCorpusHarness();
+    const host = await root.internalCallerFor(root.ownerId);
+    const chatId = await findHostedRoom(host);
+    const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: [drop], from: FIRST_SEQ });
+    await serveRoom(page, { root, corpus, host, chatId });
+    const socket = await routeOrbSocket(page, {
+      awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+      dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+      frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+    });
+    await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+    await socket.served();
+    const notice = page
+      .getByRole("region", { name: ALERTS_REGION_NAME, exact: true })
+      .locator('[data-slot="toast-root"]')
+      .filter({ has: page.locator('[data-slot="toast-title"]').filter({ hasText: turnDropsNotice([drop]).title }) });
+    await expect(notice).toBeVisible();
+    expect((await notice.textContent())?.includes(CHAT_CONTINUE_REPLY_NAME)).toBe(namesContinue);
   });
 }
 
