@@ -106,7 +106,7 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
     declaredFeatures: spec.declaredFeatures ?? { phraseBan: true },
     capability: generationCapability({
       reasoning: spec.reasons === true ? { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } : { mode: "none", enabled: false },
-      sampling: { temperature: { min: 0, max: 2 }, logitBias: true, bannedStrings: true },
+      sampling: { temperature: { min: 0, max: 2 }, logitBias: true, bannedStrings: true, stop: true },
       turns: { assistantPrefill: true, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: false },
     }),
   });
@@ -337,6 +337,61 @@ test("after a cut first attempt the turn keeps its reasoning and time to first t
   expect(streamedReasoning).toBe("Plan the scene.");
   expect(result.reasoning).toBe("Plan the scene.");
   expect(result.ttftMs).toBe(firstWait);
+});
+
+// A SillyTavern stop string. vLLM holds streamed text back by its length less one while it watches for it, so the
+// text arrives in pieces that split words and phrases wherever the hold-back left them.
+const STOP = "\nNate:";
+
+test("under a stop string the content arrives cut anywhere, and the ban still finds the phrase and caps the reply on the tokenizer", async () => {
+  const cap = 40;
+  const { result, chats, streamed } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"], stop: [STOP], maxOutputTokens: cap },
+    replies: [{ pieces: ["Sh", "e smiled. A tes", "tament t", "o love."] }, { pieces: [" The"], finish: "length" }, { pieces: [" e", "nd."] }],
+  });
+
+  const accepted = "She smiled. The";
+  expect(result.reply).toBe(`${accepted} end.`);
+  expect(streamed).toBe(result.reply);
+  expect(chats.map((body) => body["stop"])).toStrictEqual([[STOP], [STOP], [STOP]]);
+  // The cap is spent by the accepted reply's tokens, never by how many pieces carried it.
+  expect(chats.map((body) => body["max_tokens"])).toStrictEqual([cap, 1, cap - toyIds(accepted).length]);
+});
+
+test("a stop string that starts in one attempt and ends in the next ends the reply there, and none of it reaches the reader", async () => {
+  // The server checks a stop string against its own output only, so one the step's newline begins slips past it.
+  const { result, chats, streamed } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"], stop: [STOP] },
+    replies: [{ pieces: words("She smiled. A testament to love.") }, { pieces: ["\n"], finish: "length" }, { pieces: words("Nate: I wave back.") }],
+  });
+
+  expect(chats).toHaveLength(3);
+  expect(result.reply).toBe("She smiled.");
+  expect(result.finishReason).toBe("stop");
+  expect(streamed).toBe(result.reply);
+});
+
+test("a long stop string that begins before a cut and ends after it ends the reply where it begins, and the reader never saw its start", async () => {
+  const stop = "\nNate, who had been waiting by the door, says:";
+  const { result, streamed } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"], stop: [stop] },
+    replies: [
+      // The attempt leaves the stop string for a banned phrase, so the server never sees it whole.
+      { pieces: words("She smiled.\nNate, who had been waiting by the door, a testament to patience.") },
+      { pieces: [" says"], finish: "length" },
+      { pieces: words(": Hello there.") },
+    ],
+  });
+
+  expect(result.reply).toBe("She smiled.");
+  expect(result.finishReason).toBe("stop");
+  expect(streamed).toBe(result.reply);
 });
 
 test("a second phrase cut where the first was steers the next step off both, so the reply cannot trade one for the other", async () => {
