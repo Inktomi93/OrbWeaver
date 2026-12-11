@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,1,1,1,0
 area: embeddings
+lane: wt/agent-afb32c4d734c56970
 plan: model-facts
 ---
 
