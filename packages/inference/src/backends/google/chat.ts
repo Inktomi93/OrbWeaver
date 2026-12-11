@@ -3,7 +3,6 @@
 
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import {
   cachePolicyContextOf,
@@ -38,6 +37,7 @@ import {
   logprobTap,
   ownServerRefusals,
   requestFieldWarnings,
+  servedTierWarning,
   witnessBook,
 } from "#backends/wire";
 import type { ChatResult, GoogleChatRequest, ProviderError, RateLimitSnapshot } from "#contract";
@@ -65,15 +65,7 @@ const STANDARD_TIER = "standard";
 function servedTierNote(raw: unknown, connection: GoogleChatRequest["connection"]): ResolvedWarning | null {
   const asked = connection.extras?.[GOOGLE_OPTION_KEY.serviceTier];
   const tier = googleServiceTierOf(raw) ?? (typeof asked === "string" ? asked : null);
-  if (tier === null || tier.toLowerCase() === STANDARD_TIER) {
-    return null;
-  }
-  return {
-    code: WARNING_CODE.serviceTierPricedStandard,
-    value: tier,
-    route: connection.route,
-    message: `the ${tier} service tier served this turn; its cost is recorded at the Standard rate`,
-  };
+  return servedTierWarning(tier, STANDARD_TIER, connection);
 }
 
 // One Gemini turn as compose plans it, beside the prompt layout its ask read.

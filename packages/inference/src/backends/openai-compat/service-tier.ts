@@ -2,7 +2,7 @@
 // the standard tier's; a turn served on another tier is recorded at that rate and warned.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { servedTierWarning } from "#backends/wire";
 import type { Resolved } from "#contract";
 
 /** The OpenAI body and reply key, also read by the raw-chunk tap. */
@@ -22,15 +22,6 @@ export function servicePricedStandard(reported: string | undefined, connection: 
   }
   const asked = connection.features.mergesExtras ? connection.extras?.[SERVICE_TIER_KEY] : undefined;
   const tier = reported ?? (typeof asked === "string" && asked !== PROJECT_TIER ? asked : undefined);
-  if (tier === undefined || tier === standard) {
-    return [];
-  }
-  return [
-    {
-      code: WARNING_CODE.serviceTierPricedStandard,
-      value: tier,
-      route: connection.route,
-      message: `service tier "${tier}" served this turn; its cost is recorded at the standard rate`,
-    },
-  ];
+  const warning = servedTierWarning(tier, standard, connection);
+  return warning === null ? [] : [warning];
 }
