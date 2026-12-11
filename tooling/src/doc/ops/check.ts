@@ -15,8 +15,7 @@ import { commitOnMain, historicForeignHolders, instructionPaths, readDoc, readDo
 refuseDirectInvocation(import.meta.url, "pnpm doc <verb>");
 
 const ALWAYS_ON_FILE = "AGENTS.md";
-// writing.md: always-on text "stays under 200 lines" — strictly fewer; the boundary rode 199→200→206
-// unnoticed while the checker stayed unwired, so the cap is exclusive and wired.
+// writing.md: always-on text "stays under 200 lines", strictly fewer, so the cap is exclusive.
 const ALWAYS_ON_LINE_CAP = 199;
 /** The opening "---" of a front-matter block; the closing-delimiter search starts past it. */
 const FRONT_MATTER_OPEN_END = 3;
