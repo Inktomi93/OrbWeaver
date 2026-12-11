@@ -10,7 +10,7 @@ import { brotliCompress, gzip, constants as zlibConstants, zstdCompress } from "
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
+import type { ConfigEnv, HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
 import { defineConfig, isFileLoadingAllowed, resolveConfig, searchForWorkspaceRoot } from "vite";
 import checker from "vite-plugin-checker";
 import { BROWSER_TARGETS } from "./browser-targets.ts";
@@ -349,10 +349,26 @@ export function orbWorkspaceSourceWatch(dirs: readonly string[] = WORKSPACE_SOUR
 // processes (the e2e mode-projects boot three) can share one cache safely. Bounded by a
 // startup prune; a cache read/write failure degrades to a plain transform and never fails a build.
 
-// The React Compiler's own options — EMPTY on purpose (D54 full-compile on the preset's defaults).
-// It is a named const rather than a bare `reactCompilerPreset()` call so the compiler config and the
-// cache key are physically the same value: anything added here invalidates every cached entry.
-const REACT_COMPILER_OPTIONS = {};
+// THE COMPILE MODE IS AN OPTION, NEVER AMBIENT. Left unset, `enableResetCacheOnSourceFileChanges` makes the
+// compiler read `process.env.NODE_ENV === "development"` (or `globalThis.__DEV__`) at compile time and, when
+// true, emit a Fast Refresh guard: one extra memo slot holding the source hash. An ambient input is outside
+// the cache key, so one build could be served entries of both modes, and a host that swaps same-shaped hooks
+// in one fiber throws on the memo size mismatch. Deciding it from the vite command puts the mode in the
+// options, which the cache key digests. Only `serve` runs Fast Refresh, so only `serve` gets the guard; the
+// component-test build runs `build` under NODE_ENV=development and must still compile like the shipped build.
+// `tests/tooling/vite-compiler-cache-mode.int.test.ts` drives every mode through one cache directory.
+function reactCompilerOptions(command: ConfigEnv["command"]): NonNullable<Parameters<typeof reactCompilerPreset>[0]> {
+  // Otherwise the preset's defaults, on purpose: D54 full-compile.
+  return { environment: { enableResetCacheOnSourceFileChanges: command === "serve" } };
+}
+
+/** The React Compiler babel pass, wrapped in the persistent transform cache; the options object passed to both
+ *  is the same value, so every compiler option is inside the cache key. */
+function reactCompilerTransform(command: ConfigEnv["command"]): ReturnType<typeof babel> {
+  const options = reactCompilerOptions(command);
+  return withCompilerTransformCache(babel({ presets: [reactCompilerPreset(options)] }), options);
+}
+
 const COMPILER_CACHE_DIR = join(import.meta.dirname, "node_modules", ".cache", "react-compiler");
 // Bump when the ENTRY ENCODING changes (not when the compiler changes — the toolchain digest owns that).
 const COMPILER_CACHE_FORMAT = "v1";
@@ -672,7 +688,7 @@ function componentGallery(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const gallery = mode === "component-test";
   return {
     // Development React (the CT server sets NODE_ENV) over the shipped product arms: a dev-only arm is no component's contract.
@@ -699,7 +715,7 @@ export default defineConfig(({ mode }) => {
       // same plugin instance, same compiled output, just never compiled twice for the same input. The
       // preset options object is passed to BOTH so a config change is inside the cache key.
       react(),
-      ...(COVERAGE_BUILD ? [] : [withCompilerTransformCache(babel({ presets: [reactCompilerPreset(REACT_COMPILER_OPTIONS)] }), REACT_COMPILER_OPTIONS)]),
+      ...(COVERAGE_BUILD ? [] : [reactCompilerTransform(command)]),
       tailwindcss(),
       ...(gallery
         ? [componentGallery()]

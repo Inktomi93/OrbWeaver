@@ -5,12 +5,13 @@ import tseslint from "typescript-eslint";
 import { PRINCIPAL_RULES } from "../../tooling/src/eslint/principal.ts";
 import { ROLE_DATA_RESTRICTIONS } from "../../tooling/src/eslint/security-policy.ts";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 test("ambient declarations use their compiler projects without enabling async rules", { tags: ["slow"] }, async () => {
-  const path = "tests/support/vitest-tags.d.ts";
+  const path = scopePath("tests/support/vitest-tags.d.ts");
   const { rules } = await resolvedConfig(eslint, join(ROOT, path));
   expect(levelOf(rules["orb/no-raw-id"])).toBe(2);
   expect(rules["@typescript-eslint/no-floating-promises"]).toBeUndefined();
@@ -23,14 +24,14 @@ test.for([
   { path: "tests/server/transport/trpc/procedure-input.test-d.ts", world: "tsconfig.node.json" },
   { path: "tests/client/forms/editor/autosave-reset-strip.dom.test-d.ts", world: "tsconfig.tests-dom.json" },
 ])("type tests retain their world's compiler and the async rule settings: $path", async ({ path, world }) => {
-  const { languageOptions, rules } = await resolvedConfig(eslint, join(ROOT, path));
+  const { languageOptions, rules } = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   expect(languageOptions.parserOptions).toMatchObject({ project: [world], projectService: false });
   expect(levelOf(rules["orb/no-raw-id"])).toBe(2);
   expect(levelOf(rules["@typescript-eslint/no-floating-promises"])).toBe(2);
 });
 
 async function judge(path: string, rule: string, source: string): Promise<number> {
-  const config = await resolvedConfig(eslint, join(ROOT, path));
+  const config = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   const entry = config.rules[rule];
   if (entry === undefined) {
     return 0;
@@ -51,7 +52,7 @@ async function judge(path: string, rule: string, source: string): Promise<number
 
 test("each registered role-data surface is enabled at its own path", async () => {
   for (const { id, path } of ROLE_DATA_RESTRICTIONS) {
-    const { rules } = await resolvedConfig(eslint, join(ROOT, "packages/server/src", path));
+    const { rules } = await resolvedConfig(eslint, join(ROOT, scopePath(`packages/server/src/${path}`)));
     expect(Object.keys(rules).filter((rule) => rule.startsWith("orb/role-data-export-surface-"))).toEqual([`orb/${id}`]);
     expect(levelOf(rules[`orb/${id}`])).toBe(2);
   }
@@ -63,7 +64,7 @@ test.for([
   { path: "packages/inference/src/index.ts", entry: false, enabled: true },
   { path: "packages/client/src/index.ts", entry: false, enabled: false },
 ])("Principal registration follows scope for $path", async ({ path, entry, enabled }) => {
-  const { rules } = await resolvedConfig(eslint, join(ROOT, path));
+  const { rules } = await resolvedConfig(eslint, join(ROOT, scopePath(path)));
   for (const row of PRINCIPAL_RULES) {
     expect(levelOf(rules[`orb/${row.id}`]) === 2, row.id).toBe(enabled && !(entry && row.scope === "outside-entry"));
   }
@@ -75,10 +76,10 @@ test.for([
   "packages/db/src/schema/index.ts",
   "packages/client/src/features/chat/lib/chat-track.tsx",
   "packages/client/src/features/config/surfaces/config-content-surface.tsx",
-  "packages/ui/src/primitives/button.tsx",
-  "tooling/src/floor/process/example.ts",
-  "tests/tooling/example.test.ts",
-  "tests/client/example.ct.tsx",
+  "packages/ui/src/primitives/probe.tsx",
+  "tooling/src/floor/process/probe.ts",
+  "tests/tooling/probe.test.ts",
+  "tests/client/probe.ct.tsx",
 ])("control characters remain restricted after overrides in %s", async (path) => {
   const rule = "no-restricted-syntax";
   expect(await judge(path, rule, `const value = "a${String.fromCodePoint(0x20_2e)}b";`)).toBe(1);
@@ -103,7 +104,7 @@ test.for([
   {
     id: "config-host-no-feature-import",
     inside: "packages/client/src/features/config/surfaces/config-content-surface.tsx",
-    outside: "packages/client/src/features/config/surfaces/other.tsx",
+    outside: "packages/client/src/features/config/surfaces/probe.tsx",
     bad: `import { x } from "#features/chat";`,
     good: `import { x } from "#data";`,
   },
@@ -116,8 +117,8 @@ test.for([
   },
   {
     id: "db-enum-from-tuple",
-    inside: "packages/db/src/schema/example.ts",
-    outside: "packages/db/src/example.ts",
+    inside: "packages/db/src/schema/probe.ts",
+    outside: "packages/db/src/probe.ts",
     bad: `const column = { enum: ["a", "b"] };`,
     good: "const column = { enum: VALUES };",
   },

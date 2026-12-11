@@ -105,6 +105,14 @@ test.for([
     "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body } = res;\n  return body?.getReader();\n};",
   ],
   ["a body piped into a sink", "export const f = (sink: WritableStream<Uint8Array>): Promise<void> | undefined => res.body?.pipeTo(sink);"],
+  [
+    "a body destructured from the reply with a default and drained",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body = null } = res;\n  return body?.getReader();\n};",
+  ],
+  [
+    "a body destructured under another name with a default and drained",
+    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body: stream = null } = res;\n  return stream?.getReader();\n};",
+  ],
 ] as const)("%s on a fetch Response is refused", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(1);
   expect(await findings(CATALOG, READ_RULE, body)).toBe(1);
@@ -205,6 +213,26 @@ test.for([
     "a cause that is scrubbed text held in a constant",
     "export const f = (text: string): object => {\n  const safe = scrubbedText(text, secrets);\n  return { cause: safe };\n};",
   ],
+  [
+    "an error rebuilt from a template around scrubbed text, the template held in a constant",
+    `export const f = (text: string): Error => {\n  const message = \`probe: ${substitution("scrubbedText(text, secrets)")}\`;\n  return new Error(message);\n};`,
+  ],
+  [
+    "an error rebuilt from a concatenation with scrubbed text, held in a constant",
+    'export const f = (text: string): Error => {\n  const message = "probe: " + scrubbedText(text, secrets);\n  return new Error(message);\n};',
+  ],
+  [
+    "an error rebuilt from a scrubbed constant templated into a second constant",
+    `export const f = (text: string): Error => {\n  const safe = scrubbedText(text, secrets);\n  const message = \`probe: ${substitution("safe")}\`;\n  return new Error(message);\n};`,
+  ],
+  [
+    "an error rebuilt from scrubbed text picked by a ternary held in a constant",
+    'export const f = (text: string, on: boolean): Error => {\n  const safe = on ? scrubbedText(text, secrets) : "none";\n  return new Error(safe);\n};',
+  ],
+  [
+    "a cause that is scrubbed text picked by a ternary held in a constant",
+    'export const f = (text: string, on: boolean): object => {\n  const safe = on ? "none" : scrubbedText(text, secrets);\n  return { cause: safe };\n};',
+  ],
 ] as const)("%s is refused", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(1);
   expect(await findings(CATALOG, SCRUB_RULE, body)).toBe(1);
@@ -224,6 +252,10 @@ test.for([
   [
     "an error from a template over a field that shares the scrubbed constant's name",
     `export const f = (reply: { readonly safe: string }): Error => {\n  const safe = scrubbedText("x", secrets);\n  return new Error(\`${substitution("reply.safe")} failed\`, { cause: safe === "" ? undefined : thrown });\n};`,
+  ],
+  [
+    "an error from fixed text picked by a ternary held in a constant",
+    `export const f = (on: boolean): Error => {\n  const message = on ? "the worker exited" : \`the worker ${substitution("String(on)")} failed\`;\n  return new Error(message);\n};`,
   ],
 ] as const)("%s passes", async ([, body]) => {
   expect(await findings(BACKEND, SCRUB_RULE, body)).toBe(0);

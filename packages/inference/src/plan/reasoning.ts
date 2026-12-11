@@ -719,14 +719,26 @@ function nativeThinkOf(args: SpellArgs): NativeThinkPlan | undefined {
   return { bare, leveled: { value: true, ...(args.effortAsked ? { warning } : {}) } };
 }
 
+// Whether a word turns reasoning off: `none` does and every level turns it on. Total over the words, so a new word is
+// decided here rather than falling into the levels.
+const WORD_TURNS_OFF = {
+  none: true,
+  minimal: false,
+  low: false,
+  medium: false,
+  high: false,
+  xhigh: false,
+  max: false,
+} as const satisfies Record<ReasoningWord, boolean>;
+
 // What a word tells the wire: `none` is an off, a level is on, no word leaves the model's default.
 function wordTrait(word: ReasoningWord | undefined, resolved: ResolvedReasoning): ReasoningTrait {
-  if (word === EFFORT_OFF) {
-    return "off";
-  }
   const budgeted = resolved.enabled && resolved.mode === "budget";
   if (word === undefined) {
     return budgeted ? "manual-budget" : "unsent";
+  }
+  if (WORD_TURNS_OFF[word]) {
+    return "off";
   }
   return budgeted ? "manual-budget" : "on";
 }

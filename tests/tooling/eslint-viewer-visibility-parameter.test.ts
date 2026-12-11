@@ -9,9 +9,10 @@ import ts from "typescript";
 import tseslint from "typescript-eslint";
 import { VISIBILITY_CHECK_SITE, viewerVisibilityParameterRule } from "../../tooling/src/eslint/viewer-visibility.ts";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath, trackedFile } from "./_source-homes.ts";
 
 const RULE = "orb/viewer-visibility-parameter-checked";
-const BRAND = "packages/contracts/src/chat/owner-ops.ts";
+const BRAND = trackedFile("packages/contracts/src/chat/owner-ops.ts");
 const REGISTRY = VISIBILITY_CHECK_SITE.path;
 const FILE = "packages/server/src/domain/chat/persistence/probe.ts";
 const from = (file: string, target: string): string => relative(dirname(file), target);
@@ -257,6 +258,6 @@ test("the check itself is exempt; another function in the registry that takes an
 
 test("the repository config turns the rule on for server sources", async ({ repoRoot }) => {
   const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: repoRoot });
-  const { rules } = await resolvedConfig(eslint, join(repoRoot, "packages/server/src/domain/rpg/verbs/read/list-journal.ts"));
+  const { rules } = await resolvedConfig(eslint, join(repoRoot, scopePath("packages/server/src/domain/rpg/verbs/read/list-journal.ts")));
   expect(levelOf(rules[RULE])).toBe(2);
 });

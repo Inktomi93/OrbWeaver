@@ -8,6 +8,7 @@ import { ARRAY_ITEMS_SEGMENT, MAP_VALUES_SEGMENT } from "@orb/contracts/inferenc
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { ChatResult } from "../contract/chat.ts";
+import { assertNever } from "../contract/errors.ts";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "../contract/structured.ts";
 import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { extractJsonObject } from "./json.ts";
@@ -58,26 +59,30 @@ function dropAt(value: unknown, segments: readonly Segment[]): unknown {
   if (head === undefined) {
     return value;
   }
-  if (head.kind === "items") {
-    return Array.isArray(value) ? value.map((item) => dropAt(item, tail)) : value;
+  switch (head.kind) {
+    case "items":
+      return Array.isArray(value) ? value.map((item) => dropAt(item, tail)) : value;
+    case "values":
+      return isPlainObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, dropAt(item, tail)])) : value;
+    case "name":
+      return isPlainObject(value) ? dropNamed(value, head.name, tail) : value;
+    default:
+      return assertNever(head, "dropAt");
   }
-  if (!isPlainObject(value)) {
-    return value;
-  }
-  if (head.kind === "values") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, dropAt(item, tail)]));
-  }
-  if (!(head.name in value)) {
+}
+
+function dropNamed(value: Readonly<Record<string, unknown>>, name: string, tail: readonly Segment[]): unknown {
+  if (!(name in value)) {
     return value;
   }
   if (tail.length === 0) {
-    if (value[head.name] !== null) {
+    if (value[name] !== null) {
       return value;
     }
-    const { [head.name]: _absent, ...rest } = value;
+    const { [name]: _absent, ...rest } = value;
     return rest;
   }
-  return { ...value, [head.name]: dropAt(value[head.name], tail) };
+  return { ...value, [name]: dropAt(value[name], tail) };
 }
 
 const MAX_REF_HOPS = 32;

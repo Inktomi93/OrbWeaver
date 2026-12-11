@@ -95,6 +95,26 @@ test.for([
     "a run of early returns that covers every member and falls off the end",
     'export function f(): void {\n  if (mode === "none") {\n    run("a");\n    return;\n  }\n  if (mode === "effort") return;\n  if (mode === "budget") {\n    throw new Error("budget");\n  }\n}',
   ],
+  [
+    "a run of early returns broken by a statement",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  const held = "b";\n  if (mode === "effort") {\n    return held;\n  }\n  return "c";\n}',
+  ],
+  [
+    "a run of early returns broken by an early return over another subject",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (flag) {\n    return "x";\n  }\n  if (mode === "effort") {\n    return "b";\n  }\n  return "c";\n}',
+  ],
+  [
+    "an early return followed by an if/else",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (mode === "effort") {\n    return "b";\n  } else {\n    return "c";\n  }\n}',
+  ],
+  [
+    "a run of early continues in a loop",
+    'export function f(modes: readonly Mode[]): void {\n  for (const each of modes) {\n    if (each === "none") {\n      continue;\n    }\n    if (each === "effort") continue;\n    run(each);\n  }\n}',
+  ],
+  [
+    "a run of early breaks in a loop",
+    'export function f(modes: readonly Mode[]): void {\n  for (const each of modes) {\n    if (each === "none") {\n      run("a");\n      break;\n    }\n    if (each === "effort") break;\n    run(each);\n  }\n}',
+  ],
 ] as const)("refuses %s", async ([, body]) => {
   expect(await findings(PROBE, body)).toBe(1);
 });
@@ -134,6 +154,22 @@ test.for([
   [
     "early returns on different subjects",
     'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (turn.kind === "chat") {\n    return "b";\n  }\n  return "c";\n}',
+  ],
+  [
+    "a broken run of early returns ending in assertNever",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  const held = "b";\n  if (mode === "effort" || mode === "budget") {\n    return held;\n  }\n  return assertNever(mode, "probe");\n}',
+  ],
+  [
+    "an early return followed by an if/else ending in satisfies never",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (mode === "effort") {\n    return "b";\n  } else if (mode === "budget") {\n    return "c";\n  } else {\n    return mode satisfies never;\n  }\n}',
+  ],
+  [
+    "an early return followed by an if/else over another subject",
+    'export function f(): string {\n  if (mode === "none") {\n    return "a";\n  }\n  if (flag) {\n    return "b";\n  } else {\n    return "c";\n  }\n}',
+  ],
+  [
+    "a run of early continues ending in assertNever",
+    'export function f(modes: readonly Mode[]): void {\n  for (const each of modes) {\n    if (each === "none") {\n      continue;\n    }\n    if (each === "effort" || each === "budget") continue;\n    assertNever(each, "probe");\n  }\n}',
   ],
   [
     "a run of tests that do not return",
