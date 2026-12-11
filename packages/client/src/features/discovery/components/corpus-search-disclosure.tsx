@@ -6,7 +6,8 @@ import type { ReactElement } from "react";
 import type { Trpc } from "#data";
 import { CORPUS_SEARCH_DISCLOSURE_NAME } from "../lib/corpus-control-names.ts";
 
-type Search = inferOutput<Trpc["search"]["search"]>;
+// A keyword answer carries its own coverage and states its cause; only a semantic answer has these limits to disclose.
+type Search = Exclude<inferOutput<Trpc["search"]["search"]>, { readonly retrieval: "keyword" }>;
 const TARGET_DISCLOSURE: Readonly<Record<Search["over"], string>> = {
   characters: "Results ranked by meaning, not exact words.",
   discover: "Nearest indexed chat passages. Character groups use saved memory credit; other passages open their transcript. This is a top-results preview.",

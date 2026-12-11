@@ -1,5 +1,6 @@
 // @subject tests/support/node/corpus-search.ts
 import type { CorpusSource } from "@orb/contracts/search";
+import { SEARCH_FALLBACK_REASONS } from "@orb/contracts/search";
 import { assertReferentialIntegrity } from "@orb/db";
 import { nonEmpty } from "../iso/non-empty.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
@@ -19,8 +20,9 @@ function assertRoutedArms(
   libraries: Awaited<ReturnType<typeof seedCorpusLibraries>>,
   images: Awaited<ReturnType<typeof seedCorpusKnowledgeImages>>,
 ): void {
-  const entities = result.reads.outputs.find((output) => output.over === "entities");
-  const characters = result.reads.outputs.find((output) => output.over === "characters");
+  // A routed card arm is a semantic answer: a keyword answer here means the seeded space never served.
+  const entities = result.reads.outputs.find((output) => output.retrieval !== "keyword" && output.over === "entities");
+  const characters = result.reads.outputs.find((output) => output.retrieval !== "keyword" && output.over === "characters");
   const discover = result.reads.outputs.find((output) => output.over === "discover");
   const digests = result.reads.outputs.find((output) => output.over === "digests");
   const corpus = result.reads.outputs.find((output) => output.over === "corpus");
@@ -176,7 +178,7 @@ test("native search exposes all seven routed arms and five output families with 
   ]);
   expect(result.spaces.initial).toEqual({ paused: false, embed: false, imageEmbed: false });
   expect(result.spaces.moving).toEqual({ paused: true, embed: true, imageEmbed: true });
-  expect(result.spaces.refused).toMatchObject({ cause: { code: "search_space_reindexing" } });
+  expect(result.spaces.refused).toMatchObject({ cause: { code: SEARCH_FALLBACK_REASONS.indexing } });
   expect(result.spaces.emptyDocuments.hits).toEqual([]);
   expect(result.spaces.callsAfterEmpty).toEqual(result.spaces.callsBeforeEmpty);
   expect(result.spaces.settled).toEqual({ paused: false, embed: false, imageEmbed: false });

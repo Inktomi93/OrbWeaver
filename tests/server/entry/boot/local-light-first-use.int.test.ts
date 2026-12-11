@@ -1,18 +1,20 @@
 // The built-in models download on their first need from any consumer, through one load the search can report: turning
 // memory on starts the download, a background index job waits on the one download it started while a search answers at
-// once, and a download that fails after writing part of the model downloads again as downloading rather than holding the
-// search. Only the model download transport is scripted: the kernel's Hub fetch records each request, may lay down the
-// model's folder the way a download's first file would, then holds the request open or fails it.
+// once with keyword matches flagged as indexing, and a download that fails after writing part of the model downloads
+// again as downloading rather than holding the search. Only the model download transport is scripted: the kernel's Hub
+// fetch records each request, may lay down the model's folder the way a download's first file would, then holds the
+// request open or fails it.
 // @subject packages/server/src/entry/boot/local-light-prefetch.ts
 // @subject packages/inference/src/backends/local-light/readiness.ts
 // @subject packages/server/src/domain/settings/verbs/update-user-settings-section.ts
+// @subject packages/server/src/domain/search/substrate/semantic-fallback.ts
 
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
-import { SEARCH_MODEL_DOWNLOADING, SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
+import type { SearchFallbackCause } from "@orb/contracts/search";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -86,15 +88,23 @@ async function downloadBox(reply: HubReply, startJobs?: false): Promise<Download
   return { root, hubFetches, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
 }
 
-type SearchAnswer = { readonly code: string; readonly reason: string | undefined } | "pending";
+/** A refusal's code and reason, or the answer's retrieval and, for keyword matches, their cause and the card names. */
+type SearchAnswer =
+  | { readonly code: string; readonly reason: string | undefined }
+  | { readonly code: "OK"; readonly retrieval: "semantic" }
+  | { readonly code: "OK"; readonly retrieval: "keyword"; readonly cause: SearchFallbackCause; readonly names: readonly string[] }
+  | "pending";
 
 /** Start the owner's search through the composed tRPC router; `answer()` reads `pending` until it settles. */
 async function startSearch(root: ServerTestHarness): Promise<{ readonly answer: () => SearchAnswer }> {
   const caller = await root.internalCallerFor(root.ownerId);
   let answer: SearchAnswer = "pending";
   void caller.search.search({ query: "a lighthouse keeper", over: "characters", scope: { kind: "owner" }, topN: 5, rerank: false }).then(
-    () => {
-      answer = { code: "OK", reason: undefined };
+    (result) => {
+      answer =
+        result.retrieval === "keyword"
+          ? { code: "OK", retrieval: "keyword", cause: result.cause, names: result.hits.map((hit) => hit.name) }
+          : { code: "OK", retrieval: "semantic" };
     },
     (error: unknown) => {
       const refusal = refusalSchema.parse(error);
@@ -111,7 +121,8 @@ async function searchAsOwner(root: ServerTestHarness): Promise<SearchAnswer> {
   return search.answer();
 }
 
-const DOWNLOADING = { code: "BAD_REQUEST", reason: SEARCH_MODEL_DOWNLOADING } as const;
+/** Keyword matches while the encoder downloads; the owner's library holds no card, so nothing matches. */
+const DOWNLOADING = { code: "OK", retrieval: "keyword", cause: "downloading", names: [] } as const;
 
 test("turning memory on starts the encoder's download at once, before any search or recall", { tags: ["slow"] }, async () => {
   await using box = await downloadBox("hold");
@@ -153,8 +164,8 @@ test("an index job waits out the encoder's download it started, and a search mea
   const started = await box.hubFetches();
   expect(nonEmpty(started).every((url) => url.includes(SEEDED_ENCODER))).toBe(true);
 
-  // A search while the job builds the space answers at once with the reindex, and starts no second download.
-  expect(await searchAsOwner(box.root)).toEqual({ code: "BAD_REQUEST", reason: SEARCH_SPACE_REINDEXING });
+  // A search while the job builds the space answers at once with keyword matches flagged as indexing, and starts no second download.
+  expect(await searchAsOwner(box.root)).toEqual({ code: "OK", retrieval: "keyword", cause: "indexing", names: ["Lantern"] });
   expect(await box.hubFetches()).toEqual(started);
   // The job waits on the download rather than failing on it.
   expect(await caller.workloads.get({ id: job.id })).toMatchObject({ status: "running" });
@@ -167,8 +178,11 @@ test("a download that fails after writing part of the model downloads again as d
 }, async () => {
   await using box = await downloadBox("partial-then-fail");
   expect(await searchAsOwner(box.root)).toEqual(DOWNLOADING);
-  // The failed load is told once: a search meets its error instead of a downloading answer that never ends.
-  await expect.poll(async () => await searchAsOwner(box.root), { timeout: MODEL_WORKER_BUDGET_MS }).not.toEqual(DOWNLOADING);
+  // The failed load is told once: a search meets its error, answered as the model unavailable, instead of a downloading
+  // answer that never ends.
+  await expect
+    .poll(async () => await searchAsOwner(box.root), { timeout: MODEL_WORKER_BUDGET_MS })
+    .toEqual({ code: "OK", retrieval: "keyword", cause: "unavailable", names: [] });
   // The next search starts a fresh download over the partial folder and answers downloading, not a held request.
   expect(await searchAsOwner(box.root)).toEqual(DOWNLOADING);
   expect((await box.hubFetches()).length).toBeGreaterThan(1);

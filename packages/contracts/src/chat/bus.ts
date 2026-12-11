@@ -72,12 +72,12 @@ const PLAIN_CHAT_WARNING_CODES = [
   // the vector order, the turn is unaffected, and it emits once per turn.
   "databank_rerank_unavailable",
   // THE OWNER'S VECTOR SPACE WAS NOT QUERYABLE THIS TURN, so a retrieval-backed prompt slot ran without its
-  // content — `{{memory}}` recall, the `{{databank}}` slot, or both. Two causes, one sentence to the user:
-  // their embedding index is mid-move (`search_space_reindexing`) or no embed connection is bound
-  // (`search_no_space`). The turn is UNAFFECTED apart from the missing slot.
-  // WHY IT EXISTS: that refusal is correct for a SEARCH surface — a half-migrated geometry ranks
-  // dimensionally-valid nonsense — but a turn's retrieval is an ENHANCEMENT to the turn, so the compose
-  // bindings degrade those two codes to "nothing retrieved" and raise this instead. Degraded-and-loud
+  // content — `{{memory}}` recall, the `{{databank}}` slot, or both. One sentence to the user for each cause:
+  // their embedding index is building or mid-move (`search_space_indexing`, `search_space_reindexing`) or no
+  // embed connection is bound (`search_no_space`). The turn is UNAFFECTED apart from the missing slot.
+  // WHY IT EXISTS: a half-migrated geometry ranks dimensionally-valid nonsense, so vector retrieval refuses;
+  // a turn's retrieval is an ENHANCEMENT to the turn, so the compose bindings degrade those codes to
+  // "nothing retrieved" and raise this instead. Degraded-and-loud
   // (D41); every OTHER search failure still propagates and still faults the turn.
   // ONE PER TURN, never one per slot or per speaker: the shared `TurnRetrievalWarningEpisode` collapses the
   // round-level recall, every per-speaker recall, and the databank gather into a single notice.

@@ -13,6 +13,7 @@ import type {
   LocalLightCpuHost,
   LocalLightCpuPercent,
   LocalLightDevice,
+  LocalLightQueryWorker,
   LocalTextEncoding,
   ProviderDef,
   ProviderId,
@@ -422,7 +423,10 @@ export interface InferenceDeps {
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;
-  readonly localLight?: (LocalLightWorkerOptions & { readonly cache?: LocalLightModelCache | undefined }) | undefined;
+  /** `queryWorker` is the host's pool choice, read on the host and never sent to a worker. */
+  readonly localLight?:
+    | (LocalLightWorkerOptions & { readonly cache?: LocalLightModelCache | undefined; readonly queryWorker?: LocalLightQueryWorker | undefined })
+    | undefined;
   readonly sdkFetch: typeof fetch;
   readonly random: RandomSource;
   /** The ids the SDK factories mint where a reply names none, such as a Gemini tool call. */

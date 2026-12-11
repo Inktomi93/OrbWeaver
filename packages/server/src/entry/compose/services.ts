@@ -189,7 +189,7 @@ import type { ServiceJobs } from "#transport/jobs";
 import type { ContextForRequest, LiveBuses, Services, SocketRegistry } from "#transport/trpc";
 import { createContext, createLiveBuses, createPresenceRegistry, createSocketRegistry } from "#transport/trpc";
 import { createBoxOwnerRead, createHostPrincipalResolver, createMultiHumanCapability } from "../auth/index.ts";
-import { createMemoryModelWarmup, createSearchModelReadiness } from "../boot/local-light-prefetch.ts";
+import { createMemoryModelWarmup, createSearchModelReadiness, createSearchModelWarmup } from "../boot/local-light-prefetch.ts";
 import { createExamplePluginSeeder } from "../boot/seed-example-plugins.ts";
 import { createLocalLightUserSeed } from "../boot/seed-local-light.ts";
 import { createUserContentSeeder } from "../boot/seed-user-content.ts";
@@ -604,6 +604,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // A seed that newly binds the encoder starts that owner's embed sweeps through `embedReindex` (late-bound:
   // it derefs at call time, a mint, never during compose). The seed's task read derefs the runtime the same way.
   const runtimeBinding = createBinding<InferenceRuntime>("compose: inference runtime derefed before it was built");
+  // The seed also warms the search models through the inference runtime, which composes after sessions.
+  const searchWarmup = createBinding<(ownerId: UserId) => void>("compose: the search model warm-up invoked before the inference runtime wiring");
   const runtimeRef = runtimeBinding.read;
   const seedUserConnections = createLocalLightUserSeed({
     logger: deps.logger,
@@ -612,6 +614,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     now,
     onEmbedSpaceBound: (ownerId) => {
       embedReindex.read().detachEmbedReindex(ownerId);
+      searchWarmup.read()(ownerId);
     },
     modelTasks: (row, read) => runtimeRef().modelTasks(row, read),
   });
@@ -821,6 +824,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       device: deps.env.LOCAL_LIGHT_DEVICE,
       ...localLightCpuHostOf(deps.env),
       embedDtype: deps.env.LOCAL_LIGHT_EMBED_DTYPE,
+      queryWorker: deps.env.LOCAL_LIGHT_QUERY_WORKER,
       ...(deps.providerSeams?.localLight ?? {}),
     },
   });
@@ -840,11 +844,13 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   const resolveEmbeddingConnection = createResolveEmbeddingConnection(runtime, resolveFunderPrincipal);
   const localModelReadiness = { logger: deps.logger, resolve: runtime.resolve, readiness: runtime.localLight.readiness, principalOf: resolveFunderPrincipal };
   const searchModelReadiness = createSearchModelReadiness(localModelReadiness);
-  warmMemoryModels = createMemoryModelWarmup({
+  const ownerWarmupDeps = {
     ...localModelReadiness,
-    detach: (name, run) => background.supervise(`local-light:${newOpaqueId()}`, name, {}, run),
+    detach: (name: string, run: () => Promise<void>): void => background.supervise(`local-light:${newOpaqueId()}`, name, {}, run),
     signal: background.signal,
-  });
+  };
+  warmMemoryModels = createMemoryModelWarmup(ownerWarmupDeps);
+  searchWarmup.bind(createSearchModelWarmup(ownerWarmupDeps));
 
   // The connection domain — selection's thin front door over the runtime (§3.3). The four ownership /
   // admission reads it needs are wired here rather than derived inside the domain: a credential row is the

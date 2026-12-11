@@ -176,6 +176,7 @@ export const ENV_SEAMS = {
   ["LOCAL_LIGHT_CGROUP_ROOT"]: RAW,
   ["LOCAL_LIGHT_DEVICE"]: RAW,
   ["LOCAL_LIGHT_PREFETCH"]: deployOnly("boot-step"),
+  ["LOCAL_LIGHT_QUERY_WORKER"]: RAW,
   ["LOCAL_LIGHT_EMBED_DTYPE"]: RAW,
   [IMPORT_STAGING_DIR_KEY]: seam("importStagingDir", (dir) => dir),
   ["ST_PROFILE_DIR"]: composed("a directory under the root's own, so no root reads the checkout's profile snapshot", ({ rootDir }) =>

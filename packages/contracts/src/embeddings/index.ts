@@ -244,3 +244,4 @@ export type {
   ResolveMemoryEmbedSpaceOp,
   SyncTargetGenerationsOp,
 } from "./owner-ops.ts";
+export { INITIAL_TARGET_EPOCH } from "./owner-ops.ts";

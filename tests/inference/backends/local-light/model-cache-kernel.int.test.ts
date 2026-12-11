@@ -4,11 +4,14 @@
 // @subject packages/inference/src/backends/local-light/model-cache.ts
 // @subject packages/inference/src/backends/local-light/tasks.ts
 // @subject packages/inference/src/backends/local-light/scheduled-cache.ts
+// @subject packages/inference/src/backends/local-light/worker-cache.ts
+// @subject packages/inference/src/backends/local-light/readiness.ts
+// @subject packages/server/src/entry/boot/local-light-prefetch.ts
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { LOCAL_TEXT_ENCODING, modelIdSchema } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING, modelIdSchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -19,12 +22,21 @@ import { INFERENCE_QUEUE_FULL_MESSAGE } from "#inference/backends/local-light/lo
 // The scripted library answers by the first segment of the model id: `ok` embeds the vector 3,4 and zeros; `ints` answers an
 // integer tensor; `empty` answers a tensor with no columns; `blank` answers no embedding output; `nomap` answers no output map; `fail` refuses to load;
 // `gpufail` refuses to load on any device but the CPU; `crash` ends the worker thread inside the load. Each load also records the device and thread budget it was asked for.
+// A load that succeeds lays down the model's folder in the library's cache. `hold` embeds the unit vector at the text's length and records each run's start and end; a text holding HOLD blocks
+// its worker thread inside the run, as native inference does, until the case writes the release file. Each run also
+// records the worker thread it ran on.
 function kernelSource(recordPath: string, width: number): string {
-  return `import { appendFileSync } from "node:fs";
+  return `import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { threadId } from "node:worker_threads";
 const RECORD = ${JSON.stringify(recordPath)};
 const WIDTH = ${String(width)};
 const WINDOW = ${String(LOCAL_TEXT_ENCODING.maxTokens)};
 const note = (line) => appendFileSync(RECORD, line + "\\n");
+const RELEASE = RECORD + ".release";
+const nap = new Int32Array(new SharedArrayBuffer(4));
+// The text the worker's processor read last: a worker runs one text pass at a time, so it is the one its model runs on.
+let lastText = "";
 export const loadTransformers = async (nativeLoad) => {
   const library = await nativeLoad();
   const { Tensor } = library;
@@ -32,6 +44,7 @@ export const loadTransformers = async (nativeLoad) => {
     static async from_pretrained(id) {
       note("processor:load:" + id);
       return async (texts) => {
+        lastText = texts[0];
         note("processor:text:" + texts[0]);
         // A text is as many tokens as it has characters, except the two the cases use to state a refused shape: a lone "x" counted past the window, and two rows for one text.
         const length = texts[0] === "x" ? WINDOW + 1 : Math.max(1, texts[0].length);
@@ -46,6 +59,16 @@ export const loadTransformers = async (nativeLoad) => {
     blank: () => ({}),
     empty: () => ({ ["text_embeddings"]: new Tensor("float32", new Float32Array(0), [1, 0]) }),
     nomap: () => null,
+    hold: () => {
+      const text = lastText;
+      note("hold:start:" + text);
+      note("hold:thread:" + threadId + ":" + text);
+      while (text.includes("HOLD") && !existsSync(RELEASE)) {
+        Atomics.wait(nap, 0, 0, 5);
+      }
+      note("hold:end:" + text);
+      return { ["text_embeddings"]: new Tensor("float32", Float32Array.from({ length: WIDTH }, (_, at) => (at === text.length % WIDTH ? 1 : 0)), [1, WIDTH]) };
+    },
   };
   class ScriptedModel {
     static async from_pretrained(id, options) {
@@ -61,6 +84,9 @@ export const loadTransformers = async (nativeLoad) => {
       if (kind === "gpufail" && options.device !== "cpu") {
         throw new Error("scripted device failure of " + id + " on " + options.device);
       }
+      // A load that succeeds leaves the model's files in the library's cache, as a download does.
+      mkdirSync(join(library.env.cacheDir, id), { recursive: true });
+      writeFileSync(join(library.env.cacheDir, id, "model.onnx"), "");
       const model = async () => {
         note("model:run:" + id);
         return (outputs[kind] ?? outputs.ok)();
@@ -85,16 +111,24 @@ interface Scripted {
     more?: { readonly dimensions?: number; readonly instruction?: string },
   ) => ReturnType<ServerTestHarness["app"]["runtime"]["executor"]["embed"]>;
   readonly record: () => Promise<readonly string[]>;
+  /** Let every `hold` run the kernel is blocking finish. */
+  readonly release: () => Promise<void>;
   /** How wide the connection's space is, which every scripted vector matches. */
   readonly width: number;
 }
 
-async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOptions["env"] = {}): Promise<Scripted> {
+// These cases prove one worker's cache, so the record holds one worker's lines; the query worker's cases below state it on.
+const ONE_WORKER = { ["LOCAL_LIGHT_QUERY_WORKER"]: "off" } as const;
+
+async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOptions["env"] = ONE_WORKER): Promise<Scripted> {
   const directory = await ownedTempDir(construction, "orb-model-cache-kernel-");
   const recordPath = join(directory, "record.log");
   const kernelPath = join(directory, "kernel.mjs");
   await writeFile(recordPath, "");
   const root = construction.use(await createServerHarness({ logLevel: "error", modelKernelModule: pathToFileURL(kernelPath).href, env }));
+  const release = (): Promise<void> => writeFile(`${recordPath}.release`, "");
+  // A case that fails while a run is held still lets it finish, so the root's shutdown is not left waiting on the worker.
+  construction.defer(release);
   await root.app.seedUserConnections(root.ownerId);
   const resolved = await (await root.roleClientsFor(root.ownerId)).resolved("embed", new AbortController().signal);
   if (resolved === null) {
@@ -119,6 +153,7 @@ async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOp
       }),
     width: connection.capability.embedding.dims,
     record: async () => (await readFile(recordPath, "utf8")).split("\n").filter((line) => line.length > 0),
+    release,
   };
 }
 
@@ -249,14 +284,14 @@ test.for(HOST_CASES)("the model session's thread count reads the host: $name", a
     await mkdir(join(fsRoot, path, ".."), { recursive: true });
     await writeFile(join(fsRoot, path), content);
   }
-  const { embed, record } = await scripted(construction, { ["LOCAL_LIGHT_CPU_COUNT"]: String(affinity), ["LOCAL_LIGHT_CGROUP_ROOT"]: fsRoot });
+  const { embed, record } = await scripted(construction, { ...ONE_WORKER, ["LOCAL_LIGHT_CPU_COUNT"]: String(affinity), ["LOCAL_LIGHT_CGROUP_ROOT"]: fsRoot });
   await embed("ok/model-h", ["text"]);
   expect(optionsOf(await record(), "ok/model-h")).toEqual([`cpu:${String(threads)}`]);
 });
 
 test("a load that fails on the stated device is retried once on the CPU, and a model that fails there too is the call's error", async () => {
   await using construction = new AsyncDisposableStack();
-  const { embed, record } = await scripted(construction, { ["LOCAL_LIGHT_DEVICE"]: "cuda" });
+  const { embed, record } = await scripted(construction, { ...ONE_WORKER, ["LOCAL_LIGHT_DEVICE"]: "cuda" });
   await expect(embed("gpufail/model-i", ["text"])).resolves.toMatchObject({ vectors: [expect.anything()] });
   expect(optionsOf(await record(), "gpufail/model-i").map((line) => line.split(":")[0])).toEqual(["cuda", "cpu"]);
   // The control: a model that loads on the stated device loads once, there.
@@ -310,4 +345,133 @@ test("a call after the worker is settled for shutdown is refused as aborted, and
   await expect(embed("ok/model-m", ["text"])).resolves.toMatchObject({ vectors: [expect.anything()] });
   await root.app.runtime.localLight.settle();
   await expect(embed("ok/model-n", ["text"])).rejects.toMatchObject({ kind: "aborted", retryable: false });
+});
+
+// The `hold` model's vector for a text: the unit vector at the text's length, so a caller handed another caller's row is seen.
+function heldVector(text: string, width: number): number[] {
+  return Array.from({ length: width }, (_, at) => (at === text.length % width ? 1 : 0));
+}
+
+const asRows = (vectors: readonly (Float32Array | null)[]): (number[] | null)[] => vectors.map((vector) => (vector === null ? null : [...vector]));
+
+const QUERY_WORKER_ON = { ["LOCAL_LIGHT_QUERY_WORKER"]: "on" } as const;
+const HOLD_MODEL = modelIdSchema.parse("hold/model-q");
+// The query worker starts its own thread and loads the library before its first call.
+const QUERY_WORKER_BUDGET_MS = 10_000;
+
+test("with the query worker, a query embed returns while an indexing call is held inside the model, and each caller gets its own vectors", {
+  timeout: 3 * QUERY_WORKER_BUDGET_MS,
+}, async () => {
+  await using construction = new AsyncDisposableStack();
+  const { root, connection, embed, record, release, width } = await scripted(construction, QUERY_WORKER_ON);
+  const queryEmbed = (text: string): ReturnType<typeof root.app.runtime.executor.embed> =>
+    root.app.runtime.executor.embed({
+      connection: { ...connection, model: HOLD_MODEL },
+      input: [text],
+      inputType: "query",
+      signal: new AbortController().signal,
+    });
+  const threadOf = async (text: string): Promise<string | undefined> =>
+    (await record()).findLast((line) => line.startsWith("hold:thread:") && line.endsWith(`:${text}`))?.split(":")[2];
+  // The first load puts the encoder on the shared worker; the query worker loads its copy after it.
+  await embed(HOLD_MODEL, ["a warm card"]);
+  await expect
+    .poll(
+      async () => {
+        await queryEmbed("a probe");
+        return (await threadOf("a probe")) !== (await threadOf("a warm card"));
+      },
+      { timeout: QUERY_WORKER_BUDGET_MS },
+    )
+    .toBe(true);
+  const heldCard = "HOLD the first card";
+  const cards = [heldCard, "a second card"];
+  const indexed = embed(HOLD_MODEL, cards);
+  await expect.poll(async () => (await record()).includes(`hold:start:${heldCard}`), { timeout: QUERY_WORKER_BUDGET_MS }).toBe(true);
+  let queried: Awaited<ReturnType<typeof root.app.runtime.executor.embed>> | undefined;
+  const querying = queryEmbed("a lighthouse").then((result) => {
+    queried = result;
+  });
+  await expect.poll(() => queried, { timeout: QUERY_WORKER_BUDGET_MS }).toBeDefined();
+  // The indexing call is still inside the model: the query did not wait for it.
+  expect(await record()).not.toContain(`hold:end:${heldCard}`);
+  expect(asRows(queried?.vectors ?? [])).toEqual([heldVector("a lighthouse", width)]);
+  await querying;
+  expect(await threadOf("a lighthouse")).not.toBe(await threadOf(heldCard));
+  await release();
+  expect(asRows((await indexed).vectors)).toEqual(cards.map((card) => heldVector(card, width)));
+});
+
+test("with the query worker, the first query before its copy of the encoder loads runs on the shared worker, behind one load", {
+  timeout: 3 * QUERY_WORKER_BUDGET_MS,
+}, async () => {
+  await using construction = new AsyncDisposableStack();
+  const { record, root, connection, embed, width } = await scripted(construction, QUERY_WORKER_ON);
+  const first = await root.app.runtime.executor.embed({
+    connection: { ...connection, model: HOLD_MODEL },
+    input: ["the first query"],
+    inputType: "query",
+    signal: new AbortController().signal,
+  });
+  expect(asRows(first.vectors)).toEqual([heldVector("the first query", width)]);
+  // A document embed always runs on the shared worker: the first query ran on that same thread.
+  await embed(HOLD_MODEL, ["a document"]);
+  const threads = (await record()).filter((line) => line.startsWith("hold:thread:")).map((line) => line.split(":")[2]);
+  expect(threads).toHaveLength(2);
+  expect(threads[0]).toBe(threads[1]);
+  // The query worker still loads its copy, after the shared worker's load.
+  await expect.poll(async () => loadsOf(await record(), "model", HOLD_MODEL), { timeout: QUERY_WORKER_BUDGET_MS }).toBe(2);
+});
+
+test("on the shared worker alone, a query waits for the held indexing call, then runs ahead of the indexing queued behind it", async () => {
+  await using construction = new AsyncDisposableStack();
+  const { root, connection, embed, record, release, width } = await scripted(construction);
+  const held = embed(HOLD_MODEL, ["HOLD the first card"]);
+  await expect.poll(async () => (await record()).includes("hold:start:HOLD the first card")).toBe(true);
+  const queued = embed(HOLD_MODEL, ["a queued card"]);
+  const queried = root.app.runtime.executor.embed({
+    connection: { ...connection, model: HOLD_MODEL },
+    input: ["a lighthouse"],
+    inputType: "query",
+    signal: new AbortController().signal,
+  });
+  // Both calls reach the scheduler's queues before the held call is let go.
+  await new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+  expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual(["hold:start:HOLD the first card"]);
+  await release();
+  const [, queuedResult, queryResult] = await Promise.all([held, queued, queried]);
+  expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual([
+    "hold:start:HOLD the first card",
+    "hold:start:a lighthouse",
+    "hold:start:a queued card",
+  ]);
+  expect(asRows(queryResult.vectors)).toEqual([heldVector("a lighthouse", width)]);
+  expect(asRows(queuedResult.vectors)).toEqual([heldVector("a queued card", width)]);
+});
+
+test("a new account's sign-up seed loads its encoder on both workers when a finished load left the weights on disk, and loads nothing otherwise", {
+  timeout: 3 * QUERY_WORKER_BUDGET_MS,
+}, async () => {
+  await using construction = new AsyncDisposableStack();
+  const { root, embed, record } = await scripted(construction, QUERY_WORKER_ON);
+  const encoder = LOCAL_LIGHT_SEED_ROWS[0].model;
+  const encoderLoads = async (): Promise<number> => loadsOf(await record(), "model", encoder);
+  // The control: the owner's seed ran with nothing on disk, and its warm-up loaded nothing.
+  await root.settleBackground();
+  expect(await encoderLoads()).toBe(0);
+  // A finished load leaves its record beside the model's files; a later boot would find the encoder's the same way.
+  await embed("ok/model-w", ["text"]);
+  const finished = join(root.modelCacheDir, "ok/model-w");
+  const left = await readdir(finished);
+  expect(left.length).toBeGreaterThan(0);
+  await mkdir(join(root.modelCacheDir, encoder), { recursive: true });
+  for (const file of left) {
+    await copyFile(join(finished, file), join(root.modelCacheDir, encoder, file));
+  }
+  await root.actor();
+  await root.settleBackground();
+  // One load on the shared worker and one on the query worker, before any search asked.
+  await expect.poll(encoderLoads, { timeout: QUERY_WORKER_BUDGET_MS }).toBe(2);
 });

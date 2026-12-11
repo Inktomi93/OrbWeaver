@@ -1,6 +1,13 @@
-// The local-light model cache hosted on ONE worker thread. onnxruntime-node runs every inference and session
-// load synchronously on its calling thread, so an in-thread cache blocks the server's request loop for seconds
-// per embed. The main thread never imports transformers.js; the weights load once, inside the worker.
+// The local-light worker pool: the model cache hosted on worker threads. onnxruntime-node runs every inference and
+// session load synchronously on its calling thread, so an in-thread cache blocks the server's request loop for seconds
+// per embed. The main thread never imports transformers.js; each worker loads its own copy of the weights.
+// The pool has one worker per role (`LOCAL_LIGHT_WORKER_ROLES`). `shared` runs every call. `query` runs only interactive
+// query embeds, so a search never waits behind an indexing call that is already inside the native model: such a call
+// cannot be interrupted, only finished. The query worker holds a second copy of the encoder, measured at about 1.9 GiB
+// more steady and 2.2 GiB more peak resident memory with the q8 encoder (`pnpm measure:local-light-query`); the owner
+// approved that cost (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). A host that cannot spare it sets
+// `LOCAL_LIGHT_QUERY_WORKER=off`, and every call then runs on the shared worker, where a query still runs ahead of
+// queued indexing batches.
 
 import { Worker } from "node:worker_threads";
 import { isHubModelId } from "@orb/contracts/inference";
@@ -9,8 +16,8 @@ import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
-import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
-import type { LocalLightBackendDeps, WorkerModelCache } from "./contract.ts";
+import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import type { LocalLightBackendDeps, LocalLightWorkerRole, WorkerModelCache } from "./contract.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { IMAGE_NOT_BYTES_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 import type {
@@ -32,6 +39,8 @@ interface WorkerModelCacheConfig extends LocalLightWorkerOptions {
   readonly log: InferenceLog;
   // The Worker's `process.env`, read each time a Worker starts.
   readonly childEnv: LocalLightBackendDeps["childEnv"];
+  /** Whether the pool keeps a `query` worker beside the shared one. */
+  readonly queryWorker: boolean;
 }
 
 export function toWorkerFailure(err: unknown): LocalLightWorkerFailure {
@@ -76,6 +85,7 @@ interface Pending {
 }
 
 interface Live {
+  readonly role: LocalLightWorkerRole;
   readonly worker: Worker;
   readonly pending: Map<number, Pending>;
   // Set once the worker is lost, so a second exit signal settles nothing twice.
@@ -99,8 +109,10 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     allowRemoteModels: config.allowRemoteModels,
   };
   const maxPending = config.maxPending ?? LOCAL_LIGHT_MAX_PENDING;
-  const failedModels = new Set<ModelId>();
-  let live: Live | null = null;
+  // Each role's failed loads: the query worker's failure leaves its queries on the shared worker, so it is no verdict on the model.
+  const failedModels: Readonly<Record<LocalLightWorkerRole, Set<ModelId>>> = { shared: new Set(), query: new Set() };
+  // The running worker of each role; a role starts its worker on its first call.
+  const live = new Map<LocalLightWorkerRole, Live>();
   let closed = false;
   const workers = new Set<Live>();
   let settlement: Promise<void> | undefined;
@@ -124,9 +136,9 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     }
     state.pending.delete(message.id);
     if (message.loadFailed) {
-      failedModels.add(pending.modelId);
+      failedModels[state.role].add(pending.modelId);
     } else {
-      failedModels.delete(pending.modelId);
+      failedModels[state.role].delete(pending.modelId);
     }
     if (message.type === "reply") {
       pending.resolve(message);
@@ -136,8 +148,8 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
   };
 
   const lose = (state: Live, detail: string): void => {
-    if (live === state) {
-      live = null;
+    if (live.get(state.role) === state) {
+      live.delete(state.role);
     }
     if (state.ended) {
       return;
@@ -149,11 +161,11 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     settleAll(state, workerLostError(state.closing ? "closed" : detail));
   };
 
-  const start = (): Live => {
+  const start = (role: LocalLightWorkerRole): Live => {
     const worker = new Worker(new URL("./model-worker.ts", import.meta.url), { workerData: options, env: config.childEnv() });
     // An idle worker must never hold the process open; shutdown closes it explicitly.
     worker.unref();
-    const state: Live = { worker, pending: new Map(), ended: false, closing: false, exited: Promise.withResolvers<void>(), joining: false };
+    const state: Live = { role, worker, pending: new Map(), ended: false, closing: false, exited: Promise.withResolvers<void>(), joining: false };
     workers.add(state);
     worker.on("message", (posted: unknown) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 1: a worker message is structured-cloned across the thread boundary from this host's own worker (UNSAFE_CAST_HOMES)
@@ -170,18 +182,19 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     return state;
   };
 
-  function call(request: LocalLightWorkerCall): Promise<LocalLightWorkerValue> {
+  function call(role: LocalLightWorkerRole, request: LocalLightWorkerCall): Promise<LocalLightWorkerValue> {
     if (!isHubModelId(request.modelId)) {
       return Promise.reject(notHubModelIdError());
     }
     if (closed) {
       return Promise.reject(new ProviderError({ kind: "aborted", retryable: false, message: "local-light: the inference worker is closed for shutdown" }));
     }
-    if (live !== null && live.pending.size >= maxPending) {
+    const running = live.get(role);
+    if (running !== undefined && running.pending.size >= maxPending) {
       return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
     }
-    live ??= start();
-    const state = live;
+    const state = running ?? start(role);
+    live.set(role, state);
     const id = nextId;
     nextId += 1;
     const { promise, resolve, reject } = Promise.withResolvers<LocalLightWorkerValue>();
@@ -197,21 +210,19 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     });
   }
 
-  const vectors = async (request: Exclude<LocalLightWorkerCall, { readonly op: "scorePairs" | "preload" }>): Promise<Float32Array[]> => {
-    const reply = await call(request);
+  const vectors = async (
+    role: LocalLightWorkerRole,
+    request: Exclude<LocalLightWorkerCall, { readonly op: "scorePairs" | "preload" }>,
+  ): Promise<Float32Array[]> => {
+    const reply = await call(role, request);
     if (reply.op === "scorePairs" || reply.op === "preload" || reply.op !== request.op) {
       throw workerLostError("mismatched embedding reply");
     }
     return reply.value;
   };
 
-  const close = async (): Promise<void> => {
-    closed = true;
-    const state = live;
-    if (state === null) {
-      return;
-    }
-    live = null;
+  // Close one worker: ask it to exit and wait a bounded time for it.
+  const closeWorker = async (state: Live): Promise<void> => {
     state.closing = true;
     const bound = Promise.withResolvers<"timeout">();
     const waitMs = config.closeWaitMs ?? LOCAL_LIGHT_WORKER_CLOSE_MS;
@@ -224,35 +235,48 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
       if (!state.joining) {
         state.worker.unref();
       }
-      log.warn({ waitedMs: waitMs }, "local-light: the inference worker is still inside a model call; shutdown continues without it");
+      log.warn({ role: state.role, waitedMs: waitMs }, "local-light: the inference worker is still inside a model call; shutdown continues without it");
     }
     settleAll(state, workerLostError("closed"));
   };
 
-  return {
+  const close = async (): Promise<void> => {
+    closed = true;
+    const running = [...live.values()];
+    live.clear();
+    await Promise.all(running.map(closeWorker));
+  };
+
+  // One role's view of the pool, as the cache the scheduler drives.
+  const viewOf = (role: LocalLightWorkerRole): LocalLightModelCache => ({
     embedTexts: (modelId, texts, _inputType, encoding): Promise<Float32Array[]> =>
-      texts.length === 0 ? Promise.resolve([]) : vectors({ op: "embedTexts", modelId, texts, encoding }),
+      texts.length === 0 ? Promise.resolve([]) : vectors(role, { op: "embedTexts", modelId, texts, encoding }),
     embedClipTexts: (modelId, texts, encoding): Promise<Float32Array[]> =>
-      texts.length === 0 ? Promise.resolve([]) : vectors({ op: "embedClipTexts", modelId, texts, encoding }),
+      texts.length === 0 ? Promise.resolve([]) : vectors(role, { op: "embedClipTexts", modelId, texts, encoding }),
     embedImages: async (modelId, images): Promise<Float32Array[]> =>
-      images.length === 0 ? [] : await vectors({ op: "embedImages", modelId, images: images.map(requireImageBytes) }),
+      images.length === 0 ? [] : await vectors(role, { op: "embedImages", modelId, images: images.map(requireImageBytes) }),
     scorePairs: async (modelId, query, documents, serving): Promise<number[]> => {
       if (documents.length === 0) {
         return [];
       }
-      const reply = await call({ op: "scorePairs", modelId, query, documents, serving });
+      const reply = await call(role, { op: "scorePairs", modelId, query, documents, serving });
       if (reply.op !== "scorePairs") {
         throw workerLostError("mismatched rerank reply");
       }
       return reply.value;
     },
     preload: async (slot, modelId, onnx): Promise<void> => {
-      const reply = await call({ op: "preload", modelId, slot, onnx });
+      const reply = await call(role, { op: "preload", modelId, slot, onnx });
       if (reply.op !== "preload") {
         throw workerLostError("mismatched preload reply");
       }
     },
-    loadFailed: (modelId): boolean => failedModels.has(modelId),
+    loadFailed: (modelId): boolean => failedModels[role].has(modelId),
+  });
+
+  return {
+    ...viewOf("shared"),
+    query: config.queryWorker ? viewOf("query") : undefined,
     // Never `terminate()`: stopping the thread while onnxruntime-node is inside a run makes its binding throw a
     // C++ exception nothing can catch, and that aborts the whole process. The worker exits itself instead.
     close,

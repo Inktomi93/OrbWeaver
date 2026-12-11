@@ -2,6 +2,8 @@
 // asks `check` before it embeds: weights that are not on disk start downloading here and the search answers at once,
 // so the person sees a downloading status instead of a request that hangs for minutes. Every model call, the boot
 // prefetch and the memory warm-up wait through `ready`, so a load any of them starts is the one a later check reports.
+// The search warm-up goes through `warm`, which loads only weights a finished load left on disk: it moves the seconds a
+// load takes off the first search without starting a download the prefetch setting did not ask for.
 // One load per model at a time. A failed load answers `failed` until a model call meets its error, so that request fails
 // with the load's own error rather than a downloading status that never ends; the request after it starts a fresh
 // download, which reports downloading again: only a load that finished marks the model whole on disk, never the files a
@@ -82,6 +84,12 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
       if (load.error !== undefined) {
         forget(target, load);
         throw load.error;
+      }
+    },
+    warm: async (target): Promise<void> => {
+      if (loads.has(keyOf(target)) || deps.completed(target)) {
+        await current(target).settled;
+        await deps.copies(target);
       }
     },
   };

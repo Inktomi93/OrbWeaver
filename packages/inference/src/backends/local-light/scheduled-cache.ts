@@ -1,10 +1,14 @@
-// One native call runs at a time. Queries precede queued indexing batches; an active call finishes first.
+// One native call runs at a time on each worker of the pool. Queries precede queued indexing batches; an active call
+// finishes first, because native inference cannot be interrupted. With a `query` worker (`worker-cache.ts`) query embeds
+// run on their own lane, beside the shared worker's call, so a search never waits for an indexing call to finish.
+// The query worker loads its copy of an encoder after the shared worker's load has put the files on disk, so the weights
+// download once. Until that copy is loaded a query runs on the shared worker, so a first query waits for one load, not two.
 
 import type { LocalTextEncoding } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { ProviderError } from "#contract";
-import type { LocalLightModelCache } from "#src/contract/runtime.ts";
+import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
@@ -23,6 +27,14 @@ interface TextGroup {
   readonly method: "embedTexts" | "embedClipTexts";
   readonly items: TextItem[];
   readonly encoding: LocalTextEncoding | undefined;
+}
+
+// One worker's queue: at most one call running, queries before queued background calls.
+interface Lane {
+  readonly cache: LocalLightModelCache;
+  readonly queries: (() => void)[];
+  readonly background: (() => void)[];
+  running: boolean;
 }
 
 // A text batch settles its own callers, so the scheduler's outcome for it has no reader.
@@ -72,53 +84,96 @@ async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, ba
   }
 }
 
-/** Preserve the cache API while bounding native work and combining concurrent text inputs. */
-export function createScheduledCache(cache: LocalLightModelCache): LocalLightModelCache {
-  const queries: (() => void)[] = [];
-  const background: (() => void)[] = [];
-  let running = false;
+function laneOf(cache: LocalLightModelCache): Lane {
+  return { cache, queries: [], background: [], running: false };
+}
+
+function drain(lane: Lane): void {
+  if (lane.running) {
+    return;
+  }
+  const next = lane.queries.shift() ?? lane.background.shift();
+  if (next !== undefined) {
+    lane.running = true;
+    next();
+  }
+}
+
+// Starts `run` in its turn on `lane` and hands its outcome to `result`; a caller that settles its own callers passes no promise on.
+function schedule<T>(
+  lane: Lane,
+  run: (cache: LocalLightModelCache) => Promise<T>,
+  isQuery: boolean,
+  result: Pick<PromiseWithResolvers<T>, "resolve" | "reject">,
+): void {
+  const advance = (): void => {
+    lane.running = false;
+    drain(lane);
+  };
+  (isQuery ? lane.queries : lane.background).push(() => {
+    void Promise.resolve(lane.cache)
+      .then(run)
+      .then(
+        (value) => {
+          result.resolve(value);
+          advance();
+        },
+        (error: unknown) => {
+          result.reject(toError(error));
+          advance();
+        },
+      );
+  });
+  drain(lane);
+}
+
+function enqueue<T>(lane: Lane, run: (cache: LocalLightModelCache) => Promise<T>): Promise<T> {
+  const result = Promise.withResolvers<T>();
+  schedule(lane, run, false, result);
+  return result.promise;
+}
+
+/** The pool's query worker as the scheduler drives it, and the log its failed load is reported to. */
+interface ScheduledQueryWorker {
+  readonly cache: LocalLightModelCache;
+  readonly log: InferenceLog;
+}
+
+/** The scheduled cache, and the wait for every worker's copy of a slot's model. */
+interface ScheduledCache extends LocalLightModelCache {
+  /** Settles once each worker that serves the slot holds the model, or has failed to load it; it never rejects. A
+   *  preload settles at the shared worker's load, so a first query waits for one load only. */
+  readonly copies: (slot: LocalLightModelSlot, modelId: ModelId) => Promise<void>;
+}
+
+/** Preserve the cache API while bounding native work and combining concurrent text inputs. `query`, when given, is the
+ *  pool's query worker: an encoder preload also loads it, and query embeds run there once it holds the encoder. */
+export function createScheduledCache(cache: LocalLightModelCache, query?: ScheduledQueryWorker): ScheduledCache {
+  const shared = laneOf(cache);
+  const queryLane = query === undefined ? undefined : laneOf(query.cache);
+  // The encoders the query worker holds, and each load it has started, which never rejects.
+  const queryHolds = new Set<ModelId>();
+  const queryLoads = new Map<ModelId, Promise<void>>();
   let pending = 0;
   const groups = new Map<string, TextGroup>();
 
-  function drain(): void {
-    if (running) {
+  // Load the encoder into the query worker in the background. A failed load leaves its queries on the shared worker.
+  function loadQueryCopy(lane: Lane, log: InferenceLog, modelId: ModelId): void {
+    if (queryLoads.has(modelId)) {
       return;
     }
-    const next = queries.shift() ?? background.shift();
-    if (next !== undefined) {
-      running = true;
-      next();
-    }
-  }
-
-  function advance(): void {
-    running = false;
-    drain();
-  }
-
-  // Starts `run` in its turn and hands its outcome to `result`; a caller that settles its own callers passes no promise on.
-  function schedule<T>(run: () => Promise<T>, isQuery: boolean, result: Pick<PromiseWithResolvers<T>, "resolve" | "reject">): void {
-    (isQuery ? queries : background).push(() => {
-      void Promise.resolve()
-        .then(run)
-        .then(
-          (value) => {
-            result.resolve(value);
-            advance();
-          },
-          (error: unknown) => {
-            result.reject(toError(error));
-            advance();
-          },
-        );
-    });
-    drain();
-  }
-
-  function enqueue<T>(run: () => Promise<T>, isQuery = false): Promise<T> {
-    const result = Promise.withResolvers<T>();
-    schedule(run, isQuery, result);
-    return result.promise;
+    queryLoads.set(
+      modelId,
+      enqueue(lane, (target) => target.preload("embed", modelId)).then(
+        () => {
+          queryHolds.add(modelId);
+        },
+        (error: unknown) => {
+          queryLoads.delete(modelId);
+          log.warn({ modelId, err: toError(error).message }, "local-light: the query worker could not load the encoder; queries run on the shared worker");
+        },
+      ),
+    );
   }
 
   function admit<T>(run: () => Promise<T>): Promise<T> {
@@ -138,6 +193,7 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
     options: { readonly isQuery: boolean; readonly encoding: LocalTextEncoding | undefined },
   ): Promise<Float32Array[]> {
     const { isQuery, encoding } = options;
+    const lane = isQuery && queryLane !== undefined && queryHolds.has(modelId) ? queryLane : shared;
     return admit(() => {
       const key = `${method}:${modelId}:${isQuery}:${JSON.stringify(encoding)}`;
       let group = groups.get(key);
@@ -148,7 +204,7 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
         queueMicrotask(() => {
           groups.delete(key);
           for (const batch of textBatches(captured.items)) {
-            schedule(() => settleTextBatch(cache, captured, batch), isQuery, SETTLED_BY_BATCH);
+            schedule(lane, (target) => settleTextBatch(target, captured, batch), isQuery, SETTLED_BY_BATCH);
           }
         });
       }
@@ -165,9 +221,22 @@ export function createScheduledCache(cache: LocalLightModelCache): LocalLightMod
   return {
     embedTexts: (modelId, texts, inputType, encoding) => text("embedTexts", modelId, texts, { isQuery: inputType === "query", encoding }),
     embedClipTexts: (modelId, texts, encoding) => text("embedClipTexts", modelId, texts, { isQuery: false, encoding }),
-    embedImages: (modelId, images) => admit(() => enqueue(() => cache.embedImages(modelId, images))),
-    scorePairs: (modelId, query, documents, serving) => admit(() => enqueue(() => cache.scorePairs(modelId, query, documents, serving))),
-    preload: (slot, modelId, onnx) => admit(() => enqueue(() => cache.preload(slot, modelId, onnx))),
+    embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images))),
+    scorePairs: (modelId, queryText, documents, serving) => admit(() => enqueue(shared, (target) => target.scorePairs(modelId, queryText, documents, serving))),
+    // The query worker runs only text embeds, so only the encoder loads there too, and only after the shared worker's load
+    // has the files on disk: two loads at once would download the same weights twice.
+    preload: (slot, modelId, onnx) =>
+      admit(async () => {
+        await enqueue(shared, (target) => target.preload(slot, modelId, onnx));
+        if (slot === "embed" && queryLane !== undefined && query !== undefined) {
+          loadQueryCopy(queryLane, query.log, modelId);
+        }
+      }),
     loadFailed: cache.loadFailed,
+    copies: async (slot, modelId): Promise<void> => {
+      if (slot === "embed") {
+        await queryLoads.get(modelId);
+      }
+    },
   };
 }
